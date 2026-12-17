@@ -86,7 +86,7 @@ class ShareService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("share", "Dateiübertragung", NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 1, Intent(this, ShareService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
-        val open = PendingIntent.getActivity(this, 2, Intent(this, com.multiapp.MainActivity::class.java).putExtra("open", "DATEIEN").putExtra("action", "net"),
+        val open = PendingIntent.getActivity(this, 2, com.multiapp.data.OwnIntents.sign(this, Intent(this, com.multiapp.MainActivity::class.java).putExtra("open", "DATEIEN").putExtra("action", "net")),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val lines = listOfNotNull(
             ftp?.let { "PC: ftp://$ip:${it.port}" },

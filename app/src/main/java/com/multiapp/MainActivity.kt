@@ -73,7 +73,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     val swipe = com.multiapp.data.Store.look.swipeModules && n.current != null
                     // The setup replaces the app instead of covering it, so "Durchsichtig" shows only the wallpaper behind it
                     val setupOn = com.multiapp.data.Setup.show && !AppLock.blocks(notes = false)
-                    if (!setupOn) {
+                    // Locked: the modules (and their dialogs and sheets) leave the screen instead of staying under the lock
+                    val appLocked = AppLock.blocks(notes = false)
+                    if (!setupOn && !appLocked) {
                     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(if (!swipe) Modifier else Modifier.pointerInput(n.current) {
                         // Swipe left/right to the next/previous area in the start page order
                         detectHorizontalDragGestures(onDragStart = { drag = 0f }, onDragEnd = {
@@ -99,7 +101,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             null -> HomeScreen(n)
                             Mod.KALENDER -> CalendarScreen(n)
                             Mod.AUFGABEN -> TasksScreen(n)
-                            Mod.NOTIZEN -> NotesScreen(n)
+                            Mod.NOTIZEN -> if (!AppLock.blocks(notes = true)) NotesScreen(n)
                             Mod.DATEIEN -> FilesScreen(n)
                             Mod.RECHNER -> CalculatorScreen(n)
                             Mod.ARCHIVE -> ArchiveScreen(n)
@@ -108,13 +110,23 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         }
                     }
                     }
-                    SwitcherSheet(n)
+                    val lockOn = AppLock.blocks(notes = n.current == Mod.NOTIZEN)
+                    if (!lockOn) SwitcherSheet(n)
                     }
                     com.multiapp.screens.Confetti()
-                    com.multiapp.data.QrScanner.result?.let { com.multiapp.screens.QrResultDialog(it, n) }
-                    if (AppLock.blocks(notes = n.current == Mod.NOTIZEN))
+                    val lockShown = AppLock.blocks(notes = n.current == Mod.NOTIZEN)
+                    if (!lockShown) com.multiapp.data.QrScanner.result?.let { com.multiapp.screens.QrResultDialog(it, n) }
+                    if (lockShown)
                         LockScreen(if (AppLock.scope == AppLock.Scope.NOTES) "Notizen sind gesperrt" else "Multi-App ist gesperrt")
-                    if (com.multiapp.data.Help.show) com.multiapp.screens.HelpScreen(n) { com.multiapp.data.Help.show = false }
+                    if (com.multiapp.data.Help.show && !lockShown) com.multiapp.screens.HelpScreen(n) { com.multiapp.data.Help.show = false }
+                    // Recents shows a blank card while a lock is set up (screenshots stay possible)
+                    androidx.compose.runtime.LaunchedEffect(AppLock.scope) {
+                        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(AppLock.scope == AppLock.Scope.OFF)
+                    }
+                    // Intents that came in while locked run once unlocked
+                    androidx.compose.runtime.LaunchedEffect(AppLock.locked) {
+                        if (!AppLock.locked && waiting.isNotEmpty()) { val l = waiting.toList(); waiting.clear(); l.forEach { handle(it) } }
+                    }
                     // First-start setup (also shown once after updating from a version without it)
                     if (setupOn)
                         com.multiapp.screens.SetupWizard { com.multiapp.data.Setup.finish(this@MainActivity) }
@@ -141,11 +153,26 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         handle(intent)
     }
 
+    /** Intents that arrived while the lock covered their target; [handle]d again after unlocking. */
+    private val waiting = mutableListOf<android.content.Intent>()
+
     private fun handle(i: android.content.Intent?) {
         if (i == null) return
-        i.getStringExtra("open")?.let { name ->
-            if (name == "QR") { com.multiapp.data.QrScanner.start(this) { m -> android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_SHORT).show() }; return@let }
-            Mod.entries.firstOrNull { it.name == name }?.let { nav.open(it, i.getStringExtra("action")) }
+        // Internal commands only from Multi-App's own widgets, tiles, notifications and shortcuts
+        val own = com.multiapp.data.OwnIntents.isOwn(this, i)
+        val open = i.getStringExtra("open")
+        val forNotes = open == Mod.NOTIZEN.name ||
+            (i.action == android.content.Intent.ACTION_SEND && i.component?.className.orEmpty().endsWith("ShareAsNote"))
+        val acts = i.action == android.content.Intent.ACTION_SEND || i.action == android.content.Intent.ACTION_VIEW || i.action == android.content.Intent.ACTION_INSERT
+        if ((open != null || acts) && AppLock.blocks(notes = forNotes)) {
+            if (waiting.size >= 5) waiting.removeAt(0)
+            waiting += i
+            if (forNotes && AppLock.scope == AppLock.Scope.NOTES) nav.open(Mod.NOTIZEN)
+            return
+        }
+        open?.let { name ->
+            if (name == "QR") { if (own) com.multiapp.data.QrScanner.start(this) { m -> android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_SHORT).show() }; return@let }
+            Mod.entries.firstOrNull { it.name == name }?.let { nav.open(it, com.multiapp.data.OwnIntents.allowedAction(i.getStringExtra("action"), own)) }
         }
         when (i.action) {
             android.content.Intent.ACTION_SEND -> {
@@ -162,7 +189,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     else -> nav.open(Mod.AUFGABEN, "import:$text")
                 }
             }
-            android.content.Intent.ACTION_VIEW -> i.data?.let { nav.open(Mod.KALENDER, "ics:$it") }
+            android.content.Intent.ACTION_VIEW -> i.data?.let { u ->
+                // Never the app's own private files (another app could otherwise make it read them)
+                val dirs = listOfNotNull(applicationInfo.dataDir, dataDir.path, filesDir.parent).mapNotNull { d -> runCatching { java.io.File(d).canonicalPath }.getOrNull() }
+                if (com.multiapp.data.OwnIntents.icsAllowed(u.scheme, u.authority, u.path, packageName, dirs)) nav.open(Mod.KALENDER, "ics:$u")
+                else android.widget.Toast.makeText(this, "Diese Datei kann nicht geöffnet werden", android.widget.Toast.LENGTH_SHORT).show()
+            }
             android.content.Intent.ACTION_INSERT -> {
                 com.multiapp.data.EventDraft.pending = com.multiapp.data.EventDraft.fromInsertIntent(i)
                 nav.open(Mod.KALENDER, "draft")

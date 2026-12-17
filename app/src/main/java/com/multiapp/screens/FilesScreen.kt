@@ -893,6 +893,7 @@ fun pinFolderShortcut(ctx: android.content.Context, dir: File) {
     if (sm == null || !sm.isRequestPinShortcutSupported) { toast(ctx, "Dein Startbildschirm unterstützt keine Verknüpfungen"); return }
     val intent = Intent(ctx, com.multiapp.MainActivity::class.java).setAction(Intent.ACTION_VIEW)
         .putExtra("open", "DATEIEN").putExtra("action", "dir:${dir.absolutePath}").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    com.multiapp.data.OwnIntents.sign(ctx, intent)
     val info = android.content.pm.ShortcutInfo.Builder(ctx, "dir:" + dir.absolutePath.hashCode())
         .setShortLabel(com.multiapp.data.Widgets.bookmarkName(dir.absolutePath).take(20))
         .setLongLabel(dir.absolutePath.take(60))

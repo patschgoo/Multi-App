@@ -158,8 +158,8 @@ class CopyService : Service() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     private fun note(): Notification {
-        val open = PendingIntent.getActivity(this, 0x60D, Intent(this, MainActivity::class.java).putExtra("open", "DATEIEN")
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(this, 0x60D, OwnIntents.sign(this, Intent(this, MainActivity::class.java).putExtra("open", "DATEIEN")
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, CH)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(CopyJob.title.ifBlank { "Kopieren" })
