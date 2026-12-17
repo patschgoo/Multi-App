@@ -45,8 +45,10 @@ data class Look(
     val cardOrder: List<String> = listOf("cd", "ev", "tk", "nt"),
     val greet: Boolean = false,
     val name: String = "",
-    // App icon
-    /** 0 Standard, 1 Dunkel, 2 Hell, 3 Verlauf */
+    // App icon (data.AppIcons)
+    /** shape: 0 Kacheln, 1 Blüte, 2 Symbole, 3 Stapel, 4 Monogramm */
+    val iconShape: Int = 2,
+    /** background: 0 Farbe, 1 Dunkel, 2 Hell, 3 Verlauf, 4 Neon, 5 Transparent */
     val iconStyle: Int = 0,
     /** index into ui.Accents */
     val iconColor: Int = 0,
@@ -93,7 +95,7 @@ data class Look(
         .put("gradient", gradient).put("bg", bg).put("corners", corners).put("font", font).put("textScale", textScale.toDouble())
         .put("tileStyle", tileStyle).put("tileColors", JSONObject(tileColors as Map<*, *>)).put("tileIcons", JSONObject(tileIcons as Map<*, *>))
         .put("homeLayout", homeLayout).put("tileSize", tileSize).put("cardStyle", cardStyle).put("cardOrder", JSONArray(cardOrder))
-        .put("greet", greet).put("name", name).put("iconStyle", iconStyle).put("iconColor", iconColor)
+        .put("greet", greet).put("name", name).put("iconShape", iconShape).put("iconStyle", iconStyle).put("iconColor", iconColor)
         .put("calMarks", calMarks).put("weekendTint", weekendTint).put("dimPast", dimPast)
         .put("notesView", notesView).put("notePreview", notePreview).put("noteColors", noteColors).put("noteSort", noteSort)
         .put("wAlpha", wAlpha.toDouble()).put("wTheme", wTheme).put("wText", wText.toDouble())
@@ -118,6 +120,8 @@ data class Look(
                 cardStyle = o.optInt("cardStyle", d.cardStyle),
                 cardOrder = o.optJSONArray("cardOrder")?.let { a -> (0 until a.length()).map { a.getString(it) } }?.let { l -> l + d.cardOrder.filter { it !in l } } ?: d.cardOrder,
                 greet = o.optBoolean("greet", d.greet), name = o.optString("name", d.name),
+                // Before 2026-12 there was only the tile shape: a changed icon stays tiles, an untouched one gets the new default
+                iconShape = o.optInt("iconShape", if (o.optInt("iconStyle", 0) != 0 || o.optInt("iconColor", 0) != 0) 0 else d.iconShape),
                 iconStyle = o.optInt("iconStyle", d.iconStyle), iconColor = o.optInt("iconColor", d.iconColor),
                 calMarks = o.optInt("calMarks", d.calMarks), weekendTint = o.optBoolean("weekendTint", d.weekendTint), dimPast = o.optBoolean("dimPast", d.dimPast),
                 notesView = o.optInt("notesView", d.notesView), notePreview = o.optInt("notePreview", d.notePreview),
