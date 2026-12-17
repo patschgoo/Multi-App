@@ -236,10 +236,18 @@ class UpdateReceiver : BroadcastReceiver() {
                     intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                 else intent.getParcelableExtra(Intent.EXTRA_INTENT)) ?: return
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                val shown = runCatching { ctx.startActivity(confirm) }.isSuccess
-                // In the background Android blocks this, so offer it as a notification.
-                if (!shown) Updater.notify(ctx, if (intent.action == "install-bundle") "Installation bereit" else "Update bereit",
-                    if (intent.action == "install-bundle") "Tippen, um die App zu installieren" else "Tippen, um Multi-App zu aktualisieren", confirm)
+                // In the background Android blocks starting the box silently (no error), so only try it while
+                // Multi-App is on screen; otherwise offer it as a notification.
+                val inFront = runCatching {
+                    android.app.ActivityManager.RunningAppProcessInfo().also { android.app.ActivityManager.getMyMemoryState(it) }.importance <=
+                        android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+                }.getOrDefault(false)
+                val shown = inFront && runCatching { ctx.startActivity(confirm) }.isSuccess
+                if (!shown) {
+                    Updater.notify(ctx, if (intent.action == "install-bundle") "Installation bereit" else "Update bereit",
+                        if (intent.action == "install-bundle") "Tippen, um die App zu installieren" else "Tippen, um Multi-App zu aktualisieren", confirm)
+                    if (intent.action != "install-bundle") Updater.error = "Update wartet auf Bestätigung"
+                }
             }
             PackageInstaller.STATUS_SUCCESS -> if (intent.action == "install-bundle")
                 android.widget.Toast.makeText(ctx, "App installiert", android.widget.Toast.LENGTH_SHORT).show()

@@ -377,6 +377,8 @@ object Store {
     fun restore(text: String): Int {
         val o = JSONObject(text) // throws if it is not a backup
         main.removeCallbacks(flushTask)
+        // alarms of the items being replaced must not ring (the restored ones are set again afterwards)
+        if (::app.isInitialized) Reminders.cancelAll(app)
         val before = file
         if (diskClean) io.execute { DailyCopies.keepBeforeRestore(before, DailyCopies.dir(before.parentFile ?: before)) }
         tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear(); servers.clear(); localEvents.clear(); backupJobs.clear(); noteTrash.clear(); taskTrash.clear()
@@ -429,6 +431,8 @@ object Store {
             tasks.add(next)
             if (::app.isInitialized) Reminders.schedule(app, next)
         }
+        // ticked anywhere (start page, calendar, notification …): its alarm goes; changed time: set again
+        if (::app.isInitialized) Reminders.schedule(app, t)
         save()
     }
 
@@ -446,7 +450,7 @@ object Store {
 
     /** Deletes a task; it stays under "Zuletzt gelöscht" for [TASK_TRASH_DAYS] days. */
     fun deleteTask(id: Long) {
-        tasks.firstOrNull { it.id == id }?.let { taskTrash.add(0, it to System.currentTimeMillis()) }
+        tasks.firstOrNull { it.id == id }?.let { taskTrash.add(0, it to System.currentTimeMillis()); if (::app.isInitialized) Reminders.cancel(app, it) }
         tasks.removeAll { it.id == id }; save()
     }
 
@@ -455,6 +459,7 @@ object Store {
         taskTrash.remove(e)
         if (e.first.list != Task.DEFAULT_LIST && e.first.list !in taskLists) taskLists.add(e.first.list)
         tasks.add(e.first); save()
+        if (::app.isInitialized) Reminders.schedule(app, e.first)
     }
 
     const val TASK_TRASH_DAYS = 7
@@ -477,6 +482,7 @@ object Store {
     /** Deletes a note: into the note Papierkorb when that is on, else for good. Returns true if it can be restored. */
     fun deleteNote(id: Long, forGood: Boolean = false): Boolean {
         val n = notes.firstOrNull { it.id == id } ?: return false
+        if (::app.isInitialized) Reminders.cancel(app, n)
         notes.removeAll { it.id == id }
         val keep = prefs.noteTrash && !forGood
         if (keep) noteTrash.add(0, n to System.currentTimeMillis()) else { n.image?.let { File(it).delete() }; NoteVersions.drop(n.id) }
@@ -487,6 +493,7 @@ object Store {
     fun restoreNote(id: Long) {
         val e = noteTrash.firstOrNull { it.first.id == id } ?: return
         noteTrash.remove(e); notes.add(e.first); save()
+        if (::app.isInitialized && e.first.reminder != null) Reminders.schedule(app, e.first)
     }
 
     fun purgeNote(id: Long) {

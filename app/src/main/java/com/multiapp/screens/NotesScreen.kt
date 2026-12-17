@@ -137,9 +137,12 @@ private const val ALL = "Alle"
 @Composable
 fun NotesScreen(nav: Nav) {
     val ctx = LocalContext.current
-    var folder by remember { mutableStateOf(ALL) }
-    var openId by remember { mutableStateOf<Long?>(null) }
+    // kept when the phone is rotated or the screen is recreated (a locked note must be unlocked again)
+    var folder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ALL) }
+    var openId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     var unlockFor by remember { mutableStateOf<Note?>(null) }
+    // a locked note open before a rotation or restart must be unlocked again (checked once, when the screen is rebuilt)
+    remember { openId?.let { id -> if (Store.notes.firstOrNull { it.id == id }?.locked == true) openId = null }; 0 }
     var search by remember { mutableStateOf<String?>(null) }
     var newFolder by remember { mutableStateOf(false) }
     var folderMenu by remember { mutableStateOf<String?>(null) }
@@ -183,8 +186,9 @@ fun NotesScreen(nav: Nav) {
             else { val f = Importers.folderName(tree); toast(ctx, "${Importers.addNotes(docs, f)} Notizen importiert"); folder = f }
         }
     }
-    LaunchedEffect(Unit) {
-        when (val a = nav.take()) {
+    // keyed on the action, so a reminder, widget or tile used while Notizen is already open works too
+    LaunchedEffect(nav.pending) {
+        when (val a = nav.takeFor(Mod.NOTIZEN) ?: return@LaunchedEffect) {
             "new" -> create(false)
             "newcheck" -> create(true)
             "photo" -> runCatching { camera.launch(null) }.onFailure { toast(ctx, "Keine Kamera-App gefunden") }
@@ -420,6 +424,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
     var confirmDel by remember { mutableStateOf(false) }
     var remPick by remember { mutableStateOf("") }
     var remDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
+    val askNotif = com.multiapp.ui.rememberNotificationAsk()
     var versions by remember { mutableStateOf(false) }
     // Undo/redo while editing: snapshots of (title, body, items), taken after a short pause in typing.
     val undo = remember(n.id) { mutableStateListOf<Triple<String, String, List<Step>>>() }
@@ -608,6 +613,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             val at = (remDate ?: java.time.LocalDate.now()).atTime(time).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
             Store.setNoteReminder(n, at)
             toast(ctx, "Erinnerung gesetzt")
+            askNotif()
             remPick = ""; remDate = null
         }
     }

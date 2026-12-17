@@ -175,8 +175,10 @@ object CalendarRepo {
             val s = if (allDay) date.atStartOfDay(z) else (start ?: date.atTime(9, 0)).atZone(z)
             val e = if (allDay) maxOf(endDate, date).plusDays(1).atStartOfDay(z)
             else (end?.takeIf { it.isAfter(start ?: date.atTime(9, 0)) } ?: (start ?: date.atTime(9, 0)).plusHours(1)).atZone(z)
+            // repeat rules the offline calendar can't do are refused instead of silently simplified
+            val rule = if (rrule == null) null else LocalCal.normalizeRule(rrule, s.toInstant().toEpochMilli(), allDay) ?: return LocalCal.UNSUPPORTED
             LocalCal.save(ctx, LocalEvent(editId ?: System.nanoTime(), title, location, description, s.toInstant().toEpochMilli(),
-                e.toInstant().toEpochMilli(), allDay, rrule, color, reminders))
+                e.toInstant().toEpochMilli(), allDay, rule, color, reminders, editId?.let { LocalCal.find(it)?.uid }))
             return null
         }
         if (!canWrite(ctx)) return "Kein Zugriff auf den Kalender"

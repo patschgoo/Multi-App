@@ -153,11 +153,22 @@ fun CalendarScreen(nav: Nav) {
     }
     var draft by remember { mutableStateOf<EventDraft?>(null) }
     var evMenu by remember { mutableStateOf<Ev?>(null) }
+    // asks for the notification permission when an offline-calendar reminder is saved (Android 13+)
+    val askNotif = com.multiapp.ui.rememberNotificationAsk()
     LaunchedEffect(nav.pending) {
-        val a = nav.take() ?: return@LaunchedEffect
+        val a = nav.takeFor(Mod.KALENDER) ?: return@LaunchedEffect
         if (a == "new") showNew = true
         if (a == "draft") EventDraft.pending?.let { EventDraft.pending = null; selected = it.date; month = YearMonth.from(it.date); draft = it }
         if (a?.startsWith("ics:") == true) openIcs(Uri.parse(a.removePrefix("ics:")))
+        // from the search on the start page: show the day, and the event's menu for an offline-calendar event
+        if (a?.startsWith("day:") == true) a.removePrefix("day:").toLongOrNull()?.let { LocalDate.ofEpochDay(it) }?.let { d -> selected = d; month = YearMonth.from(d) }
+        if (a?.startsWith("event:") == true) {
+            val parts = a.removePrefix("event:").split(':')
+            val id = parts.getOrNull(0)?.toLongOrNull(); val b = parts.getOrNull(1)?.toLongOrNull()
+            if (id != null && b != null) com.multiapp.data.LocalCal.events(b, b + 1).firstOrNull { it.id == id }?.let { e ->
+                selected = e.startDate; month = YearMonth.from(e.startDate); evMenu = e
+            }
+        }
     }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Store.calVersion++ }
 
@@ -196,7 +207,8 @@ fun CalendarScreen(nav: Nav) {
     Scaffold(
         topBar = {
             val head = when (view) {
-                1 -> "KW ${selected.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)} · " + weekStart.format(shortMonthFmt)
+                // the ISO week of the Thursday in the shown week (right also when weeks start on Sunday)
+                1 -> "KW ${(0..6).map { weekStart.plusDays(it.toLong()) }.first { it.dayOfWeek == DayOfWeek.THURSDAY }.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)} · " + weekStart.format(shortMonthFmt)
                 2 -> "Demnächst"
                 else -> month.atDay(1).format(monthFmt).replaceFirstChar { it.uppercase() }
             }
@@ -335,8 +347,8 @@ fun CalendarScreen(nav: Nav) {
         }
     }
 
-    icsEvents?.let { IcsImportDialog(it) { icsEvents = null } }
-    if (showNew) EventDialog(selected, onDismiss = { showNew = false })
+    icsEvents?.let { IcsImportDialog(it, onOfflineImported = askNotif) { icsEvents = null } }
+    if (showNew) EventDialog(selected, onReminderSaved = askNotif, onDismiss = { showNew = false })
     evMenu?.let { e ->
         val pinned = e.id in Store.settings.countdownIds
         val auto = com.multiapp.data.Countdown.isAuto(e)
@@ -388,10 +400,10 @@ fun CalendarScreen(nav: Nav) {
             } },
         )
     }
-    editing?.let { f -> key(f.id) { EventDialog(selected, edit = f, onDismiss = { editing = null }) } }
+    editing?.let { f -> key(f.id) { EventDialog(selected, edit = f, onReminderSaved = askNotif, onDismiss = { editing = null }) } }
     draft?.let { d ->
         key(d) {
-            EventDialog(d.date, d, onDismiss = { saved ->
+            EventDialog(d.date, d, onReminderSaved = askNotif, onDismiss = { saved ->
                 draft = null
                 if (d.external) (ctx as? android.app.Activity)?.run {
                     setResult(if (saved) android.app.Activity.RESULT_OK else android.app.Activity.RESULT_CANCELED)
@@ -508,7 +520,8 @@ val reminderChoices = listOf(null to "Keine", 0 to "Zur Startzeit", 5 to "5 Min.
 /** New event, event from another app/booking ([prefill]) or editing an existing one ([edit]). */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarRepo.Full? = null, onDismiss: (saved: Boolean) -> Unit) {
+fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarRepo.Full? = null, onReminderSaved: () -> Unit = {},
+                onDismiss: (saved: Boolean) -> Unit) {
     val ctx = LocalContext.current
     val z = java.time.ZoneId.systemDefault()
     fun day(ms: Long, allDay: Boolean) = java.time.Instant.ofEpochMilli(ms).atZone(if (allDay) java.time.ZoneOffset.UTC else z).toLocalDate()
@@ -567,6 +580,8 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
                 editId = if (moved) null else edit?.id)
             if (err == null && moved && edit != null) CalendarRepo.delete(ctx, edit.id)
             if (err == null && edit == null && calId != null) { Store.settings = Store.settings.copy(lastCal = calId); Store.save() }
+            // offline-calendar reminders are shown by Multi-App itself: they need the notification permission
+            if (err == null && calId == L && reminders.isNotEmpty()) onReminderSaved()
             if (err == null) { toast(ctx, "Termin gespeichert"); onDismiss(true) } else toast(ctx, err)
         }
     }
@@ -765,6 +780,9 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                     val dayStart = d.atStartOfDay(z).toInstant().toEpochMilli()
                     val dayEnd = d.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli()
                     val evs = events.filter { !it.allDay && it.end > dayStart && it.begin < dayEnd }.sortedBy { it.begin }
+                    // position by the clock time, not by hours since midnight (23/25-hour days when the clock changes)
+                    fun hourOf(t: Long): Float = if (t <= dayStart) 0f else if (t >= dayEnd) 24f else
+                        java.time.Instant.ofEpochMilli(t).atZone(z).toLocalTime().let { it.hour + it.minute / 60f + it.second / 3600f }
                     val lanes = mutableListOf<Long>()
                     val laneOf = evs.associateWith { e ->
                         val i = lanes.indexOfFirst { it <= e.begin }
@@ -772,8 +790,8 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                     }
                     val n = maxOf(1, lanes.size)
                     evs.forEach { e ->
-                        val s = (maxOf(e.begin, dayStart) - dayStart) / 3_600_000f
-                        val en = (minOf(e.end, dayEnd) - dayStart) / 3_600_000f
+                        val s = hourOf(e.begin)
+                        val en = hourOf(e.end)
                         val lane = laneOf[e] ?: 0
                         Text(e.title, fontSize = 9.sp, lineHeight = 10.sp, color = Color.White, overflow = TextOverflow.Clip,
                             modifier = Modifier.offset(x = colW / n * lane, y = hourH * s).width(colW / n).height(maxOf(hourH * (en - s), 18.dp))
@@ -781,7 +799,7 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                                 .clickable { onEvent(e) }.padding(2.dp))
                     }
                     if (d == LocalDate.now()) {
-                        val nowH = (System.currentTimeMillis() - dayStart) / 3_600_000f
+                        val nowH = hourOf(System.currentTimeMillis())
                         Box(Modifier.offset(y = hourH * nowH).fillMaxWidth().height(2.dp).background(cs.error))
                     }
                 }

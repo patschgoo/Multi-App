@@ -33,6 +33,8 @@ object AppLock {
     private var hash: String? = null
     private var backgroundAt = 0L
     private var app: Context? = null
+    /** Locked once per app start; rotating or a dark-mode switch recreates the screen but must not lock again. */
+    private var loadedOnce = false
 
     fun load(ctx: Context) {
         app = ctx.applicationContext
@@ -42,7 +44,7 @@ object AppLock {
         hash = p.getString("hash", null)
         fails = p.getInt("fails", 0)
         waitUntil = p.getLong("waitUntil", 0L)
-        locked = scope != Scope.OFF
+        if (!loadedOnce) { locked = scope != Scope.OFF; loadedOnce = true }
     }
 
     /** The configured scope read straight from the settings, for widgets and notifications (no activity needed). */

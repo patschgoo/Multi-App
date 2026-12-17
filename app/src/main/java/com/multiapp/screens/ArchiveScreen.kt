@@ -122,8 +122,8 @@ fun ArchiveScreen(nav: Nav) {
     }
     val pickPack = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l -> if (l.isNotEmpty()) packUris = l }
 
-    LaunchedEffect(Unit) {
-        val a = nav.take()
+    LaunchedEffect(nav.pending) {
+        val a = nav.takeFor(Mod.ARCHIVE) ?: return@LaunchedEffect
         if (a?.startsWith("extract:") == true) run(File(a.removePrefix("extract:")), "extract", null)
     }
 

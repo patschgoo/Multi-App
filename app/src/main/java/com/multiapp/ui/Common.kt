@@ -115,6 +115,9 @@ class Nav {
     }
 
     fun take(): String? = pending.also { pending = null }
+
+    /** Takes the pending action only while [m] is the open module (a screen still fading out must not take it). */
+    fun takeFor(m: Mod): String? = if (current == m) take() else null
 }
 
 @Composable

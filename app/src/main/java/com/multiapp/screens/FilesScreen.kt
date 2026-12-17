@@ -217,7 +217,7 @@ fun FilesScreen(nav: Nav) {
     var pending by remember { mutableStateOf<List<File>>(emptyList()) }
     LaunchedEffect(CopyJob.finished) { if (CopyJob.finished > 0) refresh++ }
     LaunchedEffect(nav.pending) {
-        nav.take()?.let { a ->
+        nav.takeFor(com.multiapp.ui.Mod.DATEIEN)?.let { a ->
             if (a.startsWith("dir:")) view = FView.Dir(File(a.removePrefix("dir:")))
             if (a == "scan") scanning = true
             if (a == "net") view = FView.Net

@@ -41,6 +41,8 @@ data class Prefs(
     /** 1 = Monday … 7 = Sunday */
     val weekStart: Int = 1,
     val schoolHol: Boolean = false,
+    /** download public holidays of countries without offline rules (date.nager.at); off until switched on (D-03) */
+    val holOnline: Boolean = false,
     val ownPeriodsOn: Boolean = true,
     val periods: List<Period> = emptyList(),
     /** default reminders for new events, minutes before start */
@@ -70,7 +72,7 @@ data class Prefs(
         .put("holCountry", holCountry).put("holRegion", holRegion)
         .put("holKinds", JSONArray(holKinds.toList())).put("holHidden", JSONArray(holHidden.toList()))
         .put("holExtra", JSONArray(holExtra)).put("showKw", showKw).put("weekStart", weekStart)
-        .put("schoolHol", schoolHol).put("ownPeriodsOn", ownPeriodsOn)
+        .put("schoolHol", schoolHol).put("holOnline", holOnline).put("ownPeriodsOn", ownPeriodsOn)
         .put("periods", JSONArray(periods.map { JSONObject().put("n", it.name).put("f", it.from).put("t", it.to).put("c", it.color) }))
         .put("evRem", JSONArray(evReminders)).put("allDayRem", allDayRem).put("evDur", evDuration).put("evCal", evCalendar)
         .put("vatCountry", vatCountry)
@@ -97,6 +99,7 @@ data class Prefs(
                 showKw = o.optBoolean("showKw", d.showKw),
                 weekStart = o.optInt("weekStart", d.weekStart),
                 schoolHol = o.optBoolean("schoolHol", d.schoolHol),
+                holOnline = o.optBoolean("holOnline", d.holOnline),
                 ownPeriodsOn = o.optBoolean("ownPeriodsOn", d.ownPeriodsOn),
                 periods = o.optJSONArray("periods")?.let { a ->
                     (0 until a.length()).map { a.getJSONObject(it) }.map { Period(it.optString("n"), it.optLong("f"), it.optLong("t"), it.optInt("c", 0xFF6D5E0F.toInt())) }

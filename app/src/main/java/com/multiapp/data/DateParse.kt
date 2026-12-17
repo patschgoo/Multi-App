@@ -98,13 +98,17 @@ object DateParse {
         },
     )
 
+    private val hourMinute: (MatchResult, State) -> Boolean = { m, st ->
+        val h = m.groupValues[1].toInt(); val mi = m.groupValues[2].toInt()
+        if (h > 23 || mi > 59) false else { st.time = LocalTime.of(h, mi); true }
+    }
+
     private val timeRules = listOf(
-        // 9:30, 9.30 Uhr, um 9 Uhr, 15h, um 15
-        Rule(Regex("$B(?:um\\s+|at\\s+|gegen\\s+)?(\\d{1,2})[:.](\\d{2})(?:\\s*(?:uhr|h))?$E", RegexOption.IGNORE_CASE)) { m, st ->
-            val h = m.groupValues[1].toInt(); val mi = m.groupValues[2].toInt()
-            if (h > 23 || mi > 59) return@Rule false
-            st.time = LocalTime.of(h, mi); true
-        },
+        // 9:30, um 9.30, 9.30 Uhr, um 9 Uhr, 15h, um 15. A dot alone ("Brot 2.50") is no time:
+        // it needs "um"/"gegen"/"at" before it or "Uhr"/"h" after it.
+        Rule(Regex("$B(?:um\\s+|at\\s+|gegen\\s+)?(\\d{1,2}):(\\d{2})(?:\\s*(?:uhr|h))?$E", RegexOption.IGNORE_CASE), hourMinute),
+        Rule(Regex("$B(?:um|at|gegen)\\s+(\\d{1,2})\\.(\\d{2})(?:\\s*(?:uhr|h))?$E", RegexOption.IGNORE_CASE), hourMinute),
+        Rule(Regex("$B(\\d{1,2})\\.(\\d{2})\\s*(?:uhr|h)$E", RegexOption.IGNORE_CASE), hourMinute),
         Rule(Regex("$B(?:um\\s+|gegen\\s+)?(\\d{1,2})\\s*(?:uhr|h)$E", RegexOption.IGNORE_CASE)) { m, st ->
             val h = m.groupValues[1].toInt(); if (h > 23) return@Rule false
             st.time = LocalTime.of(h, 0); true

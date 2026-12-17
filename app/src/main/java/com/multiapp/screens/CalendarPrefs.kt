@@ -65,7 +65,7 @@ fun CountryPicker(title: String, allowNone: Boolean = false, onDismiss: () -> Un
         text = {
             Column {
                 OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text("Land suchen") }, singleLine = true)
-                Text("Länder mit „online“ werden einmal pro Jahr aus dem Internet geladen (date.nager.at), alle anderen funktionieren offline.",
+                Text("Länder mit „online“ haben keine eingebauten Regeln: ihre Feiertage kommen einmal pro Jahr aus dem Internet (date.nager.at), wenn du das erlaubst. Alle anderen funktionieren offline.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
                 LazyColumn(Modifier.heightIn(max = 380.dp)) {
                     if (allowNone && q.isBlank()) item {
@@ -120,13 +120,25 @@ fun HolidayPrefs() {
         }
         InputChip(false, { dlg = "extra" }, label = { Text("Land hinzufügen") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(16.dp)) })
     }
+    // a country without offline rules: ask once whether its holidays may be loaded from the internet
+    var askOnline by remember { mutableStateOf<String?>(null) }
+    fun picked(cc: String) { if (cc.isNotEmpty() && cc !in Holidays.OFFLINE && !Store.prefs.holOnline) askOnline = cc }
     when (dlg) {
         "country" -> CountryPicker("Feiertage für", allowNone = true, onDismiss = { dlg = "" }) { cc ->
-            dlg = ""; setPrefs(p.copy(holCountry = cc, holRegion = ""))
+            dlg = ""; setPrefs(p.copy(holCountry = cc, holRegion = "")); picked(cc)
         }
         "extra" -> CountryPicker("Weiteres Land", onDismiss = { dlg = "" }) { cc ->
-            dlg = ""; if (cc.isNotEmpty() && cc !in p.holExtra) setPrefs(p.copy(holExtra = p.holExtra + cc))
+            dlg = ""; if (cc.isNotEmpty() && cc !in p.holExtra) { setPrefs(p.copy(holExtra = p.holExtra + cc)); picked(cc) }
         }
+    }
+    askOnline?.let { cc ->
+        AlertDialog(
+            onDismissRequest = { askOnline = null },
+            title = { Text("Feiertage aus dem Internet laden?") },
+            text = { Text("Für ${Holidays.countryName(cc)} hat Multi-App keine eingebauten Regeln. Die Feiertage kommen dann einmal pro Jahr von date.nager.at. Das schaltet „Feiertage für weitere Länder laden“ unter Online-Funktionen ein.") },
+            confirmButton = { TextButton(onClick = { askOnline = null; setPrefs(Store.prefs.copy(holOnline = true)) }) { Text("Laden") } },
+            dismissButton = { TextButton(onClick = { askOnline = null }) { Text("Nicht laden") } },
+        )
     }
 }
 
