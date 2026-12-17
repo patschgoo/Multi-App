@@ -136,9 +136,9 @@ private val groups: List<SetGroup> = listOf(
         summary = { val n = Store.backupJobs.size; if (n == 0) "Keine automatische Sicherung" else "$n ${if (n == 1) "Auftrag" else "Aufträge"}" },
         content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() } }),
     SetGroup("online", "Online-Funktionen", Icons.Rounded.CloudOff, Color(0xFF5D5E67), "einstellungen",
-        listOf("Automatische Updates", "Währungskurse", "Schulferien", "Internet"),
+        listOf("Automatische Updates", "Währungskurse", "Schulferien", "Feiertage", "Internet"),
         summary = {
-            val n = listOf(Updater.auto, Store.settings.ratesAuto, Store.prefs.schoolHol).count { it }
+            val n = listOf(Updater.auto, Store.settings.ratesAuto, Store.prefs.schoolHol, Store.prefs.holOnline).count { it }
             if (n == 0) "Alles aus" else "$n an"
         },
         content = { Section("Online-Funktionen") { OnlineContent() } }),

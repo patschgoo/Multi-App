@@ -77,8 +77,9 @@ fun OnlineContent() {
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
     OnlineRow("Schulferien im Kalender", "Lädt die Ferien für dein Land und deine Region von openholidaysapi.org, einmal pro Jahr.",
         Store.prefs.schoolHol, false) { setPrefs(Store.prefs.copy(schoolHol = it)) }
-    Text("Feiertage werden offline berechnet. Nur Länder ohne eingebaute Regeln (in der Länderliste mit „online“ markiert) lädt die App von date.nager.at, wenn du so ein Land wählst.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    OnlineRow("Feiertage für weitere Länder laden", "Feiertage werden offline berechnet. Nur für Länder ohne eingebaute Regeln (in der Länderliste mit „online“ markiert) kommen sie von date.nager.at, einmal pro Jahr.",
+        Store.prefs.holOnline, true) { setPrefs(Store.prefs.copy(holOnline = it)) }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
     Text("Cloud-Sicherung (Google Drive, Dropbox, OneDrive, Nextcloud, eigener Server) richtest du unter Sicherung ein. Sie ist aus, bis du einen Auftrag anlegst.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))

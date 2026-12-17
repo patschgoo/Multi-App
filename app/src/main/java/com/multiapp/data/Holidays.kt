@@ -468,7 +468,9 @@ object Holidays {
     /** Downloads what the user switched on and is missing for [years]. Never runs when nothing online is switched on. */
     fun ensure(ctx: Context, scope: CoroutineScope, years: IntRange, p: Prefs = Store.prefs) {
         val jobs = mutableListOf<Pair<String, String>>()
-        val countries = (listOf(p.holCountry).filter { "legal" in p.holKinds } + p.holExtra).filter { it.isNotEmpty() && it !in OFFLINE }.distinct()
+        // countries without offline rules only when "Feiertage für weitere Länder laden" is on (Online-Funktionen)
+        val countries = if (!p.holOnline) emptyList()
+            else (listOf(p.holCountry).filter { "legal" in p.holKinds } + p.holExtra).filter { it.isNotEmpty() && it !in OFFLINE }.distinct()
         for (y in years) {
             countries.forEach { cc -> jobs += "pub-$cc-$y.json" to "https://date.nager.at/api/v3/PublicHolidays/$y/$cc" }
             if (p.schoolHol && p.holCountry.isNotEmpty()) {

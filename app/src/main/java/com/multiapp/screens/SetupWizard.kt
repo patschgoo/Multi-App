@@ -88,7 +88,7 @@ fun SetupWizard(onDone: () -> Unit) {
         },
         Step(Icons.Rounded.Palette, "Aussehen", "Hell, dunkel und deine Farbe.", quick = true) { LookSection() },
         Step(Icons.Rounded.CalendarMonth, "Kalender", "Wo sollen deine Termine liegen?", quick = true) { CalendarChoice() },
-        Step(Icons.Rounded.Celebration, "Feiertage", "Land und Region für Feiertage, und welche besonderen Tage der Kalender zeigt. Wird offline berechnet, nur Länder mit „online“ werden geladen.") { HolidayPrefs() },
+        Step(Icons.Rounded.Celebration, "Feiertage", "Land und Region für Feiertage, und welche besonderen Tage der Kalender zeigt. Wird offline berechnet, Länder mit „online“ nur, wenn du es erlaubst.") { HolidayPrefs() },
         Step(Icons.Rounded.VerifiedUser, "Berechtigungen", "Nur was du nutzen willst. Ohne Berechtigung bleibt der Teil einfach leer.") { PermissionsContent() },
         Step(Icons.Rounded.Public, "Online-Funktionen", "Alles ist aus, bis du es einschaltest. Die empfohlenen lohnen sich.") { OnlineContent() },
         Step(Icons.Rounded.Lock, "Sperre", "Die ganze App oder nur die Notizen mit Fingerabdruck oder Passwort schützen.", quick = true) { LockSection() },
