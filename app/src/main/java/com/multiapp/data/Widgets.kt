@@ -95,7 +95,8 @@ object Widgets {
         v.setOnClickPendingIntent(R.id.root, open(ctx, 2, "AUFGABEN"))
         v.setOnClickPendingIntent(R.id.add, open(ctx, 3, "AUFGABEN", "new"))
         return styled(ctx, v, listOf(R.id.title to 15f) to 2, listOf(R.id.empty to 14f) to 1,
-            listOf(R.id.t1, R.id.t2, R.id.t3, R.id.t4, R.id.t5, R.id.t6).map { it to 15f } to 0)
+            listOf(R.id.t1, R.id.t2, R.id.t3, R.id.t4, R.id.t5, R.id.t6, R.id.add).map { it to (if (it == R.id.add) 20f else 15f) } to 0,
+            chips = listOf(R.id.add))
     }
 
     private fun bookmarks(ctx: Context): RemoteViews {
@@ -126,26 +127,41 @@ object Widgets {
         }
         v.setOnClickPendingIntent(R.id.new_note, open(ctx, 5, "NOTIZEN", "new"))
         v.setOnClickPendingIntent(R.id.new_check, open(ctx, 6, "NOTIZEN", "newcheck"))
-        return styled(ctx, v, listOf(R.id.pinned to 14f, R.id.new_note to 14f, R.id.new_check to 14f) to 0)
+        return styled(ctx, v, listOf(R.id.pinned to 14f, R.id.new_note to 14f, R.id.new_check to 14f) to 0,
+            chips = listOf(R.id.new_note, R.id.new_check))
     }
 
     /**
      * Applies Einstellungen › Widgets: background opacity, light/dark colours and text size.
-     * Each group is (view id to base text size in sp) with a role: 0 text, 1 secondary, 2 accent.
+     * Each group is (view id to base text size in sp) with a role: 0 text, 1 secondary, 2 accent; [chips] are the round buttons.
+     * With "App-Farben" the widgets follow the app's Hell/Dunkel choice and accent colour, else they look as before
+     * (phone's light/dark, blue).
      */
-    private fun styled(ctx: Context, v: RemoteViews, vararg groups: Pair<List<Pair<Int, Float>>, Int>): RemoteViews {
+    private fun styled(ctx: Context, v: RemoteViews, vararg groups: Pair<List<Pair<Int, Float>>, Int>, chips: List<Int> = emptyList()): RemoteViews {
         val l = Store.look
+        val app = l.wColors == 0
+        val sysNight = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val dark = when (l.wTheme) {
             1 -> false; 2 -> true
-            else -> (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            else -> if (app) when (Store.settings.themeMode) { 1 -> false; 2 -> true; else -> sysNight } else sysNight
         }
-        val bg = if (dark) 0x1B1C22 else 0xF4F3FB
-        val colors = if (dark) intArrayOf(0xFFE4E5EF.toInt(), 0xFFC5C6D0.toInt(), 0xFFB6C4FF.toInt())
-            else intArrayOf(0xFF1A1B21.toInt(), 0xFF45464F.toInt(), 0xFF3755C3.toInt())
+        val own = if (app) com.multiapp.ui.appWidgetColors(ctx, dark) else null
+        val bg = (own?.get(0) ?: if (dark) 0x1B1C22 else 0xF4F3FB) and 0xFFFFFF
+        val chip = (own?.get(2) ?: if (dark) 0x2E3A66 else 0xDDE1FF) and 0xFFFFFF
+        val colors = if (dark) intArrayOf(0xFFE4E5EF.toInt(), 0xFFC5C6D0.toInt(), own?.get(1) ?: 0xFFB6C4FF.toInt())
+            else intArrayOf(0xFF1A1B21.toInt(), 0xFF45464F.toInt(), own?.get(1) ?: 0xFF3755C3.toInt())
         if (Build.VERSION.SDK_INT >= 31) {
             val a = (l.wAlpha.coerceIn(0f, 1f) * 255).toInt()
             v.setInt(R.id.root, "setBackgroundResource", R.drawable.widget_bg_white)
             v.setColorStateList(R.id.root, "setBackgroundTintList", android.content.res.ColorStateList.valueOf((a shl 24) or bg))
+            chips.forEach { id ->
+                v.setInt(id, "setBackgroundResource", R.drawable.widget_chip_white)
+                v.setColorStateList(id, "setBackgroundTintList", android.content.res.ColorStateList.valueOf((0xFF shl 24) or chip))
+            }
+        } else {
+            // Android 10/11: no tinting; at least light or dark to match the text colours
+            v.setInt(R.id.root, "setBackgroundResource", if (dark) R.drawable.widget_bg_dark else R.drawable.widget_bg_light)
+            chips.forEach { id -> v.setInt(id, "setBackgroundResource", if (dark) R.drawable.widget_chip_dark else R.drawable.widget_chip_light) }
         }
         groups.forEach { (ids, role) ->
             ids.forEach { (id, size) ->

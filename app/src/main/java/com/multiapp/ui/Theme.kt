@@ -122,6 +122,27 @@ private fun schemeFor(seed: Color, dark: Boolean, black: Boolean): ColorScheme {
     )
 }
 
+/**
+ * Colours for the home-screen widgets when they follow the app (Einstellungen › Widgets › App-Farben):
+ * background, accent and button colour, by the same rules as the app's colour scheme.
+ */
+fun appWidgetColors(ctx: android.content.Context, dark: Boolean): IntArray {
+    val s = Store.settings
+    val l = Store.look
+    val dyn = l.dynamic && Build.VERSION.SDK_INT >= 31
+    if (!dyn && s.accent == 0 && l.colorStyle == 0) return if (dark)
+        intArrayOf(if (s.black) 0xFF111114.toInt() else 0xFF1E1F25.toInt(), 0xFFB8C4FF.toInt(), 0xFF2C3A75.toInt())
+    else intArrayOf(0xFFF4F3FB.toInt(), 0xFF3755C3.toInt(), 0xFFDDE1FF.toInt())
+    val base = when {
+        Build.VERSION.SDK_INT >= 31 && dyn -> ctx.getColor(android.R.color.system_accent1_500)
+        s.accent == Accents.size -> s.customAccent
+        else -> Accents.getOrElse(s.accent) { Accents[0] }.second.toArgb()
+    }
+    val seed = withSat(Color(base), StyleSat[l.colorStyle.coerceIn(0, 3)]).toArgb()
+    return if (dark) intArrayOf(if (s.black) 0xFF111114.toInt() else ColorMath.tone(seed, .125f, .12f), ColorMath.tone(seed, .82f), ColorMath.tone(seed, .3f, .45f))
+    else intArrayOf(ColorMath.tone(seed, .965f, .35f), ColorMath.readableTone(seed, .45f, Color.White.toArgb()), ColorMath.tone(seed, .91f))
+}
+
 /** Rounded shape that follows the corner setting (Einstellungen › Aussehen › Ecken). [dp] is the size at the default. */
 fun rs(dp: Int) = RoundedCornerShape((dp * Store.look.corners / 20f).dp)
 

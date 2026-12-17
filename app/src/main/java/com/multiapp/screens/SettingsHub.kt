@@ -276,12 +276,14 @@ private fun BackupStatusCard() {
         else -> "Alles gesichert" to "Zuletzt ${com.multiapp.ui.relDay(com.multiapp.ui.millisToDate(last.lastRun))} ${com.multiapp.ui.millisToTime(last.lastRun).let { "%02d:%02d".format(it.hour, it.minute) }} · ${last.name}"
     }
     val ok = jobs.isNotEmpty() && !failed && last != null
-    val bg = when { failed -> MaterialTheme.colorScheme.errorContainer; ok -> Color(0xFF1F3326); else -> MaterialTheme.colorScheme.surfaceContainerHigh }
-    val fg = when { failed -> MaterialTheme.colorScheme.onErrorContainer; ok -> Color(0xFFD6F5DF); else -> MaterialTheme.colorScheme.onSurface }
+    // "Alles gesichert" in green, light or dark with the app's Hell/Dunkel
+    val dark = com.multiapp.ui.isAppDark()
+    val bg = when { failed -> MaterialTheme.colorScheme.errorContainer; ok -> if (dark) Color(0xFF1F3326) else Color(0xFFE3F4E8); else -> MaterialTheme.colorScheme.surfaceContainerHigh }
+    val fg = when { failed -> MaterialTheme.colorScheme.onErrorContainer; ok -> if (dark) Color(0xFFD6F5DF) else Color(0xFF0F3A1E); else -> MaterialTheme.colorScheme.onSurface }
     Surface(shape = rs(20), color = bg, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(when { failed -> Icons.Rounded.ErrorOutline; ok -> Icons.Rounded.CheckCircle; else -> Icons.Rounded.CloudQueue }, null,
-                Modifier.size(30.dp), tint = if (ok) Color(0xFF8FD6A6) else fg)
+                Modifier.size(30.dp), tint = if (ok) (if (dark) Color(0xFF8FD6A6) else Color(0xFF2E7D32)) else fg)
             Column(Modifier.padding(start = 12.dp)) {
                 Text(title, fontWeight = FontWeight.Medium, color = fg, style = MaterialTheme.typography.titleMedium)
                 Text(sub, color = fg.copy(alpha = .85f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)

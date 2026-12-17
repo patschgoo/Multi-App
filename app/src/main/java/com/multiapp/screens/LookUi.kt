@@ -337,23 +337,27 @@ fun WidgetLookSection() {
     val ctx = LocalContext.current
     val l = Store.look
     fun set(n: Look) { setLook(n); com.multiapp.data.Widgets.requestUpdate(ctx) }
-    val dark = when (l.wTheme) { 1 -> false; 2 -> true; else -> MaterialTheme.colorScheme.background.luminance() < .5f }
-    val bg = (if (dark) Color(0xFF1B1C22) else Color(0xFFF4F3FB)).copy(alpha = l.wAlpha)
+    // Same colours as Widgets.styled: the app's Hell/Dunkel and accent, or the classic look (phone's light/dark, blue)
+    val app = l.wColors == 0
+    val dark = when (l.wTheme) { 1 -> false; 2 -> true; else -> if (app) com.multiapp.ui.isAppDark() else androidx.compose.foundation.isSystemInDarkTheme() }
+    val own = if (app) com.multiapp.ui.appWidgetColors(ctx, dark) else null
+    val bg = Color(own?.get(0) ?: if (dark) 0xFF1B1C22.toInt() else 0xFFF4F3FB.toInt()).copy(alpha = l.wAlpha)
     val fg = if (dark) Color(0xFFE3E2E9) else Color(0xFF1A1B21)
+    val accent = Color(own?.get(1) ?: if (dark) 0xFFB6C4FF.toInt() else 0xFF3755C3.toInt())
     Box(Modifier.fillMaxWidth().clip(rs(18)).background(Brush.linearGradient(listOf(Color(0xFF7D9A6B), Color(0xFFC7B27A), Color(0xFF5F7F8F)))).padding(14.dp)) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(bg).padding(12.dp)) {
-            Text("Heute · Do., 17. Dez.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, fontSize = androidx.compose.ui.unit.TextUnit(14f * l.wText, androidx.compose.ui.unit.TextUnitType.Sp))
+            Text("Heute · Do., 17. Dez.", color = accent, fontWeight = FontWeight.Medium, fontSize = androidx.compose.ui.unit.TextUnit(14f * l.wText, androidx.compose.ui.unit.TextUnitType.Sp))
             Text("19:00  Weihnachtsfeier", color = fg, fontSize = androidx.compose.ui.unit.TextUnit(14f * l.wText, androidx.compose.ui.unit.TextUnitType.Sp))
             Text("○  Geschenk kaufen", color = fg, fontSize = androidx.compose.ui.unit.TextUnit(14f * l.wText, androidx.compose.ui.unit.TextUnitType.Sp))
         }
     }
     LookSlider("Deckkraft", l.wAlpha, 0f..1f, "${(l.wAlpha * 100).toInt()} %") { set(Store.look.copy(wAlpha = it)) }
     Label("Farben", 0)
-    ChoiceRow(listOf("Wie App", "Hell", "Dunkel"), l.wTheme) { set(l.copy(wTheme = it)) }
+    ChoiceRow(listOf("Wie die App", "Klassisch blau"), l.wColors) { set(l.copy(wColors = it)) }
+    ChoiceRow(listOf(if (app) "Wie App" else "Wie Handy", "Hell", "Dunkel"), l.wTheme) { set(l.copy(wTheme = it)) }
     LookSlider("Textgröße", l.wText, .8f..1.4f, "${(l.wText * 100).toInt()} %", steps = 5) { set(Store.look.copy(wText = (it * 10).toInt() / 10f)) }
 }
 
-private fun Color.luminance() = androidx.core.graphics.ColorUtils.calculateLuminance(copy(alpha = 1f).toArgb()).toFloat()
 
 /** Einstellungen › Bedienung: animations, vibration, swiping between areas, confetti. */
 @Composable
