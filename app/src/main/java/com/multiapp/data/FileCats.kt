@@ -165,7 +165,7 @@ object Installers {
                 val meta = (z.getEntry("manifest.json") ?: z.getEntry("info.json"))?.let { e -> z.getInputStream(e).use { JSONObject(it.readBytes().decodeToString()) } }
                 val pkg = meta?.optString("package_name")?.ifBlank { null } ?: meta?.optString("pname")?.ifBlank { null }
                 val code = meta?.optLong("version_code", -1)?.takeIf { it >= 0 } ?: meta?.optLong("versioncode", -1)?.takeIf { it >= 0 }
-                if (pkg != null && code != null) return@use ApkInfo(pkg, meta.optString("name").ifBlank { meta.optString("app_name").ifBlank { null } },
+                if (meta != null && pkg != null && code != null) return@use ApkInfo(pkg, meta.optString("name").ifBlank { meta.optString("app_name").ifBlank { null } },
                     meta.optString("version_name").ifBlank { meta.optString("release_version").ifBlank { null } }, code, status(ctx, pkg, code))
                 val base = z.getEntry("base.apk") ?: z.entries().asSequence().firstOrNull { it.name.endsWith(".apk") && !it.name.contains("split", true) }
                     ?: return@use null
