@@ -109,6 +109,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -137,6 +138,7 @@ private sealed class FView {
     data class Cat(val cat: com.multiapp.data.Cat) : FView()
     data object Trash : FView()
     data object Analysis : FView()
+    data object Net : FView()
 }
 
 fun kindIcon(k: Kind): Pair<ImageVector, Color> = when (k) {
@@ -176,13 +178,16 @@ fun FilesScreen(nav: Nav) {
     val vols by produceState(listOf<Volume>(), refresh, access) { value = withContext(Dispatchers.IO) { Volumes.all(ctx) } }
     fun volRoot(f: File): Volume? = vols.filter { f.absolutePath.startsWith(it.root.absolutePath) }.maxByOrNull { it.root.absolutePath.length }
     var sortMenu by remember { mutableStateOf(false) }
+    var remoteConf by remember { mutableStateOf<com.multiapp.data.net.ServerConf?>(null) }
     var browse by remember { mutableStateOf<File?>(null) }
     LaunchedEffect(nav.pending) {
         nav.take()?.let { a ->
             if (a.startsWith("dir:")) view = FView.Dir(File(a.removePrefix("dir:")))
             if (a == "scan") scanning = true
+            if (a == "net") view = FView.Net
         }
     }
+    remoteConf?.let { c -> RemoteBrowser(c, nav) { remoteConf = null }; return }
     browse?.let { f ->
         ArchiveBrowser(f, onClose = { browse = null }) { dir -> browse = null; refresh++; view = FView.Dir(dir) }
         return
@@ -225,6 +230,7 @@ fun FilesScreen(nav: Nav) {
         is FView.Cat -> v.cat.title
         FView.Trash -> "Papierkorb"
         FView.Analysis -> "Speicheranalyse"
+        FView.Net -> "Netzwerk"
     }
 
     Scaffold(
@@ -320,9 +326,10 @@ fun FilesScreen(nav: Nav) {
                 }
             }
             when (val v = view) {
-                FView.Home -> FilesHome(refresh, access, vols, onDir = { view = FView.Dir(it) }, onCat = { c -> view = FView.Cat(c) },
+                FView.Home -> FilesHome(refresh, access, vols, onDir = { view = FView.Dir(it) }, onCat = { c -> view = FView.Cat(c) }, onNet = { view = FView.Net },
                     onTrash = { view = FView.Trash }, onFile = { openFile(it) }, onAnalysis = { view = FView.Analysis },
                     onScan = { scanning = true }, onScans = { view = FView.Dir(com.multiapp.data.scan.Pipeline.scansDir.apply { mkdirs() }) })
+                FView.Net -> NetworkHome { remoteConf = it }
                 FView.Analysis -> StorageAnalysis(refresh, onFile = { openFile(it) }) { refresh++ }
                 is FView.Dir -> {
                     val vr = volRoot(v.dir)
@@ -497,7 +504,7 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: (File) -> Unit, onCat: (Cat) -> Unit, onTrash: () -> Unit, onFile: (File) -> Unit, onAnalysis: () -> Unit,
+private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: (File) -> Unit, onCat: (Cat) -> Unit, onNet: () -> Unit, onTrash: () -> Unit, onFile: (File) -> Unit, onAnalysis: () -> Unit,
                       onScan: () -> Unit, onScans: () -> Unit) {
     val ctx = LocalContext.current
     val usage by produceState(emptyMap<Kind, Long>(), refresh, access) { value = withContext(Dispatchers.IO) { FileOps.usage(ctx) } }
@@ -566,6 +573,22 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = .8f))
                     }
                     TextButton(onClick = onScans) { Text("Scans") }
+                }
+            }
+        }
+        item {
+            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Row(Modifier.clickable(onClick = onNet).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(Icons.Rounded.Lan, Color(0xFF3D8BD9), 40.dp)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("Netzwerk", fontWeight = FontWeight.Medium)
+                        Text(
+                            if (com.multiapp.data.net.ShareService.ftpOn || com.multiapp.data.net.ShareService.webOn) "Übertragung ist an"
+                            else "Raspberry Pi, NAS, PC, FTP, Nextcloud · Zugriff vom PC",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

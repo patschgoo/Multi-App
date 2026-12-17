@@ -1,0 +1,424 @@
+package com.multiapp.screens
+
+import android.Manifest
+import android.net.Uri
+import android.os.Build
+import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.multiapp.data.ArchiveOps
+import com.multiapp.data.Store
+import com.multiapp.data.net.Proto
+import com.multiapp.data.net.RFile
+import com.multiapp.data.net.Remote
+import com.multiapp.data.net.Secret
+import com.multiapp.data.net.ServerConf
+import com.multiapp.data.net.ShareService
+import com.multiapp.ui.ConfirmDialog
+import com.multiapp.ui.IconTile
+import com.multiapp.ui.fmtDate
+import com.multiapp.ui.fmtSize
+import com.multiapp.ui.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+private fun protoIcon(p: Proto): Pair<ImageVector, Color> = when (p) {
+    Proto.SFTP -> Icons.Rounded.Dns to Color(0xFFC51A4A) // Raspberry red
+    Proto.SMB -> Icons.Rounded.Lan to Color(0xFF3D8BD9)
+    Proto.FTP -> Icons.Rounded.Storage to Color(0xFF7B4FBB)
+    Proto.WEBDAV -> Icons.Rounded.Cloud to Color(0xFF0082C9)
+}
+
+/** Dateien › Netzwerk: saved servers, "Zugriff vom PC" (FTP server) and "WLAN-Übertragung" (browser). */
+@Composable
+fun NetworkHome(onOpen: (ServerConf) -> Unit) {
+    val ctx = LocalContext.current
+    var editing by remember { mutableStateOf<ServerConf?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var menuFor by remember { mutableStateOf<Long?>(null) }
+    var deleting by remember { mutableStateOf<ServerConf?>(null) }
+    val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    fun ensureNotif() { if (Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    val ip = remember(ShareService.ftpOn, ShareService.webOn) { ShareService.wifiIp(ctx) }
+
+    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+        item { Head("Verbindungen") }
+        item {
+            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    if (Store.servers.isEmpty()) Text("Noch keine Server. Zum Beispiel deinen Raspberry Pi (SFTP), eine Windows-Freigabe oder NAS (SMB), FTP oder Nextcloud (WebDAV).",
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Store.servers.forEach { c ->
+                        Row(Modifier.fillMaxWidth().clickable { onOpen(c) }.padding(start = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val (ic, col) = protoIcon(c.proto)
+                            IconTile(ic, col, 40.dp)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(c.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            androidx.compose.foundation.layout.Box {
+                                IconButton(onClick = { menuFor = c.id }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                                DropdownMenu(menuFor == c.id, { menuFor = null }) {
+                                    DropdownMenuItem(text = { Text("Bearbeiten") }, onClick = { menuFor = null; editing = c })
+                                    DropdownMenuItem(text = { Text("Löschen") }, onClick = { menuFor = null; deleting = c })
+                                }
+                            }
+                        }
+                    }
+                    TextButton(onClick = { adding = true }, modifier = Modifier.padding(start = 6.dp)) {
+                        Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Text("  Server hinzufügen (SFTP, SMB, FTP, WebDAV)")
+                    }
+                }
+            }
+        }
+        item { Head("Zugriff vom PC") }
+        item {
+            ShareCard(
+                on = ShareService.ftpOn,
+                title = if (ShareService.ftpOn) "FTP-Server läuft" else "FTP-Server",
+                sub = "Das Handy wird zum Laufwerk: Adresse im Windows-Explorer oder Finder eingeben. Läuft nur, solange du es eingeschaltet lässt.",
+                toggle = { on -> if (on) ensureNotif(); ShareService.set(ctx, on, ShareService.webOn) },
+            ) {
+                if (ShareService.ftpOn) {
+                    Text("ftp://$ip:2121", fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    Text("Benutzer: multiapp · Passwort: ${ShareService.ftpPass}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item { Head("WLAN-Übertragung") }
+        item {
+            ShareCard(
+                on = ShareService.webOn,
+                title = if (ShareService.webOn) "Im Browser öffnen" else "Übertragung im Browser",
+                sub = "Auf jedem PC, Tablet oder Handy im selben WLAN: Adresse öffnen, Code eingeben, Dateien hineinziehen oder herunterladen. Kein Programm nötig.",
+                toggle = { on -> if (on) ensureNotif(); ShareService.set(ctx, ShareService.ftpOn, on) },
+            ) {
+                if (ShareService.webOn) {
+                    Text("http://$ip:8080", fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    Text("Code: ${ShareService.webPin}", style = MaterialTheme.typography.titleSmall)
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Nur Download-Ordner freigeben")
+                    Text("Statt des ganzen Speichers (gilt beim nächsten Einschalten)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(ShareService.downloadsOnly, { ShareService.downloadsOnly = it })
+            }
+            ShareService.error?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error) }
+            if ((ShareService.ftpOn || ShareService.webOn) && ip == null) Text("Kein WLAN gefunden: PC und Handy müssen im selben Netz sein.",
+                Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error)
+        }
+    }
+
+    if (adding) ServerDialog(null, { adding = false }) { Store.servers.add(it); Store.save(); adding = false }
+    editing?.let { e -> ServerDialog(e, { editing = null }) { n -> val i = Store.servers.indexOfFirst { it.id == e.id }; if (i >= 0) Store.servers[i] = n; Store.save(); editing = null } }
+    deleting?.let { d -> ConfirmDialog("Verbindung löschen?", "„${d.name}“ wird aus der Liste entfernt. Auf dem Server wird nichts gelöscht.", onDismiss = { deleting = null }) {
+        Store.servers.removeAll { it.id == d.id }; Store.save()
+    } }
+}
+
+@Composable
+private fun Head(t: String) = Text(t, Modifier.padding(start = 24.dp, top = 14.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+
+@Composable
+private fun ShareCard(on: Boolean, title: String, sub: String, toggle: (Boolean) -> Unit, content: @Composable () -> Unit) {
+    Surface(shape = RoundedCornerShape(18.dp), color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                Switch(on, toggle)
+            }
+            content()
+            if (!on) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ServerDialog(initial: ServerConf?, onDismiss: () -> Unit, onSave: (ServerConf) -> Unit) {
+    var proto by remember { mutableStateOf(initial?.proto ?: Proto.SFTP) }
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var host by remember { mutableStateOf(initial?.host ?: "") }
+    var port by remember { mutableStateOf((initial?.port ?: Proto.SFTP.port).toString()) }
+    var user by remember { mutableStateOf(initial?.user ?: "") }
+    var pass by remember { mutableStateOf(initial?.pass?.let { Secret.open(it) } ?: "") }
+    var share by remember { mutableStateOf(initial?.share ?: "") }
+    var start by remember { mutableStateOf(initial?.start ?: "") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "Server hinzufügen" else "Server bearbeiten") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    Proto.entries.forEachIndexed { i, p ->
+                        SegmentedButton(proto == p, {
+                            if (port == proto.port.toString()) port = p.port.toString()
+                            proto = p
+                        }, SegmentedButtonDefaults.itemShape(i, Proto.entries.size), icon = {}) { Text(p.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                    }
+                }
+                Text(when (proto) {
+                    Proto.SFTP -> "Raspberry Pi, Linux-PC oder NAS mit SSH. Benutzer z. B. „pi“."
+                    Proto.SMB -> "Windows-Freigabe, FRITZ!NAS, Synology oder Samba. Freigabe = Name des freigegebenen Ordners."
+                    Proto.FTP -> "Klassischer FTP-Server (unverschlüsselt, am besten nur im Heimnetz)."
+                    Proto.WEBDAV -> "Nextcloud: https://cloud…/remote.php/dav/files/BENUTZER"
+                }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(name, { name = it }, label = { Text("Name (z. B. Raspberry Pi)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(host, { host = it }, label = { Text(if (proto == Proto.WEBDAV) "Adresse (URL)" else "Adresse (z. B. 192.168.178.50)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                if (proto != Proto.WEBDAV) OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("Port") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                if (proto == Proto.SMB) OutlinedTextField(share, { share = it }, label = { Text("Freigabe") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(user, { user = it }, label = { Text("Benutzer") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(pass, { pass = it }, label = { Text("Passwort") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                OutlinedTextField(start, { start = it }, label = { Text("Startordner (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = host.isNotBlank(), onClick = {
+                val base = initial ?: ServerConf(name = "", proto = proto, host = "")
+                onSave(base.copy(name = name.ifBlank { host.substringAfter("://").substringBefore('/') }, proto = proto, host = host.trim(),
+                    port = port.toIntOrNull() ?: proto.port, user = user.trim(), pass = Secret.seal(pass), share = share.trim(), start = start.trim(),
+                    hostKey = if (initial != null && initial.host == host.trim()) initial.hostKey else null))
+            }) { Text("Speichern") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
+
+/** Browse one server: folders, download to Download/, upload from the phone, new folder, delete. */
+@Composable
+fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var remote by remember { mutableStateOf<Remote?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var path by remember { mutableStateOf<String?>(null) }
+    var files by remember { mutableStateOf<List<RFile>?>(null) }
+    var tick by remember { mutableStateOf(0) }
+    var job by remember { mutableStateOf<Triple<String, Long, Long>?>(null) } // label, done, total
+    var askPw by remember { mutableStateOf(false) }
+    var pw by remember { mutableStateOf(Secret.open(conf.pass)) }
+    var newDir by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf<RFile?>(null) }
+    var del by remember { mutableStateOf<RFile?>(null) }
+    val io = remember { java.util.concurrent.Executors.newSingleThreadExecutor() }
+    val dispatcher = remember { io.asCoroutineDispatcher() }
+
+    LaunchedEffect(conf.id, pw) {
+        if (conf.pass.isNotEmpty() && pw.isEmpty()) { askPw = true; return@LaunchedEffect }
+        err = null
+        val r = withContext(dispatcher) { runCatching { Remote.open(conf, pw) } }
+        r.onSuccess { (rem, newConf) ->
+            remote = rem; path = rem.home
+            if (newConf.hostKey != conf.hostKey) { val i = Store.servers.indexOfFirst { it.id == conf.id }; if (i >= 0) { Store.servers[i] = newConf; Store.save() } }
+        }.onFailure { err = it.message ?: it.javaClass.simpleName }
+    }
+    DisposableEffect(Unit) { onDispose { val r = remote; io.execute { runCatching { r?.close() } }; io.shutdown() } }
+    LaunchedEffect(remote, path, tick) {
+        val r = remote ?: return@LaunchedEffect
+        val p = path ?: return@LaunchedEffect
+        files = null
+        files = withContext(dispatcher) { runCatching { r.list(p).sortedWith(compareBy({ !it.dir }, { it.name.lowercase() })) } }
+            .onFailure { err = it.message }.getOrNull() ?: emptyList()
+    }
+    BackHandler {
+        val p = path
+        if (p != null && p != "/" && p.trimEnd('/') != remote?.home?.trimEnd('/')) path = Remote.parent(p) else onClose()
+    }
+
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        val r = remote ?: return@rememberLauncherForActivityResult
+        val dir = path ?: return@rememberLauncherForActivityResult
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            var n = 0
+            uris.forEach { u ->
+                val (name, size) = ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) (c.getString(0) ?: "Datei") to c.getLong(1) else null
+                } ?: ("Datei" to 0L)
+                job = Triple("↑ $name", 0, size)
+                val ok = withContext(dispatcher) {
+                    runCatching { ctx.contentResolver.openInputStream(u)!!.use { r.upload(it, Remote.join(dir, name)) { d -> job = Triple("↑ $name", d, size) } } }
+                }
+                ok.onSuccess { n++ }.onFailure { toast(ctx, "$name: ${it.message}") }
+            }
+            job = null; toast(ctx, "$n Datei(en) hochgeladen"); tick++
+        }
+    }
+
+    fun download(f: RFile) {
+        val r = remote ?: return
+        scope.launch {
+            val dest = ArchiveOps.uniqueFile(ArchiveOps.downloads, f.name)
+            job = Triple("↓ ${f.name}", 0, f.size)
+            val ok = withContext(dispatcher) {
+                runCatching { dest.outputStream().use { o -> r.download(f.path, o) { d -> job = Triple("↓ ${f.name}", d, f.size) } } }
+            }
+            job = null
+            ok.onSuccess {
+                android.media.MediaScannerConnection.scanFile(ctx, arrayOf(dest.path), null, null)
+                toast(ctx, "In Download gespeichert: ${dest.name}")
+            }.onFailure { dest.delete(); toast(ctx, "Download fehlgeschlagen: ${it.message}") }
+        }
+    }
+
+    androidx.compose.material3.Scaffold(
+        topBar = {
+            com.multiapp.ui.ModuleTopBar(conf.name, nav, onBack = onClose) {
+                if (remote != null) {
+                    IconButton(onClick = { newDir = true }) { Icon(Icons.Rounded.CreateNewFolder, "Neuer Ordner") }
+                    IconButton(onClick = { pick.launch(arrayOf("*/*")) }) { Icon(Icons.Rounded.Upload, "Hochladen") }
+                }
+            }
+        },
+        bottomBar = {
+            job?.let { (label, done, total) ->
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp)) {
+                        Row { Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (total > 0) "${done * 100 / total} %" else fmtSize(done)) }
+                        if (total > 0) LinearProgressIndicator(progress = { (done.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                        else LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
+                        Text("${fmtSize(done)}${if (total > 0) " von " + fmtSize(total) else ""}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            Text(path ?: conf.subtitle, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            when {
+                err != null -> Column(Modifier.padding(20.dp)) {
+                    Text("Verbindung fehlgeschlagen", fontWeight = FontWeight.Medium)
+                    Text(err ?: "", color = MaterialTheme.colorScheme.error)
+                    Text("Prüfe Adresse, Port, Benutzer und Passwort und ob Handy und Gerät im selben Netz sind.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                    TextButton(onClick = { askPw = true }) { Text("Passwort eingeben") }
+                }
+                remote == null || files == null -> { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)); Text("Verbinde …", Modifier.padding(horizontal = 20.dp)) }
+                else -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                    if (files!!.isEmpty()) item { Text("Leerer Ordner", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    items(files!!, key = { it.path }) { f ->
+                        Row(Modifier.fillMaxWidth().clickable { if (f.dir) path = f.path else download(f) }.padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            if (f.dir) IconTile(Icons.Rounded.Folder, Color(0xFFF2B134), 38.dp)
+                            else { val (ic, c) = kindIcon(com.multiapp.data.FileOps.kind(File(f.name))); IconTile(ic, c, 38.dp) }
+                            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(if (f.dir) "Ordner" else "${fmtSize(f.size)} · ${if (f.time > 0) fmtDate(f.time) else ""}", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            androidx.compose.foundation.layout.Box {
+                                IconButton(onClick = { menu = f }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                                DropdownMenu(menu == f, { menu = null }) {
+                                    if (!f.dir) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Download, null) }, text = { Text("Herunterladen") }, onClick = { menu = null; download(f) })
+                                    if (f.dir) DropdownMenuItem(leadingIcon = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }, text = { Text("Öffnen") }, onClick = { menu = null; path = f.path })
+                                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Löschen") }, onClick = { menu = null; del = f })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (askPw) PasswordDialog("Passwort für ${conf.name}", confirm = false, onDismiss = { askPw = false; if (remote == null) onClose() }) { p ->
+        askPw = false; err = null; pw = p
+        val i = Store.servers.indexOfFirst { it.id == conf.id }
+        if (i >= 0) { Store.servers[i] = Store.servers[i].copy(pass = Secret.seal(p)); Store.save() }
+    }
+    if (newDir) NameDialog("Neuer Ordner", "") { n ->
+        newDir = false
+        val r = remote; val p = path
+        if (!n.isNullOrBlank() && r != null && p != null) scope.launch {
+            withContext(dispatcher) { runCatching { r.mkdir(Remote.join(p, n.trim())) } }.onFailure { toast(ctx, "Fehler: ${it.message}") }
+            tick++
+        }
+    }
+    del?.let { f -> ConfirmDialog("Auf dem Server löschen?", "„${f.name}“ wird auf ${conf.name} endgültig gelöscht${if (f.dir) " (mit Inhalt, falls der Server das erlaubt)" else ""}.",
+        onDismiss = { del = null }) {
+        val r = remote
+        if (r != null) scope.launch {
+            withContext(dispatcher) { runCatching { r.delete(f) } }.onFailure { toast(ctx, "Löschen fehlgeschlagen: ${it.message}") }
+            tick++
+        }
+    } }
+}
+

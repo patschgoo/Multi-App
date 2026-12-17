@@ -1,0 +1,240 @@
+package com.multiapp.data.net
+
+import com.hierynomus.msdtyp.AccessMask
+import com.hierynomus.msfscc.FileAttributes
+import com.hierynomus.mssmb2.SMB2CreateDisposition
+import com.hierynomus.mssmb2.SMB2ShareAccess
+import com.hierynomus.smbj.SMBClient
+import com.hierynomus.smbj.auth.AuthenticationContext
+import com.hierynomus.smbj.connection.Connection
+import com.hierynomus.smbj.session.Session
+import com.hierynomus.smbj.share.DiskShare
+import com.jcraft.jsch.ChannelSftp
+import com.jcraft.jsch.JSch
+import com.jcraft.jsch.SftpProgressMonitor
+import okhttp3.Credentials
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
+import org.apache.commons.net.ftp.FTP
+import org.apache.commons.net.ftp.FTPClient
+import org.xmlpull.v1.XmlPullParser
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.URI
+import java.net.URLDecoder
+import java.util.EnumSet
+import java.util.concurrent.TimeUnit
+
+data class RFile(val name: String, val path: String, val dir: Boolean, val size: Long, val time: Long)
+
+/** One open connection to a server. All calls block: use them on a background thread. */
+interface Remote : AutoCloseable {
+    /** folder shown first */
+    val home: String
+    fun list(path: String): List<RFile>
+    fun download(path: String, out: OutputStream, progress: (Long) -> Unit)
+    fun upload(input: InputStream, path: String, progress: (Long) -> Unit)
+    fun mkdir(path: String)
+    fun delete(f: RFile)
+
+    companion object {
+        /** Connects; for SFTP the returned conf may carry the newly seen host key to save. */
+        fun open(c: ServerConf, pw: String): Pair<Remote, ServerConf> = when (c.proto) {
+            Proto.SFTP -> SftpRemote.connect(c, pw)
+            Proto.FTP -> FtpRemote(c, pw) to c
+            Proto.SMB -> SmbRemote(c, pw) to c
+            Proto.WEBDAV -> DavRemote(c, pw) to c
+        }
+
+        fun join(dir: String, name: String) = (if (dir.endsWith("/")) dir else "$dir/") + name
+        fun parent(p: String): String = p.trimEnd('/').substringBeforeLast('/', "").ifEmpty { "/" }
+    }
+}
+
+private class CountingOut(val o: OutputStream, val cb: (Long) -> Unit) : OutputStream() {
+    var n = 0L
+    override fun write(b: Int) { o.write(b); n++; cb(n) }
+    override fun write(b: ByteArray, off: Int, len: Int) { o.write(b, off, len); n += len; cb(n) }
+    override fun flush() = o.flush()
+    override fun close() = o.close()
+}
+
+private class CountingIn(val i: InputStream, val cb: (Long) -> Unit) : InputStream() {
+    var n = 0L
+    override fun read(): Int = i.read().also { if (it >= 0) { n++; cb(n) } }
+    override fun read(b: ByteArray, off: Int, len: Int): Int = i.read(b, off, len).also { if (it > 0) { n += it; cb(n) } }
+    override fun close() = i.close()
+}
+
+// ---------------- SFTP (Raspberry Pi, Linux, NAS with SSH) ----------------
+class SftpRemote private constructor(private val session: com.jcraft.jsch.Session, private val ch: ChannelSftp, start: String) : Remote {
+    override val home: String = start.ifBlank { runCatching { ch.pwd() }.getOrDefault("/") }
+
+    companion object {
+        fun connect(c: ServerConf, pw: String): Pair<Remote, ServerConf> {
+            val jsch = JSch()
+            val s = jsch.getSession(c.user, c.host, c.port)
+            s.setPassword(pw)
+            // Trust on first use: remember the server's key and refuse if it changes later.
+            s.setConfig("StrictHostKeyChecking", "no")
+            s.setConfig("PreferredAuthentications", "password,keyboard-interactive")
+            s.connect(15000)
+            val fp = s.hostKey.getFingerPrint(jsch)
+            if (c.hostKey != null && c.hostKey != fp) {
+                s.disconnect()
+                error("Der Schlüssel des Servers hat sich geändert. Wenn das Gerät neu aufgesetzt wurde, Verbindung löschen und neu anlegen.")
+            }
+            val ch = s.openChannel("sftp") as ChannelSftp
+            ch.connect(15000)
+            return SftpRemote(s, ch, c.start) to c.copy(hostKey = fp)
+        }
+    }
+
+    override fun list(path: String): List<RFile> {
+        @Suppress("UNCHECKED_CAST")
+        val v = ch.ls(path) as java.util.Vector<ChannelSftp.LsEntry>
+        return v.filter { it.filename != "." && it.filename != ".." }.map {
+            RFile(it.filename, Remote.join(path, it.filename), it.attrs.isDir, it.attrs.size, it.attrs.mTime * 1000L)
+        }
+    }
+
+    private fun mon(cb: (Long) -> Unit) = object : SftpProgressMonitor {
+        var n = 0L
+        override fun init(op: Int, src: String?, dest: String?, max: Long) {}
+        override fun count(c: Long): Boolean { n += c; cb(n); return true }
+        override fun end() {}
+    }
+
+    override fun download(path: String, out: OutputStream, progress: (Long) -> Unit) = ch.get(path, out, mon(progress))
+    override fun upload(input: InputStream, path: String, progress: (Long) -> Unit) = ch.put(input, path, mon(progress))
+    override fun mkdir(path: String) = ch.mkdir(path)
+    override fun delete(f: RFile) { if (f.dir) ch.rmdir(f.path) else ch.rm(f.path) }
+    override fun close() { runCatching { ch.disconnect() }; runCatching { session.disconnect() } }
+}
+
+// ---------------- FTP ----------------
+class FtpRemote(c: ServerConf, pw: String) : Remote {
+    private val ftp = FTPClient().apply {
+        controlEncoding = "UTF-8"
+        connectTimeout = 15000
+        connect(c.host, c.port)
+        if (!login(c.user.ifBlank { "anonymous" }, pw)) { runCatching { disconnect() }; error("Anmeldung abgelehnt") }
+        enterLocalPassiveMode()
+        setFileType(FTP.BINARY_FILE_TYPE)
+    }
+    override val home: String = c.start.ifBlank { ftp.printWorkingDirectory() ?: "/" }
+
+    override fun list(path: String) = ftp.listFiles(path).filter { it.name != "." && it.name != ".." }.map {
+        RFile(it.name, Remote.join(path, it.name), it.isDirectory, it.size, it.timestamp?.timeInMillis ?: 0)
+    }
+    override fun download(path: String, out: OutputStream, progress: (Long) -> Unit) {
+        if (!ftp.retrieveFile(path, CountingOut(out, progress))) error(ftp.replyString.trim())
+    }
+    override fun upload(input: InputStream, path: String, progress: (Long) -> Unit) {
+        if (!ftp.storeFile(path, CountingIn(input, progress))) error(ftp.replyString.trim())
+    }
+    override fun mkdir(path: String) { if (!ftp.makeDirectory(path)) error(ftp.replyString.trim()) }
+    override fun delete(f: RFile) { if (!(if (f.dir) ftp.removeDirectory(f.path) else ftp.deleteFile(f.path))) error(ftp.replyString.trim()) }
+    override fun close() { runCatching { ftp.logout() }; runCatching { ftp.disconnect() } }
+}
+
+// ---------------- SMB (Windows shares, FRITZ!NAS, Synology, Samba on a Pi) ----------------
+class SmbRemote(c: ServerConf, pw: String) : Remote {
+    private val client = SMBClient()
+    private val conn: Connection = client.connect(c.host, c.port)
+    private val session: Session = conn.authenticate(
+        if (c.user.isBlank()) AuthenticationContext.anonymous()
+        else AuthenticationContext(c.user.substringAfter('\\'), pw.toCharArray(), c.user.substringBefore('\\', "")),
+    )
+    private val share: DiskShare = session.connectShare(c.share.ifBlank { error("Bitte eine Freigabe angeben") }) as DiskShare
+    override val home: String = c.start.ifBlank { "/" }
+
+    private fun p(path: String) = path.trim('/').replace('/', '\\')
+
+    override fun list(path: String) = share.list(p(path)).filter { it.fileName != "." && it.fileName != ".." }.map {
+        RFile(it.fileName, Remote.join(path, it.fileName), it.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L,
+            it.endOfFile, it.lastWriteTime.toEpochMillis())
+    }
+    override fun download(path: String, out: OutputStream, progress: (Long) -> Unit) {
+        share.openFile(p(path), EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null).use { f ->
+            f.inputStream.use { it.copyTo(CountingOut(out, progress), 1 shl 16) }
+        }
+    }
+    override fun upload(input: InputStream, path: String, progress: (Long) -> Unit) {
+        share.openFile(p(path), EnumSet.of(AccessMask.GENERIC_WRITE), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OVERWRITE_IF, null).use { f ->
+            f.outputStream.use { o -> CountingIn(input, progress).copyTo(o, 1 shl 16) }
+        }
+    }
+    override fun mkdir(path: String) = share.mkdir(p(path))
+    override fun delete(f: RFile) { if (f.dir) share.rmdir(p(f.path), true) else share.rm(p(f.path)) }
+    override fun close() { runCatching { share.close() }; runCatching { session.close() }; runCatching { conn.close() }; runCatching { client.close() } }
+}
+
+// ---------------- WebDAV (Nextcloud, ownCloud, NAS) ----------------
+class DavRemote(c: ServerConf, pw: String) : Remote {
+    private val base = c.host.trimEnd('/').let { if (it.startsWith("http")) it else "https://$it" }
+    private val basePath = URI(base).rawPath.trimEnd('/')
+    private val auth = Credentials.basic(c.user, pw)
+    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+    override val home: String = c.start.ifBlank { "/" }
+
+    private fun url(path: String) = base + path.split('/').joinToString("/") { android.net.Uri.encode(it) }
+    private fun req(path: String) = Request.Builder().url(url(path)).header("Authorization", auth)
+
+    init { list(home) } // fails early on wrong password or URL
+
+    override fun list(path: String): List<RFile> {
+        val body = """<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>"""
+        val r = http.newCall(req(if (path.endsWith("/")) path else "$path/").header("Depth", "1")
+            .method("PROPFIND", body.toRequestBody("application/xml".toMediaType())).build()).execute()
+        r.use {
+            if (!it.isSuccessful) error("Server antwortet ${it.code}")
+            val x = android.util.Xml.newPullParser()
+            x.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+            x.setInput(it.body!!.charStream())
+            val out = mutableListOf<RFile>()
+            var href = ""; var dir = false; var size = 0L; var time = 0L; var tag = ""
+            while (x.next() != XmlPullParser.END_DOCUMENT) {
+                when (x.eventType) {
+                    XmlPullParser.START_TAG -> { tag = x.name; if (x.name == "response") { href = ""; dir = false; size = 0; time = 0 }; if (x.name == "collection") dir = true }
+                    XmlPullParser.TEXT -> when (tag) {
+                        "href" -> href += x.text.trim()
+                        "getcontentlength" -> size = x.text.trim().toLongOrNull() ?: 0
+                        "getlastmodified" -> time = runCatching { java.time.ZonedDateTime.parse(x.text.trim(), java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() }.getOrDefault(0)
+                    }
+                    XmlPullParser.END_TAG -> {
+                        tag = ""
+                        if (x.name == "response") {
+                            val hp = URLDecoder.decode(URI(href).rawPath ?: href, "UTF-8").removePrefix(URLDecoder.decode(basePath, "UTF-8")).trimEnd('/').ifEmpty { "/" }
+                            if (hp.trimEnd('/') != path.trimEnd('/').ifEmpty { "/" } && hp != "/") out += RFile(hp.substringAfterLast('/'), hp, dir, size, time)
+                        }
+                    }
+                }
+            }
+            return out
+        }
+    }
+
+    override fun download(path: String, out: OutputStream, progress: (Long) -> Unit) {
+        http.newCall(req(path).get().build()).execute().use { r ->
+            if (!r.isSuccessful) error("Server antwortet ${r.code}")
+            r.body!!.byteStream().copyTo(CountingOut(out, progress), 1 shl 16)
+        }
+    }
+
+    override fun upload(input: InputStream, path: String, progress: (Long) -> Unit) {
+        val body = object : RequestBody() {
+            override fun contentType() = "application/octet-stream".toMediaType()
+            override fun writeTo(sink: BufferedSink) { CountingIn(input, progress).copyTo(sink.outputStream(), 1 shl 16) }
+        }
+        http.newCall(req(path).put(body).build()).execute().use { if (!it.isSuccessful) error("Server antwortet ${it.code}") }
+    }
+
+    override fun mkdir(path: String) { http.newCall(req(path).method("MKCOL", null).build()).execute().use { if (!it.isSuccessful) error("Server antwortet ${it.code}") } }
+    override fun delete(f: RFile) { http.newCall(req(f.path).delete().build()).execute().use { if (!it.isSuccessful) error("Server antwortet ${it.code}") } }
+    override fun close() {}
+}
