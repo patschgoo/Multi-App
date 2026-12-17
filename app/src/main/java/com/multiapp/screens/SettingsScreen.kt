@@ -43,6 +43,7 @@ import com.multiapp.ui.toast
 import com.multiapp.data.Backup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -229,11 +230,12 @@ private fun LookSection() {
         androidx.compose.material3.Switch(s.black, { set(s.copy(black = it)) })
     }
     Text("Akzentfarbe", Modifier.padding(top = 10.dp, bottom = 6.dp))
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // one row across the full width: every circle the same size, equal gaps, nothing left over at the sides
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         com.multiapp.ui.Accents.forEachIndexed { i, (name, c) ->
             val on = s.accent == i
             androidx.compose.foundation.layout.Box(
-                Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c)
+                Modifier.weight(1f).aspectRatio(1f).clip(androidx.compose.foundation.shape.CircleShape).background(c)
                     .border(if (on) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape)
                     .clickable { set(s.copy(accent = i)) },
                 contentAlignment = Alignment.Center,
@@ -242,7 +244,7 @@ private fun LookSection() {
         // own colour: rainbow ring, opens the picker
         val own = s.accent == com.multiapp.ui.Accents.size
         androidx.compose.foundation.layout.Box(
-            Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            Modifier.weight(1f).aspectRatio(1f).clip(androidx.compose.foundation.shape.CircleShape)
                 .background(androidx.compose.ui.graphics.Brush.sweepGradient(listOf(
                     androidx.compose.ui.graphics.Color.Red, androidx.compose.ui.graphics.Color.Yellow, androidx.compose.ui.graphics.Color.Green,
                     androidx.compose.ui.graphics.Color.Cyan, androidx.compose.ui.graphics.Color.Blue, androidx.compose.ui.graphics.Color.Magenta,
@@ -251,7 +253,7 @@ private fun LookSection() {
                 .clickable { picker = true },
             contentAlignment = Alignment.Center,
         ) {
-            androidx.compose.foundation.layout.Box(Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(.5f).clip(androidx.compose.foundation.shape.CircleShape)
                 .background(androidx.compose.ui.graphics.Color(s.customAccent)))
         }
     }

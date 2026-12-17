@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -399,10 +400,10 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
             if (palette) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     NoteColors.forEachIndexed { i, c ->
                         Box(
-                            Modifier.size(34.dp).clip(CircleShape).background(if (i == 0) MaterialTheme.colorScheme.surface else c)
+                            Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(if (i == 0) MaterialTheme.colorScheme.surface else c)
                                 .border(if (i == n.color) 3.dp else 1.dp, if (i == n.color) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
                                 .clickable { put(current().copy(color = i)); palette = false },
                             contentAlignment = Alignment.Center,
