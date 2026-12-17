@@ -1,0 +1,157 @@
+package com.multiapp.screens
+
+import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.provider.CalendarContract
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.multiapp.data.AppLock
+import com.multiapp.data.CalendarRepo
+import com.multiapp.data.FileOps
+import com.multiapp.data.Store
+import com.multiapp.ui.IconTile
+import com.multiapp.ui.Mod
+import com.multiapp.ui.Nav
+import com.multiapp.ui.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+
+private data class Hit(val mod: Mod, val title: String, val sub: String, val open: () -> Unit)
+
+/** One search over notes, tasks, events and files, opened from the start page. */
+@Composable
+fun SearchScreen(nav: Nav, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var q by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    BackHandler { onClose() }
+    val hits by produceState(emptyList<Hit>(), q) {
+        val s = q.trim()
+        if (s.length < 2) { value = emptyList(); return@produceState }
+        delay(250) // wait until typing pauses
+        value = search(ctx, nav, s, onClose)
+    }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(top = 36.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }
+                TextField(q, { q = it }, Modifier.weight(1f).focusRequester(focus), singleLine = true,
+                    placeholder = { Text("Notizen, Aufgaben, Termine, Dateien") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
+                if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Rounded.Close, "Leeren") }
+            }
+            if (q.trim().length >= 2 && hits.isEmpty()) Text("Nichts gefunden", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
+                hits.groupBy { it.mod }.forEach { (mod, list) ->
+                    item(key = "h" + mod.name) {
+                        Text(mod.title, Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                    }
+                    items(list) { h ->
+                        Row(Modifier.fillMaxWidth().clickable { h.open() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconTile(mod.icon, mod.color, 36.dp)
+                            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                Text(h.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (h.sub.isNotBlank()) Text(h.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit): List<Hit> {
+    val l = q.lowercase()
+    val out = mutableListOf<Hit>()
+    fun go(m: Mod, a: String) { close(); nav.open(m, a) }
+    // Notes (locked notes only by title; none while the notes lock is active)
+    if (!(AppLock.scope == AppLock.Scope.NOTES && AppLock.locked)) {
+        Store.notes.filter { n ->
+            n.title.lowercase().contains(l) || (!n.locked && (n.body.lowercase().contains(l) || n.items.any { it.title.lowercase().contains(l) }))
+        }.sortedByDescending { it.modified }.take(20).forEach { n ->
+            val text = if (n.locked) "Gesperrt" else if (n.checklist) n.items.joinToString(", ") { it.title } else n.body.replace('\n', ' ')
+            val i = text.lowercase().indexOf(l)
+            out += Hit(Mod.NOTIZEN, n.displayTitle, if (i > 30) "…" + text.substring(i - 20) else text) { go(Mod.NOTIZEN, "open:${n.id}") }
+        }
+    }
+    // Tasks
+    Store.tasks.filter { t -> t.title.lowercase().contains(l) || t.note.lowercase().contains(l) || t.steps.any { it.title.lowercase().contains(l) } }
+        .sortedBy { it.done }.take(20).forEach { t ->
+            out += Hit(Mod.AUFGABEN, t.title, (if (t.done) "Erledigt · " else "") + t.list) { go(Mod.AUFGABEN, "open:${t.id}") }
+        }
+    // Events and files need the content resolver
+    withContext(Dispatchers.IO) {
+        if (CalendarRepo.canRead(ctx)) runCatching {
+            val now = System.currentTimeMillis(); val year = 365L * 86_400_000L
+            val uri = CalendarContract.Instances.CONTENT_SEARCH_URI.buildUpon().also {
+                ContentUris.appendId(it, now - year); ContentUris.appendId(it, now + year); it.appendPath(q)
+            }.build()
+            val fmt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.GERMANY)
+            ctx.contentResolver.query(uri, arrayOf(CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE,
+                CalendarContract.Instances.BEGIN, CalendarContract.Instances.EVENT_LOCATION), null, null,
+                "${CalendarContract.Instances.BEGIN} DESC")?.use { c ->
+                var n = 0
+                while (c.moveToNext() && n < 20) {
+                    val id = c.getLong(0); n++
+                    out += Hit(Mod.KALENDER, c.getString(1) ?: "Termin", fmt.format(Date(c.getLong(2))) + (c.getString(3)?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")) {
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id))) }
+                            .onFailure { toast(ctx, "Keine Kalender-App zum Öffnen gefunden") }
+                    }
+                }
+            }
+        }
+        FileOps.search(ctx, q, 25).forEach { f: File ->
+            out += Hit(Mod.DATEIEN, f.name, f.parent ?: "") {
+                if (!FileOps.open(ctx, f)) go(Mod.DATEIEN, "dir:${f.parent}")
+            }
+        }
+    }
+    return out
+}
