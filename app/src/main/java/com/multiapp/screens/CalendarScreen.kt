@@ -160,6 +160,15 @@ fun CalendarScreen(nav: Nav) {
         if (a == "new") showNew = true
         if (a == "draft") EventDraft.pending?.let { EventDraft.pending = null; selected = it.date; month = YearMonth.from(it.date); draft = it }
         if (a?.startsWith("ics:") == true) openIcs(Uri.parse(a.removePrefix("ics:")))
+        // from the search on the start page: show the day, and the event's menu for an offline-calendar event
+        if (a?.startsWith("day:") == true) a.removePrefix("day:").toLongOrNull()?.let { LocalDate.ofEpochDay(it) }?.let { d -> selected = d; month = YearMonth.from(d) }
+        if (a?.startsWith("event:") == true) {
+            val parts = a.removePrefix("event:").split(':')
+            val id = parts.getOrNull(0)?.toLongOrNull(); val b = parts.getOrNull(1)?.toLongOrNull()
+            if (id != null && b != null) com.multiapp.data.LocalCal.events(b, b + 1).firstOrNull { it.id == id }?.let { e ->
+                selected = e.startDate; month = YearMonth.from(e.startDate); evMenu = e
+            }
+        }
     }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Store.calVersion++ }
 

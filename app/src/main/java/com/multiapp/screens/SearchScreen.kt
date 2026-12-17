@@ -43,8 +43,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.multiapp.data.AppLock
+import com.multiapp.data.Birthdays
 import com.multiapp.data.CalendarRepo
 import com.multiapp.data.FileOps
+import com.multiapp.data.LocalCal
 import com.multiapp.data.Store
 import com.multiapp.ui.IconTile
 import com.multiapp.ui.Mod
@@ -126,8 +128,25 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
         .sortedBy { it.done }.take(20).forEach { t ->
             out += Hit(Mod.AUFGABEN, t.title, (if (t.done) "Erledigt · " else "") + t.list) { go(Mod.AUFGABEN, "open:${t.id}") }
         }
+    // Offline calendar (Multi-App, nur auf diesem Handy): next date of each matching event, else the last one
+    val now0 = System.currentTimeMillis(); val year0 = 365L * 86_400_000L
+    val dayFmt = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.GERMANY).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+    val timeFmt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.GERMANY)
+    Store.localEvents.filter { e -> e.title.lowercase().contains(l) || e.location.lowercase().contains(l) || e.description.lowercase().contains(l) }
+        .take(20).forEach { e ->
+            val occ = LocalCal.occurrences(e, now0 - year0, now0 + year0)
+            val b = occ.firstOrNull { it + (e.end - e.begin) > now0 } ?: occ.lastOrNull() ?: e.begin
+            val sub = (if (e.allDay) dayFmt.format(Date(b)) else timeFmt.format(Date(b))) + (e.location.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+            out += Hit(Mod.KALENDER, e.title.ifBlank { "Termin" }, sub) { go(Mod.KALENDER, "event:${e.id}:$b") }
+        }
     // Events and files need the content resolver
     withContext(Dispatchers.IO) {
+        // Birthdays from the contacts (when shown in the calendar)
+        Birthdays.search(ctx, q).take(10).forEach { (name, d) ->
+            out += Hit(Mod.KALENDER, "🎂 $name", "Geburtstag · " + d.format(java.time.format.DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMAN))) {
+                go(Mod.KALENDER, "day:${d.toEpochDay()}")
+            }
+        }
         if (CalendarRepo.canRead(ctx)) runCatching {
             val now = System.currentTimeMillis(); val year = 365L * 86_400_000L
             val uri = CalendarContract.Instances.CONTENT_SEARCH_URI.buildUpon().also {

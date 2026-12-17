@@ -61,6 +61,16 @@ object Birthdays {
         }
     }.getOrNull()
 
+    /** Contacts whose name contains [q], with their next birthday (for the search on the start page). */
+    fun search(ctx: Context, q: String): List<Pair<String, LocalDate>> {
+        if (!enabled(ctx) || !allowed(ctx)) return emptyList()
+        val today = LocalDate.now()
+        return load(ctx).filter { it.name.contains(q, true) }.map { b ->
+            val d = b.day.atYear(today.year)
+            b.name to (if (d.isBefore(today)) b.day.atYear(today.year + 1) else d)
+        }.sortedBy { it.second }
+    }
+
     /** Birthdays between [from] and [toExclusive] as all-day events (ids are negative). */
     fun events(ctx: Context, from: LocalDate, toExclusive: LocalDate): List<Ev> {
         if (!enabled(ctx) || !allowed(ctx)) return emptyList()
