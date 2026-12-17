@@ -2943,6 +2943,58 @@
         </activity-alias>
         <!-- ICONS-END -->
 
+        <!-- Share targets: shared text becomes tasks, a note or an event; "Add to calendar" from other apps -->
+        <activity-alias
+            android:name=".ShareAsTasks"
+            android:exported="true"
+            android:label="Als Aufgaben"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".ShareAsNote"
+            android:exported="true"
+            android:label="Als Notiz"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ShareAsEvent"
+            android:exported="true"
+            android:label="Als Termin"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AddToCalendar"
+            android:exported="true"
+            android:label="Multi-App Kalender"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.INSERT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="vnd.android.cursor.dir/event" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.INSERT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="vnd.android.cursor.item/event" />
+            </intent-filter>
+        </activity-alias>
+
         <receiver
             android:name=".data.ReminderReceiver"
             android:exported="false" />
