@@ -392,7 +392,12 @@ fun ConflictDialog(conflicts: List<File>, dir: File, onCancel: () -> Unit, onDon
                 if (f.lastModified() > existing.lastModified()) Text("Die neue Datei ist neuer.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary)
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                Conflict.entries.forEach { c ->
+                // Folders are merged, never replaced as a whole; a replaced file goes to the Papierkorb
+                val folder = f.isDirectory || existing.isDirectory
+                Text(if (folder) "Zusammenführen: Der Inhalt kommt dazu, gleichnamige Dateien werden ersetzt (die alten kommen in den Papierkorb)."
+                    else "Beim Ersetzen kommt die vorhandene Datei in den Papierkorb.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                (if (folder) Conflict.forFolder else Conflict.forFile).forEach { c ->
                     OutlinedButton(onClick = { pick(c) }, modifier = Modifier.fillMaxWidth()) { Text(c.label) }
                 }
                 if (conflicts.size - i > 1) Row(Modifier.clickable { all = !all }, verticalAlignment = Alignment.CenterVertically) {
