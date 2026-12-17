@@ -22,7 +22,7 @@ object QrScanner {
         val opts = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS).enableAutoZoom().build()
         GmsBarcodeScanning.getClient(activity, opts).startScan()
             .addOnSuccessListener { result = it }
-            .addOnFailureListener { onError(it.message ?: "Scanner nicht verfügbar") }
+            .addOnFailureListener { onError(ErrorText.of(it).takeIf { m -> m != ErrorText.UNKNOWN } ?: "Scanner nicht verfügbar") }
     }
 
     /** A calendar QR code (VEVENT) as an editable event. */

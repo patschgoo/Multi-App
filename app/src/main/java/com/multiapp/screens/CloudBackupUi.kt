@@ -30,7 +30,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,7 +98,7 @@ fun CloudBackupSection() {
                 FilledTonalButton(enabled = !busy, modifier = Modifier.padding(top = 6.dp), onClick = {
                     scope.launch {
                         val r = CloudBackup.runAndRecord(ctx, job)
-                        toast(ctx, r.fold({ "Gesichert: $it" }, { "Sichern fehlgeschlagen: ${it.message}" }))
+                        toast(ctx, r.fold({ "Gesichert: $it" }, { "Sichern fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}" }))
                     }
                 }) {
                     if (busy) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
@@ -226,12 +225,7 @@ private fun JobDialog(initial: BackupJob?, onDismiss: () -> Unit, onSave: (Backu
                 }
 
                 Text("Wann", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0 to "Von Hand", 1 to "Täglich", 2 to "Wöchentlich").forEach { (v, l) ->
-                        FilterChip(schedule == v, { schedule = v }, modifier = Modifier.weight(1f),
-                            label = { com.multiapp.ui.FitText(l, Modifier.fillMaxWidth()) })
-                    }
-                }
+                ChoiceRow(listOf("Von Hand", "Täglich", "Wöchentlich"), schedule) { schedule = it }
                 if (schedule > 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Nur im WLAN", Modifier.weight(1f)); Switch(wifi, { wifi = it })
                 }

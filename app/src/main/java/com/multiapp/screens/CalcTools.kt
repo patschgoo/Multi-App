@@ -188,9 +188,8 @@ private fun SplitTool() {
         IconButton(onClick = { people++ }) { Icon(Icons.Rounded.Add, "Mehr") }
     }
     Text("Trinkgeld", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(0.0, 5.0, 10.0, 15.0, 20.0).forEach { v -> FilterChip(tip == v, { tip = v }, label = { com.multiapp.ui.FitText("${v.toInt()} %", Modifier.fillMaxWidth()) }, modifier = Modifier.weight(1f)) }
-    }
+    val tips = listOf(0.0, 5.0, 10.0, 15.0, 20.0)
+    ChoiceRow(tips.map { "${it.toInt()} %" }, tips.indexOf(tip)) { tip = tips[it] }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Pro Person auf ganze Euro aufrunden", Modifier.weight(1f))
         androidx.compose.material3.Switch(round, { round = it })

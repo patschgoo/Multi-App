@@ -108,7 +108,7 @@ class ShareService : Service() {
                 web = WebServer(root, webPin) { webLocked = true; refresh() }.also { it.start() }
             }
         } catch (e: Exception) {
-            error = "Start fehlgeschlagen: ${e.message}"
+            error = "Start fehlgeschlagen: ${com.multiapp.data.ErrorText.of(e)}"
         }
         if (!wantFtp) { ftp?.stop(); ftp = null }
         if (!wantWeb) { web?.stop(); web = null }

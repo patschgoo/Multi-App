@@ -180,7 +180,7 @@ object Updater {
             withContext(Dispatchers.Main) { progress = 1f }
             install(ctx, file)
         } catch (e: Exception) {
-            withContext(Dispatchers.Main) { progress = null; error = "Update fehlgeschlagen: ${e.message ?: "Download"}" }
+            withContext(Dispatchers.Main) { progress = null; error = "Update fehlgeschlagen: ${ErrorText.of(e)}" }
         }
     }
 

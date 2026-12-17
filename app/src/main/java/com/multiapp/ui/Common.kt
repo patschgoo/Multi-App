@@ -1,5 +1,9 @@
 package com.multiapp.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.EditNote
@@ -65,7 +69,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
@@ -179,54 +205,59 @@ fun SwitcherSheet(nav: Nav) {
     ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = { nav.showSwitcher = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Wechseln zu", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
         Spacer(Modifier.height(8.dp))
+        // Columns share the width; all names shrink together to one size, never broken inside a word
+        val names = rememberFitGroup()
         Mod.entries.chunked(4).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
                 row.forEach { m ->
                     Column(
-                        Modifier.width(84.dp).clip(rs(14)).clickable { nav.open(m) }.padding(6.dp),
+                        Modifier.weight(1f).clip(rs(14)).clickable { nav.open(m) }.padding(horizontal = 2.dp, vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         ModIcon(m, 48.dp)
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            m.title, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
-                            fontWeight = if (nav.current == m) FontWeight.Bold else FontWeight.Normal, maxLines = 2,
+                        FitText(
+                            m.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (nav.current == m) FontWeight.Bold else FontWeight.Normal, group = names,
                         )
                     }
                 }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { nav.home() }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Rounded.Home, null)
                 Spacer(Modifier.width(8.dp))
-                Text("Startseite")
+                Text("Startseite", maxLines = 1)
             }
-            // "Hilfe zu …" for the area that is open
+            // Help for the area that is open, as a round "?" button
             val cur = nav.current
-            OutlinedButton(onClick = { nav.showSwitcher = false; com.multiapp.data.Help.open(cur?.let { com.multiapp.data.Help.forModule[it.name] } ?: "start") },
-                modifier = Modifier.weight(1f)) {
-                Icon(Icons.AutoMirrored.Rounded.HelpOutline, null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (cur != null) "Hilfe zu ${cur.title}" else "Hilfe", maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            androidx.compose.material3.OutlinedIconButton(
+                onClick = { nav.showSwitcher = false; com.multiapp.data.Help.open(cur?.let { com.multiapp.data.Help.forModule[it.name] } ?: "start") },
+            ) { Icon(Icons.AutoMirrored.Rounded.HelpOutline, if (cur != null) "Hilfe zu ${cur.title}" else "Hilfe") }
         }
         Spacer(Modifier.navigationBarsPadding())
     }
 }
 
+/** A colour or symbol circle to choose: TalkBack reads its [name], "Optionsfeld" and whether it is chosen. */
+fun Modifier.choice(name: String, selected: Boolean, onClick: () -> Unit): Modifier =
+    semantics { contentDescription = name }.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+
 /** Round check circle like To Do. */
 @Composable
 fun RoundCheck(checked: Boolean, color: Color = Mod.AUFGABEN.color, size: Dp = 24.dp, onToggle: () -> Unit) {
     Box(
-        Modifier.size(size + 16.dp).clip(CircleShape).clickable(onClick = onToggle),
+        Modifier.size(size + 16.dp).clip(CircleShape).toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() })
+            .semantics { contentDescription = "Erledigt" },
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier.size(size).clip(CircleShape)
                 .then(if (checked) Modifier.background(color) else Modifier.border(2.dp, MaterialTheme.colorScheme.outline, CircleShape)),
             contentAlignment = Alignment.Center,
-        ) { if (checked) Icon(Icons.Rounded.Check, "Erledigt", tint = Color.White, modifier = Modifier.size(size * 0.7f)) }
+        ) { if (checked) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(size * 0.7f)) }
     }
 }
 
@@ -322,24 +353,82 @@ fun EmptyState(icon: ImageVector, color: Color, title: String, text: String, mod
 
 
 /**
- * One line of text that shrinks (down to 60 %) until it fits its width, instead of being cut off.
- * Used in rows of equally wide chips and buttons, which get narrow with large text or display size.
+ * Labels in one row that shrink together: every [FitText] of the group uses the smallest size any of them needs,
+ * so a row of chips or tabs never shows several font sizes.
  */
+class FitGroup {
+    internal val need = mutableStateMapOf<Any, Float>()
+    internal val scale: Float get() = need.values.minOrNull() ?: 1f
+}
+
+@Composable
+fun rememberFitGroup(): FitGroup = remember { FitGroup() }
+
+/** Smallest size a [FitText] shrinks to; below it the text is cut at the edge. */
+private const val MIN_FIT = .4f
+
+/**
+ * One line of text that shrinks until it fits its width, instead of being cut off; it grows back when there is
+ * more room. The size is worked out in one pass while measuring, so the text is never hidden.
+ * Used in rows of equally wide chips and buttons, which get narrow with large text or display size.
+ * With [group], all labels of a row share one size.
+ */
+@OptIn(ExperimentalTextApi::class)
 @Composable
 fun FitText(
     text: String,
     modifier: Modifier = Modifier,
-    style: androidx.compose.ui.text.TextStyle = androidx.compose.material3.LocalTextStyle.current,
+    style: TextStyle = androidx.compose.material3.LocalTextStyle.current,
     color: Color = Color.Unspecified,
     textAlign: TextAlign? = TextAlign.Center,
     fontWeight: androidx.compose.ui.text.font.FontWeight? = null,
+    group: FitGroup? = null,
 ) {
-    var scale by remember(text) { androidx.compose.runtime.mutableFloatStateOf(1f) }
-    var ready by remember(text) { mutableStateOf(false) }
+    val measurer = rememberTextMeasurer()
     val base = if (style.fontSize.isSpecified) style.fontSize else 14.sp
-    Text(
-        text, modifier.drawWithContent { if (ready) drawContent() }, color = color, textAlign = textAlign, fontWeight = fontWeight,
-        maxLines = 1, softWrap = false, style = style.copy(fontSize = base * scale),
-        onTextLayout = { r -> if (r.didOverflowWidth && scale > .6f) scale *= .9f else ready = true },
+    val st = style.merge(TextStyle(color = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }, fontWeight = fontWeight))
+    val label = text
+    val key = remember { Any() }
+    if (group != null) DisposableEffect(group) { onDispose { group.need.remove(key) } }
+    var shown by remember { mutableStateOf<TextLayoutResult?>(null) }
+    fun m(scale: Float) = measurer.measure(text, st.copy(fontSize = base * scale), overflow = TextOverflow.Clip, softWrap = false, maxLines = 1)
+    val policy = object : MeasurePolicy {
+        override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+            var r = m(1f)
+            var own = 1f
+            if (constraints.hasBoundedWidth && r.size.width > constraints.maxWidth) {
+                own = (constraints.maxWidth.toFloat() / r.size.width).coerceAtLeast(MIN_FIT)
+                r = m(own)
+                var n = 0
+                while (r.size.width > constraints.maxWidth && own > MIN_FIT && n < 8) { own = (own * .95f).coerceAtLeast(MIN_FIT); r = m(own); n++ }
+            }
+            var scale = own
+            if (group != null) {
+                if (group.need[key] != own) group.need[key] = own
+                scale = minOf(own, group.scale)
+                if (scale != own) r = m(scale)
+            }
+            shown = r
+            return layout(r.size.width.coerceIn(constraints.minWidth, constraints.maxWidth),
+                r.size.height.coerceIn(constraints.minHeight, constraints.maxHeight)) {}
+        }
+        // Intrinsic sizes are the full-size text; they must not change the shared size of the group
+        override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = m(1f).size.width
+        override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = m(1f).size.width
+        override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = m(1f).size.height
+        override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = m(1f).size.height
+    }
+    Layout(
+        modifier = modifier.semantics { this.text = AnnotatedString(label) }.clipToBounds().drawBehind {
+            shown?.let { r ->
+                val x = when (textAlign) {
+                    TextAlign.Center -> (size.width - r.size.width) / 2f
+                    TextAlign.End, TextAlign.Right -> size.width - r.size.width
+                    else -> 0f
+                }
+                drawText(r, topLeft = Offset(x, 0f))
+            }
+        },
+        measurePolicy = policy,
     )
 }

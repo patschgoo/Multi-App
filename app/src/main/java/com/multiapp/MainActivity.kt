@@ -70,7 +70,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     BackHandler(enabled = n.current != null) { n.home() }
                     // Show the phone's wallpaper behind the app when "Durchsichtig" is on
                     val see = com.multiapp.data.Store.look.seeThrough
-                    androidx.compose.runtime.LaunchedEffect(see) { applyWallpaper(see) }
+                    val darkWin = com.multiapp.ui.isAppDark()
+                    androidx.compose.runtime.LaunchedEffect(see, darkWin, Store.settings.black) { applyWallpaper(see) }
                     val anim = com.multiapp.data.Store.look.anim
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     var drag by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
@@ -148,7 +149,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         // which takes effect at once.
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         if (see) window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-        else window.setBackgroundDrawableResource(R.color.bg)
+        else window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(windowColor()))
+    }
+
+    /** Solid window colour in the app's own Hell/Dunkel choice, so a dark app never flashes light (start, keyboard). */
+    private fun windowColor(): Int {
+        val s = Store.settings
+        val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val dark = when (s.themeMode) { 1 -> false; 2 -> true; else -> night }
+        return when { !dark -> 0xFFFBF8FF.toInt(); s.black -> android.graphics.Color.BLACK; else -> 0xFF121318.toInt() }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

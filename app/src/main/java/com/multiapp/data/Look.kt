@@ -70,6 +70,8 @@ data class Look(
     val wAlpha: Float = 1f,
     /** 0 like the app, 1 light, 2 dark */
     val wTheme: Int = 0,
+    /** 0 the app's colours (Hell/Dunkel and accent), 1 as before (phone's light/dark, blue) */
+    val wColors: Int = 0,
     val wText: Float = 1f,
     // Calculator
     /** 0 round, 1 square, 2 flat */
@@ -98,12 +100,15 @@ data class Look(
         .put("greet", greet).put("name", name).put("iconShape", iconShape).put("iconStyle", iconStyle).put("iconColor", iconColor)
         .put("calMarks", calMarks).put("weekendTint", weekendTint).put("dimPast", dimPast)
         .put("notesView", notesView).put("notePreview", notePreview).put("noteColors", noteColors).put("noteSort", noteSort)
-        .put("wAlpha", wAlpha.toDouble()).put("wTheme", wTheme).put("wText", wText.toDouble())
+        .put("wAlpha", wAlpha.toDouble()).put("wTheme", wTheme).put("wColors", wColors).put("wText", wText.toDouble())
         .put("keyStyle", keyStyle).put("keyVibrate", keyVibrate).put("keySound", keySound).put("decimalPoint", decimalPoint).put("decimals", decimals)
         .put("anim", anim).put("haptics", haptics).put("hapticStrength", hapticStrength).put("swipeModules", swipeModules).put("confetti", confetti)
         .put("designs", JSONArray(designs.map { it.toJson() }))
 
     companion object {
+        /** Highest "Wie viel durchscheint" value; saved values above it are lowered when read. */
+        const val SEE_MAX = .7f
+
         fun from(o: JSONObject?): Look {
             if (o == null) return Look()
             val d = Look()
@@ -112,7 +117,7 @@ data class Look(
             fun strs(k: String) = o.optJSONObject(k)?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } }
             return Look(
                 dynamic = o.optBoolean("dynamic", d.dynamic), colorStyle = o.optInt("colorStyle", d.colorStyle),
-                seeThrough = o.optBoolean("seeThrough", d.seeThrough), seeAmount = f("seeAmount", d.seeAmount),
+                seeThrough = o.optBoolean("seeThrough", d.seeThrough), seeAmount = f("seeAmount", d.seeAmount).coerceIn(.1f, SEE_MAX),
                 gradient = o.optBoolean("gradient", d.gradient), bg = o.optInt("bg", d.bg), corners = o.optInt("corners", d.corners),
                 font = o.optInt("font", d.font), textScale = f("textScale", d.textScale),
                 tileStyle = o.optInt("tileStyle", d.tileStyle), tileColors = ints("tileColors") ?: d.tileColors, tileIcons = strs("tileIcons") ?: d.tileIcons,
@@ -126,7 +131,7 @@ data class Look(
                 calMarks = o.optInt("calMarks", d.calMarks), weekendTint = o.optBoolean("weekendTint", d.weekendTint), dimPast = o.optBoolean("dimPast", d.dimPast),
                 notesView = o.optInt("notesView", d.notesView), notePreview = o.optInt("notePreview", d.notePreview),
                 noteColors = o.optBoolean("noteColors", d.noteColors), noteSort = o.optInt("noteSort", d.noteSort),
-                wAlpha = f("wAlpha", d.wAlpha), wTheme = o.optInt("wTheme", d.wTheme), wText = f("wText", d.wText),
+                wAlpha = f("wAlpha", d.wAlpha), wTheme = o.optInt("wTheme", d.wTheme), wColors = o.optInt("wColors", d.wColors), wText = f("wText", d.wText),
                 keyStyle = o.optInt("keyStyle", d.keyStyle), keyVibrate = o.optBoolean("keyVibrate", d.keyVibrate), keySound = o.optBoolean("keySound", d.keySound),
                 decimalPoint = o.optBoolean("decimalPoint", d.decimalPoint), decimals = o.optInt("decimals", d.decimals),
                 anim = o.optInt("anim", d.anim), haptics = o.optBoolean("haptics", d.haptics), hapticStrength = o.optInt("hapticStrength", d.hapticStrength),

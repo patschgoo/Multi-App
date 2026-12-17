@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.multiapp.ui.rs
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -87,7 +89,7 @@ fun ArchiveScreen(nav: Nav) {
                 when (e) {
                     is NeedsPassword -> askPw = file to mode
                     is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = file to mode }
-                    else -> toast(ctx, "Fehler: " + (e.message ?: e.javaClass.simpleName))
+                    else -> toast(ctx, "Fehler: " + com.multiapp.data.ErrorText.of(e))
                 }
             }
         }
@@ -103,7 +105,7 @@ fun ArchiveScreen(nav: Nav) {
                     when (e) {
                         is NeedsPassword -> askPickedPw = f
                         is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPickedPw = f }
-                        else -> toast(ctx, "Fehler: ${e.message}")
+                        else -> toast(ctx, "Fehler: " + com.multiapp.data.ErrorText.of(e))
                     }
                 }
         }
@@ -190,7 +192,7 @@ fun ArchiveScreen(nav: Nav) {
             val dest = ArchiveOps.uniqueFile(ArchiveOps.downloads, "$name.${fmt.ext}")
             scope.launch {
                 val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.packUris(ctx, uris, dest, pw, fmt) } }
-                r.onSuccess { toast(ctx, "Gespeichert: Download/${dest.name}") }.onFailure { toast(ctx, "Packen fehlgeschlagen: ${it.message}") }
+                r.onSuccess { toast(ctx, "Gespeichert: Download/${dest.name}") }.onFailure { toast(ctx, "Packen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
             }
         }
     }
@@ -219,7 +221,7 @@ fun PackDialog(defaultName: String, onDismiss: () -> Unit, onOk: (String, String
         onDismissRequest = onDismiss,
         title = { Text("Packen") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PackFormat.entries.forEach { f ->
                         FilterChip(selected = fmt == f, onClick = { fmt = f; if (!f.password) usePw = false }, label = { Text(f.label) })

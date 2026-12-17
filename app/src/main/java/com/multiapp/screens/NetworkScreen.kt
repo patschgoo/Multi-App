@@ -238,12 +238,13 @@ private fun ServerDialog(initial: ServerConf?, onDismiss: () -> Unit, onSave: (S
         title = { Text(if (initial == null) "Server hinzufügen" else "Server bearbeiten") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val protoFit = com.multiapp.ui.rememberFitGroup()
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     Proto.entries.forEachIndexed { i, p ->
                         SegmentedButton(proto == p, {
                             if (port == proto.port.toString()) port = p.port.toString()
                             proto = p
-                        }, SegmentedButtonDefaults.itemShape(i, Proto.entries.size), icon = {}) { com.multiapp.ui.FitText(p.label, style = MaterialTheme.typography.labelLarge) }
+                        }, SegmentedButtonDefaults.itemShape(i, Proto.entries.size), icon = {}) { com.multiapp.ui.FitText(p.label, style = MaterialTheme.typography.labelLarge, group = protoFit) }
                     }
                 }
                 Text(when (proto) {
@@ -306,7 +307,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         r.onSuccess { (rem, newConf) ->
             remote = rem; path = rem.home
             if (newConf.hostKey != conf.hostKey) { val i = Store.servers.indexOfFirst { it.id == conf.id }; if (i >= 0) { Store.servers[i] = Store.servers[i].copy(hostKey = newConf.hostKey); Store.save() } }
-        }.onFailure { e -> if (e is NewHostKey) newKey = e.fingerprint else err = e.message ?: e.javaClass.simpleName }
+        }.onFailure { e -> if (e is NewHostKey) newKey = e.fingerprint else err = com.multiapp.data.ErrorText.of(e) }
     }
     newKey?.let { fp ->
         androidx.compose.material3.AlertDialog(
@@ -329,7 +330,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         val p = path ?: return@LaunchedEffect
         files = null
         files = withContext(dispatcher) { runCatching { r.list(p).sortedWith(compareBy({ !it.dir }, { it.name.lowercase() })) } }
-            .onFailure { err = it.message }.getOrNull() ?: emptyList()
+            .onFailure { err = com.multiapp.data.ErrorText.of(it) }.getOrNull() ?: emptyList()
     }
     BackHandler {
         val p = path
@@ -350,7 +351,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
                 val ok = withContext(dispatcher) {
                     runCatching { ctx.contentResolver.openInputStream(u)!!.use { r.upload(it, Remote.join(dir, name)) { d -> job = Triple("↑ $name", d, size) } } }
                 }
-                ok.onSuccess { n++ }.onFailure { toast(ctx, "$name: ${it.message}") }
+                ok.onSuccess { n++ }.onFailure { toast(ctx, "$name: ${com.multiapp.data.ErrorText.of(it)}") }
             }
             job = null; toast(ctx, "$n Datei(en) hochgeladen"); tick++
         }
@@ -369,7 +370,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
             ok.onSuccess {
                 android.media.MediaScannerConnection.scanFile(ctx, arrayOf(dest.path), null, null)
                 toast(ctx, "In Download gespeichert: ${dest.name}")
-            }.onFailure { dest.delete(); toast(ctx, "Download fehlgeschlagen: ${it.message}") }
+            }.onFailure { dest.delete(); toast(ctx, "Download fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
         }
     }
 
@@ -443,7 +444,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         newDir = false
         val r = remote; val p = path
         if (!n.isNullOrBlank() && r != null && p != null) scope.launch {
-            withContext(dispatcher) { runCatching { r.mkdir(Remote.join(p, n.trim())) } }.onFailure { toast(ctx, "Fehler: ${it.message}") }
+            withContext(dispatcher) { runCatching { r.mkdir(Remote.join(p, n.trim())) } }.onFailure { toast(ctx, "Fehler: ${com.multiapp.data.ErrorText.of(it)}") }
             tick++
         }
     }
@@ -451,7 +452,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         onDismiss = { del = null }) {
         val r = remote
         if (r != null) scope.launch {
-            withContext(dispatcher) { runCatching { r.delete(f) } }.onFailure { toast(ctx, "Löschen fehlgeschlagen: ${it.message}") }
+            withContext(dispatcher) { runCatching { r.delete(f) } }.onFailure { toast(ctx, "Löschen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
             tick++
         }
     } }

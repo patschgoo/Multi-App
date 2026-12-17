@@ -111,7 +111,7 @@ object CloudBackup {
                 if (i >= 0) {
                     Store.backupJobs[i] = if (res == null) Store.backupJobs[i].copy(lastOk = false, lastResult = CANCELLED)
                     else Store.backupJobs[i].copy(lastRun = System.currentTimeMillis(), lastOk = res.isSuccess,
-                        lastResult = res.fold({ it }, { it.message ?: it.javaClass.simpleName }))
+                        lastResult = res.fold({ it }, { ErrorText.of(it) }))
                     Store.save()
                 }
             }

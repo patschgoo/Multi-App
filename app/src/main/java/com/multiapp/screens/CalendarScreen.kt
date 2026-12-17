@@ -240,7 +240,7 @@ fun CalendarScreen(nav: Nav) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (!CalendarRepo.canRead(ctx)) {
+            if (!CalendarRepo.canRead(ctx) && !CalendarRepo.offlineOnly(ctx)) {
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = rs(16),
                     modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                     Column(Modifier.padding(14.dp)) {
@@ -259,9 +259,10 @@ fun CalendarScreen(nav: Nav) {
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { step(-1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Zurück") }
+                val viewFit = com.multiapp.ui.rememberFitGroup()
                 SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
                     listOf("Monat", "Woche", "Liste").forEachIndexed { i, l ->
-                        SegmentedButton(view == i, { setView(i) }, SegmentedButtonDefaults.itemShape(i, 3), icon = {}) { com.multiapp.ui.FitText(l) }
+                        SegmentedButton(view == i, { setView(i) }, SegmentedButtonDefaults.itemShape(i, 3), icon = {}) { com.multiapp.ui.FitText(l, group = viewFit) }
                     }
                 }
                 IconButton(onClick = { step(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Weiter") }

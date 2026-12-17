@@ -215,6 +215,6 @@ object Installers {
                 s.commit(PendingIntent.getBroadcast(ctx, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)).intentSender)
             }
             null
-        }.getOrElse { "Installation fehlgeschlagen: ${it.message}" }
+        }.getOrElse { "Installation fehlgeschlagen: ${ErrorText.of(it)}" }
     }
 }

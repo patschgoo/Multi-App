@@ -458,7 +458,7 @@ fun FilesScreen(nav: Nav) {
                     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { com.multiapp.data.FileTrash.refresh(ctx) } } }
                     val trashItems = com.multiapp.data.FileTrash.items
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (trashBusy) "Bitte warten …" else "${trashItems.size} Elemente · nach ${FileOps.TRASH_DAYS} Tagen automatisch gelöscht", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        Text(if (trashBusy) "Bitte warten …" else "${trashItems.size} Elemente · wird nach ${FileOps.TRASH_DAYS} Tagen endgültig gelöscht", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { emptyTrash = true }, enabled = trashItems.isNotEmpty() && !trashBusy) { Text("Papierkorb leeren") }
                     }
                     LazyColumn {
@@ -518,7 +518,7 @@ fun FilesScreen(nav: Nav) {
             val dest = ArchiveOps.uniqueFile(dir, "$name.${fmt.ext}")
             scope.launch {
                 val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.packFiles(files, dest, pw, fmt) } }
-                toast(ctx, r.fold({ "${dest.name} erstellt" }, { "Packen fehlgeschlagen: ${it.message}" })); refresh++
+                toast(ctx, r.fold({ "${dest.name} erstellt" }, { "Packen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}" })); refresh++
             }
         }
     }

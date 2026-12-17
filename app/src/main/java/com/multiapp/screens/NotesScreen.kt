@@ -503,11 +503,14 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         bottomBar = {
             // the note's tools, labelled and spread across the width (easy to reach with the thumb)
             CompositionLocalProvider(LocalContentColor provides fg) {
+                // all tool names shrink together when they do not fit
+                val toolFit = com.multiapp.ui.rememberFitGroup()
                 Row(Modifier.fillMaxWidth().background(fg.copy(alpha = .06f)).navigationBarsPadding().imePadding().padding(vertical = 4.dp)) {
                     @Composable fun androidx.compose.foundation.layout.RowScope.Tool(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
-                        Column(Modifier.weight(1f).clip(rs(12)).clickable(onClick = onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(icon, label, tint = if (active) MaterialTheme.colorScheme.primary else fg)
-                            Text(label, style = MaterialTheme.typography.labelSmall, color = if (active) MaterialTheme.colorScheme.primary else fg.copy(alpha = .8f), maxLines = 1)
+                        Column(Modifier.weight(1f).clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 2.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(icon, null, tint = if (active) MaterialTheme.colorScheme.primary else fg)
+                            com.multiapp.ui.FitText(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelSmall,
+                                color = if (active) MaterialTheme.colorScheme.primary else fg.copy(alpha = .8f), group = toolFit)
                         }
                     }
                     Tool(Icons.Rounded.Palette, "Farbe", palette) { palette = !palette }
@@ -548,8 +551,9 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             if (n.checklist) {
                 items.forEachIndexed { i, s ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
-                        IconButton(onClick = { items = items.toMutableList().also { it[i] = s.copy(done = !s.done) }; save() }) {
-                            Icon(if (s.done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, null, tint = fg)
+                        androidx.compose.material3.IconToggleButton(checked = s.done,
+                            onCheckedChange = { items = items.toMutableList().also { it[i] = s.copy(done = !s.done) }; save() }) {
+                            Icon(if (s.done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, "Erledigt", tint = fg)
                         }
                         TextField(
                             s.title, { v -> items = items.toMutableList().also { it[i] = s.copy(title = v) } }, Modifier.weight(1f),
@@ -598,7 +602,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         onDismissRequest = { folderDlg = false },
         title = { Text("Ordner wählen") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 (listOf<String?>(null) + Store.folders).forEach { f ->
                     Text(f ?: "Kein Ordner", Modifier.fillMaxWidth().clickable { put(current().copy(folder = f)); folderDlg = false }.padding(vertical = 12.dp),
                         fontWeight = if (f == n.folder) FontWeight.Bold else FontWeight.Normal)
@@ -740,7 +744,7 @@ private fun NotesTrash(onClose: () -> Unit) {
     }) { pad ->
         androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
             item {
-                Text("Gelöschte Notizen bleiben hier 30 Tage und werden dann endgültig entfernt.",
+                Text("Wird nach 30 Tagen endgültig gelöscht",
                     Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
             }
