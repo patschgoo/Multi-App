@@ -36,7 +36,7 @@ object Reminders {
     private fun pi(ctx: Context, kind: String, id: Long, title: String): PendingIntent {
         val i = Intent(ctx, ReminderReceiver::class.java).putExtra("id", id).putExtra("title", title).putExtra("kind", kind)
             .setAction("$kind:$id")
-        val code = ((id % Int.MAX_VALUE).toInt()) xor (if (kind == "note") 0x40000000 else 0)
+        val code = ((id % Int.MAX_VALUE).toInt()) xor (when (kind) { "note" -> 0x40000000; "event" -> 0x20000000; else -> 0 })
         return PendingIntent.getBroadcast(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -67,7 +67,11 @@ object Reminders {
     fun schedule(ctx: Context, n: Note) = set(ctx, n.reminder, pi(ctx, "note", n.id, n.displayTitle), true)
     fun cancel(ctx: Context, n: Note) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, "note", n.id, n.displayTitle)) }
 
+    fun scheduleEvent(ctx: Context, e: LocalEvent, at: Long?) = set(ctx, at, pi(ctx, "event", e.id, e.title), true)
+    fun cancelEvent(ctx: Context, e: LocalEvent) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, "event", e.id, e.title)) }
+
     fun rescheduleAll(ctx: Context) {
+        LocalCal.rescheduleAll(ctx)
         Store.tasks.filter { it.reminder != null && !it.done }.forEach { schedule(ctx, it) }
         Store.notes.filter { it.reminder != null }.forEach { schedule(ctx, it) }
     }
@@ -76,18 +80,25 @@ object Reminders {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Erinnerungen", NotificationManager.IMPORTANCE_HIGH))
         val note = kind == "note"
+        val event = kind == "event"
         val open = PendingIntent.getActivity(ctx, (id % 100000).toInt(),
-            Intent(ctx, MainActivity::class.java).putExtra("open", if (note) "NOTIZEN" else "AUFGABEN").putExtra("action", "open:$id")
+            Intent(ctx, MainActivity::class.java).putExtra("open", if (event) "KALENDER" else if (note) "NOTIZEN" else "AUFGABEN").putExtra("action", "open:$id")
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
             .setContentTitle(title)
-            .setContentText(if (note) "Erinnerung an deine Notiz" else "Erinnerung aus deinen Aufgaben")
+            .setContentText(when {
+                event -> LocalCal.find(id)?.let { e -> if (e.allDay) "Termin" else "Termin um " + java.time.Instant.ofEpochMilli(
+                    LocalCal.occurrences(e, System.currentTimeMillis() - 3_600_000L, System.currentTimeMillis() + 8 * 86_400_000L).firstOrNull() ?: e.begin)
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalTime().toString().take(5) + (if (e.location.isNotBlank()) " · ${e.location}" else "") } ?: "Termin"
+                note -> "Erinnerung an deine Notiz"
+                else -> "Erinnerung aus deinen Aufgaben"
+            })
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .apply { if (!note) addAction(0, "Erledigt", action(ctx, "done", kind, id, title)) }
+            .apply { if (!note && !event) addAction(0, "Erledigt", action(ctx, "done", kind, id, title)) }
             .addAction(0, "10 Min. später", action(ctx, "snooze", kind, id, title))
             .build()
         runCatching { NotificationManagerCompat.from(ctx).notify(notifId(id), n) }
@@ -116,6 +127,10 @@ class ReminderReceiver : BroadcastReceiver() {
             }
         }
         Reminders.show(ctx, kind, id, intent.getStringExtra("title") ?: if (kind == "note") "Notiz" else "Aufgabe")
+        if (kind == "event") {
+            Store.load(ctx)
+            LocalCal.find(id)?.let { e -> LocalCal.scheduleNext(ctx, e) }
+        }
         if (kind == "note") {
             // A note reminder fires once: clear it so the bell disappears.
             Store.load(ctx)

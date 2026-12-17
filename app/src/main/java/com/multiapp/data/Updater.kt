@@ -62,17 +62,30 @@ object Updater {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun autoEnabled(ctx: Context) = prefs(ctx).getBoolean("auto", true)
+    /** Online, so off until the person turns it on (Einrichtung or Einstellungen). */
+    fun autoEnabled(ctx: Context) = prefs(ctx).getBoolean("auto", false)
+    /** check interval in hours: 12, 24 or 168 */
+    fun hours(ctx: Context) = prefs(ctx).getInt("hours", 12)
+    fun wifiOnly(ctx: Context) = prefs(ctx).getBoolean("wifi", true)
 
-    fun setAuto(ctx: Context, on: Boolean) {
-        prefs(ctx).edit().putBoolean("auto", on).apply()
+    /** Compose mirror of [autoEnabled], [hours], [wifiOnly] */
+    var auto by mutableStateOf(false)
+    var every by mutableStateOf(12)
+    var wifi by mutableStateOf(true)
+
+    fun setAuto(ctx: Context, on: Boolean, hours: Int = this.every, wifi: Boolean = this.wifi) {
+        prefs(ctx).edit().putBoolean("auto", on).putInt("hours", hours).putBoolean("wifi", wifi).apply()
+        auto = on; every = hours; this.wifi = wifi
         schedule(ctx)
     }
+
+    fun everyLabel(h: Int) = when (h) { 24 -> "Täglich"; 168 -> "Wöchentlich"; else -> "Zweimal täglich" }
 
     /** Call when the app starts: notices a finished update and schedules background checks. */
     fun onAppStart(ctx: Context) {
         val p = prefs(ctx)
         lastCheck = p.getLong("lastCheck", 0)
+        auto = autoEnabled(ctx); every = hours(ctx); wifi = wifiOnly(ctx)
         val now = currentCode(ctx)
         val before = p.getInt("seenCode", 0)
         if (before in 1 until now) {
@@ -86,9 +99,9 @@ object Updater {
         val wm = WorkManager.getInstance(ctx)
         if (!autoEnabled(ctx)) { wm.cancelUniqueWork(WORK); return }
         wm.enqueueUniquePeriodicWork(
-            WORK, ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<UpdateWorker>(12, TimeUnit.HOURS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
+            WORK, ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<UpdateWorker>(hours(ctx).toLong(), TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(if (wifiOnly(ctx)) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
                 .setInitialDelay(10, TimeUnit.MINUTES)
                 .build(),
         )

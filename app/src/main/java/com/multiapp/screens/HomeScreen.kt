@@ -128,9 +128,9 @@ fun HomeScreen(nav: Nav) {
     var whatsNew by remember { mutableStateOf<Release?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    // Look for a new GitHub release when the start page opens (at most every 6 hours).
+    // With auto-updates on: look for a new GitHub release when the start page opens (at most every 6 hours).
     LaunchedEffect(Unit) {
-        if (System.currentTimeMillis() - Updater.lastCheck > 6 * 3600_000L) Updater.check(ctx)
+        if (Updater.auto && System.currentTimeMillis() - Updater.lastCheck > 6 * 3600_000L) Updater.check(ctx)
     }
     // After an update: short message with a link to the release notes.
     LaunchedEffect(Updater.justUpdated) {

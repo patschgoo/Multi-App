@@ -334,7 +334,7 @@ fun CalendarScreen(nav: Nav) {
             },
             dismissButton = { Row {
                 TextButton(onClick = { confirmDelete = true }) { Text("Löschen") }
-                TextButton(onClick = {
+                if (com.multiapp.data.LocalCal.find(e.id) == null) TextButton(onClick = {
                     evMenu = null
                     runCatching {
                         ctx.startActivity(Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id)))
@@ -445,7 +445,8 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
     // a rule written by another app (with end date, interval, …) stays as it is unless a new choice is made
     var rrule by remember { mutableStateOf(edit?.rrule) }
     val cals = remember { CalendarRepo.writableCalendars(ctx) }
-    var calId by remember { mutableStateOf(edit?.calId ?: cals.firstOrNull()?.id) }
+    // new events go to the calendar used last time (e.g. the offline calendar)
+    var calId by remember { mutableStateOf(edit?.calId ?: cals.firstOrNull { it.id == Store.settings.lastCal }?.id ?: cals.firstOrNull()?.id) }
     val cal = cals.firstOrNull { it.id == calId }
     val colors = remember(calId) { CalendarRepo.eventColors(ctx, cal) }
     // index into colors, -1 = colour of the calendar
@@ -497,7 +498,7 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
                         reminderChoices.forEach { (m, l) -> DropdownMenuItem(text = { Text(l) }, onClick = { reminder = m; menu = "" }) }
                     }
                 }
-                if (cals.size > 1 || edit == null) Box {
+                Box {
                     Line(Icons.Rounded.CalendarMonth, "Kalender", {
                         Box(Modifier.size(10.dp).clip(CircleShape).background(Color((cal?.color ?: 0) or 0xFF000000.toInt())))
                         Text(cal?.name ?: "Standard", Modifier.padding(start = 6.dp).widthIn(max = 130.dp), color = MaterialTheme.colorScheme.primary,
@@ -547,14 +548,20 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
         },
         confirmButton = {
             TextButton(enabled = title.isNotBlank(), onClick = {
-                if (!CalendarRepo.canWrite(ctx)) {
+                if (calId != com.multiapp.data.LocalCal.ID && !CalendarRepo.canWrite(ctx)) {
                     perm.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
                 } else {
                     var ed = if (endDate.isBefore(date)) date else endDate
                     if (!allDay && ed == date && !end.isAfter(start)) ed = date.plusDays(1)
                     val col = colors.getOrNull(colorIdx)
+                    val L = com.multiapp.data.LocalCal.ID
+                    // moving an event between the offline calendar and an account calendar: create new, remove old
+                    val moved = edit != null && ((edit.calId == L) != (calId == L) || (calId != L && edit.calId != calId))
                     val err = CalendarRepo.insert(ctx, title.trim(), location.trim(), date, date.atTime(start), ed.atTime(end), allDay, notes.trim(), ed,
-                        calId = calId, reminder = reminder, rrule = rrule, color = col?.takeIf { it.key == null }?.color, colorKey = col?.key, editId = edit?.id)
+                        calId = calId, reminder = reminder, rrule = rrule, color = col?.takeIf { it.key == null }?.color, colorKey = col?.key,
+                        editId = if (moved) null else edit?.id)
+                    if (err == null && moved && edit != null) CalendarRepo.delete(ctx, edit.id)
+                    if (err == null && edit == null && calId != null) { Store.settings = Store.settings.copy(lastCal = calId); Store.save() }
                     if (err == null) { toast(ctx, "Termin gespeichert"); onDismiss(true) } else toast(ctx, err)
                 }
             }) { Text("Speichern") }

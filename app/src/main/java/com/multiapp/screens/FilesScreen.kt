@@ -109,6 +109,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.Eject
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.InstallMobile
@@ -174,8 +175,27 @@ fun FilesScreen(nav: Nav) {
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
+    // SD cards and USB sticks appear and disappear live when plugged in or out
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val rx = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, i: android.content.Intent) { refresh++ }
+        }
+        val f = android.content.IntentFilter().apply {
+            listOf(android.content.Intent.ACTION_MEDIA_MOUNTED, android.content.Intent.ACTION_MEDIA_UNMOUNTED, android.content.Intent.ACTION_MEDIA_REMOVED,
+                android.content.Intent.ACTION_MEDIA_EJECT, android.content.Intent.ACTION_MEDIA_BAD_REMOVAL).forEach { addAction(it) }
+            addDataScheme("file")
+        }
+        androidx.core.content.ContextCompat.registerReceiver(ctx, rx, f, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        onDispose { runCatching { ctx.unregisterReceiver(rx) } }
+    }
     var scanning by remember { mutableStateOf(false) }
     val vols by produceState(listOf<Volume>(), refresh, access) { value = withContext(Dispatchers.IO) { Volumes.all(ctx) } }
+    // A card or stick was pulled while open: back to the start page of Dateien.
+    LaunchedEffect(vols) {
+        val v = view
+        if (vols.isNotEmpty() && v is FView.Dir && !v.dir.absolutePath.startsWith(FileOps.root.absolutePath) &&
+            vols.none { v.dir.absolutePath.startsWith(it.root.absolutePath) } && !v.dir.exists()) view = FView.Home
+    }
     fun volRoot(f: File): Volume? = vols.filter { f.absolutePath.startsWith(it.root.absolutePath) }.maxByOrNull { it.root.absolutePath.length }
     var sortMenu by remember { mutableStateOf(false) }
     var remoteConf by remember { mutableStateOf<com.multiapp.data.net.ServerConf?>(null) }
@@ -553,8 +573,14 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (v.usb) Icons.Rounded.Usb else Icons.Rounded.SdCard, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(v.name, Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.Medium)
-                        Text("${fmtSize(usedV)} / ${fmtSize(tot)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                            Text(v.name, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text("${fmtSize(v.free)} frei von ${fmtSize(tot)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        // Android lets only its own settings unmount a volume: open them there.
+                        TextButton(onClick = {
+                            runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }
+                        }) { Icon(Icons.Rounded.Eject, null, Modifier.size(18.dp)); Text(" Auswerfen") }
                     }
                     Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(10.dp).clip(RoundedCornerShape(5.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                         Box(Modifier.fillMaxWidth(usedV.toFloat() / tot).fillMaxHeight().background(if (v.usb) Color(0xFFFFB68A) else Color(0xFF8FD6A6)))

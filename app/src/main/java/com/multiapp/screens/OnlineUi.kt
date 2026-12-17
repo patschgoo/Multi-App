@@ -1,0 +1,80 @@
+package com.multiapp.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.multiapp.data.Store
+import com.multiapp.data.Updater
+
+/** Small green "Empfohlen" label next to online features that are worth turning on. */
+@Composable
+fun RecommendedBadge() {
+    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primaryContainer) {
+        Text("Empfohlen", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+    }
+}
+
+@Composable
+private fun OnlineRow(title: String, why: String, on: Boolean, recommended: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, fontWeight = FontWeight.Medium)
+                if (recommended) { Spacer(Modifier.width(8.dp)); RecommendedBadge() }
+            }
+            Text(why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(on, onChange)
+    }
+}
+
+/**
+ * Everything in Multi-App that goes online. All of it is off until switched on here
+ * (first-start setup and Einstellungen › Online-Funktionen).
+ */
+@Composable
+fun OnlineContent() {
+    val ctx = LocalContext.current
+    Text("Multi-App funktioniert komplett offline. Diese Funktionen gehen nur ins Internet, wenn du sie einschaltest:",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    OnlineRow("Automatische Updates", "Neue Funktionen und Fehlerbehebungen kommen von selbst. Fragt bei GitHub nach und installiert still.",
+        Updater.auto, true) { Updater.setAuto(ctx, it) }
+    if (Updater.auto) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(12, 24, 168).forEach { h ->
+                FilterChip(Updater.every == h, { Updater.setAuto(ctx, true, hours = h) }, modifier = Modifier.weight(1f),
+                    label = { Text(Updater.everyLabel(h), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) })
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Nur im WLAN", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Switch(Updater.wifi, { Updater.setAuto(ctx, true, wifi = it) })
+        }
+    }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    OnlineRow("Währungskurse laden", "Aktuelle Kurse der Europäischen Zentralbank für den Währungsrechner, höchstens alle 6 Stunden.",
+        Store.settings.ratesAuto, true) { Store.settings = Store.settings.copy(ratesAuto = it); Store.save() }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    Text("Cloud-Sicherung (Google Drive, Dropbox, OneDrive, Nextcloud, eigener Server) richtest du unter Sicherung ein. Sie ist aus, bis du einen Auftrag anlegst.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+}

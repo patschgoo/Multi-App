@@ -122,7 +122,6 @@ fun UpdateSection() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf(false) }
-    var auto by remember { mutableStateOf(Updater.autoEnabled(ctx)) }
     val rel = Updater.available
     Row(verticalAlignment = Alignment.CenterVertically) {
         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp)) {
@@ -152,13 +151,7 @@ fun UpdateSection() {
             }
         }
     }
-    HorizontalDivider(Modifier.padding(top = 14.dp, bottom = 6.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Automatisch aktualisieren")
-            Text("Im WLAN zweimal täglich prüfen und still installieren", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = auto, onCheckedChange = { auto = it; Updater.setAuto(ctx, it) })
-    }
+    Text(if (Updater.auto) "Automatisch: ${Updater.everyLabel(Updater.every)}${if (Updater.wifi) ", nur im WLAN" else ""}" else "Automatische Updates sind aus (Online-Funktionen oben).",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     if (dialog && rel != null) UpdateDialog(rel) { dialog = false }
 }

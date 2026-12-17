@@ -12,11 +12,12 @@ import java.io.File
 import java.util.zip.ZipFile
 
 /** A storage on the phone: internal, SD card or USB stick. */
-data class Volume(val root: File, val name: String, val removable: Boolean, val usb: Boolean) {
+data class Volume(val root: File, val name: String, val removable: Boolean, val usb: Boolean, val label: String = "") {
     val total get() = runCatching { android.os.StatFs(root.path).totalBytes }.getOrDefault(0L)
     val free get() = runCatching { android.os.StatFs(root.path).availableBytes }.getOrDefault(0L)
 }
 
+/** Every mounted storage: internal, each SD card and each USB stick or card reader (OTG, hubs). */
 object Volumes {
     fun all(ctx: Context): List<Volume> {
         val sm = ctx.getSystemService(StorageManager::class.java) ?: return listOf(internal())
@@ -28,12 +29,15 @@ object Volumes {
             }.getOrNull()
             dir ?: return@forEach
             if (v.isPrimary) { out.add(0, internal()); return@forEach }
+            if (out.any { it.root == dir }) return@forEach
             val desc = v.getDescription(ctx) ?: ""
-            val usb = desc.contains("USB", true) || desc.contains("Stick", true)
-            out += Volume(dir, if (usb) "USB-Stick" else "SD-Karte", v.isRemovable, usb)
+            val usb = desc.contains("USB", true) || desc.contains("Stick", true) || desc.contains("OTG", true)
+            out += Volume(dir, desc.ifBlank { if (usb) "USB-Stick" else "SD-Karte" }, v.isRemovable, usb, v.uuid ?: dir.name)
         }
         if (out.none { !it.removable }) out.add(0, internal())
-        return out
+        // Two cards or sticks with the same name: "SD-Karte (1234-ABCD)"
+        val dup = out.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
+        return out.map { if (it.removable && it.name in dup) it.copy(name = "${it.name} (${it.label})") else it }
     }
 
     private fun internal() = Volume(FileOps.root, "Interner Speicher", false, false)
