@@ -1,5 +1,9 @@
 package com.multiapp.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.EditNote
@@ -234,18 +238,23 @@ fun SwitcherSheet(nav: Nav) {
     }
 }
 
+/** A colour or symbol circle to choose: TalkBack reads its [name], "Optionsfeld" and whether it is chosen. */
+fun Modifier.choice(name: String, selected: Boolean, onClick: () -> Unit): Modifier =
+    semantics { contentDescription = name }.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+
 /** Round check circle like To Do. */
 @Composable
 fun RoundCheck(checked: Boolean, color: Color = Mod.AUFGABEN.color, size: Dp = 24.dp, onToggle: () -> Unit) {
     Box(
-        Modifier.size(size + 16.dp).clip(CircleShape).clickable(onClick = onToggle),
+        Modifier.size(size + 16.dp).clip(CircleShape).toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() })
+            .semantics { contentDescription = "Erledigt" },
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier.size(size).clip(CircleShape)
                 .then(if (checked) Modifier.background(color) else Modifier.border(2.dp, MaterialTheme.colorScheme.outline, CircleShape)),
             contentAlignment = Alignment.Center,
-        ) { if (checked) Icon(Icons.Rounded.Check, "Erledigt", tint = Color.White, modifier = Modifier.size(size * 0.7f)) }
+        ) { if (checked) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(size * 0.7f)) }
     }
 }
 

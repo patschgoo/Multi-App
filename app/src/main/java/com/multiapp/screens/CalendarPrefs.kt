@@ -1,5 +1,8 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.choice
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -90,6 +93,7 @@ fun CountryPicker(title: String, allowNone: Boolean = false, onDismiss: () -> Un
 }
 
 private val PERIOD_COLORS = listOf(0xFFE0A100, 0xFF2E9E5B, 0xFF3E8BFF, 0xFF8E6CEF, 0xFFE5484D, 0xFF00A2C7).map { it.toInt() }
+private val PERIOD_COLOR_NAMES = listOf("Gelb", "Grün", "Blau", "Lila", "Rot", "Türkis")
 
 /** Country, region, kinds of days and more countries. Also a step of the first-start setup. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -243,14 +247,15 @@ private fun PeriodDialog(p: Period, existing: Boolean, onDismiss: () -> Unit, on
         onDismissRequest = onDismiss,
         title = { Text(if (existing) "Zeitraum ändern" else "Neuer Zeitraum") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                 PrefValue("Von", from.deLong()) { pick = "from" }
                 PrefValue("Bis", to.deLong()) { pick = "to" }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PERIOD_COLORS.forEach { c ->
+                    PERIOD_COLORS.forEachIndexed { i, c ->
                         Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(Color(c))
-                            .border(if (c == color) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape).clickable { color = c },
+                            .border(if (c == color) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                            .choice(PERIOD_COLOR_NAMES.getOrElse(i) { "Farbe ${i + 1}" }, c == color) { color = c },
                             contentAlignment = Alignment.Center) { if (c == color) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = Color.White) }
                     }
                 }

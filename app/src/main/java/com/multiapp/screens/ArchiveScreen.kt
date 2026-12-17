@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.multiapp.ui.rs
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -219,7 +221,7 @@ fun PackDialog(defaultName: String, onDismiss: () -> Unit, onOk: (String, String
         onDismissRequest = onDismiss,
         title = { Text("Packen") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PackFormat.entries.forEach { f ->
                         FilterChip(selected = fmt == f, onClick = { fmt = f; if (!f.password) usePw = false }, label = { Text(f.label) })

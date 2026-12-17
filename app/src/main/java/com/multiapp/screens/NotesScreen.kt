@@ -536,8 +536,9 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             if (n.checklist) {
                 items.forEachIndexed { i, s ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
-                        IconButton(onClick = { items = items.toMutableList().also { it[i] = s.copy(done = !s.done) }; save() }) {
-                            Icon(if (s.done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, null, tint = fg)
+                        androidx.compose.material3.IconToggleButton(checked = s.done,
+                            onCheckedChange = { items = items.toMutableList().also { it[i] = s.copy(done = !s.done) }; save() }) {
+                            Icon(if (s.done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, "Erledigt", tint = fg)
                         }
                         TextField(
                             s.title, { v -> items = items.toMutableList().also { it[i] = s.copy(title = v) } }, Modifier.weight(1f),
@@ -581,7 +582,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         onDismissRequest = { folderDlg = false },
         title = { Text("Ordner wählen") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 (listOf<String?>(null) + Store.folders).forEach { f ->
                     Text(f ?: "Kein Ordner", Modifier.fillMaxWidth().clickable { put(current().copy(folder = f)); folderDlg = false }.padding(vertical = 12.dp),
                         fontWeight = if (f == n.folder) FontWeight.Bold else FontWeight.Normal)

@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.choice
 import com.multiapp.ui.rs
 import android.Manifest
 import android.content.Intent
@@ -242,9 +243,9 @@ fun LookSection() {
             androidx.compose.foundation.layout.Box(
                 Modifier.weight(1f).aspectRatio(1f).clip(androidx.compose.foundation.shape.CircleShape).background(c)
                     .border(if (on) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape)
-                    .clickable { set(s.copy(accent = i)) },
+                    .choice(name, on) { set(s.copy(accent = i)) },
                 contentAlignment = Alignment.Center,
-            ) { if (on) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Check, name, tint = androidx.compose.ui.graphics.Color.White) }
+            ) { if (on) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Check, null, tint = androidx.compose.ui.graphics.Color.White) }
         }
         // own colour: rainbow ring, opens the picker
         val own = s.accent == com.multiapp.ui.Accents.size
@@ -255,7 +256,7 @@ fun LookSection() {
                     androidx.compose.ui.graphics.Color.Cyan, androidx.compose.ui.graphics.Color.Blue, androidx.compose.ui.graphics.Color.Magenta,
                     androidx.compose.ui.graphics.Color.Red)))
                 .border(if (own) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape)
-                .clickable { picker = true },
+                .choice("Eigene Farbe", own) { picker = true },
             contentAlignment = Alignment.Center,
         ) {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(.5f).clip(androidx.compose.foundation.shape.CircleShape)
@@ -282,7 +283,7 @@ fun ColorPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit
         onDismissRequest = onDismiss,
         title = { Text("Eigene Farbe") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(56.dp).clip(rs(14))
                     .background(androidx.compose.ui.graphics.Color(argb)), contentAlignment = Alignment.Center) {
                     Text("Vorschau", color = androidx.compose.ui.graphics.Color.White)

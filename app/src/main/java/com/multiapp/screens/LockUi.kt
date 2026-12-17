@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -90,7 +92,7 @@ fun LockSetupDialog(firstStart: Boolean, onDismiss: () -> Unit) {
         icon = { Icon(Icons.Rounded.Lock, null) },
         title = { Text(if (firstStart) "App mit Sperre schützen?" else "Sperre einrichten") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (firstStart) Text("Du kannst das jederzeit in den Einstellungen ändern.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
                 Text("Was schützen", style = MaterialTheme.typography.titleSmall)

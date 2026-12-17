@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.choice
 import com.multiapp.ui.symbol
 import com.multiapp.ui.tint
 import androidx.compose.foundation.shape.CircleShape
@@ -352,6 +353,14 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     Mod.EINSTELLUNGEN -> "Aussehen, Sperre, Sicherung"
 }
 
+/** Names of the tile symbols for TalkBack. */
+private val TileIconNames = mapOf(
+    "calendar" to "Kalender", "event" to "Termin", "task" to "Aufgabe", "checklist" to "Checkliste", "note" to "Notiz",
+    "edit" to "Bearbeiten", "idea" to "Idee", "bookmark" to "Lesezeichen", "folder" to "Ordner", "storage" to "Speicher",
+    "calc" to "Rechner", "zip" to "Archiv", "android" to "Android", "apps" to "Apps", "settings" to "Zahnrad",
+    "star" to "Stern", "heart" to "Herz", "home" to "Haus",
+)
+
 /** One line of the Heute card; [counts] is false for the dividers between the parts. */
 private class CardLine(val counts: Boolean = true, val content: @Composable () -> Unit)
 
@@ -587,14 +596,15 @@ fun TileEditDialog(m: Mod, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("Kachel „${m.title}“") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("Farbe", style = MaterialTheme.typography.titleSmall)
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    colors.forEach { c ->
+                    colors.forEachIndexed { i, c ->
                         val on = c == cur
+                        val name = if (i == 0) "Standardfarbe" else com.multiapp.ui.Accents[i - 1].first
                         Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(c)
                             .border(if (on) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                            .clickable { setLook(Store.look.copy(tileColors = Store.look.tileColors + (m.name to c.toArgb()))) },
+                            .choice(name, on) { setLook(Store.look.copy(tileColors = Store.look.tileColors + (m.name to c.toArgb()))) },
                             contentAlignment = Alignment.Center) { if (on) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
                     }
                 }
@@ -605,7 +615,7 @@ fun TileEditDialog(m: Mod, onDismiss: () -> Unit) {
                         row.forEach { (k, icon) ->
                             val on = icon == m.symbol()
                             Box(Modifier.weight(1f).aspectRatio(1f).clip(rs(10)).background(if (on) cur else MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .clickable { setLook(Store.look.copy(tileIcons = Store.look.tileIcons + (m.name to k))) }, contentAlignment = Alignment.Center) {
+                                .choice("Symbol ${TileIconNames[k] ?: k}", on) { setLook(Store.look.copy(tileIcons = Store.look.tileIcons + (m.name to k))) }, contentAlignment = Alignment.Center) {
                                 Icon(icon, null, tint = if (on) Color.White else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                             }
                         }
