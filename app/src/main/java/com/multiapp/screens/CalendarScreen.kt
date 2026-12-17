@@ -153,6 +153,8 @@ fun CalendarScreen(nav: Nav) {
     }
     var draft by remember { mutableStateOf<EventDraft?>(null) }
     var evMenu by remember { mutableStateOf<Ev?>(null) }
+    // asks for the notification permission when an offline-calendar reminder is saved (Android 13+)
+    val askNotif = com.multiapp.ui.rememberNotificationAsk()
     LaunchedEffect(nav.pending) {
         val a = nav.take() ?: return@LaunchedEffect
         if (a == "new") showNew = true
@@ -336,8 +338,8 @@ fun CalendarScreen(nav: Nav) {
         }
     }
 
-    icsEvents?.let { IcsImportDialog(it) { icsEvents = null } }
-    if (showNew) EventDialog(selected, onDismiss = { showNew = false })
+    icsEvents?.let { IcsImportDialog(it, onOfflineImported = askNotif) { icsEvents = null } }
+    if (showNew) EventDialog(selected, onReminderSaved = askNotif, onDismiss = { showNew = false })
     evMenu?.let { e ->
         val pinned = e.id in Store.settings.countdownIds
         val auto = com.multiapp.data.Countdown.isAuto(e)
@@ -389,10 +391,10 @@ fun CalendarScreen(nav: Nav) {
             } },
         )
     }
-    editing?.let { f -> key(f.id) { EventDialog(selected, edit = f, onDismiss = { editing = null }) } }
+    editing?.let { f -> key(f.id) { EventDialog(selected, edit = f, onReminderSaved = askNotif, onDismiss = { editing = null }) } }
     draft?.let { d ->
         key(d) {
-            EventDialog(d.date, d, onDismiss = { saved ->
+            EventDialog(d.date, d, onReminderSaved = askNotif, onDismiss = { saved ->
                 draft = null
                 if (d.external) (ctx as? android.app.Activity)?.run {
                     setResult(if (saved) android.app.Activity.RESULT_OK else android.app.Activity.RESULT_CANCELED)
@@ -509,7 +511,8 @@ val reminderChoices = listOf(null to "Keine", 0 to "Zur Startzeit", 5 to "5 Min.
 /** New event, event from another app/booking ([prefill]) or editing an existing one ([edit]). */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarRepo.Full? = null, onDismiss: (saved: Boolean) -> Unit) {
+fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarRepo.Full? = null, onReminderSaved: () -> Unit = {},
+                onDismiss: (saved: Boolean) -> Unit) {
     val ctx = LocalContext.current
     val z = java.time.ZoneId.systemDefault()
     fun day(ms: Long, allDay: Boolean) = java.time.Instant.ofEpochMilli(ms).atZone(if (allDay) java.time.ZoneOffset.UTC else z).toLocalDate()
@@ -568,6 +571,8 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
                 editId = if (moved) null else edit?.id)
             if (err == null && moved && edit != null) CalendarRepo.delete(ctx, edit.id)
             if (err == null && edit == null && calId != null) { Store.settings = Store.settings.copy(lastCal = calId); Store.save() }
+            // offline-calendar reminders are shown by Multi-App itself: they need the notification permission
+            if (err == null && calId == L && reminders.isNotEmpty()) onReminderSaved()
             if (err == null) { toast(ctx, "Termin gespeichert"); onDismiss(true) } else toast(ctx, err)
         }
     }

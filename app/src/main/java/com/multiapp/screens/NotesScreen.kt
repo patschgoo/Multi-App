@@ -413,6 +413,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
     var confirmDel by remember { mutableStateOf(false) }
     var remPick by remember { mutableStateOf("") }
     var remDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
+    val askNotif = com.multiapp.ui.rememberNotificationAsk()
     var versions by remember { mutableStateOf(false) }
     // Undo/redo while editing: snapshots of (title, body, items), taken after a short pause in typing.
     val undo = remember(n.id) { mutableStateListOf<Triple<String, String, List<Step>>>() }
@@ -596,6 +597,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             val at = (remDate ?: java.time.LocalDate.now()).atTime(time).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
             Store.setNoteReminder(n, at)
             toast(ctx, "Erinnerung gesetzt")
+            askNotif()
             remPick = ""; remDate = null
         }
     }

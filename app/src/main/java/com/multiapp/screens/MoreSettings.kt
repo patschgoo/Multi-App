@@ -74,10 +74,12 @@ fun TasksPrefs() {
     val ctx = LocalContext.current
     val p = Store.prefs
     var pickTime by remember { mutableStateOf(false) }
+    val askNotif = com.multiapp.ui.rememberNotificationAsk()
     PrefChoice("Datum im Titel erkennen", "„Zahnarzt morgen 9 Uhr !“ → Datum, Erinnerung, Wichtig; „#Liste“ wählt die Liste",
         listOf("Aus", "Automatisch", "Nur vorschlagen"), p.dateParse) { setPrefs(p.copy(dateParse = it)) }
     PrefSwitch("Morgens „Plane deinen Tag“", "Benachrichtigung mit Aufgaben von gestern, überfälligen und heute fälligen", p.planNotif) {
         setPrefs(p.copy(planNotif = it)); Reminders.schedulePlan(ctx)
+        if (it) askNotif()
     }
     if (p.planNotif) PrefValue("Uhrzeit", LocalTime.of(p.planTime / 60, p.planTime % 60).de()) { pickTime = true }
     if (pickTime) TimePick(LocalTime.of(p.planTime / 60, p.planTime % 60), { pickTime = false }) { t ->

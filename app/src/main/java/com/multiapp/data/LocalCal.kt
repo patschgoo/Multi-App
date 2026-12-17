@@ -134,10 +134,19 @@ object LocalCal {
         val now = System.currentTimeMillis()
         // the earliest alarm still ahead over all reminders of the event; the next one is set when it fires
         val next = e.reminders.mapNotNull { m ->
-            occurrences(e, now, now + 400L * 86_400_000L + m * 60_000L).map { it - m * 60_000L }.firstOrNull { it > now }
+            occurrences(e, now - 86_400_000L, now + 400L * 86_400_000L + m * 60_000L).map { alarmAt(e, it, m) }.firstOrNull { it > now }
         }.minOrNull()
         Reminders.scheduleEvent(ctx, e, next)
     }
+
+    /**
+     * When the reminder [minutes] before an occurrence starting at [occurrence] rings. All-day events are stored at
+     * UTC midnight; their reminders count from local midnight of that day ("Am Vortag um 18:00" rings at 18:00 here).
+     */
+    fun alarmAt(e: LocalEvent, occurrence: Long, minutes: Int): Long =
+        if (!e.allDay) occurrence - minutes * 60_000L
+        else Instant.ofEpochMilli(occurrence).atZone(ZoneOffset.UTC).toLocalDate().atStartOfDay(ZoneId.systemDefault())
+            .minusMinutes(minutes.toLong()).toInstant().toEpochMilli()
 
     fun rescheduleAll(ctx: Context) = Store.localEvents.forEach { scheduleNext(ctx, it) }
 }

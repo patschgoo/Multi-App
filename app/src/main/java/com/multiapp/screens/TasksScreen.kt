@@ -512,7 +512,7 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
     var pick by remember { mutableStateOf("") }
     var listMenu by remember { mutableStateOf(false) }
     var remDate by remember { mutableStateOf<LocalDate?>(null) }
-    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val askNotif = com.multiapp.ui.rememberNotificationAsk()
 
     fun cur() = Store.tasks.firstOrNull { it.id == t.id } ?: t
     fun upd(n: Task) { Store.upsertTask(n); Reminders.schedule(ctx, n) }
@@ -576,7 +576,7 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
             DetailRow(Icons.Rounded.Notifications,
                 t.reminder?.let { "Erinnerung: ${relDay(millisToDate(it))}, ${millisToTime(it).de()}" } ?: "Erinnerung",
                 t.reminder != null, onClear = { upd(t.copy(reminder = null)) }) {
-                if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                askNotif()
                 pick = "remDate"
             }
             DetailRow(Icons.Rounded.Event, t.dueDate?.let { "Fällig: ${relDay(it)}" } ?: "Fälligkeitsdatum hinzufügen", t.due != null,

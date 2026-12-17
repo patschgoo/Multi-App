@@ -45,7 +45,7 @@ import java.util.TimeZone
 
 /** Shows what an .ics file holds and imports it into a calendar you pick. */
 @Composable
-fun IcsImportDialog(events: List<IcsEvent>, onDismiss: () -> Unit) {
+fun IcsImportDialog(events: List<IcsEvent>, onOfflineImported: () -> Unit = {}, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     // phone calendars and the offline calendar (Multi-App, nur auf diesem Handy)
@@ -95,6 +95,7 @@ fun IcsImportDialog(events: List<IcsEvent>, onDismiss: () -> Unit) {
                         if (r.updated > 0) add("${r.updated} aktualisiert")
                         if (r.refused > 0) add("${r.refused} nicht übernommen: ${LocalCal.UNSUPPORTED}")
                     }.joinToString(", "))
+                    if (cal == LocalCal.ID && r.added + r.updated > 0) onOfflineImported()   // their reminders need notifications
                     onDismiss()
                 }
             }) { Text("Importieren") }
