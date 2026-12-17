@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         Store.load(this)
+        com.multiapp.data.Updater.onAppStart(this)
         handle(intent)
         setContent {
             MultiTheme {

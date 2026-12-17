@@ -9,6 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -54,15 +56,21 @@ fun SettingsScreen(nav: Nav) {
                 PermRow("Alle Dateien", "Für den Dateimanager und Archive", FileOps.hasAccess()) {
                     runCatching { ctx.startActivity(Intent(SysSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))) }
                 }
+                PermRow("Updates installieren", "Damit sich Multi-App selbst aktualisieren kann", ctx.packageManager.canRequestPackageInstalls()) {
+                    runCatching { ctx.startActivity(Intent(SysSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))) }
+                }
                 if (Build.VERSION.SDK_INT >= 33) {
                     val ok = ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
                     PermRow("Benachrichtigungen", "Für Erinnerungen an Aufgaben", ok) { notif.launch(Manifest.permission.POST_NOTIFICATIONS) }
                 }
             } }
             Section("Über") {
-                Text("Multi-App 1.0\nKalender, Aufgaben, Notizen, Dateien, Archive, Rechner und App-Sicherung in einer App. Deine Daten bleiben auf dem Gerät; nur die Währungskurse werden von der Europäischen Zentralbank geladen.",
-                    style = MaterialTheme.typography.bodyMedium)
+                UpdateSection()
+                Text("Kalender, Aufgaben, Notizen, Dateien, Archive, Rechner und App-Sicherung in einer App. Deine Daten bleiben auf dem Gerät; geladen werden nur die Währungskurse der Europäischen Zentralbank und Updates von GitHub.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp))
             }
+            Spacer(Modifier.height(24.dp))
         }
     }
 }

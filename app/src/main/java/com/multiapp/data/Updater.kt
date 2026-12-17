@@ -1,0 +1,254 @@
+package com.multiapp.data
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.TimeUnit
+
+/** A GitHub release of this app. */
+data class Release(val code: Int, val name: String, val notes: String, val url: String, val size: Long)
+
+/**
+ * Updates from GitHub releases of patschgoo/Multi-App. Every merge to main publishes
+ * "v1.0.<n>" with a signed APK; versionCode is <n>. Installs go through PackageInstaller,
+ * so on Android 12+ updates after the first one need no tap.
+ */
+object Updater {
+    private const val API = "https://api.github.com/repos/patschgoo/Multi-App/releases/latest"
+    private const val PREFS = "update"
+    private const val WORK = "app-update-check"
+    private const val CHANNEL = "updates"
+
+    /** Newest release found that is newer than the installed version, or null. */
+    var available by mutableStateOf<Release?>(null)
+    /** Download progress 0..1 while an update is loading, else null. */
+    var progress by mutableStateOf<Float?>(null)
+    var checking by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var lastCheck by mutableStateOf(0L)
+    /** Set once after the app was updated: the release that is now installed. */
+    var justUpdated by mutableStateOf<Release?>(null)
+
+    fun currentCode(ctx: Context): Int =
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode.toInt()
+
+    fun currentName(ctx: Context): String =
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "1.0"
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun autoEnabled(ctx: Context) = prefs(ctx).getBoolean("auto", true)
+
+    fun setAuto(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("auto", on).apply()
+        schedule(ctx)
+    }
+
+    /** Call when the app starts: notices a finished update and schedules background checks. */
+    fun onAppStart(ctx: Context) {
+        val p = prefs(ctx)
+        lastCheck = p.getLong("lastCheck", 0)
+        val now = currentCode(ctx)
+        val before = p.getInt("seenCode", 0)
+        if (before in 1 until now) {
+            justUpdated = Release(now, currentName(ctx), p.getString("notes_$now", "") ?: "", "", 0)
+        }
+        p.edit().putInt("seenCode", now).apply()
+        schedule(ctx)
+    }
+
+    fun schedule(ctx: Context) {
+        val wm = WorkManager.getInstance(ctx)
+        if (!autoEnabled(ctx)) { wm.cancelUniqueWork(WORK); return }
+        wm.enqueueUniquePeriodicWork(
+            WORK, ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<UpdateWorker>(12, TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
+                .setInitialDelay(10, TimeUnit.MINUTES)
+                .build(),
+        )
+    }
+
+    /** Asks GitHub for the latest release. Updates [available]; returns it if newer. */
+    suspend fun check(ctx: Context): Release? = withContext(Dispatchers.IO) {
+        withContext(Dispatchers.Main) { checking = true; error = null }
+        val r = runCatching {
+            val c = URL(API).openConnection() as HttpURLConnection
+            c.setRequestProperty("Accept", "application/vnd.github+json")
+            c.connectTimeout = 15000; c.readTimeout = 15000
+            try {
+                if (c.responseCode == 404) return@runCatching null
+                if (c.responseCode != 200) throw IllegalStateException("GitHub antwortet mit ${c.responseCode}")
+                val o = JSONObject(c.inputStream.bufferedReader().readText())
+                val tag = o.getString("tag_name")
+                val code = tag.substringAfterLast('.').toIntOrNull() ?: return@runCatching null
+                val assets = o.getJSONArray("assets")
+                val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
+                    .firstOrNull { it.getString("name").endsWith(".apk") } ?: return@runCatching null
+                Release(code, tag.removePrefix("v"), o.optString("body").trim(),
+                    apk.getString("browser_download_url"), apk.optLong("size"))
+            } finally { c.disconnect() }
+        }
+        val rel = r.getOrNull()?.takeIf { it.code > currentCode(ctx) }
+        val now = System.currentTimeMillis()
+        rel?.let { prefs(ctx).edit().putString("notes_${it.code}", it.notes).apply() }
+        prefs(ctx).edit().putLong("lastCheck", now).apply()
+        withContext(Dispatchers.Main) {
+            checking = false
+            lastCheck = now
+            available = rel
+            error = r.exceptionOrNull()?.let { "Keine Verbindung zu GitHub" }
+        }
+        rel
+    }
+
+    /** True if Android lets this app install packages; otherwise opens the setting for it. */
+    fun ensureInstallAllowed(ctx: Context): Boolean {
+        if (ctx.packageManager.canRequestPackageInstalls()) return true
+        runCatching {
+            ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        return false
+    }
+
+    /** Downloads [rel] and hands it to PackageInstaller. The app closes when Android installs it. */
+    suspend fun downloadAndInstall(ctx: Context, rel: Release) = withContext(Dispatchers.IO) {
+        val file = File(ctx.cacheDir, "update.apk")
+        try {
+            withContext(Dispatchers.Main) { progress = 0f; error = null }
+            val c = URL(rel.url).openConnection() as HttpURLConnection
+            c.connectTimeout = 15000; c.readTimeout = 30000
+            try {
+                val total = c.contentLengthLong.takeIf { it > 0 } ?: rel.size
+                c.inputStream.use { inp ->
+                    file.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        var done = 0L
+                        var lastShown = 0f
+                        while (true) {
+                            val n = inp.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            done += n
+                            if (total > 0) {
+                                val p = done.toFloat() / total
+                                if (p - lastShown >= 0.01f) { lastShown = p; withContext(Dispatchers.Main) { progress = p } }
+                            }
+                        }
+                    }
+                }
+            } finally { c.disconnect() }
+            withContext(Dispatchers.Main) { progress = 1f }
+            install(ctx, file)
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) { progress = null; error = "Update fehlgeschlagen: ${e.message ?: "Download"}" }
+        }
+    }
+
+    fun install(ctx: Context, apk: File) {
+        val installer = ctx.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        params.setAppPackageName(ctx.packageName)
+        if (Build.VERSION.SDK_INT >= 31)
+            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        val id = installer.createSession(params)
+        try {
+            installer.openSession(id).use { session ->
+                session.openWrite("update.apk", 0, apk.length()).use { out ->
+                    apk.inputStream().use { it.copyTo(out) }
+                    session.fsync(out)
+                }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                val status = PendingIntent.getBroadcast(ctx, id,
+                    Intent(ctx, UpdateReceiver::class.java).setAction("${ctx.packageName}.UPDATE_STATUS"), flags)
+                session.commit(status.intentSender)
+            }
+        } catch (e: Exception) {
+            runCatching { installer.abandonSession(id) }
+            throw e
+        }
+    }
+
+    internal fun notify(ctx: Context, title: String, text: String, intent: Intent?) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "App-Updates", NotificationManager.IMPORTANCE_DEFAULT))
+        val b = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setAutoCancel(true)
+        intent?.let {
+            b.setContentIntent(PendingIntent.getActivity(ctx, 7, it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        }
+        runCatching { NotificationManagerCompat.from(ctx).notify(4711, b.build()) }
+    }
+}
+
+/** Gets the result of an install session. */
+class UpdateReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                // First update after switching, or Android < 12: show Android's confirm box.
+                @Suppress("DEPRECATION")
+                val confirm = (if (Build.VERSION.SDK_INT >= 33)
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                else intent.getParcelableExtra(Intent.EXTRA_INTENT)) ?: return
+                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val shown = runCatching { ctx.startActivity(confirm) }.isSuccess
+                // In the background Android blocks this, so offer it as a notification.
+                if (!shown) Updater.notify(ctx, "Update bereit", "Tippen, um Multi-App zu aktualisieren", confirm)
+            }
+            PackageInstaller.STATUS_SUCCESS -> Unit // the new version shows "Aktualisiert auf …" on its next start
+            else -> {
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Installation abgebrochen"
+                Updater.progress = null
+                Updater.error = "Update fehlgeschlagen: $msg"
+            }
+        }
+    }
+}
+
+/** Background check (twice a day on Wi-Fi) that downloads and installs a newer release. */
+class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        if (!Updater.autoEnabled(ctx)) return Result.success()
+        val rel = Updater.check(ctx) ?: return Result.success()
+        if (!ctx.packageManager.canRequestPackageInstalls()) {
+            Updater.notify(ctx, "Update ${rel.name} verfügbar", "Tippen, um es in Multi-App zu installieren",
+                Intent(ctx, com.multiapp.MainActivity::class.java))
+            return Result.success()
+        }
+        Updater.downloadAndInstall(ctx, rel)
+        return Result.success()
+    }
+}
