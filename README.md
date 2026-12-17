@@ -53,18 +53,18 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
 ## Screens
 
 <p align="center">
-  <img src="docs/readme/01-start.png" width="160" alt="">
-  <img src="docs/readme/02-calendar.png" width="160" alt="">
-  <img src="docs/readme/03-event.png" width="160" alt="">
-  <img src="docs/readme/04-tasks.png" width="160" alt="">
-  <img src="docs/readme/05-undo.png" width="160" alt="">
-  <img src="docs/readme/06-notes.png" width="160" alt="">
-  <img src="docs/readme/07-editor.png" width="160" alt="">
-  <img src="docs/readme/08-files.png" width="160" alt="">
-  <img src="docs/readme/09-calculator.png" width="160" alt="">
-  <img src="docs/readme/10-settings.png" width="160" alt="">
-  <img src="docs/readme/11-help.png" width="160" alt="">
-  <img src="docs/readme/13-setup.png" width="160" alt="">
+  <img src="docs/readme/01-start.png" width="130" alt="">
+  <img src="docs/readme/02-calendar.png" width="130" alt="">
+  <img src="docs/readme/03-event.png" width="130" alt="">
+  <img src="docs/readme/04-tasks.png" width="130" alt="">
+  <img src="docs/readme/05-undo.png" width="130" alt="">
+  <img src="docs/readme/06-notes.png" width="130" alt="">
+  <img src="docs/readme/07-editor.png" width="130" alt="">
+  <img src="docs/readme/08-files.png" width="130" alt="">
+  <img src="docs/readme/09-calculator.png" width="130" alt="">
+  <img src="docs/readme/10-settings.png" width="130" alt="">
+  <img src="docs/readme/11-help.png" width="130" alt="">
+  <img src="docs/readme/13-setup.png" width="130" alt="">
 </p>
 
 <p align="center"><sub>The pictures are drawn after the app's screens with example data.</sub></p>
