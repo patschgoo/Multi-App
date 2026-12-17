@@ -19,6 +19,11 @@
 
 <br>
 
+<p align="center">
+  <img src="docs/readme/preview.gif" alt="A short tour of Multi-App" width="820"><br>
+  <sub>A short tour: start page, tasks, notes, calendar, files, calculator, settings, help and setup.</sub>
+</p>
+
 ## Why Multi-App
 
 It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Simple Notepad, Dateimanager+, RAR, Google Calculator and APK Extractor. Everything lives in one place, shares one look and one backup, and works **without internet**.
@@ -97,7 +102,7 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 <a name="calendar"></a>
 <br>
 
-<p align="center"><img src="docs/readme/02-calendar.png" width="200" alt=""> <img src="docs/readme/03-event.png" width="200" alt=""></p>
+<p align="center"><img src="docs/readme/02-calendar.png" width="200" alt=""> <img src="docs/readme/event-window.gif" width="200" alt="The new event window grows when you add a note"></p>
 
 Your phone's calendars and an offline calendar inside the app, together in one view.
 
