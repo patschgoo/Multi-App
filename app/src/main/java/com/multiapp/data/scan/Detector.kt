@@ -242,15 +242,6 @@ object Detector {
         return out
     }
 
-    /** Pulls each corner to the nearest strong edge corner in a small window ("Snap to edges"). */
-    fun snap(bitmap: Bitmap, corners: List<Pt>): List<Pt> {
-        val found = detect(bitmap) ?: return corners
-        return corners.mapIndexed { i, c ->
-            val f = found[i]
-            if (hypot((f.x - c.x).toDouble(), (f.y - c.y).toDouble()) < 0.12) f else c
-        }
-    }
-
     fun isQuadSane(c: List<Pt>?): Boolean {
         if (c == null || c.size != 4) return false
         val m = MatOfPoint2f(*c.map { Point(it.x.toDouble(), it.y.toDouble()) }.toTypedArray())
@@ -258,7 +249,4 @@ object Detector {
         m.release()
         return a > 0.03 && Imgproc.isContourConvex(MatOfPoint(*c.map { Point(it.x * 1000.0, it.y * 1000.0) }.toTypedArray()))
     }
-
-    @Suppress("unused")
-    private fun emptyMat() = Mat(1, 1, CvType.CV_8UC1)
 }

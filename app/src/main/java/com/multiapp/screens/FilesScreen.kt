@@ -408,10 +408,11 @@ fun FilesScreen(nav: Nav) {
                     Breadcrumb(v.dir, vr?.root ?: FileOps.root, vr?.name ?: "Speicher") { view = if (it == null) FView.Home else FView.Dir(it) }
                     val st = Store.settings
                     // null while loading, so "Leerer Ordner" only shows for folders that really are empty
-                    val loaded by produceState<List<File>?>(null, v.dir, refresh, access, st.showHidden) {
-                        value = withContext(Dispatchers.IO) { FileOps.list(v.dir, st.showHidden) }
+                    // listed and sorted off the main thread (sorting by size looks into every sub-folder)
+                    val loaded by produceState<List<File>?>(null, v.dir, refresh, access, st.showHidden, st.fileSort, st.fileDesc) {
+                        value = withContext(Dispatchers.IO) { FileOps.sorted(FileOps.list(v.dir, st.showHidden), st.fileSort, st.fileDesc) }
                     }
-                    val files = remember(loaded, st.fileSort, st.fileDesc) { FileOps.sorted(loaded ?: emptyList(), st.fileSort, st.fileDesc) }
+                    val files = loaded ?: emptyList()
                     if (loaded?.isEmpty() == true) com.multiapp.ui.EmptyState(Icons.Rounded.FolderOpen, Mod.DATEIEN.color, "Leerer Ordner", "Hier liegt noch nichts. Füge Dateien über „Hier einfügen“ ein.")
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
                     if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected.toggle(it) })

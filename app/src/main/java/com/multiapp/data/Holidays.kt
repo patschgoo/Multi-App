@@ -471,6 +471,4 @@ object Holidays {
             if (got) launch(Dispatchers.Main) { version++ }
         }
     }
-
-    fun clearCache() { cacheDir().listFiles()?.forEach { it.delete() }; version++ }
 }

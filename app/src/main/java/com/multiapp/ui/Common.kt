@@ -252,7 +252,6 @@ fun relDay(d: LocalDate): String {
     }
 }
 
-private val sizeFmt = DecimalFormat("#,##0.##", DecimalFormatSymbols(DE))
 fun fmtSize(bytes: Long): String {
     if (bytes < 1000) return "$bytes B"
     val units = listOf("kB", "MB", "GB", "TB")
@@ -261,8 +260,6 @@ fun fmtSize(bytes: Long): String {
     while (v >= 1000 && i < units.lastIndex) { v /= 1000; i++ }
     return DecimalFormat(if (v >= 100) "#,##0" else "#,##0.##", DecimalFormatSymbols(DE)).format(v) + " " + units[i]
 }
-
-fun fmtNum(v: Double): String = sizeFmt.format(v)
 
 fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 

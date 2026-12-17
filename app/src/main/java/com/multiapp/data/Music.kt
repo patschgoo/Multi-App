@@ -51,7 +51,7 @@ object Music {
             }
         }.getOrNull()
         playing = mp != null
-        if (mp == null) { toast(app, "Kann ${f.name} nicht abspielen"); return }
+        if (mp == null) { com.multiapp.ui.toast(app, "Kann ${f.name} nicht abspielen"); return }
         runCatching { app.startForegroundService(Intent(app, MusicService::class.java)) }
     }
 
@@ -74,7 +74,6 @@ object Music {
 
     private fun refresh() { if (::app.isInitialized && mp != null) runCatching { app.startForegroundService(Intent(app, MusicService::class.java)) } }
 
-    private fun toast(ctx: Context, s: String) = android.widget.Toast.makeText(ctx, s, android.widget.Toast.LENGTH_SHORT).show()
 }
 
 class MusicService : Service() {
@@ -83,14 +82,16 @@ class MusicService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "stop") { Music.stop(); stopSelf(); return START_NOT_STICKY }
+        // Android needs startForeground soon after startForegroundService, even when nothing is left to play.
+        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CH, "Musik", NotificationManager.IMPORTANCE_LOW))
+        startForeground(ID, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         when (intent?.action) {
             "toggle" -> Music.toggle()
             "next" -> Music.next()
             "prev" -> Music.prev()
-            "stop" -> { Music.stop(); stopSelf(); return START_NOT_STICKY }
         }
-        if (Music.current == null) { stopSelf(); return START_NOT_STICKY }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CH, "Musik", NotificationManager.IMPORTANCE_LOW))
+        if (Music.current == null) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }
         startForeground(ID, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         return START_NOT_STICKY
     }

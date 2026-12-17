@@ -55,14 +55,21 @@ object FileOps {
         .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
 
     /** Folders first, then by [by]: 0 Name, 1 Datum, 2 Größe, 3 Typ. */
+    /** Sorts a folder listing. Reads from the disk: call off the main thread. */
     fun sorted(files: List<File>, by: Int, desc: Boolean): List<File> {
+        // Each value is read once per file (every read is a disk access), not again for every comparison.
+        val isDir = files.associateWith { it.isDirectory }
+        val num: Map<File, Long> = when (by) {
+            1 -> files.associateWith { it.lastModified() }
+            2 -> files.associateWith { if (isDir[it] == true) (it.list()?.size ?: 0).toLong() else it.length() }
+            else -> emptyMap()
+        }
         val c: Comparator<File> = when (by) {
-            1 -> compareBy { it.lastModified() }
-            2 -> compareBy { if (it.isDirectory) (it.list()?.size ?: 0).toLong() else it.length() }
+            1, 2 -> compareBy { num[it] ?: 0L }
             3 -> compareBy<File> { it.extension.lowercase() }.thenBy { it.name.lowercase() }
             else -> compareBy { it.name.lowercase() }
         }
-        return files.sortedWith(compareBy<File> { !it.isDirectory }.then(if (desc) c.reversed() else c))
+        return files.sortedWith(compareBy<File> { isDir[it] != true }.then(if (desc) c.reversed() else c))
     }
 
     /**
@@ -88,7 +95,12 @@ object FileOps {
     fun moveToTrash(ctx: Context, f: File): Boolean {
         val dest = ArchiveOps.uniqueFile(trashDir(ctx), f.name)
         val ok = f.renameTo(dest) || (copyRec(f, dest) && f.deleteRecursively())
-        if (ok) { Store.trash.add(dest.name to f.absolutePath); Store.trashTime[dest.name] = System.currentTimeMillis(); Store.save() }
+        if (ok) {
+            Store.trashTime[dest.name] = System.currentTimeMillis()
+            // Store lists are changed on the main thread only (this often runs in the background)
+            val add = Runnable { Store.trash.add(dest.name to f.absolutePath); Store.save() }
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) add.run() else android.os.Handler(android.os.Looper.getMainLooper()).post(add)
+        }
         return ok
     }
 
@@ -126,35 +138,7 @@ object FileOps {
 
     fun copyRec(src: File, dest: File): Boolean = runCatching { src.copyRecursively(dest, overwrite = false); true }.getOrDefault(false)
 
-    fun paste(files: List<File>, dir: File, move: Boolean): Int {
-        var n = 0
-        files.forEach { f ->
-            if (dir.canonicalPath.startsWith(f.canonicalPath)) return@forEach // no copy into itself
-            val dest = ArchiveOps.uniqueFile(dir, f.name)
-            val ok = if (move) f.renameTo(dest) || (copyRec(f, dest) && f.deleteRecursively()) else copyRec(f, dest)
-            if (ok) n++
-        }
-        return n
-    }
-
     fun folderSize(f: File): Long = if (f.isFile) f.length() else f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-
-    /** Files of one kind across the whole storage via MediaStore, newest first. */
-    fun byKind(ctx: Context, k: Kind, limit: Int = 500): List<File> {
-        val uri = MediaStore.Files.getContentUri("external")
-        @Suppress("DEPRECATION") val data = MediaStore.Files.FileColumns.DATA
-        val (sel, args) = when (k) {
-            Kind.IMAGE -> "${MediaStore.Files.FileColumns.MEDIA_TYPE}=?" to arrayOf("${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}")
-            Kind.VIDEO -> "${MediaStore.Files.FileColumns.MEDIA_TYPE}=?" to arrayOf("${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO}")
-            Kind.AUDIO -> "${MediaStore.Files.FileColumns.MEDIA_TYPE}=?" to arrayOf("${MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO}")
-            Kind.DOC -> listOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "csv", "epub")
-                .joinToString(" OR ") { "$data LIKE ?" } to listOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "csv", "epub").map { "%.$it" }.toTypedArray()
-            Kind.ARCHIVE -> ARCHIVE_SCAN.joinToString(" OR ") { "$data LIKE ?" } to ARCHIVE_SCAN.map { "%.$it" }.toTypedArray()
-            Kind.APK -> "$data LIKE ?" to arrayOf("%.apk")
-            Kind.OTHER -> null to null
-        }
-        return query(ctx, uri, data, sel, args, limit)
-    }
 
     fun recent(ctx: Context, limit: Int = 8): List<File> = query(ctx, MediaStore.Files.getContentUri("external"),
         MediaStore.Files.FileColumns.DATA,
