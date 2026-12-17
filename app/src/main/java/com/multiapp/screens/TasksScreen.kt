@@ -297,7 +297,22 @@ private fun TaskDetail(t: Task, nav: Nav, onClose: () -> Unit) {
 
     fun cur() = Store.tasks.firstOrNull { it.id == t.id } ?: t
     fun upd(n: Task) { Store.upsertTask(n); Reminders.schedule(ctx, n) }
-    fun close() { upd(cur().copy(title = title.ifBlank { t.title }, note = note)); onClose() }
+    var gone by remember(t.id) { mutableStateOf(false) }
+    fun persist() {
+        if (gone || Store.tasks.none { it.id == t.id }) return
+        val c = cur()
+        val n = c.copy(title = title.ifBlank { c.title }, note = note)
+        if (n != c) upd(n)
+    }
+    fun close() { persist(); onClose() }
+    // Autosave title and note while typing and whenever the detail is left.
+    LaunchedEffect(title, note) { kotlinx.coroutines.delay(800); persist() }
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(t.id) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) persist() }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs); persist() }
+    }
     var repeatMenu by remember { mutableStateOf(false) }
     BackHandler { close() }
 
@@ -377,7 +392,7 @@ private fun TaskDetail(t: Task, nav: Nav, onClose: () -> Unit) {
         }
     }
     if (confirmDel) ConfirmDialog("Aufgabe löschen?", "„${t.title}“ wird endgültig gelöscht.", onDismiss = { confirmDel = false }) {
-        Reminders.cancel(ctx, t); Store.deleteTask(t.id); onClose()
+        gone = true; Reminders.cancel(ctx, t); Store.deleteTask(t.id); onClose()
     }
 }
 

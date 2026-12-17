@@ -16,20 +16,29 @@ import kotlin.math.sqrt
 object Calc {
     private val fmt = DecimalFormat("#,##0.##########", DecimalFormatSymbols(Locale.GERMANY))
 
+    private val mant = DecimalFormat("0.#########", DecimalFormatSymbols(Locale.GERMANY))
+
+    /** German format; very large or tiny numbers as "1,5E20" which [eval] reads back. */
     fun format(v: Double): String {
         if (v.isNaN() || v.isInfinite()) return "Fehler"
-        if (abs(v) >= 1e15 || (abs(v) < 1e-9 && v != 0.0)) return "%.6E".format(Locale.GERMANY, v)
-        return fmt.format(v)
+        if (abs(v) >= 1e15 || (abs(v) < 1e-9 && v != 0.0)) {
+            var e = kotlin.math.floor(kotlin.math.log10(abs(v))).toInt()
+            var m = v / 10.0.pow(e)
+            if (abs(m) >= 9.9999999995) { m /= 10; e++ }
+            return mant.format(m) + "E" + e
+        }
+        // round away binary noise like 0.1+0.2 = 0.30000000000000004
+        return fmt.format(java.math.BigDecimal(v).round(java.math.MathContext(15)).toDouble())
     }
 
-    /** Returns null if the expression is incomplete or invalid. */
-    fun eval(expr: String): Double? {
+    /** Returns null if the expression is incomplete or invalid. [deg]: trig functions take degrees. */
+    fun eval(expr: String, deg: Boolean = true): Double? {
         if (expr.isBlank()) return null
-        return runCatching { Parser(expr.replace(".", "").replace(',', '.')).parse() }.getOrNull()
+        return runCatching { Parser(expr.replace(".", "").replace(',', '.'), deg).parse() }.getOrNull()
             ?.takeIf { !it.isNaN() && !it.isInfinite() }
     }
 
-    private class Parser(val s: String) {
+    private class Parser(val s: String, val deg: Boolean = true) {
         var p = 0
         fun parse(): Double {
             val v = expr()
@@ -51,15 +60,19 @@ object Calc {
         }
 
         private var lastPercent = false
-        private fun percentOf(base: Double, t: Double): Double = if (lastPercent) base * t else t
+        /** "200 + 10%" = 220 like on a pocket calculator: a lone percent term is a share of the left side. */
+        private var termIsPercent = false
+        private fun percentOf(base: Double, t: Double): Double = if (termIsPercent) base * t else t
 
         private fun term(): Double {
             var v = power()
+            var single = true
+            val pct = lastPercent
             while (true) {
                 when (peek()) {
-                    '×', '*' -> { p++; v *= power() }
-                    '÷', '/' -> { p++; v /= power() }
-                    else -> return v
+                    '×', '*' -> { p++; single = false; v *= power() }
+                    '÷', '/' -> { p++; single = false; v /= power() }
+                    else -> { termIsPercent = single && pct; return v }
                 }
             }
         }
@@ -73,7 +86,31 @@ object Calc {
         private fun unary(): Double {
             if (peek() == '−' || peek() == '-') { p++; return -unary() }
             if (peek() == '√') { p++; return sqrt(unary()) }
+            func()?.let { return it }
             return postfix()
+        }
+
+        private val funcs = listOf("asin", "acos", "atan", "sin", "cos", "tan", "ln", "log")
+
+        /** sin, cos, tan (and inverses), ln and log; the argument may be written with or without brackets. */
+        private fun func(): Double? {
+            val name = funcs.firstOrNull { s.startsWith(it, p) } ?: return null
+            p += name.length
+            val a = unary()
+            val r = Math.toRadians(1.0).let { if (deg) it else 1.0 }
+            fun clean(x: Double) = if (abs(x) < 1e-12) 0.0 else x
+            val v = when (name) {
+                "sin" -> clean(kotlin.math.sin(a * r))
+                "cos" -> clean(kotlin.math.cos(a * r))
+                "tan" -> { val c = clean(kotlin.math.cos(a * r)); if (c == 0.0) error("tan") else clean(kotlin.math.tan(a * r)) }
+                "asin" -> kotlin.math.asin(a) / r
+                "acos" -> kotlin.math.acos(a) / r
+                "atan" -> kotlin.math.atan(a) / r
+                "ln" -> kotlin.math.ln(a)
+                else -> kotlin.math.log10(a)
+            }
+            lastPercent = false
+            return v
         }
 
         private fun postfix(): Double {
@@ -106,13 +143,19 @@ object Calc {
             val st = p
             while (p < s.length && (s[p].isDigit() || s[p] == '.')) p++
             if (st == p) error("num")
-            return implicitMul(s.substring(st, p).toDouble())
+            // exponent written by format(): 1.5E20, 2E-12
+            if (peek() == 'E') {
+                p++
+                if (peek() == '-' || peek() == '−' || peek() == '+') p++
+                while (p < s.length && s[p].isDigit()) p++
+            }
+            return implicitMul(s.substring(st, p).replace('−', '-').toDouble())
         }
 
         private fun implicitMul(v: Double): Double =
-            if (peek() == '(' || peek() == 'π' || peek() == '√') v * atomOrUnary() else v
+            if (peek() == '(' || peek() == 'π' || peek() == '√' || funcs.any { s.startsWith(it, p) }) v * atomOrUnary() else v
 
-        private fun atomOrUnary(): Double = if (peek() == '√') { p++; sqrt(unary()) } else atom()
+        private fun atomOrUnary(): Double = if (peek() == '√') { p++; sqrt(unary()) } else func() ?: atom()
     }
 }
 

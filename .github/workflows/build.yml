@@ -15,12 +15,12 @@ jobs:
     env:
       VERSION_CODE: ${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.11.1"
 
@@ -41,15 +41,15 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           set -o pipefail
-          gradle :app:assembleRelease --stacktrace 2>&1 | tee build.log
+          gradle :app:testReleaseUnitTest :app:assembleRelease --stacktrace 2>&1 | tee build.log
           mv app/build/outputs/apk/release/app-release.apk "Multi-App-1.0.${VERSION_CODE}.apk"
 
       - name: Show build errors
         if: failure()
         run: |
-          grep -E "^e: |error:|What went wrong|Could not|> " build.log | grep -v "^> Task" | head -40 | while IFS= read -r l; do echo "::error::$l"; done
+          grep -E "^e: |error:|What went wrong|Could not|> |FAILED|Test.*>.*FAILED|AssertionError|expected:" build.log | grep -v "^> Task" | head -40 | while IFS= read -r l; do echo "::error::$l"; done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Multi-App-apk
           path: Multi-App-*.apk

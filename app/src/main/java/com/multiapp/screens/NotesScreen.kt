@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -91,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import com.multiapp.data.Note
 import com.multiapp.data.Step
 import com.multiapp.data.Store
+import com.multiapp.data.NoteVault
 import com.multiapp.ui.ConfirmDialog
 import com.multiapp.ui.ModuleTopBar
 import com.multiapp.ui.Nav
@@ -251,7 +253,7 @@ fun NotesScreen(nav: Nav) {
 
     unlockFor?.let { n ->
         PasswordDialog("„${n.displayTitle}“ entsperren", confirm = false, onDismiss = { unlockFor = null }) { pw ->
-            if (Store.hash(pw) == n.passHash) { unlocked = unlocked + n.id; openId = n.id; unlockFor = null } else toast(ctx, "Falsches Passwort")
+            if (NoteVault.unlock(n, pw)) { unlocked = unlocked + n.id; openId = n.id; unlockFor = null } else toast(ctx, "Falsches Passwort")
         }
     }
     if (newFolder) NameDialog("Neuer Ordner", "") { name ->
@@ -306,9 +308,11 @@ private fun NoteCard(n: Note, onClick: () -> Unit) {
 @Composable
 private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    var title by remember(n.id) { mutableStateOf(n.title) }
-    var body by remember(n.id) { mutableStateOf(n.body) }
-    var items by remember(n.id) { mutableStateOf(n.items) }
+    val plain = remember(n.id) { NoteVault.plain(n) }
+    var title by remember(n.id) { mutableStateOf(plain.title) }
+    var body by remember(n.id) { mutableStateOf(plain.body) }
+    var items by remember(n.id) { mutableStateOf(plain.items) }
+    var deleted by remember(n.id) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var palette by remember { mutableStateOf(false) }
     var lockDlg by remember { mutableStateOf(false) }
@@ -318,12 +322,30 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
     var remPick by remember { mutableStateOf("") }
     var remDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
 
+    fun put(x: Note) = Store.upsertNote(NoteVault.seal(x))
     fun current() = (Store.notes.firstOrNull { it.id == n.id } ?: n).copy(title = title, body = body, items = items)
+    fun isEmpty(x: Note) = x.title.isBlank() && x.body.isBlank() && x.items.none { it.title.isNotBlank() } && x.image == null
     fun save(x: Note = current()) {
-        val empty = x.title.isBlank() && x.body.isBlank() && x.items.none { it.title.isNotBlank() } && x.image == null
-        if (empty) Store.deleteNote(x.id) else Store.upsertNote(x.copy(items = x.items.filter { it.title.isNotBlank() || x.items.size == 1 }))
+        if (deleted) return
+        if (isEmpty(x)) { Store.deleteNote(x.id); deleted = true }
+        else put(x.copy(items = x.items.filter { it.title.isNotBlank() || x.items.size == 1 }))
     }
     fun close() { save(); onClose() }
+    // Autosave while typing, and when the editor is left any other way (module switch, app closed).
+    var saved by remember(n.id) { mutableStateOf(Triple(plain.title, plain.body, plain.items)) }
+    LaunchedEffect(title, body, items) {
+        kotlinx.coroutines.delay(800)
+        val now = Triple(title, body, items)
+        if (!deleted && now != saved && !isEmpty(current())) { put(current()); saved = now }
+    }
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(n.id) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP && !deleted && !isEmpty(current())) put(current())
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs); save() }
+    }
     BackHandler { close() }
 
     val bg = if (n.color > 0) NoteColors[n.color] else MaterialTheme.colorScheme.surface
@@ -339,7 +361,7 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
         topBar = {
             CompositionLocalProvider(LocalContentColor provides fg) {
                 ModuleTopBar("", nav, onBack = { close() }) {
-                    IconButton(onClick = { Store.upsertNote(current().copy(pinned = !n.pinned)) }) {
+                    IconButton(onClick = { put(current().copy(pinned = !n.pinned)) }) {
                         Icon(Icons.Rounded.PushPin, if (n.pinned) "Lösen" else "Anheften",
                             tint = if (n.pinned) MaterialTheme.colorScheme.primary else fg)
                     }
@@ -360,7 +382,7 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
                             val c = current()
                             val x = if (c.checklist) c.copy(checklist = false, body = c.items.joinToString("\n") { it.title }, items = emptyList())
                             else c.copy(checklist = true, items = c.body.lines().filter { it.isNotBlank() }.map { Step(it.trim()) }.ifEmpty { listOf(Step("")) }, body = "")
-                            body = x.body; items = x.items; Store.upsertNote(x)
+                            body = x.body; items = x.items; put(x)
                         })
                         DropdownMenuItem(text = { Text("In Ordner verschieben") }, onClick = { menu = false; folderDlg = true })
                         DropdownMenuItem(text = { Text("Als Vorlage speichern") }, onClick = { menu = false; saveTpl = current().title.ifBlank { current().displayTitle } })
@@ -378,12 +400,12 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
             if (palette) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     NoteColors.forEachIndexed { i, c ->
                         Box(
-                            Modifier.size(34.dp).clip(CircleShape).background(if (i == 0) MaterialTheme.colorScheme.surface else c)
+                            Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(if (i == 0) MaterialTheme.colorScheme.surface else c)
                                 .border(if (i == n.color) 3.dp else 1.dp, if (i == n.color) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
-                                .clickable { Store.upsertNote(current().copy(color = i)); palette = false },
+                                .clickable { put(current().copy(color = i)); palette = false },
                             contentAlignment = Alignment.Center,
                         ) { if (i == n.color) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = Color(0xFF1A1B21)) }
                     }
@@ -424,9 +446,9 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
 
     if (lockDlg) {
         if (n.locked) ConfirmDialog("Sperre entfernen?", "Die Notiz ist dann ohne Passwort lesbar.", "Entfernen", { lockDlg = false }) {
-            Store.upsertNote(current().copy(passHash = null))
+            NoteVault.forget(n.id); put(current().copy(passHash = null, cipher = null))
         } else PasswordDialog("Passwort festlegen", confirm = true, onDismiss = { lockDlg = false }) { pw ->
-            Store.upsertNote(current().copy(passHash = Store.hash(pw), pinned = false)); lockDlg = false
+            NoteVault.remember(n.id, pw); put(current().copy(passHash = NoteVault.MARK, pinned = false)); lockDlg = false
             toast(ctx, "Notiz gesperrt")
         }
     }
@@ -445,7 +467,7 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
         text = {
             Column {
                 (listOf<String?>(null) + Store.folders).forEach { f ->
-                    Text(f ?: "Kein Ordner", Modifier.fillMaxWidth().clickable { Store.upsertNote(current().copy(folder = f)); folderDlg = false }.padding(vertical = 12.dp),
+                    Text(f ?: "Kein Ordner", Modifier.fillMaxWidth().clickable { put(current().copy(folder = f)); folderDlg = false }.padding(vertical = 12.dp),
                         fontWeight = if (f == n.folder) FontWeight.Bold else FontWeight.Normal)
                 }
             }
@@ -462,7 +484,7 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
         }
     }
     if (confirmDel) ConfirmDialog("Notiz löschen?", "„${n.displayTitle}“ wird endgültig gelöscht.", onDismiss = { confirmDel = false }) {
-        Store.deleteNote(n.id); onClose()
+        deleted = true; Store.deleteNote(n.id); onClose()
     }
 }
 

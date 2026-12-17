@@ -16,8 +16,8 @@ android {
         val build = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionCode = build
         versionName = "1.0.$build"
-        // Phones only: keeps the 7-Zip native library out of the APK for emulator ABIs.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // 64-bit phones only (every phone since ~2017): halves the APK and update size.
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     // Release key from CI secrets (KEYSTORE_FILE + KEYSTORE_PASSWORD). Without them, release
@@ -51,6 +51,9 @@ android {
     }
     lint {
         checkReleaseBuilds = false
+    }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -86,4 +89,6 @@ dependencies {
     implementation("org.opencv:opencv:4.10.0")
     // QR and barcode scanner (Google code scanner, runs in Play services)
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
+    testImplementation("junit:junit:4.13.2")
 }

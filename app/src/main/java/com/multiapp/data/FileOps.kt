@@ -54,13 +54,46 @@ object FileOps {
         .filter { !it.name.startsWith(".") }
         .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
 
-    fun trashDir(ctx: Context): File = File(ctx.getExternalFilesDir(null), "Papierkorb").apply { mkdirs() }
+    /**
+     * Hidden folder on the storage itself, so the trash survives reinstalling the app and moving
+     * into it is an instant rename. Items older than [TRASH_DAYS] days are removed by [purgeTrash].
+     */
+    fun trashDir(ctx: Context): File {
+        val dir = File(root, ".Papierkorb-MultiApp")
+        if (!dir.exists()) {
+            dir.mkdirs()
+            runCatching { File(dir, ".nomedia").createNewFile() }
+            // move items from the old place inside the app folder
+            File(ctx.getExternalFilesDir(null), "Papierkorb").listFiles()?.forEach { old ->
+                val d = File(dir, old.name)
+                if (!old.renameTo(d)) { copyRec(old, d); old.deleteRecursively() }
+            }
+        }
+        return dir
+    }
+
+    const val TRASH_DAYS = 30
 
     fun moveToTrash(ctx: Context, f: File): Boolean {
         val dest = ArchiveOps.uniqueFile(trashDir(ctx), f.name)
         val ok = f.renameTo(dest) || (copyRec(f, dest) && f.deleteRecursively())
-        if (ok) { Store.trash.add(dest.name to f.absolutePath); Store.save() }
+        if (ok) { Store.trash.add(dest.name to f.absolutePath); Store.trashTime[dest.name] = System.currentTimeMillis(); Store.save() }
         return ok
+    }
+
+    /** Deletes trash items older than [TRASH_DAYS] days. Runs in the background at app start. */
+    fun purgeTrash(ctx: Context) {
+        if (!hasAccess() || Store.trash.isEmpty()) return
+        val limit = System.currentTimeMillis() - TRASH_DAYS * 86_400_000L
+        val now = System.currentTimeMillis()
+        val old = Store.trash.filter { (n, _) -> (Store.trashTime[n] ?: now.also { Store.trashTime[n] = it }) < limit }
+        if (old.isEmpty()) return
+        val dir = trashDir(ctx)
+        old.forEach { (n, _) -> File(dir, n).deleteRecursively(); Store.trashTime.remove(n) }
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            Store.trash.removeAll { p -> old.any { it.first == p.first } }
+            Store.save()
+        }
     }
 
     fun restore(ctx: Context, name: String): Boolean {
@@ -69,13 +102,14 @@ object FileOps {
         val dest = ArchiveOps.uniqueFile(File(orig).parentFile ?: root, File(orig).name)
         dest.parentFile?.mkdirs()
         val ok = src.renameTo(dest) || (copyRec(src, dest) && src.deleteRecursively())
-        if (ok) { Store.trash.removeAll { it.first == name }; Store.save() }
+        if (ok) { Store.trash.removeAll { it.first == name }; Store.trashTime.remove(name); Store.save() }
         return ok
     }
 
     fun deleteForever(ctx: Context, name: String) {
         File(trashDir(ctx), name).deleteRecursively()
         Store.trash.removeAll { it.first == name }
+        Store.trashTime.remove(name)
         Store.save()
     }
 

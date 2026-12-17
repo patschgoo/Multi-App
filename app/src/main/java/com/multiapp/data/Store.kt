@@ -55,6 +55,8 @@ data class Note(
     val image: String? = null,
     val modified: Long = System.currentTimeMillis(),
     val reminder: Long? = null,
+    /** encrypted text + checklist of a locked note (see NoteVault) */
+    val cipher: String? = null,
 ) {
     val locked get() = passHash != null
     val displayTitle get() = title.ifBlank { (if (checklist) items.firstOrNull()?.title else body.lineSequence().firstOrNull()) ?: "" }.ifBlank { "Ohne Titel" }
@@ -72,6 +74,16 @@ data class Settings(
     val cardCountdown: Boolean = true,
     /** Calendar event ids picked by hand for the countdown. */
     val countdownIds: Set<Long> = emptySet(),
+    /** 0 = like the system, 1 = light, 2 = dark */
+    val themeMode: Int = 0,
+    /** true black backgrounds in dark mode (OLED) */
+    val black: Boolean = false,
+    /** index into ui.Accents; ui.Accents.size = own colour [customAccent] */
+    val accent: Int = 0,
+    /** own accent colour (ARGB) picked in Settings */
+    val customAccent: Int = 0xFF3755C3.toInt(),
+    /** password-protect backups (asked each time a backup is made) */
+    val backupPw: Boolean = false,
 )
 
 /** All app data, kept in memory as Compose state and written as one JSON file. */
@@ -89,6 +101,8 @@ object Store {
     val archives = mutableStateListOf<ArchiveEntry>()
     /** trash file name -> original absolute path */
     val trash = mutableStateListOf<Pair<String, String>>()
+    /** trash file name -> when it was deleted */
+    val trashTime = java.util.concurrent.ConcurrentHashMap<String, Long>()
     var settings by mutableStateOf(Settings())
     var rates by mutableStateOf<Map<String, Double>>(emptyMap())
     var ratesDate by mutableStateOf("")
@@ -122,7 +136,10 @@ object Store {
             o.optJSONArray("archives")?.forEachObj {
                 archives.add(ArchiveEntry(it.getString("name"), it.optString("info"), it.optString("kind"), it.optLong("time")))
             }
-            o.optJSONArray("trash")?.forEachObj { trash.add(it.getString("n") to it.getString("p")) }
+            o.optJSONArray("trash")?.forEachObj {
+                trash.add(it.getString("n") to it.getString("p"))
+                if (it.has("t")) trashTime[it.getString("n")] = it.getLong("t")
+            }
             o.optJSONObject("settings")?.let { s ->
                 settings = Settings(
                     s.optBoolean("showCard", true), s.optBoolean("cardEvents", true), s.optBoolean("cardTasks", true),
@@ -131,6 +148,7 @@ object Store {
                     s.optJSONArray("hidden")?.toStrList()?.toSet() ?: emptySet(),
                     s.optBoolean("cardCd", true),
                     s.optJSONArray("cdIds")?.toStrList()?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet(),
+                    s.optInt("theme"), s.optBoolean("black"), s.optInt("accent"), s.optInt("customAccent", 0xFF3755C3.toInt()), s.optBoolean("backupPw"),
                 )
             }
             o.optJSONObject("rates")?.let { r -> rates = r.keys().asSequence().associateWith { r.getDouble(it) } }
@@ -163,12 +181,13 @@ object Store {
         o.put("archives", JSONArray(archives.takeLast(50).map {
             JSONObject().put("name", it.name).put("info", it.info).put("kind", it.kind).put("time", it.time)
         }))
-        o.put("trash", JSONArray(trash.map { JSONObject().put("n", it.first).put("p", it.second) }))
+        o.put("trash", JSONArray(trash.map { JSONObject().put("n", it.first).put("p", it.second).put("t", trashTime[it.first] ?: System.currentTimeMillis()) }))
         val s = settings
         o.put("settings", JSONObject().put("showCard", s.showCard).put("cardEvents", s.cardEvents)
             .put("cardTasks", s.cardTasks).put("cardNote", s.cardNote)
             .put("tileOrder", JSONArray(s.tileOrder)).put("hidden", JSONArray(s.hiddenTiles.toList()))
-            .put("cardCd", s.cardCountdown).put("cdIds", JSONArray(s.countdownIds.map { it.toString() })))
+            .put("cardCd", s.cardCountdown).put("cdIds", JSONArray(s.countdownIds.map { it.toString() }))
+            .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("customAccent", s.customAccent).put("backupPw", s.backupPw))
         o.put("rates", JSONObject().also { r -> rates.forEach { (k, v) -> r.put(k, v) } })
         o.put("ratesDate", ratesDate)
         o.put("ratesFetched", ratesFetched)
@@ -179,7 +198,7 @@ object Store {
     fun restore(text: String) {
         JSONObject(text) // throws if it is not a backup
         file.writeText(text)
-        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear()
+        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear()
         settings = Settings()
         loaded = false
         load(app)
@@ -264,12 +283,14 @@ object Store {
         .put("folder", n.folder ?: JSONObject.NULL).put("color", n.color).put("pinned", n.pinned)
         .put("pass", n.passHash ?: JSONObject.NULL).put("check", n.checklist).put("items", stepsTo(n.items))
         .put("image", n.image ?: JSONObject.NULL).put("modified", n.modified).put("rem", n.reminder ?: JSONObject.NULL)
+        .put("enc", n.cipher ?: JSONObject.NULL)
 
     private fun noteFrom(o: JSONObject) = Note(
         id = o.getLong("id"), title = o.optString("title"), body = o.optString("body"),
         folder = o.optStringOrNull("folder"), color = o.optInt("color"), pinned = o.optBoolean("pinned"),
         passHash = o.optStringOrNull("pass"), checklist = o.optBoolean("check"), items = stepsFrom(o.optJSONArray("items")),
         image = o.optStringOrNull("image"), modified = o.optLong("modified"), reminder = o.optLongOrNull("rem"),
+        cipher = o.optStringOrNull("enc"),
     )
 }
 
