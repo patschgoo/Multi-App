@@ -56,7 +56,6 @@ class ShareService : Service() {
         fun wifiIp(ctx: Context): String? {
             val cm = ctx.getSystemService(ConnectivityManager::class.java)
             if (cm != null) {
-                @Suppress("DEPRECATION")
                 for (n in cm.allNetworks) {
                     val caps = cm.getNetworkCapabilities(n) ?: continue
                     if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) continue
