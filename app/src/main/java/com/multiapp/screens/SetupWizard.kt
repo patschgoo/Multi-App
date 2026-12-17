@@ -78,7 +78,7 @@ fun SetupWizard(onDone: () -> Unit) {
         Step(Icons.Rounded.Restore, "Willkommen bei Multi-App", "Kalender, Aufgaben, Notizen, Dateien, Archive und Rechner in einer App. Alles lässt sich später in den Einstellungen ändern.", quick = true) {
             Text("Wie möchtest du starten?", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))
-            ModeCard("Schnell (3 Fragen)", "Aussehen, Kalender, Sperre. Der Rest bleibt auf den Standardwerten.", quick) { quick = true }
+            ModeCard("Schnell (4 Schritte)", "Aussehen, Kalender, Sperre. Der Rest bleibt auf den Standardwerten.", quick) { quick = true }
             ModeCard("Ausführlich (8 Schritte)", "Auch Feiertage, Berechtigungen, Online-Funktionen und Startseite.", !quick) { quick = false }
             Spacer(Modifier.height(14.dp))
             Text("Schon eine Sicherung vom alten Handy, aus Google Drive oder von der SD-Karte?", style = MaterialTheme.typography.bodyMedium)
