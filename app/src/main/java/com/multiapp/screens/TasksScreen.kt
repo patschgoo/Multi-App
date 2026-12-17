@@ -207,7 +207,7 @@ fun TasksScreen(nav: Nav) {
                                 Spacer(Modifier.weight(1f))
                                 Text("${openCount(n)}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
                             }
-                            Text(n, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            com.multiapp.ui.FitText(n, style = MaterialTheme.typography.labelMedium, textAlign = null,
                                 color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp))
                         }
@@ -350,7 +350,7 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
             androidx.compose.ui.text.input.TransformedText(b.toAnnotatedString(), androidx.compose.ui.text.input.OffsetMapping.Identity)
         }
     }
-    ModalBottomSheet(onDismissRequest = { add(); onDone() }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = { add(); onDone() }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp).imePadding()) {
             OutlinedTextField(
                 title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Neue Aufgabe in „${(if (use) parsed.list else null) ?: baseList}“") }, singleLine = true,
@@ -396,7 +396,7 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
 private fun SuggestSheet(onDone: () -> Unit) {
     val (y, o, soon) = Reminders.suggestions()
     val today = LocalDate.now().toEpochDay()
-    ModalBottomSheet(onDismissRequest = onDone) {
+    ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = onDone) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Lightbulb, null, tint = MaterialTheme.colorScheme.tertiary)
@@ -656,7 +656,7 @@ fun NameDialog(title: String, initial: String, onResult: (String?) -> Unit) {
 private fun TaskTrashSheet(onClose: () -> Unit) {
     val ctx = LocalContext.current
     LaunchedEffect(Store.taskTrash.size) { if (Store.taskTrash.isEmpty()) onClose() }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose) {
+    androidx.compose.material3.ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = onClose) {
         Text("Zuletzt gelöscht", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
         Text("Gelöschte Aufgaben bleiben ${Store.TASK_TRASH_DAYS} Tage hier.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))

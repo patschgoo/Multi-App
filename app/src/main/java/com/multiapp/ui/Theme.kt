@@ -147,8 +147,8 @@ fun currentScheme(): ColorScheme {
         scheme = scheme.copy(
             background = scheme.background.copy(alpha = a), surface = scheme.surface.copy(alpha = a),
             surfaceContainerLowest = scheme.surfaceContainerLowest.copy(alpha = c), surfaceContainerLow = scheme.surfaceContainerLow.copy(alpha = c),
-            surfaceContainer = scheme.surfaceContainer.copy(alpha = c),
         )
+        // surfaceContainer and above stay solid: menus, dialogs and sheets must never let the app behind them show through
     }
     return scheme
 }

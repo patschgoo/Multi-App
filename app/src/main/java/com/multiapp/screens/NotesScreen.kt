@@ -677,7 +677,7 @@ private fun VersionsSheet(n: Note, onDismiss: () -> Unit, onRestore: (Note) -> U
     val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("EEE, d. MMM yyyy, HH:mm", java.util.Locale.GERMAN) }
     fun whenOf(v: NoteVersion) = java.time.Instant.ofEpochMilli(v.time).atZone(java.time.ZoneId.systemDefault()).format(fmt)
     fun textOf(x: Note) = if (x.checklist) x.items.joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.title } else x.body
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+    androidx.compose.material3.ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             Text("Frühere Versionen", style = MaterialTheme.typography.titleLarge)
             Text("Für jeden Tag mit Änderungen wird der letzte Stand aufbewahrt (bis zu 30).",

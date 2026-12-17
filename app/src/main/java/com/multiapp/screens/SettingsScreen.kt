@@ -222,7 +222,7 @@ fun LookSection() {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         listOf("System", "Hell", "Dunkel").forEachIndexed { i, l ->
             SegmentedButton(s.themeMode == i, { set(s.copy(themeMode = i)) },
-                SegmentedButtonDefaults.itemShape(i, 3)) { Text(l) }
+                SegmentedButtonDefaults.itemShape(i, 3)) { com.multiapp.ui.FitText(l) }
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

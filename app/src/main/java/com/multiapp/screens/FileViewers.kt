@@ -435,7 +435,7 @@ fun PropertiesSheet(f: File, onDismiss: () -> Unit) {
         (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(label, s))
         toast(ctx, "$label kopiert")
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(f.name, style = MaterialTheme.typography.titleLarge)
             @Composable fun kv(k: String, v: String, onCopy: (() -> Unit)? = null) {

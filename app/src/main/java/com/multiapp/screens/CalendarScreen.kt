@@ -249,7 +249,7 @@ fun CalendarScreen(nav: Nav) {
                 IconButton(onClick = { step(-1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Zurück") }
                 SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
                     listOf("Monat", "Woche", "Liste").forEachIndexed { i, l ->
-                        SegmentedButton(view == i, { setView(i) }, SegmentedButtonDefaults.itemShape(i, 3), icon = {}) { Text(l, maxLines = 1) }
+                        SegmentedButton(view == i, { setView(i) }, SegmentedButtonDefaults.itemShape(i, 3), icon = {}) { com.multiapp.ui.FitText(l) }
                     }
                 }
                 IconButton(onClick = { step(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Weiter") }

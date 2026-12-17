@@ -251,7 +251,7 @@ private fun QuickBtn(icon: ImageVector, label: String, color: Color, onClick: ()
         onClick = onClick,
         shape = rs(24),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shadowElevation = 3.dp,
+        shadowElevation = if (Store.look.seeThrough) 0.dp else 3.dp,
         modifier = Modifier.width(176.dp).height(48.dp),
     ) {
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -282,7 +282,8 @@ private fun Tile(m: Mod, info: String, modifier: Modifier, cols: Int, onLong: ()
     Surface(
         shape = rs(20),
         color = bg,
-        shadowElevation = 1.dp,
+        // A shadow under a see-through tile shows as a dark inner rectangle
+        shadowElevation = if (look.seeThrough) 0.dp else 1.dp,
         modifier = modifier.clip(rs(20)).combinedClickable(onLongClick = onLong, onClick = onClick),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {

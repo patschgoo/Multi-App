@@ -235,7 +235,7 @@ private fun ServerDialog(initial: ServerConf?, onDismiss: () -> Unit, onSave: (S
                         SegmentedButton(proto == p, {
                             if (port == proto.port.toString()) port = p.port.toString()
                             proto = p
-                        }, SegmentedButtonDefaults.itemShape(i, Proto.entries.size), icon = {}) { Text(p.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                        }, SegmentedButtonDefaults.itemShape(i, Proto.entries.size), icon = {}) { com.multiapp.ui.FitText(p.label, style = MaterialTheme.typography.labelLarge) }
                     }
                 }
                 Text(when (proto) {
