@@ -26,13 +26,15 @@ object AppLock {
     var locked by mutableStateOf(false)
     private var hash: String? = null
     private var backgroundAt = 0L
+    /** Locked once per app start; rotating or a dark-mode switch recreates the screen but must not lock again. */
+    private var loadedOnce = false
 
     fun load(ctx: Context) {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         scope = Scope.entries.firstOrNull { it.key == p.getString("scope", "off") } ?: Scope.OFF
         method = Method.entries.firstOrNull { it.key == p.getString("method", "bio") } ?: Method.BIOMETRIC
         hash = p.getString("hash", null)
-        locked = scope != Scope.OFF
+        if (!loadedOnce) { locked = scope != Scope.OFF; loadedOnce = true }
     }
 
     fun asked(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("asked", false)

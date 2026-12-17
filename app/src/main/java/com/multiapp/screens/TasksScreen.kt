@@ -110,8 +110,9 @@ private const val F_ALL = "Alle"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksScreen(nav: Nav) {
-    var filter by remember { mutableStateOf(F_MYDAY) }
-    var openId by remember { mutableStateOf<Long?>(null) }
+    // kept when the phone is rotated or the screen is recreated
+    var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(F_MYDAY) }
+    var openId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     var adding by remember { mutableStateOf(false) }
     var newList by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
@@ -132,8 +133,9 @@ fun TasksScreen(nav: Nav) {
         if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) { Store.restoreTask(d.id); Reminders.schedule(ctx, d) }
         justDeleted = null
     }
-    LaunchedEffect(Unit) {
-        val a = nav.take()
+    // keyed on the action, so a reminder or widget tapped while Aufgaben is already open works too
+    LaunchedEffect(nav.pending) {
+        val a = nav.takeFor(Mod.AUFGABEN) ?: return@LaunchedEffect
         if (a == "new") adding = true
         if (a?.startsWith("import:") == true) importText = a.removePrefix("import:")
         if (a?.startsWith("open:") == true) openId = a.removePrefix("open:").toLongOrNull()

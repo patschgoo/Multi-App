@@ -57,7 +57,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         com.multiapp.data.Setup.init(this)
         com.multiapp.data.CloudBackup.schedule(this)
         Thread { runCatching { com.multiapp.data.FileOps.purgeTrash(applicationContext) } }.start()
-        handle(intent)
+        // Rotation, dark-mode switch or a restart after the app was closed in the background: back to the same area
+        savedInstanceState?.getString(NAV_KEY)?.let { name -> Mod.entries.firstOrNull { it.name == name }?.let { nav.current = it } }
+        // A launch intent (share, widget, tile, notification) is handled once: not again after a rotation
+        // or when the app is reopened from the recent apps
+        if (savedInstanceState == null && (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handle(intent)
         applyWallpaper(com.multiapp.data.Store.look.seeThrough)
         setContent {
             MultiTheme {
@@ -132,6 +136,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if (see) window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         else window.setBackgroundDrawableResource(R.color.bg)
     }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        nav.current?.let { outState.putString(NAV_KEY, it.name) }
+    }
+
+    private companion object { const val NAV_KEY = "nav.current" }
 
     override fun onStart() { super.onStart(); AppLock.onForeground() }
     override fun onStop() { super.onStop(); AppLock.onBackground() }

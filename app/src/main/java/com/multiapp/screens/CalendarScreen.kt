@@ -156,7 +156,7 @@ fun CalendarScreen(nav: Nav) {
     // asks for the notification permission when an offline-calendar reminder is saved (Android 13+)
     val askNotif = com.multiapp.ui.rememberNotificationAsk()
     LaunchedEffect(nav.pending) {
-        val a = nav.take() ?: return@LaunchedEffect
+        val a = nav.takeFor(Mod.KALENDER) ?: return@LaunchedEffect
         if (a == "new") showNew = true
         if (a == "draft") EventDraft.pending?.let { EventDraft.pending = null; selected = it.date; month = YearMonth.from(it.date); draft = it }
         if (a?.startsWith("ics:") == true) openIcs(Uri.parse(a.removePrefix("ics:")))

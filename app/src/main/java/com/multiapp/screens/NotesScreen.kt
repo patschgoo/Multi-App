@@ -137,10 +137,13 @@ private const val ALL = "Alle"
 @Composable
 fun NotesScreen(nav: Nav) {
     val ctx = LocalContext.current
-    var folder by remember { mutableStateOf(ALL) }
-    var openId by remember { mutableStateOf<Long?>(null) }
+    // kept when the phone is rotated or the screen is recreated (a locked note must be unlocked again)
+    var folder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ALL) }
+    var openId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     var unlockFor by remember { mutableStateOf<Note?>(null) }
     var unlocked by remember { mutableStateOf(setOf<Long>()) }
+    // a locked note open before a rotation or restart must be unlocked again (checked once, when the screen is rebuilt)
+    remember { openId?.let { id -> if (Store.notes.firstOrNull { it.id == id }?.locked == true) openId = null }; 0 }
     var search by remember { mutableStateOf<String?>(null) }
     var newFolder by remember { mutableStateOf(false) }
     var folderMenu by remember { mutableStateOf<String?>(null) }
@@ -184,8 +187,9 @@ fun NotesScreen(nav: Nav) {
             else { val f = Importers.folderName(tree); toast(ctx, "${Importers.addNotes(docs, f)} Notizen importiert"); folder = f }
         }
     }
-    LaunchedEffect(Unit) {
-        when (val a = nav.take()) {
+    // keyed on the action, so a reminder, widget or tile used while Notizen is already open works too
+    LaunchedEffect(nav.pending) {
+        when (val a = nav.takeFor(Mod.NOTIZEN) ?: return@LaunchedEffect) {
             "new" -> create(false)
             "newcheck" -> create(true)
             "photo" -> runCatching { camera.launch(null) }.onFailure { toast(ctx, "Keine Kamera-App gefunden") }
