@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Only the folders whose files are really handed to other apps (least privilege): never data.json and co. -->
 <paths>
-    <cache-path name="cache" path="." />
-    <files-path name="files" path="." />
+    <!-- Note photos -->
+    <files-path name="images" path="images/" />
+    <!-- Files opened from inside an archive, picked archives, shared app bundles, scans -->
+    <cache-path name="view" path="archive-view/" />
+    <cache-path name="picked" path="picked/" />
+    <cache-path name="share" path="share/" />
+    <cache-path name="scan" path="scan/" />
     <external-path name="external" path="." />
 </paths>
