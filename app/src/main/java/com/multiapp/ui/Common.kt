@@ -198,37 +198,37 @@ fun SwitcherSheet(nav: Nav) {
     ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = { nav.showSwitcher = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Wechseln zu", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
         Spacer(Modifier.height(8.dp))
+        // Columns share the width; all names shrink together to one size, never broken inside a word
+        val names = rememberFitGroup()
         Mod.entries.chunked(4).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
                 row.forEach { m ->
                     Column(
-                        Modifier.width(84.dp).clip(rs(14)).clickable { nav.open(m) }.padding(6.dp),
+                        Modifier.weight(1f).clip(rs(14)).clickable { nav.open(m) }.padding(horizontal = 2.dp, vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         ModIcon(m, 48.dp)
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            m.title, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
-                            fontWeight = if (nav.current == m) FontWeight.Bold else FontWeight.Normal, maxLines = 2,
+                        FitText(
+                            m.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (nav.current == m) FontWeight.Bold else FontWeight.Normal, group = names,
                         )
                     }
                 }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { nav.home() }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Rounded.Home, null)
                 Spacer(Modifier.width(8.dp))
-                Text("Startseite")
+                Text("Startseite", maxLines = 1)
             }
-            // "Hilfe zu …" for the area that is open
+            // Help for the area that is open, as a round "?" button
             val cur = nav.current
-            OutlinedButton(onClick = { nav.showSwitcher = false; com.multiapp.data.Help.open(cur?.let { com.multiapp.data.Help.forModule[it.name] } ?: "start") },
-                modifier = Modifier.weight(1f)) {
-                Icon(Icons.AutoMirrored.Rounded.HelpOutline, null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (cur != null) "Hilfe zu ${cur.title}" else "Hilfe", maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            androidx.compose.material3.OutlinedIconButton(
+                onClick = { nav.showSwitcher = false; com.multiapp.data.Help.open(cur?.let { com.multiapp.data.Help.forModule[it.name] } ?: "start") },
+            ) { Icon(Icons.AutoMirrored.Rounded.HelpOutline, if (cur != null) "Hilfe zu ${cur.title}" else "Hilfe") }
         }
         Spacer(Modifier.navigationBarsPadding())
     }
