@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -80,7 +81,7 @@ fun CloudBackupSection() {
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Store.backupJobs.forEach { job ->
         val busy = job.id in CloudBackup.running
-        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Surface(shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
             Column(Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.CloudUpload, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)

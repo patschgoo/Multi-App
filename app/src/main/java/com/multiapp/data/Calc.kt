@@ -31,6 +31,17 @@ object Calc {
         return fmt.format(java.math.BigDecimal(v).round(java.math.MathContext(15)).toDouble())
     }
 
+    /** Result for the calculator display: rounded to the decimals set in Einstellungen › Rechner. */
+    fun result(v: Double): String {
+        val d = Store.look.decimals
+        if (d <= 0 || v.isNaN() || v.isInfinite() || abs(v) >= 1e15) return format(v)
+        return format(java.math.BigDecimal(v).setScale(d, java.math.RoundingMode.HALF_UP).toDouble())
+    }
+
+    /** Swaps "," and "." for showing when the decimal point is set to "." (input and storage stay German). */
+    fun show(s: String): String =
+        if (!Store.look.decimalPoint) s else s.map { when (it) { ',' -> '.'; '.' -> ','; else -> it } }.joinToString("")
+
     /** Returns null if the expression is incomplete or invalid. [deg]: trig functions take degrees. */
     fun eval(expr: String, deg: Boolean = true): Double? {
         if (expr.isBlank()) return null

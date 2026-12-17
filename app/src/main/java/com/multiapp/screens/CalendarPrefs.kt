@@ -142,6 +142,11 @@ fun CalendarPrefs() {
     HolidayPrefs()
     HorizontalDivider(Modifier.padding(vertical = 10.dp))
 
+    Text("Ansicht", fontWeight = FontWeight.Medium)
+    Label("Termine im Monat als", 4)
+    ChoiceRow(listOf("Punkte", "Balken", "Titel"), Store.look.calMarks) { setLook(Store.look.copy(calMarks = it)) }
+    PrefSwitch("Wochenenden hervorheben", null, Store.look.weekendTint) { setLook(Store.look.copy(weekendTint = it)) }
+    PrefSwitch("Vergangene Tage abdunkeln", null, Store.look.dimPast) { setLook(Store.look.copy(dimPast = it)) }
     PrefSwitch("Kalenderwochen anzeigen", "KW-Spalte links in der Monatsansicht", p.showKw) { setPrefs(p.copy(showKw = it)) }
     val starts = listOf(1 to "Montag", 7 to "Sonntag", 6 to "Samstag")
     PrefChoice("Woche beginnt am", null, starts.map { it.second }, starts.indexOfFirst { it.first == p.weekStart }.coerceAtLeast(0)) {

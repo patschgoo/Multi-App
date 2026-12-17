@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,7 +55,7 @@ private fun notesText(notes: String) = notes.ifBlank { "Fehlerbehebungen und Ver
 @Composable
 fun UpdateBanner(rel: Release, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = rs(16),
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
@@ -124,7 +125,7 @@ fun UpdateSection() {
     var dialog by remember { mutableStateOf(false) }
     val rel = Updater.available
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp)) {
+        Surface(shape = rs(12), color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp)) {
             Icon(Icons.Rounded.SystemUpdate, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(10.dp))
         }
         Spacer(Modifier.width(12.dp))

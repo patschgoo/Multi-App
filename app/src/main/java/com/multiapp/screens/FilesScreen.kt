@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import android.content.Intent
 import android.net.Uri
 import android.os.StatFs
@@ -364,7 +365,7 @@ fun FilesScreen(nav: Nav) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (!access) {
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = rs(16), modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                     Column(Modifier.padding(14.dp)) {
                         Text("Für den Dateimanager braucht die App Zugriff auf alle Dateien.")
                         Button(modifier = Modifier.padding(top = 8.dp), onClick = {
@@ -525,7 +526,7 @@ private fun Set<File>.toggle(f: File) = if (f in this) this - f else this + f
 
 @Composable
 private fun BarBtn(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp),
+    Column(Modifier.clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null)
         Text(label, style = MaterialTheme.typography.labelMedium)
@@ -544,7 +545,7 @@ private fun Breadcrumb(dir: File, root: File, rootName: String, onGo: (File?) ->
         itemsIndexed(parts) { i, p ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(if (p == root) rootName else p.name, Modifier.clip(RoundedCornerShape(8.dp)).clickable { onGo(p) }.padding(6.dp),
+                Text(if (p == root) rootName else p.name, Modifier.clip(rs(8)).clickable { onGo(p) }.padding(6.dp),
                     fontWeight = if (i == parts.lastIndex) FontWeight.Medium else FontWeight.Normal,
                     color = if (i == parts.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -609,7 +610,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
             }
         }
         item {
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clickable { onDir(FileOps.root) }) {
                 Column(Modifier.padding(16.dp)) {
                     Row {
@@ -618,7 +619,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                     }
                     val parts = listOf(Kind.IMAGE, Kind.VIDEO, Kind.AUDIO, Kind.DOC, Kind.APK, Kind.ARCHIVE).map { it to (usage[it] ?: 0L) }
                     val other = (used - parts.sumOf { it.second }).coerceAtLeast(0)
-                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(10.dp).clip(RoundedCornerShape(5.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(10.dp).clip(rs(5)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                         parts.forEach { (k, b) -> if (b > 0) Box(Modifier.weight(b.toFloat() / total).fillMaxHeight().background(kindIcon(k).second)) }
                         if (other > 0) Box(Modifier.weight(other.toFloat() / total).fillMaxHeight().background(Color(0xFF9E9E9E)))
                         val free = (total - used).coerceAtLeast(1)
@@ -642,7 +643,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
         items(vols.filter { it.removable }, key = { it.root.absolutePath }) { v ->
             val tot = maxOf(1L, v.total)
             val usedV = tot - v.free
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clickable { onDir(v.root) }) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -656,14 +657,14 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                             runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }
                         }) { Icon(Icons.Rounded.Eject, null, Modifier.size(18.dp)); Text(" Auswerfen") }
                     }
-                    Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(10.dp).clip(RoundedCornerShape(5.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                    Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(10.dp).clip(rs(5)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                         Box(Modifier.fillMaxWidth(usedV.toFloat() / tot).fillMaxHeight().background(if (v.usb) Color(0xFFFFB68A) else Color(0xFF8FD6A6)))
                     }
                 }
             }
         }
         item {
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.secondaryContainer,
+            Surface(shape = rs(18), color = MaterialTheme.colorScheme.secondaryContainer,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                 Row(Modifier.clickable(onClick = onScan).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.DocumentScanner, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -677,7 +678,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
             }
         }
         item {
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                 Row(Modifier.clickable(onClick = onNet).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(Icons.Rounded.Lan, Color(0xFF3D8BD9), 40.dp)
@@ -716,7 +717,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                                 trash -> Store.trash.size.toString()
                                 else -> ""
                             }
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable {
+                            Column(Modifier.weight(1f).clip(rs(14)).clickable {
                                 when {
                                     c != null -> onCat(c)
                                     trash -> onTrash()
@@ -826,7 +827,7 @@ private fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = fa
     }
     val m = if (fill) Modifier.fillMaxSize() else Modifier.size(size)
     val b = bmp
-    if (b != null) androidx.compose.foundation.Image(b, null, m.clip(RoundedCornerShape(10.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    if (b != null) androidx.compose.foundation.Image(b, null, m.clip(rs(10)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
     else { val (ic, c) = kindIcon(k); Box(m, contentAlignment = Alignment.Center) { IconTile(ic, c, size) } }
 }
 
@@ -842,7 +843,7 @@ private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> 
         items(files.size, key = { files[it].absolutePath }) { i ->
             val f = files[i]
             val sel = f in selected
-            Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            Box(Modifier.aspectRatio(1f).clip(rs(12)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 .combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })) {
                 val media = FileOps.kind(f).let { it == Kind.IMAGE || it == Kind.VIDEO }
                 if (f.isDirectory) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IconTile(Icons.Rounded.Folder, Color(0xFFF2B134), 48.dp) }

@@ -1,5 +1,14 @@
 package com.multiapp
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -53,7 +62,37 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val n = remember { nav }
                     BackHandler(enabled = n.current != null) { n.home() }
-                    AnimatedContent(n.current, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "module") { m ->
+                    // Show the phone's wallpaper behind the app when "Durchsichtig" is on
+                    val see = com.multiapp.data.Store.look.seeThrough
+                    androidx.compose.runtime.LaunchedEffect(see) {
+                        if (see) { window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER); window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0)) }
+                        else { window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER); window.setBackgroundDrawableResource(R.color.bg) }
+                    }
+                    val anim = com.multiapp.data.Store.look.anim
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    var drag by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                    val swipe = com.multiapp.data.Store.look.swipeModules && n.current != null
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(if (!swipe) Modifier else Modifier.pointerInput(n.current) {
+                        // Swipe left/right to the next/previous area in the start page order
+                        detectHorizontalDragGestures(onDragStart = { drag = 0f }, onDragEnd = {
+                            val limit = with(density) { 120.dp.toPx() }
+                            if (kotlin.math.abs(drag) > limit) {
+                                val s = com.multiapp.data.Store.settings
+                                val order = com.multiapp.screens.orderedTiles(s).filter { it.name !in s.hiddenTiles }
+                                val i = order.indexOf(n.current)
+                                if (i >= 0) order.getOrNull(if (drag < 0) i + 1 else i - 1)?.let { n.open(it) }
+                            }
+                        }) { _, d -> drag += d }
+                    })) {
+                    AnimatedContent(n.current, transitionSpec = {
+                        when (anim) {
+                            0 -> EnterTransition.None togetherWith ExitTransition.None
+                            1 -> fadeIn(tween(110)) togetherWith fadeOut(tween(80))
+                            3 -> (fadeIn(tween(260)) + scaleIn(spring(dampingRatio = .55f, stiffness = 300f), initialScale = .88f)) togetherWith
+                                (fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 1.06f))
+                            else -> fadeIn() togetherWith fadeOut()
+                        }
+                    }, label = "module") { m ->
                         when (m) {
                             null -> HomeScreen(n)
                             Mod.KALENDER -> CalendarScreen(n)
@@ -66,7 +105,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             Mod.EINSTELLUNGEN -> SettingsScreen(n)
                         }
                     }
+                    }
                     SwitcherSheet(n)
+                    com.multiapp.screens.Confetti()
                     com.multiapp.data.QrScanner.result?.let { com.multiapp.screens.QrResultDialog(it, n) }
                     if (AppLock.blocks(notes = n.current == Mod.NOTIZEN))
                         LockScreen(if (AppLock.scope == AppLock.Scope.NOTES) "Notizen sind gesperrt" else "Multi-App ist gesperrt")

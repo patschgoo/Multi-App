@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -94,17 +95,19 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
     var inv by remember { mutableStateOf(false) }
     // After "=", a digit starts a new calculation while an operator continues with the result.
     var fresh by remember { mutableStateOf(false) }
-    val preview = Calc.eval(expr, deg)?.let { Calc.format(it) }
+    val preview = Calc.eval(expr, deg)?.let { Calc.result(it) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     fun press(k: String) {
         val ops = "+−×÷^"
         val wasFresh = fresh
         fresh = false
+        com.multiapp.data.Feel.key(ctx)
         when (k) {
             "AC" -> setExpr("")
             "⌫" -> setExpr(if (wasFresh) "" else expr.dropLast(1))
             "=" -> {
                 val r = Calc.eval(expr, deg) ?: return
-                val s = Calc.format(r)
+                val s = Calc.result(r)
                 if (s != expr) Store.addCalc("$expr = $s")
                 setExpr(s); fresh = true
             }
@@ -127,15 +130,15 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
         // paper tape: the last three calculations
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp), horizontalAlignment = Alignment.End) {
             Store.calcHistory.takeLast(3).forEach { h ->
-                Text(h, Modifier.clickable { setExpr(h.substringAfterLast("= ")); fresh = true }.padding(vertical = 2.dp),
+                Text(Calc.show(h), Modifier.clickable { setExpr(h.substringAfterLast("= ")); fresh = true }.padding(vertical = 2.dp),
                     color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium)
             }
         }
         Spacer(Modifier.weight(1f))
-        Text(expr.ifEmpty { "0" }, Modifier.fillMaxWidth().padding(horizontal = 24.dp), textAlign = TextAlign.End,
+        Text(Calc.show(expr.ifEmpty { "0" }), Modifier.fillMaxWidth().padding(horizontal = 24.dp), textAlign = TextAlign.End,
             fontSize = if (expr.length > 14) 30.sp else 42.sp, maxLines = 2)
-        Text(if (preview != null && preview != expr) preview else " ", Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
+        Text(if (preview != null && preview != expr) Calc.show(preview) else " ", Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
             textAlign = TextAlign.End, fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { deg = !deg }) { Text(if (deg) "DEG" else "RAD", fontSize = 15.sp) }
@@ -182,8 +185,11 @@ private fun Key(k: String, mod: Modifier, ratio: Float = 1.35f, onClick: () -> U
         k in listOf("AC", "( )", "%", "÷", "×", "−", "+") -> cs.primaryContainer to cs.onPrimaryContainer
         else -> cs.surfaceContainerHigh to cs.onSurface
     }
-    Box(mod.aspectRatio(ratio).clip(RoundedCornerShape(50)).background(bg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(k, fontSize = 24.sp, color = fg)
+    val style = Store.look.keyStyle
+    val shape = if (style == 1) com.multiapp.ui.rs(12) else RoundedCornerShape(50)
+    val b = if (style == 2 && k != "=") androidx.compose.ui.graphics.Color.Transparent else bg
+    Box(mod.aspectRatio(ratio).clip(shape).background(b).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(Calc.show(k), fontSize = 24.sp, color = if (style == 2 && k != "=" && b != bg && fg == cs.onPrimaryContainer) cs.primary else fg)
     }
 }
 
@@ -257,7 +263,7 @@ private fun Converter() {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp),
             )
             if (!Store.settings.ratesAuto && !loading && (Store.rates.isEmpty() || old)) {
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer,
+                Surface(shape = rs(16), color = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
                     Column(Modifier.padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -280,7 +286,7 @@ private fun Converter() {
                 val shown = if (sel) input else Calc.format(u.fromBase(base))
                 Surface(
                     onClick = { if (!sel) { input = Calc.format(u.fromBase(base)).let { if (it == "Fehler") "0" else it }; fromIdx = i } },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = rs(14),
                     color = if (sel) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

@@ -90,6 +90,14 @@ fun NotesPrefs() {
     val p = Store.prefs
     PrefSwitch("Papierkorb für Notizen", "Gelöschte Notizen bleiben 30 Tage und lassen sich wiederherstellen", p.noteTrash) { setPrefs(p.copy(noteTrash = it)) }
     PrefSwitch("Frühere Versionen", "Den Stand jedes Tages aufheben (bis 30 je Notiz, nicht bei gesperrten Notizen)", p.noteVersions) { setPrefs(p.copy(noteVersions = it)) }
+    val l = Store.look
+    Label("Ansicht")
+    ChoiceRow(listOf("Kacheln", "Liste", "Groß"), l.notesView) { setLook(l.copy(notesView = it)) }
+    Label("Vorschau")
+    ChoiceRow(listOf("1 Zeile", "3 Zeilen", "Alles"), l.notePreview) { setLook(l.copy(notePreview = it)) }
+    PrefSwitch("Farben der Notizen", "Aus: alle Karten in der neutralen Farbe", l.noteColors) { setLook(l.copy(noteColors = it)) }
+    Label("Sortieren")
+    ChoiceRow(listOf("Geändert", "Erstellt", "A–Z"), l.noteSort) { setLook(l.copy(noteSort = it)) }
 }
 
 @Composable

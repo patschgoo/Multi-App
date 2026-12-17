@@ -57,6 +57,8 @@ data class Note(
     val reminder: Long? = null,
     /** encrypted text + checklist of a locked note (see NoteVault) */
     val cipher: String? = null,
+    /** when the note was made (older notes: their first saved time) */
+    val created: Long = modified,
 ) {
     val locked get() = passHash != null
     val displayTitle get() = title.ifBlank { (if (checklist) items.firstOrNull()?.title else body.lineSequence().firstOrNull()) ?: "" }.ifBlank { "Ohne Titel" }
@@ -123,6 +125,7 @@ object Store {
     var settings by mutableStateOf(Settings())
     /** settings of the second idea batch (see Prefs) */
     var prefs by mutableStateOf(Prefs())
+    var look by mutableStateOf(Look())
     /** deleted notes, kept 30 days: note -> when it was deleted */
     val noteTrash = mutableStateListOf<Pair<Note, Long>>()
     var rates by mutableStateOf<Map<String, Double>>(emptyMap())
@@ -179,6 +182,7 @@ object Store {
                 )
             }
             prefs = Prefs.from(o.optJSONObject("prefs"))
+            look = Look.from(o.optJSONObject("look"))
             o.optJSONArray("noteTrash")?.forEachObj { noteTrash.add(noteFrom(it.getJSONObject("n")) to it.optLong("t")) }
             val cut = System.currentTimeMillis() - 30L * 86_400_000L
             noteTrash.removeAll { it.second < cut }
@@ -224,6 +228,7 @@ object Store {
             .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("customAccent", s.customAccent).put("backupPw", s.backupPw).put("calView", s.calView)
             .put("fileSort", s.fileSort).put("fileDesc", s.fileDesc).put("showHidden", s.showHidden).put("fileGrid", s.fileGrid).put("lastCal", s.lastCal ?: JSONObject.NULL).put("ratesAuto", s.ratesAuto))
         o.put("prefs", prefs.toJson())
+        o.put("look", look.toJson())
         o.put("noteTrash", JSONArray(noteTrash.map { JSONObject().put("n", noteTo(it.first)).put("t", it.second) }))
         o.put("rates", JSONObject().also { r -> rates.forEach { (k, v) -> r.put(k, v) } })
         o.put("ratesDate", ratesDate)
@@ -236,7 +241,7 @@ object Store {
         JSONObject(text) // throws if it is not a backup
         file.writeText(text)
         tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear(); servers.clear(); localEvents.clear(); backupJobs.clear(); noteTrash.clear()
-        settings = Settings(); prefs = Prefs()
+        settings = Settings(); prefs = Prefs(); look = Look()
         loaded = false
         load(app)
         changed()
@@ -340,14 +345,14 @@ object Store {
         .put("folder", n.folder ?: JSONObject.NULL).put("color", n.color).put("pinned", n.pinned)
         .put("pass", n.passHash ?: JSONObject.NULL).put("check", n.checklist).put("items", stepsTo(n.items))
         .put("image", n.image ?: JSONObject.NULL).put("modified", n.modified).put("rem", n.reminder ?: JSONObject.NULL)
-        .put("enc", n.cipher ?: JSONObject.NULL)
+        .put("enc", n.cipher ?: JSONObject.NULL).put("created", n.created)
 
     fun noteFrom(o: JSONObject) = Note(
         id = o.getLong("id"), title = o.optString("title"), body = o.optString("body"),
         folder = o.optStringOrNull("folder"), color = o.optInt("color"), pinned = o.optBoolean("pinned"),
         passHash = o.optStringOrNull("pass"), checklist = o.optBoolean("check"), items = stepsFrom(o.optJSONArray("items")),
         image = o.optStringOrNull("image"), modified = o.optLong("modified"), reminder = o.optLongOrNull("rem"),
-        cipher = o.optStringOrNull("enc"),
+        cipher = o.optStringOrNull("enc"), created = o.optLong("created", o.optLong("modified")),
     )
 }
 

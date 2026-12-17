@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import android.Manifest
 import android.net.Uri
 import androidx.compose.material.icons.rounded.MoreVert
@@ -77,6 +78,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -219,7 +221,7 @@ fun CalendarScreen(nav: Nav) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (!CalendarRepo.canRead(ctx)) {
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(16.dp),
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = rs(16),
                     modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                     Column(Modifier.padding(14.dp)) {
                         Text("Damit deine Termine aus Google Kalender hier erscheinen, braucht die App Zugriff auf den Kalender.")
@@ -398,9 +400,13 @@ private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.
     val inMonth = YearMonth.from(day) == month
     val today = day == LocalDate.now()
     val weekend = day.dayOfWeek == DayOfWeek.SATURDAY || day.dayOfWeek == DayOfWeek.SUNDAY || hols.any { it.dayOff }
+    val look = Store.look
+    val marks = look.calMarks
     Column(
-        mod.height(h).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
-            .then(if (sel && !today) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
+        mod.height(h).clip(rs(10)).clickable(onClick = onClick)
+            .then(if (sel && !today) Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
+                else if (look.weekendTint && weekend && inMonth) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .6f)) else Modifier)
+            .then(if (look.dimPast && day < LocalDate.now() && !sel) Modifier.alpha(.45f) else Modifier)
             .padding(top = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -420,9 +426,9 @@ private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.
             )
         }
         if (bands.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 1.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-            bands.take(2).forEach { c -> Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(c)) }
+            bands.take(2).forEach { c -> Box(Modifier.weight(1f).height(3.dp).clip(rs(2)).background(c)) }
         }
-        if (big) {
+        if (big || marks == 2) {
             hols.take(1).forEach { hd ->
                 Text(hd.name, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, color = Color(Holidays.KIND_COLORS[hd.kind] ?: 0xFF888888.toInt()),
                     fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 1.dp).fillMaxWidth())
@@ -431,8 +437,14 @@ private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.
                 Text(
                     e.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, color = Color.White,
                     modifier = Modifier.padding(horizontal = 1.dp, vertical = 1.dp).fillMaxWidth()
-                        .clip(RoundedCornerShape(3.dp)).background(Color(e.color or 0xFF000000.toInt())).padding(horizontal = 2.dp),
+                        .clip(rs(3)).background(Color(e.color or 0xFF000000.toInt())).padding(horizontal = 2.dp),
                 )
+            }
+        } else if (marks == 1) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                hols.take(1).forEach { hd -> Box(Modifier.fillMaxWidth().height(3.dp).clip(rs(2)).background(Color(Holidays.KIND_COLORS[hd.kind] ?: 0xFF888888.toInt()))) }
+                evs.take(3).forEach { e -> Box(Modifier.fillMaxWidth().height(3.dp).clip(rs(2)).background(Color(e.color or 0xFF000000.toInt()))) }
+                if (task) Box(Modifier.fillMaxWidth().height(3.dp).clip(rs(2)).background(Mod.AUFGABEN.color))
             }
         } else {
             Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -447,7 +459,7 @@ private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.
 @Composable
 private fun EventRow(e: Ev, onClick: () -> Unit) {
     Surface(
-        onClick = onClick, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        onClick = onClick, shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerLowest,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -458,7 +470,7 @@ private fun EventRow(e: Ev, onClick: () -> Unit) {
                     Text(millisToTime(e.end).de(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Box(Modifier.width(4.dp).height(36.dp).clip(RoundedCornerShape(2.dp)).background(Color(e.color or 0xFF000000.toInt())))
+            Box(Modifier.width(4.dp).height(36.dp).clip(rs(2)).background(Color(e.color or 0xFF000000.toInt())))
             Column(Modifier.padding(start = 12.dp)) {
                 Text(e.title, fontWeight = FontWeight.Medium, maxLines = 2)
                 if (e.location.isNotBlank()) Text(e.location, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -524,7 +536,7 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
 
     @Composable
     fun Line(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: @Composable () -> Unit, onClick: () -> Unit) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
+        Row(Modifier.fillMaxWidth().clip(rs(10)).clickable(onClick = onClick).padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(label, Modifier.padding(start = 12.dp).weight(1f))
@@ -664,7 +676,7 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
             Spacer(Modifier.width(gutter))
             days.forEach { d ->
                 val today = d == LocalDate.now()
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onDay(d) }
+                Column(Modifier.weight(1f).clip(rs(10)).clickable { onDay(d) }
                     .then(if (d == selected && !today) Modifier.background(cs.secondaryContainer) else Modifier).padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, DE).take(2), style = MaterialTheme.typography.labelSmall,
@@ -686,7 +698,7 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                     }
                     allDay.filter { it.on(d) }.take(3).forEach { e ->
                         Text(e.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, color = Color.White,
-                            modifier = Modifier.padding(vertical = 1.dp).fillMaxWidth().clip(RoundedCornerShape(3.dp))
+                            modifier = Modifier.padding(vertical = 1.dp).fillMaxWidth().clip(rs(3))
                                 .background(Color(e.color or 0xFF000000.toInt())).clickable { onEvent(e) }.padding(horizontal = 2.dp))
                     }
                 }
@@ -723,7 +735,7 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                         val lane = laneOf[e] ?: 0
                         Text(e.title, fontSize = 9.sp, lineHeight = 10.sp, color = Color.White, overflow = TextOverflow.Clip,
                             modifier = Modifier.offset(x = colW / n * lane, y = hourH * s).width(colW / n).height(maxOf(hourH * (en - s), 18.dp))
-                                .padding(1.dp).clip(RoundedCornerShape(4.dp)).background(Color(e.color or 0xFF000000.toInt()))
+                                .padding(1.dp).clip(rs(4)).background(Color(e.color or 0xFF000000.toInt()))
                                 .clickable { onEvent(e) }.padding(2.dp))
                     }
                     if (d == LocalDate.now()) {
@@ -777,7 +789,7 @@ private fun HolidayRow(h: Holiday) {
     var menu by remember { mutableStateOf(false) }
     val c = Color(Holidays.KIND_COLORS[h.kind] ?: 0xFF888888.toInt())
     Box {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(RoundedCornerShape(12.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(rs(12))
             .background(c.copy(alpha = .12f))
             .pointerInput(h) { detectTapGestures(onTap = { menu = true }, onLongPress = { menu = true }) }
             .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -802,9 +814,9 @@ private fun HolidayRow(h: Holiday) {
 
 @Composable
 private fun BandRow(c: Color, name: String) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(c.copy(alpha = .12f))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(rs(12)).background(c.copy(alpha = .12f))
         .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(14.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c))
+        Box(Modifier.width(14.dp).height(4.dp).clip(rs(2)).background(c))
         Text(name, Modifier.padding(start = 10.dp), fontWeight = FontWeight.Medium)
     }
 }

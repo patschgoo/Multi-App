@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -151,7 +152,7 @@ fun AppsScreen(nav: Nav) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-                placeholder = { Text("Apps oder Pakete suchen") }, singleLine = true, shape = RoundedCornerShape(28.dp),
+                placeholder = { Text("Apps oder Pakete suchen") }, singleLine = true, shape = rs(28),
                 leadingIcon = { Icon(Icons.Rounded.Search, null) })
             LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { FilterChip(!system, { system = false }, label = { Text("Benutzer") }) }
@@ -247,7 +248,7 @@ private fun AppIcon(pkg: String, size: Int) {
 @Composable
 private fun Bar(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Column(
-        Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp),
+        Modifier.clip(rs(12)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val c = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline

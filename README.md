@@ -22,6 +22,8 @@ shows no ads. The UI is in German, and the app needs Android 10 or newer (64-bit
 - Global search across tasks, notes, events and file names.
 - QR and barcode scanner: open links, join Wi-Fi, save contacts and events, or keep any code as a note.
 - + menu: new event, task, note, checklist or photo note.
+- Layout: 2 columns, 3 columns or a list, tile size, neutral or tinted tiles. Long-press a tile for its own colour and symbol.
+- Heute card: detailed, compact or off, with the order of its parts and an optional greeting with your name.
 
 ### Kalender
 - **Views:** Monat, Woche (hours) and Liste (next 90 days). Week numbers and the first weekday (Mon/Sun/Sat) are adjustable.
@@ -71,6 +73,7 @@ shows no ads. The UI is in German, and the app needs Android 10 or newer (64-bit
 - Scientific functions (sin/cos/tan with INV, ln, log, roots, powers, DEG/RAD), a short tape of the last calculations, and a history.
 - Converter with 15 categories. Currency uses ECB rates, either loaded once or automatically (opt-in).
 - Tools: VAT for any country, discount, split a bill, percent, date and working days, age, and your own formulas.
+- Settings: round, square or flat keys, vibration and key sound, comma or point as decimal separator, number of decimals.
 
 ### Apps sichern
 - Lists user or system apps, with search and sorting.
@@ -88,9 +91,14 @@ shows no ads. The UI is in German, and the app needs Android 10 or newer (64-bit
 
 ### Look and settings
 - System, light or dark theme, true black, 8 accent colours or your own colour.
+- Wallpaper colours (Android 12+) with a colour style (vivid, pastel, neutral, mono), a see-through mode that shows the phone wallpaper, and an optional gradient.
+- Corner roundness, font (system, rounded, serif, mono) and text size.
+- Designs: ready-made presets, save your own and share or load them as a code.
+- App icon style and colour. Calendar month view (dots, bars or titles, weekend tint, dim past days) and notes view (tiles, list or large, preview length, colours, sorting).
+- Feel: animation speed, vibration strength, swipe between areas, confetti when a list is done.
 - First-start setup: restore, look, calendar, holidays, permissions, online features, lock and start page. It can be run again from Settings.
 - Optional lock for the whole app or only notes, with fingerprint or password.
-- Widgets: Heute, Mein Tag, Schnelle Notiz and Lesezeichen. Quick settings tiles: new note, new task, calculator, scanner and QR code.
+- Widgets: Heute, Mein Tag, Schnelle Notiz and Lesezeichen, with opacity, light/dark colours and text size. Quick settings tiles: new note, new task, calculator, scanner and QR code.
 - **In-app help** (Einstellungen › Hilfe): every function by area, with search.
 
 ## Offline by default
