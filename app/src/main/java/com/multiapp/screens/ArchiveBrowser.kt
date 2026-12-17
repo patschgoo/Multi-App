@@ -1,0 +1,266 @@
+package com.multiapp.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.multiapp.data.ArchiveJob
+import com.multiapp.data.ArchiveOps
+import com.multiapp.data.FileOps
+import com.multiapp.data.NeedsPassword
+import com.multiapp.data.WrongPassword
+import com.multiapp.ui.fmtSize
+import com.multiapp.ui.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** One row in the browser: a file, or a folder made up of the entries below it. */
+private data class Item(val name: String, val path: String, val isDir: Boolean, val size: Long, val entry: ArchiveOps.Entry?)
+
+/**
+ * Looks inside an archive (ZIP, RAR, 7z, TAR, GZ, ISO, APK, …) without unpacking it:
+ * walk through its folders, open single files, or unpack only what is selected.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Archives opened from inside other archives stack up; Back returns to the outer one.
+    var stack by remember { mutableStateOf(listOf(start)) }
+    val file = stack.last()
+    var password by remember(file) { mutableStateOf<String?>(null) }
+    var askPw by remember(file) { mutableStateOf(false) }
+    var entries by remember(file) { mutableStateOf<List<ArchiveOps.Entry>?>(null) }
+    var error by remember(file) { mutableStateOf<String?>(null) }
+    var prefix by remember(file) { mutableStateOf("") }
+    var selected by remember(file) { mutableStateOf(setOf<String>()) }
+    var reload by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(file, reload) {
+        entries = null; error = null
+        val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.list(file, password) } }
+        r.onSuccess { entries = it }.onFailure { e ->
+            when (e) {
+                is NeedsPassword -> askPw = true
+                is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = true }
+                else -> error = e.message ?: "Archiv kann nicht gelesen werden"
+            }
+        }
+    }
+
+    val all = entries.orEmpty()
+    // Children of the current folder; folders that only exist as paths are added too.
+    val items = remember(all, prefix) {
+        val map = linkedMapOf<String, Item>()
+        all.forEach { e ->
+            if (!e.path.startsWith(prefix) || e.path == prefix.trimEnd('/')) return@forEach
+            val rest = e.path.removePrefix(prefix)
+            val first = rest.substringBefore('/')
+            if (first.isEmpty()) return@forEach
+            val isDir = rest.contains('/') || e.isDir
+            val key = prefix + first
+            val old = map[key]
+            map[key] = if (isDir) Item(first, key, true, (old?.size ?: 0L) + e.size.coerceAtLeast(0), old?.entry ?: e.takeIf { it.isDir && it.path == key })
+            else Item(first, key, false, e.size, e)
+        }
+        map.values.sortedWith(compareByDescending<Item> { it.isDir }.thenBy { it.name.lowercase() })
+    }
+
+    fun back() {
+        when {
+            selected.isNotEmpty() -> selected = emptySet()
+            prefix.isNotEmpty() -> prefix = prefix.trimEnd('/').substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
+            stack.size > 1 -> stack = stack.dropLast(1)
+            else -> onClose()
+        }
+    }
+    BackHandler { back() }
+
+    /** The entries behind the chosen rows (a folder stands for everything below it). */
+    fun chosen(paths: Set<String>): List<ArchiveOps.Entry> = paths.flatMap { p ->
+        val exact = all.filter { it.path == p }
+        if (exact.isNotEmpty() && exact.none { it.isDir }) exact
+        else exact + all.filter { it.path.startsWith("$p/") }
+    }.distinctBy { it.index }
+
+    fun extract(paths: Set<String>?) {
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (paths == null) ArchiveOps.extract(file, password)
+                    else {
+                        val dest = ArchiveOps.uniqueDir(file.parentFile?.takeIf { it.canWrite() } ?: ArchiveOps.downloads, ArchiveOps.baseName(file))
+                        ArchiveOps.extractEntries(file, password, all, chosen(paths), prefix, dest)
+                        dest
+                    }
+                }
+            }
+            r.onSuccess { toast(ctx, "Entpackt nach ${it.name}"); selected = emptySet(); onExtracted(it) }
+                .onFailure { e ->
+                    when (e) {
+                        is NeedsPassword -> askPw = true
+                        is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = true }
+                        else -> toast(ctx, "Fehler: " + (e.message ?: e.javaClass.simpleName))
+                    }
+                }
+        }
+    }
+
+    fun openItem(it: Item) {
+        if (it.isDir) { prefix = it.path + "/"; return }
+        val e = it.entry ?: return
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.extractToCache(ctx, file, password, all, e) } }
+            r.onSuccess { f ->
+                if (ArchiveOps.canBrowse(f) && f.extension.lowercase() != "apk") stack = stack + f
+                else if (!FileOps.open(ctx, f)) toast(ctx, "Keine App zum Öffnen von .${f.extension} gefunden")
+            }.onFailure { ex ->
+                when (ex) {
+                    is NeedsPassword -> askPw = true
+                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = true }
+                    else -> toast(ctx, "Fehler: " + (ex.message ?: ex.javaClass.simpleName))
+                }
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            if (selected.isNotEmpty()) TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                navigationIcon = { IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Rounded.Close, "Auswahl aufheben") } },
+                title = { Text("${selected.size} ausgewählt") },
+                actions = {
+                    IconButton(onClick = { selected = items.map { it.path }.toSet() }) { Icon(Icons.Rounded.SelectAll, "Alle auswählen") }
+                    IconButton(onClick = { extract(selected) }) { Icon(Icons.Rounded.Unarchive, "Auswahl entpacken") }
+                },
+            ) else TopAppBar(
+                navigationIcon = { IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
+                title = {
+                    Column {
+                        Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (prefix.isEmpty()) "Inhalt" else "/" + prefix.trimEnd('/'), style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                },
+                actions = {
+                    if (file.extension.lowercase() == "apk" && stack.size == 1) IconButton(onClick = { FileOps.open(ctx, file) }) {
+                        Icon(Icons.Rounded.InstallMobile, "Installieren")
+                    }
+                    TextButton(enabled = entries != null, onClick = { extract(null) }) { Text("Alles entpacken") }
+                },
+            )
+        },
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            if (ArchiveJob.running) {
+                LinearProgressIndicator(progress = { ArchiveJob.progress }, Modifier.fillMaxWidth())
+                Text(ArchiveJob.detail, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            }
+            when {
+                error != null -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(error!!, color = MaterialTheme.colorScheme.error)
+                    Button(onClick = { extract(null) }, modifier = Modifier.padding(top = 12.dp)) { Text("Trotzdem entpacken") }
+                }
+                entries == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (!askPw) CircularProgressIndicator() }
+                items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Leer") }
+                else -> {
+                    val files = all.count { !it.isDir }
+                    Text("$files ${if (files == 1) "Datei" else "Dateien"} · ${fmtSize(all.sumOf { it.size.coerceAtLeast(0) })} entpackt · Lange drücken zum Auswählen",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                        items(items, key = { it.path }) { it ->
+                            val sel = it.path in selected
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .background(if (sel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
+                                    .combinedClickable(
+                                        onClick = { if (selected.isNotEmpty()) selected = if (sel) selected - it.path else selected + it.path else openItem(it) },
+                                        onLongClick = { selected = if (sel) selected - it.path else selected + it.path },
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val (icon, color) = if (it.isDir) Icons.Rounded.Folder to MaterialTheme.colorScheme.primary
+                                else kindIcon(FileOps.kind(File(it.name)))
+                                Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
+                                    Icon(icon, null, tint = color)
+                                }
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text(it.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(if (it.isDir) "Ordner" + (if (it.size > 0) " · " + fmtSize(it.size) else "") else if (it.size >= 0) fmtSize(it.size) else "",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (askPw) {
+        var pw by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { askPw = false; if (entries == null) back() },
+            title = { Text("Passwort") },
+            text = { OutlinedTextField(pw, { pw = it }, label = { Text("Passwort für ${file.name}") }, singleLine = true, visualTransformation = PasswordVisualTransformation()) },
+            confirmButton = { TextButton(onClick = { askPw = false; password = pw; if (entries == null) reload++ }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { askPw = false; if (entries == null) back() }) { Text("Abbrechen") } },
+        )
+    }
+}

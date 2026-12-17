@@ -150,11 +150,16 @@ fun FilesScreen(nav: Nav) {
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
     var scanning by remember { mutableStateOf(false) }
+    var browse by remember { mutableStateOf<File?>(null) }
     LaunchedEffect(nav.pending) {
         nav.take()?.let { a ->
             if (a.startsWith("dir:")) view = FView.Dir(File(a.removePrefix("dir:")))
             if (a == "scan") scanning = true
         }
+    }
+    browse?.let { f ->
+        ArchiveBrowser(f, onClose = { browse = null }) { dir -> browse = null; refresh++; view = FView.Dir(dir) }
+        return
     }
     if (scanning) {
         ScanScreen(onClose = { scanning = false }) { f ->
@@ -182,7 +187,7 @@ fun FilesScreen(nav: Nav) {
     fun openFile(f: File) {
         when {
             f.isDirectory -> view = FView.Dir(f)
-            ArchiveOps.isArchive(f) && f.extension.lowercase() !in setOf("apks", "xapk", "jar", "img") -> nav.open(Mod.ARCHIVE, "extract:${f.absolutePath}")
+            ArchiveOps.isArchive(f) || f.extension.lowercase() == "apk" -> browse = f
             !FileOps.open(ctx, f) -> toast(ctx, "Keine App zum Öffnen von .${f.extension} gefunden")
         }
     }
@@ -408,6 +413,7 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun FilesHome(refresh: Int, access: Boolean, onDir: (File) -> Unit, onCat: (Kind, String) -> Unit, onApps: () -> Unit, onTrash: () -> Unit, onFile: (File) -> Unit, onAnalysis: () -> Unit,
                       onScan: () -> Unit, onScans: () -> Unit) {
@@ -435,7 +441,7 @@ private fun FilesHome(refresh: Int, access: Boolean, onDir: (File) -> Unit, onCa
                         val free = (total - used).coerceAtLeast(1)
                         Box(Modifier.weight(free.toFloat() / total))
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf(Kind.IMAGE to "Bilder", Kind.VIDEO to "Videos", Kind.APK to "APKs", Kind.AUDIO to "Audio").forEach { (k, n) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(8.dp).clip(CircleShape).background(kindIcon(k).second))
