@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import android.Manifest
 import android.net.Uri
 import android.os.Build
@@ -114,7 +115,7 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
         item { Head("Verbindungen") }
         item {
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                 Column(Modifier.padding(vertical = 6.dp)) {
                     if (Store.servers.isEmpty()) Text("Noch keine Server. Zum Beispiel deinen Raspberry Pi (SFTP), eine Windows-Freigabe oder NAS (SMB), FTP oder Nextcloud (WebDAV).",
                         Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -201,7 +202,7 @@ private fun Head(t: String) = Text(t, Modifier.padding(start = 24.dp, top = 14.d
 
 @Composable
 private fun ShareCard(on: Boolean, title: String, sub: String, toggle: (Boolean) -> Unit, content: @Composable () -> Unit) {
-    Surface(shape = RoundedCornerShape(18.dp), color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+    Surface(shape = rs(18), color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

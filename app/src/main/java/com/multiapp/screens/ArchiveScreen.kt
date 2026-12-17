@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -140,7 +141,7 @@ fun ArchiveScreen(nav: Nav) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
             }
             if (ArchiveJob.running) item {
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                         Row {
                             Text(ArchiveJob.title, Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -153,7 +154,7 @@ fun ArchiveScreen(nav: Nav) {
             }
             lastResult?.let { d ->
                 item {
-                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer,
+                    Surface(shape = rs(16), color = MaterialTheme.colorScheme.secondaryContainer,
                         onClick = { nav.open(Mod.DATEIEN, "dir:${d.absolutePath}") }) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Check, null)
@@ -197,7 +198,7 @@ fun ArchiveScreen(nav: Nav) {
 
 @Composable
 private fun BigBtn(icon: ImageVector, label: String, primary: Boolean, mod: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(18.dp),
+    Surface(onClick = onClick, shape = rs(18),
         color = if (primary) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest, modifier = mod.height(88.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(icon, null, tint = Mod.ARCHIVE.color)

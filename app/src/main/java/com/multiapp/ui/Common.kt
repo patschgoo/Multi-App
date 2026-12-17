@@ -1,5 +1,14 @@
 package com.multiapp.ui
 
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Favorite
+import com.multiapp.ui.rs
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -104,7 +113,26 @@ class Nav {
 }
 
 @Composable
-fun ModIcon(mod: Mod, size: Dp = 40.dp) = IconTile(mod.icon, mod.color, size)
+fun ModIcon(mod: Mod, size: Dp = 40.dp) = IconTile(mod.symbol(), mod.tint(), size)
+
+/** Tile colour: own colour from Startseite anpassen, else the module colour. */
+fun Mod.tint(): Color = com.multiapp.data.Store.look.tileColors[name]?.let { Color(it) } ?: color
+
+/** Tile symbol: own symbol, else the module symbol. */
+fun Mod.symbol(): ImageVector = com.multiapp.data.Store.look.tileIcons[name]?.let { TileIcons[it] } ?: icon
+
+/** Symbols to pick for a tile. */
+val TileIcons: Map<String, ImageVector> = linkedMapOf(
+    "calendar" to androidx.compose.material.icons.Icons.Rounded.CalendarMonth, "event" to androidx.compose.material.icons.Icons.Rounded.Event,
+    "task" to androidx.compose.material.icons.Icons.Rounded.TaskAlt, "checklist" to androidx.compose.material.icons.Icons.Rounded.Checklist,
+    "note" to androidx.compose.material.icons.Icons.Rounded.StickyNote2, "edit" to androidx.compose.material.icons.Icons.Rounded.EditNote,
+    "idea" to androidx.compose.material.icons.Icons.Rounded.Lightbulb, "bookmark" to androidx.compose.material.icons.Icons.Rounded.Bookmark,
+    "folder" to androidx.compose.material.icons.Icons.Rounded.Folder, "storage" to androidx.compose.material.icons.Icons.Rounded.Storage,
+    "calc" to androidx.compose.material.icons.Icons.Rounded.Calculate, "zip" to androidx.compose.material.icons.Icons.Rounded.FolderZip,
+    "android" to androidx.compose.material.icons.Icons.Rounded.Android, "apps" to androidx.compose.material.icons.Icons.Rounded.Apps,
+    "settings" to androidx.compose.material.icons.Icons.Rounded.Settings, "star" to androidx.compose.material.icons.Icons.Rounded.Star,
+    "heart" to androidx.compose.material.icons.Icons.Rounded.Favorite, "home" to androidx.compose.material.icons.Icons.Rounded.Home,
+)
 
 @Composable
 fun IconTile(icon: ImageVector, color: Color, size: Dp = 40.dp) {
@@ -147,7 +175,7 @@ fun SwitcherSheet(nav: Nav) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
                 row.forEach { m ->
                     Column(
-                        Modifier.width(84.dp).clip(RoundedCornerShape(14.dp)).clickable { nav.open(m) }.padding(6.dp),
+                        Modifier.width(84.dp).clip(rs(14)).clickable { nav.open(m) }.padding(6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         ModIcon(m, 48.dp)

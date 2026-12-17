@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import com.multiapp.data.NoteVersion
 import com.multiapp.data.NoteVersions
 import androidx.compose.runtime.mutableStateListOf
@@ -32,6 +33,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -200,7 +204,9 @@ fun NotesScreen(nav: Nav) {
     val list = Store.notes
         .filter { folder == ALL || it.folder == folder }
         .filter { q.isEmpty() || (!it.locked && (it.title + " " + it.body + " " + it.items.joinToString(" ") { s -> s.title }).lowercase().contains(q)) || it.title.lowercase().contains(q) }
-        .sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.modified })
+        .sortedWith(compareByDescending<Note> { it.pinned }.let { c ->
+            when (Store.look.noteSort) { 1 -> c.thenByDescending { it.created }; 2 -> c.thenBy { it.displayTitle.lowercase() }; else -> c.thenByDescending { it.modified } }
+        })
 
     if (pickTemplate) TemplatePicker(onDismiss = { pickTemplate = false }) { t ->
         pickTemplate = false
@@ -231,7 +237,7 @@ fun NotesScreen(nav: Nav) {
         Column(Modifier.padding(pad).fillMaxSize()) {
             search?.let { s ->
                 OutlinedTextField(s, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-                    placeholder = { Text("Notizen durchsuchen") }, singleLine = true, shape = RoundedCornerShape(28.dp),
+                    placeholder = { Text("Notizen durchsuchen") }, singleLine = true, shape = rs(28),
                     leadingIcon = { Icon(Icons.Rounded.Search, null) })
             }
             LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -261,7 +267,7 @@ fun NotesScreen(nav: Nav) {
                     Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(2),
+                columns = StaggeredGridCells.Fixed(if (Store.look.notesView == 0) 2 else 1),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalItemSpacing = 10.dp,
@@ -287,13 +293,46 @@ fun NotesScreen(nav: Nav) {
 
 private fun noteFg(n: Note): Color? = if (n.color > 0) Color(0xFF1A1B21) else null
 
+/** List view: colour strip, title, first line, date. */
+@Composable
+private fun NoteRow(n: Note, onClick: () -> Unit) {
+    val look = Store.look
+    val strip = if (n.color > 0 && look.noteColors) NoteColors[n.color] else MaterialTheme.colorScheme.outlineVariant
+    val preview = when {
+        n.locked -> "Gesperrt"
+        n.checklist -> n.items.filter { it.title.isNotBlank() }.joinToString("  ") { (if (it.done) "☑ " else "☐ ") + it.title }
+        else -> n.body
+    }
+    Surface(onClick = onClick, shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.height(IntrinsicSize.Min).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(5.dp).fillMaxHeight().clip(rs(3)).background(strip))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(n.displayTitle, Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (n.pinned) Icon(Icons.Rounded.PushPin, "Angeheftet", Modifier.size(16.dp))
+                    if (n.locked) Icon(Icons.Rounded.Lock, "Gesperrt", Modifier.size(16.dp))
+                }
+                if (preview.isNotBlank()) Text(preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = when (look.notePreview) { 0 -> 1; 1 -> 3; else -> Int.MAX_VALUE }, overflow = TextOverflow.Ellipsis)
+            }
+            Text(relDay(millisToDate(n.modified)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
 @Composable
 private fun NoteCard(n: Note, onClick: () -> Unit) {
-    val bg = if (n.color > 0) NoteColors[n.color] else MaterialTheme.colorScheme.surfaceContainerLowest
-    val fg = noteFg(n) ?: MaterialTheme.colorScheme.onSurface
+    val look = Store.look
+    if (look.notesView == 1) { NoteRow(n, onClick); return }
+    val colored = n.color > 0 && look.noteColors
+    val bg = if (colored) NoteColors[n.color] else MaterialTheme.colorScheme.surfaceContainerLowest
+    val fg = (if (colored) noteFg(n) else null) ?: MaterialTheme.colorScheme.onSurface
+    val lines = when (look.notePreview) { 0 -> 1; 1 -> 3; else -> Int.MAX_VALUE }
+    val big = look.notesView == 2
     Surface(
-        onClick = onClick, shape = RoundedCornerShape(16.dp), color = bg, contentColor = fg,
-        modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f), RoundedCornerShape(16.dp)),
+        onClick = onClick, shape = rs(16), color = bg, contentColor = fg,
+        modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f), rs(16)),
     ) {
         Column {
             if (n.image != null && !n.locked) {
@@ -302,7 +341,8 @@ private fun NoteCard(n: Note, onClick: () -> Unit) {
             }
             Column(Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
-                    Text(n.displayTitle, Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(n.displayTitle, Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        style = if (big) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
                     if (n.pinned) Icon(Icons.Rounded.PushPin, "Angeheftet", Modifier.size(16.dp))
                     if (n.locked) Icon(Icons.Rounded.Lock, "Gesperrt", Modifier.size(16.dp))
                 }
@@ -310,7 +350,7 @@ private fun NoteCard(n: Note, onClick: () -> Unit) {
                 when {
                     n.locked -> Text("Gesperrt", color = sub, style = MaterialTheme.typography.bodySmall)
                     n.checklist -> {
-                        n.items.filter { it.title.isNotBlank() }.take(5).forEach { s ->
+                        n.items.filter { it.title.isNotBlank() }.take(if (lines == Int.MAX_VALUE) Int.MAX_VALUE else lines + 2).forEach { s ->
                             Text((if (s.done) "☑ " else "☐ ") + s.title, color = sub, style = MaterialTheme.typography.bodySmall, maxLines = 1,
                                 textDecoration = if (s.done) TextDecoration.LineThrough else null)
                         }
@@ -318,7 +358,7 @@ private fun NoteCard(n: Note, onClick: () -> Unit) {
                         if (total > 0) Text("${n.items.count { it.done && it.title.isNotBlank() }}/$total erledigt", color = sub,
                             style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
                     }
-                    else -> Text(n.body, color = sub, style = MaterialTheme.typography.bodySmall, maxLines = 8, overflow = TextOverflow.Ellipsis)
+                    else -> Text(n.body, color = sub, style = if (big) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 }
                 Text(relDay(millisToDate(n.modified)) + (n.folder?.let { " · $it" } ?: ""), color = sub.copy(alpha = .6f),
                     style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
@@ -456,7 +496,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             }
             n.image?.let { path ->
                 val bmp = remember(path) { runCatching { BitmapFactory.decodeFile(path) }.getOrNull() }
-                bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().heightIn(max = 320.dp).padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop) }
+                bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().heightIn(max = 320.dp).padding(horizontal = 16.dp).clip(rs(16)), contentScale = ContentScale.Crop) }
             }
             TextField(title, { title = it }, Modifier.fillMaxWidth(), placeholder = { Text("Titel") },
                 textStyle = MaterialTheme.typography.headlineSmall, colors = fieldColors)
@@ -531,6 +571,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         onDismiss = { confirmDel = false }) {
         if (!isEmpty(current())) put(current())
         deleted = true
+        com.multiapp.data.Feel.tick(ctx)
         if (Store.deleteNote(n.id)) onTrashed(n.id)
         onClose()
     }
@@ -573,7 +614,7 @@ private fun TemplatePicker(onDismiss: () -> Unit, onPick: (NoteTemplate) -> Unit
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Templates.all().forEach { t ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(t) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                    Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { onPick(t) }.padding(vertical = 10.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (t.checklist) Icons.Rounded.Checklist else Icons.Rounded.Edit, null, Modifier.size(20.dp))
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {

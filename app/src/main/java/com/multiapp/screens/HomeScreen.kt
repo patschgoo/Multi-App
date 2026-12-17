@@ -1,5 +1,17 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.symbol
+import com.multiapp.ui.tint
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.border
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.combinedClickable
+import com.multiapp.ui.rs
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import android.Manifest
@@ -112,6 +124,7 @@ fun HomeScreen(nav: Nav) {
     val ctx = LocalContext.current
     val today = LocalDate.now()
     var customize by remember { mutableStateOf(false) }
+    var editTile by remember { mutableStateOf<Mod?>(null) }
     var fabOpen by remember { mutableStateOf(false) }
     val settings = Store.settings
     val events by produceState(emptyList<Ev>(), Store.calVersion) {
@@ -140,14 +153,18 @@ fun HomeScreen(nav: Nav) {
         if (r == SnackbarResult.ActionPerformed) whatsNew = rel
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val grad = Store.look.gradient
+    Box(Modifier.fillMaxSize().then(if (grad) Modifier.background(Brush.verticalGradient(
+        0f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = .75f), .45f to Color.Transparent)) else Modifier)) {
         Scaffold(
+            containerColor = if (grad) Color.Transparent else MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 80.dp)) },
             topBar = {
                 TopAppBar(
+                    colors = if (grad) androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent) else androidx.compose.material3.TopAppBarDefaults.topAppBarColors(),
                     title = {
                         Column {
-                            Text("Multi-App")
+                            Text(greeting())
                             Text(today.deLong(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
@@ -181,11 +198,13 @@ fun HomeScreen(nav: Nav) {
                     })
                 }
                 val tiles = orderedTiles(settings).filter { it.name !in settings.hiddenTiles }
-                Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    tiles.chunked(2).forEach { row ->
-                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            row.forEach { m -> Tile(m, tileInfo(m, events), Modifier.weight(1f).fillMaxHeight()) { nav.open(m) } }
-                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                val cols = when (Store.look.homeLayout) { 1 -> 3; 2 -> 1; else -> 2 }
+                val gap = if (cols == 1) 8.dp else 10.dp
+                Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    tiles.chunked(cols).forEach { row ->
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            row.forEach { m -> Tile(m, tileInfo(m, events), Modifier.weight(1f).fillMaxHeight(), cols, onLong = { editTile = m }) { nav.open(m) } }
+                            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -220,6 +239,7 @@ fun HomeScreen(nav: Nav) {
     }
 
     if (customize) CustomizeDialog { customize = false }
+    editTile?.let { m -> TileEditDialog(m) { editTile = null } }
     if (searching) SearchScreen(nav) { searching = false }
     Updater.available?.let { rel -> if (updateDialog) UpdateDialog(rel) { updateDialog = false } }
     whatsNew?.let { WhatsNewDialog(it) { whatsNew = null } }
@@ -229,7 +249,7 @@ fun HomeScreen(nav: Nav) {
 private fun QuickBtn(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
+        shape = rs(24),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         shadowElevation = 3.dp,
         modifier = Modifier.width(176.dp).height(48.dp),
@@ -242,32 +262,54 @@ private fun QuickBtn(icon: ImageVector, label: String, color: Color, onClick: ()
     }
 }
 
+/** "Guten Abend, Pat" when the greeting is on, else the app name. */
+private fun greeting(): String {
+    val l = Store.look
+    if (!l.greet) return "Multi-App"
+    val h = java.time.LocalTime.now().hour
+    val g = when (h) { in 5..10 -> "Guten Morgen"; in 11..17 -> "Guten Tag"; in 18..22 -> "Guten Abend"; else -> "Gute Nacht" }
+    return if (l.name.isBlank()) g else "$g, ${l.name.trim()}"
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Tile(m: Mod, info: String, modifier: Modifier, onClick: () -> Unit) {
+private fun Tile(m: Mod, info: String, modifier: Modifier, cols: Int, onLong: () -> Unit, onClick: () -> Unit) {
+    val look = Store.look
+    val tint = m.tint()
+    val base = MaterialTheme.colorScheme.surfaceContainerLowest
+    val bg = if (look.tileStyle == 1) androidx.compose.ui.graphics.lerp(base.copy(alpha = 1f), tint, .28f).copy(alpha = base.alpha) else base
+    val size = look.tileSize
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = rs(20),
+        color = bg,
         shadowElevation = 1.dp,
-        modifier = modifier,
+        modifier = modifier.clip(rs(20)).combinedClickable(onLongClick = onLong, onClick = onClick),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val h = maxHeight
-            if (h < 104.dp) {
-                // Small tiles: icon beside the text.
+            if (cols == 3) {
+                // Three columns: symbol above a short name
+                Column(Modifier.fillMaxSize().padding(6.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    ModIcon(m, (if (h < 80.dp) 30 else if (size == 2) 46 else 38).dp)
+                    Text(m.title, style = if (size == 0) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                }
+            } else if (h < 104.dp || cols == 1 || size == 0) {
+                // Small tiles and list rows: symbol beside the text
                 Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ModIcon(m, if (h < 64.dp) 30.dp else 36.dp)
-                    Column(Modifier.padding(start = 10.dp)) {
-                        Text(m.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (h >= 64.dp) Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = if (h >= 84.dp) 2 else 1, overflow = TextOverflow.Ellipsis)
+                    ModIcon(m, (if (h < 64.dp) 30 else if (size == 2) 44 else 36).dp)
+                    Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                        Text(m.title, style = if (size == 2) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (h >= 56.dp) Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (h >= 84.dp && cols != 1) 2 else 1, overflow = TextOverflow.Ellipsis)
                     }
+                    if (cols == 1) Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    ModIcon(m, 40.dp)
+                    ModIcon(m, if (size == 2) 52.dp else 40.dp)
                     Column {
-                        Text(m.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(m.title, style = if (size == 2) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
@@ -306,76 +348,93 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
 private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiapp.data.Countdown.Item>, nav: Nav, onConnect: () -> Unit, onHide: () -> Unit) {
     val ctx = LocalContext.current
     val onP = MaterialTheme.colorScheme.onPrimary
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Box {
-        IconButton(onClick = onHide, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(40.dp)) {
-            Icon(Icons.Rounded.VisibilityOff, "Heute-Karte ausblenden", tint = onP.copy(alpha = .85f))
+    val look = Store.look
+    val todayTasks = Store.tasks.filter { it.forToday && !it.done }.sortedByDescending { it.important }
+    val pinned = if (s.cardNote) Store.notes.filter { it.pinned && !it.locked }.maxByOrNull { it.modified } else null
+    if (look.cardStyle == 1) {
+        // Compact: one line with the counts and the next countdown
+        Surface(shape = rs(22), color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (s.cardEvents) Text("${events.size} Termine", color = onP, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { nav.open(Mod.KALENDER) })
+                if (s.cardTasks) Text("${todayTasks.size} Aufgaben", color = onP, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { nav.open(Mod.AUFGABEN) })
+                if (s.cardCountdown) countdown.firstOrNull()?.let { c ->
+                    Text("${c.ev.title} ${c.label}", color = onP.copy(alpha = .9f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onHide, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.VisibilityOff, "Heute-Karte ausblenden", tint = onP.copy(alpha = .85f)) }
+            }
         }
-        Column(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 48.dp)) {
-            if (s.cardCountdown && countdown.isNotEmpty()) {
+        return
+    }
+    val parts: Map<String, Pair<Boolean, @Composable () -> Unit>> = mapOf(
+        "cd" to ((s.cardCountdown && countdown.isNotEmpty()) to @Composable {
+            Column(Modifier.clickable { nav.open(Mod.KALENDER) }) {
+                countdown.forEach { c ->
+                    Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("⏳", modifier = Modifier.width(24.dp))
+                        Text(c.ev.title, Modifier.weight(1f), color = onP, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(c.label, color = onP, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(start = 8.dp).clip(rs(10)).background(onP.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 2.dp))
+                    }
+                }
+            }
+        }),
+        "ev" to (s.cardEvents to @Composable {
+            if (!CalendarRepo.canRead(ctx) && events.isEmpty()) {
+                Text("Termine aus deinem Kalender anzeigen?", color = onP)
+                TextButton(onClick = onConnect) { Text("Kalender verbinden", color = onP, fontWeight = FontWeight.Bold) }
+            } else if (events.isEmpty()) {
+                Text("Heute keine Termine", color = onP, style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.clickable { nav.open(Mod.KALENDER) })
+            } else {
                 Column(Modifier.clickable { nav.open(Mod.KALENDER) }) {
-                    countdown.forEach { c ->
+                    events.take(4).forEach { e ->
                         Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("⏳", modifier = Modifier.width(24.dp))
-                            Text(c.ev.title, Modifier.weight(1f), color = onP, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(c.label, color = onP, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).background(onP.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 2.dp))
+                            Text(if (e.allDay) "Ganzt." else millisToTime(e.begin).de(), color = onP.copy(alpha = .8f),
+                                modifier = Modifier.width(56.dp), style = MaterialTheme.typography.bodyMedium)
+                            Text(e.title, color = onP, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    if (events.size > 4) Text("+ ${events.size - 4} weitere Termine", color = onP.copy(alpha = .8f), style = MaterialTheme.typography.bodySmall)
                 }
-                if (s.cardEvents || s.cardTasks) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = onP.copy(alpha = .3f))
             }
-            if (s.cardEvents) {
-                if (!CalendarRepo.canRead(ctx)) {
-                    Text("Termine aus deinem Kalender anzeigen?", color = onP)
-                    TextButton(onClick = onConnect) { Text("Kalender verbinden", color = onP, fontWeight = FontWeight.Bold) }
-                } else if (events.isEmpty()) {
-                    Text("Heute keine Termine", color = onP, style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.clickable { nav.open(Mod.KALENDER) })
-                } else {
-                    Column(Modifier.clickable { nav.open(Mod.KALENDER) }) {
-                        events.take(4).forEach { e ->
-                            Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (e.allDay) "Ganzt." else millisToTime(e.begin).de(), color = onP.copy(alpha = .8f),
-                                    modifier = Modifier.width(56.dp), style = MaterialTheme.typography.bodyMedium)
-                                Text(e.title, color = onP, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        if (events.size > 4) Text("+ ${events.size - 4} weitere Termine", color = onP.copy(alpha = .8f), style = MaterialTheme.typography.bodySmall)
+        }),
+        "tk" to (s.cardTasks to @Composable {
+            if (todayTasks.isEmpty()) {
+                Text("Keine Aufgaben für heute", color = onP.copy(alpha = .9f), modifier = Modifier.clickable { nav.open(Mod.AUFGABEN) })
+            } else {
+                todayTasks.take(3).forEach { t ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { nav.open(Mod.AUFGABEN) }) {
+                        RoundCheck(false, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis())) }
+                        Text(t.title, color = onP, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                if (todayTasks.size > 3) Text("+ ${todayTasks.size - 3} weitere Aufgaben heute", color = onP.copy(alpha = .8f),
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp))
             }
-            if (s.cardTasks) {
-                val tasks = Store.tasks.filter { it.forToday }.sortedByDescending { it.important }
-                if (s.cardEvents) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = onP.copy(alpha = .3f))
-                if (tasks.isEmpty()) {
-                    Text("Keine Aufgaben für heute", color = onP.copy(alpha = .9f), modifier = Modifier.clickable { nav.open(Mod.AUFGABEN) })
-                } else {
-                    tasks.take(3).forEach { t ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { nav.open(Mod.AUFGABEN) }) {
-                            RoundCheck(false, onP, 18.dp) { Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis())) }
-                            Text(t.title, color = onP, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (tasks.size > 3) Text("+ ${tasks.size - 3} weitere Aufgaben heute", color = onP.copy(alpha = .8f),
-                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp))
+        }),
+        "nt" to ((pinned != null) to @Composable {
+            pinned?.let { n ->
+                Column(Modifier.fillMaxWidth().clip(rs(12)).clickable { nav.open(Mod.NOTIZEN, "open:${n.id}") }) {
+                    Text(n.displayTitle, color = onP, fontWeight = FontWeight.Medium)
+                    val preview = if (n.checklist) n.items.joinToString("  ") { (if (it.done) "☑ " else "☐ ") + it.title } else n.body
+                    Text(preview, color = onP.copy(alpha = .85f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (s.cardNote) {
-                Store.notes.filter { it.pinned && !it.locked }.maxByOrNull { it.modified }?.let { n ->
-                    HorizontalDivider(Modifier.padding(vertical = 10.dp), color = onP.copy(alpha = .3f))
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { nav.open(Mod.NOTIZEN, "open:${n.id}") }) {
-                        Text(n.displayTitle, color = onP, fontWeight = FontWeight.Medium)
-                        val preview = if (n.checklist) n.items.joinToString("  ") { (if (it.done) "☑ " else "☐ ") + it.title } else n.body
-                        Text(preview, color = onP.copy(alpha = .85f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                    }
+        }),
+    )
+    val shown = look.cardOrder.mapNotNull { k -> parts[k]?.takeIf { it.first }?.second }
+    Surface(shape = rs(22), color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth()) {
+        Box {
+            IconButton(onClick = onHide, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(40.dp)) {
+                Icon(Icons.Rounded.VisibilityOff, "Heute-Karte ausblenden", tint = onP.copy(alpha = .85f))
+            }
+            Column(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 48.dp)) {
+                shown.forEachIndexed { i, part ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = onP.copy(alpha = .3f))
+                    part()
                 }
             }
-        }
         }
     }
 }
@@ -394,22 +453,50 @@ fun CustomizeDialog(onDismiss: () -> Unit) {
 @Composable
 fun CustomizeContent(scroll: Boolean = true) {
     val s = Store.settings
+    val l = Store.look
     fun set(n: Settings) { Store.settings = n; Store.save() }
+    var editTile by remember { mutableStateOf<Mod?>(null) }
     // In Settings the page itself scrolls; a second scroll inside it crashes.
     Column(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier) {
-        SwitchRow("Heute-Karte anzeigen", s.showCard) { set(s.copy(showCard = it)) }
-        if (s.showCard) {
-            SwitchRow("  Termine", s.cardEvents) { set(s.copy(cardEvents = it)) }
-            SwitchRow("  Aufgaben", s.cardTasks) { set(s.copy(cardTasks = it)) }
-            SwitchRow("  Angeheftete Notiz", s.cardNote) { set(s.copy(cardNote = it)) }
-            SwitchRow("  Countdown (Reisen, Urlaub, markierte Termine)", s.cardCountdown) { set(s.copy(cardCountdown = it)) }
+        Label("Anordnung", 0)
+        ChoiceRow(listOf("2 Spalten", "3 Spalten", "Liste"), l.homeLayout) { setLook(l.copy(homeLayout = it)) }
+        Label("Kachelgröße")
+        ChoiceRow(listOf("Klein", "Mittel", "Groß"), l.tileSize) { setLook(l.copy(tileSize = it)) }
+        Label("Kachelfarben")
+        ChoiceRow(listOf("Neutral", "Getönt"), l.tileStyle) { setLook(l.copy(tileStyle = it)) }
+        Text("Symbol antippen oder Kachel lange drücken: eigene Farbe und eigenes Symbol.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        Label("Heute-Karte", 14)
+        ChoiceRow(listOf("Ausführlich", "Kompakt", "Aus"), if (!s.showCard) 2 else l.cardStyle) {
+            if (it == 2) set(s.copy(showCard = false)) else { set(s.copy(showCard = true)); setLook(Store.look.copy(cardStyle = it)) }
         }
-        Text("Kacheln", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+        if (s.showCard) {
+            val names = mapOf("cd" to "Countdown (Reisen, Urlaub, markierte Termine)", "ev" to "Termine", "tk" to "Aufgaben", "nt" to "Angeheftete Notiz")
+            l.cardOrder.forEachIndexed { i, k ->
+                val on = when (k) { "cd" -> s.cardCountdown; "ev" -> s.cardEvents; "tk" -> s.cardTasks; else -> s.cardNote }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(names[k] ?: k, Modifier.weight(1f))
+                    IconButton(enabled = i > 0, onClick = { val o = l.cardOrder.toMutableList(); o.add(i - 1, o.removeAt(i)); setLook(l.copy(cardOrder = o)) },
+                        modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
+                    IconButton(enabled = i < l.cardOrder.lastIndex, onClick = { val o = l.cardOrder.toMutableList(); o.add(i + 1, o.removeAt(i)); setLook(l.copy(cardOrder = o)) },
+                        modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
+                    Switch(on, { v ->
+                        set(when (k) { "cd" -> s.copy(cardCountdown = v); "ev" -> s.copy(cardEvents = v); "tk" -> s.copy(cardTasks = v); else -> s.copy(cardNote = v) })
+                    })
+                }
+            }
+        }
+        SwitchRow("Begrüßung mit Namen", l.greet) { setLook(l.copy(greet = it)) }
+        if (l.greet) OutlinedTextField(l.name, { setLook(Store.look.copy(name = it.take(30))) }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Dein Name") })
+
+        Text("Kacheln", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
         val order = orderedTiles(s)
         order.forEachIndexed { i, m ->
             val hidden = m.name in s.hiddenTiles
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ModIcon(m, 28.dp)
+                Box(Modifier.clip(rs(8)).clickable { editTile = m }) { ModIcon(m, 28.dp) }
                 Text(m.title, Modifier.weight(1f).padding(start = 10.dp), color = if (hidden) MaterialTheme.colorScheme.outline else Color.Unspecified)
                 IconButton(onClick = {
                     set(s.copy(hiddenTiles = if (hidden) s.hiddenTiles - m.name else s.hiddenTiles + m.name))
@@ -417,13 +504,62 @@ fun CustomizeContent(scroll: Boolean = true) {
                     Icon(if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hidden) "Einblenden" else "Ausblenden")
                 }
                 IconButton(enabled = i > 0, onClick = {
-                    val l = order.map { it.name }.toMutableList(); l.add(i - 1, l.removeAt(i)); set(s.copy(tileOrder = l))
+                    val o = order.map { it.name }.toMutableList(); o.add(i - 1, o.removeAt(i)); set(s.copy(tileOrder = o))
                 }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
                 IconButton(enabled = i < order.lastIndex, onClick = {
-                    val l = order.map { it.name }.toMutableList(); l.add(i + 1, l.removeAt(i)); set(s.copy(tileOrder = l))
+                    val o = order.map { it.name }.toMutableList(); o.add(i + 1, o.removeAt(i)); set(s.copy(tileOrder = o))
                 }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
             }
         }
+    }
+    editTile?.let { m -> TileEditDialog(m) { editTile = null } }
+}
+
+/** Own colour and symbol for one start page tile. */
+@Composable
+fun TileEditDialog(m: Mod, onDismiss: () -> Unit) {
+    val l = Store.look
+    var picker by remember { mutableStateOf(false) }
+    val cur = m.tint()
+    val colors = listOf(m.color) + com.multiapp.ui.Accents.map { it.second }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Kachel „${m.title}“") },
+        text = {
+            Column {
+                Text("Farbe", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    colors.forEach { c ->
+                        val on = c == cur
+                        Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(c)
+                            .border(if (on) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                            .clickable { setLook(Store.look.copy(tileColors = Store.look.tileColors + (m.name to c.toArgb()))) },
+                            contentAlignment = Alignment.Center) { if (on) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+                    }
+                }
+                TextButton(onClick = { picker = true }) { Text("Eigene Farbe …") }
+                Text("Symbol", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+                com.multiapp.ui.TileIcons.entries.chunked(6).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { (k, icon) ->
+                            val on = icon == m.symbol()
+                            Box(Modifier.weight(1f).aspectRatio(1f).clip(rs(10)).background(if (on) cur else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable { setLook(Store.look.copy(tileIcons = Store.look.tileIcons + (m.name to k))) }, contentAlignment = Alignment.Center) {
+                                Icon(icon, null, tint = if (on) Color.White else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },
+        dismissButton = { TextButton(onClick = {
+            setLook(l.copy(tileColors = l.tileColors - m.name, tileIcons = l.tileIcons - m.name)); onDismiss()
+        }) { Text("Zurücksetzen") } },
+    )
+    if (picker) ColorPickerDialog(cur.toArgb(), onDismiss = { picker = false }) { c ->
+        picker = false; setLook(Store.look.copy(tileColors = Store.look.tileColors + (m.name to c)))
     }
 }
 

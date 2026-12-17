@@ -1,0 +1,321 @@
+package com.multiapp.screens
+
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.StickyNote2
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.multiapp.data.Design
+import com.multiapp.data.Look
+import com.multiapp.data.Store
+import com.multiapp.ui.Accents
+import com.multiapp.ui.fontFamily
+import com.multiapp.ui.rs
+import com.multiapp.ui.toast
+
+fun setLook(l: Look) { Store.look = l; Store.save() }
+
+/** One row of equally wide choice chips that fills the width (person's rule: no wasted space). */
+@Composable
+fun ChoiceRow(options: List<String>, selected: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+    Row(modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEachIndexed { i, o ->
+            FilterChip(selected == i, { onPick(i) }, modifier = Modifier.weight(1f),
+                label = { Text(o, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) })
+        }
+    }
+}
+
+@Composable
+fun Label(t: String, top: Int = 10) = Text(t, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = top.dp, bottom = 2.dp))
+
+@Composable
+fun LookSlider(title: String, value: Float, range: ClosedFloatingPointRange<Float>, shown: String, steps: Int = 0, onChange: (Float) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Text(title, Modifier.weight(1f))
+        Text(shown, color = MaterialTheme.colorScheme.primary)
+    }
+    Slider(value, onChange, valueRange = range, steps = steps)
+}
+
+/** Einstellungen › Aussehen, below the accent colours: wallpaper colours, style, see-through, gradient, corners, font, text size. */
+@Composable
+fun LookExtras() {
+    val l = Store.look
+    if (Build.VERSION.SDK_INT >= 31)
+        PrefSwitch("Farben vom Hintergrundbild", "Material You: die App nimmt die Farben deines Wallpapers", l.dynamic) { setLook(l.copy(dynamic = it)) }
+    Label("Farbstil")
+    ChoiceRow(listOf("Lebhaft", "Pastell", "Neutral", "Mono"), l.colorStyle) { setLook(l.copy(colorStyle = it)) }
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val cs = MaterialTheme.colorScheme
+        listOf(cs.primary, cs.primaryContainer, cs.secondaryContainer, cs.surfaceContainerHigh, cs.onPrimaryContainer).forEach { c ->
+            Box(Modifier.weight(1f).height(16.dp).clip(rs(6)).background(c))
+        }
+    }
+    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    PrefSwitch("Durchsichtig", "Das Hintergrundbild deines Handys scheint durch die App", l.seeThrough) { setLook(l.copy(seeThrough = it)) }
+    if (l.seeThrough) LookSlider("Wie viel durchscheint", l.seeAmount, .1f..0.9f, "${(l.seeAmount * 100).toInt()} %") { setLook(Store.look.copy(seeAmount = it)) }
+    PrefSwitch("Farbverlauf auf der Startseite", "Sanfter Verlauf in deiner Akzentfarbe oben", l.gradient) { setLook(l.copy(gradient = it)) }
+    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    LookSlider("Ecken", l.corners.toFloat(), 0f..32f, when { l.corners < 6 -> "Eckig"; l.corners < 16 -> "Leicht rund"; l.corners < 26 -> "Rund"; else -> "Sehr rund" }) {
+        setLook(Store.look.copy(corners = it.toInt()))
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        listOf(4, 12, 20, 30).forEach { r ->
+            Box(Modifier.size(46.dp).clip(RoundedCornerShape(r.dp)).background(if (kotlin.math.abs(l.corners - r) < 5) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable { setLook(l.copy(corners = r)) }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.CalendarMonth, null, Modifier.size(20.dp))
+            }
+        }
+    }
+    Text("Gilt für Kacheln, Karten und Dialoge", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    Label("Schrift", 0)
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("System", "Rund", "Serif", "Mono").forEachIndexed { i, n ->
+            val on = l.font == i
+            Column(Modifier.weight(1f).clip(rs(12)).background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                .border(1.dp, if (on) Color.Transparent else MaterialTheme.colorScheme.outlineVariant, rs(12))
+                .clickable { setLook(l.copy(font = i)) }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Aa", fontFamily = fontFamily(i), style = MaterialTheme.typography.titleLarge)
+                Text(n, fontFamily = fontFamily(i), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+    LookSlider("Textgröße", l.textScale, .8f..1.4f, "${(l.textScale * 100).toInt()} %", steps = 11) { setLook(Store.look.copy(textScale = (it * 20).toInt() / 20f)) }
+}
+
+/** Einstellungen › Designs: built-in designs, your own, share and load. */
+@Composable
+fun DesignsSection() {
+    val ctx = LocalContext.current
+    var saving by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    val l = Store.look
+    Text("Ein Tipp stellt Hintergrund, Farbe, Ecken und Schrift zusammen um.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val all = Design.builtins.map { it to false } + l.designs.map { it to true }
+    all.chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { (d, own) -> DesignCard(d, own, Modifier.weight(1f)) }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = { saving = true }) { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Text(" Speichern") }
+        OutlinedButton(onClick = {
+            val code = currentDesign("Mein Design").code()
+            ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_TEXT, code), "Design teilen"))
+        }) { Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Text(" Teilen") }
+        OutlinedButton(onClick = { loading = true }) { Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp)); Text(" Laden") }
+    }
+    if (saving) {
+        var name by remember { mutableStateOf("Mein Design") }
+        AlertDialog(onDismissRequest = { saving = false }, title = { Text("Aktuelles Design speichern") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") }) },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { setLook(Store.look.copy(designs = Store.look.designs + currentDesign(name.trim()))); saving = false }) { Text("Speichern") } },
+            dismissButton = { TextButton(onClick = { saving = false }) { Text("Abbrechen") } })
+    }
+    if (loading) {
+        var code by remember { mutableStateOf("") }
+        val d = Design.fromCode(code)
+        AlertDialog(onDismissRequest = { loading = false }, title = { Text("Design laden") },
+            text = {
+                Column {
+                    OutlinedTextField(code, { code = it }, label = { Text("Code „MA-THEME-…“") }, isError = code.isNotBlank() && d == null, maxLines = 4)
+                    if (d != null) Text("Gefunden: ${d.name}", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+                }
+            },
+            confirmButton = { TextButton(enabled = d != null, onClick = {
+                d?.let { applyDesign(it); setLook(Store.look.copy(designs = Store.look.designs + it)); toast(ctx, "„${it.name}“ übernommen") }
+                loading = false
+            }) { Text("Übernehmen") } },
+            dismissButton = { TextButton(onClick = { loading = false }) { Text("Abbrechen") } })
+    }
+}
+
+private fun currentDesign(name: String): Design {
+    val s = Store.settings; val l = Store.look
+    val accent = if (s.accent == Accents.size) s.customAccent else (Accents.getOrNull(s.accent)?.second?.toArgb() ?: 0xFF3755C3.toInt())
+    return Design(name, accent, s.black, l.bg, l.colorStyle, l.corners, l.font, l.tileStyle, l.gradient)
+}
+
+fun applyDesign(d: Design) {
+    val idx = Accents.indexOfFirst { it.second.toArgb() == d.accent }
+    Store.settings = Store.settings.copy(accent = if (idx >= 0) idx else Accents.size, customAccent = if (idx >= 0) Store.settings.customAccent else d.accent, black = d.black)
+    setLook(Store.look.copy(dynamic = false, bg = d.bg, colorStyle = d.colorStyle, corners = d.corners, font = d.font, tileStyle = d.tileStyle, gradient = d.gradient))
+}
+
+@Composable
+private fun DesignCard(d: Design, own: Boolean, modifier: Modifier) {
+    val bg = if (d.bg != 0) Color(d.bg) else if (d.black) Color.Black else Color(0xFF121318)
+    val acc = Color(d.accent)
+    val card = Color(androidx.core.graphics.ColorUtils.blendARGB(if (d.bg != 0) d.bg else 0xFF121318.toInt(), 0xFFFFFFFF.toInt(), .07f))
+    val selected = currentDesign(d.name).copy(name = d.name) == d
+    Column(modifier.clip(RoundedCornerShape(16.dp)).border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+        .clickable { applyDesign(d) }) {
+        Column(Modifier.fillMaxWidth().background(bg).padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(Icons.Rounded.CalendarMonth, Icons.Rounded.TaskAlt).forEach {
+                    Box(Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape((d.corners / 3).dp)).background(card), contentAlignment = Alignment.Center) { Icon(it, null, Modifier.size(15.dp), tint = acc) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape((d.corners / 3).dp)).background(card), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.StickyNote2, null, Modifier.size(15.dp), tint = acc) }
+                Box(Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape((d.corners / 3).dp)).background(acc))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(d.name, Modifier.weight(1f).padding(start = 2.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, fontFamily = fontFamily(d.font))
+            if (own) IconButton(onClick = { setLook(Store.look.copy(designs = Store.look.designs - d)) }, Modifier.size(28.dp)) { Icon(Icons.Rounded.Delete, "Löschen", Modifier.size(16.dp)) }
+        }
+    }
+}
+
+/** Einstellungen › App-Symbol: style and colour of the home screen icon. */
+@Composable
+fun IconSection() {
+    val ctx = LocalContext.current
+    val l = Store.look
+    Text("So erscheint Multi-App auf dem Startbildschirm. Der Startbildschirm braucht ein paar Sekunden für das neue Symbol.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Label("Stil")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        com.multiapp.data.AppIcons.styles.forEachIndexed { i, name ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(rs(12)).clickable { com.multiapp.data.AppIcons.set(ctx, i, l.iconColor) }.padding(4.dp)) {
+                IconPreview(i, l.iconColor, i == l.iconStyle)
+                Text(name, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+    Label("Farbe")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Accents.forEachIndexed { i, (n, c) ->
+            Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(c)
+                .border(if (l.iconColor == i) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                .clickable { com.multiapp.data.AppIcons.set(ctx, l.iconStyle, i) }, contentAlignment = Alignment.Center) {
+                if (l.iconColor == i) Icon(Icons.Rounded.Check, n, tint = Color.White)
+            }
+        }
+    }
+    TextButton(onClick = { com.multiapp.data.AppIcons.set(ctx, l.iconStyle, Store.settings.accent.coerceIn(0, Accents.lastIndex)) }) { Text("Wie Akzentfarbe") }
+}
+
+@Composable
+private fun IconPreview(style: Int, color: Int, selected: Boolean) {
+    val c = Accents.getOrElse(color) { Accents[0] }.second
+    val bg = when (style) {
+        1 -> Brush.linearGradient(listOf(Color(0xFF1B1C22), Color(0xFF1B1C22)))
+        2 -> Brush.linearGradient(listOf(Color.White, Color.White))
+        3 -> Brush.linearGradient(listOf(c, Color(androidx.core.graphics.ColorUtils.blendARGB(c.toArgb(), 0xFFFF4081.toInt(), .6f))))
+        else -> Brush.linearGradient(listOf(c, c))
+    }
+    val fg = if (style == 1 || style == 2) FgTinted.getOrElse(color) { FgTinted[0] } else com.multiapp.R.drawable.ic_launcher_foreground
+    Box(Modifier.size(52.dp).clip(CircleShape).background(bg).border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape),
+        contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(fg), null, Modifier.size(78.dp))
+    }
+}
+
+private val FgTinted = listOf(com.multiapp.R.drawable.ic_fg_c0, com.multiapp.R.drawable.ic_fg_c1, com.multiapp.R.drawable.ic_fg_c2, com.multiapp.R.drawable.ic_fg_c3,
+    com.multiapp.R.drawable.ic_fg_c4, com.multiapp.R.drawable.ic_fg_c5, com.multiapp.R.drawable.ic_fg_c6, com.multiapp.R.drawable.ic_fg_c7)
+
+/** Einstellungen › Widgets: transparency, colours and text size with a live preview. */
+@Composable
+fun WidgetLookSection() {
+    val ctx = LocalContext.current
+    val l = Store.look
+    fun set(n: Look) { setLook(n); com.multiapp.data.Widgets.requestUpdate(ctx) }
+    val dark = when (l.wTheme) { 1 -> false; 2 -> true; else -> MaterialTheme.colorScheme.background.luminance() < .5f }
+    val bg = (if (dark) Color(0xFF1B1C22) else Color(0xFFF4F3FB)).copy(alpha = l.wAlpha)
+    val fg = if (dark) Color(0xFFE3E2E9) else Color(0xFF1A1B21)
+    Box(Modifier.fillMaxWidth().clip(rs(18)).background(Brush.linearGradient(listOf(Color(0xFF7D9A6B), Color(0xFFC7B27A), Color(0xFF5F7F8F)))).padding(14.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(bg).padding(12.dp)) {
+            Text("Heute · Do., 17. Dez.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, fontSize = androidx.compose.ui.unit.TextUnit(14f * l.wText, androidx.compose.ui.unit.TextUnitType.Sp))
+            Text("19:00  Weihnachtsfeier", color = fg, fontSize = androidx.compose.ui.unit.TextUnit(14f * l.wText, androidx.compose.ui.unit.TextUnitType.Sp))
+            Text("○  Geschenk kaufen", color = fg, fontSize = androidx.compose.ui.unit.TextUnit(14f * l.wText, androidx.compose.ui.unit.TextUnitType.Sp))
+        }
+    }
+    LookSlider("Deckkraft", l.wAlpha, 0f..1f, "${(l.wAlpha * 100).toInt()} %") { set(Store.look.copy(wAlpha = it)) }
+    Label("Farben", 0)
+    ChoiceRow(listOf("Wie App", "Hell", "Dunkel"), l.wTheme) { set(l.copy(wTheme = it)) }
+    LookSlider("Textgröße", l.wText, .8f..1.4f, "${(l.wText * 100).toInt()} %", steps = 5) { set(Store.look.copy(wText = (it * 10).toInt() / 10f)) }
+}
+
+private fun Color.luminance() = androidx.core.graphics.ColorUtils.calculateLuminance(copy(alpha = 1f).toArgb()).toFloat()
+
+/** Einstellungen › Bedienung: animations, vibration, swiping between areas, confetti. */
+@Composable
+fun FeelSection() {
+    val l = Store.look
+    Label("Animationen", 0)
+    ChoiceRow(listOf("Aus", "Schnell", "Normal", "Verspielt"), l.anim) { setLook(l.copy(anim = it)) }
+    PrefSwitch("Vibration bei Aktionen", "Abhaken, Löschen, Speichern", l.haptics) { setLook(l.copy(haptics = it)) }
+    if (l.haptics) ChoiceRow(listOf("Leicht", "Mittel", "Stark"), l.hapticStrength) { setLook(l.copy(hapticStrength = it)) }
+    PrefSwitch("Wischen zwischen Bereichen", "Nach links oder rechts zum nächsten Bereich der Startseite", l.swipeModules) { setLook(l.copy(swipeModules = it)) }
+    PrefSwitch("Konfetti", "Wenn alle Aufgaben einer Liste erledigt sind", l.confetti) { setLook(l.copy(confetti = it)) }
+}
+
+/** Einstellungen › Rechner: keys, vibration, sound, decimal separator and places. */
+@Composable
+fun CalcPrefs() {
+    val l = Store.look
+    Label("Tasten", 0)
+    ChoiceRow(listOf("Rund", "Eckig", "Flach"), l.keyStyle) { setLook(l.copy(keyStyle = it)) }
+    PrefSwitch("Vibration beim Tippen", null, l.keyVibrate) { setLook(l.copy(keyVibrate = it)) }
+    PrefSwitch("Tastenton", null, l.keySound) { setLook(l.copy(keySound = it)) }
+    Label("Dezimalzeichen")
+    ChoiceRow(listOf(", (Komma)", ". (Punkt)"), if (l.decimalPoint) 1 else 0) { setLook(l.copy(decimalPoint = it == 1)) }
+    Label("Nachkommastellen")
+    val opts = listOf(0, 2, 4, 10)
+    ChoiceRow(listOf("Auto", "2", "4", "10"), opts.indexOf(l.decimals).coerceAtLeast(0)) { setLook(l.copy(decimals = opts[it])) }
+}

@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import com.multiapp.MainActivity
@@ -81,7 +82,8 @@ object Widgets {
         val tk = todayTasks()
         fill(v, listOf(R.id.t1, R.id.t2, R.id.t3), tk.map { "○  ${it.title}" }.ifEmpty { listOf("Keine Aufgaben") }.take(3))
         v.setOnClickPendingIntent(R.id.root, open(ctx, 1))
-        return v
+        return styled(ctx, v, listOf(R.id.date to 15f) to 2, listOf(R.id.ev_head to 12f, R.id.tk_head to 12f) to 1,
+            listOf(R.id.e1, R.id.e2, R.id.e3, R.id.t1, R.id.t2, R.id.t3).map { it to 14f } to 0)
     }
 
     private fun tasks(ctx: Context): RemoteViews {
@@ -92,7 +94,8 @@ object Widgets {
         v.setViewVisibility(R.id.empty, if (tk.isEmpty()) View.VISIBLE else View.GONE)
         v.setOnClickPendingIntent(R.id.root, open(ctx, 2, "AUFGABEN"))
         v.setOnClickPendingIntent(R.id.add, open(ctx, 3, "AUFGABEN", "new"))
-        return v
+        return styled(ctx, v, listOf(R.id.title to 15f) to 2, listOf(R.id.empty to 14f) to 1,
+            listOf(R.id.t1, R.id.t2, R.id.t3, R.id.t4, R.id.t5, R.id.t6).map { it to 15f } to 0)
     }
 
     private fun bookmarks(ctx: Context): RemoteViews {
@@ -103,7 +106,7 @@ object Widgets {
         bm.forEachIndexed { i, path -> v.setOnClickPendingIntent(ids[i], open(ctx, 20 + i, "DATEIEN", "dir:$path")) }
         v.setViewVisibility(R.id.empty, if (bm.isEmpty()) View.VISIBLE else View.GONE)
         v.setOnClickPendingIntent(R.id.root, open(ctx, 19, "DATEIEN"))
-        return v
+        return styled(ctx, v, listOf(R.id.title to 15f) to 2, listOf(R.id.empty to 14f) to 1, ids.map { it to 15f } to 0)
     }
 
     fun bookmarkName(path: String): String = java.io.File(path).let { f ->
@@ -123,6 +126,33 @@ object Widgets {
         }
         v.setOnClickPendingIntent(R.id.new_note, open(ctx, 5, "NOTIZEN", "new"))
         v.setOnClickPendingIntent(R.id.new_check, open(ctx, 6, "NOTIZEN", "newcheck"))
+        return styled(ctx, v, listOf(R.id.pinned to 14f, R.id.new_note to 14f, R.id.new_check to 14f) to 0)
+    }
+
+    /**
+     * Applies Einstellungen › Widgets: background opacity, light/dark colours and text size.
+     * Each group is (view id to base text size in sp) with a role: 0 text, 1 secondary, 2 accent.
+     */
+    private fun styled(ctx: Context, v: RemoteViews, vararg groups: Pair<List<Pair<Int, Float>>, Int>): RemoteViews {
+        val l = Store.look
+        val dark = when (l.wTheme) {
+            1 -> false; 2 -> true
+            else -> (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+        val bg = if (dark) 0x1B1C22 else 0xF4F3FB
+        val colors = if (dark) intArrayOf(0xFFE4E5EF.toInt(), 0xFFC5C6D0.toInt(), 0xFFB6C4FF.toInt())
+            else intArrayOf(0xFF1A1B21.toInt(), 0xFF45464F.toInt(), 0xFF3755C3.toInt())
+        if (Build.VERSION.SDK_INT >= 31) {
+            val a = (l.wAlpha.coerceIn(0f, 1f) * 255).toInt()
+            v.setInt(R.id.root, "setBackgroundResource", R.drawable.widget_bg_white)
+            v.setColorStateList(R.id.root, "setBackgroundTintList", android.content.res.ColorStateList.valueOf((a shl 24) or bg))
+        }
+        groups.forEach { (ids, role) ->
+            ids.forEach { (id, size) ->
+                v.setTextColor(id, colors[role])
+                v.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_SP, size * l.wText)
+            }
+        }
         return v
     }
 }

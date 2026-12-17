@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.rounded.Repeat
 import com.multiapp.data.Repeat
@@ -223,13 +224,14 @@ fun TasksScreen(nav: Nav) {
 private fun TaskRow(t: Task, filter: String, onOpen: () -> Unit) {
     val ctx = LocalContext.current
     Surface(
-        onClick = onOpen, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        onClick = onOpen, shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerLowest,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
     ) {
         Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundCheck(t.done) {
                 val n = t.copy(done = !t.done, doneAt = System.currentTimeMillis())
                 Store.upsertTask(n); Reminders.schedule(ctx, n)
+                if (n.done) { com.multiapp.data.Feel.tick(ctx); if (Store.tasks.none { !it.done && it.list == n.list }) com.multiapp.data.Feel.celebrate() }
             }
             Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                 Text(t.title, textDecoration = if (t.done) TextDecoration.LineThrough else null,
@@ -492,7 +494,7 @@ private fun TaskDetail(t: Task, nav: Nav, onClose: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).imePadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundCheck(t.done) { upd(t.copy(done = !t.done, doneAt = System.currentTimeMillis())) }
+                RoundCheck(t.done) { if (!t.done) com.multiapp.data.Feel.tick(ctx); upd(t.copy(done = !t.done, doneAt = System.currentTimeMillis())) }
                 TextField(title, { title = it }, Modifier.weight(1f), textStyle = MaterialTheme.typography.titleLarge, colors = clearColors())
                 IconButton(onClick = { upd(t.copy(important = !t.important)) }) {
                     Icon(if (t.important) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Wichtig",
@@ -563,13 +565,13 @@ private fun TaskDetail(t: Task, nav: Nav, onClose: () -> Unit) {
     if (customRepeat) CustomRepeatDialog(com.multiapp.data.RepeatRule.of(t.repeat)?.takeIf { t.repeat?.startsWith("c|") == true }, cur().dueDate ?: LocalDate.now(),
         onDismiss = { customRepeat = false }) { rule -> customRepeat = false; upd(cur().copy(repeat = rule.key(), due = cur().due ?: LocalDate.now().toEpochDay())) }
     if (confirmDel) ConfirmDialog("Aufgabe löschen?", "„${t.title}“ wird endgültig gelöscht.", onDismiss = { confirmDel = false }) {
-        gone = true; Reminders.cancel(ctx, t); Store.deleteTask(t.id); onClose()
+        gone = true; com.multiapp.data.Feel.tick(ctx); Reminders.cancel(ctx, t); Store.deleteTask(t.id); onClose()
     }
 }
 
 @Composable
 private fun DetailRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, onClear: () -> Unit, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    Surface(onClick = onClick, shape = rs(12), color = MaterialTheme.colorScheme.surfaceContainerLowest,
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)

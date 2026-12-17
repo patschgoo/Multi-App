@@ -1,6 +1,22 @@
 package com.multiapp.ui
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -91,13 +107,87 @@ private fun schemeFor(seed: Color, dark: Boolean, black: Boolean): ColorScheme {
     )
 }
 
+/** Rounded shape that follows the corner setting (Einstellungen › Aussehen › Ecken). [dp] is the size at the default. */
+fun rs(dp: Int) = RoundedCornerShape((dp * Store.look.corners / 20f).dp)
+
+/** Saturation factor per colour style: Lebhaft, Pastell, Neutral, Mono. */
+private val StyleSat = floatArrayOf(1f, .55f, .18f, 0f)
+
+private fun withSat(c: Color, mul: Float): Color { val h = hsl(c); h[1] = (h[1] * mul).coerceIn(0f, 1f); return Color(ColorUtils.HSLToColor(h)) }
+
+/** The look as it is set: accent (or wallpaper), colour style, dark tone, true black, see-through. */
+@Composable
+fun currentScheme(): ColorScheme {
+    val s = Store.settings
+    val l = Store.look
+    val ctx = LocalContext.current
+    val dark = when (s.themeMode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+    val dyn = l.dynamic && Build.VERSION.SDK_INT >= 31
+    val accent = if (s.accent == Accents.size) Color(s.customAccent) else Accents.getOrElse(s.accent) { Accents[0] }.second
+    var scheme = when {
+        dyn && l.colorStyle == 0 && l.bg == 0 -> {
+            val d = if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+            if (dark && s.black) d.copy(background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color(0xFF0B0B0D)) else d
+        }
+        !dyn && s.accent == 0 && !s.black && l.colorStyle == 0 && l.bg == 0 -> if (dark) Dark else Light
+        else -> {
+            val seed = if (dyn) dynamicLightColorScheme(ctx).primary else accent
+            schemeFor(withSat(seed, StyleSat[l.colorStyle.coerceIn(0, 3)]), dark, s.black)
+        }
+    }
+    if (dark && l.bg != 0 && !s.black) {
+        val bg = Color(l.bg)
+        fun up(k: Float) = Color(ColorUtils.blendARGB(l.bg, 0xFFFFFFFF.toInt(), k))
+        scheme = scheme.copy(background = bg, surface = bg, surfaceContainerLowest = up(.04f), surfaceContainerLow = up(.05f),
+            surfaceContainer = up(.07f), surfaceContainerHigh = up(.11f), surfaceContainerHighest = up(.15f))
+    }
+    if (l.seeThrough) {
+        val a = (1f - l.seeAmount).coerceIn(.1f, .9f)
+        val c = (a + .25f).coerceAtMost(.95f)
+        scheme = scheme.copy(
+            background = scheme.background.copy(alpha = a), surface = scheme.surface.copy(alpha = a),
+            surfaceContainerLowest = scheme.surfaceContainerLowest.copy(alpha = c), surfaceContainerLow = scheme.surfaceContainerLow.copy(alpha = c),
+            surfaceContainer = scheme.surfaceContainer.copy(alpha = c),
+        )
+    }
+    return scheme
+}
+
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private val Rund = FontFamily(
+    Font(com.multiapp.R.font.nunito, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    Font(com.multiapp.R.font.nunito, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(560))),
+    Font(com.multiapp.R.font.nunito, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(650))),
+    Font(com.multiapp.R.font.nunito, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(750))),
+)
+
+fun fontFamily(i: Int): FontFamily? = when (i) { 1 -> Rund; 2 -> FontFamily.Serif; 3 -> FontFamily.Monospace; else -> null }
+
+private fun typography(fam: FontFamily?): Typography {
+    val t = Typography()
+    if (fam == null) return t
+    fun TextStyle.f() = copy(fontFamily = fam)
+    return Typography(
+        displayLarge = t.displayLarge.f(), displayMedium = t.displayMedium.f(), displaySmall = t.displaySmall.f(),
+        headlineLarge = t.headlineLarge.f(), headlineMedium = t.headlineMedium.f(), headlineSmall = t.headlineSmall.f(),
+        titleLarge = t.titleLarge.f(), titleMedium = t.titleMedium.f(), titleSmall = t.titleSmall.f(),
+        bodyLarge = t.bodyLarge.f(), bodyMedium = t.bodyMedium.f(), bodySmall = t.bodySmall.f(),
+        labelLarge = t.labelLarge.f(), labelMedium = t.labelMedium.f(), labelSmall = t.labelSmall.f(),
+    )
+}
+
 @Composable
 fun MultiTheme(content: @Composable () -> Unit) {
-    val s = Store.settings
-    val dark = when (s.themeMode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
-    val scheme = if (s.accent == 0 && !s.black) (if (dark) Dark else Light)
-    else schemeFor(if (s.accent == Accents.size) Color(s.customAccent) else Accents.getOrElse(s.accent) { Accents[0] }.second, dark, s.black)
-    MaterialTheme(colorScheme = scheme, content = content)
+    val l = Store.look
+    val f = l.corners / 20f
+    val shapes = Shapes(
+        extraSmall = RoundedCornerShape((4 * f).dp), small = RoundedCornerShape((8 * f).dp), medium = RoundedCornerShape((12 * f).dp),
+        large = RoundedCornerShape((16 * f).dp), extraLarge = RoundedCornerShape((28 * f).dp),
+    )
+    val d = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * l.textScale.coerceIn(.8f, 1.4f))) {
+        MaterialTheme(colorScheme = currentScheme(), shapes = shapes, typography = typography(fontFamily(l.font)), content = content)
+    }
 }
 
 /** Note card colors (index 0 = default surface). */

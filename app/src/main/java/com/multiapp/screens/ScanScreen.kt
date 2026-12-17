@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -408,11 +409,11 @@ private fun ReviewView(
                     val th by produceState<ImageBitmap?>(null, p, preset) {
                         value = withContext(Dispatchers.Default) { runCatching { Pipeline.render(p, preset, 300).asImageBitmap() }.getOrNull() }
                     }
-                    Box(Modifier.size(48.dp, 64.dp).clip(RoundedCornerShape(6.dp))
-                        .border(if (i == sel) 3.dp else 1.dp, if (i == sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp))
+                    Box(Modifier.size(48.dp, 64.dp).clip(rs(6))
+                        .border(if (i == sel) 3.dp else 1.dp, if (i == sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, rs(6))
                         .background(Color.White).clickable { sel = i }) {
                         th?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                        Text("${i + 1}", Modifier.align(Alignment.BottomStart).padding(2.dp).background(Color(0x99000000), RoundedCornerShape(3.dp)).padding(horizontal = 3.dp),
+                        Text("${i + 1}", Modifier.align(Alignment.BottomStart).padding(2.dp).background(Color(0x99000000), rs(3)).padding(horizontal = 3.dp),
                             color = Color.White, fontSize = 10.sp)
                     }
                 }

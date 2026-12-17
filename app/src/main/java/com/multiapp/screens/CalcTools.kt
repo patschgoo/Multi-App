@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -102,7 +103,7 @@ private fun NumField(label: String, v: String, suffix: String = "", modifier: Mo
 
 @Composable
 private fun ResultCard(rows: List<Pair<String, String>>, big: Int = rows.lastIndex) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = rs(18), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             rows.forEachIndexed { i, (k, v) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -308,7 +309,7 @@ private fun FormulaTool() {
     var edit by remember { mutableStateOf<Pair<Int, Formula>?>(null) }
     val vals = remember { mutableStateMapOf<String, String>() }
     p.formulas.forEachIndexed { i, f ->
-        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

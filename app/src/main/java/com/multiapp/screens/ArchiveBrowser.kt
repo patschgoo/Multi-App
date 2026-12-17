@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -237,7 +238,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
                             ) {
                                 val (icon, color) = if (it.isDir) Icons.Rounded.Folder to MaterialTheme.colorScheme.primary
                                 else kindIcon(FileOps.kind(File(it.name)))
-                                Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(40.dp).clip(rs(10)).background(color.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
                                     Icon(icon, null, tint = color)
                                 }
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {

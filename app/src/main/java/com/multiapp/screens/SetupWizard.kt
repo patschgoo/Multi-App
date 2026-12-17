@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -88,7 +89,7 @@ fun SetupWizard(onDone: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 steps.indices.forEach { k ->
                     Box(Modifier.weight(1f).height(4.dp).background(
-                        if (k <= i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(2.dp)))
+                        if (k <= i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, rs(2)))
                 }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
@@ -97,7 +98,7 @@ fun SetupWizard(onDone: () -> Unit) {
                 }
                 Text(step.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))
                 Text(step.sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) { step.content() }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -138,7 +139,7 @@ private fun CalendarChoice() {
     ).forEach { (m, title, sub) ->
         val sel = mode == m
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
-            .border(if (sel) 2.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+            .border(if (sel) 2.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, rs(14))
             .selectable(sel) { pick(m) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             RadioButton(sel, { pick(m) })
             Column(Modifier.padding(start = 6.dp)) {

@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
@@ -51,14 +52,14 @@ fun HelpScreen(onClose: () -> Unit) {
             }
             OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true,
                 leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Funktion suchen, z. B. Feiertage") },
-                shape = RoundedCornerShape(28.dp))
+                shape = rs(28))
             LazyColumn(contentPadding = PaddingValues(12.dp)) {
                 if (list.isEmpty()) item {
                     Text("Nichts gefunden. Versuch ein anderes Wort.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
                 }
                 items(list, key = { it.key }) { t ->
                     val expanded = q.isNotBlank() || t.key in open
-                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                         Column {
                             Row(Modifier.fillMaxWidth().clickable { open = if (t.key in open) open - t.key else open + t.key }.padding(16.dp),

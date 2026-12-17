@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.rs
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -75,11 +76,16 @@ fun SettingsScreen(nav: Nav) {
                 }
             }
             Section("Aussehen") { LookSection() }
+            Section("Designs") { DesignsSection() }
             Section("Startseite") { CustomizeContent(scroll = false) }
             Section("Aufgaben") { TasksPrefs() }
             Section("Notizen") { NotesPrefs() }
             Section("Kalender") { CalendarPrefs() }
             Section("Dateien") { FilesPrefs() }
+            Section("Rechner") { CalcPrefs() }
+            Section("App-Symbol") { IconSection() }
+            Section("Widgets") { WidgetLookSection() }
+            Section("Bedienung") { FeelSection() }
             Section("Berechtigungen") { PermissionsContent() }
             Section("Online-Funktionen") { OnlineContent() }
             Section("Schnelleinstellungen") { QuickTilesSection() }
@@ -165,7 +171,7 @@ fun RestoreButton(label: String = "Wiederherstellen", onDone: () -> Unit = {}) {
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Text(title, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
-    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) { content() }
     }
 }
@@ -300,11 +306,12 @@ fun LookSection() {
         picker = false
         set(Store.settings.copy(accent = com.multiapp.ui.Accents.size, customAccent = c))
     }
+    LookExtras()
 }
 
 /** Own accent colour: hue, saturation and brightness sliders, hex field and a live preview. */
 @Composable
-private fun ColorPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+fun ColorPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     val start = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(initial, it) } }
     var h by remember { mutableStateOf(start[0]) }
     var sat by remember { mutableStateOf(start[1]) }
@@ -316,12 +323,12 @@ private fun ColorPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int)
         title = { Text("Eigene Farbe") },
         text = {
             Column {
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(14.dp))
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(56.dp).clip(rs(14))
                     .background(androidx.compose.ui.graphics.Color(argb)), contentAlignment = Alignment.Center) {
                     Text("Vorschau", color = androidx.compose.ui.graphics.Color.White)
                 }
                 Text("Farbton", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall)
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(10.dp).clip(rs(5))
                     .background(androidx.compose.ui.graphics.Brush.horizontalGradient((0..6).map {
                         androidx.compose.ui.graphics.Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f, 1f, 1f))) })))
                 androidx.compose.material3.Slider(h, { h = it; hex = "%06X".format(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, v)) and 0xFFFFFF) }, valueRange = 0f..360f)
