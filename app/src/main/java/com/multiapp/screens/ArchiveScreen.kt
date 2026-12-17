@@ -61,6 +61,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.multiapp.data.PackFormat
+import com.multiapp.data.WrongPassword
+import androidx.compose.material3.FilterChip
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,21 +83,34 @@ fun ArchiveScreen(nav: Nav) {
             r.onSuccess { dest ->
                 if (dest != null) { lastResult = dest; toast(ctx, "Entpackt nach ${dest.name}") } else toast(ctx, "Archiv ist in Ordnung")
             }.onFailure { e ->
-                if (e is NeedsPassword) askPw = file to mode
-                else toast(ctx, "Fehler: " + (e.message ?: e.javaClass.simpleName).let {
-                    if (it.contains("password", true) || it.contains("Wrong", true)) "Falsches Passwort" else if (it.contains("RAR5", true) || it.contains("Unsupported", true)) "Dieses RAR-Format (RAR5) wird nicht unterstützt" else it
-                })
+                when (e) {
+                    is NeedsPassword -> askPw = file to mode
+                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = file to mode }
+                    else -> toast(ctx, "Fehler: " + (e.message ?: e.javaClass.simpleName))
+                }
             }
         }
     }
 
+    var askPickedPw by remember { mutableStateOf<File?>(null) }
+    fun extractPicked(f: File, pw: String?) {
+        scope.launch {
+            val dest = ArchiveOps.uniqueDir(ArchiveOps.downloads, ArchiveOps.baseName(f))
+            val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.extract(f, pw, dest) } }
+            r.onSuccess { lastResult = it; toast(ctx, "Entpackt nach Download/${it.name}") }
+                .onFailure { e ->
+                    when (e) {
+                        is NeedsPassword -> askPickedPw = f
+                        is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPickedPw = f }
+                        else -> toast(ctx, "Fehler: ${e.message}")
+                    }
+                }
+        }
+    }
     val pickExtract = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
         if (u != null) scope.launch {
             val f = withContext(Dispatchers.IO) { ArchiveOps.cacheCopy(ctx, u) }
-            val dest = ArchiveOps.uniqueDir(ArchiveOps.downloads, f.nameWithoutExtension)
-            val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.extract(f, null, dest) } }
-            r.onSuccess { lastResult = it; toast(ctx, "Entpackt nach Download/${it.name}") }
-                .onFailure { e -> if (e is NeedsPassword) toast(ctx, "Passwortgeschützt: bitte über Dateien öffnen") else toast(ctx, "Fehler: ${e.message}") }
+            extractPicked(f, null)
         }
     }
     val pickTest = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
@@ -116,11 +132,11 @@ fun ArchiveScreen(nav: Nav) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     BigBtn(Icons.Rounded.Archive, "Packen", true, Modifier.weight(1f)) { pickPack.launch(arrayOf("*/*")) }
                     BigBtn(Icons.Rounded.Unarchive, "Entpacken", false, Modifier.weight(1f)) {
-                        pickExtract.launch(arrayOf("application/zip", "application/x-rar-compressed", "application/vnd.rar", "application/octet-stream", "*/*"))
+                        pickExtract.launch(arrayOf("*/*"))
                     }
                     BigBtn(Icons.Rounded.FactCheck, "Testen", false, Modifier.weight(1f)) { pickTest.launch(arrayOf("*/*")) }
                 }
-                Text("ZIP: packen und entpacken, auch mit Passwort (AES-256). RAR: entpacken (RAR4, ohne Passwort). Tipp: In Dateien öffnet ein Tipp auf ein Archiv es direkt hier.",
+                Text("Packen als ZIP oder 7z (auch mit Passwort, AES-256) oder TAR. Entpacken: ${ArchiveOps.FORMATS_TEXT}, auch mit Passwort und geteilte Archive (.part1.rar, .7z.001). Tipp: In Dateien öffnet ein Tipp auf ein Archiv es direkt hier.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
             }
             if (ArchiveJob.running) item {
@@ -164,12 +180,15 @@ fun ArchiveScreen(nav: Nav) {
     askPw?.let { (f, mode) ->
         PasswordDialog("Passwort für ${f.name}", confirm = false, onDismiss = { askPw = null }) { pw -> askPw = null; run(f, mode, pw) }
     }
+    askPickedPw?.let { f ->
+        PasswordDialog("Passwort für ${f.name}", confirm = false, onDismiss = { askPickedPw = null }) { pw -> askPickedPw = null; extractPicked(f, pw) }
+    }
     packUris?.let { uris ->
-        PackDialog("Archiv_${LocalDate.now()}", onDismiss = { packUris = null }) { name, pw ->
+        PackDialog("Archiv_${LocalDate.now()}", onDismiss = { packUris = null }) { name, pw, fmt ->
             packUris = null
-            val dest = ArchiveOps.uniqueFile(ArchiveOps.downloads, "$name.zip")
+            val dest = ArchiveOps.uniqueFile(ArchiveOps.downloads, "$name.${fmt.ext}")
             scope.launch {
-                val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.packUris(ctx, uris, dest, pw) } }
+                val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.packUris(ctx, uris, dest, pw, fmt) } }
                 r.onSuccess { toast(ctx, "Gespeichert: Download/${dest.name}") }.onFailure { toast(ctx, "Packen fehlgeschlagen: ${it.message}") }
             }
         }
@@ -188,27 +207,36 @@ private fun BigBtn(icon: ImageVector, label: String, primary: Boolean, mod: Modi
     }
 }
 
-/** Name + optional password for a new ZIP. */
+/** Name, format and optional password for a new archive. */
 @Composable
-fun PackDialog(defaultName: String, onDismiss: () -> Unit, onOk: (String, String?) -> Unit) {
+fun PackDialog(defaultName: String, onDismiss: () -> Unit, onOk: (String, String?, PackFormat) -> Unit) {
     var name by remember { mutableStateOf(defaultName) }
+    var fmt by remember { mutableStateOf(PackFormat.ZIP) }
     var usePw by remember { mutableStateOf(false) }
     var pw by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Als ZIP packen") },
+        title = { Text("Packen") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Archivname") }, singleLine = true, suffix = { Text(".zip") })
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Mit Passwort schützen", Modifier.weight(1f))
-                    Switch(usePw, { usePw = it })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PackFormat.entries.forEach { f ->
+                        FilterChip(selected = fmt == f, onClick = { fmt = f; if (!f.password) usePw = false }, label = { Text(f.label) })
+                    }
                 }
-                if (usePw) OutlinedTextField(pw, { pw = it }, label = { Text("Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(name, { name = it }, label = { Text("Archivname") }, singleLine = true, suffix = { Text(".${fmt.ext}") })
+                if (fmt.password) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Mit Passwort schützen", Modifier.weight(1f))
+                        Switch(usePw, { usePw = it })
+                    }
+                    if (usePw) OutlinedTextField(pw, { pw = it }, label = { Text("Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    if (usePw && fmt == PackFormat.SEVEN_Z) Text("7z verschlüsselt auch die Dateinamen.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else Text("TAR packt ohne Kompression und ohne Passwort.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank() && (!usePw || pw.isNotEmpty()), onClick = { onOk(name.trim(), if (usePw) pw else null) }) { Text("Packen") }
+            TextButton(enabled = name.isNotBlank() && (!usePw || pw.isNotEmpty()), onClick = { onOk(name.trim(), if (usePw) pw else null, fmt) }) { Text("Packen") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )

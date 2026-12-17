@@ -251,7 +251,7 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
             myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = due?.toEpochDay()))
         title = ""
     }
-    ModalBottomSheet(onDismissRequest = { add(); onDone() }) {
+    ModalBottomSheet(onDismissRequest = { add(); onDone() }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp).imePadding()) {
             OutlinedTextField(
                 title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Neue Aufgabe in „$list“") }, singleLine = true,

@@ -9,7 +9,7 @@ One Android app that combines the most-used features of seven apps:
 | Aufgaben | Microsoft To Do | Mein Tag, Wichtig, Geplant, own lists, steps, due dates, reminders |
 | Notizen | Simple Notepad | Folder chips, colored cards, checklists, password lock, pin, photo notes |
 | Dateien | Dateimanager+ | Storage by type, 8 places, recent files, browser with breadcrumb, copy/move/rename, recycle bin, no ads |
-| Archive | RAR | ZIP pack/extract with AES password, RAR (RAR4) extract, archive test |
+| Archive | RAR | Pack ZIP, 7z (AES-256) or TAR; extract RAR4/RAR5, 7z, ZIP, TAR, GZ, BZ2, XZ, ISO, CAB and more (7-Zip), with passwords and split volumes; archive test |
 | Rechner | Google Calculator | Calculator with history, converter with 15 categories incl. ECB currency rates |
 | Apps sichern | APK Extractor | App list, multi-select export/share, detail sheet with .apks bundle or base APK |
 

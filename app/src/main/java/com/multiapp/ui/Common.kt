@@ -140,7 +140,7 @@ fun ModuleTopBar(
 @Composable
 fun SwitcherSheet(nav: Nav) {
     if (!nav.showSwitcher) return
-    ModalBottomSheet(onDismissRequest = { nav.showSwitcher = false }) {
+    ModalBottomSheet(onDismissRequest = { nav.showSwitcher = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Wechseln zu", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
         Spacer(Modifier.height(8.dp))
         Mod.entries.chunked(4).forEach { row ->
