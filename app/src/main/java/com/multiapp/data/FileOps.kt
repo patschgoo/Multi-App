@@ -24,8 +24,8 @@ object FileOps {
         "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp" -> Kind.IMAGE
         "mp4", "mkv", "webm", "3gp", "mov", "avi" -> Kind.VIDEO
         "mp3", "m4a", "aac", "ogg", "wav", "flac", "opus", "amr" -> Kind.AUDIO
-        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "ods", "csv", "rtf", "md", "epub" -> Kind.DOC
-        "apk", "xapk" -> Kind.APK
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "ods", "odp", "csv", "rtf", "md", "epub", "mobi", "azw3", "fb2" -> Kind.DOC
+        "apk", "xapk", "apks", "apkm" -> Kind.APK
         in ARCHIVE_EXT -> Kind.ARCHIVE
         else -> Kind.OTHER
     }
@@ -50,9 +50,20 @@ object FileOps {
         ctx.startActivity(Intent.createChooser(i, "Teilen").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    fun list(dir: File): List<File> = (dir.listFiles()?.toList() ?: emptyList())
-        .filter { !it.name.startsWith(".") }
+    fun list(dir: File, hidden: Boolean = false): List<File> = (dir.listFiles()?.toList() ?: emptyList())
+        .filter { hidden || !it.name.startsWith(".") }
         .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
+
+    /** Folders first, then by [by]: 0 Name, 1 Datum, 2 Größe, 3 Typ. */
+    fun sorted(files: List<File>, by: Int, desc: Boolean): List<File> {
+        val c: Comparator<File> = when (by) {
+            1 -> compareBy { it.lastModified() }
+            2 -> compareBy { if (it.isDirectory) (it.list()?.size ?: 0).toLong() else it.length() }
+            3 -> compareBy<File> { it.extension.lowercase() }.thenBy { it.name.lowercase() }
+            else -> compareBy { it.name.lowercase() }
+        }
+        return files.sortedWith(compareBy<File> { !it.isDirectory }.then(if (desc) c.reversed() else c))
+    }
 
     /**
      * Hidden folder on the storage itself, so the trash survives reinstalling the app and moving

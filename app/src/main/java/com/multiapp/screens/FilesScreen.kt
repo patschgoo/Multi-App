@@ -92,6 +92,29 @@ import com.multiapp.data.ArchiveJob
 import com.multiapp.data.ArchiveOps
 import com.multiapp.data.FileOps
 import com.multiapp.data.Kind
+import com.multiapp.data.Cat
+import com.multiapp.data.CatQuery
+import com.multiapp.data.Volume
+import com.multiapp.data.Volumes
+import com.multiapp.data.ApkInfo
+import com.multiapp.data.Installers
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.SdCard
+import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Screenshot
+import androidx.compose.material.icons.rounded.FiberNew
+import androidx.compose.material.icons.rounded.DataUsage
 import com.multiapp.data.Store
 import com.multiapp.ui.ConfirmDialog
 import com.multiapp.ui.IconTile
@@ -111,7 +134,7 @@ import androidx.compose.material.icons.rounded.Insights
 private sealed class FView {
     data object Home : FView()
     data class Dir(val dir: File) : FView()
-    data class Cat(val kind: Kind, val title: String) : FView()
+    data class Cat(val cat: com.multiapp.data.Cat) : FView()
     data object Trash : FView()
     data object Analysis : FView()
 }
@@ -150,6 +173,9 @@ fun FilesScreen(nav: Nav) {
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
     var scanning by remember { mutableStateOf(false) }
+    val vols by produceState(listOf<Volume>(), refresh, access) { value = withContext(Dispatchers.IO) { Volumes.all(ctx) } }
+    fun volRoot(f: File): Volume? = vols.filter { f.absolutePath.startsWith(it.root.absolutePath) }.maxByOrNull { it.root.absolutePath.length }
+    var sortMenu by remember { mutableStateOf(false) }
     var browse by remember { mutableStateOf<File?>(null) }
     LaunchedEffect(nav.pending) {
         nav.take()?.let { a ->
@@ -174,7 +200,8 @@ fun FilesScreen(nav: Nav) {
         when (val v = view) {
             is FView.Dir -> {
                 val p = v.dir.parentFile
-                view = if (v.dir == FileOps.root || p == null || !p.absolutePath.startsWith(FileOps.root.absolutePath)) FView.Home else FView.Dir(p)
+                val r = volRoot(v.dir)?.root ?: FileOps.root
+                view = if (v.dir == r || p == null || !p.absolutePath.startsWith(r.absolutePath)) FView.Home else FView.Dir(p)
             }
             FView.Home -> nav.home()
             else -> view = FView.Home
@@ -194,8 +221,8 @@ fun FilesScreen(nav: Nav) {
 
     val title = when (val v = view) {
         FView.Home -> "Dateien"
-        is FView.Dir -> if (v.dir == FileOps.root) "Interner Speicher" else v.dir.name
-        is FView.Cat -> v.title
+        is FView.Dir -> vols.firstOrNull { it.root == v.dir }?.name ?: if (v.dir == FileOps.root) "Interner Speicher" else v.dir.name
+        is FView.Cat -> v.cat.title
         FView.Trash -> "Papierkorb"
         FView.Analysis -> "Speicheranalyse"
     }
@@ -209,14 +236,35 @@ fun FilesScreen(nav: Nav) {
                     title = { Text("${selected.size} ausgewählt") },
                     actions = {
                         val v = view
-                        if (v is FView.Dir) IconButton(onClick = { selected = FileOps.list(v.dir).toSet() }) { Icon(Icons.Rounded.SelectAll, "Alle auswählen") }
+                        if (v is FView.Dir) IconButton(onClick = { selected = FileOps.list(v.dir, Store.settings.showHidden).toSet() }) { Icon(Icons.Rounded.SelectAll, "Alle auswählen") }
                         if (view != FView.Trash) {
                             IconButton(onClick = { FileOps.share(ctx, selected.filter { it.isFile }) }, enabled = selected.any { it.isFile }) { Icon(Icons.Rounded.Share, "Teilen") }
                             IconButton(onClick = { confirmTrash = true }) { Icon(Icons.Rounded.Delete, "In den Papierkorb") }
                         }
                     },
                 )
-            } else ModuleTopBar(title, nav, onBack = { up() })
+            } else ModuleTopBar(title, nav, onBack = { up() }) {
+                val st = Store.settings
+                if (view is FView.Dir || view is FView.Cat) {
+                    IconButton(onClick = { Store.settings = st.copy(fileGrid = !st.fileGrid); Store.save() }) {
+                        Icon(if (st.fileGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (st.fileGrid) "Liste" else "Raster")
+                    }
+                }
+                if (view is FView.Dir) Box {
+                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sortieren") }
+                    DropdownMenu(sortMenu, { sortMenu = false }) {
+                        listOf("Name", "Datum", "Größe", "Typ").forEachIndexed { i, l ->
+                            DropdownMenuItem(text = { Text(l) }, trailingIcon = { if (st.fileSort == i) Icon(Icons.Rounded.Check, null) },
+                                onClick = { Store.settings = st.copy(fileSort = i, fileDesc = if (st.fileSort == i) !st.fileDesc else i == 1 || i == 2); Store.save(); sortMenu = false })
+                        }
+                        DropdownMenuItem(text = { Text(if (st.fileDesc) "Absteigend" else "Aufsteigend") },
+                            leadingIcon = { Icon(if (st.fileDesc) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward, null) },
+                            onClick = { Store.settings = st.copy(fileDesc = !st.fileDesc); Store.save(); sortMenu = false })
+                        DropdownMenuItem(text = { Text("Versteckte Dateien zeigen") }, trailingIcon = { if (st.showHidden) Icon(Icons.Rounded.Check, null) },
+                            onClick = { Store.settings = st.copy(showHidden = !st.showHidden); Store.save(); sortMenu = false })
+                    }
+                }
+            }
         },
         bottomBar = {
             if (selected.isNotEmpty() && view != FView.Trash) {
@@ -272,23 +320,56 @@ fun FilesScreen(nav: Nav) {
                 }
             }
             when (val v = view) {
-                FView.Home -> FilesHome(refresh, access, onDir = { view = FView.Dir(it) }, onCat = { k, t -> view = FView.Cat(k, t) },
-                    onApps = { nav.open(Mod.APPS) }, onTrash = { view = FView.Trash }, onFile = { openFile(it) }, onAnalysis = { view = FView.Analysis },
+                FView.Home -> FilesHome(refresh, access, vols, onDir = { view = FView.Dir(it) }, onCat = { c -> view = FView.Cat(c) },
+                    onTrash = { view = FView.Trash }, onFile = { openFile(it) }, onAnalysis = { view = FView.Analysis },
                     onScan = { scanning = true }, onScans = { view = FView.Dir(com.multiapp.data.scan.Pipeline.scansDir.apply { mkdirs() }) })
                 FView.Analysis -> StorageAnalysis(refresh, onFile = { openFile(it) }) { refresh++ }
                 is FView.Dir -> {
-                    Breadcrumb(v.dir) { view = if (it == null) FView.Home else FView.Dir(it) }
+                    val vr = volRoot(v.dir)
+                    Breadcrumb(v.dir, vr?.root ?: FileOps.root, vr?.name ?: "Speicher") { view = if (it == null) FView.Home else FView.Dir(it) }
+                    val st = Store.settings
                     // null while loading, so "Leerer Ordner" only shows for folders that really are empty
-                    val loaded by produceState<List<File>?>(null, v.dir, refresh, access) { value = withContext(Dispatchers.IO) { FileOps.list(v.dir) } }
-                    val files = loaded ?: emptyList()
+                    val loaded by produceState<List<File>?>(null, v.dir, refresh, access, st.showHidden) {
+                        value = withContext(Dispatchers.IO) { FileOps.list(v.dir, st.showHidden) }
+                    }
+                    val files = remember(loaded, st.fileSort, st.fileDesc) { FileOps.sorted(loaded ?: emptyList(), st.fileSort, st.fileDesc) }
                     if (loaded?.isEmpty() == true) Text("Leerer Ordner", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FileList(files, selected, onClick = { f -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) },
-                        onLong = { selected = selected.toggle(it) })
+                    val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
+                    if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected.toggle(it) })
+                    else FileList(files, selected, onClick = click, onLong = { selected = selected.toggle(it) })
                 }
                 is FView.Cat -> {
-                    val files by produceState(emptyList<File>(), v.kind, refresh, access) { value = withContext(Dispatchers.IO) { FileOps.byKind(ctx, v.kind) } }
-                    FileList(files, selected, showPath = true, onClick = { f -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) },
-                        onLong = { selected = selected.toggle(it) })
+                    val c = v.cat
+                    var chip by remember(c) { mutableStateOf("Alle") }
+                    val all by produceState<List<File>?>(null, c, refresh, access) { value = withContext(Dispatchers.IO) { CatQuery.files(ctx, c) } }
+                    val infos = remember(c) { androidx.compose.runtime.mutableStateMapOf<String, ApkInfo?>() }
+                    if (c == Cat.INSTALL) LaunchedEffect(all) {
+                        withContext(Dispatchers.IO) { all?.forEach { f -> if (f.absolutePath !in infos) { val i = Installers.info(ctx, f); withContext(Dispatchers.Main) { infos[f.absolutePath] = i } } } }
+                    }
+                    val chips = CatQuery.chips(c, vols)
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(chips) { ch -> FilterChip(chip == ch, { chip = ch }, label = { Text(ch) }) }
+                    }
+                    val shown = (all ?: emptyList()).filter { f ->
+                        when (chip) {
+                            "Alle" -> true
+                            "Intern" -> volRoot(f)?.removable != true
+                            "Nicht installiert" -> infos[f.absolutePath]?.status == ApkInfo.Status.NOT_INSTALLED
+                            "Updates" -> infos[f.absolutePath]?.status == ApkInfo.Status.NEWER
+                            in vols.map { it.name } -> volRoot(f)?.name == chip
+                            else -> CatQuery.matchesType(chip, f)
+                        }
+                    }
+                    when {
+                        all == null -> Text("Suche Dateien …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        shown.isEmpty() -> Text("Keine Dateien gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
+                    if (c == Cat.INSTALL) InstallerList(shown, infos, selected, onClick = click, onLong = { selected = selected.toggle(it) }) { f ->
+                        Installers.install(ctx, f)?.let { toast(ctx, it) }
+                    }
+                    else if (Store.settings.fileGrid) FileGrid(shown, selected, onClick = click, onLong = { selected = selected.toggle(it) })
+                    else FileList(shown, selected, showPath = true, onClick = click, onLong = { selected = selected.toggle(it) })
                 }
                 FView.Trash -> {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -369,8 +450,7 @@ private fun BarBtn(icon: ImageVector, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Breadcrumb(dir: File, onGo: (File?) -> Unit) {
-    val root = FileOps.root
+private fun Breadcrumb(dir: File, root: File, rootName: String, onGo: (File?) -> Unit) {
     val parts = mutableListOf<File>()
     var d: File? = dir
     while (d != null && d.absolutePath.startsWith(root.absolutePath)) { parts.add(0, d); if (d == root) break; d = d.parentFile }
@@ -381,7 +461,7 @@ private fun Breadcrumb(dir: File, onGo: (File?) -> Unit) {
         itemsIndexed(parts) { i, p ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(if (p == root) "Speicher" else p.name, Modifier.clip(RoundedCornerShape(8.dp)).clickable { onGo(p) }.padding(6.dp),
+                Text(if (p == root) rootName else p.name, Modifier.clip(RoundedCornerShape(8.dp)).clickable { onGo(p) }.padding(6.dp),
                     fontWeight = if (i == parts.lastIndex) FontWeight.Medium else FontWeight.Normal,
                     color = if (i == parts.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -402,7 +482,7 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (f.isDirectory) IconTile(Icons.Rounded.Folder, Color(0xFFF2B134), 38.dp)
-                else { val (ic, c) = kindIcon(FileOps.kind(f)); IconTile(ic, c, 38.dp) }
+                else Thumb(f, 38.dp)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(f.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val sub = if (f.isDirectory) "${f.list()?.size ?: 0} Elemente" else "${fmtSize(f.length())} · ${fmtDate(f.lastModified())}"
@@ -417,7 +497,7 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun FilesHome(refresh: Int, access: Boolean, onDir: (File) -> Unit, onCat: (Kind, String) -> Unit, onApps: () -> Unit, onTrash: () -> Unit, onFile: (File) -> Unit, onAnalysis: () -> Unit,
+private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: (File) -> Unit, onCat: (Cat) -> Unit, onTrash: () -> Unit, onFile: (File) -> Unit, onAnalysis: () -> Unit,
                       onScan: () -> Unit, onScans: () -> Unit) {
     val ctx = LocalContext.current
     val usage by produceState(emptyMap<Kind, Long>(), refresh, access) { value = withContext(Dispatchers.IO) { FileOps.usage(ctx) } }
@@ -457,6 +537,24 @@ private fun FilesHome(refresh: Int, access: Boolean, onDir: (File) -> Unit, onCa
                 }
             }
         }
+        // SD card and USB stick, when present
+        items(vols.filter { it.removable }, key = { it.root.absolutePath }) { v ->
+            val tot = maxOf(1L, v.total)
+            val usedV = tot - v.free
+            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clickable { onDir(v.root) }) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (v.usb) Icons.Rounded.Usb else Icons.Rounded.SdCard, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(v.name, Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.Medium)
+                        Text("${fmtSize(usedV)} / ${fmtSize(tot)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(10.dp).clip(RoundedCornerShape(5.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                        Box(Modifier.fillMaxWidth(usedV.toFloat() / tot).fillMaxHeight().background(if (v.usb) Color(0xFFFFB68A) else Color(0xFF8FD6A6)))
+                    }
+                }
+            }
+        }
         item {
             Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.secondaryContainer,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -472,30 +570,39 @@ private fun FilesHome(refresh: Int, access: Boolean, onDir: (File) -> Unit, onCa
             }
         }
         item {
-            val places = listOf(
-                Triple("Downloads", Icons.Rounded.Download, Color(0xFF3D8BD9)), Triple("Bilder", Icons.Rounded.Image, Color(0xFFE8823A)),
-                Triple("Videos", Icons.Rounded.Movie, Color(0xFFE04F5F)), Triple("Audio", Icons.Rounded.MusicNote, Color(0xFF9C5FC9)),
-                Triple("Dokumente", Icons.Rounded.Description, Color(0xFF4B9E4F)), Triple("Archive", Icons.Rounded.FolderZip, Mod.ARCHIVE.color),
-                Triple("Apps", Icons.Rounded.Android, Mod.APPS.color), Triple("Papierkorb", Icons.Rounded.Delete, Color(0xFF757780)),
+            // every type across internal storage and SD card, with how many files each has
+            val counts by produceState(emptyMap<Cat, Int>(), refresh, access) {
+                value = withContext(Dispatchers.IO) { Cat.entries.associateWith { CatQuery.count(ctx, it) } }
+            }
+            val places: List<Triple<Cat?, ImageVector, Color>> = listOf(
+                Triple(null, Icons.Rounded.Download, Color(0xFF3D8BD9)), Triple(Cat.IMAGES, Icons.Rounded.Image, Color(0xFFE8823A)),
+                Triple(Cat.VIDEOS, Icons.Rounded.Movie, Color(0xFFE04F5F)), Triple(Cat.AUDIO, Icons.Rounded.MusicNote, Color(0xFF9C5FC9)),
+                Triple(Cat.DOCS, Icons.Rounded.Description, Color(0xFF4B9E4F)), Triple(Cat.INSTALL, Icons.Rounded.InstallMobile, Color(0xFF3F8F3A)),
+                Triple(Cat.ARCHIVES, Icons.Rounded.FolderZip, Mod.ARCHIVE.color), Triple(Cat.EBOOKS, Icons.AutoMirrored.Rounded.MenuBook, Color(0xFFA1887F)),
+                Triple(Cat.SCREENSHOTS, Icons.Rounded.Screenshot, Color(0xFF26A69A)), Triple(Cat.NEW, Icons.Rounded.FiberNew, Color(0xFF5C6BC0)),
+                Triple(Cat.LARGE, Icons.Rounded.DataUsage, Color(0xFFEF6C00)), Triple(null, Icons.Rounded.Delete, Color(0xFF757780)),
             )
             Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                places.chunked(4).forEach { row ->
+                places.chunked(4).forEachIndexed { ri, row ->
                     Row(Modifier.fillMaxWidth()) {
-                        row.forEach { (n, ic, c) ->
+                        row.forEachIndexed { ci, (c, ic, col) ->
+                            val trash = ri == 2 && ci == 3
+                            val name = c?.title ?: if (trash) "Papierkorb" else "Downloads"
+                            val sub = when {
+                                c != null -> counts[c]?.toString() ?: ""
+                                trash -> Store.trash.size.toString()
+                                else -> ""
+                            }
                             Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable {
-                                when (n) {
-                                    "Downloads" -> onDir(ArchiveOps.downloads)
-                                    "Bilder" -> onCat(Kind.IMAGE, n)
-                                    "Videos" -> onCat(Kind.VIDEO, n)
-                                    "Audio" -> onCat(Kind.AUDIO, n)
-                                    "Dokumente" -> onCat(Kind.DOC, n)
-                                    "Archive" -> onCat(Kind.ARCHIVE, n)
-                                    "Apps" -> onApps()
-                                    else -> onTrash()
+                                when {
+                                    c != null -> onCat(c)
+                                    trash -> onTrash()
+                                    else -> onDir(ArchiveOps.downloads)
                                 }
-                            }.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                IconTile(ic, c, 48.dp)
-                                Text(n, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
+                            }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                IconTile(ic, col, 46.dp)
+                                Text(name, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 5.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(sub.ifEmpty { " " }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -574,5 +681,89 @@ private fun AnalysisRow(f: File, sub: String, onOpen: () -> Unit, onTrash: () ->
             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = onTrash) { Icon(Icons.Rounded.Delete, "In den Papierkorb") }
+    }
+}
+
+
+private val thumbCache = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(200)
+
+/** Picture/video preview, or the file type icon. */
+@Composable
+private fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false) {
+    val k = FileOps.kind(f)
+    val key = f.absolutePath + f.lastModified()
+    val bmp by produceState(thumbCache.get(key), key) {
+        if (value == null && (k == Kind.IMAGE || k == Kind.VIDEO)) value = withContext(Dispatchers.IO) {
+            runCatching {
+                val sz = android.util.Size(256, 256)
+                (if (k == Kind.IMAGE) android.media.ThumbnailUtils.createImageThumbnail(f, sz, null)
+                else android.media.ThumbnailUtils.createVideoThumbnail(f, sz, null)).asImageBitmap()
+            }.getOrNull()?.also { thumbCache.put(key, it) }
+        }
+    }
+    val m = if (fill) Modifier.fillMaxSize() else Modifier.size(size)
+    val b = bmp
+    if (b != null) androidx.compose.foundation.Image(b, null, m.clip(RoundedCornerShape(10.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    else { val (ic, c) = kindIcon(k); Box(m, contentAlignment = Alignment.Center) { IconTile(ic, c, size) } }
+}
+
+/** Grid with large previews (pictures and videos), folders and other files as tiles. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit) {
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(108.dp),
+        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 96.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        items(files.size, key = { files[it].absolutePath }) { i ->
+            val f = files[i]
+            val sel = f in selected
+            Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })) {
+                val media = FileOps.kind(f).let { it == Kind.IMAGE || it == Kind.VIDEO }
+                if (f.isDirectory) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IconTile(Icons.Rounded.Folder, Color(0xFFF2B134), 48.dp) }
+                else if (media) Thumb(f, 48.dp, fill = true)
+                else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Thumb(f, 48.dp) }
+                Text(f.name, Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .background(if (media) Color.Black.copy(alpha = .45f) else Color.Transparent).padding(horizontal = 6.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (media) Color.White else MaterialTheme.colorScheme.onSurface)
+                if (sel) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = .35f)), contentAlignment = Alignment.TopEnd) {
+                    Icon(Icons.Rounded.CheckCircle, "Ausgewählt", Modifier.padding(4.dp), tint = Color.White)
+                }
+            }
+        }
+    }
+}
+
+/** APK, APKS, XAPK and APKM files with what they contain and an install button. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun InstallerList(files: List<File>, infos: Map<String, ApkInfo?>, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit, onInstall: (File) -> Unit) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+        items(files, key = { it.absolutePath }) { f ->
+            val info = infos[f.absolutePath]
+            val sel = f in selected
+            Row(
+                Modifier.fillMaxWidth().combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })
+                    .then(if (sel) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .6f)) else Modifier)
+                    .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconTile(Icons.Rounded.Android, Color(0xFF3F8F3A), 40.dp)
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(info?.label?.let { l -> l + (info.version?.let { " $it" } ?: "") } ?: f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${fmtSize(f.length())} · ${f.parentFile?.name} · ${fmtDate(f.lastModified())}", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (info != null) Text(info.status.text, style = MaterialTheme.typography.bodySmall, color = when (info.status) {
+                        ApkInfo.Status.NEWER -> Color(0xFF4CAF50)
+                        ApkInfo.Status.SAME -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> MaterialTheme.colorScheme.primary
+                    })
+                }
+                IconButton(onClick = { onInstall(f) }) { Icon(Icons.Rounded.InstallMobile, "Installieren", tint = MaterialTheme.colorScheme.primary) }
+            }
+        }
     }
 }
