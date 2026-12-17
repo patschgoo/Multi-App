@@ -1,0 +1,220 @@
+package com.multiapp.data
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.time.LocalDate
+import java.util.concurrent.Executors
+
+data class Step(val title: String, val done: Boolean = false)
+
+data class Task(
+    val id: Long = System.nanoTime(),
+    val title: String,
+    val list: String = DEFAULT_LIST,
+    val important: Boolean = false,
+    /** epochDay of the day it was added to "Mein Tag". */
+    val myDay: Long? = null,
+    /** due date as epochDay */
+    val due: Long? = null,
+    val reminder: Long? = null,
+    val done: Boolean = false,
+    val doneAt: Long? = null,
+    val steps: List<Step> = emptyList(),
+    val note: String = "",
+    val created: Long = System.currentTimeMillis(),
+) {
+    val dueDate: LocalDate? get() = due?.let { LocalDate.ofEpochDay(it) }
+    val inMyDay: Boolean get() = myDay == LocalDate.now().toEpochDay()
+    val overdue: Boolean get() = !done && due != null && due < LocalDate.now().toEpochDay()
+    /** Shown on the start page and in "Mein Tag" logic: due today/overdue or in My Day. */
+    val forToday: Boolean get() = !done && (inMyDay || (due != null && due <= LocalDate.now().toEpochDay()))
+
+    companion object { const val DEFAULT_LIST = "Aufgaben" }
+}
+
+data class Note(
+    val id: Long = System.nanoTime(),
+    val title: String = "",
+    val body: String = "",
+    val folder: String? = null,
+    val color: Int = 0,
+    val pinned: Boolean = false,
+    val passHash: String? = null,
+    val checklist: Boolean = false,
+    val items: List<Step> = emptyList(),
+    val image: String? = null,
+    val modified: Long = System.currentTimeMillis(),
+) {
+    val locked get() = passHash != null
+    val displayTitle get() = title.ifBlank { (if (checklist) items.firstOrNull()?.title else body.lineSequence().firstOrNull()) ?: "" }.ifBlank { "Ohne Titel" }
+}
+
+data class ArchiveEntry(val name: String, val info: String, val kind: String, val time: Long = System.currentTimeMillis())
+
+data class Settings(
+    val showCard: Boolean = true,
+    val cardEvents: Boolean = true,
+    val cardTasks: Boolean = true,
+    val cardNote: Boolean = true,
+    val tileOrder: List<String> = emptyList(),
+    val hiddenTiles: Set<String> = emptySet(),
+)
+
+/** All app data, kept in memory as Compose state and written as one JSON file. */
+object Store {
+    private lateinit var file: File
+    private val io = Executors.newSingleThreadExecutor()
+    private var loaded = false
+
+    val tasks = mutableStateListOf<Task>()
+    val taskLists = mutableStateListOf<String>()
+    val notes = mutableStateListOf<Note>()
+    val folders = mutableStateListOf<String>()
+    val calcHistory = mutableStateListOf<String>()
+    val archives = mutableStateListOf<ArchiveEntry>()
+    /** trash file name -> original absolute path */
+    val trash = mutableStateListOf<Pair<String, String>>()
+    var settings by mutableStateOf(Settings())
+    var rates by mutableStateOf<Map<String, Double>>(emptyMap())
+    var ratesDate by mutableStateOf("")
+    var ratesFetched by mutableStateOf(0L)
+    /** bumped when calendar data changed so screens reload */
+    var calVersion by mutableIntStateOf(0)
+
+    @Synchronized
+    fun load(ctx: Context) {
+        if (loaded) return
+        file = File(ctx.filesDir, "data.json")
+        loaded = true
+        if (!file.exists()) {
+            folders.addAll(listOf("Privat", "Arbeit"))
+            return
+        }
+        runCatching {
+            val o = JSONObject(file.readText())
+            o.optJSONArray("tasks")?.forEachObj { tasks.add(taskFrom(it)) }
+            o.optJSONArray("taskLists")?.forEachStr { taskLists.add(it) }
+            o.optJSONArray("notes")?.forEachObj { notes.add(noteFrom(it)) }
+            o.optJSONArray("folders")?.forEachStr { folders.add(it) }
+            o.optJSONArray("calc")?.forEachStr { calcHistory.add(it) }
+            o.optJSONArray("archives")?.forEachObj {
+                archives.add(ArchiveEntry(it.getString("name"), it.optString("info"), it.optString("kind"), it.optLong("time")))
+            }
+            o.optJSONArray("trash")?.forEachObj { trash.add(it.getString("n") to it.getString("p")) }
+            o.optJSONObject("settings")?.let { s ->
+                settings = Settings(
+                    s.optBoolean("showCard", true), s.optBoolean("cardEvents", true), s.optBoolean("cardTasks", true),
+                    s.optBoolean("cardNote", true),
+                    s.optJSONArray("tileOrder")?.toStrList() ?: emptyList(),
+                    s.optJSONArray("hidden")?.toStrList()?.toSet() ?: emptySet(),
+                )
+            }
+            o.optJSONObject("rates")?.let { r -> rates = r.keys().asSequence().associateWith { r.getDouble(it) } }
+            ratesDate = o.optString("ratesDate")
+            ratesFetched = o.optLong("ratesFetched")
+        }
+    }
+
+    fun save() {
+        if (!loaded) return
+        val o = JSONObject()
+        o.put("tasks", JSONArray(tasks.map { taskTo(it) }))
+        o.put("taskLists", JSONArray(taskLists.toList()))
+        o.put("notes", JSONArray(notes.map { noteTo(it) }))
+        o.put("folders", JSONArray(folders.toList()))
+        o.put("calc", JSONArray(calcHistory.takeLast(200)))
+        o.put("archives", JSONArray(archives.takeLast(50).map {
+            JSONObject().put("name", it.name).put("info", it.info).put("kind", it.kind).put("time", it.time)
+        }))
+        o.put("trash", JSONArray(trash.map { JSONObject().put("n", it.first).put("p", it.second) }))
+        val s = settings
+        o.put("settings", JSONObject().put("showCard", s.showCard).put("cardEvents", s.cardEvents)
+            .put("cardTasks", s.cardTasks).put("cardNote", s.cardNote)
+            .put("tileOrder", JSONArray(s.tileOrder)).put("hidden", JSONArray(s.hiddenTiles.toList())))
+        o.put("rates", JSONObject().also { r -> rates.forEach { (k, v) -> r.put(k, v) } })
+        o.put("ratesDate", ratesDate)
+        o.put("ratesFetched", ratesFetched)
+        val text = o.toString()
+        val f = file
+        io.execute {
+            val tmp = File(f.parentFile, "data.json.tmp")
+            tmp.writeText(text)
+            tmp.renameTo(f)
+        }
+    }
+
+    // ---------- tasks ----------
+    fun upsertTask(t: Task) {
+        val i = tasks.indexOfFirst { it.id == t.id }
+        if (i >= 0) tasks[i] = t else tasks.add(t)
+        save()
+    }
+
+    fun deleteTask(id: Long) { tasks.removeAll { it.id == id }; save() }
+
+    // ---------- notes ----------
+    fun upsertNote(n: Note) {
+        val i = notes.indexOfFirst { it.id == n.id }
+        val m = n.copy(modified = System.currentTimeMillis())
+        if (i >= 0) notes[i] = m else notes.add(m)
+        save()
+    }
+
+    fun deleteNote(id: Long) {
+        notes.firstOrNull { it.id == id }?.image?.let { File(it).delete() }
+        notes.removeAll { it.id == id }
+        save()
+    }
+
+    fun addCalc(entry: String) { calcHistory.add(entry); save() }
+    fun addArchive(e: ArchiveEntry) { archives.add(e); save() }
+
+    fun hash(pw: String): String =
+        MessageDigest.getInstance("SHA-256").digest(("multiapp:" + pw).toByteArray()).joinToString("") { "%02x".format(it) }
+
+    // ---------- json helpers ----------
+    private fun stepsTo(l: List<Step>) = JSONArray(l.map { JSONObject().put("t", it.title).put("d", it.done) })
+    private fun stepsFrom(a: JSONArray?): List<Step> {
+        val r = mutableListOf<Step>()
+        a?.forEachObj { r.add(Step(it.getString("t"), it.optBoolean("d"))) }
+        return r
+    }
+
+    private fun taskTo(t: Task) = JSONObject().put("id", t.id).put("title", t.title).put("list", t.list)
+        .put("imp", t.important).put("myDay", t.myDay ?: JSONObject.NULL).put("due", t.due ?: JSONObject.NULL)
+        .put("rem", t.reminder ?: JSONObject.NULL).put("done", t.done).put("doneAt", t.doneAt ?: JSONObject.NULL)
+        .put("steps", stepsTo(t.steps)).put("note", t.note).put("created", t.created)
+
+    private fun taskFrom(o: JSONObject) = Task(
+        id = o.getLong("id"), title = o.getString("title"), list = o.optString("list", Task.DEFAULT_LIST),
+        important = o.optBoolean("imp"), myDay = o.optLongOrNull("myDay"), due = o.optLongOrNull("due"),
+        reminder = o.optLongOrNull("rem"), done = o.optBoolean("done"), doneAt = o.optLongOrNull("doneAt"),
+        steps = stepsFrom(o.optJSONArray("steps")), note = o.optString("note"), created = o.optLong("created"),
+    )
+
+    private fun noteTo(n: Note) = JSONObject().put("id", n.id).put("title", n.title).put("body", n.body)
+        .put("folder", n.folder ?: JSONObject.NULL).put("color", n.color).put("pinned", n.pinned)
+        .put("pass", n.passHash ?: JSONObject.NULL).put("check", n.checklist).put("items", stepsTo(n.items))
+        .put("image", n.image ?: JSONObject.NULL).put("modified", n.modified)
+
+    private fun noteFrom(o: JSONObject) = Note(
+        id = o.getLong("id"), title = o.optString("title"), body = o.optString("body"),
+        folder = o.optStringOrNull("folder"), color = o.optInt("color"), pinned = o.optBoolean("pinned"),
+        passHash = o.optStringOrNull("pass"), checklist = o.optBoolean("check"), items = stepsFrom(o.optJSONArray("items")),
+        image = o.optStringOrNull("image"), modified = o.optLong("modified"),
+    )
+}
+
+private fun JSONArray.forEachObj(f: (JSONObject) -> Unit) { for (i in 0 until length()) f(getJSONObject(i)) }
+private fun JSONArray.forEachStr(f: (String) -> Unit) { for (i in 0 until length()) f(getString(i)) }
+private fun JSONArray.toStrList(): List<String> = (0 until length()).map { getString(it) }
+private fun JSONObject.optLongOrNull(k: String): Long? = if (isNull(k) || !has(k)) null else optLong(k)
+private fun JSONObject.optStringOrNull(k: String): String? = if (isNull(k) || !has(k)) null else optString(k)

@@ -1,0 +1,267 @@
+package com.multiapp.ui
+
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.StickyNote2
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+enum class Mod(val title: String, val icon: ImageVector, val color: Color) {
+    KALENDER("Kalender", Icons.Rounded.CalendarMonth, Color(0xFF3755C3)),
+    AUFGABEN("Aufgaben", Icons.Rounded.TaskAlt, Color(0xFF2E7D5B)),
+    NOTIZEN("Notizen", Icons.Rounded.StickyNote2, Color(0xFFB07D00)),
+    DATEIEN("Dateien", Icons.Rounded.Folder, Color(0xFFD9622B)),
+    RECHNER("Rechner", Icons.Rounded.Calculate, Color(0xFF00796B)),
+    ARCHIVE("Archive", Icons.Rounded.FolderZip, Color(0xFF7B4FBB)),
+    APPS("Apps sichern", Icons.Rounded.Android, Color(0xFF3F8F3A)),
+    EINSTELLUNGEN("Einstellungen", Icons.Rounded.Settings, Color(0xFF5D5E67)),
+}
+
+/** Simple app navigation: null = start page. */
+class Nav {
+    var current by mutableStateOf<Mod?>(null)
+    var showSwitcher by mutableStateOf(false)
+    /** One-shot action for the module that is opened next, e.g. "new". */
+    var pending by mutableStateOf<String?>(null)
+
+    fun open(m: Mod, action: String? = null) {
+        pending = action
+        current = m
+        showSwitcher = false
+    }
+
+    fun home() {
+        current = null
+        showSwitcher = false
+    }
+
+    fun take(): String? = pending.also { pending = null }
+}
+
+@Composable
+fun ModIcon(mod: Mod, size: Dp = 40.dp) = IconTile(mod.icon, mod.color, size)
+
+@Composable
+fun IconTile(icon: ImageVector, color: Color, size: Dp = 40.dp) {
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(color),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * 0.58f)) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ModuleTopBar(
+    title: String,
+    nav: Nav,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    TopAppBar(
+        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        navigationIcon = {
+            IconButton(onClick = onBack ?: { nav.home() }) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück")
+            }
+        },
+        actions = {
+            actions()
+            IconButton(onClick = { nav.showSwitcher = true }) { Icon(Icons.Rounded.Apps, "Modul wechseln") }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwitcherSheet(nav: Nav) {
+    if (!nav.showSwitcher) return
+    ModalBottomSheet(onDismissRequest = { nav.showSwitcher = false }) {
+        Text("Wechseln zu", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
+        Spacer(Modifier.height(8.dp))
+        Mod.entries.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
+                row.forEach { m ->
+                    Column(
+                        Modifier.width(84.dp).clip(RoundedCornerShape(14.dp)).clickable { nav.open(m) }.padding(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        ModIcon(m, 48.dp)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            m.title, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
+                            fontWeight = if (nav.current == m) FontWeight.Bold else FontWeight.Normal, maxLines = 2,
+                        )
+                    }
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+            OutlinedButton(onClick = { nav.home() }) {
+                Icon(Icons.Rounded.Home, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Startseite")
+            }
+        }
+        Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+/** Round check circle like To Do. */
+@Composable
+fun RoundCheck(checked: Boolean, color: Color = Mod.AUFGABEN.color, size: Dp = 24.dp, onToggle: () -> Unit) {
+    Box(
+        Modifier.size(size + 16.dp).clip(CircleShape).clickable(onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(size).clip(CircleShape)
+                .then(if (checked) Modifier.background(color) else Modifier.border(2.dp, MaterialTheme.colorScheme.outline, CircleShape)),
+            contentAlignment = Alignment.Center,
+        ) { if (checked) Icon(Icons.Rounded.Check, "Erledigt", tint = Color.White, modifier = Modifier.size(size * 0.7f)) }
+    }
+}
+
+// ---------- formatting (German) ----------
+val DE: Locale = Locale.GERMANY
+private val fShort = DateTimeFormatter.ofPattern("EEE, d. MMM", DE)
+private val fLong = DateTimeFormatter.ofPattern("EEEE, d. MMMM", DE)
+private val fDate = DateTimeFormatter.ofPattern("dd.MM.yyyy", DE)
+private val fTime = DateTimeFormatter.ofPattern("HH:mm", DE)
+
+fun LocalDate.deShort(): String = format(fShort)
+fun LocalDate.deLong(): String = format(fLong)
+fun LocalDate.deDate(): String = format(fDate)
+fun LocalTime.de(): String = format(fTime)
+fun millisToDate(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+fun millisToTime(ms: Long): LocalTime = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalTime()
+fun fmtDate(ms: Long): String = millisToDate(ms).deDate()
+
+fun relDay(d: LocalDate): String {
+    val t = LocalDate.now()
+    return when (d) {
+        t -> "Heute"
+        t.plusDays(1) -> "Morgen"
+        t.minusDays(1) -> "Gestern"
+        else -> d.deShort()
+    }
+}
+
+private val sizeFmt = DecimalFormat("#,##0.##", DecimalFormatSymbols(DE))
+fun fmtSize(bytes: Long): String {
+    if (bytes < 1000) return "$bytes B"
+    val units = listOf("kB", "MB", "GB", "TB")
+    var v = bytes / 1000.0
+    var i = 0
+    while (v >= 1000 && i < units.lastIndex) { v /= 1000; i++ }
+    return DecimalFormat(if (v >= 100) "#,##0" else "#,##0.##", DecimalFormatSymbols(DE)).format(v) + " " + units[i]
+}
+
+fun fmtNum(v: Double): String = sizeFmt.format(v)
+
+fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+
+// ---------- pickers ----------
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DatePick(initial: LocalDate?, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+    val start = (initial ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    val st = rememberDatePickerState(initialSelectedDateMillis = start)
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                st.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
+                onDismiss()
+            }) { Text("OK") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    ) { DatePicker(st) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimePick(initial: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
+    val st = rememberTimePickerState(initial.hour, initial.minute, is24Hour = true)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = { onPick(LocalTime.of(st.hour, st.minute)); onDismiss() }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        text = { TimePicker(st) },
+    )
+}
+
+@Composable
+fun ConfirmDialog(title: String, text: String, confirm: String = "Löschen", onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
