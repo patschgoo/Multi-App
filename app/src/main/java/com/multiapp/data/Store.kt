@@ -78,8 +78,10 @@ data class Settings(
     val themeMode: Int = 0,
     /** true black backgrounds in dark mode (OLED) */
     val black: Boolean = false,
-    /** index into ui.Accents */
+    /** index into ui.Accents; ui.Accents.size = own colour [customAccent] */
     val accent: Int = 0,
+    /** own accent colour (ARGB) picked in Settings */
+    val customAccent: Int = 0xFF3755C3.toInt(),
     /** password-protect backups (asked each time a backup is made) */
     val backupPw: Boolean = false,
 )
@@ -146,7 +148,7 @@ object Store {
                     s.optJSONArray("hidden")?.toStrList()?.toSet() ?: emptySet(),
                     s.optBoolean("cardCd", true),
                     s.optJSONArray("cdIds")?.toStrList()?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet(),
-                    s.optInt("theme"), s.optBoolean("black"), s.optInt("accent"), s.optBoolean("backupPw"),
+                    s.optInt("theme"), s.optBoolean("black"), s.optInt("accent"), s.optInt("customAccent", 0xFF3755C3.toInt()), s.optBoolean("backupPw"),
                 )
             }
             o.optJSONObject("rates")?.let { r -> rates = r.keys().asSequence().associateWith { r.getDouble(it) } }
@@ -185,7 +187,7 @@ object Store {
             .put("cardTasks", s.cardTasks).put("cardNote", s.cardNote)
             .put("tileOrder", JSONArray(s.tileOrder)).put("hidden", JSONArray(s.hiddenTiles.toList()))
             .put("cardCd", s.cardCountdown).put("cdIds", JSONArray(s.countdownIds.map { it.toString() }))
-            .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("backupPw", s.backupPw))
+            .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("customAccent", s.customAccent).put("backupPw", s.backupPw))
         o.put("rates", JSONObject().also { r -> rates.forEach { (k, v) -> r.put(k, v) } })
         o.put("ratesDate", ratesDate)
         o.put("ratesFetched", ratesFetched)

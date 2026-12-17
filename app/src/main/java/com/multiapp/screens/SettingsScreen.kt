@@ -213,6 +213,7 @@ private fun QuickTilesSection() {
 private fun LookSection() {
     val s = Store.settings
     fun set(n: com.multiapp.data.Settings) { Store.settings = n; Store.save() }
+    var picker by remember { mutableStateOf(false) }
     androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         listOf("System", "Hell", "Dunkel").forEachIndexed { i, l ->
             androidx.compose.material3.SegmentedButton(s.themeMode == i, { set(s.copy(themeMode = i)) },
@@ -238,5 +239,65 @@ private fun LookSection() {
                 contentAlignment = Alignment.Center,
             ) { if (on) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Check, name, tint = androidx.compose.ui.graphics.Color.White) }
         }
+        // own colour: rainbow ring, opens the picker
+        val own = s.accent == com.multiapp.ui.Accents.size
+        androidx.compose.foundation.layout.Box(
+            Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(androidx.compose.ui.graphics.Brush.sweepGradient(listOf(
+                    androidx.compose.ui.graphics.Color.Red, androidx.compose.ui.graphics.Color.Yellow, androidx.compose.ui.graphics.Color.Green,
+                    androidx.compose.ui.graphics.Color.Cyan, androidx.compose.ui.graphics.Color.Blue, androidx.compose.ui.graphics.Color.Magenta,
+                    androidx.compose.ui.graphics.Color.Red)))
+                .border(if (own) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape)
+                .clickable { picker = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.foundation.layout.Box(Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(androidx.compose.ui.graphics.Color(s.customAccent)))
+        }
     }
+    if (picker) ColorPickerDialog(s.customAccent, onDismiss = { picker = false }) { c ->
+        picker = false
+        set(Store.settings.copy(accent = com.multiapp.ui.Accents.size, customAccent = c))
+    }
+}
+
+/** Own accent colour: hue, saturation and brightness sliders, hex field and a live preview. */
+@Composable
+private fun ColorPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    val start = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(initial, it) } }
+    var h by remember { mutableStateOf(start[0]) }
+    var sat by remember { mutableStateOf(start[1]) }
+    var v by remember { mutableStateOf(start[2]) }
+    val argb = android.graphics.Color.HSVToColor(floatArrayOf(h, sat, v))
+    var hex by remember { mutableStateOf("%06X".format(initial and 0xFFFFFF)) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Eigene Farbe") },
+        text = {
+            Column {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(14.dp))
+                    .background(androidx.compose.ui.graphics.Color(argb)), contentAlignment = Alignment.Center) {
+                    Text("Vorschau", color = androidx.compose.ui.graphics.Color.White)
+                }
+                Text("Farbton", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall)
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))
+                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient((0..6).map {
+                        androidx.compose.ui.graphics.Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f, 1f, 1f))) })))
+                androidx.compose.material3.Slider(h, { h = it; hex = "%06X".format(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, v)) and 0xFFFFFF) }, valueRange = 0f..360f)
+                Text("Sättigung", style = MaterialTheme.typography.bodySmall)
+                androidx.compose.material3.Slider(sat, { sat = it; hex = "%06X".format(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, v)) and 0xFFFFFF) }, valueRange = 0.15f..1f)
+                Text("Helligkeit", style = MaterialTheme.typography.bodySmall)
+                androidx.compose.material3.Slider(v, { v = it; hex = "%06X".format(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, v)) and 0xFFFFFF) }, valueRange = 0.3f..1f)
+                androidx.compose.material3.OutlinedTextField(hex, { t ->
+                    hex = t.uppercase().filter { it.isDigit() || it in 'A'..'F' }.take(6)
+                    if (hex.length == 6) runCatching {
+                        val hsv = FloatArray(3); android.graphics.Color.colorToHSV(android.graphics.Color.parseColor("#$hex"), hsv)
+                        h = hsv[0]; sat = hsv[1].coerceAtLeast(0.15f); v = hsv[2].coerceAtLeast(0.3f)
+                    }
+                }, label = { Text("Hex-Code") }, prefix = { Text("#") }, singleLine = true)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onPick(argb) }) { Text("Übernehmen") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
 }

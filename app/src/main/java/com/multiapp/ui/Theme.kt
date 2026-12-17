@@ -96,7 +96,7 @@ fun MultiTheme(content: @Composable () -> Unit) {
     val s = Store.settings
     val dark = when (s.themeMode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
     val scheme = if (s.accent == 0 && !s.black) (if (dark) Dark else Light)
-    else schemeFor(Accents.getOrElse(s.accent) { Accents[0] }.second, dark, s.black)
+    else schemeFor(if (s.accent == Accents.size) Color(s.customAccent) else Accents.getOrElse(s.accent) { Accents[0] }.second, dark, s.black)
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
