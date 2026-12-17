@@ -67,11 +67,14 @@ fun SettingsScreen(nav: Nav) {
 
     Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-            Section("Aussehen") { LookSection() }
-            Section("Einrichtung") {
-                Text("Die Fragen vom ersten Start noch einmal durchgehen.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FilledTonalButton(onClick = { Setup.show = true }, Modifier.padding(top = 8.dp)) { Text("Einrichtung starten") }
+            Section("Hilfe und Einrichtung") {
+                Text("Alle Funktionen erklärt, mit Suche. Oder die Fragen vom ersten Start noch einmal durchgehen.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = { com.multiapp.data.Help.show = true }) { Text("Hilfe") }
+                    OutlinedButton(onClick = { Setup.show = true }) { Text("Einrichtung starten") }
+                }
             }
+            Section("Aussehen") { LookSection() }
             Section("Startseite") { CustomizeContent(scroll = false) }
             Section("Aufgaben") { TasksPrefs() }
             Section("Notizen") { NotesPrefs() }

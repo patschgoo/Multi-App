@@ -50,21 +50,29 @@ object LocalCal {
         val dur = e.end - e.begin
         val rule = e.rrule ?: return if (e.begin < to && e.end > from) listOf(e.begin) else emptyList()
         val z = zone(e)
-        var t = LocalDateTime.ofInstant(Instant.ofEpochMilli(e.begin), z)
+        val base = LocalDateTime.ofInstant(Instant.ofEpochMilli(e.begin), z)
+        val workdays = rule.contains("BYDAY=MO,TU,WE,TH,FR")
+        // n-th occurrence counted from the start, so the 31st stays the 31st (or the month's last day)
+        val step: (Long) -> LocalDateTime = when {
+            rule.startsWith("FREQ=DAILY") || workdays -> { k -> base.plusDays(k) }
+            rule.startsWith("FREQ=WEEKLY") -> { k -> base.plusWeeks(k) }
+            rule.startsWith("FREQ=MONTHLY") -> { k -> base.plusMonths(k) }
+            rule.startsWith("FREQ=YEARLY") -> { k -> base.plusYears(k) }
+            else -> return if (e.begin < to && e.end > from) listOf(e.begin) else emptyList()
+        }
+        // jump close to [from] instead of walking from an old start date
+        val approxDays = when {
+            rule.startsWith("FREQ=WEEKLY") -> 7.0; rule.startsWith("FREQ=MONTHLY") -> 31.0; rule.startsWith("FREQ=YEARLY") -> 366.0; else -> 1.0
+        }
+        var k = maxOf(0L, ((from - dur - e.begin) / (approxDays * 86_400_000L)).toLong() - 1)
         val out = mutableListOf<Long>()
         var i = 0
         while (i++ < 5000) {
+            val t = step(k++)
             val ms = t.atZone(z).toInstant().toEpochMilli()
             if (ms >= to) break
-            val ok = !(rule.contains("BYDAY=MO,TU,WE,TH,FR") && t.dayOfWeek.value >= 6)
-            if (ok && ms + dur > from) out += ms
-            t = when {
-                rule.startsWith("FREQ=DAILY") || rule.contains("BYDAY=MO,TU,WE,TH,FR") -> t.plusDays(1)
-                rule.startsWith("FREQ=WEEKLY") -> t.plusWeeks(1)
-                rule.startsWith("FREQ=MONTHLY") -> t.plusMonths(1)
-                rule.startsWith("FREQ=YEARLY") -> t.plusYears(1)
-                else -> return out
-            }
+            if (workdays && t.dayOfWeek.value >= 6) continue
+            if (ms + dur > from) out += ms
         }
         return out
     }

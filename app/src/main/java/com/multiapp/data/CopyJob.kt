@@ -73,7 +73,7 @@ object CopyJob {
             }
             for (f in files) {
                 if (cancel) break
-                if (dir.canonicalPath.startsWith(f.canonicalPath)) { failed++; continue } // not into itself
+                if (dir.canonicalPath == f.canonicalPath || dir.canonicalPath.startsWith(f.canonicalPath + File.separator)) { failed++; continue } // not into itself
                 var dest = File(dir, f.name)
                 if (dest.exists() && dest.canonicalPath != f.canonicalPath) {
                     when (decide(f)) {
@@ -130,6 +130,8 @@ object CopyJob {
 
 class CopyService : Service() {
     companion object { const val ID = 0x60C; const val CH = "copy" }
+    /** Android 15 limits dataSync services to 6 hours a day. */
+    override fun onTimeout(startId: Int, fgsType: Int) { CopyJob.cancel(); stopSelf() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onBind(intent: Intent?): IBinder? = null

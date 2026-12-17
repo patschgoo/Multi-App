@@ -60,7 +60,17 @@ class FtpServer(private val root: File, private val user: String, private val pa
         fun virt(f: File) = f.canonicalPath.removePrefix(root.canonicalPath).ifEmpty { "/" }
 
         fun data(): Socket {
-            pasv?.let { p -> return p.accept().also { runCatching { p.close() }; pasv = null } }
+            // Only the logged-in client may open the data connection (no hijacking from other devices).
+            pasv?.let { p ->
+                p.soTimeout = 20000
+                try {
+                    while (true) {
+                        val c = p.accept()
+                        if (c.inetAddress == sock.inetAddress) return c
+                        runCatching { c.close() }
+                    }
+                } finally { runCatching { p.close() }; pasv = null }
+            }
             active?.let { a -> return Socket().apply { connect(a, 10000) }.also { active = null } }
             error("no data connection")
         }
@@ -100,8 +110,11 @@ class FtpServer(private val root: File, private val user: String, private val pa
                 }
                 "EPSV" -> { val p = ServerSocket(0); pasv = p; reply("229 Entering Extended Passive Mode (|||${p.localPort}|)") }
                 "PORT" -> {
-                    val n = arg!!.split(',').map { it.trim().toInt() }
-                    active = InetSocketAddress("${n[0]}.${n[1]}.${n[2]}.${n[3]}", n[4] * 256 + n[5]); reply("200 OK")
+                    val n = arg?.split(',')?.mapNotNull { it.trim().toIntOrNull() } ?: emptyList()
+                    val host = n.take(4).joinToString(".")
+                    // Data may only go back to the client itself (blocks FTP bounce to other hosts).
+                    if (n.size != 6 || runCatching { InetAddress.getByName(host) }.getOrNull() != sock.inetAddress) reply("500 PORT nur zur eigenen Adresse")
+                    else { active = InetSocketAddress(host, n[4] * 256 + n[5]); reply("200 OK") }
                 }
                 "LIST", "NLST", "MLSD" -> {
                     val path = arg?.split(' ')?.lastOrNull { !it.startsWith("-") }
