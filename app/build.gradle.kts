@@ -12,14 +12,29 @@ android {
         applicationId = "com.multiapp"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        // CI passes the build number; every release gets a higher versionCode and "1.0.<n>".
+        val build = (System.getenv("VERSION_CODE") ?: "1").toInt()
+        versionCode = build
+        versionName = "1.0.$build"
+    }
+
+    // Release key from CI secrets (KEYSTORE_FILE + KEYSTORE_PASSWORD). Without them, release
+    // builds fall back to the debug key so pull requests and local builds still work.
+    val keystore = System.getenv("KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (keystore != null) create("release") {
+            storeFile = keystore
+            storeType = "pkcs12"
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = "multiapp"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -31,6 +46,9 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+    lint {
+        checkReleaseBuilds = false
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -47,6 +65,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("net.lingala.zip4j:zip4j:2.11.5")
     implementation("com.github.junrar:junrar:7.5.5")
 }

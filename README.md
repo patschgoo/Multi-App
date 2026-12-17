@@ -15,7 +15,23 @@ One Android app that combines the most-used features of seven apps:
 
 Built with Kotlin and Jetpack Compose (Material 3), German UI, min. Android 10.
 
-## Build
+## Install and updates
 
-GitHub Actions builds a debug APK on every push (see the "Build APK" workflow; download the `Multi-App-apk` artifact).
-Locally: `gradle :app:assembleDebug` with the Android SDK installed.
+Download the APK from the latest [release](https://github.com/patschgoo/Multi-App/releases/latest).
+After that the app updates itself: Einstellungen › Über has "Nach Updates suchen" and an
+"Automatisch aktualisieren" switch (checks twice a day on Wi-Fi). On Android 12+ updates
+install without a prompt from the second update on.
+
+## Build and release
+
+The "Build APK" workflow builds a release APK on every push and pull request. Every push to
+`main` publishes a GitHub release `v1.0.<run number>` (versionCode = run number), signed
+with the release key from two repository secrets:
+
+- `KEYSTORE_BASE64`: the PKCS12 keystore (alias `multiapp`), base64-encoded
+- `KEYSTORE_PASSWORD`: its store and key password
+
+Without them the APK is signed with a throwaway debug key and no release is made.
+Every release must use the same key, or Android refuses the update.
+
+Locally: `gradle :app:assembleRelease` with the Android SDK installed.

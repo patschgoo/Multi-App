@@ -75,7 +75,14 @@ import androidx.compose.ui.unit.dp
 import com.multiapp.data.CalendarRepo
 import com.multiapp.data.Ev
 import com.multiapp.data.Settings
+import com.multiapp.data.Release
 import com.multiapp.data.Store
+import com.multiapp.data.Updater
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.LaunchedEffect
 import com.multiapp.ui.Mod
 import com.multiapp.ui.ModIcon
 import com.multiapp.ui.Nav
@@ -105,9 +112,24 @@ fun HomeScreen(nav: Nav) {
         value = withContext(Dispatchers.IO) { CalendarRepo.events(ctx, today, today.plusDays(1)) }
     }
     val calPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Store.calVersion++ }
+    var updateDialog by remember { mutableStateOf(false) }
+    var whatsNew by remember { mutableStateOf<Release?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    // Look for a new GitHub release when the start page opens (at most every 6 hours).
+    LaunchedEffect(Unit) {
+        if (System.currentTimeMillis() - Updater.lastCheck > 6 * 3600_000L) Updater.check(ctx)
+    }
+    // After an update: short message with a link to the release notes.
+    LaunchedEffect(Updater.justUpdated) {
+        val rel = Updater.justUpdated ?: return@LaunchedEffect
+        Updater.justUpdated = null
+        val r = snackbar.showSnackbar("Aktualisiert auf ${rel.name}", actionLabel = "Was ist neu", duration = SnackbarDuration.Long)
+        if (r == SnackbarResult.ActionPerformed) whatsNew = rel
+    }
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 80.dp)) },
             topBar = {
                 TopAppBar(
                     title = { Text("Multi-App") },
@@ -123,6 +145,9 @@ fun HomeScreen(nav: Nav) {
             ) {
                 item(span = { GridItemSpan(2) }) {
                     Text(today.deLong(), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp, bottom = 2.dp))
+                }
+                Updater.available?.let { rel ->
+                    item(span = { GridItemSpan(2) }) { UpdateBanner(rel) { updateDialog = true } }
                 }
                 if (settings.showCard) item(span = { GridItemSpan(2) }) {
                     TodayCard(settings, events, nav, onConnect = {
@@ -162,6 +187,8 @@ fun HomeScreen(nav: Nav) {
     }
 
     if (customize) CustomizeDialog { customize = false }
+    Updater.available?.let { rel -> if (updateDialog) UpdateDialog(rel) { updateDialog = false } }
+    whatsNew?.let { WhatsNewDialog(it) { whatsNew = null } }
 }
 
 @Composable
