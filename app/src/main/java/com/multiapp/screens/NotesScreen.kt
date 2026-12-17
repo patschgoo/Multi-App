@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -61,6 +62,10 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
@@ -107,6 +112,7 @@ import com.multiapp.data.NoteVault
 import com.multiapp.ui.ConfirmDialog
 import com.multiapp.ui.ModuleTopBar
 import com.multiapp.ui.Nav
+import com.multiapp.ui.Mod
 import com.multiapp.ui.NoteColors
 import com.multiapp.ui.millisToDate
 import com.multiapp.ui.relDay
@@ -163,6 +169,7 @@ fun NotesScreen(nav: Nav) {
         }
     }
     var importMenu by remember { mutableStateOf(false) }
+    var fabOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val pickTxt = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
@@ -220,26 +227,51 @@ fun NotesScreen(nav: Nav) {
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         topBar = {
             ModuleTopBar("Notizen", nav) {
-                IconButton(onClick = { search = if (search == null) "" else null }) { Icon(Icons.Rounded.Search, "Suchen") }
-                IconButton(onClick = { create(true) }) { Icon(Icons.Rounded.Checklist, "Neue Checkliste") }
-                IconButton(onClick = { pickTemplate = true }) { Icon(Icons.Rounded.Dashboard, "Aus Vorlage") }
-                IconButton(onClick = { importMenu = true }) { Icon(Icons.Rounded.FileOpen, "Importieren") }
+                IconButton(onClick = { importMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(importMenu, { importMenu = false }) {
-                    DropdownMenuItem(text = { Text("Textdateien importieren (.txt)") }, onClick = { importMenu = false; pickTxt.launch(arrayOf("text/*")) })
-                    DropdownMenuItem(text = { Text("Ganzen Ordner importieren") }, onClick = { importMenu = false; pickDir.launch(null) })
+                    DropdownMenuItem(text = { Text("Textdateien importieren (.txt)") }, leadingIcon = { Icon(Icons.Rounded.FileOpen, null) },
+                        onClick = { importMenu = false; pickTxt.launch(arrayOf("text/*")) })
+                    DropdownMenuItem(text = { Text("Ganzen Ordner importieren") }, leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
+                        onClick = { importMenu = false; pickDir.launch(null) })
+                    if (Store.noteTrash.isNotEmpty()) DropdownMenuItem(text = { Text("Papierkorb (${Store.noteTrash.size})") },
+                        leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { importMenu = false; trashView = true })
+                    HelpMenuItem(Mod.NOTIZEN) { importMenu = false }
                 }
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { create(false) }, icon = { Icon(Icons.Rounded.Edit, null) }, text = { Text("Notiz") })
+            // + opens Notiz, Checkliste, Aus Vorlage and Foto-Notiz
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.animation.AnimatedVisibility(fabOpen) {
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        listOf(Triple(Icons.Rounded.PhotoCamera, "Foto-Notiz") { runCatching { camera.launch(null) }.onFailure { toast(ctx, "Keine Kamera-App gefunden") }; Unit },
+                            Triple(Icons.Rounded.Dashboard, "Aus Vorlage") { pickTemplate = true },
+                            Triple(Icons.Rounded.Checklist, "Checkliste") { create(true) },
+                            Triple(Icons.Rounded.Edit, "Notiz") { create(false) }).forEach { (ic, label, act) ->
+                            androidx.compose.material3.SmallFloatingActionButton(onClick = { fabOpen = false; act() },
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.height(48.dp)) {
+                                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(ic, null, Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)); Text(label)
+                                }
+                            }
+                        }
+                    }
+                }
+                androidx.compose.material3.FloatingActionButton(onClick = { fabOpen = !fabOpen }) {
+                    Icon(if (fabOpen) Icons.Rounded.Close else Icons.Rounded.Add, if (fabOpen) "Schließen" else "Neu")
+                }
+            }
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            search?.let { s ->
-                OutlinedTextField(s, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-                    placeholder = { Text("Notizen durchsuchen") }, singleLine = true, shape = rs(28),
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) })
-            }
+            // always visible search field
+            androidx.compose.material3.TextField(search.orEmpty(), { search = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                placeholder = { Text("Notizen durchsuchen") }, singleLine = true, shape = rs(28),
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                trailingIcon = { if (!search.isNullOrEmpty()) IconButton(onClick = { search = null }) { Icon(Icons.Rounded.Close, "Leeren") } },
+                colors = androidx.compose.material3.TextFieldDefaults.colors(
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh))
             LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(listOf(ALL) + Store.folders) { f ->
                     Box {
@@ -257,14 +289,11 @@ fun NotesScreen(nav: Nav) {
                 }
                 item { FilterChip(false, { newFolder = true }, label = { Text("+ Ordner") }) }
                 if (folder != ALL) item { FilterChip(false, { folderMenu = folder }, label = { Text("…") }) }
-                if (Store.noteTrash.isNotEmpty()) item {
-                    FilterChip(false, { trashView = true }, label = { Text("Papierkorb (${Store.noteTrash.size})") },
-                        leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)) })
-                }
             }
             if (list.isEmpty()) {
-                Text(if (q.isNotEmpty()) "Keine Treffer." else "Noch keine Notizen. Tippe auf „Notiz“.",
-                    Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (q.isNotEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.Search, MaterialTheme.colorScheme.primary, "Keine Treffer", "Keine Notiz enthält „${search?.trim()}“.")
+                else com.multiapp.ui.EmptyState(Icons.Rounded.StickyNote2, Mod.NOTIZEN.color, "Noch keine Notizen",
+                    if (folder == ALL) "Tippe auf +, um eine Notiz, Checkliste oder Foto-Notiz anzulegen." else "In „$folder“ liegt noch nichts.")
             }
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(if (Store.look.notesView == 0) 2 else 1),
@@ -435,28 +464,12 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         topBar = {
             CompositionLocalProvider(LocalContentColor provides fg) {
                 ModuleTopBar("", nav, onBack = { close() }) {
-                    if (undo.isNotEmpty() || redo.isNotEmpty()) {
-                        IconButton(onClick = { val now = Triple(title, body, items); val p = undo.removeAt(undo.lastIndex); redo.add(now); apply(p) }, enabled = undo.isNotEmpty()) {
-                            Icon(Icons.AutoMirrored.Rounded.Undo, "Rückgängig")
-                        }
-                        IconButton(onClick = { val now = Triple(title, body, items); val p = redo.removeAt(redo.lastIndex); undo.add(now); apply(p) }, enabled = redo.isNotEmpty()) {
-                            Icon(Icons.AutoMirrored.Rounded.Redo, "Wiederholen")
-                        }
+                    IconButton(onClick = { val now = Triple(title, body, items); val p = undo.removeAt(undo.lastIndex); redo.add(now); apply(p) }, enabled = undo.isNotEmpty()) {
+                        Icon(Icons.AutoMirrored.Rounded.Undo, "Rückgängig")
                     }
-                    IconButton(onClick = { put(current().copy(pinned = !n.pinned)) }) {
-                        Icon(Icons.Rounded.PushPin, if (n.pinned) "Lösen" else "Anheften",
-                            tint = if (n.pinned) MaterialTheme.colorScheme.primary else fg)
+                    IconButton(onClick = { val now = Triple(title, body, items); val p = redo.removeAt(redo.lastIndex); undo.add(now); apply(p) }, enabled = redo.isNotEmpty()) {
+                        Icon(Icons.AutoMirrored.Rounded.Redo, "Wiederholen")
                     }
-                    IconButton(onClick = {
-                        if (n.reminder != null) { Store.setNoteReminder(n, null); Reminders.cancel(ctx, n); toast(ctx, "Erinnerung entfernt") }
-                        else remPick = "date"
-                    }) {
-                        Icon(if (n.reminder != null) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationAdd,
-                            if (n.reminder != null) "Erinnerung entfernen" else "Erinnern",
-                            tint = if (n.reminder != null) MaterialTheme.colorScheme.primary else fg)
-                    }
-                    IconButton(onClick = { lockDlg = true }) { Icon(if (n.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, "Sperren") }
-                    IconButton(onClick = { palette = !palette }) { Icon(Icons.Rounded.Palette, "Farbe") }
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text(if (n.checklist) "In Text umwandeln" else "In Checkliste umwandeln") }, onClick = {
@@ -468,20 +481,40 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                         })
                         DropdownMenuItem(text = { Text("In Ordner verschieben") }, onClick = { menu = false; folderDlg = true })
                         DropdownMenuItem(text = { Text("Als Vorlage speichern") }, onClick = { menu = false; saveTpl = current().title.ifBlank { current().displayTitle } })
-                        DropdownMenuItem(text = { Text("Teilen") }, onClick = {
-                            menu = false
-                            val c = current()
-                            val text = c.title + "\n\n" + if (c.checklist) c.items.joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.title } else c.body
-                            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text.trim()), "Teilen"))
-                        })
                         if (Store.prefs.noteVersions && !n.locked) DropdownMenuItem(text = { Text("Frühere Versionen") }, onClick = { menu = false; versions = true })
                         DropdownMenuItem(text = { Text("Löschen") }, onClick = { menu = false; confirmDel = true })
+                        HelpMenuItem(Mod.NOTIZEN) { menu = false }
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            // the note's tools, labelled and spread across the width (easy to reach with the thumb)
+            CompositionLocalProvider(LocalContentColor provides fg) {
+                Row(Modifier.fillMaxWidth().background(fg.copy(alpha = .06f)).navigationBarsPadding().imePadding().padding(vertical = 4.dp)) {
+                    @Composable fun androidx.compose.foundation.layout.RowScope.Tool(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
+                        Column(Modifier.weight(1f).clip(rs(12)).clickable(onClick = onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(icon, label, tint = if (active) MaterialTheme.colorScheme.primary else fg)
+                            Text(label, style = MaterialTheme.typography.labelSmall, color = if (active) MaterialTheme.colorScheme.primary else fg.copy(alpha = .8f), maxLines = 1)
+                        }
+                    }
+                    Tool(Icons.Rounded.Palette, "Farbe", palette) { palette = !palette }
+                    Tool(if (n.reminder != null) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationAdd, if (n.reminder != null) "Erinnert" else "Erinnern", n.reminder != null) {
+                        if (n.reminder != null) { Store.setNoteReminder(n, null); Reminders.cancel(ctx, n); toast(ctx, "Erinnerung entfernt") }
+                        else remPick = "date"
+                    }
+                    Tool(Icons.Rounded.PushPin, if (n.pinned) "Angeheftet" else "Anheften", n.pinned) { put(current().copy(pinned = !n.pinned)) }
+                    Tool(if (n.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (n.locked) "Gesperrt" else "Sperren", n.locked) { lockDlg = true }
+                    Tool(Icons.Rounded.Share, "Teilen") {
+                        val c = current()
+                        val text = c.title + "\n\n" + if (c.checklist) c.items.joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.title } else c.body
+                        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text.trim()), "Teilen"))
                     }
                 }
             }
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
             if (palette) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     NoteColors.forEachIndexed { i, c ->

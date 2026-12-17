@@ -1,0 +1,290 @@
+package com.multiapp.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.automirrored.rounded.Help
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.multiapp.data.AppLock
+import com.multiapp.data.Help
+import com.multiapp.data.Setup
+import com.multiapp.data.Store
+import com.multiapp.data.Updater
+import com.multiapp.ui.IconTile
+import com.multiapp.ui.ModuleTopBar
+import com.multiapp.ui.Nav
+import com.multiapp.ui.rs
+
+/**
+ * One group of settings: an entry on the overview with its current state, and its own page.
+ * [terms] are the names of the settings inside, for the search field.
+ */
+private class SetGroup(
+    val key: String, val title: String, val icon: ImageVector, val color: Color, val help: String,
+    val terms: List<String>, val summary: @Composable () -> String, val content: @Composable () -> Unit,
+)
+
+private fun onOff(b: Boolean) = if (b) "an" else "aus"
+
+private val groups: List<SetGroup> = listOf(
+    SetGroup("look", "Aussehen und Designs", Icons.Rounded.Palette, Color(0xFF6A3FB5), "einstellungen",
+        listOf("Design", "Hell", "Dunkel", "Tiefschwarz", "Akzentfarbe", "Eigene Farbe", "Farben vom Hintergrundbild", "Farbstil", "Durchsichtig",
+            "Farbverlauf", "Ecken", "Schrift", "Textgröße", "Designs", "Design teilen", "App-Symbol"),
+        summary = {
+            val s = Store.settings
+            listOf(listOf("System", "Hell", "Dunkel")[s.themeMode.coerceIn(0, 2)],
+                com.multiapp.ui.Accents.getOrNull(s.accent)?.first ?: "Eigene Farbe",
+                if (s.black) "Tiefschwarz" else null).filterNotNull().joinToString(" · ")
+        },
+        content = { Section("Aussehen") { LookSection() }; Section("Designs") { DesignsSection() }; Section("App-Symbol") { IconSection() } }),
+    SetGroup("start", "Startseite", Icons.Rounded.Home, Color(0xFF3755C3), "start",
+        listOf("Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown"),
+        summary = { "Heute-Karte ${onOff(Store.settings.showCard)} · ${com.multiapp.ui.Mod.entries.size - Store.settings.hiddenTiles.size} Kacheln" },
+        content = { Section("Startseite") { CustomizeContent(scroll = false) } }),
+    SetGroup("cal", "Kalender und Feiertage", Icons.Rounded.CalendarMonth, Color(0xFF3755C3), "kalender",
+        listOf("Feiertage", "Land", "Region", "Kalenderwoche", "KW", "Wochenstart", "Schulferien", "Zeiträume", "Erinnerung für Termine", "Wochenenden", "Termine im Monat"),
+        summary = {
+            val p = Store.prefs
+            listOf(p.holRegion.ifBlank { p.holCountry }.ifBlank { "Keine Feiertage" }, "KW ${onOff(p.showKw)}").joinToString(" · ")
+        },
+        content = { Section("Kalender") { CalendarPrefs() } }),
+    SetGroup("tasks", "Aufgaben und Notizen", Icons.Rounded.TaskAlt, Color(0xFF2E7D5B), "aufgaben",
+        listOf("Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Papierkorb für Notizen", "Versionen", "Notizen-Ansicht", "Vorschau", "Sortierung"),
+        summary = { "Datum im Titel ${onOff(Store.prefs.dateParse != 0)} · Versionen ${onOff(Store.prefs.noteVersions)}" },
+        content = { Section("Aufgaben") { TasksPrefs() }; Section("Notizen") { NotesPrefs() } }),
+    SetGroup("files", "Dateien", Icons.Rounded.Folder, Color(0xFFD9622B), "dateien",
+        listOf("Versteckte Dateien", "Raster", "Sortieren", "Papierkorb", "Kopieren"),
+        summary = { "${if (Store.settings.fileGrid) "Raster" else "Liste"} · versteckte Dateien ${onOff(Store.settings.showHidden)}" },
+        content = { Section("Dateien") { FilesPrefs() } }),
+    SetGroup("calc", "Rechner", Icons.Rounded.Calculate, Color(0xFF00796B), "rechner",
+        listOf("Tastenform", "Tastenton", "Vibration", "Dezimalzeichen", "Nachkommastellen"),
+        summary = { "Tasten, Ton und Nachkommastellen" },
+        content = { Section("Rechner") { CalcPrefs() } }),
+    SetGroup("feel", "Bedienung", Icons.Rounded.TouchApp, Color(0xFFC2185B), "einstellungen",
+        listOf("Animationen", "Vibration", "Wischen zwischen Bereichen", "Konfetti"),
+        summary = { "Animationen, Vibration und Wischen" },
+        content = { Section("Bedienung") { FeelSection() } }),
+    SetGroup("widgets", "Widgets und Schnelleinstellungen", Icons.Rounded.Widgets, Color(0xFFB08A00), "einstellungen",
+        listOf("Widgets", "Deckkraft", "Kacheln im Schnellmenü", "Schnelleinstellungen", "Neue Notiz", "QR-Code"),
+        summary = { "Aussehen der Widgets · 5 Schnell-Kacheln" },
+        content = { Section("Widgets") { WidgetLookSection() }; Section("Schnelleinstellungen") { QuickTilesSection() } }),
+    SetGroup("lock", "Sperre und Berechtigungen", Icons.Rounded.Lock, Color(0xFFC62828), "einstellungen",
+        listOf("Sperre", "Fingerabdruck", "Passwort", "Berechtigungen", "Kalender-Zugriff", "Kontakte", "Alle Dateien", "Benachrichtigungen"),
+        summary = { "Sperre: ${AppLock.scope.label}" },
+        content = { Section("Sperre") { LockSection() }; Section("Berechtigungen") { PermissionsContent() } }),
+    SetGroup("backup", "Sicherung", Icons.Rounded.Backup, Color(0xFF00838F), "sicherung",
+        listOf("Sichern", "Wiederherstellen", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive", "Dropbox", "OneDrive", "Nextcloud", "SD-Karte"),
+        summary = { val n = Store.backupJobs.size; if (n == 0) "Keine automatische Sicherung" else "$n ${if (n == 1) "Auftrag" else "Aufträge"}" },
+        content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() } }),
+    SetGroup("online", "Online-Funktionen", Icons.Rounded.CloudOff, Color(0xFF5D5E67), "einstellungen",
+        listOf("Automatische Updates", "Währungskurse", "Schulferien", "Internet"),
+        summary = {
+            val n = listOf(Updater.auto, Store.settings.ratesAuto, Store.prefs.schoolHol).count { it }
+            if (n == 0) "Alles aus" else "$n an"
+        },
+        content = { Section("Online-Funktionen") { OnlineContent() } }),
+    SetGroup("about", "Hilfe und Über", Icons.AutoMirrored.Rounded.Help, Color(0xFF2E7D32), "start",
+        listOf("Hilfe", "Einrichtung", "Updates", "Version", "Über"),
+        summary = { "Version ${Updater.currentName(LocalContext.current)}" },
+        content = {
+            Section("Hilfe und Einrichtung") {
+                Text("Alle Funktionen erklärt, mit Suche. Oder die Fragen vom ersten Start noch einmal durchgehen.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = { Help.open() }, modifier = Modifier.weight(1f)) { Text("Hilfe") }
+                    OutlinedButton(onClick = { Setup.show = true }, modifier = Modifier.weight(1f)) { Text("Einrichtung") }
+                }
+            }
+            Section("Über") {
+                UpdateSection()
+                Text("Kalender, Aufgaben, Notizen, Dateien, Archive, Rechner und App-Sicherung in einer App. Deine Daten bleiben auf dem Gerät. Ins Internet geht die App nur mit den Online-Funktionen, die du selbst einschaltest.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp))
+            }
+        }),
+)
+
+/** Opens a settings group from elsewhere (e.g. a "Zur Einstellung" button in the help). */
+object SettingsNav { var page by mutableStateOf<String?>(null) }
+
+/** Help-search jump targets: which settings group a help chapter or tip belongs to. */
+fun settingsGroupTitle(key: String): String? = groups.firstOrNull { it.key == key }?.title
+
+/** The one-line state of a settings group, as shown on the overview (also used by the setup's end page). */
+@Composable
+internal fun settingsSummary(key: String): String = groups.firstOrNull { it.key == key }?.summary?.invoke() ?: ""
+
+/** Einstellungen: overview of groups with their state, search and quick switches; each group has its own page. */
+@Composable
+fun SettingsScreen(nav: Nav) {
+    var q by rememberSaveable { mutableStateOf("") }
+    val page = groups.firstOrNull { it.key == SettingsNav.page }
+    if (page != null) {
+        BackHandler { SettingsNav.page = null }
+        Scaffold(topBar = {
+            ModuleTopBar(page.title, nav, onBack = { SettingsNav.page = null }) {
+                IconButton(onClick = { Help.open(page.help) }) { Icon(Icons.AutoMirrored.Rounded.HelpOutline, "Hilfe") }
+            }
+        }) { pad ->
+            Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                page.content()
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+        return
+    }
+    Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) }) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item {
+                TextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), singleLine = true,
+                    placeholder = { Text("Einstellungen durchsuchen") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Rounded.Close, "Leeren") } },
+                    shape = rs(28), colors = TextFieldDefaults.colors(
+                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh))
+            }
+            val t = q.trim()
+            if (t.isNotEmpty()) {
+                val hits = groups.flatMap { g ->
+                    (listOf(g.title) + g.terms).filter { it.contains(t, true) }.map { it to g }
+                }.distinctBy { it.first + it.second.key }
+                if (hits.isEmpty()) item {
+                    Text("Nichts gefunden. In der Hilfe suchen?", Modifier.clickable { Help.open(); Help.query = t }.padding(20.dp),
+                        color = MaterialTheme.colorScheme.primary)
+                }
+                items(hits) { (term, g) -> GroupRow(g, term, g.title) }
+            } else {
+                item { QuickSwitches() }
+                items(groups, key = { it.key }) { g -> GroupRow(g, g.title, g.summary()) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupRow(g: SetGroup, title: String, sub: String) {
+    Row(Modifier.fillMaxWidth().clickable { SettingsNav.page = g.key }.padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        IconTile(g.icon, g.color, 40.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Four switches that fill the width: dark mode, lock, updates and backup. */
+@Composable
+private fun QuickSwitches() {
+    val ctx = LocalContext.current
+    val s = Store.settings
+    val dark = s.themeMode == 2 || (s.themeMode == 0 && androidx.compose.foundation.isSystemInDarkTheme())
+    val tiles = listOf(
+        Triple(Icons.Rounded.DarkMode, "Dunkel", dark) to {
+            Store.settings = s.copy(themeMode = if (dark) 1 else 2); Store.save()
+        },
+        Triple(Icons.Rounded.Lock, "Sperre", AppLock.scope != AppLock.Scope.OFF) to { SettingsNav.page = "lock" },
+        Triple(Icons.Rounded.SystemUpdate, "Updates", Updater.auto) to { Updater.setAuto(ctx, !Updater.auto) },
+        Triple(Icons.Rounded.Backup, "Sichern", Store.backupJobs.isNotEmpty()) to { SettingsNav.page = "backup" },
+    )
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.forEach { (t, click) ->
+            val (icon, label, on) = t
+            Surface(onClick = click, shape = rs(16), modifier = Modifier.weight(1f),
+                color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(icon, null, tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 1,
+                        color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Green card on top of Sicherung: is everything backed up, and when was the last run. */
+@Composable
+private fun BackupStatusCard() {
+    val jobs = Store.backupJobs
+    val last = jobs.filter { it.lastRun > 0 }.maxByOrNull { it.lastRun }
+    val failed = jobs.any { it.lastRun > 0 && !it.lastOk }
+    val (title, sub) = when {
+        jobs.isEmpty() -> "Keine automatische Sicherung" to "Sichere unten als Datei oder lege einen Auftrag an."
+        failed -> "Eine Sicherung hat nicht geklappt" to (jobs.first { it.lastRun > 0 && !it.lastOk }.let { "${it.name}: ${it.lastResult}" })
+        last == null -> "Noch nicht gelaufen" to "${jobs.size} ${if (jobs.size == 1) "Auftrag" else "Aufträge"} angelegt"
+        else -> "Alles gesichert" to "Zuletzt ${com.multiapp.ui.relDay(com.multiapp.ui.millisToDate(last.lastRun))} ${com.multiapp.ui.millisToTime(last.lastRun).let { "%02d:%02d".format(it.hour, it.minute) }} · ${last.name}"
+    }
+    val ok = jobs.isNotEmpty() && !failed && last != null
+    val bg = when { failed -> MaterialTheme.colorScheme.errorContainer; ok -> Color(0xFF1F3326); else -> MaterialTheme.colorScheme.surfaceContainerHigh }
+    val fg = when { failed -> MaterialTheme.colorScheme.onErrorContainer; ok -> Color(0xFFD6F5DF); else -> MaterialTheme.colorScheme.onSurface }
+    Surface(shape = rs(20), color = bg, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(when { failed -> Icons.Rounded.ErrorOutline; ok -> Icons.Rounded.CheckCircle; else -> Icons.Rounded.CloudQueue }, null,
+                Modifier.size(30.dp), tint = if (ok) Color(0xFF8FD6A6) else fg)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(title, fontWeight = FontWeight.Medium, color = fg, style = MaterialTheme.typography.titleMedium)
+                Text(sub, color = fg.copy(alpha = .85f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}

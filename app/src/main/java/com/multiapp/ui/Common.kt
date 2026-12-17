@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Apps
@@ -188,11 +189,19 @@ fun SwitcherSheet(nav: Nav) {
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-            OutlinedButton(onClick = { nav.home() }) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { nav.home() }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Rounded.Home, null)
                 Spacer(Modifier.width(8.dp))
                 Text("Startseite")
+            }
+            // "Hilfe zu …" for the area that is open
+            val cur = nav.current
+            OutlinedButton(onClick = { nav.showSwitcher = false; com.multiapp.data.Help.open(cur?.let { com.multiapp.data.Help.forModule[it.name] } ?: "start") },
+                modifier = Modifier.weight(1f)) {
+                Icon(Icons.AutoMirrored.Rounded.HelpOutline, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (cur != null) "Hilfe zu ${cur.title}" else "Hilfe", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Spacer(Modifier.navigationBarsPadding())
@@ -292,4 +301,17 @@ fun ConfirmDialog(title: String, text: String, confirm: String = "Löschen", onD
         confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
+}
+
+/** Friendly empty screen: a large round symbol, a short headline and one line of text. */
+@Composable
+fun EmptyState(icon: ImageVector, color: Color, title: String, text: String, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(88.dp).clip(CircleShape).background(color.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(46.dp), tint = color)
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp))
+    }
 }

@@ -36,6 +36,10 @@ import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -116,6 +120,18 @@ fun TasksScreen(nav: Nav) {
 
     var importText by remember { mutableStateOf<String?>(null) }
     var suggest by remember { mutableStateOf(false) }
+    var trashView by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    /** Deleted in the details: show "Rückgängig" once back in the list. */
+    var justDeleted by remember { mutableStateOf<Task?>(null) }
+    LaunchedEffect(justDeleted) {
+        val d = justDeleted ?: return@LaunchedEffect
+        val r = snackbar.showSnackbar("Aufgabe gelöscht", actionLabel = "Rückgängig", duration = androidx.compose.material3.SnackbarDuration.Short)
+        if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) { Store.restoreTask(d.id); Reminders.schedule(ctx, d) }
+        justDeleted = null
+    }
     LaunchedEffect(Unit) {
         val a = nav.take()
         if (a == "new") adding = true
@@ -126,7 +142,7 @@ fun TasksScreen(nav: Nav) {
 
     openId?.let { id ->
         val t = Store.tasks.firstOrNull { it.id == id }
-        if (t != null) { TaskDetail(t, nav) { openId = null }; return }
+        if (t != null) { TaskDetail(t, nav, onDeleted = { justDeleted = it }) { openId = null }; return }
     }
 
     val today = LocalDate.now().toEpochDay()
@@ -153,24 +169,55 @@ fun TasksScreen(nav: Nav) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text("Aus Text importieren") }, onClick = { menu = false; importText = "" })
+                    if (Store.taskTrash.isNotEmpty())
+                        DropdownMenuItem(text = { Text("Zuletzt gelöscht (${Store.taskTrash.size})") },
+                            leadingIcon = { Icon(Icons.Rounded.History, null) }, onClick = { menu = false; trashView = true })
                     if (ownList && filter != Task.DEFAULT_LIST)
                         DropdownMenuItem(text = { Text("Liste „$filter“ löschen") }, onClick = { menu = false; confirmDelList = true })
+                    HelpMenuItem(com.multiapp.ui.Mod.AUFGABEN) { menu = false }
                 }
             }
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(onClick = { adding = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Aufgabe") })
         },
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val smart = listOf(F_MYDAY to Icons.Rounded.LightMode, F_IMPORTANT to Icons.Rounded.Star, F_PLANNED to Icons.Rounded.Event,
-                    F_ALL to Icons.AutoMirrored.Rounded.List)
-                items(smart) { (n, ic) ->
-                    FilterChip(filter == n, { filter = n }, label = { Text(n) }, leadingIcon = { Icon(ic, null, Modifier.size(18.dp)) })
+            // the four smart lists as equal tiles with their counts, own lists in one chip row below
+            val openCount: (String) -> Int = { f ->
+                Store.tasks.count { t -> !t.done && when (f) {
+                    F_MYDAY -> t.inMyDay || (t.due != null && t.due <= today)
+                    F_IMPORTANT -> t.important
+                    F_PLANNED -> t.due != null
+                    F_ALL -> true
+                    else -> t.list == f
+                } }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(Triple(F_MYDAY, Icons.Rounded.LightMode, Color(0xFFE0B400)), Triple(F_IMPORTANT, Icons.Rounded.Star, Color(0xFFE05A8A)),
+                    Triple(F_PLANNED, Icons.Rounded.Event, Color(0xFFE5534B)), Triple(F_ALL, Icons.AutoMirrored.Rounded.List, Color(0xFF6C8CFF))).forEach { (n, ic, c) ->
+                    val on = filter == n
+                    Surface(onClick = { filter = n }, shape = rs(16), modifier = Modifier.weight(1f),
+                        color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = if (on) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null) {
+                        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(ic, null, Modifier.size(20.dp), tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else c)
+                                Spacer(Modifier.weight(1f))
+                                Text("${openCount(n)}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                            }
+                            Text(n, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
                 }
+            }
+            LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(listOf(Task.DEFAULT_LIST) + Store.taskLists) { n ->
-                    FilterChip(filter == n, { filter = n }, label = { Text(n) })
+                    val c = openCount(n)
+                    FilterChip(filter == n, { filter = n }, label = { Text(if (c > 0) "$n · $c" else n) })
                 }
                 item { FilterChip(false, { newList = true }, label = { Text("+ Liste") }) }
             }
@@ -183,8 +230,10 @@ fun TasksScreen(nav: Nav) {
                     }
                 }
                 if (open.isEmpty()) item {
-                    Text(if (filter == F_MYDAY) "Nichts für heute. Tippe auf „Aufgabe“ oder füge Aufgaben über ihre Details zu „Mein Tag“ hinzu." else "Keine offenen Aufgaben.",
-                        Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (filter == F_MYDAY) com.multiapp.ui.EmptyState(Icons.Rounded.LightMode, Color(0xFFE0B400), "Dein Tag ist noch frei",
+                        "Tippe auf „Aufgabe“ oder hol dir Aufgaben mit der Glühbirne oben aus deinen Listen.")
+                    else com.multiapp.ui.EmptyState(Icons.Rounded.TaskAlt, MaterialTheme.colorScheme.primary, "Alles erledigt",
+                        if (done.isEmpty()) "Hier ist noch nichts. Tippe auf „Aufgabe“, um eine anzulegen." else "Keine offenen Aufgaben in „$filter“.")
                 }
                 items(open, key = { it.id }) { t -> TaskRow(t, filter) { openId = t.id } }
                 if (done.isNotEmpty()) {
@@ -212,8 +261,9 @@ fun TasksScreen(nav: Nav) {
     importText?.let { t ->
         TaskImportDialog(t, if (ownList) filter else Task.DEFAULT_LIST, onDismiss = { importText = null }) { l -> importText = null; filter = l }
     }
-    if (confirmDelList) ConfirmDialog("Liste löschen?", "Die Liste „$filter“ und alle ihre Aufgaben werden gelöscht.", onDismiss = { confirmDelList = false }) {
-        Store.tasks.removeAll { it.list == filter }
+    if (trashView) TaskTrashSheet { trashView = false }
+    if (confirmDelList) ConfirmDialog("Liste löschen?", "Die Liste „$filter“ und alle ihre Aufgaben werden gelöscht. Die Aufgaben bleiben 7 Tage unter „Zuletzt gelöscht“.", onDismiss = { confirmDelList = false }) {
+        Store.tasks.filter { it.list == filter }.forEach { Reminders.cancel(ctx, it); Store.deleteTask(it.id) }
         Store.taskLists.remove(filter)
         Store.save()
         filter = F_MYDAY
@@ -454,14 +504,13 @@ private fun CustomRepeatDialog(initial: com.multiapp.data.RepeatRule?, due: Loca
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TaskDetail(t: Task, nav: Nav, onClose: () -> Unit) {
+private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var title by remember(t.id) { mutableStateOf(t.title) }
     var note by remember(t.id) { mutableStateOf(t.note) }
     var newStep by remember { mutableStateOf("") }
     var pick by remember { mutableStateOf("") }
     var listMenu by remember { mutableStateOf(false) }
-    var confirmDel by remember { mutableStateOf(false) }
     var remDate by remember { mutableStateOf<LocalDate?>(null) }
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -489,7 +538,10 @@ private fun TaskDetail(t: Task, nav: Nav, onClose: () -> Unit) {
 
     Scaffold(topBar = {
         ModuleTopBar(t.list, nav, onBack = { close() }) {
-            IconButton(onClick = { confirmDel = true }) { Icon(Icons.Rounded.Delete, "Löschen") }
+            IconButton(onClick = {
+                // deleted at once; the list shows "Rückgängig", and it stays 7 days under "Zuletzt gelöscht"
+                val c = cur(); gone = true; com.multiapp.data.Feel.tick(ctx); Reminders.cancel(ctx, c); Store.deleteTask(c.id); onDeleted(c); onClose()
+            }) { Icon(Icons.Rounded.Delete, "Löschen") }
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).imePadding()) {
@@ -564,9 +616,6 @@ private fun TaskDetail(t: Task, nav: Nav, onClose: () -> Unit) {
     }
     if (customRepeat) CustomRepeatDialog(com.multiapp.data.RepeatRule.of(t.repeat)?.takeIf { t.repeat?.startsWith("c|") == true }, cur().dueDate ?: LocalDate.now(),
         onDismiss = { customRepeat = false }) { rule -> customRepeat = false; upd(cur().copy(repeat = rule.key(), due = cur().due ?: LocalDate.now().toEpochDay())) }
-    if (confirmDel) ConfirmDialog("Aufgabe löschen?", "„${t.title}“ wird endgültig gelöscht.", onDismiss = { confirmDel = false }) {
-        gone = true; com.multiapp.data.Feel.tick(ctx); Reminders.cancel(ctx, t); Store.deleteTask(t.id); onClose()
-    }
 }
 
 @Composable
@@ -598,4 +647,31 @@ fun NameDialog(title: String, initial: String, onResult: (String?) -> Unit) {
         confirmButton = { TextButton(onClick = { onResult(v) }, enabled = v.isNotBlank()) { Text("OK") } },
         dismissButton = { TextButton(onClick = { onResult(null) }) { Text("Abbrechen") } },
     )
+}
+
+
+/** "Zuletzt gelöscht": tasks deleted in the last 7 days, to restore or remove for good. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TaskTrashSheet(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Store.taskTrash.size) { if (Store.taskTrash.isEmpty()) onClose() }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose) {
+        Text("Zuletzt gelöscht", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
+        Text("Gelöschte Aufgaben bleiben ${Store.TASK_TRASH_DAYS} Tage hier.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+            items(Store.taskTrash.toList(), key = { it.first.id }) { (t, at) ->
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t.title)
+                        Text("${t.list} · gelöscht ${com.multiapp.ui.relDay(com.multiapp.ui.millisToDate(at))}", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { Store.restoreTask(t.id); Reminders.schedule(ctx, t) }) { Icon(Icons.Rounded.Restore, "Wiederherstellen") }
+                    IconButton(onClick = { Store.taskTrash.removeAll { it.first.id == t.id }; Store.save() }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
+                }
+            }
+        }
+    }
 }

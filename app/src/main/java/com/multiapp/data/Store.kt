@@ -128,6 +128,8 @@ object Store {
     var look by mutableStateOf(Look())
     /** deleted notes, kept 30 days: note -> when it was deleted */
     val noteTrash = mutableStateListOf<Pair<Note, Long>>()
+    /** Deleted tasks with the time they were deleted; kept 7 days ("Zuletzt gelöscht"). */
+    val taskTrash = mutableStateListOf<Pair<Task, Long>>()
     var rates by mutableStateOf<Map<String, Double>>(emptyMap())
     var ratesDate by mutableStateOf("")
     var ratesFetched by mutableStateOf(0L)
@@ -184,6 +186,8 @@ object Store {
             prefs = Prefs.from(o.optJSONObject("prefs"))
             look = Look.from(o.optJSONObject("look"))
             o.optJSONArray("noteTrash")?.forEachObj { noteTrash.add(noteFrom(it.getJSONObject("n")) to it.optLong("t")) }
+            o.optJSONArray("taskTrash")?.forEachObj { taskTrash.add(taskFrom(it.getJSONObject("t")) to it.optLong("at")) }
+            taskTrash.removeAll { it.second < System.currentTimeMillis() - TASK_TRASH_DAYS * 86_400_000L }
             val cut = System.currentTimeMillis() - 30L * 86_400_000L
             noteTrash.removeAll { it.second < cut }
             o.optJSONObject("rates")?.let { r -> rates = r.keys().asSequence().associateWith { r.getDouble(it) } }
@@ -230,6 +234,7 @@ object Store {
         o.put("prefs", prefs.toJson())
         o.put("look", look.toJson())
         o.put("noteTrash", JSONArray(noteTrash.map { JSONObject().put("n", noteTo(it.first)).put("t", it.second) }))
+        o.put("taskTrash", JSONArray(taskTrash.map { JSONObject().put("t", taskTo(it.first)).put("at", it.second) }))
         o.put("rates", JSONObject().also { r -> rates.forEach { (k, v) -> r.put(k, v) } })
         o.put("ratesDate", ratesDate)
         o.put("ratesFetched", ratesFetched)
@@ -240,7 +245,7 @@ object Store {
     fun restore(text: String) {
         JSONObject(text) // throws if it is not a backup
         file.writeText(text)
-        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear(); servers.clear(); localEvents.clear(); backupJobs.clear(); noteTrash.clear()
+        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear(); servers.clear(); localEvents.clear(); backupJobs.clear(); noteTrash.clear(); taskTrash.clear()
         settings = Settings(); prefs = Prefs(); look = Look()
         loaded = false
         load(app)
@@ -279,7 +284,20 @@ object Store {
     var onChanged: (() -> Unit)? = null
     private fun changed() { onChanged?.invoke() }
 
-    fun deleteTask(id: Long) { tasks.removeAll { it.id == id }; save() }
+    /** Deletes a task; it stays under "Zuletzt gelöscht" for [TASK_TRASH_DAYS] days. */
+    fun deleteTask(id: Long) {
+        tasks.firstOrNull { it.id == id }?.let { taskTrash.add(0, it to System.currentTimeMillis()) }
+        tasks.removeAll { it.id == id }; save()
+    }
+
+    fun restoreTask(id: Long) {
+        val e = taskTrash.firstOrNull { it.first.id == id } ?: return
+        taskTrash.remove(e)
+        if (e.first.list != Task.DEFAULT_LIST && e.first.list !in taskLists) taskLists.add(e.first.list)
+        tasks.add(e.first); save()
+    }
+
+    const val TASK_TRASH_DAYS = 7
 
     // ---------- notes ----------
     fun upsertNote(n: Note) {
