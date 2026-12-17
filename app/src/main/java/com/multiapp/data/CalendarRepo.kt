@@ -88,13 +88,13 @@ object CalendarRepo {
     }
 
     /** Returns null on success, or an error text. */
-    fun insert(ctx: Context, title: String, location: String, date: LocalDate, start: LocalDateTime?, end: LocalDateTime?, allDay: Boolean): String? {
+    fun insert(ctx: Context, title: String, location: String, date: LocalDate, start: LocalDateTime?, end: LocalDateTime?, allDay: Boolean, description: String = "", endDate: LocalDate = date): String? {
         if (!canWrite(ctx)) return "Kein Zugriff auf den Kalender"
         val cal = writableCalendar(ctx) ?: return "Kein beschreibbarer Kalender gefunden (bitte ein Google-Konto im Kalender einrichten)"
         val v = ContentValues()
         if (allDay) {
             v.put(CalendarContract.Events.DTSTART, date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-            v.put(CalendarContract.Events.DTEND, date.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+            v.put(CalendarContract.Events.DTEND, maxOf(endDate, date).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
             v.put(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
             v.put(CalendarContract.Events.ALL_DAY, 1)
         } else {
@@ -107,6 +107,7 @@ object CalendarRepo {
         }
         v.put(CalendarContract.Events.TITLE, title)
         v.put(CalendarContract.Events.EVENT_LOCATION, location)
+        if (description.isNotBlank()) v.put(CalendarContract.Events.DESCRIPTION, description)
         v.put(CalendarContract.Events.CALENDAR_ID, cal)
         return runCatching {
             ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, v) ?: return "Speichern fehlgeschlagen"

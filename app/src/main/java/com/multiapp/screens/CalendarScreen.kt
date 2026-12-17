@@ -8,6 +8,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import com.multiapp.data.Birthdays
+import com.multiapp.data.EventDraft
 import com.multiapp.data.IcsEvent
 import com.multiapp.data.Importers
 import kotlinx.coroutines.launch
@@ -119,9 +120,11 @@ fun CalendarScreen(nav: Nav) {
         if (ok) { Birthdays.setEnabled(ctx, true); toast(ctx, "Geburtstage werden angezeigt") }
         bdayTick++
     }
-    LaunchedEffect(Unit) {
-        val a = nav.take()
+    var draft by remember { mutableStateOf<EventDraft?>(null) }
+    LaunchedEffect(nav.pending) {
+        val a = nav.take() ?: return@LaunchedEffect
         if (a == "new") showNew = true
+        if (a == "draft") EventDraft.pending?.let { EventDraft.pending = null; selected = it.date; month = YearMonth.from(it.date); draft = it }
         if (a?.startsWith("ics:") == true) openIcs(Uri.parse(a.removePrefix("ics:")))
     }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Store.calVersion++ }
@@ -239,6 +242,17 @@ fun CalendarScreen(nav: Nav) {
 
     icsEvents?.let { IcsImportDialog(it) { icsEvents = null } }
     if (showNew) EventDialog(selected, onDismiss = { showNew = false })
+    draft?.let { d ->
+        key(d) {
+            EventDialog(d.date, d, onDismiss = { saved ->
+                draft = null
+                if (d.external) (ctx as? android.app.Activity)?.run {
+                    setResult(if (saved) android.app.Activity.RESULT_OK else android.app.Activity.RESULT_CANCELED)
+                    finish()
+                }
+            })
+        }
+    }
 }
 
 @Composable
@@ -308,35 +322,43 @@ private fun EventRow(e: Ev, onClick: () -> Unit) {
 }
 
 @Composable
-fun EventDialog(initial: LocalDate, onDismiss: () -> Unit) {
+fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, onDismiss: (saved: Boolean) -> Unit) {
     val ctx = LocalContext.current
-    var title by remember { mutableStateOf("") }
-    var location by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(initial) }
-    var allDay by remember { mutableStateOf(false) }
-    var start by remember { mutableStateOf(LocalTime.now().plusHours(1).withMinute(0)) }
-    var end by remember { mutableStateOf(start.plusHours(1)) }
+    var title by remember { mutableStateOf(prefill?.title.orEmpty()) }
+    var location by remember { mutableStateOf(prefill?.location.orEmpty()) }
+    var notes by remember { mutableStateOf(prefill?.description.orEmpty()) }
+    var date by remember { mutableStateOf(prefill?.date ?: initial) }
+    var endDate by remember { mutableStateOf(prefill?.endDate ?: prefill?.date ?: initial) }
+    var allDay by remember { mutableStateOf(prefill?.allDay ?: false) }
+    var start by remember { mutableStateOf(prefill?.start ?: LocalTime.now().plusHours(1).withMinute(0)) }
+    var end by remember { mutableStateOf(prefill?.end ?: start.plusHours(1)) }
     var pick by remember { mutableStateOf("") }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r.values.all { it }) toast(ctx, "Kalender verbunden. Tippe noch einmal auf Speichern.")
     }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Neuer Termin") },
+        onDismissRequest = { onDismiss(false) },
+        title = { Text(if (prefill != null) "Termin übernehmen" else "Neuer Termin") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("Titel") }, singleLine = true)
                 OutlinedTextField(location, { location = it }, label = { Text("Ort") }, singleLine = true)
-                TextButton(onClick = { pick = "date" }) { Text(date.deLong()) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Ganztägig", Modifier.weight(1f))
                     Switch(allDay, { allDay = it })
                 }
-                if (!allDay) Row {
-                    TextButton(onClick = { pick = "start" }) { Text("Von ${start.de()}") }
-                    TextButton(onClick = { pick = "end" }) { Text("Bis ${end.de()}") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Beginn", Modifier.width(56.dp))
+                    TextButton(onClick = { pick = "date" }) { Text(date.deLong()) }
+                    if (!allDay) TextButton(onClick = { pick = "start" }) { Text(start.de()) }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Ende", Modifier.width(56.dp))
+                    TextButton(onClick = { pick = "endDate" }) { Text(endDate.deLong()) }
+                    if (!allDay) TextButton(onClick = { pick = "end" }) { Text(end.de()) }
+                }
+                if (prefill != null || notes.isNotEmpty()) OutlinedTextField(notes, { notes = it }, label = { Text("Notizen") }, minLines = 2, maxLines = 6)
             }
         },
         confirmButton = {
@@ -344,16 +366,19 @@ fun EventDialog(initial: LocalDate, onDismiss: () -> Unit) {
                 if (!CalendarRepo.canWrite(ctx)) {
                     perm.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
                 } else {
-                    val err = CalendarRepo.insert(ctx, title.trim(), location.trim(), date, date.atTime(start), date.atTime(end), allDay)
-                    if (err == null) { toast(ctx, "Termin gespeichert"); onDismiss() } else toast(ctx, err)
+                    var ed = if (endDate.isBefore(date)) date else endDate
+                    if (!allDay && ed == date && !end.isAfter(start)) ed = date.plusDays(1)
+                    val err = CalendarRepo.insert(ctx, title.trim(), location.trim(), date, date.atTime(start), ed.atTime(end), allDay, notes.trim(), ed)
+                    if (err == null) { toast(ctx, "Termin gespeichert"); onDismiss(true) } else toast(ctx, err)
                 }
             }) { Text("Speichern") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        dismissButton = { TextButton(onClick = { onDismiss(false) }) { Text("Abbrechen") } },
     )
     when (pick) {
-        "date" -> DatePick(date, { pick = "" }) { date = it }
-        "start" -> TimePick(start, { pick = "" }) { start = it; if (!end.isAfter(it)) end = it.plusHours(1) }
+        "date" -> DatePick(date, { pick = "" }) { val shift = java.time.temporal.ChronoUnit.DAYS.between(date, endDate); date = it; endDate = it.plusDays(maxOf(0, shift)) }
+        "endDate" -> DatePick(endDate, { pick = "" }) { endDate = if (it.isBefore(date)) date else it }
+        "start" -> TimePick(start, { pick = "" }) { start = it; if (endDate == date && !end.isAfter(it)) end = it.plusHours(1) }
         "end" -> TimePick(end, { pick = "" }) { end = it }
     }
 }

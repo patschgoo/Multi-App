@@ -5,7 +5,7 @@ One Android app that combines the most-used features of seven apps:
 | Module | Replaces | What it does |
 |---|---|---|
 | Start page | – | Today card (appointments, tasks, pinned note), module tiles, customizable order/visibility, + menu |
-| Kalender | Google Calendar, Kalenderspeicher | Month view with day list (grows on empty days), new events; reads/writes Android's calendar storage, so it stays in sync with Google Calendar |
+| Kalender | Google Calendar, Kalenderspeicher | Month view with day list (grows on empty days), new events; reads/writes Android's calendar storage, so it stays in sync with Google Calendar. Shows up as a choice for "Add to calendar" in other apps; share a booking email (flight, train, hotel) "Als Termin" to get a prefilled event |
 | Aufgaben | Microsoft To Do | Mein Tag, Wichtig, Geplant, own lists, steps, due dates, reminders |
 | Notizen | Simple Notepad | Folder chips, colored cards, checklists, password lock, pin, photo notes |
 | Dateien | Dateimanager+ | Storage by type, 8 places, recent files, browser with breadcrumb, copy/move/rename, recycle bin, no ads |

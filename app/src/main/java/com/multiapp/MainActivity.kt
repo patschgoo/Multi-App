@@ -90,10 +90,22 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             android.content.Intent.ACTION_SEND -> {
                 val text = i.getStringExtra(android.content.Intent.EXTRA_TEXT)?.trim().orEmpty()
                 if (text.isEmpty()) return
-                if (i.component?.className?.endsWith("ShareAsNote") == true) nav.open(Mod.NOTIZEN, "text:$text")
-                else nav.open(Mod.AUFGABEN, "import:$text")
+                val cls = i.component?.className.orEmpty()
+                when {
+                    cls.endsWith("ShareAsNote") -> nav.open(Mod.NOTIZEN, "text:$text")
+                    cls.endsWith("ShareAsEvent") -> {
+                        val subject = i.getStringExtra(android.content.Intent.EXTRA_SUBJECT)?.trim().orEmpty()
+                        com.multiapp.data.EventDraft.pending = com.multiapp.data.BookingParser.parse(if (subject.isNotEmpty()) "$subject\n$text" else text)
+                        nav.open(Mod.KALENDER, "draft")
+                    }
+                    else -> nav.open(Mod.AUFGABEN, "import:$text")
+                }
             }
             android.content.Intent.ACTION_VIEW -> i.data?.let { nav.open(Mod.KALENDER, "ics:$it") }
+            android.content.Intent.ACTION_INSERT -> {
+                com.multiapp.data.EventDraft.pending = com.multiapp.data.EventDraft.fromInsertIntent(i)
+                nav.open(Mod.KALENDER, "draft")
+            }
         }
     }
 }
