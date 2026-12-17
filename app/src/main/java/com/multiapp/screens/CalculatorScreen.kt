@@ -188,7 +188,6 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
         }
     }, modifier = Modifier.fillMaxSize()) { ms, c ->
         val w = c.maxWidth
-        val h = c.maxHeight
         val loose = Constraints(maxWidth = w)
         val tape = ms[0].measure(loose)
         val mid = ms[1].measure(loose)
@@ -196,6 +195,7 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
         val keyW = (w - 24.dp.toPx() - 3 * gap) / 4f
         // Height the keys would have in their usual shape
         val natural = (5 * keyW / ratio + 4 * gap + 12.dp.toPx() + navBottom).toInt()
+        val h = if (c.hasBoundedHeight) c.maxHeight else tape.height + mid.height + natural
         val withTape = tape.height + mid.height + natural <= h
         val floor = minOf(h, natural, (5 * 32.dp.toPx() + 4 * gap + 12.dp.toPx() + navBottom).toInt())
         val padH = if (withTape) natural else (h - mid.height).coerceIn(floor, natural)
