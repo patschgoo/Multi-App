@@ -62,47 +62,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@Composable
-fun SettingsScreen(nav: Nav) {
-    val ctx = LocalContext.current
-
-    Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-            Section("Hilfe und Einrichtung") {
-                Text("Alle Funktionen erklärt, mit Suche. Oder die Fragen vom ersten Start noch einmal durchgehen.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { com.multiapp.data.Help.show = true }) { Text("Hilfe") }
-                    OutlinedButton(onClick = { Setup.show = true }) { Text("Einrichtung starten") }
-                }
-            }
-            Section("Aussehen") { LookSection() }
-            Section("Designs") { DesignsSection() }
-            Section("Startseite") { CustomizeContent(scroll = false) }
-            Section("Aufgaben") { TasksPrefs() }
-            Section("Notizen") { NotesPrefs() }
-            Section("Kalender") { CalendarPrefs() }
-            Section("Dateien") { FilesPrefs() }
-            Section("Rechner") { CalcPrefs() }
-            Section("App-Symbol") { IconSection() }
-            Section("Widgets") { WidgetLookSection() }
-            Section("Bedienung") { FeelSection() }
-            Section("Berechtigungen") { PermissionsContent() }
-            Section("Online-Funktionen") { OnlineContent() }
-            Section("Schnelleinstellungen") { QuickTilesSection() }
-            Section("Sicherung") { BackupSection() }
-            Section("Automatische Sicherung") { CloudBackupSection() }
-            Section("Sperre") { LockSection() }
-            Section("Über") {
-                UpdateSection()
-                Text("Kalender, Aufgaben, Notizen, Dateien, Archive, Rechner und App-Sicherung in einer App. Deine Daten bleiben auf dem Gerät. Ins Internet geht die App nur mit den Online-Funktionen, die du selbst einschaltest.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp))
-            }
-            Spacer(Modifier.height(24.dp))
-        }
-    }
-}
-
 /** Permissions with what each is for; also a step of the first-start setup. */
 @Composable
 fun PermissionsContent() {
@@ -140,7 +99,7 @@ fun PermissionsContent() {
 
 /** Picks a backup file (also from Google Drive etc.), asks for its password if needed, and restores it. */
 @Composable
-fun RestoreButton(label: String = "Wiederherstellen", onDone: () -> Unit = {}) {
+fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modifier, onDone: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<Pair<String, Map<String, ByteArray>>?>(null) }
@@ -156,7 +115,7 @@ fun RestoreButton(label: String = "Wiederherstellen", onDone: () -> Unit = {}) {
     askOpenPw?.let { u ->
         PasswordDialog("Passwort der Sicherung", confirm = false, onDismiss = { askOpenPw = null }) { pw -> askOpenPw = null; readBackup(u, pw) }
     }
-    OutlinedButton(onClick = { open.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text(label) }
+    OutlinedButton(onClick = { open.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = modifier) { Text(label) }
     pending?.let { (json, images) ->
         ConfirmDialog("Sicherung wiederherstellen?", "Deine aktuellen Aufgaben, Notizen und Einstellungen werden durch die Sicherung ersetzt.",
             "Wiederherstellen", { pending = null }) {
@@ -169,7 +128,7 @@ fun RestoreButton(label: String = "Wiederherstellen", onDone: () -> Unit = {}) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Text(title, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
     Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) { content() }
@@ -207,9 +166,9 @@ fun BackupSection() {
     }
     Text("Alle Aufgaben, Notizen (mit Fotos), Listen, Ordner und Einstellungen in einer Datei, z. B. für ein neues Handy. Termine im Handy-Kalender liegen schon in deinem Kalender-Konto, Termine im Multi-App-Kalender sind mit drin.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = { if (Store.settings.backupPw) askSavePw = true else save.launch(name) }) { Text("Sichern") }
-        RestoreButton()
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = { if (Store.settings.backupPw) askSavePw = true else save.launch(name) }, modifier = Modifier.weight(1f)) { Text("Jetzt sichern") }
+        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { RestoreButton(modifier = Modifier.fillMaxWidth()) }
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -224,7 +183,7 @@ fun BackupSection() {
 
 /** Lets the person add the quick settings tiles (Android 13+ asks directly, older versions explain how). */
 @Composable
-private fun QuickTilesSection() {
+internal fun QuickTilesSection() {
     val ctx = LocalContext.current
     Text("Kacheln für die Schnelleinstellungen (Wischen von oben):", style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)

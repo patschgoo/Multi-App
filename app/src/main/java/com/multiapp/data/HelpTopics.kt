@@ -10,26 +10,102 @@ class HelpTopic(val key: String, val title: String, val summary: String, val tip
 /** Text of the in-app help (Einstellungen › Hilfe). Keep it in step with the README. */
 object Help {
     var show by mutableStateOf(false)
+    /** Chapter to open directly (e.g. from "Hilfe zu …" in an area's menu), null = overview. */
+    var topic by mutableStateOf<String?>(null)
+    /** Text to put into the search field when the help opens. */
+    var query by mutableStateOf("")
+
+    fun open(topic: String? = null) { this.topic = topic; query = ""; show = true }
+
+    /** Help chapter for each area of the app, for "Hilfe zu …" in its menu. */
+    val forModule = mapOf("KALENDER" to "kalender", "AUFGABEN" to "aufgaben", "NOTIZEN" to "notizen", "DATEIEN" to "dateien",
+        "RECHNER" to "rechner", "ARCHIVE" to "archive", "APPS" to "apps", "EINSTELLUNGEN" to "einstellungen")
+
+    /** Small symbols that tips show inline, written as {name} in the text. */
+    val symbolWords = mapOf("add" to "Plus", "apps" to "Raster", "search" to "Lupe", "eye" to "Auge", "tune" to "Regler", "more" to "Mehr")
+
+    /** Text without the {symbol} marks, for searching and sharing. */
+    fun plain(t: String) = Regex("\\{(\\w+)}").replace(t) { "" }.replace("  ", " ")
+
+    /** Numbered steps for how-to tips ("chapter/tip"). */
+    val steps: Map<String, List<String>> = mapOf(
+        "kalender/Feiertage" to listOf("Einstellungen › Kalender und Feiertage öffnen", "Land und Region wählen", "Arten von Tagen ankreuzen"),
+        "kalender/Neuer Termin" to listOf("Im Kalender auf {add} tippen", "Titel, Zeit und Erinnerung eintragen", "Speichern"),
+        "notizen/Sperren" to listOf("Notiz öffnen", "Unten auf „Sperren“ tippen", "Passwort festlegen"),
+        "sicherung/Sicherung als Datei" to listOf("Einstellungen › Sicherung öffnen", "„Jetzt sichern“ tippen", "Ort wählen, z. B. Google Drive"),
+        "aufgaben/Löschen und Zuletzt gelöscht" to listOf("In der Liste oben {more} tippen", "„Zuletzt gelöscht“ wählen", "Beim Eintrag auf Wiederherstellen tippen"),
+        "sicherung/Automatische Sicherung" to listOf("Einstellungen › Sicherung öffnen", "„Auftrag hinzufügen“", "Was, wohin und wann wählen"),
+        "start/Kacheln" to listOf("Auf der Startseite oben {tune} tippen", "Kacheln ziehen oder mit dem Auge ausblenden"),
+        "einstellungen/Sperre" to listOf("Einstellungen › Sperre und Berechtigungen öffnen", "Ganze App oder nur Notizen wählen", "Fingerabdruck oder Passwort festlegen"),
+        "netzwerk/Zugriff vom PC" to listOf("Dateien › Netzwerk öffnen", "„Zugriff vom PC“ einschalten", "Die angezeigte Adresse im Windows-Explorer eingeben"),
+        "aufgaben/Wiederholen" to listOf("Aufgabe öffnen", "„Wiederholen“ tippen", "Muster wählen oder „Benutzerdefiniert …“"),
+    )
+
+    /**
+     * Where a tip's "Hinführen" button goes: "set:<group>" opens a settings page,
+     * "mod:<AREA>" opens an area of the app.
+     */
+    val jumps: Map<String, Pair<String, String>> = mapOf(
+        "start/Heute-Karte" to ("Zur Startseite-Einstellung" to "set:start"),
+        "start/Kacheln" to ("Zur Startseite-Einstellung" to "set:start"),
+        "kalender/Ansichten" to ("Kalender öffnen" to "mod:KALENDER"),
+        "kalender/Monatsansicht anpassen" to ("Zur Einstellung" to "set:cal"),
+        "kalender/Feiertage" to ("Zur Einstellung" to "set:cal"),
+        "kalender/KW und Wochenstart" to ("Zur Einstellung" to "set:cal"),
+        "kalender/Neuer Termin" to ("Kalender öffnen" to "mod:KALENDER"),
+        "aufgaben/Datum im Titel" to ("Zur Einstellung" to "set:tasks"),
+        "aufgaben/Plane deinen Tag" to ("Zur Einstellung" to "set:tasks"),
+        "notizen/Sperren" to ("Notizen öffnen" to "mod:NOTIZEN"),
+        "notizenansicht/Ansicht" to ("Zur Einstellung" to "set:tasks"),
+        "dateien/Ansicht" to ("Zur Einstellung" to "set:files"),
+        "rechner/Rechner-Einstellungen" to ("Zur Einstellung" to "set:calc"),
+        "sicherung/Sicherung als Datei" to ("Zur Sicherung" to "set:backup"),
+        "sicherung/Automatische Sicherung" to ("Zur Sicherung" to "set:backup"),
+        "sicherung/Wiederherstellen" to ("Zur Sicherung" to "set:backup"),
+        "einstellungen/Aussehen" to ("Zum Aussehen" to "set:look"),
+        "einstellungen/Farben vom Hintergrundbild" to ("Zum Aussehen" to "set:look"),
+        "einstellungen/Designs" to ("Zu den Designs" to "set:look"),
+        "einstellungen/App-Symbol" to ("Zum App-Symbol" to "set:look"),
+        "einstellungen/Bedienung" to ("Zur Bedienung" to "set:feel"),
+        "einstellungen/Sperre" to ("Zur Sperre" to "set:lock"),
+        "aufgaben/Listen" to ("Aufgaben öffnen" to "mod:AUFGABEN"),
+        "notizen/Werkzeuge" to ("Notizen öffnen" to "mod:NOTIZEN"),
+        "einstellungen/Widgets" to ("Zu den Widgets" to "set:widgets"),
+        "einstellungen/Schnelleinstellungen" to ("Zu den Kacheln" to "set:widgets"),
+        "einstellungen/Online-Funktionen" to ("Zu den Online-Funktionen" to "set:online"),
+        "einstellungen/Updates" to ("Zu den Updates" to "set:about"),
+    )
+
+    /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
+    val news = listOf(
+        "Einstellungen in Gruppen, mit Suche und Schnellschaltern",
+        "Hilfe mit Themen, Treffern, Schritten und „Hinführen“",
+        "Aufgaben: Listen als Kacheln mit Anzahl, „Zuletzt gelöscht“",
+        "Notizen: Suchfeld, Plus-Menü und Werkzeugleiste im Editor",
+        "Termine in einem großen Fenster",
+        "Anpassen: Farben vom Hintergrundbild, Designs, Schrift, Ecken, App-Symbol",
+        "Startseite in 2 oder 3 Spalten oder als Liste, eigene Kachel-Farben",
+    )
 
     val topics = listOf(
         HelpTopic("start", "Startseite", "Heute-Karte, Kacheln, Suche und das Plus", listOf(
-            "Heute-Karte" to "Zeigt Termine, Aufgaben für heute, eine angeheftete Notiz und Countdowns. Mit dem Auge ausblenden, unter Einstellungen › Startseite wieder einblenden und einzelne Teile wählen.",
-            "Kacheln" to "Tippen öffnet den Bereich. Reihenfolge ändern und Kacheln ausblenden: Regler-Symbol oben rechts oder Einstellungen › Startseite. Alles passt auf einen Bildschirm.",
+            "Heute-Karte" to "Zeigt Termine, Aufgaben für heute, eine angeheftete Notiz und Countdowns. Mit dem Auge {eye} ausblenden, unter Einstellungen › Startseite wieder einblenden und einzelne Teile wählen.",
+            "Kacheln" to "Tippen öffnet den Bereich. Reihenfolge ändern und Kacheln ausblenden: Regler-Symbol {tune} oben rechts oder Einstellungen › Startseite. Alles passt auf einen Bildschirm.",
             "Plus-Knopf" to "Neuer Termin, neue Aufgabe, Notiz, Checkliste oder Foto-Notiz direkt von der Startseite.",
-            "Suche" to "Lupe oben: sucht gleichzeitig in Aufgaben, Notizen, Terminen und Dateinamen.",
+            "Suche" to "Lupe {search} oben: sucht gleichzeitig in Aufgaben, Notizen, Terminen und Dateinamen.",
             "QR-Code" to "QR- und Barcodes scannen: Links öffnen, WLAN verbinden, Kontakte und Termine speichern oder als Notiz behalten.",
-            "Zwischen Bereichen wechseln" to "In jedem Bereich oben das Raster-Symbol: alle Bereiche als Liste. Mit „Wischen zwischen Bereichen“ (Einstellungen › Bedienung) auch durch Wischen nach links oder rechts.",
-            "Anordnung" to "Regler-Symbol oben rechts: 2 Spalten, 3 Spalten oder Liste, Kachelgröße, neutrale oder getönte Kacheln.",
+            "Zwischen Bereichen wechseln" to "In jedem Bereich oben das Raster-Symbol {apps}: alle Bereiche als Liste, dazu „Hilfe zu …“ für den Bereich, in dem du gerade bist. Mit „Wischen zwischen Bereichen“ (Einstellungen › Bedienung) auch durch Wischen nach links oder rechts.",
+            "Anordnung" to "Regler-Symbol {tune} oben rechts: 2 Spalten, 3 Spalten oder Liste, Kachelgröße, neutrale oder getönte Kacheln.",
             "Eigene Kachel" to "Kachel lange drücken (oder im Regler-Menü auf ihr Symbol tippen): eigene Farbe und eigenes Symbol. „Zurücksetzen“ stellt das Original wieder her.",
             "Heute-Karte gestalten" to "Im Regler-Menü: ausführlich, kompakt oder aus, Reihenfolge der Teile (Countdown, Termine, Aufgaben, Notiz) und eine Begrüßung mit deinem Namen.",
         )),
         HelpTopic("kalender", "Kalender", "Monat, Woche, Liste, Feiertage und der Offline-Kalender", listOf(
             "Ansichten" to "Oben zwischen Monat, Woche und Liste wechseln. Die Liste zeigt die nächsten 90 Tage.",
-            "Monatsansicht anpassen" to "Einstellungen › Kalender › Ansicht: Termine als Punkte, Balken oder Titel, Wochenenden hervorheben und vergangene Tage abdunkeln.",
-            "Neuer Termin" to "Plus-Knopf. Mit Ort, mehreren Erinnerungen, Kalender, Wiederholung und Farbe. Tippen auf einen Termin öffnet ihn zum Bearbeiten.",
+            "Monatsansicht anpassen" to "Einstellungen › Kalender und Feiertage › Ansicht: Termine als Punkte, Balken oder Titel, Wochenenden hervorheben und vergangene Tage abdunkeln.",
+            "Neuer Termin" to "Plus-Knopf {add}: ein großes Fenster mit Zeit, Wiederholung, Ort, mehreren Erinnerungen, Kalender, Farbe und Notiz. Das Fenster ist nur so groß wie nötig und wächst mit der Notiz. Tippen auf einen Termin öffnet ihn zum Bearbeiten.",
             "Offline-Kalender" to "Kalender „Multi-App (nur auf diesem Handy)“: Termine ohne Konto und ohne Internet, mit Erinnerungen und Wiederholung. Sie sind in der Sicherung enthalten.",
             "Handy-Kalender" to "Mit der Kalender-Berechtigung zeigt und bearbeitet Multi-App die Kalender des Handys, z. B. Google Kalender, und bleibt mit ihnen synchron.",
-            "Feiertage" to "Einstellungen › Kalender: Land und Region wählen (jedes Land), welche Arten von Tagen gezeigt werden (gesetzlich, christlich, jüdisch, islamisch, hinduistisch, orthodox, Aktionstage), einzelne Tage ausblenden und weitere Länder in eigener Farbe.",
+            "Feiertage" to "Einstellungen › Kalender und Feiertage: Land und Region wählen (jedes Land), welche Arten von Tagen gezeigt werden (gesetzlich, christlich, jüdisch, islamisch, hinduistisch, orthodox, Aktionstage), einzelne Tage ausblenden und weitere Länder in eigener Farbe.",
             "KW und Wochenstart" to "Kalenderwochen-Spalte ein- oder ausschalten, Woche ab Montag, Sonntag oder Samstag.",
             "Schulferien" to "Optional und online: Schulferien deiner Region laden. Standardmäßig aus.",
             "Eigene Zeiträume" to "Urlaub, Projekte oder Prüfungsphasen als farbige Zeiträume im Kalender.",
@@ -39,7 +115,8 @@ object Help {
             "Countdown" to "Reisen und Urlaub zählen auf der Heute-Karte herunter. Andere Termine im Termin über „Countdown“ markieren.",
         )),
         HelpTopic("aufgaben", "Aufgaben", "Mein Tag, Listen, Erinnerungen und Wiederholungen", listOf(
-            "Listen" to "Mein Tag, Wichtig, Geplant und eigene Listen. Aufgaben haben Schritte, Fälligkeit, Erinnerung und Notizen.",
+            "Listen" to "Oben die vier Kacheln Mein Tag, Wichtig, Geplant und Alle mit der Zahl offener Aufgaben, darunter deine eigenen Listen. Aufgaben haben Schritte, Fälligkeit, Erinnerung und Notizen.",
+            "Löschen und Zuletzt gelöscht" to "Der Papierkorb in einer Aufgabe löscht sofort, unten erscheint „Rückgängig“. Gelöschte Aufgaben bleiben 7 Tage unter {more} › Zuletzt gelöscht.",
             "Datum im Titel" to "„Zahnarzt morgen 9 Uhr“ setzt Datum und Uhrzeit, „!“ macht die Aufgabe wichtig, „#Einkauf“ legt sie in die Liste Einkauf. Abschaltbar.",
             "Plane deinen Tag" to "Vorschläge aus überfälligen und bald fälligen Aufgaben für Mein Tag, optional mit Benachrichtigung am Morgen.",
             "Wiederholen" to "Täglich, wöchentlich, monatlich, jährlich oder eigene Regeln: alle N Tage/Wochen/Monate, bestimmte Wochentage, mit Ende oder ab Erledigung.",
@@ -47,16 +124,17 @@ object Help {
             "Importieren" to "Aufgaben aus Text oder über das Teilen-Menü anderer Apps anlegen.",
         )),
         HelpTopic("notizen", "Notizen", "Ordner, Checklisten, Sperre, Vorlagen und Versionen", listOf(
-            "Notizen und Checklisten" to "Mit Farben, Ordnern, Fotos und Anheften. Alles speichert sich automatisch.",
+            "Notizen und Checklisten" to "Plus-Knopf {add}: Notiz, Checkliste, aus Vorlage oder Foto-Notiz. Mit Farben, Ordnern, Fotos und Anheften. Alles speichert sich automatisch. Das Suchfeld steht immer oben.",
+            "Werkzeuge" to "In einer Notiz unten: Farbe, Erinnern, Anheften, Sperren und Teilen. Oben Rückgängig, Wiederholen und {more} für Ordner, Vorlage, Versionen und Löschen.",
             "Sperren" to "Einzelne Notizen mit Passwort sperren. Ihr Inhalt wird dann mit AES-256 verschlüsselt.",
             "Vorlagen" to "Packliste, Einkauf, Umzug, Besprechung, Wochenplan, Rezept und eigene Vorlagen aus jeder Notiz.",
             "Rückgängig und Versionen" to "Beim Schreiben rückgängig und wiederholen. Frühere Versionen einer Notiz wiederherstellen.",
-            "Papierkorb" to "Gelöschte Notizen bleiben 30 Tage im Papierkorb, mit „Rückgängig“ direkt nach dem Löschen.",
+            "Papierkorb" to "Gelöschte Notizen bleiben 30 Tage im Papierkorb ({more} › Papierkorb), mit „Rückgängig“ direkt nach dem Löschen.",
             "Erinnerung" to "Eine Notiz kann zu einer Uhrzeit erinnern.",
             "Importieren" to ".txt-Dateien oder ganze Ordner als Notizen übernehmen.",
         )),
         HelpTopic("notizenansicht", "Notizen-Ansicht", "Kacheln, Liste, Vorschau und Sortierung", listOf(
-            "Ansicht" to "Einstellungen › Notizen: Kacheln, Liste oder große Karten, Vorschau mit 1 Zeile, 3 Zeilen oder allem Text.",
+            "Ansicht" to "Einstellungen › Aufgaben und Notizen: Kacheln, Liste oder große Karten, Vorschau mit 1 Zeile, 3 Zeilen oder allem Text.",
             "Farben und Sortierung" to "Notizfarben ein- oder ausschalten, sortieren nach zuletzt geändert, erstellt oder A–Z.",
         )),
         HelpTopic("dateien", "Dateien", "Speicher, Typen, Betrachter, Kopieren und Papierkorb", listOf(
@@ -107,22 +185,38 @@ object Help {
             "Wiederherstellen" to "„Wiederherstellen“ und die Sicherungsdatei wählen, auch direkt aus Google Drive. Ersetzt die aktuellen Daten.",
         )),
         HelpTopic("einstellungen", "Aussehen und Einstellungen", "Farben, Designs, App-Symbol, Sperre, Widgets und Online-Funktionen", listOf(
+            "Einstellungen finden" to "Einstellungen zeigt Gruppen mit ihrem aktuellen Stand. Oben suchen (z. B. „Tiefschwarz“) und vier Schnellschalter: Dunkel, Sperre, Updates und Sichern. In jeder Gruppe führt das Fragezeichen zur passenden Hilfe.",
+            "Hilfe" to "Themen mit Symbolen, Suche nach einzelnen Tipps mit Sprung zur Einstellung, Schritt-für-Schritt-Anleitungen und „Neu in Version …“. Aus jedem Bereich über das Raster-Symbol {apps} › Hilfe zu …",
             "Aussehen" to "System, Hell oder Dunkel, Tiefschwarz für OLED, 8 Akzentfarben oder eine eigene Farbe.",
             "Farben vom Hintergrundbild" to "Ab Android 12: Farben aus deinem Hintergrundbild übernehmen. Der Farbstil (Lebhaft, Pastell, Neutral, Mono) gilt für alle Farben.",
             "Durchsichtig" to "Das Hintergrundbild des Handys scheint durch die App. Mit dem Regler stellst du ein, wie stark.",
             "Farbverlauf" to "Optional ein sanfter Farbverlauf hinter der Startseite.",
             "Ecken und Schrift" to "Ecken von eckig bis rund, Schrift (System, Rund, Serif, Mono) und Textgröße von 80 bis 140 %.",
             "Designs" to "Fertige Designs mit einem Tipp anwenden, das aktuelle Aussehen als eigenes Design speichern und als Code teilen oder einen Code einfügen.",
-            "App-Symbol" to "Einstellungen › App-Symbol: Stil und Farbe des Symbols auf dem Startbildschirm. Danach muss das Symbol auf dem Startbildschirm eventuell neu abgelegt werden.",
+            "App-Symbol" to "Einstellungen › Aussehen und Designs › App-Symbol: Stil und Farbe des Symbols auf dem Startbildschirm. Danach muss das Symbol auf dem Startbildschirm eventuell neu abgelegt werden.",
             "Bedienung" to "Animationen (aus, schnell, normal, verspielt), Vibration und ihre Stärke, Wischen zwischen Bereichen und Konfetti, wenn eine Liste erledigt ist.",
             "Sperre" to "Die ganze App oder nur die Notizen mit Fingerabdruck oder Passwort schützen. Nach 30 Sekunden im Hintergrund wird wieder gesperrt.",
-            "Widgets" to "Heute, Mein Tag, Schnelle Notiz und Lesezeichen für den Startbildschirm. Einstellungen › Widgets: Deckkraft (ab Android 12), Farben wie die App, hell oder dunkel, und Textgröße.",
+            "Widgets" to "Heute, Mein Tag, Schnelle Notiz und Lesezeichen für den Startbildschirm. Einstellungen › Widgets und Schnelleinstellungen: Deckkraft (ab Android 12), Farben wie die App, hell oder dunkel, und Textgröße.",
             "Schnelleinstellungen" to "Kacheln für neue Notiz, neue Aufgabe, Rechner, Scanner und QR-Code im Wischmenü von oben.",
             "Online-Funktionen" to "Alles funktioniert offline. Automatische Updates, Währungskurse, Schulferien und Cloud-Sicherung gehen nur ins Internet, wenn du sie einschaltest. Updates und Kurse sind empfohlen.",
-            "Updates" to "Einstellungen › Über: nach Updates suchen. Mit automatischen Updates prüft die App (zweimal täglich, täglich oder wöchentlich, wahlweise nur im WLAN) und installiert still.",
-            "Einrichtung" to "Die Fragen vom ersten Start unter Einstellungen › Einrichtung erneut durchgehen.",
+            "Updates" to "Einstellungen › Hilfe und Über: nach Updates suchen. Mit automatischen Updates prüft die App (zweimal täglich, täglich oder wöchentlich, wahlweise nur im WLAN) und installiert still.",
+            "Einrichtung" to "Die Fragen vom ersten Start unter Einstellungen › Hilfe und Über › Einrichtung erneut durchgehen.",
         )),
     )
+
+    /** One search hit: a single tip with the chapter it is in. */
+    class Hit(val topic: HelpTopic, val title: String, val body: String)
+
+    fun hits(q: String): List<Hit> {
+        val t = q.trim()
+        if (t.isEmpty()) return emptyList()
+        return topics.flatMap { h ->
+            h.tips.filter { it.first.contains(t, true) || plain(it.second).contains(t, true) }.map { Hit(h, it.first, it.second) } +
+                // a chapter whose title matches but none of its tips: show its first tip
+                (if (h.title.contains(t, true) && h.tips.none { it.first.contains(t, true) || plain(it.second).contains(t, true) })
+                    listOfNotNull(h.tips.firstOrNull()?.let { Hit(h, it.first, it.second) }) else emptyList())
+        }
+    }
 
     fun search(q: String): List<HelpTopic> {
         val t = q.trim()

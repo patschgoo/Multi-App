@@ -27,6 +27,7 @@ shows no ads. The UI is in German, and the app needs Android 10 or newer (64-bit
 
 ### Kalender
 - **Views:** Monat, Woche (hours) and Liste (next 90 days). Week numbers and the first weekday (Mon/Sun/Sat) are adjustable.
+- **New event** opens in a large window with title, time, repeat, place, reminders, calendar and colour. The note field opens on tap and the window grows with it, up to almost the full screen.
 - **Events:** location (route, map, copy), several reminders, calendar, repeat and colour, plus defaults for new events. Events can be edited and moved between calendars.
 - **Offline calendar:** "Multi-App (nur auf diesem Handy)" works without an account or internet, with reminders and repeats, and is included in backups. The phone's calendars (e.g. Google Calendar) are used as well when the calendar permission is granted.
 - **Holidays for any country and region.** You choose which kinds of days show (legal, Christian, Jewish, Islamic, Hindu, Orthodox, observances), hide single days, and add more countries in their own colour.
@@ -36,20 +37,25 @@ shows no ads. The UI is in German, and the app needs Android 10 or newer (64-bit
 - **Countdown** on the Heute card for trips, holidays and events you mark.
 
 ### Aufgaben
+- Four tiles at the top (Mein Tag, Wichtig, Geplant, Alle) with counts, and own lists as one row of chips.
 - Mein Tag, Wichtig, Geplant and own lists, with steps, due dates, notes and reminders on the minute (with "Erledigt" and "10 Min. später").
 - Dates are read from the title: "Zahnarzt morgen 9 Uhr !" sets date, time and importance, and "#Einkauf" picks the list.
 - "Plane deinen Tag" suggests tasks for Mein Tag, with an optional morning notification.
 - Repeats: daily, weekly, monthly, yearly, every N days/weeks/months, chosen weekdays, with an end date or counted from completion.
 - Tasks can be imported from text or the share menu.
+- Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 7 days under ⋮ › Zuletzt gelöscht.
 
 ### Notizen
 - Notes and checklists with folders, colours, photos and pinning. Everything saves automatically.
+- Search field always at the top. The + button opens a small menu: Notiz, Checkliste, Aus Vorlage, Foto-Notiz.
+- The editor has a toolbar at the bottom: colour, reminder, pin, lock and share.
 - Locked notes are encrypted with their password (AES-256).
 - Templates (packing list, shopping, moving, meeting, week plan, recipe) and your own templates.
 - Undo and redo while typing, earlier versions, and a 30-day trash with undo.
 - Note reminders, and .txt files or whole folders can be imported.
 
 ### Dateien
+- **Overview order:** a slim storage bar with "Analysieren", then the file types, then Scannen and Netzwerk side by side, then recent files.
 - **Storage:** internal storage, every SD card and every USB stick or card reader (OTG, hubs), each with its name and free space. They appear and disappear live, and "Auswerfen" opens Android's storage settings.
 - **File types across all storages:** Bilder, Videos, Audio, Dokumente, Installierbar (APK/APKS/XAPK/APKM with install status), Archive, E-Books, Screenshots, Neu and Groß, each with one row of filters.
 - **View:** sort by name, date, size or type, hidden files, and a grid with thumbnails.
@@ -96,15 +102,17 @@ shows no ads. The UI is in German, and the app needs Android 10 or newer (64-bit
 - Designs: ready-made presets, save your own and share or load them as a code.
 - App icon style and colour. Calendar month view (dots, bars or titles, weekend tint, dim past days) and notes view (tiles, list or large, preview length, colours, sorting).
 - Feel: animation speed, vibration strength, swipe between areas, confetti when a list is done.
-- First-start setup: restore, look, calendar, holidays, permissions, online features, lock and start page. It can be run again from Settings.
+- **Settings** are grouped into 12 pages (Aussehen und Designs, Startseite, Kalender und Feiertage, Aufgaben und Notizen, Dateien, Rechner, Bedienung, Widgets und Schnelleinstellungen, Sperre und Berechtigungen, Sicherung, Online-Funktionen, Hilfe und Über). Each row shows the current state. A search at the top finds any setting, and four quick switches (Dunkel, Sperre, Updates, Sichern) sit above the groups.
+- First-start setup: choose "Schnell" (look, calendar, lock) or "Ausführlich" (also holidays, permissions, online features and start page), with "Schritt 3 von 8" and the step name at the top. It ends on an "Alles bereit" page with what you set and three tips. It can be run again from Einstellungen › Hilfe und Über.
 - Optional lock for the whole app or only notes, with fingerprint or password.
 - Widgets: Heute, Mein Tag, Schnelle Notiz and Lesezeichen, with opacity, light/dark colours and text size. Quick settings tiles: new note, new task, calculator, scanner and QR code.
-- **In-app help** (Einstellungen › Hilfe): every function by area, with search.
+- **In-app help** (Einstellungen › Hilfe und Über, or "Hilfe zu …" in every area's ⋮ menu and the area switcher): a "Neu in Version" card, topics with icons, search that shows matching tips with the words highlighted and a button that jumps to the setting, and numbered steps with "Hinführen".
+- Empty screens show a symbol and a short hint instead of a blank page.
 
 ## Offline by default
 
 Everything works without internet. These online features stay off until you switch them on
-(Einstellungen › Online-Funktionen or the first-start setup):
+(Einstellungen › Online-Funktionen, or the first-start setup):
 
 | Feature | Goes to |
 |---|---|
@@ -116,7 +124,7 @@ Everything works without internet. These online features stay off until you swit
 ## Install and updates
 
 Download the APK from the latest [release](https://github.com/patschgoo/Multi-App/releases/latest).
-Einstellungen › Über has "Nach Updates suchen". With automatic updates switched on, the app
+Einstellungen › Hilfe und Über has "Nach Updates suchen". With automatic updates switched on, the app
 checks twice a day, daily or weekly (optionally only on Wi-Fi) and installs silently. On
 Android 12+ this needs no tap from the second update on.
 

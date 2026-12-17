@@ -25,7 +25,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Lock
@@ -48,15 +53,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.multiapp.data.CalendarRepo
 import com.multiapp.data.LocalCal
 import com.multiapp.data.Store
 
-private class Step(val icon: ImageVector, val title: String, val sub: String, val content: @Composable () -> Unit)
+private class Step(val icon: ImageVector, val title: String, val sub: String, val quick: Boolean = false, val content: @Composable () -> Unit)
 
 /**
  * Short first-start setup. Every step can be skipped; everything can be changed later in Einstellungen.
@@ -65,32 +72,57 @@ private class Step(val icon: ImageVector, val title: String, val sub: String, va
 @Composable
 fun SetupWizard(onDone: () -> Unit) {
     var i by remember { mutableIntStateOf(0) }
-    val steps = listOf(
-        Step(Icons.Rounded.Restore, "Willkommen bei Multi-App", "Kalender, Aufgaben, Notizen, Dateien, Archive und Rechner in einer App. Ein paar kurze Fragen, alles lässt sich später in den Einstellungen ändern.") {
+    var quick by remember { mutableStateOf(true) }
+    var finished by remember { mutableStateOf(false) }
+    val all = listOf(
+        Step(Icons.Rounded.Restore, "Willkommen bei Multi-App", "Kalender, Aufgaben, Notizen, Dateien, Archive und Rechner in einer App. Alles lässt sich später in den Einstellungen ändern.", quick = true) {
+            Text("Wie möchtest du starten?", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(8.dp))
+            ModeCard("Schnell (3 Fragen)", "Aussehen, Kalender, Sperre. Der Rest bleibt auf den Standardwerten.", quick) { quick = true }
+            ModeCard("Ausführlich (8 Schritte)", "Auch Feiertage, Berechtigungen, Online-Funktionen und Startseite.", !quick) { quick = false }
+            Spacer(Modifier.height(14.dp))
             Text("Schon eine Sicherung vom alten Handy, aus Google Drive oder von der SD-Karte?", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
-            RestoreButton("Aus Sicherung wiederherstellen")
-            Text("Sonst einfach weiter. Alle Funktionen erklärt die Hilfe unter Einstellungen › Hilfe.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            RestoreButton("Aus Sicherung wiederherstellen", Modifier.fillMaxWidth())
+            Text("Alle Funktionen erklärt die Hilfe unter Einstellungen › Hilfe und Über.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         },
-        Step(Icons.Rounded.Palette, "Aussehen", "Hell, dunkel und deine Farbe.") { LookSection() },
-        Step(Icons.Rounded.CalendarMonth, "Kalender", "Wo sollen deine Termine liegen?") { CalendarChoice() },
+        Step(Icons.Rounded.Palette, "Aussehen", "Hell, dunkel und deine Farbe.", quick = true) { LookSection() },
+        Step(Icons.Rounded.CalendarMonth, "Kalender", "Wo sollen deine Termine liegen?", quick = true) { CalendarChoice() },
         Step(Icons.Rounded.Celebration, "Feiertage", "Land und Region für Feiertage, und welche besonderen Tage der Kalender zeigt. Wird offline berechnet, nur Länder mit „online“ werden geladen.") { HolidayPrefs() },
         Step(Icons.Rounded.VerifiedUser, "Berechtigungen", "Nur was du nutzen willst. Ohne Berechtigung bleibt der Teil einfach leer.") { PermissionsContent() },
         Step(Icons.Rounded.Public, "Online-Funktionen", "Alles ist aus, bis du es einschaltest. Die empfohlenen lohnen sich.") { OnlineContent() },
-        Step(Icons.Rounded.Lock, "Sperre", "Die ganze App oder nur die Notizen mit Fingerabdruck oder Passwort schützen.") { LockSection() },
+        Step(Icons.Rounded.Lock, "Sperre", "Die ganze App oder nur die Notizen mit Fingerabdruck oder Passwort schützen.", quick = true) { LockSection() },
         Step(Icons.Rounded.Dashboard, "Startseite", "Was auf der Startseite zu sehen ist.") { CustomizeContent(scroll = false) },
     )
+    val steps = if (quick) all.filter { it.quick } else all
+    if (i > steps.lastIndex) i = steps.lastIndex
     val last = i == steps.lastIndex
-    BackHandler(enabled = i > 0) { i-- }
+    BackHandler(enabled = i > 0 || finished) { if (finished) finished = false else i-- }
     val step = steps[i]
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            // Progress: one evenly spaced dot per step
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                steps.indices.forEach { k ->
-                    Box(Modifier.weight(1f).height(4.dp).background(
-                        if (k <= i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, rs(2)))
+            // Progress: "Schritt 3 von 8" and the step name, then one evenly spaced bar per step (plus the end page)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                    Text(if (finished) "Fertig" else "Schritt ${i + 1} von ${steps.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.weight(1f))
+                    Text(if (finished) "Alles bereit" else step.title.removeSuffix(" bei Multi-App"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (0..steps.size).forEach { k ->
+                        Box(Modifier.weight(1f).height(4.dp).background(
+                            if (finished || k <= i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, rs(2)))
+                    }
+                }
+            }
+            if (finished) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) { DonePage() }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { finished = false }) { Text("Zurück") }
+                    Spacer(Modifier.weight(1f))
+                    Button(onClick = onDone) { Text("Los geht's") }
+                }
+                return@Column
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(52.dp)) {
@@ -104,14 +136,76 @@ fun SetupWizard(onDone: () -> Unit) {
                 Spacer(Modifier.height(16.dp))
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!last) TextButton(onClick = onDone) { Text("Rest überspringen") }
+                if (i > 0) TextButton(onClick = { finished = true }) { Text("Rest überspringen") }
                 Spacer(Modifier.weight(1f))
                 if (i > 0) TextButton(onClick = { i-- }) { Text("Zurück") }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = { if (last) onDone() else i++ }) { Text(if (last) "Fertig" else "Weiter") }
+                Button(onClick = { if (last) finished = true else i++ }) { Text("Weiter") }
             }
         }
     }
+}
+
+@Composable
+private fun ModeCard(title: String, sub: String, sel: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
+        .border(if (sel) 2.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, rs(14))
+        .selectable(sel, onClick = onClick).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(sel, onClick)
+        Column(Modifier.padding(start = 6.dp)) {
+            Text(title, fontWeight = FontWeight.Medium)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** End of the setup: what was set, where to change it, and three things worth knowing. */
+@Composable
+private fun DonePage() {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Rounded.CheckCircle, null, Modifier.size(56.dp), tint = Color(0xFF2E9D55))
+        Text("Alles bereit", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
+        Text("Das hast du eingestellt. Ändern kannst du alles unter Einstellungen.", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
+    }
+    val ctx = LocalContext.current
+    val cal = when {
+        Store.settings.lastCal == LocalCal.ID && CalendarRepo.canRead(ctx) -> "Beides"
+        Store.settings.lastCal == LocalCal.ID -> "Nur in Multi-App"
+        else -> "Handy-Kalender"
+    }
+    Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 6.dp)) {
+            listOf(
+                Triple(Icons.Rounded.Palette, "Aussehen", settingsSummary("look")),
+                Triple(Icons.Rounded.CalendarMonth, "Kalender", "$cal · ${settingsSummary("cal")}"),
+                Triple(Icons.Rounded.Lock, "Sperre", settingsSummary("lock").removePrefix("Sperre: ")),
+                Triple(Icons.Rounded.CloudOff, "Online", settingsSummary("online")),
+            ).forEach { (ic, t, v) ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(ic, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(t, Modifier.padding(start = 14.dp).weight(1f))
+                    Text(v, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, modifier = Modifier.weight(1.4f))
+                }
+            }
+        }
+    }
+    Text("Gut zu wissen", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp, start = 4.dp))
+    Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 6.dp)) {
+            listOf(
+                Icons.Rounded.Search to "Die Einstellungen haben oben eine Suche.",
+                Icons.Rounded.Apps to "Raster-Symbol oben: zu jedem Bereich die passende Hilfe.",
+                Icons.AutoMirrored.Rounded.Undo to "Etwas gelöscht? Unten auf „Rückgängig“ tippen.",
+            ).forEach { (ic, t) ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(ic, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(t, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 14.dp))
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(16.dp))
 }
 
 /** System calendars (synced with Google etc.), the offline calendar inside Multi-App, or both. */

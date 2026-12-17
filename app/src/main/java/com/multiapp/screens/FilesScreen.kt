@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Android
@@ -324,6 +325,7 @@ fun FilesScreen(nav: Nav) {
                             sortMenu = false; (view as? FView.Dir)?.let { pinFolderShortcut(ctx, it.dir) }
                         })
                         DropdownMenuItem(text = { Text("Eigenschaften") }, onClick = { sortMenu = false; props = (view as? FView.Dir)?.dir })
+                        HelpMenuItem(Mod.DATEIEN) { sortMenu = false }
                     }
                 }
             }
@@ -410,7 +412,7 @@ fun FilesScreen(nav: Nav) {
                         value = withContext(Dispatchers.IO) { FileOps.list(v.dir, st.showHidden) }
                     }
                     val files = remember(loaded, st.fileSort, st.fileDesc) { FileOps.sorted(loaded ?: emptyList(), st.fileSort, st.fileDesc) }
-                    if (loaded?.isEmpty() == true) Text("Leerer Ordner", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (loaded?.isEmpty() == true) com.multiapp.ui.EmptyState(Icons.Rounded.FolderOpen, Mod.DATEIEN.color, "Leerer Ordner", "Hier liegt noch nichts. Füge Dateien über „Hier einfügen“ ein.")
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
                     if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected.toggle(it) })
                     else FileList(files, selected, onClick = click, onLong = { selected = selected.toggle(it) })
@@ -612,29 +614,25 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
         item {
             Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clickable { onDir(FileOps.root) }) {
-                Column(Modifier.padding(16.dp)) {
-                    Row {
+                Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 2.dp)) {
+                    Row(Modifier.padding(end = 8.dp)) {
                         Text("Interner Speicher", Modifier.weight(1f), fontWeight = FontWeight.Medium)
                         Text("${fmtSize(used)} / ${fmtSize(total)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     val parts = listOf(Kind.IMAGE, Kind.VIDEO, Kind.AUDIO, Kind.DOC, Kind.APK, Kind.ARCHIVE).map { it to (usage[it] ?: 0L) }
                     val other = (used - parts.sumOf { it.second }).coerceAtLeast(0)
-                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(10.dp).clip(rs(5)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp).height(10.dp).clip(rs(5)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                         parts.forEach { (k, b) -> if (b > 0) Box(Modifier.weight(b.toFloat() / total).fillMaxHeight().background(kindIcon(k).second)) }
                         if (other > 0) Box(Modifier.weight(other.toFloat() / total).fillMaxHeight().background(Color(0xFF9E9E9E)))
                         val free = (total - used).coerceAtLeast(1)
                         Box(Modifier.weight(free.toFloat() / total))
                     }
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf(Kind.IMAGE to "Bilder", Kind.VIDEO to "Videos", Kind.APK to "APKs", Kind.AUDIO to "Audio").forEach { (k, n) ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(kindIcon(k).second))
-                                Text(" $n ${fmtSize(usage[k] ?: 0)}", style = MaterialTheme.typography.labelSmall)
-                            }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${fmtSize((total - used).coerceAtLeast(0))} frei", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = onAnalysis, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Icon(Icons.Rounded.Insights, null, Modifier.size(18.dp)); Text(" Analysieren")
                         }
-                    }
-                    TextButton(onClick = onAnalysis, modifier = Modifier.padding(top = 4.dp)) {
-                        Icon(Icons.Rounded.Insights, null, Modifier.size(18.dp)); Text("  Speicher analysieren: große und doppelte Dateien")
                     }
                 }
             }
@@ -660,36 +658,6 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                     Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(10.dp).clip(rs(5)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                         Box(Modifier.fillMaxWidth(usedV.toFloat() / tot).fillMaxHeight().background(if (v.usb) Color(0xFFFFB68A) else Color(0xFF8FD6A6)))
                     }
-                }
-            }
-        }
-        item {
-            Surface(shape = rs(18), color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                Row(Modifier.clickable(onClick = onScan).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.DocumentScanner, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text("Dokument scannen", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Text("Papier fotografieren, als sauberes PDF speichern", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = .8f))
-                    }
-                    TextButton(onClick = onScans) { Text("Scans") }
-                }
-            }
-        }
-        item {
-            Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                Row(Modifier.clickable(onClick = onNet).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(Icons.Rounded.Lan, Color(0xFF3D8BD9), 40.dp)
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text("Netzwerk", fontWeight = FontWeight.Medium)
-                        Text(
-                            if (com.multiapp.data.net.ShareService.ftpOn || com.multiapp.data.net.ShareService.webOn) "Übertragung ist an"
-                            else "Raspberry Pi, NAS, PC, FTP, Nextcloud · Zugriff vom PC",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -728,6 +696,32 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                                 Text(name, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 5.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(sub.ifEmpty { " " }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            // Scannen and Netzwerk side by side
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val netOn = com.multiapp.data.net.ShareService.ftpOn || com.multiapp.data.net.ShareService.webOn
+                Surface(shape = rs(18), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.weight(1f)) {
+                    Row(Modifier.clickable(onClick = onScan).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.DocumentScanner, null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text("Scannen", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Text("Meine Scans", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = .8f),
+                                modifier = Modifier.clip(rs(6)).clickable(onClick = onScans))
+                        }
+                    }
+                }
+                Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.weight(1f)) {
+                    Row(Modifier.clickable(onClick = onNet).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Lan, null, Modifier.size(26.dp), tint = Color(0xFF3D8BD9))
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text("Netzwerk", fontWeight = FontWeight.Medium)
+                            Text(if (netOn) "Übertragung an" else "${Store.servers.size} ${if (Store.servers.size == 1) "Server" else "Server"} · PC",
+                                style = MaterialTheme.typography.bodySmall, color = if (netOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                     }
                 }

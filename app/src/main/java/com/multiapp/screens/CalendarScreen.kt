@@ -1,5 +1,11 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material3.TextField
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import com.multiapp.ui.rs
 import android.Manifest
 import android.net.Uri
@@ -212,6 +218,8 @@ fun CalendarScreen(nav: Nav) {
                             }
                         })
                     }
+                    DropdownMenuItem(text = { Text("Kalender-Einstellungen") }, onClick = { importMenu = false; SettingsNav.page = "cal"; nav.open(Mod.EINSTELLUNGEN) })
+                    HelpMenuItem(Mod.KALENDER) { importMenu = false }
                 }
             }
         },
@@ -544,117 +552,151 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
         }
     }
 
-    AlertDialog(
-        onDismissRequest = { onDismiss(false) },
-        title = { Text(when { edit != null -> "Termin bearbeiten"; prefill != null -> "Termin übernehmen"; else -> "Neuer Termin" }) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Titel") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(location, { location = it }, label = { Text("Ort") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Ganztägig", Modifier.weight(1f))
-                    Switch(allDay, { allDay = it })
+    fun save() {
+        if (calId != com.multiapp.data.LocalCal.ID && !CalendarRepo.canWrite(ctx)) {
+            perm.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
+        } else {
+            var ed = if (endDate.isBefore(date)) date else endDate
+            if (!allDay && ed == date && !end.isAfter(start)) ed = date.plusDays(1)
+            val col = colors.getOrNull(colorIdx)
+            val L = com.multiapp.data.LocalCal.ID
+            // moving an event between the offline calendar and an account calendar: create new, remove old
+            val moved = edit != null && ((edit.calId == L) != (calId == L) || (calId != L && edit.calId != calId))
+            val err = CalendarRepo.insert(ctx, title.trim(), location.trim(), date, date.atTime(start), ed.atTime(end), allDay, notes.trim(), ed,
+                calId = calId, reminders = reminders, rrule = rrule, color = col?.takeIf { it.key == null }?.color, colorKey = col?.key,
+                editId = if (moved) null else edit?.id)
+            if (err == null && moved && edit != null) CalendarRepo.delete(ctx, edit.id)
+            if (err == null && edit == null && calId != null) { Store.settings = Store.settings.copy(lastCal = calId); Store.save() }
+            if (err == null) { toast(ctx, "Termin gespeichert"); onDismiss(true) } else toast(ctx, err)
+        }
+    }
+    // something typed or changed: tapping outside asks first instead of throwing it away
+    val changed = title.isNotBlank() && (edit == null || title != edit.title) || location.isNotBlank() && edit == null || notes.isNotBlank() && edit == null
+    var askDiscard by remember { mutableStateOf(false) }
+    var noteOpen by remember { mutableStateOf(notes.isNotBlank()) }
+    val noteFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(noteOpen) { if (noteOpen && notes.isBlank()) runCatching { noteFocus.requestFocus() } }
+    fun leave() { if (changed) askDiscard = true else onDismiss(false) }
+    val bare = androidx.compose.material3.TextFieldDefaults.colors(
+        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
+
+    // A large window over the calendar: only as tall as its content, grows with the note up to almost the whole screen.
+    androidx.compose.ui.window.Dialog(onDismissRequest = { leave() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(shape = rs(28), color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth().systemBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 16.dp)) {
+            Column {
+                Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 14.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { leave() }) { Icon(Icons.Rounded.Close, "Abbrechen") }
+                    Text(when { edit != null -> "Termin bearbeiten"; prefill != null -> "Termin übernehmen"; else -> "Neuer Termin" },
+                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    androidx.compose.material3.Button(onClick = { save() }, enabled = title.isNotBlank()) { Text("Speichern") }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Beginn", Modifier.width(56.dp))
-                    TextButton(onClick = { pick = "date" }) { Text(date.deLong()) }
-                    if (!allDay) TextButton(onClick = { pick = "start" }) { Text(start.de()) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Ende", Modifier.width(56.dp))
-                    TextButton(onClick = { pick = "endDate" }) { Text(endDate.deLong()) }
-                    if (!allDay) TextButton(onClick = { pick = "end" }) { Text(end.de()) }
-                }
-                Box {
-                    Line(Icons.Rounded.Notifications, if (reminders.isEmpty()) "Erinnerung" else "Erinnerungen", {
-                        Text(if (reminders.size < 4) "+ hinzufügen" else "", color = MaterialTheme.colorScheme.primary)
-                    }) { if (reminders.size < 4) menu = "rem" }
-                    DropdownMenu(menu == "rem", { menu = "" }) {
-                        (if (allDay) allDayReminderChoices else reminderChoices.mapNotNull { (m, _) -> m }).filter { it !in reminders }.forEach { m ->
-                            DropdownMenuItem(text = { Text(reminderLabel(m, allDay)) }, onClick = { reminders = (reminders + m).sorted(); remTouched = true; menu = "" })
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    TextField(title, { title = it }, Modifier.fillMaxWidth().padding(start = 40.dp), placeholder = { Text("Titel") }, singleLine = true,
+                        textStyle = MaterialTheme.typography.headlineSmall, colors = bare)
+                    androidx.compose.material3.HorizontalDivider()
+                    @Composable fun Sect(icon: androidx.compose.ui.graphics.vector.ImageVector, divider: Boolean = true, content: @Composable () -> Unit) {
+                        if (divider) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+                        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 6.dp)) {
+                            Icon(icon, null, Modifier.padding(top = 10.dp).size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(Modifier.weight(1f).padding(start = 16.dp)) { content() }
                         }
                     }
-                }
-                if (reminders.isEmpty()) Text("Keine Erinnerung", Modifier.padding(start = 32.dp), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                reminders.forEach { m ->
-                    Row(Modifier.padding(start = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(reminderLabel(m, allDay), Modifier.weight(1f))
-                        IconButton(onClick = { reminders = reminders - m; remTouched = true }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.Close, "Entfernen", Modifier.size(18.dp))
+                    Sect(Icons.Rounded.Schedule, divider = false) {
+                        Row(verticalAlignment = Alignment.CenterVertically) { Text("Ganztägig", Modifier.weight(1f)); Switch(allDay, { allDay = it }) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(date.deLong(), Modifier.weight(1f).clip(rs(8)).clickable { pick = "date" }.padding(vertical = 8.dp))
+                            if (!allDay) Text(start.de(), Modifier.clip(rs(8)).clickable { pick = "start" }.padding(8.dp))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(endDate.deLong(), Modifier.weight(1f).clip(rs(8)).clickable { pick = "endDate" }.padding(vertical = 8.dp))
+                            if (!allDay) Text(end.de(), Modifier.clip(rs(8)).clickable { pick = "end" }.padding(8.dp))
                         }
                     }
-                }
-                Box {
-                    Line(Icons.Rounded.CalendarMonth, "Kalender", {
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(Color((cal?.color ?: 0) or 0xFF000000.toInt())))
-                        Text(cal?.name ?: "Standard", Modifier.padding(start = 6.dp).widthIn(max = 130.dp), color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }) { if (cals.isNotEmpty()) menu = "cal" }
-                    DropdownMenu(menu == "cal", { menu = "" }) {
-                        cals.forEach { c ->
-                            DropdownMenuItem(
-                                leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(Color(c.color or 0xFF000000.toInt()))) },
-                                text = { Column { Text(c.name); if (c.account.isNotBlank() && c.account != c.name) Text(c.account, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
-                                onClick = { calId = c.id; menu = "" },
-                            )
-                        }
-                    }
-                }
-                Box {
-                    Line(Icons.Rounded.Repeat, "Wiederholen", {
-                        Text(CalendarRepo.repeats.firstOrNull { it.first == rrule }?.second ?: "Eigene Regel", color = MaterialTheme.colorScheme.primary)
-                    }) { menu = "rep" }
-                    DropdownMenu(menu == "rep", { menu = "" }) {
-                        CalendarRepo.repeats.forEach { (r, l) -> DropdownMenuItem(text = { Text(l) }, onClick = { rrule = r; menu = "" }) }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                    Icon(Icons.Rounded.Palette, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Farbe", Modifier.padding(start = 12.dp))
-                }
-                // colour circles fill each row evenly: calendar colour first, then the account's event colours
-                val all = listOf(-1) + colors.indices.toList()
-                all.chunked(6).forEach { row ->
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { i ->
-                            val c = if (i < 0) (cal?.color ?: 0xFF3755C3.toInt()) else colors[i].color
-                            val on = colorIdx == i
-                            Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(Color(c or 0xFF000000.toInt()))
-                                .border(if (on) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                .clickable { colorIdx = i }, contentAlignment = Alignment.Center) {
-                                if (on) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = Color.White)
+                    Sect(Icons.Rounded.Repeat) {
+                        Box {
+                            Text(CalendarRepo.repeats.firstOrNull { it.first == rrule }?.second ?: "Eigene Regel",
+                                Modifier.fillMaxWidth().clip(rs(8)).clickable { menu = "rep" }.padding(vertical = 10.dp))
+                            DropdownMenu(menu == "rep", { menu = "" }) {
+                                CalendarRepo.repeats.forEach { (r, l) -> DropdownMenuItem(text = { Text(l) }, onClick = { rrule = r; menu = "" }) }
                             }
                         }
-                        repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
+                    Sect(Icons.Rounded.Place) {
+                        TextField(location, { location = it }, Modifier.fillMaxWidth().padding(start = 0.dp), placeholder = { Text("Ort hinzufügen") },
+                            singleLine = true, colors = bare)
+                    }
+                    Sect(Icons.Rounded.Notifications) {
+                        reminders.forEach { m ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(reminderLabel(m, allDay), Modifier.weight(1f))
+                                IconButton(onClick = { reminders = reminders - m; remTouched = true }, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Rounded.Close, "Entfernen", Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                        if (reminders.size < 4) Box {
+                            Text(if (reminders.isEmpty()) "Erinnerung hinzufügen" else "Weitere Erinnerung", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth().clip(rs(8)).clickable { menu = "rem" }.padding(vertical = 10.dp))
+                            DropdownMenu(menu == "rem", { menu = "" }) {
+                                (if (allDay) allDayReminderChoices else reminderChoices.mapNotNull { (m, _) -> m }).filter { it !in reminders }.forEach { m ->
+                                    DropdownMenuItem(text = { Text(reminderLabel(m, allDay)) }, onClick = { reminders = (reminders + m).sorted(); remTouched = true; menu = "" })
+                                }
+                            }
+                        }
+                    }
+                    Sect(Icons.Rounded.CalendarMonth) {
+                        Box {
+                            Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { if (cals.isNotEmpty()) menu = "cal" }.padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(12.dp).clip(CircleShape).background(Color((cal?.color ?: 0) or 0xFF000000.toInt())))
+                                Text(cal?.let { c -> if (c.account.isNotBlank() && c.account != c.name) "${c.name} · ${c.account}" else c.name } ?: "Standard",
+                                    Modifier.padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            DropdownMenu(menu == "cal", { menu = "" }) {
+                                cals.forEach { c ->
+                                    DropdownMenuItem(
+                                        leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(Color(c.color or 0xFF000000.toInt()))) },
+                                        text = { Column { Text(c.name); if (c.account.isNotBlank() && c.account != c.name) Text(c.account, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+                                        onClick = { calId = c.id; menu = "" },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Sect(Icons.Rounded.Palette) {
+                        // colour circles fill each row evenly: calendar colour first, then the account's event colours
+                        val all = listOf(-1) + colors.indices.toList()
+                        all.chunked(7).forEach { row ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { i ->
+                                    val c = if (i < 0) (cal?.color ?: 0xFF3755C3.toInt()) else colors[i].color
+                                    val on = colorIdx == i
+                                    Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(Color(c or 0xFF000000.toInt()))
+                                        .border(if (on) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                        .clickable { colorIdx = i }, contentAlignment = Alignment.Center) {
+                                        if (on) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = Color.White)
+                                    }
+                                }
+                                repeat(7 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                    Sect(Icons.AutoMirrored.Rounded.Notes) {
+                        // only a line until a note is written; then the field (and the window) grows with the text
+                        if (!noteOpen) Text("Notiz hinzufügen", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth().clip(rs(8)).clickable { noteOpen = true }.padding(vertical = 10.dp))
+                        else OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth().padding(vertical = 4.dp).focusRequester(noteFocus),
+                            placeholder = { Text("Notiz") }, minLines = 2)
+                    }
+                    Spacer(Modifier.height(10.dp))
                 }
-                OutlinedTextField(notes, { notes = it }, label = { Text("Notizen") }, minLines = 1, maxLines = 6,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
-        },
-        confirmButton = {
-            TextButton(enabled = title.isNotBlank(), onClick = {
-                if (calId != com.multiapp.data.LocalCal.ID && !CalendarRepo.canWrite(ctx)) {
-                    perm.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
-                } else {
-                    var ed = if (endDate.isBefore(date)) date else endDate
-                    if (!allDay && ed == date && !end.isAfter(start)) ed = date.plusDays(1)
-                    val col = colors.getOrNull(colorIdx)
-                    val L = com.multiapp.data.LocalCal.ID
-                    // moving an event between the offline calendar and an account calendar: create new, remove old
-                    val moved = edit != null && ((edit.calId == L) != (calId == L) || (calId != L && edit.calId != calId))
-                    val err = CalendarRepo.insert(ctx, title.trim(), location.trim(), date, date.atTime(start), ed.atTime(end), allDay, notes.trim(), ed,
-                        calId = calId, reminders = reminders, rrule = rrule, color = col?.takeIf { it.key == null }?.color, colorKey = col?.key,
-                        editId = if (moved) null else edit?.id)
-                    if (err == null && moved && edit != null) CalendarRepo.delete(ctx, edit.id)
-                    if (err == null && edit == null && calId != null) { Store.settings = Store.settings.copy(lastCal = calId); Store.save() }
-                    if (err == null) { toast(ctx, "Termin gespeichert"); onDismiss(true) } else toast(ctx, err)
-                }
-            }) { Text("Speichern") }
-        },
-        dismissButton = { TextButton(onClick = { onDismiss(false) }) { Text("Abbrechen") } },
-    )
+        }
+    }
+    if (askDiscard) com.multiapp.ui.ConfirmDialog("Verwerfen?", "Der Termin ist noch nicht gespeichert.", "Verwerfen", { askDiscard = false }) { onDismiss(false) }
     when (pick) {
         "date" -> DatePick(date, { pick = "" }) { val shift = java.time.temporal.ChronoUnit.DAYS.between(date, endDate); date = it; endDate = it.plusDays(maxOf(0, shift)) }
         "endDate" -> DatePick(endDate, { pick = "" }) { endDate = if (it.isBefore(date)) date else it }
