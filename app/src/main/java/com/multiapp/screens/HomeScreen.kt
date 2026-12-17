@@ -93,6 +93,8 @@ import com.multiapp.ui.millisToTime
 import com.multiapp.ui.de
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 
 fun orderedTiles(s: Settings): List<Mod> {
@@ -115,6 +117,7 @@ fun HomeScreen(nav: Nav) {
     var updateDialog by remember { mutableStateOf(false) }
     var whatsNew by remember { mutableStateOf<Release?>(null) }
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     // Look for a new GitHub release when the start page opens (at most every 6 hours).
     LaunchedEffect(Unit) {
         if (System.currentTimeMillis() - Updater.lastCheck > 6 * 3600_000L) Updater.check(ctx)
@@ -152,6 +155,13 @@ fun HomeScreen(nav: Nav) {
                 if (settings.showCard) item(span = { GridItemSpan(2) }) {
                     TodayCard(settings, events, nav, onConnect = {
                         calPerm.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
+                    }, onHide = {
+                        val before = Store.settings
+                        Store.settings = before.copy(showCard = false); Store.save()
+                        scope.launch {
+                            val r = snackbar.showSnackbar("Ausgeblendet. Wieder einblenden: Einstellungen › Startseite", actionLabel = "Rückgängig", duration = SnackbarDuration.Long)
+                            if (r == SnackbarResult.ActionPerformed) { Store.settings = Store.settings.copy(showCard = true); Store.save() }
+                        }
                     })
                 }
                 val tiles = orderedTiles(settings).filter { it.name !in settings.hiddenTiles }
@@ -215,14 +225,14 @@ private fun Tile(m: Mod, info: String, compact: Boolean, onClick: () -> Unit) {
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         shadowElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth().height(if (compact) 108.dp else 132.dp),
+        modifier = Modifier.fillMaxWidth().height(if (compact) 126.dp else 142.dp),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
             ModIcon(m, 40.dp)
             Column {
                 Text(m.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, minLines = 2)
             }
         }
     }
@@ -248,13 +258,13 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
         "${fmtSize(st.totalBytes - st.availableBytes)} von ${fmtSize(st.totalBytes)} belegt"
     }.getOrDefault("Speicher durchsuchen")
     Mod.RECHNER -> Store.calcHistory.lastOrNull()?.substringAfterLast("= ")?.let { "Letzte: $it" } ?: "Rechnen & Umrechnen"
-    Mod.ARCHIVE -> Store.archives.lastOrNull()?.name ?: "ZIP packen, ZIP & RAR entpacken"
+    Mod.ARCHIVE -> Store.archives.lastOrNull()?.name ?: "RAR, 7z, ZIP und mehr entpacken"
     Mod.APPS -> "Apps als APK sichern"
-    Mod.EINSTELLUNGEN -> "Startseite, Berechtigungen"
+    Mod.EINSTELLUNGEN -> "Startseite, Rechte, Updates"
 }
 
 @Composable
-private fun TodayCard(s: Settings, events: List<Ev>, nav: Nav, onConnect: () -> Unit) {
+private fun TodayCard(s: Settings, events: List<Ev>, nav: Nav, onConnect: () -> Unit, onHide: () -> Unit) {
     val ctx = LocalContext.current
     val onP = MaterialTheme.colorScheme.onPrimary
     Surface(
@@ -262,7 +272,11 @@ private fun TodayCard(s: Settings, events: List<Ev>, nav: Nav, onConnect: () -> 
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Box {
+        IconButton(onClick = onHide, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(40.dp)) {
+            Icon(Icons.Rounded.VisibilityOff, "Heute-Karte ausblenden", tint = onP.copy(alpha = .85f))
+        }
+        Column(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 48.dp)) {
             if (s.cardEvents) {
                 if (!CalendarRepo.canRead(ctx)) {
                     Text("Termine aus deinem Kalender anzeigen?", color = onP)
@@ -309,6 +323,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, nav: Nav, onConnect: () -> 
                     }
                 }
             }
+        }
         }
     }
 }

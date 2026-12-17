@@ -15,6 +15,9 @@ enum class Kind { IMAGE, VIDEO, AUDIO, DOC, ARCHIVE, APK, OTHER }
 object FileOps {
     val root: File get() = Environment.getExternalStorageDirectory()
 
+    private val ARCHIVE_EXT get() = ArchiveOps.EXTENSIONS - setOf("img", "jar", "001")
+    private val ARCHIVE_SCAN = listOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "iso", "cab", "apks")
+
     fun hasAccess() = Environment.isExternalStorageManager()
 
     fun kind(f: File): Kind = when (f.extension.lowercase()) {
@@ -22,8 +25,8 @@ object FileOps {
         "mp4", "mkv", "webm", "3gp", "mov", "avi" -> Kind.VIDEO
         "mp3", "m4a", "aac", "ogg", "wav", "flac", "opus", "amr" -> Kind.AUDIO
         "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "ods", "csv", "rtf", "md", "epub" -> Kind.DOC
-        "zip", "rar", "7z", "tar", "gz", "apks" -> Kind.ARCHIVE
         "apk", "xapk" -> Kind.APK
+        in ARCHIVE_EXT -> Kind.ARCHIVE
         else -> Kind.OTHER
     }
 
@@ -101,7 +104,7 @@ object FileOps {
             Kind.AUDIO -> "${MediaStore.Files.FileColumns.MEDIA_TYPE}=?" to arrayOf("${MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO}")
             Kind.DOC -> listOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "csv", "epub")
                 .joinToString(" OR ") { "$data LIKE ?" } to listOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "csv", "epub").map { "%.$it" }.toTypedArray()
-            Kind.ARCHIVE -> listOf("zip", "rar", "7z", "apks").joinToString(" OR ") { "$data LIKE ?" } to arrayOf("%.zip", "%.rar", "%.7z", "%.apks")
+            Kind.ARCHIVE -> ARCHIVE_SCAN.joinToString(" OR ") { "$data LIKE ?" } to ARCHIVE_SCAN.map { "%.$it" }.toTypedArray()
             Kind.APK -> "$data LIKE ?" to arrayOf("%.apk")
             Kind.OTHER -> null to null
         }

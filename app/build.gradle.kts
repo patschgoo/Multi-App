@@ -16,6 +16,8 @@ android {
         val build = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionCode = build
         versionName = "1.0.$build"
+        // Phones only: keeps the 7-Zip native library out of the APK for emulator ABIs.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // Release key from CI secrets (KEYSTORE_FILE + KEYSTORE_PASSWORD). Without them, release
@@ -67,5 +69,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("net.lingala.zip4j:zip4j:2.11.5")
-    implementation("com.github.junrar:junrar:7.5.5")
+    // 7-Zip: RAR 4/5, 7z, TAR, GZ, BZ2, ISO, CAB, ARJ, LZH, … (native, arm only below)
+    implementation("com.sorrowblue.sevenzipjbinding:7-Zip-JBinding-4Android:16.02-2.4")
+    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.tukaani:xz:1.10")
 }

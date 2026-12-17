@@ -166,7 +166,7 @@ fun FilesScreen(nav: Nav) {
     fun openFile(f: File) {
         when {
             f.isDirectory -> view = FView.Dir(f)
-            ArchiveOps.isArchive(f) && f.extension.lowercase() in setOf("zip", "rar") -> nav.open(Mod.ARCHIVE, "extract:${f.absolutePath}")
+            ArchiveOps.isArchive(f) && f.extension.lowercase() !in setOf("apks", "xapk", "jar", "img") -> nav.open(Mod.ARCHIVE, "extract:${f.absolutePath}")
             !FileOps.open(ctx, f) -> toast(ctx, "Keine App zum Öffnen von .${f.extension} gefunden")
         }
     }
@@ -305,12 +305,12 @@ fun FilesScreen(nav: Nav) {
     }
     pack?.let { files ->
         PackDialog(files.first().nameWithoutExtension.let { if (files.size > 1) (files.first().parentFile?.name ?: it) else it },
-            onDismiss = { pack = null }) { name, pw ->
+            onDismiss = { pack = null }) { name, pw, fmt ->
             pack = null
             val dir = files.first().parentFile ?: ArchiveOps.downloads
-            val dest = ArchiveOps.uniqueFile(dir, "$name.zip")
+            val dest = ArchiveOps.uniqueFile(dir, "$name.${fmt.ext}")
             scope.launch {
-                val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.packFiles(files, dest, pw) } }
+                val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.packFiles(files, dest, pw, fmt) } }
                 toast(ctx, r.fold({ "${dest.name} erstellt" }, { "Packen fehlgeschlagen: ${it.message}" })); refresh++
             }
         }
@@ -398,7 +398,7 @@ private fun FilesHome(refresh: Int, access: Boolean, onDir: (File) -> Unit, onCa
     val total = st?.totalBytes ?: 1L
     val used = total - (st?.availableBytes ?: 0L)
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
         item {
             Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clickable { onDir(FileOps.root) }) {
