@@ -60,7 +60,7 @@ fun SettingsScreen(nav: Nav) {
 
     Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-            Section("Startseite") { CustomizeContent() }
+            Section("Startseite") { CustomizeContent(scroll = false) }
             Section("Berechtigungen") { androidx.compose.runtime.key(tick) {
                 PermRow("Kalender", "Termine lesen und anlegen (synchron mit Google Kalender)", CalendarRepo.canRead(ctx)) {
                     cal.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))

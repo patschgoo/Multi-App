@@ -72,6 +72,10 @@ object ArchiveOps {
         "swm", "xar", "pkg", "chm", "udf", "img", "fat", "ntfs", "hfs", "msi", "001",
     )
     private val ZIP4J = setOf("zip", "apks", "xapk", "jar")
+    /** Zip based files that can also be looked into (an .apk is a ZIP too). */
+    private val ZIPLIKE = ZIP4J + setOf("apk", "aab", "docx", "xlsx", "pptx", "odt", "ods", "epub", "cbz")
+    /** Files whose contents can be browsed in Dateien. */
+    fun canBrowse(f: File) = f.isFile && f.extension.lowercase().let { it in EXTENSIONS || it in ZIPLIKE }
 
     fun isArchive(f: File) = f.isFile && f.extension.lowercase() in EXTENSIONS
 
@@ -254,6 +258,8 @@ object ArchiveOps {
 
     private class Extract(
         val archive: IInArchive, val file: File, val dest: File?, val password: String?, val count: Int,
+        /** Folder prefix inside the archive that is left out of the target paths ("" = keep full paths). */
+        val strip: String = "",
     ) : IArchiveExtractCallback, ICryptoGetTextPassword {
         var errors = 0
         var files = 0
@@ -270,6 +276,7 @@ object ArchiveOps {
                 if (file.extension.lowercase() in setOf("tgz", "taz", "tbz", "tbz2")) "$it.tar" else it
             }
             ArchiveJob.detail = path
+            if (strip.isNotEmpty() && path.startsWith(strip)) path = path.removePrefix(strip)
             if (dest == null || extractAskMode != ExtractAskMode.EXTRACT) return if (isDir) null else ISequentialOutStream { it.size }
             val target = File(dest, path)
             if (!target.canonicalPath.startsWith(dest.canonicalPath + File.separator)) return null // path outside the folder
@@ -301,6 +308,124 @@ object ArchiveOps {
     }
 
     /** Packs files/folders into ZIP (AES-256), 7z (AES-256, names hidden too) or TAR. Blocking. */
+    // ---------- looking inside without unpacking ----------
+
+    /** One entry of an archive. [path] uses "/" and never starts with one. */
+    data class Entry(val index: Int, val path: String, val isDir: Boolean, val size: Long, val time: Long?)
+
+    /** Lists what is inside. Throws [NeedsPassword] when even the names are encrypted. Blocking. */
+    fun list(file: File, password: String?): List<Entry> {
+        val ext = file.extension.lowercase()
+        return when (ext) {
+            in ZIPLIKE -> {
+                val z = ZipFile(file)
+                if (z.isEncrypted && !password.isNullOrEmpty()) z.setPassword(password.toCharArray())
+                z.fileHeaders.mapIndexed { i, h ->
+                    Entry(i, h.fileName.replace('\\', '/').trimStart('/').trimEnd('/'), h.isDirectory, h.uncompressedSize, h.lastModifiedTimeEpoch)
+                }
+            }
+            "xz", "txz", "lzma", "tlz" -> {
+                val name = if (ext == "txz" || ext == "tlz") file.nameWithoutExtension + ".tar" else file.nameWithoutExtension
+                listOf(Entry(0, name, false, -1, file.lastModified()))
+            }
+            else -> {
+                val volumes = Volumes(file, password)
+                val archive: IInArchive = try {
+                    SevenZip.openInArchive(null, volumes.open(file.absolutePath), volumes)
+                } catch (e: SevenZipException) {
+                    volumes.close()
+                    if (volumes.askedPassword) throw if (password.isNullOrEmpty()) NeedsPassword() else WrongPassword()
+                    throw IllegalStateException("Format nicht erkannt oder Archiv beschädigt")
+                }
+                try {
+                    (0 until archive.numberOfItems).map { i ->
+                        var path = archive.getStringProperty(i, PropID.PATH)?.replace('\\', '/')?.trim('/')
+                        if (path.isNullOrBlank()) path = file.name.substringBeforeLast('.').let {
+                            if (file.extension.lowercase() in setOf("tgz", "taz", "tbz", "tbz2")) "$it.tar" else it
+                        }
+                        Entry(
+                            i, path, archive.getProperty(i, PropID.IS_FOLDER) == true,
+                            (archive.getProperty(i, PropID.SIZE) as? Long) ?: -1L,
+                            (archive.getProperty(i, PropID.LAST_MODIFICATION_TIME) as? java.util.Date)?.time,
+                        )
+                    }
+                } finally {
+                    runCatching { archive.close() }
+                    volumes.close()
+                }
+            }
+        }
+    }
+
+    /**
+     * Extracts only [entries] (files, and everything below folders) into [dest].
+     * Paths keep their place below [strip], the folder being looked at. Blocking.
+     */
+    fun extractEntries(file: File, password: String?, all: List<Entry>, entries: List<Entry>, strip: String, dest: File) {
+        val chosen = all.filter { e -> entries.any { s -> e.index == s.index || (s.isDir && e.path.startsWith(s.path + "/")) } }
+        ArchiveJob.start("Entpacke aus ${file.name}")
+        try {
+            dest.mkdirs()
+            when (file.extension.lowercase()) {
+                in ZIPLIKE -> {
+                    val z = ZipFile(file)
+                    if (z.isEncrypted) {
+                        if (password.isNullOrEmpty()) throw NeedsPassword()
+                        z.setPassword(password.toCharArray())
+                    }
+                    val headers = z.fileHeaders
+                    try {
+                        chosen.forEachIndexed { i, e ->
+                            val h = headers[e.index]
+                            val rel = e.path.removePrefix(strip)
+                            val target = File(dest, rel)
+                            if (!target.canonicalPath.startsWith(dest.canonicalPath + File.separator)) return@forEachIndexed
+                            if (h.isDirectory) target.mkdirs()
+                            else { target.parentFile?.mkdirs(); z.getInputStream(h).use { ins -> target.outputStream().use { ins.copyTo(it) } } }
+                            ArchiveJob.progress = (i + 1f) / chosen.size
+                            ArchiveJob.detail = e.path
+                        }
+                    } catch (ex: net.lingala.zip4j.exception.ZipException) {
+                        if (ex.type == net.lingala.zip4j.exception.ZipException.Type.WRONG_PASSWORD) throw WrongPassword()
+                        throw ex
+                    }
+                }
+                "xz", "txz", "lzma", "tlz" -> streamExtract(file, dest)
+                else -> {
+                    val volumes = Volumes(file, password)
+                    val archive = try { SevenZip.openInArchive(null, volumes.open(file.absolutePath), volumes) }
+                    catch (e: SevenZipException) { volumes.close(); throw if (password.isNullOrEmpty()) NeedsPassword() else WrongPassword() }
+                    try {
+                        val idx = chosen.map { it.index }.sorted().toIntArray()
+                        val encrypted = idx.any { archive.getProperty(it, PropID.ENCRYPTED) == true }
+                        if (encrypted && password.isNullOrEmpty()) throw NeedsPassword()
+                        val cb = Extract(archive, file, dest, password, idx.size, strip)
+                        try { archive.extract(idx, false, cb) }
+                        catch (e: SevenZipException) { if (encrypted && cb.badPassword) throw WrongPassword(); throw IllegalStateException(e.message ?: "Fehler beim Entpacken") }
+                        finally { cb.closeCurrent() }
+                        if (cb.badPassword) throw WrongPassword()
+                        if (cb.errors > 0) throw IllegalStateException("${cb.errors} Dateien sind beschädigt")
+                    } finally {
+                        runCatching { archive.close() }
+                        volumes.close()
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            throw e
+        } finally {
+            ArchiveJob.done()
+        }
+    }
+
+    /** Unpacks one file into the cache so it can be opened with another app. */
+    fun extractToCache(ctx: Context, file: File, password: String?, all: List<Entry>, e: Entry): File {
+        val dir = File(ctx.cacheDir, "archive-view/" + System.nanoTime()).apply { mkdirs() }
+        val strip = e.path.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
+        extractEntries(file, password, all, listOf(e), strip, dir)
+        return File(dir, e.path.removePrefix(strip))
+    }
+
     fun packFiles(files: List<File>, dest: File, password: String?, format: PackFormat = PackFormat.ZIP) {
         ArchiveJob.start("Packe ${dest.name}")
         try {

@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import android.Manifest
 import android.os.Environment
 import android.os.StatFs
@@ -143,7 +145,12 @@ fun HomeScreen(nav: Nav) {
             snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 80.dp)) },
             topBar = {
                 TopAppBar(
-                    title = { Text("Multi-App") },
+                    title = {
+                        Column {
+                            Text("Multi-App")
+                            Text(today.deLong(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
                     actions = {
                         IconButton(onClick = {
                             (ctx as? android.app.Activity)?.let { a -> com.multiapp.data.QrScanner.start(a) { m -> com.multiapp.ui.toast(ctx, m) } }
@@ -154,19 +161,14 @@ fun HomeScreen(nav: Nav) {
                 )
             },
         ) { pad ->
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 96.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            // Everything fits on one screen: the tiles share whatever height the card leaves.
+            Column(
+                Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).navigationBarsPadding()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 84.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item(span = { GridItemSpan(2) }) {
-                    Text(today.deLong(), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp, bottom = 2.dp))
-                }
-                Updater.available?.let { rel ->
-                    item(span = { GridItemSpan(2) }) { UpdateBanner(rel) { updateDialog = true } }
-                }
-                if (settings.showCard) item(span = { GridItemSpan(2) }) {
+                Updater.available?.let { rel -> UpdateBanner(rel) { updateDialog = true } }
+                if (settings.showCard) {
                     TodayCard(settings, events, countdown, nav, onConnect = {
                         calPerm.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
                     }, onHide = {
@@ -179,7 +181,14 @@ fun HomeScreen(nav: Nav) {
                     })
                 }
                 val tiles = orderedTiles(settings).filter { it.name !in settings.hiddenTiles }
-                items(tiles, key = { it.name }) { m -> Tile(m, tileInfo(m, events), settings.showCard) { nav.open(m) } }
+                Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    tiles.chunked(2).forEach { row ->
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { m -> Tile(m, tileInfo(m, events), Modifier.weight(1f).fillMaxHeight()) { nav.open(m) } }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
             }
         }
 
@@ -234,20 +243,34 @@ private fun QuickBtn(icon: ImageVector, label: String, color: Color, onClick: ()
 }
 
 @Composable
-private fun Tile(m: Mod, info: String, compact: Boolean, onClick: () -> Unit) {
+private fun Tile(m: Mod, info: String, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         shadowElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth().height(if (compact) 126.dp else 142.dp),
+        modifier = modifier,
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            ModIcon(m, 40.dp)
-            Column {
-                Text(m.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, minLines = 2)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (maxHeight < 104.dp) {
+                // Small tiles: icon beside the text.
+                Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ModIcon(m, if (maxHeight < 64.dp) 30.dp else 36.dp)
+                    Column(Modifier.padding(start = 10.dp)) {
+                        Text(m.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (maxHeight >= 64.dp) Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (maxHeight >= 84.dp) 2 else 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    ModIcon(m, 40.dp)
+                    Column {
+                        Text(m.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
     }
@@ -368,10 +391,11 @@ fun CustomizeDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-fun CustomizeContent() {
+fun CustomizeContent(scroll: Boolean = true) {
     val s = Store.settings
     fun set(n: Settings) { Store.settings = n; Store.save() }
-    Column(Modifier.verticalScroll(rememberScrollState())) {
+    // In Settings the page itself scrolls; a second scroll inside it crashes.
+    Column(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier) {
         SwitchRow("Heute-Karte anzeigen", s.showCard) { set(s.copy(showCard = it)) }
         if (s.showCard) {
             SwitchRow("  Termine", s.cardEvents) { set(s.copy(cardEvents = it)) }
