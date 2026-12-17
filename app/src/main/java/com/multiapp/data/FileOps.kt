@@ -116,6 +116,63 @@ object FileOps {
         "${MediaStore.Files.FileColumns.MIME_TYPE} IS NOT NULL", null, limit * 3)
         .filter { !it.absolutePath.contains("/Android/") && !it.name.startsWith(".") }.take(limit)
 
+    /** Files whose name contains [q] (from the media index). */
+    fun search(ctx: Context, q: String, limit: Int = 30): List<File> = query(ctx, MediaStore.Files.getContentUri("external"),
+        MediaStore.Files.FileColumns.DATA, "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?", arrayOf("%$q%"), limit * 2)
+        .filter { !it.absolutePath.contains("/Android/") }.take(limit)
+
+    /** The biggest files on the phone. */
+    fun largest(ctx: Context, limit: Int = 40): List<Pair<File, Long>> {
+        val out = mutableListOf<Pair<File, Long>>()
+        runCatching {
+            ctx.contentResolver.query(MediaStore.Files.getContentUri("external"),
+                arrayOf(MediaStore.Files.FileColumns.DATA, MediaStore.Files.FileColumns.SIZE),
+                "${MediaStore.Files.FileColumns.SIZE} > ?", arrayOf("${10L * 1024 * 1024}"),
+                "${MediaStore.Files.FileColumns.SIZE} DESC")?.use { c ->
+                while (c.moveToNext() && out.size < limit) {
+                    val f = File(c.getString(0) ?: continue)
+                    if (f.isFile) out += f to c.getLong(1)
+                }
+            }
+        }
+        return out
+    }
+
+    /** Groups of identical files (same size, then same content hash). Biggest waste first. */
+    fun duplicates(ctx: Context, maxGroups: Int = 40): List<List<File>> {
+        val bySize = mutableMapOf<Long, MutableList<File>>()
+        runCatching {
+            ctx.contentResolver.query(MediaStore.Files.getContentUri("external"),
+                arrayOf(MediaStore.Files.FileColumns.DATA, MediaStore.Files.FileColumns.SIZE),
+                "${MediaStore.Files.FileColumns.SIZE} > ?", arrayOf("${100L * 1024}"), null)?.use { c ->
+                while (c.moveToNext()) {
+                    val path = c.getString(0) ?: continue
+                    if (path.contains("/Android/")) continue
+                    bySize.getOrPut(c.getLong(1)) { mutableListOf() }.add(File(path))
+                }
+            }
+        }
+        val groups = mutableListOf<List<File>>()
+        bySize.entries.filter { it.value.size > 1 }.sortedByDescending { it.key }.forEach { (_, files) ->
+            if (groups.size >= maxGroups) return@forEach
+            files.filter { it.isFile }.groupBy { runCatching { hash(it) }.getOrNull() }
+                .filter { it.key != null && it.value.size > 1 }.values.forEach { groups += it }
+        }
+        return groups.sortedByDescending { g -> g.first().length() * (g.size - 1) }.take(maxGroups)
+    }
+
+    /** SHA-256 of the first and last MB plus the size: fast and good enough to find copies. */
+    private fun hash(f: File): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(1 shl 20)
+        java.io.RandomAccessFile(f, "r").use { r ->
+            var n = r.read(buf); if (n > 0) md.update(buf, 0, n)
+            if (r.length() > buf.size * 2L) { r.seek(r.length() - buf.size); n = r.read(buf); if (n > 0) md.update(buf, 0, n) }
+        }
+        md.update(f.length().toString().toByteArray())
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
     private fun query(ctx: Context, uri: Uri, data: String, sel: String?, args: Array<String>?, limit: Int): List<File> {
         val out = mutableListOf<File>()
         runCatching {

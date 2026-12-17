@@ -94,6 +94,7 @@ fun IcsImportDialog(events: List<IcsEvent>, onDismiss: () -> Unit) {
 }
 
 /** Paste or share a list; one task per line. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun TaskImportDialog(initial: String, defaultList: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     val ctx = LocalContext.current

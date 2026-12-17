@@ -104,12 +104,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.rounded.Insights
 
 private sealed class FView {
     data object Home : FView()
     data class Dir(val dir: File) : FView()
     data class Cat(val kind: Kind, val title: String) : FView()
     data object Trash : FView()
+    data object Analysis : FView()
 }
 
 fun kindIcon(k: Kind): Pair<ImageVector, Color> = when (k) {
@@ -176,6 +179,7 @@ fun FilesScreen(nav: Nav) {
         is FView.Dir -> if (v.dir == FileOps.root) "Interner Speicher" else v.dir.name
         is FView.Cat -> v.title
         FView.Trash -> "Papierkorb"
+        FView.Analysis -> "Speicheranalyse"
     }
 
     Scaffold(
@@ -251,7 +255,8 @@ fun FilesScreen(nav: Nav) {
             }
             when (val v = view) {
                 FView.Home -> FilesHome(refresh, access, onDir = { view = FView.Dir(it) }, onCat = { k, t -> view = FView.Cat(k, t) },
-                    onApps = { nav.open(Mod.APPS) }, onTrash = { view = FView.Trash }, onFile = { openFile(it) })
+                    onApps = { nav.open(Mod.APPS) }, onTrash = { view = FView.Trash }, onFile = { openFile(it) }, onAnalysis = { view = FView.Analysis })
+                FView.Analysis -> StorageAnalysis(refresh, onFile = { openFile(it) }) { refresh++ }
                 is FView.Dir -> {
                     Breadcrumb(v.dir) { view = if (it == null) FView.Home else FView.Dir(it) }
                     val files by produceState(emptyList<File>(), v.dir, refresh, access) { value = withContext(Dispatchers.IO) { FileOps.list(v.dir) } }
@@ -390,7 +395,7 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
 }
 
 @Composable
-private fun FilesHome(refresh: Int, access: Boolean, onDir: (File) -> Unit, onCat: (Kind, String) -> Unit, onApps: () -> Unit, onTrash: () -> Unit, onFile: (File) -> Unit) {
+private fun FilesHome(refresh: Int, access: Boolean, onDir: (File) -> Unit, onCat: (Kind, String) -> Unit, onApps: () -> Unit, onTrash: () -> Unit, onFile: (File) -> Unit, onAnalysis: () -> Unit) {
     val ctx = LocalContext.current
     val usage by produceState(emptyMap<Kind, Long>(), refresh, access) { value = withContext(Dispatchers.IO) { FileOps.usage(ctx) } }
     val recent by produceState(emptyList<File>(), refresh, access) { value = withContext(Dispatchers.IO) { FileOps.recent(ctx) } }
@@ -422,6 +427,9 @@ private fun FilesHome(refresh: Int, access: Boolean, onDir: (File) -> Unit, onCa
                                 Text(" $n ${fmtSize(usage[k] ?: 0)}", style = MaterialTheme.typography.labelSmall)
                             }
                         }
+                    }
+                    TextButton(onClick = onAnalysis, modifier = Modifier.padding(top = 4.dp)) {
+                        Icon(Icons.Rounded.Insights, null, Modifier.size(18.dp)); Text("  Speicher analysieren: große und doppelte Dateien")
                     }
                 }
             }
@@ -470,5 +478,64 @@ private fun FilesHome(refresh: Int, access: Boolean, onDir: (File) -> Unit, onCa
                 }
             }
         }
+    }
+}
+
+/** Big files and duplicates, each with a button to move it to the Papierkorb. */
+@Composable
+private fun StorageAnalysis(refresh: Int, onFile: (File) -> Unit, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    var tab by remember { mutableStateOf(0) }
+    var gone by remember { mutableStateOf(setOf<String>()) }
+    val big by produceState<List<Pair<File, Long>>?>(null, refresh) { value = withContext(Dispatchers.IO) { FileOps.largest(ctx) } }
+    val dups by produceState<List<List<File>>?>(null, refresh, tab) {
+        if (tab == 1 && value == null) value = withContext(Dispatchers.IO) { FileOps.duplicates(ctx) }
+    }
+    fun trash(f: File) {
+        if (FileOps.moveToTrash(ctx, f)) { gone = gone + f.absolutePath; onChanged() } else toast(ctx, "Konnte nicht verschoben werden")
+    }
+    Column {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(tab == 0, { tab = 0 }, label = { Text("Große Dateien") })
+            FilterChip(tab == 1, { tab = 1 }, label = { Text("Doppelte Dateien") })
+        }
+        if (tab == 0) {
+            val list = big
+            if (list == null) Text("Suche große Dateien …", Modifier.padding(20.dp))
+            else LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                item { Text("${list.size} Dateien über 10 MB · zusammen ${fmtSize(list.sumOf { it.second })}", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                items(list.filter { it.first.absolutePath !in gone }, key = { it.first.absolutePath }) { (f, size) -> AnalysisRow(f, "${fmtSize(size)} · ${f.parentFile?.name}", { onFile(f) }) { trash(f) } }
+            }
+        } else {
+            val groups = dups
+            if (groups == null) Text("Vergleiche Dateien … das kann einen Moment dauern.", Modifier.padding(20.dp))
+            else if (groups.isEmpty()) Text("Keine doppelten Dateien gefunden.", Modifier.padding(20.dp))
+            else LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                item {
+                    val waste = groups.sumOf { g -> g.first().length() * (g.size - 1) }
+                    Text("${groups.size} Gruppen · ${fmtSize(waste)} könnten frei werden. Die erste Datei jeder Gruppe bleibt am besten.",
+                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                groups.forEachIndexed { gi, g ->
+                    item(key = "h$gi") {
+                        Text("${g.size}× ${fmtSize(g.first().length())}", Modifier.padding(start = 16.dp, top = 10.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                    }
+                    items(g.filter { it.absolutePath !in gone }, key = { "d$gi" + it.absolutePath }) { f -> AnalysisRow(f, f.parent ?: "", { onFile(f) }) { trash(f) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnalysisRow(f: File, sub: String, onOpen: () -> Unit, onTrash: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        val (ic, c) = kindIcon(FileOps.kind(f))
+        IconTile(ic, c, 36.dp)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onTrash) { Icon(Icons.Rounded.Delete, "In den Papierkorb") }
     }
 }

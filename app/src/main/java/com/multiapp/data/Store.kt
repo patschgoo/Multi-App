@@ -92,9 +92,9 @@ object Store {
     /** bumped when calendar data changed so screens reload */
     var calVersion by mutableIntStateOf(0)
 
-    @Synchronized
     lateinit var app: Context
 
+    @Synchronized
     fun load(ctx: Context) {
         app = ctx.applicationContext
         if (onChanged == null) onChanged = { Widgets.requestUpdate(app) }
