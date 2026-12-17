@@ -1,5 +1,9 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.rounded.Repeat
+import com.multiapp.data.Repeat
+
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -105,9 +109,11 @@ fun TasksScreen(nav: Nav) {
     var menu by remember { mutableStateOf(false) }
     var confirmDelList by remember { mutableStateOf(false) }
 
+    var importText by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         val a = nav.take()
         if (a == "new") adding = true
+        if (a?.startsWith("import:") == true) importText = a.removePrefix("import:")
         if (a?.startsWith("open:") == true) openId = a.removePrefix("open:").toLongOrNull()
     }
 
@@ -134,11 +140,11 @@ fun TasksScreen(nav: Nav) {
     Scaffold(
         topBar = {
             ModuleTopBar("Aufgaben", nav) {
-                if (ownList && filter != Task.DEFAULT_LIST) {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
-                    DropdownMenu(menu, { menu = false }) {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text("Aus Text importieren") }, onClick = { menu = false; importText = "" })
+                    if (ownList && filter != Task.DEFAULT_LIST)
                         DropdownMenuItem(text = { Text("Liste „$filter“ löschen") }, onClick = { menu = false; confirmDelList = true })
-                    }
                 }
             }
         },
@@ -192,6 +198,9 @@ fun TasksScreen(nav: Nav) {
             Store.taskLists.add(name.trim()); Store.save(); filter = name.trim()
         }
     }
+    importText?.let { t ->
+        TaskImportDialog(t, if (ownList) filter else Task.DEFAULT_LIST, onDismiss = { importText = null }) { l -> importText = null; filter = l }
+    }
     if (confirmDelList) ConfirmDialog("Liste löschen?", "Die Liste „$filter“ und alle ihre Aufgaben werden gelöscht.", onDismiss = { confirmDelList = false }) {
         Store.tasks.removeAll { it.list == filter }
         Store.taskLists.remove(filter)
@@ -220,6 +229,7 @@ private fun TaskRow(t: Task, filter: String, onOpen: () -> Unit) {
                     if (t.steps.isNotEmpty()) add("${t.steps.count { it.done }} von ${t.steps.size}")
                     t.dueDate?.let { add(if (t.overdue) "Überfällig, ${relDay(it)}" else relDay(it)) }
                     t.reminder?.let { add("Erinnerung ${millisToTime(it).de()}") }
+                    Repeat.of(t.repeat)?.let { add(it.label) }
                 }
                 if (parts.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (t.steps.isNotEmpty()) Icon(Icons.Rounded.AccountTree, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -288,6 +298,7 @@ private fun TaskDetail(t: Task, nav: Nav, onClose: () -> Unit) {
     fun cur() = Store.tasks.firstOrNull { it.id == t.id } ?: t
     fun upd(n: Task) { Store.upsertTask(n); Reminders.schedule(ctx, n) }
     fun close() { upd(cur().copy(title = title.ifBlank { t.title }, note = note)); onClose() }
+    var repeatMenu by remember { mutableStateOf(false) }
     BackHandler { close() }
 
     Scaffold(topBar = {
@@ -332,6 +343,19 @@ private fun TaskDetail(t: Task, nav: Nav, onClose: () -> Unit) {
             }
             DetailRow(Icons.Rounded.Event, t.dueDate?.let { "Fällig: ${relDay(it)}" } ?: "Fälligkeitsdatum hinzufügen", t.due != null,
                 onClear = { upd(t.copy(due = null)) }) { pick = "due" }
+            Box {
+                val rep = Repeat.of(t.repeat)
+                DetailRow(Icons.Rounded.Repeat, rep?.let { "Wiederholen: ${it.label}" } ?: "Wiederholen", rep != null,
+                    onClear = { upd(t.copy(repeat = null)) }) { repeatMenu = true }
+                DropdownMenu(repeatMenu, { repeatMenu = false }) {
+                    Repeat.entries.forEach { r ->
+                        DropdownMenuItem(text = { Text(r.label) }, onClick = {
+                            repeatMenu = false
+                            upd(cur().copy(repeat = r.key, due = cur().due ?: LocalDate.now().toEpochDay()))
+                        })
+                    }
+                }
+            }
             Row {
                 DetailRow(Icons.AutoMirrored.Rounded.List, "Liste: ${t.list}", false, onClear = {}) { listMenu = true }
                 DropdownMenu(listMenu, { listMenu = false }) {

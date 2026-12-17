@@ -13,6 +13,11 @@ One Android app that combines the most-used features of seven apps:
 | Rechner | Google Calculator | Calculator with history, converter with 15 categories incl. ECB currency rates |
 | Apps sichern | APK Extractor | App list, multi-select export/share, detail sheet with .apks bundle or base APK |
 
+Also: home screen widgets (Heute, Aufgaben, Schnelle Notiz), global search on the start page, imports
+(.txt notes and folders, .ics files, tasks from text or the share menu, contact birthdays), repeating
+tasks and note reminders, backup/restore to one ZIP, an optional app or notes lock (fingerprint or
+password), and storage analysis (big and duplicate files).
+
 Built with Kotlin and Jetpack Compose (Material 3), German UI, min. Android 10.
 
 ## Install and updates

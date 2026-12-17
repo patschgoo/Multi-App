@@ -38,6 +38,17 @@ import com.multiapp.data.FileOps
 import com.multiapp.data.Store
 import com.multiapp.ui.ModuleTopBar
 import com.multiapp.ui.Nav
+import com.multiapp.ui.ConfirmDialog
+import com.multiapp.ui.toast
+import com.multiapp.data.Backup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(nav: Nav) {
@@ -45,6 +56,7 @@ fun SettingsScreen(nav: Nav) {
     var tick by remember { mutableIntStateOf(0) }
     val cal = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++; Store.calVersion++ }
     val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    val contacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++; Store.calVersion++ }
 
     Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
@@ -52,6 +64,9 @@ fun SettingsScreen(nav: Nav) {
             Section("Berechtigungen") { androidx.compose.runtime.key(tick) {
                 PermRow("Kalender", "Termine lesen und anlegen (synchron mit Google Kalender)", CalendarRepo.canRead(ctx)) {
                     cal.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
+                }
+                PermRow("Kontakte", "Geburtstage im Kalender anzeigen", com.multiapp.data.Birthdays.allowed(ctx)) {
+                    contacts.launch(Manifest.permission.READ_CONTACTS)
                 }
                 PermRow("Alle Dateien", "Für den Dateimanager und Archive", FileOps.hasAccess()) {
                     runCatching { ctx.startActivity(Intent(SysSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))) }
@@ -64,6 +79,8 @@ fun SettingsScreen(nav: Nav) {
                     PermRow("Benachrichtigungen", "Für Erinnerungen an Aufgaben", ok) { notif.launch(Manifest.permission.POST_NOTIFICATIONS) }
                 }
             } }
+            Section("Sicherung") { BackupSection() }
+            Section("Sperre") { LockSection() }
             Section("Über") {
                 UpdateSection()
                 Text("Kalender, Aufgaben, Notizen, Dateien, Archive, Rechner und App-Sicherung in einer App. Deine Daten bleiben auf dem Gerät; geladen werden nur die Währungskurse der Europäischen Zentralbank und Updates von GitHub.",
@@ -91,5 +108,39 @@ private fun PermRow(title: String, sub: String, granted: Boolean, onGrant: () ->
             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (granted) Text("Erlaubt", color = MaterialTheme.colorScheme.primary) else TextButton(onClick = onGrant) { Text("Erlauben") }
+    }
+}
+
+@Composable
+private fun BackupSection() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<Pair<String, Map<String, ByteArray>>?>(null) }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u ->
+        if (u != null) scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { Backup.export(ctx, u) } }
+            toast(ctx, r.fold({ "Gesichert: $it" }, { "Sichern fehlgeschlagen: ${it.message}" }))
+        }
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u) } }
+            r.onSuccess { pending = it }.onFailure { toast(ctx, it.message ?: "Datei nicht lesbar") }
+        }
+    }
+    Text("Alle Aufgaben, Notizen (mit Fotos), Listen, Ordner und Einstellungen in einer Datei, z. B. für ein neues Handy. Termine liegen schon in deinem Kalender-Konto.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = { save.launch("Multi-App-Sicherung-${java.time.LocalDate.now()}.zip") }) { Text("Sichern") }
+        OutlinedButton(onClick = { open.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text("Wiederherstellen") }
+    }
+    pending?.let { (json, images) ->
+        ConfirmDialog("Sicherung wiederherstellen?", "Deine aktuellen Aufgaben, Notizen und Einstellungen werden durch die Sicherung ersetzt.",
+            "Wiederherstellen", { pending = null }) {
+            pending = null
+            runCatching { Backup.apply(ctx, json, images) }
+                .onSuccess { toast(ctx, "Wiederhergestellt: ${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben") }
+                .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${it.message}") }
+        }
     }
 }

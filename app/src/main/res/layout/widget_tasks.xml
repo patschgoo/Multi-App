@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="14dp" android:background="@drawable/widget_bg">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:textColor="@color/w_accent" android:textSize="15sp" android:textStyle="bold" android:text="Mein Tag" />
+        <TextView android:id="@+id/add" android:layout_width="36dp" android:layout_height="36dp" android:gravity="center"
+            android:background="@drawable/widget_chip" android:textColor="@color/w_fg" android:textSize="20sp" android:text="+"
+            android:contentDescription="Neue Aufgabe" />
+    </LinearLayout>
+    <TextView android:id="@+id/t1" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_fg" android:textSize="15sp" android:maxLines="1" android:ellipsize="end"
+        android:paddingTop="3dp" android:visibility="gone" />
+    <TextView android:id="@+id/t2" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_fg" android:textSize="15sp" android:maxLines="1" android:ellipsize="end"
+        android:paddingTop="3dp" android:visibility="gone" />
+    <TextView android:id="@+id/t3" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_fg" android:textSize="15sp" android:maxLines="1" android:ellipsize="end"
+        android:paddingTop="3dp" android:visibility="gone" />
+    <TextView android:id="@+id/t4" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_fg" android:textSize="15sp" android:maxLines="1" android:ellipsize="end"
+        android:paddingTop="3dp" android:visibility="gone" />
+    <TextView android:id="@+id/t5" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_fg" android:textSize="15sp" android:maxLines="1" android:ellipsize="end"
+        android:paddingTop="3dp" android:visibility="gone" />
+    <TextView android:id="@+id/t6" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_fg" android:textSize="15sp" android:maxLines="1" android:ellipsize="end"
+        android:paddingTop="3dp" android:visibility="gone" />
+    <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_sub" android:textSize="14sp" android:paddingTop="6dp" android:text="Alles erledigt" android:visibility="gone" />
+</LinearLayout>

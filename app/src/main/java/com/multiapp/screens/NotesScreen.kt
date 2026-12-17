@@ -56,7 +56,6 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -96,6 +95,18 @@ import com.multiapp.ui.millisToDate
 import com.multiapp.ui.relDay
 import com.multiapp.ui.toast
 import java.io.File
+import androidx.compose.material3.LocalContentColor
+import com.multiapp.data.Reminders
+import com.multiapp.ui.DatePick
+import com.multiapp.ui.TimePick
+import androidx.compose.material.icons.rounded.NotificationAdd
+import androidx.compose.material.icons.rounded.NotificationsActive
+import com.multiapp.data.Importers
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val ALL = "Alle"
 
@@ -124,12 +135,32 @@ fun NotesScreen(nav: Nav) {
             create(false, f.absolutePath)
         }
     }
+    var importMenu by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val pickTxt = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            val docs = withContext(Dispatchers.IO) { Importers.docsFromFiles(ctx, uris) }
+            toast(ctx, "${Importers.addNotes(docs, folder.takeIf { it != ALL })} Notizen importiert")
+        }
+    }
+    val pickDir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) scope.launch {
+            val docs = withContext(Dispatchers.IO) { runCatching { Importers.docsFromTree(ctx, tree) }.getOrDefault(emptyList()) }
+            if (docs.isEmpty()) toast(ctx, "Keine Textdateien in diesem Ordner")
+            else { val f = Importers.folderName(tree); toast(ctx, "${Importers.addNotes(docs, f)} Notizen importiert"); folder = f }
+        }
+    }
     LaunchedEffect(Unit) {
         when (val a = nav.take()) {
             "new" -> create(false)
             "newcheck" -> create(true)
             "photo" -> runCatching { camera.launch(null) }.onFailure { toast(ctx, "Keine Kamera-App gefunden") }
-            else -> if (a?.startsWith("open:") == true) a.removePrefix("open:").toLongOrNull()?.let { id ->
+            "import" -> importMenu = true
+            else -> if (a?.startsWith("text:") == true) {
+                val text = a.removePrefix("text:")
+                val n = Note(title = "", body = text, folder = folder.takeIf { it != ALL })
+                Store.upsertNote(n); openId = n.id
+            } else if (a?.startsWith("open:") == true) a.removePrefix("open:").toLongOrNull()?.let { id ->
                 val n = Store.notes.firstOrNull { it.id == id }
                 if (n?.locked == true) unlockFor = n else openId = id
             }
@@ -152,6 +183,11 @@ fun NotesScreen(nav: Nav) {
             ModuleTopBar("Notizen", nav) {
                 IconButton(onClick = { search = if (search == null) "" else null }) { Icon(Icons.Rounded.Search, "Suchen") }
                 IconButton(onClick = { create(true) }) { Icon(Icons.Rounded.Checklist, "Neue Checkliste") }
+                IconButton(onClick = { importMenu = true }) { Icon(Icons.Rounded.FileOpen, "Importieren") }
+                DropdownMenu(importMenu, { importMenu = false }) {
+                    DropdownMenuItem(text = { Text("Textdateien importieren (.txt)") }, onClick = { importMenu = false; pickTxt.launch(arrayOf("text/*")) })
+                    DropdownMenuItem(text = { Text("Ganzen Ordner importieren") }, onClick = { importMenu = false; pickDir.launch(null) })
+                }
             }
         },
         floatingActionButton = {
@@ -265,6 +301,8 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
     var lockDlg by remember { mutableStateOf(false) }
     var folderDlg by remember { mutableStateOf(false) }
     var confirmDel by remember { mutableStateOf(false) }
+    var remPick by remember { mutableStateOf("") }
+    var remDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
 
     fun current() = (Store.notes.firstOrNull { it.id == n.id } ?: n).copy(title = title, body = body, items = items)
     fun save(x: Note = current()) {
@@ -290,6 +328,14 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
                     IconButton(onClick = { Store.upsertNote(current().copy(pinned = !n.pinned)) }) {
                         Icon(Icons.Rounded.PushPin, if (n.pinned) "Lösen" else "Anheften",
                             tint = if (n.pinned) MaterialTheme.colorScheme.primary else fg)
+                    }
+                    IconButton(onClick = {
+                        if (n.reminder != null) { Store.setNoteReminder(n, null); Reminders.cancel(ctx, n); toast(ctx, "Erinnerung entfernt") }
+                        else remPick = "date"
+                    }) {
+                        Icon(if (n.reminder != null) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationAdd,
+                            if (n.reminder != null) "Erinnerung entfernen" else "Erinnern",
+                            tint = if (n.reminder != null) MaterialTheme.colorScheme.primary else fg)
                     }
                     IconButton(onClick = { lockDlg = true }) { Icon(if (n.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, "Sperren") }
                     IconButton(onClick = { palette = !palette }) { Icon(Icons.Rounded.Palette, "Farbe") }
@@ -382,6 +428,15 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = { folderDlg = false }) { Text("Schließen") } },
     )
+    when (remPick) {
+        "date" -> DatePick(java.time.LocalDate.now(), { if (remDate == null) remPick = "" }) { remDate = it; remPick = "time" }
+        "time" -> TimePick(java.time.LocalTime.now().plusHours(1).withMinute(0), { remPick = ""; remDate = null }) { time ->
+            val at = (remDate ?: java.time.LocalDate.now()).atTime(time).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            Store.setNoteReminder(n, at)
+            toast(ctx, "Erinnerung gesetzt")
+            remPick = ""; remDate = null
+        }
+    }
     if (confirmDel) ConfirmDialog("Notiz löschen?", "„${n.displayTitle}“ wird endgültig gelöscht.", onDismiss = { confirmDel = false }) {
         Store.deleteNote(n.id); onClose()
     }

@@ -1,0 +1,124 @@
+package com.multiapp.data
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.view.View
+import android.widget.RemoteViews
+import com.multiapp.MainActivity
+import com.multiapp.R
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** Home screen widgets: today (events + tasks), today's tasks, quick note. */
+object Widgets {
+    private val dayFmt = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMANY)
+    private val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.GERMANY)
+
+    private fun open(ctx: Context, code: Int, module: String? = null, action: String? = null): PendingIntent {
+        val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (module != null) i.putExtra("open", module)
+        if (action != null) i.putExtra("action", action)
+        i.data = android.net.Uri.parse("multiapp://widget/$code") // keeps the PendingIntents apart
+        return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun todayTasks() = Store.tasks.filter { it.forToday }.sortedWith(compareBy({ !it.important }, { it.due ?: Long.MAX_VALUE }))
+
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var pending: Runnable? = null
+
+    /** Refreshes the widgets shortly after data changed (debounced, off the main thread). */
+    fun requestUpdate(ctx: Context) {
+        val app = ctx.applicationContext
+        pending?.let { handler.removeCallbacks(it) }
+        pending = Runnable { io.execute { runCatching { updateAll(app) } } }.also { handler.postDelayed(it, 1500) }
+    }
+
+    fun updateAll(ctx: Context) {
+        val m = AppWidgetManager.getInstance(ctx)
+        listOf(TodayWidget::class.java, TasksWidget::class.java, NoteWidget::class.java).forEach { c ->
+            val ids = m.getAppWidgetIds(ComponentName(ctx, c))
+            if (ids.isNotEmpty()) update(ctx, m, c, ids)
+        }
+    }
+
+    fun update(ctx: Context, m: AppWidgetManager, c: Class<*>, ids: IntArray) {
+        Store.load(ctx)
+        val views = when (c) {
+            TodayWidget::class.java -> today(ctx)
+            TasksWidget::class.java -> tasks(ctx)
+            else -> note(ctx)
+        }
+        ids.forEach { runCatching { m.updateAppWidget(it, views) } }
+    }
+
+    private fun fill(v: RemoteViews, ids: List<Int>, lines: List<String>) {
+        ids.forEachIndexed { i, id ->
+            if (i < lines.size) { v.setTextViewText(id, lines[i]); v.setViewVisibility(id, View.VISIBLE) }
+            else v.setViewVisibility(id, View.GONE)
+        }
+    }
+
+    private fun today(ctx: Context): RemoteViews {
+        val v = RemoteViews(ctx.packageName, R.layout.widget_today)
+        val today = LocalDate.now()
+        v.setTextViewText(R.id.date, today.format(dayFmt).replaceFirstChar { it.uppercase() })
+        val evs = runCatching { CalendarRepo.events(ctx, today, today.plusDays(1)) }.getOrDefault(emptyList())
+        val evLines = evs.map { e ->
+            val t = if (e.allDay) "Ganztägig" else Instant.ofEpochMilli(e.begin).atZone(ZoneId.systemDefault()).format(timeFmt)
+            "$t  ${e.title}"
+        }.ifEmpty { listOf("Keine Termine") }
+        fill(v, listOf(R.id.e1, R.id.e2, R.id.e3), evLines.take(3))
+        val tk = todayTasks()
+        fill(v, listOf(R.id.t1, R.id.t2, R.id.t3), tk.map { "○  ${it.title}" }.ifEmpty { listOf("Keine Aufgaben") }.take(3))
+        v.setOnClickPendingIntent(R.id.root, open(ctx, 1))
+        return v
+    }
+
+    private fun tasks(ctx: Context): RemoteViews {
+        val v = RemoteViews(ctx.packageName, R.layout.widget_tasks)
+        val tk = todayTasks()
+        v.setTextViewText(R.id.title, if (tk.isEmpty()) "Mein Tag" else "Mein Tag · ${tk.size}")
+        fill(v, listOf(R.id.t1, R.id.t2, R.id.t3, R.id.t4, R.id.t5, R.id.t6), tk.map { (if (it.important) "★  " else "○  ") + it.title })
+        v.setViewVisibility(R.id.empty, if (tk.isEmpty()) View.VISIBLE else View.GONE)
+        v.setOnClickPendingIntent(R.id.root, open(ctx, 2, "AUFGABEN"))
+        v.setOnClickPendingIntent(R.id.add, open(ctx, 3, "AUFGABEN", "new"))
+        return v
+    }
+
+    private fun note(ctx: Context): RemoteViews {
+        val v = RemoteViews(ctx.packageName, R.layout.widget_note)
+        val n = Store.notes.filter { it.pinned && !it.locked }.maxByOrNull { it.modified }
+        if (n != null) {
+            val body = if (n.checklist) n.items.joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.title } else n.body
+            v.setTextViewText(R.id.pinned, n.displayTitle + "\n" + body)
+            v.setOnClickPendingIntent(R.id.pinned, open(ctx, 4, "NOTIZEN", "open:${n.id}"))
+        } else {
+            v.setTextViewText(R.id.pinned, "Hefte eine Notiz an, um sie hier zu sehen.")
+            v.setOnClickPendingIntent(R.id.pinned, open(ctx, 4, "NOTIZEN"))
+        }
+        v.setOnClickPendingIntent(R.id.new_note, open(ctx, 5, "NOTIZEN", "new"))
+        v.setOnClickPendingIntent(R.id.new_check, open(ctx, 6, "NOTIZEN", "newcheck"))
+        return v
+    }
+}
+
+class TodayWidget : AppWidgetProvider() {
+    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.update(ctx, m, TodayWidget::class.java, ids)
+}
+
+class TasksWidget : AppWidgetProvider() {
+    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.update(ctx, m, TasksWidget::class.java, ids)
+}
+
+class NoteWidget : AppWidgetProvider() {
+    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.update(ctx, m, NoteWidget::class.java, ids)
+}

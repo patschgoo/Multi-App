@@ -78,6 +78,7 @@ import com.multiapp.data.Settings
 import com.multiapp.data.Release
 import com.multiapp.data.Store
 import com.multiapp.data.Updater
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -115,6 +116,7 @@ fun HomeScreen(nav: Nav) {
     }
     val calPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Store.calVersion++ }
     var updateDialog by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
     var whatsNew by remember { mutableStateOf<Release?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -136,7 +138,10 @@ fun HomeScreen(nav: Nav) {
             topBar = {
                 TopAppBar(
                     title = { Text("Multi-App") },
-                    actions = { IconButton(onClick = { customize = true }) { Icon(Icons.Rounded.Tune, "Startseite anpassen") } },
+                    actions = {
+                        IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Suchen") }
+                        IconButton(onClick = { customize = true }) { Icon(Icons.Rounded.Tune, "Startseite anpassen") }
+                    },
                 )
             },
         ) { pad ->
@@ -197,6 +202,7 @@ fun HomeScreen(nav: Nav) {
     }
 
     if (customize) CustomizeDialog { customize = false }
+    if (searching) SearchScreen(nav) { searching = false }
     Updater.available?.let { rel -> if (updateDialog) UpdateDialog(rel) { updateDialog = false } }
     whatsNew?.let { WhatsNewDialog(it) { whatsNew = null } }
 }

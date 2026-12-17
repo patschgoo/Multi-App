@@ -1,6 +1,17 @@
 package com.multiapp.screens
 
 import android.Manifest
+import android.net.Uri
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import com.multiapp.data.Birthdays
+import com.multiapp.data.IcsEvent
+import com.multiapp.data.Importers
+import kotlinx.coroutines.launch
+
 import android.content.ContentUris
 import android.content.Intent
 import android.provider.CalendarContract
@@ -93,7 +104,26 @@ fun CalendarScreen(nav: Nav) {
     var month by remember { mutableStateOf(YearMonth.now()) }
     var selected by remember { mutableStateOf(LocalDate.now()) }
     var showNew by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (nav.take() == "new") showNew = true }
+    val scope = rememberCoroutineScope()
+    var icsEvents by remember { mutableStateOf<List<IcsEvent>?>(null) }
+    var importMenu by remember { mutableStateOf(false) }
+    var bdayTick by remember { mutableStateOf(0) }
+    fun openIcs(u: Uri) {
+        scope.launch {
+            val evs = withContext(Dispatchers.IO) { runCatching { Importers.parseIcs(Importers.readText(ctx, u)) }.getOrDefault(emptyList()) }
+            if (evs.isEmpty()) toast(ctx, "Keine Termine in dieser Datei gefunden") else icsEvents = evs
+        }
+    }
+    val pickIcs = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) openIcs(u) }
+    val contactsPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) { Birthdays.setEnabled(ctx, true); toast(ctx, "Geburtstage werden angezeigt") }
+        bdayTick++
+    }
+    LaunchedEffect(Unit) {
+        val a = nav.take()
+        if (a == "new") showNew = true
+        if (a?.startsWith("ics:") == true) openIcs(Uri.parse(a.removePrefix("ics:")))
+    }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Store.calVersion++ }
 
     val first = month.atDay(1)
@@ -111,6 +141,23 @@ fun CalendarScreen(nav: Nav) {
         topBar = {
             ModuleTopBar(month.atDay(1).format(monthFmt).replaceFirstChar { it.uppercase() }, nav) {
                 IconButton(onClick = { month = YearMonth.now(); selected = LocalDate.now() }) { Icon(Icons.Rounded.Today, "Heute") }
+                IconButton(onClick = { importMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                DropdownMenu(importMenu, { importMenu = false }) {
+                    DropdownMenuItem(text = { Text(".ics-Datei importieren") }, onClick = {
+                        importMenu = false; pickIcs.launch(arrayOf("text/calendar", "text/x-vcalendar", "application/ics", "application/octet-stream", "text/plain"))
+                    })
+                    key(bdayTick) {
+                        val on = Birthdays.enabled(ctx) && Birthdays.allowed(ctx)
+                        DropdownMenuItem(text = { Text(if (on) "Geburtstage ausblenden" else "Geburtstage aus Kontakten anzeigen") }, onClick = {
+                            importMenu = false
+                            when {
+                                on -> { Birthdays.setEnabled(ctx, false); bdayTick++ }
+                                Birthdays.allowed(ctx) -> { Birthdays.setEnabled(ctx, true); bdayTick++ }
+                                else -> contactsPerm.launch(Manifest.permission.READ_CONTACTS)
+                            }
+                        })
+                    }
+                }
             }
         },
         floatingActionButton = {
@@ -173,6 +220,7 @@ fun CalendarScreen(nav: Nav) {
                 }
                 LazyColumn(Modifier.weight(1f)) {
                     items(dayEvents, key = { "e${it.id}-${it.begin}" }) { e -> EventRow(e) {
+                        if (e.id < 0) { toast(ctx, "Geburtstag aus deinen Kontakten"); return@EventRow }
                         runCatching {
                             ctx.startActivity(Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id)))
                         }.onFailure { toast(ctx, "Keine Kalender-App zum Öffnen gefunden") }
@@ -189,6 +237,7 @@ fun CalendarScreen(nav: Nav) {
         }
     }
 
+    icsEvents?.let { IcsImportDialog(it) { icsEvents = null } }
     if (showNew) EventDialog(selected, onDismiss = { showNew = false })
 }
 
