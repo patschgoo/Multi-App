@@ -252,14 +252,15 @@ private fun Tile(m: Mod, info: String, modifier: Modifier, onClick: () -> Unit) 
         modifier = modifier,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            if (maxHeight < 104.dp) {
+            val h = maxHeight
+            if (h < 104.dp) {
                 // Small tiles: icon beside the text.
                 Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ModIcon(m, if (maxHeight < 64.dp) 30.dp else 36.dp)
+                    ModIcon(m, if (h < 64.dp) 30.dp else 36.dp)
                     Column(Modifier.padding(start = 10.dp)) {
                         Text(m.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (maxHeight >= 64.dp) Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = if (maxHeight >= 84.dp) 2 else 1, overflow = TextOverflow.Ellipsis)
+                        if (h >= 64.dp) Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (h >= 84.dp) 2 else 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             } else {
