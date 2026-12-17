@@ -196,7 +196,8 @@ fun CalendarScreen(nav: Nav) {
     Scaffold(
         topBar = {
             val head = when (view) {
-                1 -> "KW ${selected.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)} · " + weekStart.format(shortMonthFmt)
+                // the ISO week of the Thursday in the shown week (right also when weeks start on Sunday)
+                1 -> "KW ${(0..6).map { weekStart.plusDays(it.toLong()) }.first { it.dayOfWeek == DayOfWeek.THURSDAY }.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)} · " + weekStart.format(shortMonthFmt)
                 2 -> "Demnächst"
                 else -> month.atDay(1).format(monthFmt).replaceFirstChar { it.uppercase() }
             }
@@ -765,6 +766,9 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                     val dayStart = d.atStartOfDay(z).toInstant().toEpochMilli()
                     val dayEnd = d.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli()
                     val evs = events.filter { !it.allDay && it.end > dayStart && it.begin < dayEnd }.sortedBy { it.begin }
+                    // position by the clock time, not by hours since midnight (23/25-hour days when the clock changes)
+                    fun hourOf(t: Long): Float = if (t <= dayStart) 0f else if (t >= dayEnd) 24f else
+                        java.time.Instant.ofEpochMilli(t).atZone(z).toLocalTime().let { it.hour + it.minute / 60f + it.second / 3600f }
                     val lanes = mutableListOf<Long>()
                     val laneOf = evs.associateWith { e ->
                         val i = lanes.indexOfFirst { it <= e.begin }
@@ -772,8 +776,8 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                     }
                     val n = maxOf(1, lanes.size)
                     evs.forEach { e ->
-                        val s = (maxOf(e.begin, dayStart) - dayStart) / 3_600_000f
-                        val en = (minOf(e.end, dayEnd) - dayStart) / 3_600_000f
+                        val s = hourOf(e.begin)
+                        val en = hourOf(e.end)
                         val lane = laneOf[e] ?: 0
                         Text(e.title, fontSize = 9.sp, lineHeight = 10.sp, color = Color.White, overflow = TextOverflow.Clip,
                             modifier = Modifier.offset(x = colW / n * lane, y = hourH * s).width(colW / n).height(maxOf(hourH * (en - s), 18.dp))
@@ -781,7 +785,7 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                                 .clickable { onEvent(e) }.padding(2.dp))
                     }
                     if (d == LocalDate.now()) {
-                        val nowH = (System.currentTimeMillis() - dayStart) / 3_600_000f
+                        val nowH = hourOf(System.currentTimeMillis())
                         Box(Modifier.offset(y = hourH * nowH).fillMaxWidth().height(2.dp).background(cs.error))
                     }
                 }

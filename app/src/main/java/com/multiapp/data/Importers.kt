@@ -1,25 +1,14 @@
 package com.multiapp.data
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.DocumentsContract
-import java.time.Duration
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 
 /** Text file picked or found in a folder. */
 data class TextDoc(val name: String, val text: String, val modified: Long)
-
-/** One VEVENT from an .ics file. Times are epoch millis; all-day events use UTC midnight like CalendarContract. */
-data class IcsEvent(
-    val title: String, val location: String, val description: String,
-    val start: Long, val end: Long, val allDay: Boolean, val tz: String, val rrule: String?,
-)
 
 data class WritableCal(val id: Long, val name: String, val account: String, val primary: Boolean)
 
@@ -125,65 +114,7 @@ object Importers {
 
     // ---------- Kalender (.ics) ----------
 
-    fun parseIcs(text: String): List<IcsEvent> {
-        // Unfold continuation lines (RFC 5545: CRLF followed by space or tab).
-        val lines = text.replace("\r\n", "\n").replace("\r", "\n").replace(Regex("\n[ \t]"), "").lines()
-        val out = mutableListOf<IcsEvent>()
-        var cur: MutableMap<String, Pair<Map<String, String>, String>>? = null
-        for (l in lines) {
-            when {
-                l.equals("BEGIN:VEVENT", true) -> cur = mutableMapOf()
-                l.equals("END:VEVENT", true) -> { cur?.let { toEvent(it)?.let(out::add) }; cur = null }
-                cur != null && ':' in l -> {
-                    val head = l.substringBefore(':'); val value = l.substringAfter(':')
-                    val parts = head.split(';')
-                    val params = parts.drop(1).associate { it.substringBefore('=').uppercase() to it.substringAfter('=').trim('"') }
-                    val key = parts[0].uppercase()
-                    if (key !in cur) cur[key] = params to value
-                }
-            }
-        }
-        return out
-    }
-
-    private fun unescape(s: String) = s.replace("\\n", "\n").replace("\\N", "\n").replace("\\,", ",").replace("\\;", ";").replace("\\\\", "\\")
-
-    private fun toEvent(p: Map<String, Pair<Map<String, String>, String>>): IcsEvent? {
-        val (sp, sv) = p["DTSTART"] ?: return null
-        val allDay = sp["VALUE"] == "DATE" || sv.length == 8
-        val start = parseTime(sp, sv) ?: return null
-        val endMs = p["DTEND"]?.let { (ep, ev) -> parseTime(ep, ev)?.second }
-            ?: p["DURATION"]?.second?.let { start.second + durationMs(it) }
-        val end = endMs?.takeIf { it > start.second } ?: (start.second + if (allDay) 86_400_000L else 3_600_000L)
-        return IcsEvent(
-            title = unescape(p["SUMMARY"]?.second ?: "").ifBlank { "Termin" },
-            location = unescape(p["LOCATION"]?.second ?: ""),
-            description = unescape(p["DESCRIPTION"]?.second ?: ""),
-            start = start.second, end = end, allDay = allDay, tz = start.third, rrule = p["RRULE"]?.second,
-        )
-    }
-
-    /** "PT1H30M", "P1D", "P2W" → millis (0 if unreadable). */
-    private fun durationMs(d: String): Long = runCatching {
-        val w = Regex("""P(\d+)W""").find(d)
-        if (w != null) w.groupValues[1].toLong() * 7 * 86_400_000L else Duration.parse(d).toMillis()
-    }.getOrDefault(0L)
-
-    /** Returns (unused, epoch millis, time zone id). */
-    private fun parseTime(params: Map<String, String>, v: String): Triple<Unit, Long, String>? = runCatching {
-        if (params["VALUE"] == "DATE" || v.length == 8) {
-            val d = LocalDate.parse(v.take(8), DateTimeFormatter.BASIC_ISO_DATE)
-            Triple(Unit, d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), "UTC")
-        } else {
-            val t = LocalDateTime.parse(v.take(15), DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"))
-            val zone = when {
-                v.endsWith("Z") -> ZoneOffset.UTC
-                params["TZID"] != null -> runCatching { ZoneId.of(params["TZID"]) }.getOrDefault(ZoneId.systemDefault())
-                else -> ZoneId.systemDefault()
-            }
-            Triple(Unit, t.atZone(zone).toInstant().toEpochMilli(), if (zone == ZoneOffset.UTC) "UTC" else zone.id)
-        }
-    }.getOrNull()
+    fun parseIcs(text: String): List<IcsEvent> = Ics.parse(text)
 
     fun writableCalendars(ctx: Context): List<WritableCal> {
         if (!CalendarRepo.canWrite(ctx)) return emptyList()
@@ -201,9 +132,43 @@ object Importers {
         return out.sortedByDescending { it.primary }
     }
 
-    /** Inserts the events; returns how many were saved. */
-    fun insertEvents(ctx: Context, cal: Long, events: List<IcsEvent>): Int {
-        var n = 0
+    /** Result of an import: new, updated (same UID imported before) and refused events. */
+    data class ImportResult(val added: Int, val updated: Int, val refused: Int)
+
+    /**
+     * Inserts the events into a phone calendar, or into the offline calendar ([LocalCal.ID]).
+     * An event whose UID was imported before is updated instead of added again. The offline calendar
+     * refuses repeat rules (and cancelled dates of a series) it can't show.
+     */
+    fun insertEvents(ctx: Context, cal: Long, events: List<IcsEvent>): ImportResult =
+        if (cal == LocalCal.ID) insertLocal(ctx, events) else insertSystem(ctx, cal, events)
+
+    private fun insertLocal(ctx: Context, events: List<IcsEvent>): ImportResult {
+        var added = 0; var updated = 0; var refused = 0
+        val p = Store.prefs
+        for (e in events) {
+            val rule = e.rrule?.let { LocalCal.normalizeRule(it, e.start, e.allDay) }
+            if ((e.rrule != null && rule == null) || (e.rrule != null && e.exdates.isNotEmpty())) { refused++; continue }
+            val old = e.uid?.let { u -> Store.localEvents.firstOrNull { it.uid == u } }
+            val rem = old?.reminders ?: if (e.allDay) listOfNotNull(p.allDayRem.takeIf { it >= 0 }) else p.evReminders
+            val le = LocalEvent(old?.id ?: System.nanoTime(), e.title, e.location, e.description, e.start, e.end, e.allDay, rule,
+                old?.color, rem, e.uid)
+            val i = Store.localEvents.indexOfFirst { it.id == le.id }
+            if (i >= 0) { Store.localEvents[i] = le; updated++ } else { Store.localEvents.add(le); added++ }
+            LocalCal.scheduleNext(ctx, le)
+        }
+        Store.save(); Store.calVersion++
+        return ImportResult(added, updated, refused)
+    }
+
+    private fun existing(ctx: Context, cal: Long, uid: String): Long? = runCatching {
+        ctx.contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events._ID),
+            "${CalendarContract.Events.CALENDAR_ID} = ? AND ${CalendarContract.Events.UID_2445} = ? AND ${CalendarContract.Events.DELETED} = 0",
+            arrayOf(cal.toString(), uid), null)?.use { c -> if (c.moveToFirst()) c.getLong(0) else null }
+    }.getOrNull()
+
+    private fun insertSystem(ctx: Context, cal: Long, events: List<IcsEvent>): ImportResult {
+        var added = 0; var updated = 0
         events.forEach { e ->
             val v = ContentValues().apply {
                 put(CalendarContract.Events.CALENDAR_ID, cal)
@@ -212,17 +177,32 @@ object Importers {
                 put(CalendarContract.Events.DESCRIPTION, e.description)
                 put(CalendarContract.Events.DTSTART, e.start)
                 put(CalendarContract.Events.EVENT_TIMEZONE, e.tz)
-                if (e.allDay) put(CalendarContract.Events.ALL_DAY, 1)
+                put(CalendarContract.Events.ALL_DAY, if (e.allDay) 1 else 0)
+                if (e.uid != null) put(CalendarContract.Events.UID_2445, e.uid)
                 if (e.rrule != null) {
                     // Repeating events need DURATION instead of DTEND.
                     put(CalendarContract.Events.RRULE, e.rrule)
                     val mins = (e.end - e.start) / 60_000
                     put(CalendarContract.Events.DURATION, if (e.allDay) "P${maxOf(1, mins / 1440)}D" else "PT${maxOf(1, mins)}M")
-                } else put(CalendarContract.Events.DTEND, e.end)
+                    putNull(CalendarContract.Events.DTEND)
+                    val ex = Ics.exdateValue(e)
+                    if (ex != null) put(CalendarContract.Events.EXDATE, ex) else putNull(CalendarContract.Events.EXDATE)
+                } else {
+                    put(CalendarContract.Events.DTEND, e.end)
+                    putNull(CalendarContract.Events.RRULE); putNull(CalendarContract.Events.DURATION)
+                }
             }
-            if (runCatching { ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, v) }.getOrNull() != null) n++
+            val old = e.uid?.let { existing(ctx, cal, it) }
+            if (old != null) {
+                if (runCatching { ctx.contentResolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, old), v, null, null) }.getOrDefault(0) > 0) updated++
+            } else {
+                // some calendar apps don't take the UID column from other apps: then insert without it
+                val uri = runCatching { ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, v) }.getOrNull()
+                    ?: if (e.uid != null) runCatching { v.remove(CalendarContract.Events.UID_2445); ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, v) }.getOrNull() else null
+                if (uri != null) added++
+            }
         }
         Store.calVersion++
-        return n
+        return ImportResult(added, updated, 0)
     }
 }

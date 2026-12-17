@@ -26,4 +26,11 @@ class LocalCalTest {
         val got = LocalCal.occurrences(e, ms(2026, 12, 18), ms(2026, 12, 23)).map(::day)
         assertEquals(listOf("2026-12-18", "2026-12-21", "2026-12-22"), got)
     }
+
+    @Test fun workdaysBegunLongAgoStillShow() {
+        // the dialog's "Werktags" rule, begun 2005 (LOGIC-020: such series vanished)
+        val e = LocalEvent(title = "Arbeit", begin = ms(2005, 1, 3), end = ms(2005, 1, 4), allDay = true, rrule = "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR")
+        val got = LocalCal.occurrences(e, ms(2027, 1, 1), ms(2027, 1, 6)).map(::day)
+        assertEquals(listOf("2027-01-01", "2027-01-04", "2027-01-05"), got)
+    }
 }
