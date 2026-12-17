@@ -310,9 +310,10 @@ fun TextEditor(file: File, onClose: (changed: Boolean) -> Unit) {
                 if (!wrap) Text((1..lines).joinToString("\n"), style = style.copy(color = MaterialTheme.colorScheme.outline, fontSize = 12.sp),
                     modifier = Modifier.padding(start = 6.dp, end = 8.dp, top = 8.dp))
                 val hs = rememberScrollState()
-                BasicTextField(value, { value = it }, Modifier.weight(1f).padding(8.dp).then(if (!wrap) Modifier.horizontalScroll(hs) else Modifier),
-                    textStyle = style, cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary), softWrap = wrap,
-                    visualTransformation = { t ->
+                BasicTextField(value = value, onValueChange = { value = it },
+                    modifier = Modifier.weight(1f).padding(8.dp).then(if (!wrap) Modifier.horizontalScroll(hs) else Modifier),
+                    textStyle = style, cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                    visualTransformation = androidx.compose.ui.text.input.VisualTransformation { t: AnnotatedString ->
                         if (hits.isEmpty()) TransformedText(t, OffsetMapping.Identity)
                         else TransformedText(buildAnnotatedString {
                             append(t)
