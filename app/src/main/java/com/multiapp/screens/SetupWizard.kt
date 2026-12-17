@@ -135,12 +135,34 @@ fun SetupWizard(onDone: () -> Unit) {
                 }
                 Spacer(Modifier.height(16.dp))
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (i > 0) TextButton(onClick = { finished = true }) { Text("Rest überspringen") }
-                Spacer(Modifier.weight(1f))
-                if (i > 0) TextButton(onClick = { i-- }) { Text("Zurück") }
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = { if (last) finished = true else i++ }) { Text("Weiter") }
+            // "Rest überspringen" left of "Zurück" and "Weiter"; on its own line above them when the row is too narrow
+            androidx.compose.ui.layout.Layout(
+                content = {
+                    Box { if (i > 0) TextButton(onClick = { finished = true }) { Text("Rest überspringen", maxLines = 1) } }
+                    Box { if (i > 0) TextButton(onClick = { i-- }) { Text("Zurück", maxLines = 1) } }
+                    Box { Button(onClick = { if (last) finished = true else i++ }) { Text("Weiter", maxLines = 1) } }
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            ) { ms, c ->
+                val loose = c.copy(minWidth = 0, minHeight = 0)
+                val skip = ms[0].measure(loose); val back = ms[1].measure(loose); val next = ms[2].measure(loose)
+                val w = c.maxWidth
+                val gap = 8.dp.roundToPx()
+                val row = maxOf(back.height, next.height)
+                if (skip.width + back.width + next.width + 2 * gap <= w) {
+                    val h = maxOf(row, skip.height)
+                    layout(w, h) {
+                        skip.place(0, (h - skip.height) / 2)
+                        next.place(w - next.width, (h - next.height) / 2)
+                        back.place(w - next.width - gap - back.width, (h - back.height) / 2)
+                    }
+                } else {
+                    layout(w, skip.height + row) {
+                        skip.place((w - skip.width) / 2, 0)
+                        next.place(w - next.width, skip.height + (row - next.height) / 2)
+                        back.place(w - next.width - gap - back.width, skip.height + (row - back.height) / 2)
+                    }
+                }
             }
         }
     }
