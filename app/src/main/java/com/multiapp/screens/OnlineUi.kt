@@ -75,6 +75,11 @@ fun OnlineContent() {
     OnlineRow("Währungskurse laden", "Aktuelle Kurse der Europäischen Zentralbank für den Währungsrechner, höchstens alle 6 Stunden.",
         Store.settings.ratesAuto, true) { Store.settings = Store.settings.copy(ratesAuto = it); Store.save() }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    OnlineRow("Schulferien im Kalender", "Lädt die Ferien für dein Land und deine Region von openholidaysapi.org, einmal pro Jahr.",
+        Store.prefs.schoolHol, false) { setPrefs(Store.prefs.copy(schoolHol = it)) }
+    Text("Feiertage werden offline berechnet. Nur Länder ohne eingebaute Regeln (in der Länderliste mit „online“ markiert) lädt die App von date.nager.at, wenn du so ein Land wählst.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
     Text("Cloud-Sicherung (Google Drive, Dropbox, OneDrive, Nextcloud, eigener Server) richtest du unter Sicherung ein. Sie ist aus, bis du einen Auftrag anlegst.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
 }

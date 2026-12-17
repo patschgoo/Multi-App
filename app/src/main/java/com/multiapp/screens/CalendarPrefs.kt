@@ -88,15 +88,12 @@ fun CountryPicker(title: String, allowNone: Boolean = false, onDismiss: () -> Un
 
 private val PERIOD_COLORS = listOf(0xFFE0A100, 0xFF2E9E5B, 0xFF3E8BFF, 0xFF8E6CEF, 0xFFE5484D, 0xFF00A2C7).map { it.toInt() }
 
+/** Country, region, kinds of days and more countries. Also a step of the first-start setup. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CalendarPrefs() {
-    val ctx = LocalContext.current
+fun HolidayPrefs() {
     val p = Store.prefs
     var dlg by remember { mutableStateOf("") }
-    var periodEdit by remember { mutableStateOf<Pair<Int, Period>?>(null) }
-
-    Text("Feiertage und besondere Tage", fontWeight = FontWeight.Medium)
     PrefValue("Land", if (p.holCountry.isEmpty()) "Keins" else Holidays.countryName(p.holCountry)) { dlg = "country" }
     Holidays.REGIONS[p.holCountry]?.let { regs ->
         PrefChoice("Bundesland / Region", "Regionale Feiertage (z. B. Fronleichnam)", listOf("Nur landesweite") + regs.map { it.second },
@@ -123,6 +120,26 @@ fun CalendarPrefs() {
         }
         InputChip(false, { dlg = "extra" }, label = { Text("Land hinzufügen") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(16.dp)) })
     }
+    when (dlg) {
+        "country" -> CountryPicker("Feiertage für", allowNone = true, onDismiss = { dlg = "" }) { cc ->
+            dlg = ""; setPrefs(p.copy(holCountry = cc, holRegion = ""))
+        }
+        "extra" -> CountryPicker("Weiteres Land", onDismiss = { dlg = "" }) { cc ->
+            dlg = ""; if (cc.isNotEmpty() && cc !in p.holExtra) setPrefs(p.copy(holExtra = p.holExtra + cc))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CalendarPrefs() {
+    val ctx = LocalContext.current
+    val p = Store.prefs
+    var dlg by remember { mutableStateOf("") }
+    var periodEdit by remember { mutableStateOf<Pair<Int, Period>?>(null) }
+
+    Text("Feiertage und besondere Tage", fontWeight = FontWeight.Medium)
+    HolidayPrefs()
     HorizontalDivider(Modifier.padding(vertical = 10.dp))
 
     PrefSwitch("Kalenderwochen anzeigen", "KW-Spalte links in der Monatsansicht", p.showKw) { setPrefs(p.copy(showKw = it)) }
@@ -180,14 +197,6 @@ fun CalendarPrefs() {
     if (cals.size > 1) PrefChoice("Kalender", null, listOf("Zuletzt verwendeter") + cals.map { it.name },
         cals.indexOfFirst { it.id == p.evCalendar } + 1) { i -> setPrefs(p.copy(evCalendar = if (i == 0) -1 else cals[i - 1].id)) }
 
-    when (dlg) {
-        "country" -> CountryPicker("Feiertage für", allowNone = true, onDismiss = { dlg = "" }) { cc ->
-            dlg = ""; setPrefs(p.copy(holCountry = cc, holRegion = ""))
-        }
-        "extra" -> CountryPicker("Weiteres Land", onDismiss = { dlg = "" }) { cc ->
-            dlg = ""; if (cc.isNotEmpty() && cc !in p.holExtra) setPrefs(p.copy(holExtra = p.holExtra + cc))
-        }
-    }
     periodEdit?.let { (i, per) -> PeriodDialog(per, i >= 0, onDismiss = { periodEdit = null }, onDelete = {
         setPrefs(Store.prefs.copy(periods = Store.prefs.periods.filterIndexed { k, _ -> k != i })); periodEdit = null
     }) { np ->
