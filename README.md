@@ -252,7 +252,7 @@ Make it yours, from the colours to the app icon.
 - Wallpaper colours (Android 12+) with a colour style (vivid, pastel, neutral, mono), a see-through mode that shows the phone wallpaper, and an optional gradient.
 - Corner roundness, font (system, rounded, serif, mono) and text size.
 - Designs: ready-made presets, save your own and share or load them as a code.
-- App icon style and colour. Calendar month view (dots, bars or titles, weekend tint, dim past days) and notes view (tiles, list or large, preview length, colours, sorting).
+- App icon: 12 ready-made icons, or build your own from 5 shapes (Kacheln, Blüte, Symbole, Stapel, Monogramm), 6 backgrounds (incl. Neon and Transparent) and 8 colours. The themed icon (Android 13+) shows the Symbole outline. Calendar month view (dots, bars or titles, weekend tint, dim past days) and notes view (tiles, list or large, preview length, colours, sorting).
 - Feel: animation speed, vibration strength, swipe between areas, confetti when a list is done.
 
 </details>

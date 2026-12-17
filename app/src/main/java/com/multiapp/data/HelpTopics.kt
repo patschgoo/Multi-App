@@ -78,6 +78,8 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Neue App-Symbole: 12 fertige oder selbst zusammengestellt, mit Neon und Transparent",
+        "Durchsichtig schaltet sofort um",
         "Einstellungen in Gruppen, mit Suche und Schnellschaltern",
         "Hilfe mit Themen, Treffern, Schritten und „Hinführen“",
         "Aufgaben: Listen als Kacheln mit Anzahl, „Zuletzt gelöscht“",
@@ -193,7 +195,7 @@ object Help {
             "Farbverlauf" to "Optional ein sanfter Farbverlauf hinter der Startseite.",
             "Ecken und Schrift" to "Ecken von eckig bis rund, Schrift (System, Rund, Serif, Mono) und Textgröße von 80 bis 140 %.",
             "Designs" to "Fertige Designs mit einem Tipp anwenden, das aktuelle Aussehen als eigenes Design speichern und als Code teilen oder einen Code einfügen.",
-            "App-Symbol" to "Einstellungen › Aussehen und Designs › App-Symbol: Stil und Farbe des Symbols auf dem Startbildschirm. Danach muss das Symbol auf dem Startbildschirm eventuell neu abgelegt werden.",
+            "App-Symbol" to "Einstellungen › Aussehen und Designs › App-Symbol: eines der 12 fertigen Symbole antippen, oder unter „Eigenes Symbol zusammenstellen“ Form (Kacheln, Blüte, Symbole, Stapel, Monogramm), Hintergrund (Farbe, Dunkel, Hell, Verlauf, Neon, Transparent) und Farbe wählen. Danach muss das Symbol auf dem Startbildschirm eventuell neu abgelegt werden.",
             "Bedienung" to "Animationen (aus, schnell, normal, verspielt), Vibration und ihre Stärke, Wischen zwischen Bereichen und Konfetti, wenn eine Liste erledigt ist.",
             "Sperre" to "Die ganze App oder nur die Notizen mit Fingerabdruck oder Passwort schützen. Nach 30 Sekunden im Hintergrund wird wieder gesperrt.",
             "Widgets" to "Heute, Mein Tag, Schnelle Notiz und Lesezeichen für den Startbildschirm. Einstellungen › Widgets und Schnelleinstellungen: Deckkraft (ab Android 12), Farben wie die App, hell oder dunkel, und Textgröße.",

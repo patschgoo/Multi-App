@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +22,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Share
@@ -36,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -221,19 +226,57 @@ private fun DesignCard(d: Design, own: Boolean, modifier: Modifier) {
     }
 }
 
-/** Einstellungen › App-Symbol: style and colour of the home screen icon. */
+/** Einstellungen › App-Symbol: ready-made icons first, then shape, background and colour to build your own. */
 @Composable
 fun IconSection() {
     val ctx = LocalContext.current
     val l = Store.look
+    var own by remember { mutableStateOf(false) }
+    fun set(g: Int, b: Int, c: Int) = com.multiapp.data.AppIcons.set(ctx, g, b, c)
     Text("So erscheint Multi-App auf dem Startbildschirm. Der Startbildschirm braucht ein paar Sekunden für das neue Symbol.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Label("Stil")
+    Label("Fertige Symbole")
+    com.multiapp.data.AppIcons.gallery.chunked(4).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            row.forEach { (g, b, c) ->
+                IconPreview(g, b, c, g == l.iconShape && b == l.iconStyle && c == l.iconColor, 56.dp) { set(g, b, c) }
+            }
+        }
+    }
+    Surface(onClick = { own = !own }, shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Tune, null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("Eigenes Symbol zusammenstellen")
+                Text("Form, Hintergrund und Farbe selbst wählen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(if (own) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+        }
+    }
+    if (!own) return
+    // Big preview, round and with corners, as launchers differ
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        IconPreview(l.iconShape, l.iconStyle, l.iconColor, false, 96.dp)
+        Spacer(Modifier.width(18.dp))
+        IconPreview(l.iconShape, l.iconStyle, l.iconColor, false, 56.dp, shape = rs(16))
+    }
+    Label("Form")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        com.multiapp.data.AppIcons.styles.forEachIndexed { i, name ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(rs(12)).clickable { com.multiapp.data.AppIcons.set(ctx, i, l.iconColor) }.padding(4.dp)) {
-                IconPreview(i, l.iconColor, i == l.iconStyle)
-                Text(name, style = MaterialTheme.typography.labelSmall)
+        com.multiapp.data.AppIcons.shapes.forEachIndexed { g, name ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconPreview(g, l.iconStyle, l.iconColor, g == l.iconShape, 46.dp) { set(g, l.iconStyle, l.iconColor) }
+                com.multiapp.ui.FitText(name, Modifier.width(58.dp).padding(top = 2.dp), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+    Label("Hintergrund")
+    com.multiapp.data.AppIcons.backgrounds.indices.chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            row.forEach { b ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconPreview(l.iconShape, b, l.iconColor, b == l.iconStyle, 46.dp) { set(l.iconShape, b, l.iconColor) }
+                    Text(com.multiapp.data.AppIcons.backgrounds[b], style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 2.dp))
+                }
             }
         }
     }
@@ -242,32 +285,37 @@ fun IconSection() {
         Accents.forEachIndexed { i, (n, c) ->
             Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(c)
                 .border(if (l.iconColor == i) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                .clickable { com.multiapp.data.AppIcons.set(ctx, l.iconStyle, i) }, contentAlignment = Alignment.Center) {
+                .clickable { set(l.iconShape, l.iconStyle, i) }, contentAlignment = Alignment.Center) {
                 if (l.iconColor == i) Icon(Icons.Rounded.Check, n, tint = Color.White)
             }
         }
     }
-    TextButton(onClick = { com.multiapp.data.AppIcons.set(ctx, l.iconStyle, Store.settings.accent.coerceIn(0, Accents.lastIndex)) }) { Text("Wie Akzentfarbe") }
+    TextButton(onClick = { set(l.iconShape, l.iconStyle, Store.settings.accent.coerceIn(0, Accents.lastIndex)) }) { Text("Wie Akzentfarbe") }
 }
 
+/** One app icon as the launcher shows it: background plus the generated foreground, cut to [shape]. */
 @Composable
-private fun IconPreview(style: Int, color: Int, selected: Boolean) {
+private fun IconPreview(g: Int, b: Int, color: Int, selected: Boolean, size: androidx.compose.ui.unit.Dp,
+                        shape: androidx.compose.ui.graphics.Shape = CircleShape, onClick: (() -> Unit)? = null) {
+    val ctx = LocalContext.current
     val c = Accents.getOrElse(color) { Accents[0] }.second
-    val bg = when (style) {
+    val bg = when (b) {
         1 -> Brush.linearGradient(listOf(Color(0xFF1B1C22), Color(0xFF1B1C22)))
         2 -> Brush.linearGradient(listOf(Color.White, Color.White))
         3 -> Brush.linearGradient(listOf(c, Color(androidx.core.graphics.ColorUtils.blendARGB(c.toArgb(), 0xFFFF4081.toInt(), .6f))))
+        4 -> Brush.linearGradient(listOf(Color(0xFF0B0B10), Color(0xFF0B0B10)))
+        5 -> Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
         else -> Brush.linearGradient(listOf(c, c))
     }
-    val fg = if (style == 1 || style == 2) FgTinted.getOrElse(color) { FgTinted[0] } else com.multiapp.R.drawable.ic_launcher_foreground
-    Box(Modifier.size(52.dp).clip(CircleShape).background(bg).border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape),
-        contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(fg), null, Modifier.size(78.dp))
+    val fg = remember(g, b, color) { com.multiapp.data.AppIcons.foreground(ctx, g, b, color) }
+    Box(Modifier.size(size + 8.dp).border(if (selected) 3.dp else 0.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent, shape)
+        .clip(shape).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).clip(shape).background(bg), contentAlignment = Alignment.Center) {
+            // The foreground is 108 units with the visible part in the middle 72, so draw it 1.5 times as big
+            if (fg != 0) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(fg), null, Modifier.requiredSize(size * 1.5f))
+        }
     }
 }
-
-private val FgTinted = listOf(com.multiapp.R.drawable.ic_fg_c0, com.multiapp.R.drawable.ic_fg_c1, com.multiapp.R.drawable.ic_fg_c2, com.multiapp.R.drawable.ic_fg_c3,
-    com.multiapp.R.drawable.ic_fg_c4, com.multiapp.R.drawable.ic_fg_c5, com.multiapp.R.drawable.ic_fg_c6, com.multiapp.R.drawable.ic_fg_c7)
 
 /** Einstellungen › Widgets: transparency, colours and text size with a live preview. */
 @Composable

@@ -53,6 +53,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         Store.load(this)
         com.multiapp.data.Updater.onAppStart(this)
         AppLock.load(this)
+        runCatching { com.multiapp.data.AppIcons.ensure(this) }
         com.multiapp.data.Setup.init(this)
         com.multiapp.data.CloudBackup.schedule(this)
         Thread { runCatching { com.multiapp.data.FileOps.purgeTrash(applicationContext) } }.start()
