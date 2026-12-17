@@ -25,6 +25,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
+import com.multiapp.data.ColorMath
 import com.multiapp.data.Store
 
 private val Light = lightColorScheme(
@@ -82,18 +83,22 @@ private fun tone(c: Color, l: Float, satMul: Float = 1f): Color {
     val h = hsl(c); h[2] = l; h[1] = (h[1] * satMul).coerceIn(0f, 1f); return Color(ColorUtils.HSLToColor(h))
 }
 
-/** Light/dark schemes tinted by [seed]; the neutral surfaces get a faint hint of the accent. */
+/**
+ * Light/dark schemes tinted by [seed]; the neutral surfaces get a faint hint of the accent.
+ * The accent is made deeper (light) or its text darker (dark) until text on buttons reaches 4.5 : 1.
+ */
 private fun schemeFor(seed: Color, dark: Boolean, black: Boolean): ColorScheme {
     if (!dark) return Light.copy(
-        primary = tone(seed, .45f), onPrimary = Color.White,
+        primary = Color(ColorMath.readableTone(seed.toArgb(), .45f, Color.White.toArgb())), onPrimary = Color.White,
         primaryContainer = tone(seed, .91f), onPrimaryContainer = tone(seed, .12f),
         secondaryContainer = tone(seed, .91f, .6f), onSecondaryContainer = tone(seed, .12f),
         background = tone(seed, .985f, .5f), surface = tone(seed, .985f, .5f),
         surfaceContainerLow = tone(seed, .965f, .35f), surfaceContainer = tone(seed, .95f, .35f),
         surfaceContainerHigh = tone(seed, .93f, .3f), surfaceContainerHighest = tone(seed, .91f, .3f),
     )
+    val darkPrimary = tone(seed, .82f)
     val base = Dark.copy(
-        primary = tone(seed, .82f), onPrimary = tone(seed, .2f),
+        primary = darkPrimary, onPrimary = Color(ColorMath.readableTone(seed.toArgb(), .2f, darkPrimary.toArgb())),
         primaryContainer = tone(seed, .36f), onPrimaryContainer = tone(seed, .92f),
         secondaryContainer = tone(seed, .3f, .45f), onSecondaryContainer = tone(seed, .92f),
         background = tone(seed, .075f, .15f), surface = tone(seed, .075f, .15f),
