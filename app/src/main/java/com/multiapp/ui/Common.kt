@@ -1,5 +1,13 @@
 package com.multiapp.ui
 
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Favorite
 import com.multiapp.ui.rs
 import android.content.Context
 import android.widget.Toast

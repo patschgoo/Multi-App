@@ -153,6 +153,7 @@ fun currentScheme(): ColorScheme {
     return scheme
 }
 
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private val Rund = FontFamily(
     Font(com.multiapp.R.font.nunito, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
     Font(com.multiapp.R.font.nunito, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(560))),
