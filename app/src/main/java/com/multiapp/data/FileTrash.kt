@@ -1,0 +1,210 @@
+package com.multiapp.data
+
+import android.content.Context
+import androidx.compose.runtime.mutableStateListOf
+import java.io.File
+
+/** One item in a Papierkorb folder. [orig] is empty when the original place is unknown (found in the folder without a list entry). */
+data class TrashItem(val dir: File, val name: String, val orig: String, val time: Long) {
+    val file get() = File(dir, name)
+    val key get() = file.path
+}
+
+/**
+ * The list of a Papierkorb folder, kept in the folder itself (".index" file) so it survives reinstalling the app
+ * or restoring an older Sicherung. One line per item: name, time, original path, separated by tabs. Pure JVM.
+ */
+object TrashIndex {
+    const val FILE = ".index"
+
+    data class Entry(val name: String, val time: Long, val orig: String)
+
+    private fun esc(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
+    private fun unesc(s: String): String {
+        val b = StringBuilder()
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (c == '\\' && i + 1 < s.length) {
+                when (s[i + 1]) { 't' -> b.append('\t'); 'n' -> b.append('\n'); 'r' -> b.append('\r'); else -> b.append(s[i + 1]) }
+                i += 2
+            } else { b.append(c); i++ }
+        }
+        return b.toString()
+    }
+
+    fun encode(entries: List<Entry>): String = entries.joinToString("") { "${esc(it.name)}\t${it.time}\t${esc(it.orig)}\n" }
+
+    fun decode(text: String): List<Entry> = text.split('\n').mapNotNull { line ->
+        val p = line.split('\t')
+        if (p.size < 3) return@mapNotNull null
+        val t = p[1].toLongOrNull() ?: return@mapNotNull null
+        Entry(unesc(p[0]), t, unesc(p.drop(2).joinToString("\t")))
+    }
+
+    /**
+     * Brings the list in line with the folder: entries whose file is gone are dropped, files without an entry get
+     * one (original place unknown, counted from [now] so they are not purged at once). [names] are the files in the folder.
+     */
+    fun reconcile(entries: List<Entry>, names: Collection<String>, now: Long): List<Entry> {
+        val present = names.filter { it != FILE && it != "$FILE.tmp" && it != ".nomedia" }.toSet()
+        val kept = entries.filter { it.name in present }.distinctBy { it.name }
+        val known = kept.map { it.name }.toSet()
+        return kept + present.filter { it !in known }.sorted().map { Entry(it, now, "") }
+    }
+
+    /** Entries older than [days] days. */
+    fun expired(entries: List<Entry>, now: Long, days: Int): List<Entry> = entries.filter { it.time < now - days * 86_400_000L }
+}
+
+/**
+ * Papierkorb for files: one hidden folder ".Papierkorb-MultiApp" on each storage (internal, SD card, USB stick),
+ * so deleting is an instant rename on the same storage. Disk work runs off the main thread; [items] is for the screen.
+ */
+object FileTrash {
+    const val DIR = ".Papierkorb-MultiApp"
+
+    /** What the Papierkorb screen shows (changed on the main thread only). */
+    val items = mutableStateListOf<TrashItem>()
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val lock = Any()
+
+    /** The storage [f] is on (longest matching root), internal storage when none matches. */
+    fun volumeRoot(ctx: Context, f: File): File {
+        val path = runCatching { f.canonicalPath }.getOrDefault(f.absolutePath)
+        val roots = runCatching { Volumes.all(ctx).map { it.root } }.getOrDefault(emptyList()) + FileOps.root
+        return roots.filter { r ->
+            val rp = runCatching { r.canonicalPath }.getOrDefault(r.absolutePath)
+            path == rp || path.startsWith(rp + File.separator)
+        }.maxByOrNull { it.absolutePath.length } ?: FileOps.root
+    }
+
+    private fun trashIn(root: File): File? {
+        val dir = File(root, DIR)
+        if (!dir.exists() && !dir.mkdirs()) return null
+        runCatching { File(dir, ".nomedia").let { if (!it.exists()) it.createNewFile() } }
+        return dir.takeIf { it.isDirectory && it.canWrite() }
+    }
+
+    /** All Papierkorb folders that exist now (on mounted storages). */
+    private fun allDirs(ctx: Context): List<File> {
+        val roots = (runCatching { Volumes.all(ctx).map { it.root } }.getOrDefault(emptyList()) + FileOps.root).distinctBy { it.absolutePath }
+        return roots.map { File(it, DIR) }.filter { it.isDirectory }
+    }
+
+    private fun read(dir: File): List<TrashIndex.Entry> =
+        runCatching { TrashIndex.decode(File(dir, TrashIndex.FILE).readText()) }.getOrDefault(emptyList())
+
+    private fun write(dir: File, entries: List<TrashIndex.Entry>) {
+        val tmp = File(dir, TrashIndex.FILE + ".tmp")
+        runCatching {
+            tmp.writeText(TrashIndex.encode(entries))
+            if (!tmp.renameTo(File(dir, TrashIndex.FILE))) { File(dir, TrashIndex.FILE).writeText(TrashIndex.encode(entries)); tmp.delete() }
+        }
+    }
+
+    private fun names(dir: File) = dir.list()?.toList() ?: emptyList()
+
+    /**
+     * Moves [f] into the Papierkorb of its own storage (instant rename). Falls back to a copy only when the rename fails.
+     * Call off the main thread.
+     */
+    fun moveToTrash(ctx: Context, f: File): Boolean {
+        val dir = trashIn(volumeRoot(ctx, f)) ?: trashIn(FileOps.root) ?: return false
+        synchronized(lock) {
+            val dest = ArchiveOps.uniqueFile(dir, f.name)
+            val ok = f.renameTo(dest) || (FileOps.copyRec(f, dest) && f.deleteRecursively())
+            // A copy that is there (also when deleting the original failed half-way) is listed, so it is shown and purged
+            if (dest.exists()) {
+                val e = TrashIndex.Entry(dest.name, System.currentTimeMillis(), f.absolutePath)
+                write(dir, TrashIndex.reconcile(read(dir), names(dir), System.currentTimeMillis()).filter { it.name != dest.name } + e)
+            }
+            post(ctx)
+            return ok
+        }
+    }
+
+    /**
+     * Reads every Papierkorb folder, takes over entries from older versions (list in the app data, folder inside the
+     * app folder), removes items older than [FileOps.TRASH_DAYS] days and updates [items]. Call off the main thread.
+     */
+    fun refresh(ctx: Context, purge: Boolean = false) {
+        synchronized(lock) {
+            migrateOld(ctx)
+            val now = System.currentTimeMillis()
+            for (dir in allDirs(ctx)) {
+                var list = TrashIndex.reconcile(read(dir), names(dir), now)
+                if (purge) {
+                    val old = TrashIndex.expired(list, now, FileOps.TRASH_DAYS)
+                    old.forEach { File(dir, it.name).deleteRecursively() }
+                    list = list.filter { e -> old.none { it.name == e.name } || File(dir, e.name).exists() }
+                }
+                write(dir, list)
+            }
+        }
+        post(ctx)
+    }
+
+    /** Lists from versions before the per-storage Papierkorb: Store.trash (in data.json) and the old app-folder trash. */
+    private fun migrateOld(ctx: Context) {
+        val internal = File(FileOps.root, DIR)
+        File(ctx.getExternalFilesDir(null), "Papierkorb").listFiles()?.forEach { old ->
+            trashIn(FileOps.root)?.let { d ->
+                val dest = File(d, old.name)
+                if (!old.renameTo(dest)) { FileOps.copyRec(old, dest); old.deleteRecursively() }
+            }
+        }
+        val legacy = Store.trash.toList()
+        if (legacy.isEmpty() || !internal.isDirectory) return
+        val times = HashMap(Store.trashTime)
+        val list = read(internal).toMutableList()
+        legacy.forEach { (n, p) ->
+            if (File(internal, n).exists() && list.none { it.name == n }) list += TrashIndex.Entry(n, times[n] ?: System.currentTimeMillis(), p)
+            else if (list.any { it.name == n && it.orig.isEmpty() }) {
+                val i = list.indexOfFirst { it.name == n }
+                list[i] = list[i].copy(orig = p, time = times[n] ?: list[i].time)
+            }
+        }
+        write(internal, list)
+        main.post {
+            Store.trash.removeAll { it in legacy }
+            legacy.forEach { Store.trashTime.remove(it.first) }
+            Store.save()
+        }
+    }
+
+    private fun post(ctx: Context) {
+        val all = allDirs(ctx).flatMap { d -> read(d).map { TrashItem(d, it.name, it.orig, it.time) } }.sortedByDescending { it.time }
+        main.post { items.clear(); items.addAll(all) }
+    }
+
+    /** Puts [item] back where it was (Download folder when unknown). Call off the main thread. */
+    fun restore(ctx: Context, item: TrashItem): Boolean {
+        synchronized(lock) {
+            val src = item.file
+            if (!src.exists()) { forget(item); post(ctx); return false }
+            val target = if (item.orig.isNotEmpty()) File(item.orig) else File(ArchiveOps.downloads, item.name)
+            val parent = target.parentFile ?: FileOps.root
+            parent.mkdirs()
+            val dest = ArchiveOps.uniqueFile(parent, target.name)
+            val ok = src.renameTo(dest) || (FileOps.copyRec(src, dest) && src.deleteRecursively())
+            if (ok) forget(item)
+            post(ctx)
+            return ok
+        }
+    }
+
+    /** Deletes [item] for good. Call off the main thread. */
+    fun deleteForever(ctx: Context, item: TrashItem) {
+        synchronized(lock) {
+            item.file.deleteRecursively()
+            forget(item)
+            post(ctx)
+        }
+    }
+
+    private fun forget(item: TrashItem) {
+        write(item.dir, read(item.dir).filter { it.name != item.name })
+    }
+}

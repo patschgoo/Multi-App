@@ -255,6 +255,8 @@ object Store {
         objs("taskTrash") { taskTrash.add(taskFrom(it.getJSONObject("t")) to it.optLong("at")) }
         taskTrash.removeAll { it.second < System.currentTimeMillis() - TASK_TRASH_DAYS * 86_400_000L }
         val cut = System.currentTimeMillis() - 30L * 86_400_000L
+        // Expired notes take their photo and earlier versions with them (as "Endgültig löschen" does)
+        noteTrash.filter { it.second < cut }.forEach { (n, _) -> n.image?.let { File(it).delete() }; NoteVersions.drop(n.id) }
         noteTrash.removeAll { it.second < cut }
         part { o.optJSONObject("rates")?.let { r -> rates = r.keys().asSequence().associateWith { r.getDouble(it) } } }
         ratesDate = o.optString("ratesDate")

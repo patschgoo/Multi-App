@@ -104,9 +104,12 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<Backup.Content?>(null) }
     var askOpenPw by remember { mutableStateOf<Uri?>(null) }
+    // Automatic uploads of folders in the file: listed and only kept on when the person ticks the box
+    var newJobs by remember { mutableStateOf<List<com.multiapp.data.BackupJob>>(emptyList()) }
+    var keepJobs by remember { mutableStateOf(false) }
     fun readBackup(u: Uri, pw: String?) = scope.launch {
-        val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u, pw) } }
-        r.onSuccess { pending = it }.onFailure {
+        val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u, pw).let { it to com.multiapp.data.RestoreGuard.newUploadJobs(it.json) } } }
+        r.onSuccess { (b, jobs) -> newJobs = jobs; keepJobs = false; pending = b }.onFailure {
             if (it is Backup.NeedPassword) { if (pw != null) toast(ctx, "Falsches Passwort"); askOpenPw = u }
             else toast(ctx, it.message ?: "Datei nicht lesbar")
         }
@@ -118,12 +121,13 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
     OutlinedButton(onClick = { open.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = modifier) { Text(label) }
     pending?.let { c ->
         val newer = remember(c) { Store.formatOf(c.json) > Store.FORMAT }
-        ConfirmDialog("Sicherung wiederherstellen?", "Deine aktuellen Aufgaben, Notizen und Einstellungen werden durch die Sicherung ersetzt." +
-            if (newer) " Die Sicherung stammt aus einer neueren Version von Multi-App: Aktualisiere die App, damit alles übernommen wird." else "",
-            "Wiederherstellen", { pending = null }) {
+        val intro = "Deine aktuellen Aufgaben, Notizen und Einstellungen werden durch die Sicherung ersetzt." +
+            if (newer) " Die Sicherung stammt aus einer neueren Version von Multi-App: Aktualisiere die App, damit alles übernommen wird." else ""
+        fun restore() {
             pending = null
+            val pause = if (keepJobs) emptySet<Long>() else newJobs.map { it.id }.toSet()
             scope.launch {
-                runCatching { Backup.apply(ctx, c) }
+                runCatching { val bad = Backup.apply(ctx, c); com.multiapp.data.RestoreGuard.pause(ctx, pause); bad }
                     .onSuccess { bad ->
                         onDone()
                         toast(ctx, "Wiederhergestellt: ${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben" +
@@ -132,6 +136,25 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
                     .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${it.message}") }
             }
         }
+        if (newJobs.isEmpty()) ConfirmDialog("Sicherung wiederherstellen?", intro,
+            "Wiederherstellen", { pending = null }) { restore() }
+        else androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Sicherung wiederherstellen?") },
+            text = {
+                Column {
+                    Text(intro)
+                    Text("Die Sicherung enthält automatische Sicherungen, die Ordner hochladen:", Modifier.padding(top = 10.dp), fontWeight = FontWeight.Medium)
+                    newJobs.forEach { Text("• " + com.multiapp.data.RestoreGuard.describe(it), style = MaterialTheme.typography.bodySmall) }
+                    Row(Modifier.fillMaxWidth().clickable { keepJobs = !keepJobs }.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(keepJobs, { keepJobs = it })
+                        Text("Automatisch weiterlaufen lassen (sonst pausiert, „Nur von Hand“)", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { restore() }) { Text("Wiederherstellen") } },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Abbrechen") } },
+        )
     }
 }
 

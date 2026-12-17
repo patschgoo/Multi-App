@@ -144,4 +144,10 @@ object NoteVersions {
         writeLater()
         flush()
     }
+
+    /** Removes the versions of notes that no longer exist (neither in Notizen nor in Zuletzt gelöscht). */
+    @Synchronized
+    fun retainOnly(ctx: Context, ids: Set<Long>) {
+        runCatching { val m = all(ctx); if (m.keys.removeAll { it !in ids }) write(ctx) }
+    }
 }

@@ -200,7 +200,7 @@ object Reminders {
             if (dueToday > 0) add("$dueToday heute fällig")
         }
         val open = PendingIntent.getActivity(ctx, PLAN_ID,
-            Intent(ctx, MainActivity::class.java).putExtra("open", "AUFGABEN").putExtra("action", "plan").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java).putExtra("open", "AUFGABEN").putExtra("action", "plan").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val take = PendingIntent.getBroadcast(ctx, PLAN_ID + 1, Intent(ctx, PlanReceiver::class.java).setAction("take"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -228,13 +228,15 @@ object Reminders {
         val note = kind == "note"
         val event = kind == "event"
         val open = PendingIntent.getActivity(ctx, (id % 100000).toInt(),
-            Intent(ctx, MainActivity::class.java).putExtra("open", if (event) "KALENDER" else if (note) "NOTIZEN" else "AUFGABEN").putExtra("action", "open:$id")
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java).putExtra("open", if (event) "KALENDER" else if (note) "NOTIZEN" else "AUFGABEN").putExtra("action", "open:$id")
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // Sperre: no title or details while the lock covers them (Ganze App: all, Nur Notizen: notes)
+        val hide = if (note) AppLock.hidesNotes(ctx) else AppLock.hidesAll(ctx)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
-            .setContentTitle(title)
-            .setContentText(when {
+            .setContentTitle(if (hide) "Gesperrt" else title)
+            .setContentText(if (hide) (if (event) "Termin" else if (note) "Erinnerung an eine Notiz" else "Erinnerung aus deinen Aufgaben") else when {
                 event -> LocalCal.find(id)?.let { e -> if (e.allDay) "Termin" else "Termin um " + java.time.Instant.ofEpochMilli(
                     LocalCal.occurrences(e, System.currentTimeMillis() - 3_600_000L, System.currentTimeMillis() + 8 * 86_400_000L).firstOrNull() ?: e.begin)
                     .atZone(java.time.ZoneId.systemDefault()).toLocalTime().toString().take(5) + (if (e.location.isNotBlank()) " · ${e.location}" else "") } ?: "Termin"

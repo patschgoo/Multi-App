@@ -415,7 +415,10 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
             }
         }),
         "nt" to ((pinned != null) to @Composable {
-            pinned?.let { n ->
+            // Sperre "Nur Notizen" and the notes not unlocked yet: no note text on the start page
+            if (com.multiapp.data.AppLock.blocks(notes = true)) Text("Angeheftete Notiz · Gesperrt", color = onP.copy(alpha = .9f),
+                modifier = Modifier.fillMaxWidth().clip(rs(12)).clickable { nav.open(Mod.NOTIZEN) })
+            else pinned?.let { n ->
                 Column(Modifier.fillMaxWidth().clip(rs(12)).clickable { nav.open(Mod.NOTIZEN, "open:${n.id}") }) {
                     Text(n.displayTitle, color = onP, fontWeight = FontWeight.Medium)
                     val preview = if (n.checklist) n.items.joinToString("  ") { (if (it.done) "☑ " else "☐ ") + it.title } else n.body

@@ -24,6 +24,7 @@ abstract class QuickTile(private val module: String, private val action: String?
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra("open", module)
         if (action != null) i.putExtra("action", action)
+        com.multiapp.data.OwnIntents.sign(this, i)
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(PendingIntent.getActivity(this, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         } else {
