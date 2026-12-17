@@ -43,6 +43,9 @@ import com.multiapp.ui.toast
 import com.multiapp.data.Backup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -215,10 +218,10 @@ private fun LookSection() {
     val s = Store.settings
     fun set(n: com.multiapp.data.Settings) { Store.settings = n; Store.save() }
     var picker by remember { mutableStateOf(false) }
-    androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         listOf("System", "Hell", "Dunkel").forEachIndexed { i, l ->
-            androidx.compose.material3.SegmentedButton(s.themeMode == i, { set(s.copy(themeMode = i)) },
-                androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 3)) { Text(l) }
+            SegmentedButton(s.themeMode == i, { set(s.copy(themeMode = i)) },
+                SegmentedButtonDefaults.itemShape(i, 3)) { Text(l) }
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
