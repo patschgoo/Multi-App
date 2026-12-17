@@ -68,4 +68,10 @@ object NoteVersions {
     fun drop(id: Long) {
         runCatching { val m = all(Store.app); if (m.remove(id) != null) write(Store.app) }
     }
+
+    /** Removes the versions of notes that no longer exist (neither in Notizen nor in Zuletzt gelöscht). */
+    @Synchronized
+    fun retainOnly(ctx: Context, ids: Set<Long>) {
+        runCatching { val m = all(ctx); if (m.keys.removeAll { it !in ids }) write(ctx) }
+    }
 }
