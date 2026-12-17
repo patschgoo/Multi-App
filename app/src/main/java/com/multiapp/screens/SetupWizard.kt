@@ -169,11 +169,7 @@ private fun DonePage() {
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
     }
     val ctx = LocalContext.current
-    val cal = when {
-        Store.settings.lastCal == LocalCal.ID && CalendarRepo.canRead(ctx) -> "Beides"
-        Store.settings.lastCal == LocalCal.ID -> "Nur in Multi-App"
-        else -> "Handy-Kalender"
-    }
+    val cal = listOf("Handy-Kalender", "Nur in Multi-App", "Beides")[CalendarRepo.mode(ctx)]
     Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 6.dp)) {
             listOf(
@@ -212,16 +208,12 @@ private fun DonePage() {
 @Composable
 private fun CalendarChoice() {
     val ctx = LocalContext.current
-    var mode by remember {
-        mutableStateOf(when {
-            Store.settings.lastCal == LocalCal.ID && CalendarRepo.canRead(ctx) -> 2
-            Store.settings.lastCal == LocalCal.ID -> 1
-            else -> 0
-        })
-    }
+    var mode by remember { mutableStateOf(CalendarRepo.mode(ctx)) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Store.calVersion++ }
     fun pick(m: Int) {
         mode = m
+        // The choice is kept as a setting, so "Nur in Multi-App" stays offline even if calendar access exists
+        Store.prefs = Store.prefs.copy(calMode = m)
         Store.settings = Store.settings.copy(lastCal = if (m == 0) null else LocalCal.ID); Store.save()
         if (m != 1 && !CalendarRepo.canRead(ctx)) perm.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
         Store.calVersion++

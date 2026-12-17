@@ -381,7 +381,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
             }
         }),
         "ev" to (s.cardEvents to @Composable {
-            if (!CalendarRepo.canRead(ctx) && events.isEmpty()) {
+            if (!CalendarRepo.canRead(ctx) && events.isEmpty() && !CalendarRepo.offlineOnly(ctx)) {
                 Text("Termine aus deinem Kalender anzeigen?", color = onP)
                 TextButton(onClick = onConnect) { Text("Kalender verbinden", color = onP, fontWeight = FontWeight.Bold) }
             } else if (events.isEmpty()) {

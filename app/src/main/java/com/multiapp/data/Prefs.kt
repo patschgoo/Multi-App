@@ -50,6 +50,8 @@ data class Prefs(
     val evDuration: Int = 60,
     /** calendar id for new events, -1 = first writable */
     val evCalendar: Long = -1,
+    /** Which events: 0 phone calendar, 1 only Multi-App (offline), 2 both; -1 = not chosen yet (see CalendarRepo.mode) */
+    val calMode: Int = -1,
 
     // ---- calculator ----
     val vatCountry: String = Locale.getDefault().country.ifBlank { "DE" },
@@ -68,7 +70,7 @@ data class Prefs(
         .put("holExtra", JSONArray(holExtra)).put("showKw", showKw).put("weekStart", weekStart)
         .put("schoolHol", schoolHol).put("ownPeriodsOn", ownPeriodsOn)
         .put("periods", JSONArray(periods.map { JSONObject().put("n", it.name).put("f", it.from).put("t", it.to).put("c", it.color) }))
-        .put("evRem", JSONArray(evReminders)).put("allDayRem", allDayRem).put("evDur", evDuration).put("evCal", evCalendar)
+        .put("evRem", JSONArray(evReminders)).put("allDayRem", allDayRem).put("evDur", evDuration).put("evCal", evCalendar).put("calMode", calMode)
         .put("vatCountry", vatCountry)
         .put("formulas", JSONArray(formulas.map { JSONObject().put("n", it.name).put("e", it.expr) }))
         .put("bookmarks", JSONArray(bookmarks)).put("ownViewers", ownViewers)
@@ -100,6 +102,7 @@ data class Prefs(
                 allDayRem = o.optInt("allDayRem", d.allDayRem),
                 evDuration = o.optInt("evDur", d.evDuration),
                 evCalendar = o.optLong("evCal", d.evCalendar),
+                calMode = o.optInt("calMode", d.calMode),
                 vatCountry = o.optString("vatCountry", d.vatCountry),
                 formulas = o.optJSONArray("formulas")?.let { a ->
                     (0 until a.length()).map { a.getJSONObject(it) }.map { Formula(it.optString("n"), it.optString("e")) }

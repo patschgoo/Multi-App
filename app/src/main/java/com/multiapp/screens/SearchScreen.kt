@@ -128,7 +128,7 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
         }
     // Events and files need the content resolver
     withContext(Dispatchers.IO) {
-        if (CalendarRepo.canRead(ctx)) runCatching {
+        if (CalendarRepo.canRead(ctx) && !CalendarRepo.offlineOnly(ctx)) runCatching {
             val now = System.currentTimeMillis(); val year = 365L * 86_400_000L
             val uri = CalendarContract.Instances.CONTENT_SEARCH_URI.buildUpon().also {
                 ContentUris.appendId(it, now - year); ContentUris.appendId(it, now + year); it.appendPath(q)

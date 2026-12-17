@@ -1,5 +1,8 @@
 package com.multiapp.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -137,6 +140,24 @@ fun CalendarPrefs() {
     val p = Store.prefs
     var dlg by remember { mutableStateOf("") }
     var periodEdit by remember { mutableStateOf<Pair<Int, Period>?>(null) }
+
+    // Which calendar: the choice from the Einrichtung, kept as a setting
+    var permTick by remember { mutableStateOf(0) }
+    val calPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permTick++; Store.calVersion++ }
+    fun setMode(m: Int) {
+        setPrefs(Store.prefs.copy(calMode = m))
+        Store.settings = Store.settings.copy(lastCal = if (m == 0) null else com.multiapp.data.LocalCal.ID); Store.save()
+        if (m != 1 && !CalendarRepo.canRead(ctx)) calPerm.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
+        Store.calVersion++
+    }
+    androidx.compose.runtime.key(permTick) {
+        val mode = CalendarRepo.mode(ctx)
+        Text("Termine", fontWeight = FontWeight.Medium)
+        PrefChoice("Welche Termine", null, listOf("Handy-Kalender", "Nur in Multi-App (offline)", "Beides"), mode) { setMode(it) }
+        if (mode == 1 || !CalendarRepo.canRead(ctx))
+            TextButton(onClick = { setMode(if (mode == 1) 2 else mode) }) { Text("Handy-Kalender verbinden") }
+    }
+    HorizontalDivider(Modifier.padding(vertical = 10.dp))
 
     Text("Feiertage und besondere Tage", fontWeight = FontWeight.Medium)
     HolidayPrefs()

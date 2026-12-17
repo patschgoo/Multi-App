@@ -228,7 +228,7 @@ fun CalendarScreen(nav: Nav) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (!CalendarRepo.canRead(ctx)) {
+            if (!CalendarRepo.canRead(ctx) && !CalendarRepo.offlineOnly(ctx)) {
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = rs(16),
                     modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                     Column(Modifier.padding(14.dp)) {
