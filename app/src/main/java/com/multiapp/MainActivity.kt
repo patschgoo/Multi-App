@@ -115,6 +115,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     if (AppLock.blocks(notes = n.current == Mod.NOTIZEN))
                         LockScreen(if (AppLock.scope == AppLock.Scope.NOTES) "Notizen sind gesperrt" else "Multi-App ist gesperrt")
                     if (com.multiapp.data.Help.show) com.multiapp.screens.HelpScreen(n) { com.multiapp.data.Help.show = false }
+                    // data.json could not be read completely: asked once what to do
+                    com.multiapp.screens.DataProblemDialog()
                     // First-start setup (also shown once after updating from a version without it)
                     if (setupOn)
                         com.multiapp.screens.SetupWizard { com.multiapp.data.Setup.finish(this@MainActivity) }
@@ -134,7 +136,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
 
     override fun onStart() { super.onStart(); AppLock.onForeground() }
-    override fun onStop() { super.onStop(); AppLock.onBackground() }
+    override fun onStop() { super.onStop(); AppLock.onBackground(); Store.flush() }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)

@@ -83,6 +83,10 @@ fun TasksPrefs() {
     if (pickTime) TimePick(LocalTime.of(p.planTime / 60, p.planTime % 60), { pickTime = false }) { t ->
         setPrefs(Store.prefs.copy(planTime = t.hour * 60 + t.minute)); Reminders.schedulePlan(ctx)
     }
+    PrefSwitch("Erledigte Aufgaben nach 90 Tagen löschen", "Sie kommen zuerst in den Papierkorb der Aufgaben und lassen sich dort noch 7 Tage zurückholen", p.purgeDone) {
+        setPrefs(p.copy(purgeDone = it))
+        if (it) Store.purgeOldDone().let { n -> if (n > 0) com.multiapp.ui.toast(ctx, "$n erledigte Aufgaben in den Papierkorb verschoben") }
+    }
 }
 
 @Composable

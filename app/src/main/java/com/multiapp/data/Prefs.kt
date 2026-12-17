@@ -59,6 +59,10 @@ data class Prefs(
     val bookmarks: List<String> = emptyList(),
     /** open pictures, text and music inside the app */
     val ownViewers: Boolean = true,
+
+    // ---- tasks ----
+    /** Done tasks older than 90 days go to the task Papierkorb by themselves (off by default) */
+    val purgeDone: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -72,6 +76,7 @@ data class Prefs(
         .put("vatCountry", vatCountry)
         .put("formulas", JSONArray(formulas.map { JSONObject().put("n", it.name).put("e", it.expr) }))
         .put("bookmarks", JSONArray(bookmarks)).put("ownViewers", ownViewers)
+        .put("purgeDone", purgeDone)
 
     companion object {
         fun from(o: JSONObject?): Prefs {
@@ -106,6 +111,7 @@ data class Prefs(
                 } ?: d.formulas,
                 bookmarks = strs("bookmarks") ?: d.bookmarks,
                 ownViewers = o.optBoolean("ownViewers", d.ownViewers),
+                purgeDone = o.optBoolean("purgeDone", d.purgeDone),
             )
         }
     }

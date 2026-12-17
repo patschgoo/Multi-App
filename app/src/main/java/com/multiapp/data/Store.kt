@@ -1,11 +1,15 @@
 package com.multiapp.data
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -32,6 +36,8 @@ data class Task(
     val steps: List<Step> = emptyList(),
     val note: String = "",
     val created: Long = System.currentTimeMillis(),
+    /** fields written by a newer app version, kept as they were (JSON object text) */
+    val extra: String? = null,
 ) {
     val dueDate: LocalDate? get() = due?.let { LocalDate.ofEpochDay(it) }
     val inMyDay: Boolean get() = myDay == LocalDate.now().toEpochDay()
@@ -59,6 +65,8 @@ data class Note(
     val cipher: String? = null,
     /** when the note was made (older notes: their first saved time) */
     val created: Long = modified,
+    /** fields written by a newer app version, kept as they were (JSON object text) */
+    val extra: String? = null,
 ) {
     val locked get() = passHash != null
     val displayTitle get() = title.ifBlank { (if (checklist) items.firstOrNull()?.title else body.lineSequence().firstOrNull()) ?: "" }.ifBlank { "Ohne Titel" }
@@ -102,8 +110,30 @@ data class Settings(
 /** All app data, kept in memory as Compose state and written as one JSON file. */
 object Store {
     private lateinit var file: File
+    /** The only thread that writes data.json (one write after the other, newest last). */
     private val io = Executors.newSingleThreadExecutor()
     private var loaded = false
+
+    /** Version of the data.json format (key "v"); files without it are version 1. */
+    const val FORMAT = 2
+    /** Wait this long after the last change before writing (many quick changes = one write). */
+    private const val SAVE_DELAY = 400L
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val flushTask = Runnable { flush() }
+    /** Changes not yet written. */
+    @Volatile private var dirty = false
+    /** True while data.json could not be read completely and the person has not decided yet: nothing is written. */
+    @Volatile private var hold = false
+    /** data.json on disk was read without problems (or written by us): only then it becomes a daily safety copy. */
+    @Volatile private var diskClean = false
+    private var lastSaveError = 0L
+    /** Top-level keys of data.json this version does not know (written by a newer version): kept as they are. */
+    private var unknownTop = JSONObject()
+    /** settings / prefs / look as read, so keys this version does not know survive the next save. */
+    private val rawParts = mutableMapOf<String, JSONObject>()
+
+    /** Set when data.json could not be read completely; the start page shows it once. */
+    var loadProblem by mutableStateOf<LoadProblem?>(null)
 
     val tasks = mutableStateListOf<Task>()
     val taskLists = mutableStateListOf<String>()
@@ -144,73 +174,151 @@ object Store {
         if (onChanged == null) onChanged = { Widgets.requestUpdate(app) }
         if (loaded) return
         file = File(ctx.filesDir, "data.json")
-        loaded = true
         if (!file.exists()) {
             folders.addAll(listOf("Privat", "Arbeit"))
+            diskClean = true
+            loaded = true
             return
         }
-        runCatching {
-            val o = JSONObject(file.readText())
-            o.optJSONArray("tasks")?.forEachObj { tasks.add(taskFrom(it)) }
-            o.optJSONArray("taskLists")?.forEachStr { taskLists.add(it) }
-            o.optJSONArray("notes")?.forEachObj { notes.add(noteFrom(it)) }
-            o.optJSONArray("folders")?.forEachStr { folders.add(it) }
-            o.optJSONArray("templates")?.forEachObj {
-                templates.add(NoteTemplate(it.optString("n"), it.optBoolean("c"), it.optString("b"), it.optJSONArray("i")?.toStrList() ?: emptyList()))
-            }
-            o.optJSONArray("calc")?.forEachStr { calcHistory.add(it) }
-            o.optJSONArray("archives")?.forEachObj {
-                archives.add(ArchiveEntry(it.getString("name"), it.optString("info"), it.optString("kind"), it.optLong("time")))
-            }
-            o.optJSONArray("localEvents")?.forEachObj { runCatching { localEvents.add(LocalEvent.from(it)) } }
-            o.optJSONArray("backupJobs")?.forEachObj { runCatching { backupJobs.add(BackupJob.from(it)) } }
-            o.optJSONArray("servers")?.forEachObj { runCatching { servers.add(com.multiapp.data.net.ServerConf.from(it)) } }
-            o.optJSONArray("trash")?.forEachObj {
-                trash.add(it.getString("n") to it.getString("p"))
-                if (it.has("t")) trashTime[it.getString("n")] = it.getLong("t")
-            }
-            o.optJSONObject("settings")?.let { s ->
-                settings = Settings(
-                    s.optBoolean("showCard", true), s.optBoolean("cardEvents", true), s.optBoolean("cardTasks", true),
-                    s.optBoolean("cardNote", true),
-                    s.optJSONArray("tileOrder")?.toStrList() ?: emptyList(),
-                    s.optJSONArray("hidden")?.toStrList()?.toSet() ?: emptySet(),
-                    s.optBoolean("cardCd", true),
-                    s.optJSONArray("cdIds")?.toStrList()?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet(),
-                    s.optInt("theme"), s.optBoolean("black"), s.optInt("accent"), s.optInt("customAccent", 0xFF3755C3.toInt()), s.optBoolean("backupPw"), s.optInt("calView"),
-                    s.optInt("fileSort"), s.optBoolean("fileDesc"), s.optBoolean("showHidden"), s.optBoolean("fileGrid"),
-                    if (s.has("lastCal") && !s.isNull("lastCal")) s.optLong("lastCal") else null,
-                    s.optBoolean("ratesAuto", false),
-                )
-            }
-            prefs = Prefs.from(o.optJSONObject("prefs"))
-            look = Look.from(o.optJSONObject("look"))
-            o.optJSONArray("noteTrash")?.forEachObj { noteTrash.add(noteFrom(it.getJSONObject("n")) to it.optLong("t")) }
-            o.optJSONArray("taskTrash")?.forEachObj { taskTrash.add(taskFrom(it.getJSONObject("t")) to it.optLong("at")) }
-            taskTrash.removeAll { it.second < System.currentTimeMillis() - TASK_TRASH_DAYS * 86_400_000L }
-            val cut = System.currentTimeMillis() - 30L * 86_400_000L
-            noteTrash.removeAll { it.second < cut }
-            o.optJSONObject("rates")?.let { r -> rates = r.keys().asSequence().associateWith { r.getDouble(it) } }
-            ratesDate = o.optString("ratesDate")
-            ratesFetched = o.optLong("ratesFetched")
+        val o = runCatching { JSONObject(file.readText()) }.getOrNull()
+        if (o == null) {
+            // Nothing readable (empty, cut off): keep the file aside, start empty and write nothing until the person decided.
+            loadProblem = LoadProblem(whole = true, skipped = 0, keptAs = SafeFile.keepBroken(file)?.name)
+            hold = true
+            folders.addAll(listOf("Privat", "Arbeit"))
+        } else {
+            val bad = readAll(o)
+            if (bad > 0) {
+                loadProblem = LoadProblem(whole = false, skipped = bad, keptAs = SafeFile.keepBroken(file)?.name)
+                hold = true
+            } else diskClean = true
         }
+        loaded = true
+        afterLoad()
     }
 
+    /** Reads every part and every entry on its own, so one damaged entry does not cost the rest. Returns how many were skipped. */
+    private fun readAll(o: JSONObject): Int {
+        var bad = 0
+        fun part(block: () -> Unit) { runCatching(block).onFailure { bad++ } }
+        fun objs(key: String, add: (JSONObject) -> Unit) = part {
+            val a = o.optJSONArray(key) ?: return@part
+            for (i in 0 until a.length()) runCatching { add(a.getJSONObject(i)) }.onFailure { bad++ }
+        }
+        fun strs(key: String, add: (String) -> Unit) = part {
+            val a = o.optJSONArray(key) ?: return@part
+            for (i in 0 until a.length()) runCatching { add(a.getString(i)) }.onFailure { bad++ }
+        }
+        unknownTop = JSONObject()
+        rawParts.clear()
+        part { o.keys().forEach { k -> if (k !in KNOWN) unknownTop.put(k, o.get(k)) } }
+        objs("tasks") { tasks.add(taskFrom(it)) }
+        strs("taskLists") { taskLists.add(it) }
+        objs("notes") { notes.add(noteFrom(it)) }
+        strs("folders") { folders.add(it) }
+        objs("templates") {
+            templates.add(NoteTemplate(it.optString("n"), it.optBoolean("c"), it.optString("b"), it.optJSONArray("i")?.toStrList() ?: emptyList()))
+        }
+        strs("calc") { calcHistory.add(it) }
+        objs("archives") {
+            archives.add(ArchiveEntry(it.getString("name"), it.optString("info"), it.optString("kind"), it.optLong("time")))
+        }
+        objs("localEvents") { localEvents.add(LocalEvent.from(it)) }
+        objs("backupJobs") { backupJobs.add(BackupJob.from(it)) }
+        objs("servers") { servers.add(com.multiapp.data.net.ServerConf.from(it)) }
+        objs("trash") {
+            val n = it.getString("n")
+            trash.add(n to it.getString("p"))
+            if (it.has("t")) trashTime[n] = it.getLong("t")
+        }
+        part {
+            o.optJSONObject("settings")?.let { s ->
+                rawParts["settings"] = s
+                settings = Settings(
+                    showCard = s.optBoolean("showCard", true), cardEvents = s.optBoolean("cardEvents", true), cardTasks = s.optBoolean("cardTasks", true),
+                    cardNote = s.optBoolean("cardNote", true),
+                    tileOrder = s.optJSONArray("tileOrder")?.toStrList() ?: emptyList(),
+                    hiddenTiles = s.optJSONArray("hidden")?.toStrList()?.toSet() ?: emptySet(),
+                    cardCountdown = s.optBoolean("cardCd", true),
+                    countdownIds = s.optJSONArray("cdIds")?.toStrList()?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet(),
+                    themeMode = s.optInt("theme"), black = s.optBoolean("black"), accent = s.optInt("accent"),
+                    customAccent = s.optInt("customAccent", 0xFF3755C3.toInt()), backupPw = s.optBoolean("backupPw"), calView = s.optInt("calView"),
+                    fileSort = s.optInt("fileSort"), fileDesc = s.optBoolean("fileDesc"), showHidden = s.optBoolean("showHidden"), fileGrid = s.optBoolean("fileGrid"),
+                    lastCal = if (s.has("lastCal") && !s.isNull("lastCal")) s.optLong("lastCal") else null,
+                    ratesAuto = s.optBoolean("ratesAuto", false),
+                )
+            }
+        }
+        part { o.optJSONObject("prefs")?.let { rawParts["prefs"] = it }; prefs = Prefs.from(o.optJSONObject("prefs")) }
+        part { o.optJSONObject("look")?.let { rawParts["look"] = it }; look = Look.from(o.optJSONObject("look")) }
+        objs("noteTrash") { noteTrash.add(noteFrom(it.getJSONObject("n")) to it.optLong("t")) }
+        objs("taskTrash") { taskTrash.add(taskFrom(it.getJSONObject("t")) to it.optLong("at")) }
+        taskTrash.removeAll { it.second < System.currentTimeMillis() - TASK_TRASH_DAYS * 86_400_000L }
+        val cut = System.currentTimeMillis() - 30L * 86_400_000L
+        noteTrash.removeAll { it.second < cut }
+        part { o.optJSONObject("rates")?.let { r -> rates = r.keys().asSequence().associateWith { r.getDouble(it) } } }
+        ratesDate = o.optString("ratesDate")
+        ratesFetched = o.optLong("ratesFetched")
+        return bad
+    }
+
+    /** Top-level keys this version writes in [json]. */
+    private val KNOWN = setOf("v", "tasks", "taskLists", "notes", "folders", "templates", "calc", "archives", "servers", "localEvents",
+        "backupJobs", "trash", "settings", "prefs", "look", "noteTrash", "taskTrash", "rates", "ratesDate", "ratesFetched")
+
+    /** Tidying after data was read: no note history for locked notes, old done tasks (when switched on). */
+    private fun afterLoad() {
+        val locked = notes.filter { it.locked }.map { it.id } + noteTrash.filter { it.first.locked }.map { it.first.id }
+        val ctx = app
+        io.execute { runCatching { NoteVersions.dropAll(ctx, locked) } }
+        if (prefs.purgeDone) purgeOldDone()
+    }
+
+    /** Saves a moment after the last change, in the background. Can be called from any thread. */
     fun save() {
         if (!loaded) return
-        val text = json()
-        val f = file
-        io.execute {
-            val tmp = File(f.parentFile, "data.json.tmp")
-            tmp.writeText(text)
-            tmp.renameTo(f)
-        }
+        dirty = true
+        main.removeCallbacks(flushTask)
+        main.postDelayed(flushTask, SAVE_DELAY)
         changed()
     }
 
-    /** Everything as one JSON text (also used for backups). */
+    /** Writes waiting changes now (e.g. when the app goes to the background). */
+    fun flush() {
+        if (Looper.myLooper() != Looper.getMainLooper()) { main.post(flushTask); return }
+        main.removeCallbacks(flushTask)
+        NoteVersions.flush()
+        if (!loaded || hold || !dirty) return
+        dirty = false
+        write(json())
+    }
+
+    /** Hands [text] to the writer thread: temp file, synced, renamed; the first write of a day keeps a safety copy first. */
+    private fun write(text: String) {
+        val f = file
+        val clean = diskClean
+        diskClean = true
+        io.execute {
+            try {
+                if (clean) runCatching { DailyCopies.maybeKeep(f, DailyCopies.dir(f.parentFile ?: f)) }
+                SafeFile.write(f, text.toByteArray())
+            } catch (e: Exception) {
+                main.post {
+                    dirty = true
+                    val now = System.currentTimeMillis()
+                    if (now - lastSaveError > 60_000L && ::app.isInitialized) {
+                        lastSaveError = now
+                        Toast.makeText(app, "Speichern fehlgeschlagen – ist der Speicher voll?", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Everything as one JSON text (also used for backups). Read the lists on the main thread, or use [jsonForBackup]. */
     fun json(): String {
         val o = JSONObject()
+        o.put("v", FORMAT)
         o.put("tasks", JSONArray(tasks.map { taskTo(it) }))
         o.put("taskLists", JSONArray(taskLists.toList()))
         o.put("notes", JSONArray(notes.map { noteTo(it) }))
@@ -230,26 +338,76 @@ object Store {
             .put("tileOrder", JSONArray(s.tileOrder)).put("hidden", JSONArray(s.hiddenTiles.toList()))
             .put("cardCd", s.cardCountdown).put("cdIds", JSONArray(s.countdownIds.map { it.toString() }))
             .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("customAccent", s.customAccent).put("backupPw", s.backupPw).put("calView", s.calView)
-            .put("fileSort", s.fileSort).put("fileDesc", s.fileDesc).put("showHidden", s.showHidden).put("fileGrid", s.fileGrid).put("lastCal", s.lastCal ?: JSONObject.NULL).put("ratesAuto", s.ratesAuto))
-        o.put("prefs", prefs.toJson())
-        o.put("look", look.toJson())
+            .put("fileSort", s.fileSort).put("fileDesc", s.fileDesc).put("showHidden", s.showHidden).put("fileGrid", s.fileGrid).put("lastCal", s.lastCal ?: JSONObject.NULL).put("ratesAuto", s.ratesAuto)
+            .keepUnknown("settings"))
+        o.put("prefs", prefs.toJson().keepUnknown("prefs"))
+        o.put("look", look.toJson().keepUnknown("look"))
         o.put("noteTrash", JSONArray(noteTrash.map { JSONObject().put("n", noteTo(it.first)).put("t", it.second) }))
         o.put("taskTrash", JSONArray(taskTrash.map { JSONObject().put("t", taskTo(it.first)).put("at", it.second) }))
         o.put("rates", JSONObject().also { r -> rates.forEach { (k, v) -> r.put(k, v) } })
         o.put("ratesDate", ratesDate)
         o.put("ratesFetched", ratesFetched)
+        unknownTop.keys().forEach { k -> if (!o.has(k)) o.put(k, unknownTop.get(k)) }
         return o.toString()
     }
 
-    /** Replaces all data with [text] (a backup) and saves it. */
-    fun restore(text: String) {
-        JSONObject(text) // throws if it is not a backup
-        file.writeText(text)
+    /** Adds the keys of the part as it was read that this version does not write itself. */
+    private fun JSONObject.keepUnknown(part: String): JSONObject {
+        val raw = rawParts[part] ?: return this
+        raw.keys().forEach { k -> if (!has(k)) put(k, raw.get(k)) }
+        return this
+    }
+
+    /** [json] from any thread: off the main thread it reads one consistent state of all lists. */
+    fun jsonForBackup(): String {
+        if (Looper.myLooper() == Looper.getMainLooper()) return json()
+        val snap = Snapshot.takeSnapshot()
+        try { return snap.enter { json() } } finally { snap.dispose() }
+    }
+
+    /** The data format version of a data.json / backup text (1 = before versions were written). */
+    fun formatOf(text: String): Int = runCatching { JSONObject(text).optInt("v", 1) }.getOrDefault(1)
+
+    /**
+     * Replaces all data with [text] (a backup or a safety copy) and writes it at once. Throws if [text] is not readable at all.
+     * The data as it was before is kept as "data-vorher.json". Returns how many entries could not be read.
+     */
+    fun restore(text: String): Int {
+        val o = JSONObject(text) // throws if it is not a backup
+        main.removeCallbacks(flushTask)
+        val before = file
+        if (diskClean) io.execute { DailyCopies.keepBeforeRestore(before, DailyCopies.dir(before.parentFile ?: before)) }
         tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear(); servers.clear(); localEvents.clear(); backupJobs.clear(); noteTrash.clear(); taskTrash.clear()
         settings = Settings(); prefs = Prefs(); look = Look()
-        loaded = false
-        load(app)
+        val bad = readAll(o)
+        loaded = true
+        hold = false
+        loadProblem = null
+        afterLoad()
+        dirty = true
+        flush()
         changed()
+        return bad
+    }
+
+    /** The person chose "So weitermachen" after a damaged data.json: write again from now on. */
+    fun continueAfterProblem() {
+        loadProblem = null
+        if (!hold) return
+        hold = false
+        dirty = true
+        flush()
+    }
+
+    /** Moves done tasks finished more than 90 days ago to the task Papierkorb. Returns how many. */
+    fun purgeOldDone(now: Long = System.currentTimeMillis()): Int {
+        val old = TaskCleanup.oldDone(tasks.toList(), now)
+        if (old.isEmpty()) return 0
+        val ids = old.map { it.id }.toSet()
+        tasks.removeAll { it.id in ids }
+        old.forEach { taskTrash.add(0, it to now) }
+        save()
+        return old.size
     }
 
     // ---------- tasks ----------
@@ -305,7 +463,9 @@ object Store {
         val m = n.copy(modified = System.currentTimeMillis())
         if (i >= 0) {
             val old = notes[i]
-            if (prefs.noteVersions && ::app.isInitialized && old.cipher == null && !old.locked && (old.body != m.body || old.title != m.title || old.items != m.items))
+            // Locked notes have no history: locking deletes it, so no readable copy of the text stays behind.
+            if (m.locked) { if (!old.locked) NoteVersions.drop(m.id) }
+            else if (prefs.noteVersions && ::app.isInitialized && old.cipher == null && !old.locked && (old.body != m.body || old.title != m.title || old.items != m.items))
                 NoteVersions.keep(app, old)
             notes[i] = m
         } else notes.add(m)
@@ -350,13 +510,14 @@ object Store {
         .put("imp", t.important).put("myDay", t.myDay ?: JSONObject.NULL).put("due", t.due ?: JSONObject.NULL)
         .put("rem", t.reminder ?: JSONObject.NULL).put("done", t.done).put("doneAt", t.doneAt ?: JSONObject.NULL)
         .put("steps", stepsTo(t.steps)).put("note", t.note).put("created", t.created).put("rep", t.repeat ?: JSONObject.NULL)
+        .withExtra(t.extra)
 
     private fun taskFrom(o: JSONObject) = Task(
         id = o.getLong("id"), title = o.getString("title"), list = o.optString("list", Task.DEFAULT_LIST),
         important = o.optBoolean("imp"), myDay = o.optLongOrNull("myDay"), due = o.optLongOrNull("due"),
         reminder = o.optLongOrNull("rem"), done = o.optBoolean("done"), doneAt = o.optLongOrNull("doneAt"),
         steps = stepsFrom(o.optJSONArray("steps")), note = o.optString("note"), created = o.optLong("created"),
-        repeat = o.optStringOrNull("rep"),
+        repeat = o.optStringOrNull("rep"), extra = o.extraKeys(TASK_KEYS),
     )
 
     fun noteTo(n: Note) = JSONObject().put("id", n.id).put("title", n.title).put("body", n.body)
@@ -364,14 +525,30 @@ object Store {
         .put("pass", n.passHash ?: JSONObject.NULL).put("check", n.checklist).put("items", stepsTo(n.items))
         .put("image", n.image ?: JSONObject.NULL).put("modified", n.modified).put("rem", n.reminder ?: JSONObject.NULL)
         .put("enc", n.cipher ?: JSONObject.NULL).put("created", n.created)
+        .withExtra(n.extra)
 
     fun noteFrom(o: JSONObject) = Note(
         id = o.getLong("id"), title = o.optString("title"), body = o.optString("body"),
         folder = o.optStringOrNull("folder"), color = o.optInt("color"), pinned = o.optBoolean("pinned"),
         passHash = o.optStringOrNull("pass"), checklist = o.optBoolean("check"), items = stepsFrom(o.optJSONArray("items")),
         image = o.optStringOrNull("image"), modified = o.optLong("modified"), reminder = o.optLongOrNull("rem"),
-        cipher = o.optStringOrNull("enc"), created = o.optLong("created", o.optLong("modified")),
+        cipher = o.optStringOrNull("enc"), created = o.optLong("created", o.optLong("modified")), extra = o.extraKeys(NOTE_KEYS),
     )
+
+    private val TASK_KEYS = setOf("id", "title", "list", "imp", "myDay", "due", "rem", "done", "doneAt", "steps", "note", "created", "rep")
+    private val NOTE_KEYS = setOf("id", "title", "body", "folder", "color", "pinned", "pass", "check", "items", "image", "modified", "rem", "enc", "created")
+
+    /** Keys of [this] not in [known] as JSON text (fields of a newer version), or null. */
+    private fun JSONObject.extraKeys(known: Set<String>): String? {
+        var x: JSONObject? = null
+        keys().forEach { k -> if (k !in known) x = (x ?: JSONObject()).put(k, get(k)) }
+        return x?.toString()
+    }
+
+    private fun JSONObject.withExtra(extra: String?): JSONObject {
+        if (extra != null) runCatching { val e = JSONObject(extra); e.keys().forEach { k -> if (!has(k)) put(k, e.get(k)) } }
+        return this
+    }
 }
 
 private fun JSONArray.forEachObj(f: (JSONObject) -> Unit) { for (i in 0 until length()) f(getJSONObject(i)) }

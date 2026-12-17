@@ -108,7 +108,7 @@ private val groups: List<SetGroup> = listOf(
         },
         content = { Section("Kalender") { CalendarPrefs() } }),
     SetGroup("tasks", "Aufgaben und Notizen", Icons.Rounded.TaskAlt, Color(0xFF2E7D5B), "aufgaben",
-        listOf("Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Papierkorb für Notizen", "Versionen", "Notizen-Ansicht", "Vorschau", "Sortierung"),
+        listOf("Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Erledigte Aufgaben löschen", "Papierkorb für Notizen", "Versionen", "Notizen-Ansicht", "Vorschau", "Sortierung"),
         summary = { "Datum im Titel ${onOff(Store.prefs.dateParse != 0)} · Versionen ${onOff(Store.prefs.noteVersions)}" },
         content = { Section("Aufgaben") { TasksPrefs() }; Section("Notizen") { NotesPrefs() } }),
     SetGroup("files", "Dateien", Icons.Rounded.Folder, Color(0xFFD9622B), "dateien",
@@ -132,9 +132,9 @@ private val groups: List<SetGroup> = listOf(
         summary = { "Sperre: ${AppLock.scope.label}" },
         content = { Section("Sperre") { LockSection() }; Section("Berechtigungen") { PermissionsContent() } }),
     SetGroup("backup", "Sicherung", Icons.Rounded.Backup, Color(0xFF00838F), "sicherung",
-        listOf("Sichern", "Wiederherstellen", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive", "Dropbox", "OneDrive", "Nextcloud", "SD-Karte"),
+        listOf("Sichern", "Wiederherstellen", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive", "Dropbox", "OneDrive", "Nextcloud", "SD-Karte", "Frühere Stände"),
         summary = { val n = Store.backupJobs.size; if (n == 0) "Keine automatische Sicherung" else "$n ${if (n == 1) "Auftrag" else "Aufträge"}" },
-        content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() } }),
+        content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() }; Section("Frühere Stände") { SafetyCopiesSection() } }),
     SetGroup("online", "Online-Funktionen", Icons.Rounded.CloudOff, Color(0xFF5D5E67), "einstellungen",
         listOf("Automatische Updates", "Währungskurse", "Schulferien", "Internet"),
         summary = {
@@ -164,9 +164,6 @@ private val groups: List<SetGroup> = listOf(
 
 /** Opens a settings group from elsewhere (e.g. a "Zur Einstellung" button in the help). */
 object SettingsNav { var page by mutableStateOf<String?>(null) }
-
-/** Help-search jump targets: which settings group a help chapter or tip belongs to. */
-fun settingsGroupTitle(key: String): String? = groups.firstOrNull { it.key == key }?.title
 
 /** The one-line state of a settings group, as shown on the overview (also used by the setup's end page). */
 @Composable
