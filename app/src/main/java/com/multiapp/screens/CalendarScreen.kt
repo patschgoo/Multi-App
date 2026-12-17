@@ -42,6 +42,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -97,6 +109,8 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", DE)
+private val shortMonthFmt = DateTimeFormatter.ofPattern("MMM yyyy", DE)
+private val dayHeadFmt = DateTimeFormatter.ofPattern("EEEE, d. MMMM", DE)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -130,20 +144,34 @@ fun CalendarScreen(nav: Nav) {
     }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Store.calVersion++ }
 
+    val view = Store.settings.calView
+    fun setView(v: Int) { Store.settings = Store.settings.copy(calView = v); Store.save() }
     val first = month.atDay(1)
     val gridStart = first.minusDays((first.dayOfWeek.value - 1).toLong())
     val weeks = ((first.dayOfWeek.value - 1 + month.lengthOfMonth()) + 6) / 7
     val gridEnd = gridStart.plusDays(weeks * 7L)
-    val events by produceState(emptyList<Ev>(), month, Store.calVersion) {
-        value = withContext(Dispatchers.IO) { CalendarRepo.events(ctx, gridStart, gridEnd) }
+    val weekStart = selected.minusDays((selected.dayOfWeek.value - 1).toLong())
+    val (from, to) = when (view) {
+        1 -> weekStart to weekStart.plusDays(7)
+        2 -> selected to selected.plusDays(90)
+        else -> gridStart to gridEnd
     }
+    val events by produceState(emptyList<Ev>(), from, to, Store.calVersion) {
+        value = withContext(Dispatchers.IO) { CalendarRepo.events(ctx, from, to) }
+    }
+    var editing by remember { mutableStateOf<CalendarRepo.Full?>(null) }
     val dayEvents = events.filter { it.on(selected) }
     val dayTasks = Store.tasks.filter { it.dueDate == selected }
     val empty = dayEvents.isEmpty() && dayTasks.isEmpty()
 
     Scaffold(
         topBar = {
-            ModuleTopBar(month.atDay(1).format(monthFmt).replaceFirstChar { it.uppercase() }, nav) {
+            val head = when (view) {
+                1 -> "KW ${selected.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)} · " + weekStart.format(shortMonthFmt)
+                2 -> "Demnächst"
+                else -> month.atDay(1).format(monthFmt).replaceFirstChar { it.uppercase() }
+            }
+            ModuleTopBar(head, nav) {
                 IconButton(onClick = { month = YearMonth.now(); selected = LocalDate.now() }) { Icon(Icons.Rounded.Today, "Heute") }
                 IconButton(onClick = { importMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(importMenu, { importMenu = false }) {
@@ -179,10 +207,33 @@ fun CalendarScreen(nav: Nav) {
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Vorheriger Monat") }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Nächster Monat") }
+            fun step(n: Long) {
+                when (view) {
+                    1 -> { selected = selected.plusWeeks(n); month = YearMonth.from(selected) }
+                    2 -> { selected = selected.plusDays(30 * n); month = YearMonth.from(selected) }
+                    else -> month = month.plusMonths(n)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { step(-1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Zurück") }
+                SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+                    listOf("Monat", "Woche", "Liste").forEachIndexed { i, l ->
+                        SegmentedButton(view == i, { setView(i) }, SegmentedButtonDefaults.itemShape(i, 3), icon = {}) { Text(l, maxLines = 1) }
+                    }
+                }
+                IconButton(onClick = { step(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Weiter") }
+            }
+            if (view == 1) {
+                WeekView(weekStart, selected, events, onDay = { selected = it }) { e ->
+                    if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e
+                }
+                return@Column
+            }
+            if (view == 2) {
+                AgendaView(selected, events, nav) { e ->
+                    if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e
+                }
+                return@Column
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                 listOf("M", "D", "M", "D", "F", "S", "S").forEach {
@@ -277,15 +328,22 @@ fun CalendarScreen(nav: Nav) {
             },
             confirmButton = {
                 TextButton(onClick = {
+                    val f = CalendarRepo.load(ctx, e.id)
+                    if (f == null) toast(ctx, "Termin nicht gefunden") else { editing = f; evMenu = null }
+                }) { Text("Bearbeiten") }
+            },
+            dismissButton = { Row {
+                TextButton(onClick = { confirmDelete = true }) { Text("Löschen") }
+                TextButton(onClick = {
                     evMenu = null
                     runCatching {
                         ctx.startActivity(Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id)))
                     }.onFailure { toast(ctx, "Keine Kalender-App zum Öffnen gefunden") }
-                }) { Text("Im Kalender öffnen") }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = true }) { Text("Löschen") } },
+                }) { Text("Öffnen") }
+            } },
         )
     }
+    editing?.let { f -> key(f.id) { EventDialog(selected, edit = f, onDismiss = { editing = null }) } }
     draft?.let { d ->
         key(d) {
             EventDialog(d.date, d, onDismiss = { saved ->
@@ -365,29 +423,58 @@ private fun EventRow(e: Ev, onClick: () -> Unit) {
     }
 }
 
+private val reminderChoices = listOf(null to "Keine", 0 to "Zur Startzeit", 5 to "5 Min. vorher", 10 to "10 Min. vorher",
+    15 to "15 Min. vorher", 30 to "30 Min. vorher", 60 to "1 Std. vorher", 120 to "2 Std. vorher", 1440 to "1 Tag vorher", 10080 to "1 Woche vorher")
+
+/** New event, event from another app/booking ([prefill]) or editing an existing one ([edit]). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, onDismiss: (saved: Boolean) -> Unit) {
+fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarRepo.Full? = null, onDismiss: (saved: Boolean) -> Unit) {
     val ctx = LocalContext.current
-    var title by remember { mutableStateOf(prefill?.title.orEmpty()) }
-    var location by remember { mutableStateOf(prefill?.location.orEmpty()) }
-    var notes by remember { mutableStateOf(prefill?.description.orEmpty()) }
-    var date by remember { mutableStateOf(prefill?.date ?: initial) }
-    var endDate by remember { mutableStateOf(prefill?.endDate ?: prefill?.date ?: initial) }
-    var allDay by remember { mutableStateOf(prefill?.allDay ?: false) }
-    var start by remember { mutableStateOf(prefill?.start ?: LocalTime.now().plusHours(1).withMinute(0)) }
-    var end by remember { mutableStateOf(prefill?.end ?: start.plusHours(1)) }
+    val z = java.time.ZoneId.systemDefault()
+    fun day(ms: Long, allDay: Boolean) = java.time.Instant.ofEpochMilli(ms).atZone(if (allDay) java.time.ZoneOffset.UTC else z).toLocalDate()
+    var title by remember { mutableStateOf(edit?.title ?: prefill?.title.orEmpty()) }
+    var location by remember { mutableStateOf(edit?.location ?: prefill?.location.orEmpty()) }
+    var notes by remember { mutableStateOf(edit?.description ?: prefill?.description.orEmpty()) }
+    var date by remember { mutableStateOf(edit?.let { day(it.begin, it.allDay) } ?: prefill?.date ?: initial) }
+    var endDate by remember { mutableStateOf(edit?.let { day(maxOf(it.begin, it.end - 1), it.allDay) } ?: prefill?.endDate ?: prefill?.date ?: initial) }
+    var allDay by remember { mutableStateOf(edit?.allDay ?: prefill?.allDay ?: false) }
+    var start by remember { mutableStateOf(edit?.let { millisToTime(it.begin) } ?: prefill?.start ?: LocalTime.now().plusHours(1).withMinute(0)) }
+    var end by remember { mutableStateOf(edit?.let { millisToTime(it.end) } ?: prefill?.end ?: start.plusHours(1)) }
+    var reminder by remember { mutableStateOf(if (edit != null) edit.reminder else 30) }
+    // a rule written by another app (with end date, interval, …) stays as it is unless a new choice is made
+    var rrule by remember { mutableStateOf(edit?.rrule) }
+    val cals = remember { CalendarRepo.writableCalendars(ctx) }
+    var calId by remember { mutableStateOf(edit?.calId ?: cals.firstOrNull()?.id) }
+    val cal = cals.firstOrNull { it.id == calId }
+    val colors = remember(calId) { CalendarRepo.eventColors(ctx, cal) }
+    // index into colors, -1 = colour of the calendar
+    var colorIdx by remember(calId) {
+        mutableStateOf(edit?.let { e -> colors.indexOfFirst { (e.colorKey != null && it.key == e.colorKey) || (e.colorKey == null && e.color != null && it.color == e.color) } } ?: -1)
+    }
     var pick by remember { mutableStateOf("") }
+    var menu by remember { mutableStateOf("") }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r.values.all { it }) toast(ctx, "Kalender verbunden. Tippe noch einmal auf Speichern.")
     }
 
+    @Composable
+    fun Line(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: @Composable () -> Unit, onClick: () -> Unit) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, Modifier.padding(start = 12.dp).weight(1f))
+            value()
+        }
+    }
+
     AlertDialog(
         onDismissRequest = { onDismiss(false) },
-        title = { Text(if (prefill != null) "Termin übernehmen" else "Neuer Termin") },
+        title = { Text(when { edit != null -> "Termin bearbeiten"; prefill != null -> "Termin übernehmen"; else -> "Neuer Termin" }) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Titel") }, singleLine = true)
-                OutlinedTextField(location, { location = it }, label = { Text("Ort") }, singleLine = true)
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("Titel") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(location, { location = it }, label = { Text("Ort") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Ganztägig", Modifier.weight(1f))
                     Switch(allDay, { allDay = it })
@@ -402,7 +489,60 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, onDismiss: (sav
                     TextButton(onClick = { pick = "endDate" }) { Text(endDate.deLong()) }
                     if (!allDay) TextButton(onClick = { pick = "end" }) { Text(end.de()) }
                 }
-                if (prefill != null || notes.isNotEmpty()) OutlinedTextField(notes, { notes = it }, label = { Text("Notizen") }, minLines = 2, maxLines = 6)
+                Box {
+                    Line(Icons.Rounded.Notifications, "Erinnerung", {
+                        Text(reminderChoices.firstOrNull { it.first == reminder }?.second ?: "$reminder Min. vorher", color = MaterialTheme.colorScheme.primary)
+                    }) { menu = "rem" }
+                    DropdownMenu(menu == "rem", { menu = "" }) {
+                        reminderChoices.forEach { (m, l) -> DropdownMenuItem(text = { Text(l) }, onClick = { reminder = m; menu = "" }) }
+                    }
+                }
+                if (cals.size > 1 || edit == null) Box {
+                    Line(Icons.Rounded.CalendarMonth, "Kalender", {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(Color((cal?.color ?: 0) or 0xFF000000.toInt())))
+                        Text(cal?.name ?: "Standard", Modifier.padding(start = 6.dp).widthIn(max = 130.dp), color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }) { if (cals.isNotEmpty()) menu = "cal" }
+                    DropdownMenu(menu == "cal", { menu = "" }) {
+                        cals.forEach { c ->
+                            DropdownMenuItem(
+                                leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(Color(c.color or 0xFF000000.toInt()))) },
+                                text = { Column { Text(c.name); if (c.account.isNotBlank() && c.account != c.name) Text(c.account, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+                                onClick = { calId = c.id; menu = "" },
+                            )
+                        }
+                    }
+                }
+                Box {
+                    Line(Icons.Rounded.Repeat, "Wiederholen", {
+                        Text(CalendarRepo.repeats.firstOrNull { it.first == rrule }?.second ?: "Eigene Regel", color = MaterialTheme.colorScheme.primary)
+                    }) { menu = "rep" }
+                    DropdownMenu(menu == "rep", { menu = "" }) {
+                        CalendarRepo.repeats.forEach { (r, l) -> DropdownMenuItem(text = { Text(l) }, onClick = { rrule = r; menu = "" }) }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    Icon(Icons.Rounded.Palette, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Farbe", Modifier.padding(start = 12.dp))
+                }
+                // colour circles fill each row evenly: calendar colour first, then the account's event colours
+                val all = listOf(-1) + colors.indices.toList()
+                all.chunked(6).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { i ->
+                            val c = if (i < 0) (cal?.color ?: 0xFF3755C3.toInt()) else colors[i].color
+                            val on = colorIdx == i
+                            Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(Color(c or 0xFF000000.toInt()))
+                                .border(if (on) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                .clickable { colorIdx = i }, contentAlignment = Alignment.Center) {
+                                if (on) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = Color.White)
+                            }
+                        }
+                        repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                OutlinedTextField(notes, { notes = it }, label = { Text("Notizen") }, minLines = 1, maxLines = 6,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         },
         confirmButton = {
@@ -412,7 +552,9 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, onDismiss: (sav
                 } else {
                     var ed = if (endDate.isBefore(date)) date else endDate
                     if (!allDay && ed == date && !end.isAfter(start)) ed = date.plusDays(1)
-                    val err = CalendarRepo.insert(ctx, title.trim(), location.trim(), date, date.atTime(start), ed.atTime(end), allDay, notes.trim(), ed)
+                    val col = colors.getOrNull(colorIdx)
+                    val err = CalendarRepo.insert(ctx, title.trim(), location.trim(), date, date.atTime(start), ed.atTime(end), allDay, notes.trim(), ed,
+                        calId = calId, reminder = reminder, rrule = rrule, color = col?.takeIf { it.key == null }?.color, colorKey = col?.key, editId = edit?.id)
                     if (err == null) { toast(ctx, "Termin gespeichert"); onDismiss(true) } else toast(ctx, err)
                 }
             }) { Text("Speichern") }
@@ -424,5 +566,119 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, onDismiss: (sav
         "endDate" -> DatePick(endDate, { pick = "" }) { endDate = if (it.isBefore(date)) date else it }
         "start" -> TimePick(start, { pick = "" }) { start = it; if (endDate == date && !end.isAfter(it)) end = it.plusHours(1) }
         "end" -> TimePick(end, { pick = "" }) { end = it }
+    }
+}
+
+
+/** Seven days with hours; events as blocks, all-day events on top. Tap a day header to select it. */
+@Composable
+private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>, onDay: (LocalDate) -> Unit, onEvent: (Ev) -> Unit) {
+    val days = (0..6).map { weekStart.plusDays(it.toLong()) }
+    val hourH = 48.dp
+    val gutter = 34.dp
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(end = 4.dp)) {
+            Spacer(Modifier.width(gutter))
+            days.forEach { d ->
+                val today = d == LocalDate.now()
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onDay(d) }
+                    .then(if (d == selected && !today) Modifier.background(cs.secondaryContainer) else Modifier).padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, DE).take(2), style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant)
+                    Box(Modifier.size(28.dp).clip(CircleShape).then(if (today) Modifier.background(cs.primary) else Modifier), contentAlignment = Alignment.Center) {
+                        Text("${d.dayOfMonth}", fontSize = 13.sp, color = if (today) cs.onPrimary else cs.onSurface, fontWeight = if (d == selected) FontWeight.Bold else FontWeight.Normal)
+                    }
+                }
+            }
+        }
+        val allDay = events.filter { it.allDay }
+        if (allDay.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp)) {
+            Spacer(Modifier.width(gutter))
+            days.forEach { d ->
+                Column(Modifier.weight(1f).padding(horizontal = 1.dp)) {
+                    allDay.filter { it.on(d) }.take(3).forEach { e ->
+                        Text(e.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, color = Color.White,
+                            modifier = Modifier.padding(vertical = 1.dp).fillMaxWidth().clip(RoundedCornerShape(3.dp))
+                                .background(Color(e.color or 0xFF000000.toInt())).clickable { onEvent(e) }.padding(horizontal = 2.dp))
+                    }
+                }
+            }
+        }
+        val scroll = rememberScrollState()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        LaunchedEffect(weekStart) { scroll.scrollTo(with(density) { (hourH * 7).roundToPx() }) }
+        Row(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(end = 4.dp)) {
+            Column(Modifier.width(gutter)) {
+                (0..23).forEach { h ->
+                    Text(if (h == 0) "" else "%02d".format(h), Modifier.height(hourH).padding(end = 4.dp).fillMaxWidth(), textAlign = TextAlign.End,
+                        style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                }
+            }
+            days.forEach { d ->
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).height(hourH * 24)) {
+                    val colW = maxWidth
+                    Column { (0..23).forEach { _ -> Box(Modifier.fillMaxWidth().height(hourH).border(0.5.dp, cs.outlineVariant.copy(alpha = .35f))) } }
+                    // timed events of this day, side by side when they overlap
+                    val z = java.time.ZoneId.systemDefault()
+                    val dayStart = d.atStartOfDay(z).toInstant().toEpochMilli()
+                    val dayEnd = d.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli()
+                    val evs = events.filter { !it.allDay && it.end > dayStart && it.begin < dayEnd }.sortedBy { it.begin }
+                    val lanes = mutableListOf<Long>()
+                    val laneOf = evs.associateWith { e ->
+                        val i = lanes.indexOfFirst { it <= e.begin }
+                        if (i >= 0) { lanes[i] = e.end; i } else { lanes.add(e.end); lanes.size - 1 }
+                    }
+                    val n = maxOf(1, lanes.size)
+                    evs.forEach { e ->
+                        val s = (maxOf(e.begin, dayStart) - dayStart) / 3_600_000f
+                        val en = (minOf(e.end, dayEnd) - dayStart) / 3_600_000f
+                        val lane = laneOf[e] ?: 0
+                        Text(e.title, fontSize = 9.sp, lineHeight = 10.sp, color = Color.White, overflow = TextOverflow.Clip,
+                            modifier = Modifier.offset(x = colW / n * lane, y = hourH * s).width(colW / n).height(maxOf(hourH * (en - s), 18.dp))
+                                .padding(1.dp).clip(RoundedCornerShape(4.dp)).background(Color(e.color or 0xFF000000.toInt()))
+                                .clickable { onEvent(e) }.padding(2.dp))
+                    }
+                    if (d == LocalDate.now()) {
+                        val nowH = (System.currentTimeMillis() - dayStart) / 3_600_000f
+                        Box(Modifier.offset(y = hourH * nowH).fillMaxWidth().height(2.dp).background(cs.error))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Upcoming events and due tasks grouped by day. */
+@Composable
+private fun AgendaView(from: LocalDate, events: List<Ev>, nav: Nav, onEvent: (Ev) -> Unit) {
+    val days = (0 until 90).map { from.plusDays(it.toLong()) }
+    val rows = days.mapNotNull { d ->
+        val evs = events.filter { it.on(d) }
+        val ts = Store.tasks.filter { it.dueDate == d && !it.done }
+        if (evs.isEmpty() && ts.isEmpty()) null else Triple(d, evs, ts)
+    }
+    if (rows.isEmpty()) {
+        Text("Keine Termine in den nächsten 90 Tagen.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        rows.forEach { (d, evs, ts) ->
+            item(key = "h$d") {
+                val today = d == LocalDate.now()
+                Text((if (today) "Heute · " else if (d == LocalDate.now().plusDays(1)) "Morgen · " else "") + d.format(dayHeadFmt),
+                    Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp),
+                    color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+            }
+            items(evs, key = { "e${it.id}-${it.begin}-$d" }) { e -> EventRow(e) { onEvent(e) } }
+            items(ts, key = { "t${it.id}" }) { t ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RoundCheck(t.done) { Store.upsertTask(t.copy(done = !t.done, doneAt = System.currentTimeMillis())) }
+                    Text(t.title, Modifier.weight(1f).clickable { nav.open(Mod.AUFGABEN, "open:${t.id}") })
+                }
+            }
+        }
+        item { Spacer(Modifier.height(88.dp)) }
     }
 }

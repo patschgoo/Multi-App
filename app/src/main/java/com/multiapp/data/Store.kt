@@ -84,6 +84,8 @@ data class Settings(
     val customAccent: Int = 0xFF3755C3.toInt(),
     /** password-protect backups (asked each time a backup is made) */
     val backupPw: Boolean = false,
+    /** calendar view: 0 Monat, 1 Woche, 2 Liste */
+    val calView: Int = 0,
 )
 
 /** All app data, kept in memory as Compose state and written as one JSON file. */
@@ -148,7 +150,7 @@ object Store {
                     s.optJSONArray("hidden")?.toStrList()?.toSet() ?: emptySet(),
                     s.optBoolean("cardCd", true),
                     s.optJSONArray("cdIds")?.toStrList()?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet(),
-                    s.optInt("theme"), s.optBoolean("black"), s.optInt("accent"), s.optInt("customAccent", 0xFF3755C3.toInt()), s.optBoolean("backupPw"),
+                    s.optInt("theme"), s.optBoolean("black"), s.optInt("accent"), s.optInt("customAccent", 0xFF3755C3.toInt()), s.optBoolean("backupPw"), s.optInt("calView"),
                 )
             }
             o.optJSONObject("rates")?.let { r -> rates = r.keys().asSequence().associateWith { r.getDouble(it) } }
@@ -187,7 +189,7 @@ object Store {
             .put("cardTasks", s.cardTasks).put("cardNote", s.cardNote)
             .put("tileOrder", JSONArray(s.tileOrder)).put("hidden", JSONArray(s.hiddenTiles.toList()))
             .put("cardCd", s.cardCountdown).put("cdIds", JSONArray(s.countdownIds.map { it.toString() }))
-            .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("customAccent", s.customAccent).put("backupPw", s.backupPw))
+            .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("customAccent", s.customAccent).put("backupPw", s.backupPw).put("calView", s.calView))
         o.put("rates", JSONObject().also { r -> rates.forEach { (k, v) -> r.put(k, v) } })
         o.put("ratesDate", ratesDate)
         o.put("ratesFetched", ratesFetched)
