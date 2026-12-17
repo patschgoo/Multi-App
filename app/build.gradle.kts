@@ -56,7 +56,8 @@ android {
         unitTests.isReturnDefaultValues = true
     }
     packaging {
-        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES",
+            "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/INDEX.LIST", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
         // Compress native libraries in the APK (OpenCV is large).
         jniLibs.useLegacyPackaging = true
     }
@@ -91,6 +92,11 @@ dependencies {
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     // Text recognition for scans (on the device, no internet)
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Network: SFTP (Raspberry Pi, Linux), SMB (Windows/NAS shares), FTP, WebDAV (Nextcloud)
+    implementation("com.github.mwiede:jsch:0.2.20")
+    implementation("com.hierynomus:smbj:0.13.0")
+    implementation("commons-net:commons-net:3.11.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation("junit:junit:4.13.2")
 }

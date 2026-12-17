@@ -108,6 +108,8 @@ object Store {
     val archives = mutableStateListOf<ArchiveEntry>()
     /** trash file name -> original absolute path */
     val trash = mutableStateListOf<Pair<String, String>>()
+    /** saved network servers (passwords sealed with the Android Keystore) */
+    val servers = mutableStateListOf<com.multiapp.data.net.ServerConf>()
     /** trash file name -> when it was deleted */
     val trashTime = java.util.concurrent.ConcurrentHashMap<String, Long>()
     var settings by mutableStateOf(Settings())
@@ -143,6 +145,7 @@ object Store {
             o.optJSONArray("archives")?.forEachObj {
                 archives.add(ArchiveEntry(it.getString("name"), it.optString("info"), it.optString("kind"), it.optLong("time")))
             }
+            o.optJSONArray("servers")?.forEachObj { runCatching { servers.add(com.multiapp.data.net.ServerConf.from(it)) } }
             o.optJSONArray("trash")?.forEachObj {
                 trash.add(it.getString("n") to it.getString("p"))
                 if (it.has("t")) trashTime[it.getString("n")] = it.getLong("t")
@@ -189,6 +192,7 @@ object Store {
         o.put("archives", JSONArray(archives.takeLast(50).map {
             JSONObject().put("name", it.name).put("info", it.info).put("kind", it.kind).put("time", it.time)
         }))
+        o.put("servers", JSONArray(servers.map { it.toJson() }))
         o.put("trash", JSONArray(trash.map { JSONObject().put("n", it.first).put("p", it.second).put("t", trashTime[it.first] ?: System.currentTimeMillis()) }))
         val s = settings
         o.put("settings", JSONObject().put("showCard", s.showCard).put("cardEvents", s.cardEvents)
@@ -207,7 +211,7 @@ object Store {
     fun restore(text: String) {
         JSONObject(text) // throws if it is not a backup
         file.writeText(text)
-        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear()
+        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear(); servers.clear()
         settings = Settings()
         loaded = false
         load(app)
