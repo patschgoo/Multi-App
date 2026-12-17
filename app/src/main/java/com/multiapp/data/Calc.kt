@@ -35,7 +35,7 @@ object Calc {
     fun result(v: Double): String {
         val d = Store.look.decimals
         if (d <= 0 || v.isNaN() || v.isInfinite() || abs(v) >= 1e15) return format(v)
-        return format(java.math.BigDecimal(v).setScale(d, java.math.RoundingMode.HALF_UP).toDouble())
+        return format(java.math.BigDecimal.valueOf(v).setScale(d, java.math.RoundingMode.HALF_UP).toDouble())
     }
 
     /** Swaps "," and "." for showing when the decimal point is set to "." (input and storage stay German). */

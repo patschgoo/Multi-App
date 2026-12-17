@@ -244,7 +244,7 @@ private fun Converter() {
             ConvUnit("$code · ${Units.currencyNames[code] ?: code}", code, { it / rate }, { it * rate })
         }
     } else cats[cat].units
-    val value = input.replace(".", "").replace(',', '.').toDoubleOrNull() ?: 0.0
+    val value = com.multiapp.data.Money.parse(input) ?: 0.0
     val base = units.getOrNull(fromIdx)?.toBase?.invoke(value) ?: 0.0
 
     Column(Modifier.fillMaxSize()) {

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.multiapp.data.Calc
 import com.multiapp.data.Formula
 import com.multiapp.data.Holidays
+import com.multiapp.data.Money
 import com.multiapp.data.Store
 import com.multiapp.ui.DatePick
 import java.time.LocalDate
@@ -69,8 +70,9 @@ val VAT_RATES: Map<String, List<Double>> = mapOf(
     "IN" to listOf(18.0, 5.0, 40.0), "ZA" to listOf(15.0), "MX" to listOf(16.0), "BR" to listOf(17.0), "AE" to listOf(5.0),
 )
 
-private fun num(s: String): Double? = s.trim().replace(".", "").replace(',', '.').toDoubleOrNull()
-private fun money(v: Double) = Calc.format(Math.round(v * 100) / 100.0).let { if (!it.contains(',')) "$it,00" else if (it.substringAfter(',').length == 1) it + "0" else it }
+private fun num(s: String): Double? = Money.parse(s, Store.look.decimalPoint)
+private fun money(v: Double) = Money.format(v)
+private fun money(v: java.math.BigDecimal) = Money.format(v)
 
 @Composable
 fun CalcTools() {
@@ -149,10 +151,11 @@ private fun VatTool() {
         FilterChip(gross, { gross = true }, label = { Text("Betrag ist brutto") })
     }
     NumField("Betrag", amount) { amount = it }
-    val r = (num(own) ?: rate) / 100
+    val ratePct = num(own) ?: rate
+    val r = ratePct / 100
     val a = num(amount) ?: return
-    val net = if (gross) a / (1 + r) else a
-    ResultCard(listOf("Netto" to money(net), "MwSt (${Calc.format(r * 100)} %)" to money(net * r), "Brutto" to money(net * (1 + r))),
+    val v = Money.vat(a, ratePct, gross)
+    ResultCard(listOf("Netto" to money(v.net), "MwSt (${Calc.format(r * 100)} %)" to money(v.vat), "Brutto" to money(v.gross)),
         big = if (gross) 0 else 2)
 }
 
@@ -167,7 +170,8 @@ private fun DiscountTool() {
     val p = num(price) ?: return
     val after1 = p * (1 - (num(pct) ?: 0.0) / 100)
     val after = after1 * (1 - (num(extra) ?: 0.0) / 100)
-    ResultCard(listOf("Du sparst" to money(p - after), "Gesamtrabatt" to Calc.format(Math.round((1 - after / p) * 1000) / 10.0) + " %", "Neuer Preis" to money(after)))
+    val newPrice = Money.cents(after)
+    ResultCard(listOf("Du sparst" to money(Money.cents(p) - newPrice), "Gesamtrabatt" to Calc.format(Math.round((1 - after / p) * 1000) / 10.0) + " %", "Neuer Preis" to money(newPrice)))
 }
 
 @Composable
@@ -192,10 +196,20 @@ private fun SplitTool() {
         androidx.compose.material3.Switch(round, { round = it })
     }
     val t = num(total) ?: return
-    val withTip = t * (1 + tip / 100)
-    var each = withTip / people
-    if (round) each = kotlin.math.ceil(each)
-    ResultCard(listOf("Trinkgeld" to money(withTip - t), "Gesamt" to money(if (round) each * people else withTip), "Pro Person" to money(each)))
+    val withTip = Money.cents(t * (1 + tip / 100))
+    val tipAmount = withTip - Money.cents(t)
+    if (round) {
+        val each = kotlin.math.ceil(withTip.toDouble() / people)
+        ResultCard(listOf("Trinkgeld" to money(tipAmount), "Gesamt" to money(each * people), "Pro Person" to money(each)))
+    } else {
+        // shares add up to the total: the missing cents are paid by some people (1 ct more each)
+        val sp = Money.split(withTip, people)
+        val rows = mutableListOf("Trinkgeld" to money(tipAmount), "Gesamt" to money(withTip))
+        if (sp.extraCentPeople > 0) rows += (if (sp.extraCentPeople == 1) "1 Person zahlt" else "${sp.extraCentPeople} Personen zahlen") to
+            money(sp.each + java.math.BigDecimal("0.01"))
+        rows += "Pro Person" to money(sp.each)
+        ResultCard(rows)
+    }
 }
 
 @Composable
@@ -267,7 +281,12 @@ private fun DateTool() {
             androidx.compose.material3.Switch(workOnly, { workOnly = it })
         }
         val k = n.trim().toIntOrNull() ?: return
-        val r = if (workOnly) Holidays.addWorkdays(a, k, cc, p.holRegion) else a.plusDays(k.toLong())
+        if (workOnly && kotlin.math.abs(k) > Holidays.MAX_WORKDAYS)
+            Text("Arbeitstage: höchstens ${Calc.format(Holidays.MAX_WORKDAYS.toDouble())} Tage.", color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall)
+        val r = remember(a, k, workOnly, cc, p.holRegion) {
+            if (workOnly) Holidays.addWorkdays(a, k, cc, p.holRegion) else a.plusDays(k.toLong())
+        }
         ResultCard(listOf("Kalenderwoche" to "KW ${r.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)}", "Ergebnis" to r.format(dFmt)))
     }
 }
