@@ -223,9 +223,9 @@ private fun JobDialog(initial: BackupJob?, onDismiss: () -> Unit, onSave: (Backu
 
                 Text("Wann", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0 to "Von Hand", 1 to "Täglich", 2 to "Wöchentl.").forEach { (v, l) ->
+                    listOf(0 to "Von Hand", 1 to "Täglich", 2 to "Wöchentlich").forEach { (v, l) ->
                         FilterChip(schedule == v, { schedule = v }, modifier = Modifier.weight(1f),
-                            label = { Text(l, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) })
+                            label = { com.multiapp.ui.FitText(l, Modifier.fillMaxWidth()) })
                     }
                 }
                 if (schedule > 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

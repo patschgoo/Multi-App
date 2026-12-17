@@ -156,7 +156,7 @@ fun HelpScreen(nav: Nav, onClose: () -> Unit) {
             target.startsWith("mod:") -> runCatching { Mod.valueOf(target.removePrefix("mod:")) }.getOrNull()?.let { nav.open(it) }
         }
     }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = 1f)) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { if (chapter != null && Help.topic == null) topic = null else { Help.topic = null; onClose() } }) {

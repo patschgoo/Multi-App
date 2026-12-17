@@ -75,7 +75,7 @@ fun CalculatorScreen(nav: Nav) {
         Column(Modifier.padding(pad).fillMaxSize()) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 listOf("Rechner", "Umrechner", "Werkzeuge", "Verlauf").forEachIndexed { i, l ->
-                    SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, 4), label = { Text(l, maxLines = 1, softWrap = false, fontSize = 13.sp) }, icon = {})
+                    SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, 4), label = { com.multiapp.ui.FitText(l, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)) }, icon = {})
                 }
             }
             when (tab) {

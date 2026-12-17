@@ -52,7 +52,7 @@ fun LockScreen(title: String = "Multi-App ist gesperrt") {
     val bio = AppLock.method == AppLock.Method.BIOMETRIC
     fun promptNow() { (ctx as? FragmentActivity)?.let { AppLock.prompt(it) {} } }
     LaunchedEffect(Unit) { if (bio) promptNow() }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = 1f)) {
         Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(Icons.Rounded.Lock, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(16.dp))

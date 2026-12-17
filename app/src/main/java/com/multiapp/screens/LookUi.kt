@@ -69,7 +69,7 @@ fun ChoiceRow(options: List<String>, selected: Int, modifier: Modifier = Modifie
     Row(modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEachIndexed { i, o ->
             FilterChip(selected == i, { onPick(i) }, modifier = Modifier.weight(1f),
-                label = { Text(o, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) })
+                label = { com.multiapp.ui.FitText(o, Modifier.fillMaxWidth()) })
         }
     }
 }

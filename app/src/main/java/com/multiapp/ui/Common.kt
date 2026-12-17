@@ -60,10 +60,14 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -169,7 +173,7 @@ fun ModuleTopBar(
 @Composable
 fun SwitcherSheet(nav: Nav) {
     if (!nav.showSwitcher) return
-    ModalBottomSheet(onDismissRequest = { nav.showSwitcher = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = { nav.showSwitcher = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Wechseln zu", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
         Spacer(Modifier.height(8.dp))
         Mod.entries.chunked(4).forEach { row ->
@@ -314,4 +318,28 @@ fun EmptyState(icon: ImageVector, color: Color, title: String, text: String, mod
         Text(text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp))
     }
+}
+
+
+/**
+ * One line of text that shrinks (down to 60 %) until it fits its width, instead of being cut off.
+ * Used in rows of equally wide chips and buttons, which get narrow with large text or display size.
+ */
+@Composable
+fun FitText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = androidx.compose.material3.LocalTextStyle.current,
+    color: Color = Color.Unspecified,
+    textAlign: TextAlign? = TextAlign.Center,
+    fontWeight: androidx.compose.ui.text.font.FontWeight? = null,
+) {
+    var scale by remember(text) { androidx.compose.runtime.mutableFloatStateOf(1f) }
+    var ready by remember(text) { mutableStateOf(false) }
+    val base = if (style.fontSize.isSpecified) style.fontSize else 14.sp
+    Text(
+        text, modifier.drawWithContent { if (ready) drawContent() }, color = color, textAlign = textAlign, fontWeight = fontWeight,
+        maxLines = 1, softWrap = false, style = style.copy(fontSize = base * scale),
+        onTextLayout = { r -> if (r.didOverflowWidth && scale > .6f) scale *= .9f else ready = true },
+    )
 }

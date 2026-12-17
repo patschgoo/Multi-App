@@ -63,7 +63,7 @@ fun OnlineContent() {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(12, 24, 168).forEach { h ->
                 FilterChip(Updater.every == h, { Updater.setAuto(ctx, true, hours = h) }, modifier = Modifier.weight(1f),
-                    label = { Text(Updater.everyLabel(h), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) })
+                    label = { com.multiapp.ui.FitText(Updater.everyLabel(h), Modifier.fillMaxWidth()) })
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {

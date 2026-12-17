@@ -57,6 +57,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         com.multiapp.data.CloudBackup.schedule(this)
         Thread { runCatching { com.multiapp.data.FileOps.purgeTrash(applicationContext) } }.start()
         handle(intent)
+        applyWallpaper(com.multiapp.data.Store.look.seeThrough)
         setContent {
             MultiTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -64,10 +65,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     BackHandler(enabled = n.current != null) { n.home() }
                     // Show the phone's wallpaper behind the app when "Durchsichtig" is on
                     val see = com.multiapp.data.Store.look.seeThrough
-                    androidx.compose.runtime.LaunchedEffect(see) {
-                        if (see) { window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER); window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0)) }
-                        else { window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER); window.setBackgroundDrawableResource(R.color.bg) }
-                    }
+                    androidx.compose.runtime.LaunchedEffect(see) { applyWallpaper(see) }
                     val anim = com.multiapp.data.Store.look.anim
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     var drag by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
@@ -117,6 +115,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         com.multiapp.screens.SetupWizard { com.multiapp.data.Setup.finish(this@MainActivity) }
                 }
             }
+        }
+    }
+
+    /** Wallpaper behind the window only while "Durchsichtig" is on; otherwise a solid window background. */
+    private fun applyWallpaper(see: Boolean) {
+        if (see) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            window.setBackgroundDrawableResource(R.color.bg)
         }
     }
 

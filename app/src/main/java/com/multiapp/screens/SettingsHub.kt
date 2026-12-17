@@ -253,9 +253,9 @@ private fun QuickSwitches() {
                 color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(icon, null, tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 1,
+                    com.multiapp.ui.FitText(label, style = MaterialTheme.typography.labelMedium,
                         color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(top = 4.dp))
+                        modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp))
                 }
             }
         }
