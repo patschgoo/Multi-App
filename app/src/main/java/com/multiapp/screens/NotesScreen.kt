@@ -491,11 +491,14 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         bottomBar = {
             // the note's tools, labelled and spread across the width (easy to reach with the thumb)
             CompositionLocalProvider(LocalContentColor provides fg) {
+                // all tool names shrink together when they do not fit
+                val toolFit = com.multiapp.ui.rememberFitGroup()
                 Row(Modifier.fillMaxWidth().background(fg.copy(alpha = .06f)).navigationBarsPadding().imePadding().padding(vertical = 4.dp)) {
                     @Composable fun androidx.compose.foundation.layout.RowScope.Tool(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
-                        Column(Modifier.weight(1f).clip(rs(12)).clickable(onClick = onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(icon, label, tint = if (active) MaterialTheme.colorScheme.primary else fg)
-                            Text(label, style = MaterialTheme.typography.labelSmall, color = if (active) MaterialTheme.colorScheme.primary else fg.copy(alpha = .8f), maxLines = 1)
+                        Column(Modifier.weight(1f).clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 2.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(icon, null, tint = if (active) MaterialTheme.colorScheme.primary else fg)
+                            com.multiapp.ui.FitText(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelSmall,
+                                color = if (active) MaterialTheme.colorScheme.primary else fg.copy(alpha = .8f), group = toolFit)
                         }
                     }
                     Tool(Icons.Rounded.Palette, "Farbe", palette) { palette = !palette }
