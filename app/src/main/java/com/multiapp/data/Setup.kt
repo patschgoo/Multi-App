@@ -14,6 +14,11 @@ object Setup {
         show = !ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("done", false)
     }
 
+    fun isDone(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("done", false)
+
+    /** From a Sicherung: the setup was done before (it is not shown again on the next start). */
+    fun markDone(ctx: Context) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("done", true).apply() }
+
     fun finish(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("done", true).apply()
         AppLock.setAsked(ctx)

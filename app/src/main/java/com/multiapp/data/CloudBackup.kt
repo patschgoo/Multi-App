@@ -13,18 +13,22 @@ import androidx.work.WorkerParameters
 import com.multiapp.data.net.Remote
 import com.multiapp.data.net.Secret
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.io.OutputStream
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /**
  * A backup the person set up: app data and/or folders, copied to
- *  - [Target.FILE]   one ZIP file picked with the system file picker (Google Drive, Dropbox, OneDrive … through their apps), overwritten each run,
+ *  - [Target.FILE]   one ZIP file picked with the system file picker (Google Drive, Dropbox, OneDrive … through their apps), replaced each run
+ *                    (the new backup is built and checked first, so a failed run leaves the last one as it was),
  *  - [Target.FOLDER] a folder picked with the system picker (SD card, USB stick, Nextcloud app …); folders are mirrored,
  *  - [Target.SERVER] a folder on a saved server (SFTP, SMB, FTP, WebDAV/Nextcloud); folders are mirrored.
  * Mirroring copies new and changed files only and never deletes anything at the target.
@@ -77,9 +81,14 @@ object CloudBackup {
 
     fun scheduleLabel(s: Int) = when (s) { 1 -> "Täglich"; 2 -> "Wöchentlich"; else -> "Nur von Hand" }
 
+    /** Result of a job whose stored password can't be opened (e.g. after moving to a new phone). */
+    const val PW_LOST = "Passwort der Sicherung neu eingeben"
+    private const val CANCELLED = "Abgebrochen, wird beim nächsten Lauf wiederholt"
+
     /** Runs a job now. Blocking: call on a background thread. Returns a short result text. */
     fun run(ctx: Context, job: BackupJob): String {
-        val pw = job.pw.takeIf { it.isNotEmpty() }?.let { Secret.open(it) }?.takeIf { it.isNotEmpty() }
+        // A protected job is never written without its password: stop instead.
+        val pw = if (job.pw.isEmpty()) null else Secret.open(job.pw).also { if (it.isEmpty()) throw IllegalStateException(PW_LOST) }
         return when (job.target) {
             BackupJob.Target.FILE -> toFile(ctx, job, pw)
             BackupJob.Target.FOLDER -> toTree(ctx, job, pw)
@@ -90,29 +99,51 @@ object CloudBackup {
     /** Runs [job] and stores the outcome on it. */
     suspend fun runAndRecord(ctx: Context, job: BackupJob): Result<String> {
         withContext(Dispatchers.Main) { running.add(job.id) }
-        val r = withContext(Dispatchers.IO) { runCatching { run(ctx, job) } }
-        val text = r.fold({ it }, { it.message ?: it.javaClass.simpleName })
-        withContext(Dispatchers.Main) {
-            running.remove(job.id)
-            val i = Store.backupJobs.indexOfFirst { it.id == job.id }
-            if (i >= 0) { Store.backupJobs[i] = Store.backupJobs[i].copy(lastRun = System.currentTimeMillis(), lastOk = r.isSuccess, lastResult = text); Store.save() }
+        var r: Result<String>? = null
+        try {
+            r = withContext(Dispatchers.IO) { runCatching { run(ctx, job) } }
+        } finally {
+            // Also when the run was stopped (e.g. by Android): then the job counts as not done and is tried again.
+            val res = r
+            withContext(NonCancellable + Dispatchers.Main) {
+                running.remove(job.id)
+                val i = Store.backupJobs.indexOfFirst { it.id == job.id }
+                if (i >= 0) {
+                    Store.backupJobs[i] = if (res == null) Store.backupJobs[i].copy(lastOk = false, lastResult = CANCELLED)
+                    else Store.backupJobs[i].copy(lastRun = System.currentTimeMillis(), lastOk = res.isSuccess,
+                        lastResult = res.fold({ it }, { it.message ?: it.javaClass.simpleName }))
+                    Store.save()
+                }
+            }
         }
-        return r
+        return r ?: Result.failure(IllegalStateException(CANCELLED))
     }
 
     // ---- targets ----
 
     private fun toFile(ctx: Context, job: BackupJob, pw: String?): String {
-        val out = Backup.openTruncating(ctx, Uri.parse(job.uri))
-            ?: throw IllegalStateException("Ziel-Datei nicht erreichbar. Bitte neu auswählen.")
+        // Build and check the whole new backup first; the old file at the target is only replaced after that.
         var files = 0
-        out.use { o ->
-            if (job.folders.isEmpty()) { o.write(Backup.bytes(ctx, pw)); return "App-Daten gesichert (${Backup.summary(pw)})" }
-            ZipOutputStream(o).use { z ->
-                if (job.appData) { z.putNextEntry(ZipEntry(Backup.NESTED)); z.write(Backup.bytes(ctx, pw)); z.closeEntry() }
-                job.folders.forEach { f -> files += zipFolder(z, File(f)) }
-            }
+        val tmp = if (job.folders.isEmpty()) Backup.build(ctx, pw) else {
+            val f = File.createTempFile("ordner", ".zip", Backup.workDir(ctx))
+            try {
+                ZipOutputStream(FileOutputStream(f).buffered()).use { z ->
+                    if (job.appData) {
+                        val inner = Backup.build(ctx, pw)
+                        try { z.putNextEntry(ZipEntry(Backup.NESTED)); inner.inputStream().use { it.copyTo(z) }; z.closeEntry() } finally { inner.delete() }
+                    }
+                    job.folders.forEach { p -> files += zipFolder(z, File(p)) }
+                }
+                ZipFile(f).use { zf -> if (job.appData && zf.getEntry(Backup.NESTED) == null) throw IllegalStateException("Sicherung unvollständig") }
+            } catch (e: Throwable) { f.delete(); throw e }
+            f
         }
+        try {
+            val out = Backup.openTruncating(ctx, Uri.parse(job.uri))
+                ?: throw IllegalStateException("Ziel-Datei nicht erreichbar. Bitte neu auswählen.")
+            out.use { o -> tmp.inputStream().use { it.copyTo(o) } }
+        } finally { tmp.delete() }
+        if (job.folders.isEmpty()) return "App-Daten gesichert (${Backup.summary(pw)})"
         return listOfNotNull(if (job.appData) "App-Daten" else null, "$files Dateien").joinToString(" + ") + " gesichert"
     }
 
@@ -134,7 +165,18 @@ object CloudBackup {
             val f = dir.findFile(name) ?: dir.createFile(mime, name) ?: throw IllegalStateException("$name konnte nicht angelegt werden")
             (Backup.openTruncating(ctx, f.uri) ?: throw IllegalStateException("$name nicht schreibbar")).use(block)
         }
-        if (job.appData) write(root, Backup.NESTED, "application/zip") { it.write(Backup.bytes(ctx, pw)) }
+        if (job.appData) {
+            // New backup built and checked first, written next to the old one, and only then put in its place.
+            val tmp = Backup.build(ctx, pw)
+            try {
+                val neu = "Multi-App-Sicherung-neu.zip"
+                root.findFile(neu)?.delete()
+                val nf = root.createFile("application/zip", neu) ?: throw IllegalStateException("$neu konnte nicht angelegt werden")
+                (Backup.openTruncating(ctx, nf.uri) ?: throw IllegalStateException("$neu nicht schreibbar")).use { o -> tmp.inputStream().use { it.copyTo(o) } }
+                val old = root.findFile(Backup.NESTED)
+                if (old == null || old.delete()) nf.renameTo(Backup.NESTED)
+            } finally { tmp.delete() }
+        }
         var copied = 0; var same = 0
         job.folders.forEach { path ->
             val src = File(path)
@@ -166,7 +208,11 @@ object CloudBackup {
         remote.use { r ->
             val base = job.path.ifEmpty { r.home }
             runCatching { r.mkdir(base) }
-            if (job.appData) Backup.bytes(ctx, pw).inputStream().use { r.upload(it, Remote.join(base, Backup.NESTED)) {} }
+            if (job.appData) {
+                // Built and checked before anything is sent.
+                val tmp = Backup.build(ctx, pw)
+                try { tmp.inputStream().use { r.upload(it, Remote.join(base, Backup.NESTED)) {} } } finally { tmp.delete() }
+            }
             job.folders.forEach { path ->
                 val src = File(path)
                 fun mirror(s: File, d: String) {
@@ -237,6 +283,7 @@ class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         // Big folders can take longer than WorkManager's 10 minutes: run with a small notification.
         runCatching { setForeground(info()) }
         due.forEach { job -> CloudBackup.runAndRecord(applicationContext, job) }
+        withContext(Dispatchers.Main) { Store.flush() }
         return Result.success()
     }
 }

@@ -102,7 +102,7 @@ fun PermissionsContent() {
 fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modifier, onDone: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pending by remember { mutableStateOf<Pair<String, Map<String, ByteArray>>?>(null) }
+    var pending by remember { mutableStateOf<Backup.Content?>(null) }
     var askOpenPw by remember { mutableStateOf<Uri?>(null) }
     fun readBackup(u: Uri, pw: String?) = scope.launch {
         val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u, pw) } }
@@ -116,13 +116,21 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
         PasswordDialog("Passwort der Sicherung", confirm = false, onDismiss = { askOpenPw = null }) { pw -> askOpenPw = null; readBackup(u, pw) }
     }
     OutlinedButton(onClick = { open.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = modifier) { Text(label) }
-    pending?.let { (json, images) ->
-        ConfirmDialog("Sicherung wiederherstellen?", "Deine aktuellen Aufgaben, Notizen und Einstellungen werden durch die Sicherung ersetzt.",
+    pending?.let { c ->
+        val newer = remember(c) { Store.formatOf(c.json) > Store.FORMAT }
+        ConfirmDialog("Sicherung wiederherstellen?", "Deine aktuellen Aufgaben, Notizen und Einstellungen werden durch die Sicherung ersetzt." +
+            if (newer) " Die Sicherung stammt aus einer neueren Version von Multi-App: Aktualisiere die App, damit alles übernommen wird." else "",
             "Wiederherstellen", { pending = null }) {
             pending = null
-            runCatching { Backup.apply(ctx, json, images) }
-                .onSuccess { onDone(); toast(ctx, "Wiederhergestellt: ${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben") }
-                .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${it.message}") }
+            scope.launch {
+                runCatching { Backup.apply(ctx, c) }
+                    .onSuccess { bad ->
+                        onDone()
+                        toast(ctx, "Wiederhergestellt: ${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben" +
+                            if (bad > 0) " ($bad beschädigte Einträge übersprungen)" else "")
+                    }
+                    .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${it.message}") }
+            }
         }
     }
 }
@@ -164,7 +172,7 @@ fun BackupSection() {
     if (askSavePw) PasswordDialog("Passwort für die Sicherung", confirm = true, onDismiss = { askSavePw = false }) { pw ->
         askSavePw = false; backupPw = pw; save.launch(name)
     }
-    Text("Alle Aufgaben, Notizen (mit Fotos), Listen, Ordner und Einstellungen in einer Datei, z. B. für ein neues Handy. Termine im Handy-Kalender liegen schon in deinem Kalender-Konto, Termine im Multi-App-Kalender sind mit drin.",
+    Text("Alle Aufgaben, Notizen (mit Fotos und früheren Versionen), Listen, Ordner und Einstellungen in einer Datei, z. B. für ein neues Handy. Termine im Handy-Kalender liegen schon in deinem Kalender-Konto, Termine im Multi-App-Kalender sind mit drin. Die Sperre ist nicht dabei: Sie wird auf dem neuen Handy neu eingerichtet.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton(onClick = { if (Store.settings.backupPw) askSavePw = true else save.launch(name) }, modifier = Modifier.weight(1f)) { Text("Jetzt sichern") }
