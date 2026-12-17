@@ -211,7 +211,7 @@ object ArchiveOps {
                 archive.extract(null, test, cb)
             } catch (e: SevenZipException) {
                 if (encrypted && cb.badPassword) throw WrongPassword()
-                throw IllegalStateException(e.message ?: "Fehler beim Entpacken")
+                throw IllegalStateException("Fehler beim Entpacken", e)
             } finally {
                 cb.closeCurrent()
             }
@@ -401,7 +401,7 @@ object ArchiveOps {
                         if (encrypted && password.isNullOrEmpty()) throw NeedsPassword()
                         val cb = Extract(archive, file, dest, password, idx.size, strip)
                         try { archive.extract(idx, false, cb) }
-                        catch (e: SevenZipException) { if (encrypted && cb.badPassword) throw WrongPassword(); throw IllegalStateException(e.message ?: "Fehler beim Entpacken") }
+                        catch (e: SevenZipException) { if (encrypted && cb.badPassword) throw WrongPassword(); throw IllegalStateException("Fehler beim Entpacken", e) }
                         finally { cb.closeCurrent() }
                         if (cb.badPassword) throw WrongPassword()
                         if (cb.errors > 0) throw IllegalStateException("${cb.errors} Dateien sind beschädigt")

@@ -91,7 +91,7 @@ object CloudBackup {
     suspend fun runAndRecord(ctx: Context, job: BackupJob): Result<String> {
         withContext(Dispatchers.Main) { running.add(job.id) }
         val r = withContext(Dispatchers.IO) { runCatching { run(ctx, job) } }
-        val text = r.fold({ it }, { it.message ?: it.javaClass.simpleName })
+        val text = r.fold({ it }, { ErrorText.of(it) })
         withContext(Dispatchers.Main) {
             running.remove(job.id)
             val i = Store.backupJobs.indexOfFirst { it.id == job.id }

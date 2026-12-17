@@ -504,7 +504,7 @@ fun FilesScreen(nav: Nav) {
             val dest = ArchiveOps.uniqueFile(dir, "$name.${fmt.ext}")
             scope.launch {
                 val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.packFiles(files, dest, pw, fmt) } }
-                toast(ctx, r.fold({ "${dest.name} erstellt" }, { "Packen fehlgeschlagen: ${it.message}" })); refresh++
+                toast(ctx, r.fold({ "${dest.name} erstellt" }, { "Packen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}" })); refresh++
             }
         }
     }

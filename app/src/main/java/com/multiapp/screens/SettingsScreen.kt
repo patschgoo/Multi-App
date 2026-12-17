@@ -109,7 +109,7 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
         val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u, pw) } }
         r.onSuccess { pending = it }.onFailure {
             if (it is Backup.NeedPassword) { if (pw != null) toast(ctx, "Falsches Passwort"); askOpenPw = u }
-            else toast(ctx, it.message ?: "Datei nicht lesbar")
+            else toast(ctx, com.multiapp.data.ErrorText.of(it))
         }
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) readBackup(u, null) }
@@ -123,7 +123,7 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
             pending = null
             runCatching { Backup.apply(ctx, json, images) }
                 .onSuccess { onDone(); toast(ctx, "Wiederhergestellt: ${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben") }
-                .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${it.message}") }
+                .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
         }
     }
 }
@@ -158,7 +158,7 @@ fun BackupSection() {
         backupPw = null
         if (u != null) scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { Backup.export(ctx, u, pw) } }
-            toast(ctx, r.fold({ "Gesichert: $it" }, { "Sichern fehlgeschlagen: ${it.message}" }))
+            toast(ctx, r.fold({ "Gesichert: $it" }, { "Sichern fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}" }))
         }
     }
     val name = "Multi-App-Sicherung-${java.time.LocalDate.now()}.zip"

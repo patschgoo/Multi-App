@@ -74,7 +74,7 @@ class ShareService : Service() {
             if (wantWeb && web == null) { webPin = code(6, "0123456789"); web = WebServer(root, webPin).also { it.start() } }
             if (!wantWeb) { web?.stop(); web = null }
         } catch (e: Exception) {
-            error = "Start fehlgeschlagen: ${e.message}"
+            error = "Start fehlgeschlagen: ${com.multiapp.data.ErrorText.of(e)}"
         }
         ftpOn = ftp != null; webOn = web != null
         if (!ftpOn && !webOn) { stopSelf(); return START_NOT_STICKY }

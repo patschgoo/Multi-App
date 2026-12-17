@@ -295,7 +295,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         r.onSuccess { (rem, newConf) ->
             remote = rem; path = rem.home
             if (newConf.hostKey != conf.hostKey) { val i = Store.servers.indexOfFirst { it.id == conf.id }; if (i >= 0) { Store.servers[i] = newConf; Store.save() } }
-        }.onFailure { err = it.message ?: it.javaClass.simpleName }
+        }.onFailure { err = com.multiapp.data.ErrorText.of(it) }
     }
     DisposableEffect(Unit) { onDispose { val r = remote; io.execute { runCatching { r?.close() } }; io.shutdown() } }
     LaunchedEffect(remote, path, tick) {
@@ -303,7 +303,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         val p = path ?: return@LaunchedEffect
         files = null
         files = withContext(dispatcher) { runCatching { r.list(p).sortedWith(compareBy({ !it.dir }, { it.name.lowercase() })) } }
-            .onFailure { err = it.message }.getOrNull() ?: emptyList()
+            .onFailure { err = com.multiapp.data.ErrorText.of(it) }.getOrNull() ?: emptyList()
     }
     BackHandler {
         val p = path
@@ -324,7 +324,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
                 val ok = withContext(dispatcher) {
                     runCatching { ctx.contentResolver.openInputStream(u)!!.use { r.upload(it, Remote.join(dir, name)) { d -> job = Triple("↑ $name", d, size) } } }
                 }
-                ok.onSuccess { n++ }.onFailure { toast(ctx, "$name: ${it.message}") }
+                ok.onSuccess { n++ }.onFailure { toast(ctx, "$name: ${com.multiapp.data.ErrorText.of(it)}") }
             }
             job = null; toast(ctx, "$n Datei(en) hochgeladen"); tick++
         }
@@ -342,7 +342,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
             ok.onSuccess {
                 android.media.MediaScannerConnection.scanFile(ctx, arrayOf(dest.path), null, null)
                 toast(ctx, "In Download gespeichert: ${dest.name}")
-            }.onFailure { dest.delete(); toast(ctx, "Download fehlgeschlagen: ${it.message}") }
+            }.onFailure { dest.delete(); toast(ctx, "Download fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
         }
     }
 
@@ -416,7 +416,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         newDir = false
         val r = remote; val p = path
         if (!n.isNullOrBlank() && r != null && p != null) scope.launch {
-            withContext(dispatcher) { runCatching { r.mkdir(Remote.join(p, n.trim())) } }.onFailure { toast(ctx, "Fehler: ${it.message}") }
+            withContext(dispatcher) { runCatching { r.mkdir(Remote.join(p, n.trim())) } }.onFailure { toast(ctx, "Fehler: ${com.multiapp.data.ErrorText.of(it)}") }
             tick++
         }
     }
@@ -424,7 +424,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         onDismiss = { del = null }) {
         val r = remote
         if (r != null) scope.launch {
-            withContext(dispatcher) { runCatching { r.delete(f) } }.onFailure { toast(ctx, "Löschen fehlgeschlagen: ${it.message}") }
+            withContext(dispatcher) { runCatching { r.delete(f) } }.onFailure { toast(ctx, "Löschen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
             tick++
         }
     } }

@@ -461,7 +461,7 @@ private fun ReviewView(
                         }
                         saving = false
                         r.onSuccess { f -> toast(ctx, "Als durchsuchbares PDF gespeichert: Dokumente/Scans"); onSaved(f) }
-                            .onFailure { toast(ctx, "Speichern fehlgeschlagen: ${it.message}") }
+                            .onFailure { toast(ctx, "Speichern fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
                     }
                 }) {
                     if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("PDF speichern")

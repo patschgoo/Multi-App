@@ -98,7 +98,7 @@ fun CloudBackupSection() {
                 FilledTonalButton(enabled = !busy, modifier = Modifier.padding(top = 6.dp), onClick = {
                     scope.launch {
                         val r = CloudBackup.runAndRecord(ctx, job)
-                        toast(ctx, r.fold({ "Gesichert: $it" }, { "Sichern fehlgeschlagen: ${it.message}" }))
+                        toast(ctx, r.fold({ "Gesichert: $it" }, { "Sichern fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}" }))
                     }
                 }) {
                     if (busy) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }

@@ -252,7 +252,7 @@ object CalendarRepo {
             }
             Store.calVersion++
             null
-        }.getOrElse { it.message ?: "Speichern fehlgeschlagen" }
+        }.getOrElse { "Speichern fehlgeschlagen: ${ErrorText.of(it)}" }
     }
 
     fun delete(ctx: Context, id: Long): Boolean = if (LocalCal.find(id) != null) LocalCal.delete(ctx, id) else runCatching {
