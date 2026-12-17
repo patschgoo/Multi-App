@@ -3,8 +3,8 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">@color/bg</item>
-        <!-- Lets "Durchsichtig" show the phone wallpaper. Some phones only draw the wallpaper behind
-             windows that were created with this; MainActivity switches it off again when not in use. -->
+        <!-- Lets "Durchsichtig" show the phone wallpaper. Always on; MainActivity only swaps the window
+             background (solid or transparent), which takes effect at once. -->
         <item name="android:windowShowWallpaper">true</item>
     </style>
 </resources>

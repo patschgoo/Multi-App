@@ -99,7 +99,7 @@ fun SetupWizard(onDone: () -> Unit) {
     val last = i == steps.lastIndex
     BackHandler(enabled = i > 0 || finished) { if (finished) finished = false else i-- }
     val step = steps[i]
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = 1f)) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             // Progress: "Schritt 3 von 8" and the step name, then one evenly spaced bar per step (plus the end page)
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
