@@ -346,7 +346,7 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
         val st = StatFs(Environment.getExternalStorageDirectory().path)
         "${fmtSize(st.totalBytes - st.availableBytes)} von ${fmtSize(st.totalBytes)} belegt"
     }.getOrDefault("Speicher durchsuchen")
-    Mod.RECHNER -> Store.calcHistory.lastOrNull()?.substringAfterLast("= ")?.let { "Letzte: $it" } ?: "Rechnen, Umrechnen"
+    Mod.RECHNER -> Store.calcHistory.lastOrNull()?.substringAfterLast("= ")?.let { "Letzte: $it" } ?: "Rechnen & Umrechnen"
     Mod.ARCHIVE -> Store.archives.lastOrNull()?.name ?: "RAR, 7z, ZIP entpacken"
     Mod.APPS -> "Apps als APK sichern"
     Mod.EINSTELLUNGEN -> "Aussehen, Sperre, Sicherung"
