@@ -36,6 +36,7 @@ import androidx.core.content.ContextCompat
 import com.multiapp.data.CalendarRepo
 import com.multiapp.data.FileOps
 import com.multiapp.data.Store
+import com.multiapp.data.Setup
 import com.multiapp.ui.ModuleTopBar
 import com.multiapp.ui.Nav
 import com.multiapp.ui.ConfirmDialog
@@ -63,43 +64,93 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SettingsScreen(nav: Nav) {
     val ctx = LocalContext.current
-    var tick by remember { mutableIntStateOf(0) }
-    val cal = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++; Store.calVersion++ }
-    val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
-    val contacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++; Store.calVersion++ }
 
     Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
             Section("Aussehen") { LookSection() }
+            Section("Einrichtung") {
+                Text("Die Fragen vom ersten Start noch einmal durchgehen.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FilledTonalButton(onClick = { Setup.show = true }, Modifier.padding(top = 8.dp)) { Text("Einrichtung starten") }
+            }
             Section("Startseite") { CustomizeContent(scroll = false) }
-            Section("Berechtigungen") { androidx.compose.runtime.key(tick) {
-                PermRow("Kalender", "Termine lesen und anlegen (synchron mit Google Kalender)", CalendarRepo.canRead(ctx)) {
-                    cal.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
-                }
-                PermRow("Kontakte", "Geburtstage im Kalender anzeigen", com.multiapp.data.Birthdays.allowed(ctx)) {
-                    contacts.launch(Manifest.permission.READ_CONTACTS)
-                }
-                PermRow("Alle Dateien", "Für den Dateimanager und Archive", FileOps.hasAccess()) {
-                    runCatching { ctx.startActivity(Intent(SysSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))) }
-                }
-                PermRow("Updates installieren", "Damit sich Multi-App selbst aktualisieren kann", ctx.packageManager.canRequestPackageInstalls()) {
-                    runCatching { ctx.startActivity(Intent(SysSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))) }
-                }
-                if (Build.VERSION.SDK_INT >= 33) {
-                    val ok = ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                    PermRow("Benachrichtigungen", "Für Erinnerungen an Aufgaben", ok) { notif.launch(Manifest.permission.POST_NOTIFICATIONS) }
-                }
-            } }
+            Section("Berechtigungen") { PermissionsContent() }
+            Section("Online-Funktionen") { OnlineContent() }
             Section("Schnelleinstellungen") { QuickTilesSection() }
             Section("Sicherung") { BackupSection() }
+            Section("Automatische Sicherung") { CloudBackupSection() }
             Section("Sperre") { LockSection() }
             Section("Über") {
                 UpdateSection()
-                Text("Kalender, Aufgaben, Notizen, Dateien, Archive, Rechner und App-Sicherung in einer App. Deine Daten bleiben auf dem Gerät; geladen werden nur die Währungskurse der Europäischen Zentralbank und Updates von GitHub.",
+                Text("Kalender, Aufgaben, Notizen, Dateien, Archive, Rechner und App-Sicherung in einer App. Deine Daten bleiben auf dem Gerät. Ins Internet geht die App nur mit den Online-Funktionen, die du selbst einschaltest.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 12.dp))
             }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/** Permissions with what each is for; also a step of the first-start setup. */
+@Composable
+fun PermissionsContent() {
+    val ctx = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    // Re-check when coming back from Android's settings pages.
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) tick++ }
+        owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) }
+    }
+    val cal = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++; Store.calVersion++ }
+    val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    val contacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++; Store.calVersion++ }
+    androidx.compose.runtime.key(tick) {
+            PermRow("Kalender", "Termine lesen und anlegen (synchron mit Google Kalender)", CalendarRepo.canRead(ctx)) {
+                cal.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
+            }
+            PermRow("Kontakte", "Geburtstage im Kalender anzeigen", com.multiapp.data.Birthdays.allowed(ctx)) {
+                contacts.launch(Manifest.permission.READ_CONTACTS)
+            }
+            PermRow("Alle Dateien", "Für den Dateimanager und Archive", FileOps.hasAccess()) {
+                runCatching { ctx.startActivity(Intent(SysSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))) }
+            }
+            PermRow("Updates installieren", "Damit sich Multi-App selbst aktualisieren kann", ctx.packageManager.canRequestPackageInstalls()) {
+                runCatching { ctx.startActivity(Intent(SysSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))) }
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                val ok = ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                PermRow("Benachrichtigungen", "Für Erinnerungen an Aufgaben, Termine und Notizen", ok) { notif.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            }
+        
+    }
+}
+
+/** Picks a backup file (also from Google Drive etc.), asks for its password if needed, and restores it. */
+@Composable
+fun RestoreButton(label: String = "Wiederherstellen", onDone: () -> Unit = {}) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<Pair<String, Map<String, ByteArray>>?>(null) }
+    var askOpenPw by remember { mutableStateOf<Uri?>(null) }
+    fun readBackup(u: Uri, pw: String?) = scope.launch {
+        val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u, pw) } }
+        r.onSuccess { pending = it }.onFailure {
+            if (it is Backup.NeedPassword) { if (pw != null) toast(ctx, "Falsches Passwort"); askOpenPw = u }
+            else toast(ctx, it.message ?: "Datei nicht lesbar")
+        }
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) readBackup(u, null) }
+    askOpenPw?.let { u ->
+        PasswordDialog("Passwort der Sicherung", confirm = false, onDismiss = { askOpenPw = null }) { pw -> askOpenPw = null; readBackup(u, pw) }
+    }
+    OutlinedButton(onClick = { open.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text(label) }
+    pending?.let { (json, images) ->
+        ConfirmDialog("Sicherung wiederherstellen?", "Deine aktuellen Aufgaben, Notizen und Einstellungen werden durch die Sicherung ersetzt.",
+            "Wiederherstellen", { pending = null }) {
+            pending = null
+            runCatching { Backup.apply(ctx, json, images) }
+                .onSuccess { onDone(); toast(ctx, "Wiederhergestellt: ${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben") }
+                .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${it.message}") }
         }
     }
 }
@@ -124,13 +175,11 @@ private fun PermRow(title: String, sub: String, granted: Boolean, onGrant: () ->
 }
 
 @Composable
-private fun BackupSection() {
+fun BackupSection() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pending by remember { mutableStateOf<Pair<String, Map<String, ByteArray>>?>(null) }
     var backupPw by remember { mutableStateOf<String?>(null) }
     var askSavePw by remember { mutableStateOf(false) }
-    var askOpenPw by remember { mutableStateOf<Uri?>(null) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u ->
         val pw = backupPw
         backupPw = null
@@ -139,26 +188,15 @@ private fun BackupSection() {
             toast(ctx, r.fold({ "Gesichert: $it" }, { "Sichern fehlgeschlagen: ${it.message}" }))
         }
     }
-    fun readBackup(u: Uri, pw: String?) = scope.launch {
-        val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u, pw) } }
-        r.onSuccess { pending = it }.onFailure {
-            if (it is Backup.NeedPassword) { if (pw != null) toast(ctx, "Falsches Passwort"); askOpenPw = u }
-            else toast(ctx, it.message ?: "Datei nicht lesbar")
-        }
-    }
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) readBackup(u, null) }
     val name = "Multi-App-Sicherung-${java.time.LocalDate.now()}.zip"
     if (askSavePw) PasswordDialog("Passwort für die Sicherung", confirm = true, onDismiss = { askSavePw = false }) { pw ->
         askSavePw = false; backupPw = pw; save.launch(name)
     }
-    askOpenPw?.let { u ->
-        PasswordDialog("Passwort der Sicherung", confirm = false, onDismiss = { askOpenPw = null }) { pw -> askOpenPw = null; readBackup(u, pw) }
-    }
-    Text("Alle Aufgaben, Notizen (mit Fotos), Listen, Ordner und Einstellungen in einer Datei, z. B. für ein neues Handy. Termine liegen schon in deinem Kalender-Konto.",
+    Text("Alle Aufgaben, Notizen (mit Fotos), Listen, Ordner und Einstellungen in einer Datei, z. B. für ein neues Handy. Termine im Handy-Kalender liegen schon in deinem Kalender-Konto, Termine im Multi-App-Kalender sind mit drin.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton(onClick = { if (Store.settings.backupPw) askSavePw = true else save.launch(name) }) { Text("Sichern") }
-        OutlinedButton(onClick = { open.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text("Wiederherstellen") }
+        RestoreButton()
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -167,15 +205,6 @@ private fun BackupSection() {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         androidx.compose.material3.Switch(Store.settings.backupPw, { Store.settings = Store.settings.copy(backupPw = it); Store.save() })
-    }
-    pending?.let { (json, images) ->
-        ConfirmDialog("Sicherung wiederherstellen?", "Deine aktuellen Aufgaben, Notizen und Einstellungen werden durch die Sicherung ersetzt.",
-            "Wiederherstellen", { pending = null }) {
-            pending = null
-            runCatching { Backup.apply(ctx, json, images) }
-                .onSuccess { toast(ctx, "Wiederhergestellt: ${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben") }
-                .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${it.message}") }
-        }
     }
 }
 
@@ -214,7 +243,7 @@ private fun QuickTilesSection() {
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun LookSection() {
+fun LookSection() {
     val s = Store.settings
     fun set(n: com.multiapp.data.Settings) { Store.settings = n; Store.save() }
     var picker by remember { mutableStateOf(false) }

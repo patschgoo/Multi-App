@@ -91,6 +91,10 @@ data class Settings(
     val fileDesc: Boolean = false,
     val showHidden: Boolean = false,
     val fileGrid: Boolean = false,
+    /** calendar id last used for a new event (LocalCal.ID = offline calendar) */
+    val lastCal: Long? = null,
+    /** load currency rates from the ECB by itself (online, off by default) */
+    val ratesAuto: Boolean = false,
 )
 
 /** All app data, kept in memory as Compose state and written as one JSON file. */
@@ -108,6 +112,10 @@ object Store {
     val archives = mutableStateListOf<ArchiveEntry>()
     /** trash file name -> original absolute path */
     val trash = mutableStateListOf<Pair<String, String>>()
+    /** offline calendar (LocalCal) */
+    val localEvents = mutableStateListOf<LocalEvent>()
+    /** backup jobs (CloudBackup) */
+    val backupJobs = mutableStateListOf<BackupJob>()
     /** saved network servers (passwords sealed with the Android Keystore) */
     val servers = mutableStateListOf<com.multiapp.data.net.ServerConf>()
     /** trash file name -> when it was deleted */
@@ -145,6 +153,8 @@ object Store {
             o.optJSONArray("archives")?.forEachObj {
                 archives.add(ArchiveEntry(it.getString("name"), it.optString("info"), it.optString("kind"), it.optLong("time")))
             }
+            o.optJSONArray("localEvents")?.forEachObj { runCatching { localEvents.add(LocalEvent.from(it)) } }
+            o.optJSONArray("backupJobs")?.forEachObj { runCatching { backupJobs.add(BackupJob.from(it)) } }
             o.optJSONArray("servers")?.forEachObj { runCatching { servers.add(com.multiapp.data.net.ServerConf.from(it)) } }
             o.optJSONArray("trash")?.forEachObj {
                 trash.add(it.getString("n") to it.getString("p"))
@@ -160,6 +170,8 @@ object Store {
                     s.optJSONArray("cdIds")?.toStrList()?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet(),
                     s.optInt("theme"), s.optBoolean("black"), s.optInt("accent"), s.optInt("customAccent", 0xFF3755C3.toInt()), s.optBoolean("backupPw"), s.optInt("calView"),
                     s.optInt("fileSort"), s.optBoolean("fileDesc"), s.optBoolean("showHidden"), s.optBoolean("fileGrid"),
+                    if (s.has("lastCal") && !s.isNull("lastCal")) s.optLong("lastCal") else null,
+                    s.optBoolean("ratesAuto", false),
                 )
             }
             o.optJSONObject("rates")?.let { r -> rates = r.keys().asSequence().associateWith { r.getDouble(it) } }
@@ -193,6 +205,8 @@ object Store {
             JSONObject().put("name", it.name).put("info", it.info).put("kind", it.kind).put("time", it.time)
         }))
         o.put("servers", JSONArray(servers.map { it.toJson() }))
+        o.put("localEvents", JSONArray(localEvents.map { it.toJson() }))
+        o.put("backupJobs", JSONArray(backupJobs.map { it.toJson() }))
         o.put("trash", JSONArray(trash.map { JSONObject().put("n", it.first).put("p", it.second).put("t", trashTime[it.first] ?: System.currentTimeMillis()) }))
         val s = settings
         o.put("settings", JSONObject().put("showCard", s.showCard).put("cardEvents", s.cardEvents)
@@ -200,7 +214,7 @@ object Store {
             .put("tileOrder", JSONArray(s.tileOrder)).put("hidden", JSONArray(s.hiddenTiles.toList()))
             .put("cardCd", s.cardCountdown).put("cdIds", JSONArray(s.countdownIds.map { it.toString() }))
             .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("customAccent", s.customAccent).put("backupPw", s.backupPw).put("calView", s.calView)
-            .put("fileSort", s.fileSort).put("fileDesc", s.fileDesc).put("showHidden", s.showHidden).put("fileGrid", s.fileGrid))
+            .put("fileSort", s.fileSort).put("fileDesc", s.fileDesc).put("showHidden", s.showHidden).put("fileGrid", s.fileGrid).put("lastCal", s.lastCal ?: JSONObject.NULL).put("ratesAuto", s.ratesAuto))
         o.put("rates", JSONObject().also { r -> rates.forEach { (k, v) -> r.put(k, v) } })
         o.put("ratesDate", ratesDate)
         o.put("ratesFetched", ratesFetched)
@@ -211,7 +225,7 @@ object Store {
     fun restore(text: String) {
         JSONObject(text) // throws if it is not a backup
         file.writeText(text)
-        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear(); servers.clear()
+        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear(); servers.clear(); localEvents.clear(); backupJobs.clear()
         settings = Settings()
         loaded = false
         load(app)

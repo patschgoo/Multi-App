@@ -33,6 +33,10 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -213,13 +217,17 @@ private fun Converter() {
     var input by remember(cat) { mutableStateOf("1") }
     var loading by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        if (System.currentTimeMillis() - Store.ratesFetched > 6 * 3600_000L) {
-            loading = true
-            val r = withContext(Dispatchers.IO) { Units.fetchEcb() }
-            if (r != null) { Store.ratesDate = r.first; Store.rates = r.second; Store.ratesFetched = System.currentTimeMillis(); Store.save() }
-            loading = false
-        }
+    val scope = rememberCoroutineScope()
+    var failed by remember { mutableStateOf(false) }
+    suspend fun load() {
+        loading = true; failed = false
+        val r = withContext(Dispatchers.IO) { Units.fetchEcb() }
+        if (r != null) { Store.ratesDate = r.first; Store.rates = r.second; Store.ratesFetched = System.currentTimeMillis(); Store.save() } else failed = true
+        loading = false
+    }
+    // Online only when the person turned it on (Einstellungen › Online-Funktionen).
+    LaunchedEffect(Store.settings.ratesAuto) {
+        if (Store.settings.ratesAuto && System.currentTimeMillis() - Store.ratesFetched > 6 * 3600_000L) load()
     }
 
     val units: List<ConvUnit> = if (cat == 0) {
@@ -236,14 +244,35 @@ private fun Converter() {
         LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(cats) { i, c -> FilterChip(cat == i, { cat = i }, label = { Text(c.name) }) }
         }
-        if (cat == 0) Text(
-            when {
-                loading -> "Lade Kurse der Europäischen Zentralbank…"
-                Store.rates.isEmpty() -> "Keine Kurse gespeichert. Für Währungen einmal mit dem Internet verbinden."
-                else -> "Kurse der EZB vom ${Store.ratesDate} · offline gespeichert"
-            },
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp),
-        )
+        if (cat == 0) {
+            val old = System.currentTimeMillis() - Store.ratesFetched > 3 * 24 * 3600_000L
+            Text(
+                when {
+                    loading -> "Lade Kurse der Europäischen Zentralbank…"
+                    failed -> "Keine Verbindung. Gespeicherte Kurse werden verwendet."
+                    Store.rates.isEmpty() -> "Noch keine Kurse gespeichert. Laden geht einmal kurz ins Internet (EZB)."
+                    else -> "Kurse der EZB vom ${Store.ratesDate} · offline gespeichert"
+                },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            if (!Store.settings.ratesAuto && !loading && (Store.rates.isEmpty() || old)) {
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (Store.rates.isEmpty()) "Kurse fehlen" else "Kurse sind älter als 3 Tage", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                            RecommendedBadge()
+                        }
+                        Text("Automatisch laden hält die Kurse aktuell (höchstens alle 6 Stunden, sonst bleibt alles offline).",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { Store.settings = Store.settings.copy(ratesAuto = true); Store.save() }, Modifier.weight(1f)) { Text("Automatisch", maxLines = 1) }
+                            OutlinedButton(onClick = { scope.launch { load() } }, Modifier.weight(1f)) { Text("Einmal laden", maxLines = 1) }
+                        }
+                    }
+                }
+            }
+        }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             itemsIndexed(units) { i, u ->
                 val sel = i == fromIdx

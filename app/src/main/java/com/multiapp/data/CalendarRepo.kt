@@ -41,8 +41,12 @@ object CalendarRepo {
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
     fun events(ctx: Context, from: LocalDate, toExclusive: LocalDate): List<Ev> {
-        val birthdays = Birthdays.events(ctx, from, toExclusive)
-        if (!canRead(ctx)) return birthdays.sortedBy { it.title }
+        val lastDay = toExclusive.minusDays(1)
+        val local = LocalCal.events(from.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            toExclusive.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+            .filter { !it.endDate.isBefore(from) && !it.startDate.isAfter(lastDay) }
+        val birthdays = Birthdays.events(ctx, from, toExclusive) + local
+        if (!canRead(ctx)) return birthdays.sortedWith(compareBy({ !it.allDay }, { it.begin }))
         // widen by a day each side so all-day events (stored in UTC) are not missed
         val s = from.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val e = toExclusive.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -77,7 +81,10 @@ object CalendarRepo {
     data class Cal(val id: Long, val name: String, val account: String, val accountType: String, val color: Int, val primary: Boolean)
 
     /** Calendars the person can add events to (Google accounts, local, Samsung, …). */
-    fun writableCalendars(ctx: Context): List<Cal> {
+    /** System calendars the person can write to, then the offline calendar. */
+    fun writableCalendars(ctx: Context): List<Cal> = systemCalendars(ctx) + Cal(LocalCal.ID, LocalCal.NAME, "", "local", LocalCal.COLOR, false)
+
+    private fun systemCalendars(ctx: Context): List<Cal> {
         if (!canRead(ctx)) return emptyList()
         val proj = arrayOf(
             CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.ACCOUNT_NAME,
@@ -94,7 +101,7 @@ object CalendarRepo {
         return out.sortedWith(compareBy({ !it.primary }, { it.account }, { it.name }))
     }
 
-    private fun writableCalendar(ctx: Context): Long? = writableCalendars(ctx).firstOrNull()?.id
+    private fun writableCalendar(ctx: Context): Long? = systemCalendars(ctx).firstOrNull()?.id
 
     /** Event colours offered by the calendar's account (Google has 11); key null = set the colour directly. */
     data class EvColor(val key: String?, val color: Int)
@@ -118,7 +125,11 @@ object CalendarRepo {
         val begin: Long, val end: Long, val allDay: Boolean, val rrule: String?, val color: Int?, val colorKey: String?, val reminder: Int?,
     )
 
-    fun load(ctx: Context, id: Long): Full? = runCatching {
+    fun load(ctx: Context, id: Long): Full? = LocalCal.find(id)?.let { e ->
+        Full(e.id, LocalCal.ID, e.title, e.location, e.description, e.begin, e.end, e.allDay, e.rrule, e.color, null, e.reminder)
+    } ?: loadSystem(ctx, id)
+
+    private fun loadSystem(ctx: Context, id: Long): Full? = runCatching {
         val proj = arrayOf(
             CalendarContract.Events.CALENDAR_ID, CalendarContract.Events.TITLE, CalendarContract.Events.EVENT_LOCATION,
             CalendarContract.Events.DESCRIPTION, CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND,
@@ -159,6 +170,15 @@ object CalendarRepo {
         description: String = "", endDate: LocalDate = date, calId: Long? = null, reminder: Int? = null, rrule: String? = null,
         color: Int? = null, colorKey: String? = null, editId: Long? = null,
     ): String? {
+        if (calId == LocalCal.ID) {
+            val z = if (allDay) ZoneOffset.UTC else ZoneId.systemDefault()
+            val s = if (allDay) date.atStartOfDay(z) else (start ?: date.atTime(9, 0)).atZone(z)
+            val e = if (allDay) maxOf(endDate, date).plusDays(1).atStartOfDay(z)
+            else (end?.takeIf { it.isAfter(start ?: date.atTime(9, 0)) } ?: (start ?: date.atTime(9, 0)).plusHours(1)).atZone(z)
+            LocalCal.save(ctx, LocalEvent(editId ?: System.nanoTime(), title, location, description, s.toInstant().toEpochMilli(),
+                e.toInstant().toEpochMilli(), allDay, rrule, color, reminder))
+            return null
+        }
         if (!canWrite(ctx)) return "Kein Zugriff auf den Kalender"
         val cal = calId ?: writableCalendar(ctx) ?: return "Kein beschreibbarer Kalender gefunden (bitte ein Google-Konto im Kalender einrichten)"
         val v = ContentValues()
@@ -217,7 +237,7 @@ object CalendarRepo {
         }.getOrElse { it.message ?: "Speichern fehlgeschlagen" }
     }
 
-    fun delete(ctx: Context, id: Long): Boolean = runCatching {
+    fun delete(ctx: Context, id: Long): Boolean = if (LocalCal.find(id) != null) LocalCal.delete(ctx, id) else runCatching {
         ctx.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null) > 0
     }.getOrDefault(false).also { if (it) Store.calVersion++ }
 }

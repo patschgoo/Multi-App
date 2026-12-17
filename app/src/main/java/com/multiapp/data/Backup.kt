@@ -19,6 +19,16 @@ object Backup {
 
     /** Writes the backup (encrypted when [pw] is given); returns how many notes and tasks it holds. */
     fun export(ctx: Context, uri: Uri, pw: String? = null): String {
+        val bytes = bytes(ctx, pw)
+        ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
+            ?: throw IllegalStateException("Datei konnte nicht geschrieben werden")
+        return summary(pw)
+    }
+
+    fun summary(pw: String?) = "${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben" + if (pw.isNullOrEmpty()) "" else ", mit Passwort"
+
+    /** The backup file's bytes (encrypted when [pw] is given). */
+    fun bytes(ctx: Context, pw: String? = null): ByteArray {
         val json = Store.json()
         val buf = java.io.ByteArrayOutputStream()
         ZipOutputStream(buf).use { z ->
@@ -27,17 +37,22 @@ object Backup {
                 z.putNextEntry(ZipEntry(IMAGES + f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry()
             }
         }
-        val bytes = if (pw.isNullOrEmpty()) buf.toByteArray() else MAGIC + Crypto.encrypt(pw, buf.toByteArray())
-        ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
-            ?: throw IllegalStateException("Datei konnte nicht geschrieben werden")
-        return "${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben" + if (pw.isNullOrEmpty()) "" else ", mit Passwort"
+        return if (pw.isNullOrEmpty()) buf.toByteArray() else MAGIC + Crypto.encrypt(pw, buf.toByteArray())
     }
 
     /** Reads a backup. Throws [NeedPassword] for a protected backup without (or with a wrong) [pw]. */
     fun read(ctx: Context, uri: Uri, pw: String? = null): Pair<String, Map<String, ByteArray>> {
-        var json: String? = null
-        val images = mutableMapOf<String, ByteArray>()
         val raw = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("Datei nicht lesbar")
+        return parse(raw, pw)
+    }
+
+    /** Name of the app data inside a cloud backup ZIP that also holds folders. */
+    const val NESTED = "Multi-App-Sicherung.zip"
+
+    private fun parse(raw: ByteArray, pw: String?): Pair<String, Map<String, ByteArray>> {
+        var json: String? = null
+        var nested: ByteArray? = null
+        val images = mutableMapOf<String, ByteArray>()
         val zip = if (raw.size > MAGIC.size && raw.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
             if (pw.isNullOrEmpty()) throw NeedPassword()
             Crypto.decrypt(pw, raw.copyOfRange(MAGIC.size, raw.size)) ?: throw NeedPassword()
@@ -48,11 +63,13 @@ object Backup {
                     val e = z.nextEntry ?: break
                     when {
                         e.name == DATA -> json = z.readBytes().toString(Charsets.UTF_8)
+                        e.name == NESTED -> nested = z.readBytes()
                         e.name.startsWith(IMAGES) && !e.isDirectory && !e.name.contains("..") -> images[e.name.removePrefix(IMAGES)] = z.readBytes()
                     }
                 }
             }
         }
+        if (json == null) nested?.let { return parse(it, pw) }
         return (json ?: throw IllegalStateException("Das ist keine Multi-App-Sicherung")) to images
     }
 
