@@ -103,7 +103,7 @@ object CloudBackup {
     // ---- targets ----
 
     private fun toFile(ctx: Context, job: BackupJob, pw: String?): String {
-        val out = ctx.contentResolver.openOutputStream(Uri.parse(job.uri), "wt")
+        val out = Backup.openTruncating(ctx, Uri.parse(job.uri))
             ?: throw IllegalStateException("Ziel-Datei nicht erreichbar. Bitte neu auswählen.")
         var files = 0
         out.use { o ->
@@ -132,7 +132,7 @@ object CloudBackup {
             ?: throw IllegalStateException("Ziel-Ordner nicht erreichbar. Bitte neu auswählen.")
         fun write(dir: DocumentFile, name: String, mime: String, block: (OutputStream) -> Unit) {
             val f = dir.findFile(name) ?: dir.createFile(mime, name) ?: throw IllegalStateException("$name konnte nicht angelegt werden")
-            (ctx.contentResolver.openOutputStream(f.uri, "wt") ?: throw IllegalStateException("$name nicht schreibbar")).use(block)
+            (Backup.openTruncating(ctx, f.uri) ?: throw IllegalStateException("$name nicht schreibbar")).use(block)
         }
         if (job.appData) write(root, Backup.NESTED, "application/zip") { it.write(Backup.bytes(ctx, pw)) }
         var copied = 0; var same = 0
@@ -221,12 +221,22 @@ object CloudBackup {
 }
 
 class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    private fun info(): androidx.work.ForegroundInfo {
+        val nm = applicationContext.getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(android.app.NotificationChannel("backup", "Sicherung", android.app.NotificationManager.IMPORTANCE_LOW))
+        val n = androidx.core.app.NotificationCompat.Builder(applicationContext, "backup")
+            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder).setContentTitle("Sicherung läuft").setOngoing(true).build()
+        return androidx.work.ForegroundInfo(0x5AFE, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    }
+
     override suspend fun doWork(): Result {
         withContext(Dispatchers.Main) { Store.load(applicationContext) }
         val wifi = CloudBackup.onWifi(applicationContext)
-        Store.backupJobs.toList().filter { CloudBackup.due(it) && (!it.wifiOnly || wifi) }.forEach { job ->
-            CloudBackup.runAndRecord(applicationContext, job)
-        }
+        val due = Store.backupJobs.toList().filter { CloudBackup.due(it) && (!it.wifiOnly || wifi) }
+        if (due.isEmpty()) return Result.success()
+        // Big folders can take longer than WorkManager's 10 minutes: run with a small notification.
+        runCatching { setForeground(info()) }
+        due.forEach { job -> CloudBackup.runAndRecord(applicationContext, job) }
         return Result.success()
     }
 }

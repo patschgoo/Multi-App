@@ -69,7 +69,7 @@ fun SetupWizard(onDone: () -> Unit) {
             Text("Schon eine Sicherung vom alten Handy, aus Google Drive oder von der SD-Karte?", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
             RestoreButton("Aus Sicherung wiederherstellen")
-            Text("Sonst einfach weiter.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            Text("Sonst einfach weiter. Alle Funktionen erklärt die Hilfe unter Einstellungen › Hilfe.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         },
         Step(Icons.Rounded.Palette, "Aussehen", "Hell, dunkel und deine Farbe.") { LookSection() },
         Step(Icons.Rounded.CalendarMonth, "Kalender", "Wo sollen deine Termine liegen?") { CalendarChoice() },

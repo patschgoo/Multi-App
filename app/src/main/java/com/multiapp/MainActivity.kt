@@ -70,6 +70,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     com.multiapp.data.QrScanner.result?.let { com.multiapp.screens.QrResultDialog(it, n) }
                     if (AppLock.blocks(notes = n.current == Mod.NOTIZEN))
                         LockScreen(if (AppLock.scope == AppLock.Scope.NOTES) "Notizen sind gesperrt" else "Multi-App ist gesperrt")
+                    if (com.multiapp.data.Help.show) com.multiapp.screens.HelpScreen { com.multiapp.data.Help.show = false }
                     // First-start setup (also shown once after updating from a version without it)
                     if (com.multiapp.data.Setup.show && !AppLock.blocks(notes = false))
                         com.multiapp.screens.SetupWizard { com.multiapp.data.Setup.finish(this@MainActivity) }

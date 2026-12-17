@@ -25,6 +25,11 @@ import java.security.SecureRandom
  * person has switched them on. Nothing listens otherwise; a notification shows it and has "Stoppen".
  */
 class ShareService : Service() {
+    /** Android 15 limits dataSync services to 6 hours a day: stop cleanly instead of crashing. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopSelf()
+    }
+
     companion object {
         var ftpOn by mutableStateOf(false)
         var webOn by mutableStateOf(false)

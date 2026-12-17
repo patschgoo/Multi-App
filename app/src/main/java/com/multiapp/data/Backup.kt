@@ -20,10 +20,14 @@ object Backup {
     /** Writes the backup (encrypted when [pw] is given); returns how many notes and tasks it holds. */
     fun export(ctx: Context, uri: Uri, pw: String? = null): String {
         val bytes = bytes(ctx, pw)
-        ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
+        openTruncating(ctx, uri)?.use { it.write(bytes) }
             ?: throw IllegalStateException("Datei konnte nicht geschrieben werden")
         return summary(pw)
     }
+
+    /** "wt" (truncate) where the provider supports it, otherwise "w" (some cloud apps only know "w"). */
+    fun openTruncating(ctx: Context, uri: Uri): java.io.OutputStream? =
+        runCatching { ctx.contentResolver.openOutputStream(uri, "wt") }.getOrNull() ?: ctx.contentResolver.openOutputStream(uri, "w")
 
     fun summary(pw: String?) = "${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben" + if (pw.isNullOrEmpty()) "" else ", mit Passwort"
 

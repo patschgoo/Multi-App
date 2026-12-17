@@ -1,50 +1,132 @@
 # Multi-App
 
-One Android app that combines the most-used features of seven apps:
+One Android app that combines the most-used features of seven apps, works fully offline, and
+shows no ads. The UI is in German, and the app needs Android 10 or newer (64-bit).
 
 | Module | Replaces | What it does |
 |---|---|---|
-| Start page | – | Today card (appointments, tasks, pinned note), module tiles, customizable order/visibility, + menu |
-| Kalender | Google Calendar, Kalenderspeicher | Month view with day list (grows on empty days), new events; reads/writes Android's calendar storage, so it stays in sync with Google Calendar. Shows up as a choice for "Add to calendar" in other apps; share a booking email (flight, train, hotel) "Als Termin" to get a prefilled event |
-| Aufgaben | Microsoft To Do | Mein Tag, Wichtig, Geplant, own lists, steps, due dates, reminders |
-| Notizen | Simple Notepad | Folder chips, colored cards, checklists, password lock, pin, photo notes |
-| Dateien | Dateimanager+ | Storage by type, 8 places, recent files, browser with breadcrumb, copy/move/rename, recycle bin, no ads |
-| Archive | RAR | Pack ZIP, 7z (AES-256) or TAR; extract RAR4/RAR5, 7z, ZIP, TAR, GZ, BZ2, XZ, ISO, CAB and more (7-Zip), with passwords and split volumes; archive test |
-| Rechner | Google Calculator | Calculator with history, converter with 15 categories incl. ECB currency rates |
-| Apps sichern | APK Extractor | App list, multi-select export/share, detail sheet with .apks bundle or base APK |
+| Start page | – | Heute card (appointments, tasks, pinned note, countdowns), module tiles that fit on one screen, search, QR scanner, + menu |
+| Kalender | Google Calendar, Kalenderspeicher | Month, week and list views, holidays for any country, an offline calendar, and sync with the phone's calendars |
+| Aufgaben | Microsoft To Do | Mein Tag, Wichtig, Geplant, own lists, steps, reminders, repeats, dates read from the title |
+| Notizen | Simple Notepad | Folders, colours, checklists, photos, encrypted lock, templates, versions, trash |
+| Dateien | Dateimanager+ | Every storage (internal, all SD cards and USB sticks), file types, viewers, background copy, network, scanner |
+| Archive | RAR | Extract RAR4/RAR5, 7z, ZIP, TAR, ISO and more, look inside archives, pack ZIP/7z/TAR |
+| Rechner | Google Calculator | Scientific calculator, history, unit and currency converter, tools (VAT, discount, dates, formulas) |
+| Apps sichern | APK Extractor | Save installed apps as APK or .apks bundles, share, app info, uninstall |
 
-Also: home screen widgets (Heute, Aufgaben, Schnelle Notiz), global search on the start page, imports
-(.txt notes and folders, .ics files, tasks from text or the share menu, contact birthdays), repeating
-tasks and note reminders, backup/restore to one ZIP, an optional app or notes lock (fingerprint or
-password), and storage analysis (big and duplicate files).
+## Features
 
-Built with Kotlin and Jetpack Compose (Material 3), German UI, min. Android 10.
+### Start page
+- Heute card with today's events, tasks, a pinned note and countdowns. Each part can be switched on or off, or the whole card hidden.
+- Tiles for every module. You can reorder and hide them, and they always fit on one screen without scrolling.
+- Global search across tasks, notes, events and file names.
+- QR and barcode scanner: open links, join Wi-Fi, save contacts and events, or keep any code as a note.
+- + menu: new event, task, note, checklist or photo note.
+
+### Kalender
+- **Views:** Monat, Woche (hours) and Liste (next 90 days). Week numbers and the first weekday (Mon/Sun/Sat) are adjustable.
+- **Events:** location (route, map, copy), several reminders, calendar, repeat and colour, plus defaults for new events. Events can be edited and moved between calendars.
+- **Offline calendar:** "Multi-App (nur auf diesem Handy)" works without an account or internet, with reminders and repeats, and is included in backups. The phone's calendars (e.g. Google Calendar) are used as well when the calendar permission is granted.
+- **Holidays for any country and region.** You choose which kinds of days show (legal, Christian, Jewish, Islamic, Hindu, Orthodox, observances), hide single days, and add more countries in their own colour.
+- **Own periods** such as holidays or exam weeks, and optional school holidays (online, off by default).
+- **Birthdays** from your contacts.
+- **From other apps:** Multi-App appears for "Add to calendar", a booking shared with "Als Termin" (flight, train, hotel) becomes a prefilled event, and .ics files can be imported.
+- **Countdown** on the Heute card for trips, holidays and events you mark.
+
+### Aufgaben
+- Mein Tag, Wichtig, Geplant and own lists, with steps, due dates, notes and reminders on the minute (with "Erledigt" and "10 Min. später").
+- Dates are read from the title: "Zahnarzt morgen 9 Uhr !" sets date, time and importance, and "#Einkauf" picks the list.
+- "Plane deinen Tag" suggests tasks for Mein Tag, with an optional morning notification.
+- Repeats: daily, weekly, monthly, yearly, every N days/weeks/months, chosen weekdays, with an end date or counted from completion.
+- Tasks can be imported from text or the share menu.
+
+### Notizen
+- Notes and checklists with folders, colours, photos and pinning. Everything saves automatically.
+- Locked notes are encrypted with their password (AES-256).
+- Templates (packing list, shopping, moving, meeting, week plan, recipe) and your own templates.
+- Undo and redo while typing, earlier versions, and a 30-day trash with undo.
+- Note reminders, and .txt files or whole folders can be imported.
+
+### Dateien
+- **Storage:** internal storage, every SD card and every USB stick or card reader (OTG, hubs), each with its name and free space. They appear and disappear live, and "Auswerfen" opens Android's storage settings.
+- **File types across all storages:** Bilder, Videos, Audio, Dokumente, Installierbar (APK/APKS/XAPK/APKM with install status), Archive, E-Books, Screenshots, Neu and Groß, each with one row of filters.
+- **View:** sort by name, date, size or type, hidden files, and a grid with thumbnails.
+- **Built-in viewers:** image viewer, text editor and music player.
+- **Copy and move** in the background with progress, pause and cancel. Conflicts can be skipped, replaced, kept as both, or replaced only if newer.
+- **Organize:** bookmarks (also on SD and network), folder shortcuts on the home screen, and properties with folder size and checksums.
+- **Clean-up:** trash in `/.Papierkorb-MultiApp` (emptied after 30 days, survives reinstalling) and a storage analysis for big and duplicate files.
+- **Document scanner:** live page outline, auto capture, crop with magnifier, clean-up presets, on-device text recognition, searchable PDFs with a suggested name. Edge detection and clean-up come from [Docs+](https://github.com/patschgoo/docs-).
+- **Netzwerk:**
+  - Browse and transfer files on a Raspberry Pi or Linux (SFTP), Windows/NAS shares (SMB), FTP and Nextcloud (WebDAV).
+  - "Zugriff vom PC" turns the phone into an FTP drive.
+  - "WLAN-Übertragung" lets any browser on the same Wi-Fi upload and download with a 6-digit code.
+  - Both run only while switched on.
+
+### Archive
+- Extract RAR4/RAR5, 7z, ZIP, TAR, GZ, BZ2, XZ, ISO, CAB and more (7-Zip), with passwords and split volumes.
+- Tap an archive to look inside, open single files or extract only some.
+- Pack as ZIP, 7z (AES-256) or TAR, and test archives.
+
+### Rechner
+- Scientific functions (sin/cos/tan with INV, ln, log, roots, powers, DEG/RAD), a short tape of the last calculations, and a history.
+- Converter with 15 categories. Currency uses ECB rates, either loaded once or automatically (opt-in).
+- Tools: VAT for any country, discount, split a bill, percent, date and working days, age, and your own formulas.
+
+### Apps sichern
+- Lists user or system apps, with search and sorting.
+- Exports one or several apps as base APK or .apks bundles, and shares them.
+- Opens app info or uninstalls.
+
+### Backup
+- **One file:** tasks, notes with photos, offline events, templates and settings in one ZIP, optionally password-protected (AES-256). Restore from any file, including from Google Drive.
+- **Backup jobs** for app data and chosen folders. Targets:
+  - Google Drive, Dropbox or OneDrive (one ZIP via their apps)
+  - a folder (SD card, USB stick, Nextcloud app; mirrored)
+  - a server (SFTP/SMB/FTP/WebDAV; mirrored)
+
+  Jobs run by hand, daily or weekly, optionally only on Wi-Fi. Mirroring never deletes anything at the target.
+
+### Look and settings
+- System, light or dark theme, true black, 8 accent colours or your own colour.
+- First-start setup: restore, look, calendar, holidays, permissions, online features, lock and start page. It can be run again from Settings.
+- Optional lock for the whole app or only notes, with fingerprint or password.
+- Widgets: Heute, Mein Tag, Schnelle Notiz and Lesezeichen. Quick settings tiles: new note, new task, calculator, scanner and QR code.
+- **In-app help** (Einstellungen › Hilfe): every function by area, with search.
+
+## Offline by default
+
+Everything works without internet. These online features stay off until you switch them on
+(Einstellungen › Online-Funktionen or the first-start setup):
+
+| Feature | Goes to |
+|---|---|
+| Automatic updates (recommended) | GitHub releases of this repository |
+| Currency rates (recommended) | European Central Bank |
+| School holidays | public school-holiday data |
+| Backup jobs and network connections | only the targets you set up |
 
 ## Install and updates
 
 Download the APK from the latest [release](https://github.com/patschgoo/Multi-App/releases/latest).
-After that the app updates itself: Einstellungen › Über has "Nach Updates suchen" and an
-"Automatisch aktualisieren" switch (checks twice a day on Wi-Fi). On Android 12+ updates
-install without a prompt from the second update on.
+Einstellungen › Über has "Nach Updates suchen". With automatic updates switched on, the app
+checks twice a day, daily or weekly (optionally only on Wi-Fi) and installs silently. On
+Android 12+ this needs no tap from the second update on.
 
 ## Build and release
 
-The "Build APK" workflow builds a release APK on every push and pull request. Every push to
-`main` publishes a GitHub release `v1.0.<run number>` (versionCode = run number), signed
-with the release key from two repository secrets:
+The "Build APK" workflow builds a release APK and runs the unit tests on every push and pull
+request. Every push to `main` publishes a GitHub release `v1.0.<run number>` (versionCode = run
+number) with the squash commit message as release notes. The release is signed with the
+release key from two repository secrets:
 
 - `KEYSTORE_BASE64`: the PKCS12 keystore (alias `multiapp`), base64-encoded
 - `KEYSTORE_PASSWORD`: its store and key password
 
-Without them the APK is signed with a throwaway debug key and no release is made.
-Every release must use the same key, or Android refuses the update.
+Without them, the APK is signed with a throwaway debug key and no release is made. Every
+release must use the same key, or Android refuses the update.
 
-Locally: `gradle :app:assembleRelease` with the Android SDK installed.
+To build locally, run `gradle :app:assembleRelease` with the Android SDK installed.
 
-## Also included
-
-- **Document scanner** (Dateien › Dokument scannen): live page outline, auto capture, crop with magnifier, clean-up presets, saved as PDF in Dokumente/Scans. Edge detection and clean-up come from [Docs+](https://github.com/patschgoo/docs-).
-- **QR and barcode scanner** (start page): links, WLAN, contacts, events, phone numbers; save any result as a note or event.
-- **Quick settings tiles**: new note, new task, calculator, scan, QR code (Einstellungen › Schnelleinstellungen).
-- **Countdown** on the Heute card for trips, holidays and events you mark.
-- **Templates** for notes and checklists (packing lists, shopping, moving, meeting, week plan, recipe) plus your own.
+Built with Kotlin 2.0 and Jetpack Compose (Material 3). Libraries: 7-Zip-JBinding, zip4j,
+Commons Compress, OpenCV, CameraX, ML Kit text recognition, Google code scanner, JSch, smbj,
+Commons Net, OkHttp and WorkManager.
