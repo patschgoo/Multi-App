@@ -228,11 +228,15 @@ object Pipeline {
         return Triple(pw, ph, RectF(x, y, x + dw, y + dh))
     }
 
-    fun writePdf(pages: List<ScanPage>, preset: Preset, a4: Boolean, out: java.io.OutputStream) {
+    /** [searchable]: recognised text is put invisibly under the picture, so the PDF can be searched and copied. */
+    fun writePdf(pages: List<ScanPage>, preset: Preset, a4: Boolean, out: java.io.OutputStream, searchable: Boolean = true) {
         val pdf = PdfDocument()
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; alpha = 1 }
         pages.forEachIndexed { i, p ->
             val b = render(p, preset, 2200)
+            val ocr = if (searchable) runCatching { Ocr.read(b) }.getOrNull() else null
+            val bw = b.width.toFloat()
             // A JPEG round trip keeps the PDF small (PdfDocument stores what it is given).
             val bos = java.io.ByteArrayOutputStream()
             b.compress(Bitmap.CompressFormat.JPEG, 82, bos)
@@ -241,6 +245,15 @@ object Pipeline {
             val (pw, ph, dest) = place(j.width, j.height, a4)
             val page = pdf.startPage(PdfDocument.PageInfo.Builder(pw.toInt(), ph.toInt(), i + 1).create())
             page.canvas.drawColor(Color.WHITE)
+            ocr?.lines?.forEach { l ->
+                val k = dest.width() / bw
+                val r = android.graphics.RectF(dest.left + l.box.left * k, dest.top + l.box.top * k, dest.left + l.box.right * k, dest.top + l.box.bottom * k)
+                ink.textSize = r.height() * 0.85f
+                ink.textScaleX = 1f
+                val w = ink.measureText(l.text)
+                if (w > 0) ink.textScaleX = r.width() / w
+                page.canvas.drawText(l.text, r.left, r.bottom - r.height() * 0.15f, ink)
+            }
             page.canvas.drawBitmap(j, null, dest, paint)
             pdf.finishPage(page)
             j.recycle()
@@ -259,14 +272,14 @@ object Pipeline {
      * otherwise it goes through MediaStore (works without any permission).
      * Returns the file, or null when it was saved through MediaStore only.
      */
-    fun savePdf(ctx: Context, name: String, pages: List<ScanPage>, preset: Preset, a4: Boolean, hasAccess: Boolean): File? {
+    fun savePdf(ctx: Context, name: String, pages: List<ScanPage>, preset: Preset, a4: Boolean, hasAccess: Boolean, searchable: Boolean = true): File? {
         val base = safeName(name)
         if (hasAccess) {
             val dir = scansDir.apply { mkdirs() }
             var f = File(dir, "$base.pdf")
             var n = 2
             while (f.exists()) f = File(dir, "$base ($n).pdf").also { n++ }
-            FileOutputStream(f).use { writePdf(pages, preset, a4, it) }
+            FileOutputStream(f).use { writePdf(pages, preset, a4, it, searchable) }
             android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.path), arrayOf("application/pdf"), null)
             return f
         }
@@ -276,7 +289,7 @@ object Pipeline {
             put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOCUMENTS + "/Scans")
         }
         val uri = ctx.contentResolver.insert(MediaStore.Files.getContentUri("external"), v) ?: error("Speichern nicht möglich")
-        ctx.contentResolver.openOutputStream(uri)!!.use { writePdf(pages, preset, a4, it) }
+        ctx.contentResolver.openOutputStream(uri)!!.use { writePdf(pages, preset, a4, it, searchable) }
         return null
     }
 }

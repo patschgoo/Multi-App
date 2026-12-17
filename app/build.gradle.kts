@@ -89,6 +89,8 @@ dependencies {
     implementation("org.opencv:opencv:4.10.0")
     // QR and barcode scanner (Google code scanner, runs in Play services)
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Text recognition for scans (on the device, no internet)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 
     testImplementation("junit:junit:4.13.2")
 }
