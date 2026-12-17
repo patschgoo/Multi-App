@@ -230,12 +230,13 @@ private fun ServerDialog(initial: ServerConf?, onDismiss: () -> Unit, onSave: (S
         title = { Text(if (initial == null) "Server hinzufügen" else "Server bearbeiten") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val protoFit = com.multiapp.ui.rememberFitGroup()
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     Proto.entries.forEachIndexed { i, p ->
                         SegmentedButton(proto == p, {
                             if (port == proto.port.toString()) port = p.port.toString()
                             proto = p
-                        }, SegmentedButtonDefaults.itemShape(i, Proto.entries.size), icon = {}) { com.multiapp.ui.FitText(p.label, style = MaterialTheme.typography.labelLarge) }
+                        }, SegmentedButtonDefaults.itemShape(i, Proto.entries.size), icon = {}) { com.multiapp.ui.FitText(p.label, style = MaterialTheme.typography.labelLarge, group = protoFit) }
                     }
                 }
                 Text(when (proto) {

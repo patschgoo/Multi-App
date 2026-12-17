@@ -219,10 +219,11 @@ fun LookSection() {
     val s = Store.settings
     fun set(n: com.multiapp.data.Settings) { Store.settings = n; Store.save() }
     var picker by remember { mutableStateOf(false) }
+    val themeFit = com.multiapp.ui.rememberFitGroup()
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         listOf("System", "Hell", "Dunkel").forEachIndexed { i, l ->
             SegmentedButton(s.themeMode == i, { set(s.copy(themeMode = i)) },
-                SegmentedButtonDefaults.itemShape(i, 3)) { com.multiapp.ui.FitText(l) }
+                SegmentedButtonDefaults.itemShape(i, 3)) { com.multiapp.ui.FitText(l, group = themeFit) }
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -73,9 +73,10 @@ fun CalculatorScreen(nav: Nav) {
     var expr by remember { mutableStateOf("") }
     Scaffold(topBar = { ModuleTopBar("Rechner", nav) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            val tabFit = com.multiapp.ui.rememberFitGroup()
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 listOf("Rechner", "Umrechner", "Werkzeuge", "Verlauf").forEachIndexed { i, l ->
-                    SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, 4), label = { com.multiapp.ui.FitText(l, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)) }, icon = {})
+                    SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, 4), label = { com.multiapp.ui.FitText(l, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), group = tabFit) }, icon = {})
                 }
             }
             when (tab) {

@@ -194,6 +194,7 @@ fun TasksScreen(nav: Nav) {
                     else -> t.list == f
                 } }
             }
+            val listFit = com.multiapp.ui.rememberFitGroup()
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(Triple(F_MYDAY, Icons.Rounded.LightMode, Color(0xFFE0B400)), Triple(F_IMPORTANT, Icons.Rounded.Star, Color(0xFFE05A8A)),
                     Triple(F_PLANNED, Icons.Rounded.Event, Color(0xFFE5534B)), Triple(F_ALL, Icons.AutoMirrored.Rounded.List, Color(0xFF6C8CFF))).forEach { (n, ic, c) ->
@@ -209,7 +210,7 @@ fun TasksScreen(nav: Nav) {
                             }
                             com.multiapp.ui.FitText(n, style = MaterialTheme.typography.labelMedium, textAlign = null,
                                 color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp))
+                                modifier = Modifier.padding(top = 4.dp), group = listFit)
                         }
                     }
                 }

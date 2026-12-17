@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -60,12 +59,8 @@ fun OnlineContent() {
     OnlineRow("Automatische Updates", "Neue Funktionen und Fehlerbehebungen kommen von selbst. Fragt bei GitHub nach und installiert still.",
         Updater.auto, true) { Updater.setAuto(ctx, it) }
     if (Updater.auto) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(12, 24, 168).forEach { h ->
-                FilterChip(Updater.every == h, { Updater.setAuto(ctx, true, hours = h) }, modifier = Modifier.weight(1f),
-                    label = { com.multiapp.ui.FitText(Updater.everyLabel(h), Modifier.fillMaxWidth()) })
-            }
-        }
+        val hours = listOf(12, 24, 168)
+        ChoiceRow(hours.map { Updater.everyLabel(it) }, hours.indexOf(Updater.every)) { Updater.setAuto(ctx, true, hours = hours[it]) }
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Nur im WLAN", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Switch(Updater.wifi, { Updater.setAuto(ctx, true, wifi = it) })

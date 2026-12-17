@@ -246,6 +246,7 @@ private fun QuickSwitches() {
         Triple(Icons.Rounded.SystemUpdate, "Updates", Updater.auto) to { Updater.setAuto(ctx, !Updater.auto) },
         Triple(Icons.Rounded.Backup, "Sichern", Store.backupJobs.isNotEmpty()) to { SettingsNav.page = "backup" },
     )
+    val tileFit = com.multiapp.ui.rememberFitGroup()
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         tiles.forEach { (t, click) ->
             val (icon, label, on) = t
@@ -255,7 +256,7 @@ private fun QuickSwitches() {
                     Icon(icon, null, tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                     com.multiapp.ui.FitText(label, style = MaterialTheme.typography.labelMedium,
                         color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp))
+                        modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp), group = tileFit)
                 }
             }
         }

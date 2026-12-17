@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,10 +72,20 @@ fun setLook(l: Look) { Store.look = l; Store.save() }
 /** One row of equally wide choice chips that fills the width (person's rule: no wasted space). */
 @Composable
 fun ChoiceRow(options: List<String>, selected: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+    // Chips with little padding; all labels of the row shrink together to one size when space is short
+    val group = com.multiapp.ui.rememberFitGroup()
+    val cs = MaterialTheme.colorScheme
     Row(modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEachIndexed { i, o ->
-            FilterChip(selected == i, { onPick(i) }, modifier = Modifier.weight(1f),
-                label = { com.multiapp.ui.FitText(o, Modifier.fillMaxWidth()) })
+            val on = selected == i
+            Surface(selected = on, onClick = { onPick(i) }, modifier = Modifier.weight(1f).heightIn(min = 32.dp),
+                shape = MaterialTheme.shapes.small, color = if (on) cs.secondaryContainer else Color.Transparent,
+                contentColor = if (on) cs.onSecondaryContainer else cs.onSurfaceVariant,
+                border = if (on) null else androidx.compose.foundation.BorderStroke(1.dp, cs.outlineVariant)) {
+                Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                    com.multiapp.ui.FitText(o, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelLarge, group = group)
+                }
+            }
         }
     }
 }
