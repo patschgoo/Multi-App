@@ -3,7 +3,10 @@ package com.multiapp.ui
 import android.app.Activity
 import android.content.ContextWrapper
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -11,6 +14,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -31,6 +35,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import com.multiapp.data.ColorMath
+import com.multiapp.data.Look
 import com.multiapp.data.Store
 
 private val Light = lightColorScheme(
@@ -156,16 +161,21 @@ fun currentScheme(): ColorScheme {
             surfaceContainer = up(.07f), surfaceContainerHigh = up(.11f), surfaceContainerHighest = up(.15f))
     }
     if (l.seeThrough) {
-        val a = (1f - l.seeAmount).coerceIn(.1f, .9f)
+        val a = seeAlpha()
         val c = (a + .25f).coerceAtMost(.95f)
+        // The page background is painted once, by MultiTheme; screens and bars on top of it stay clear,
+        // so the % in Einstellungen is what you see
         scheme = scheme.copy(
-            background = scheme.background.copy(alpha = a), surface = scheme.surface.copy(alpha = a),
+            background = scheme.background.copy(alpha = 0f), surface = scheme.surface.copy(alpha = 0f),
             surfaceContainerLowest = scheme.surfaceContainerLowest.copy(alpha = c), surfaceContainerLow = scheme.surfaceContainerLow.copy(alpha = c),
         )
         // surfaceContainer and above stay solid: menus, dialogs and sheets must never let the app behind them show through
     }
     return scheme
 }
+
+/** How solid the page is with "Durchsichtig" on (1 − Wie viel durchscheint). */
+private fun seeAlpha() = (1f - Store.look.seeAmount).coerceIn(1f - Look.SEE_MAX, .9f)
 
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private val Rund = FontFamily(
@@ -210,7 +220,13 @@ fun MultiTheme(content: @Composable () -> Unit) {
     }
     val d = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * l.textScale.coerceIn(.8f, 1.4f))) {
-        MaterialTheme(colorScheme = currentScheme(), shapes = shapes, typography = typography(fontFamily(l.font)), content = content)
+        val scheme = currentScheme()
+        MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography(fontFamily(l.font))) {
+            // "Durchsichtig": the one page layer over the wallpaper (the scheme's background itself is clear then)
+            Box(Modifier.fillMaxSize().then(if (l.seeThrough) Modifier.background(scheme.background.copy(alpha = seeAlpha())) else Modifier)) {
+                content()
+            }
+        }
     }
 }
 

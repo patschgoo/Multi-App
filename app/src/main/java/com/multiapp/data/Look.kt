@@ -104,6 +104,9 @@ data class Look(
         .put("designs", JSONArray(designs.map { it.toJson() }))
 
     companion object {
+        /** Highest "Wie viel durchscheint" value; saved values above it are lowered when read. */
+        const val SEE_MAX = .7f
+
         fun from(o: JSONObject?): Look {
             if (o == null) return Look()
             val d = Look()
@@ -112,7 +115,7 @@ data class Look(
             fun strs(k: String) = o.optJSONObject(k)?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } }
             return Look(
                 dynamic = o.optBoolean("dynamic", d.dynamic), colorStyle = o.optInt("colorStyle", d.colorStyle),
-                seeThrough = o.optBoolean("seeThrough", d.seeThrough), seeAmount = f("seeAmount", d.seeAmount),
+                seeThrough = o.optBoolean("seeThrough", d.seeThrough), seeAmount = f("seeAmount", d.seeAmount).coerceIn(.1f, SEE_MAX),
                 gradient = o.optBoolean("gradient", d.gradient), bg = o.optInt("bg", d.bg), corners = o.optInt("corners", d.corners),
                 font = o.optInt("font", d.font), textScale = f("textScale", d.textScale),
                 tileStyle = o.optInt("tileStyle", d.tileStyle), tileColors = ints("tileColors") ?: d.tileColors, tileIcons = strs("tileIcons") ?: d.tileIcons,

@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.multiapp.data.Design
 import com.multiapp.data.Look
+import kotlin.math.roundToInt
 import com.multiapp.data.Store
 import com.multiapp.ui.Accents
 import com.multiapp.ui.fontFamily
@@ -107,7 +108,10 @@ fun LookExtras() {
     }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
     PrefSwitch("Durchsichtig", "Das Hintergrundbild deines Handys scheint durch die App", l.seeThrough) { setLook(l.copy(seeThrough = it)) }
-    if (l.seeThrough) LookSlider("Wie viel durchscheint", l.seeAmount, .1f..0.9f, "${(l.seeAmount * 100).toInt()} %") { setLook(Store.look.copy(seeAmount = it)) }
+    if (l.seeThrough) {
+        val amount = l.seeAmount.coerceIn(.1f, Look.SEE_MAX)
+        LookSlider("Wie viel durchscheint", amount, .1f..Look.SEE_MAX, "${(amount * 100).roundToInt()} %") { setLook(Store.look.copy(seeAmount = it)) }
+    }
     PrefSwitch("Farbverlauf auf der Startseite", "Sanfter Verlauf in deiner Akzentfarbe oben", l.gradient) { setLook(l.copy(gradient = it)) }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
     LookSlider("Ecken", l.corners.toFloat(), 0f..32f, when { l.corners < 6 -> "Eckig"; l.corners < 16 -> "Leicht rund"; l.corners < 26 -> "Rund"; else -> "Sehr rund" }) {
