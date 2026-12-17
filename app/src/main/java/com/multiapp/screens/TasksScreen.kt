@@ -170,7 +170,7 @@ fun TasksScreen(nav: Nav) {
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text("Aus Text importieren") }, onClick = { menu = false; importText = "" })
                     if (Store.taskTrash.isNotEmpty())
-                        DropdownMenuItem(text = { Text("Zuletzt gelöscht (${Store.taskTrash.size})") },
+                        DropdownMenuItem(text = { Text("Papierkorb (${Store.taskTrash.size})") },
                             leadingIcon = { Icon(Icons.Rounded.History, null) }, onClick = { menu = false; trashView = true })
                     if (ownList && filter != Task.DEFAULT_LIST)
                         DropdownMenuItem(text = { Text("Liste „$filter“ löschen") }, onClick = { menu = false; confirmDelList = true })
@@ -263,7 +263,7 @@ fun TasksScreen(nav: Nav) {
         TaskImportDialog(t, if (ownList) filter else Task.DEFAULT_LIST, onDismiss = { importText = null }) { l -> importText = null; filter = l }
     }
     if (trashView) TaskTrashSheet { trashView = false }
-    if (confirmDelList) ConfirmDialog("Liste löschen?", "Die Liste „$filter“ und alle ihre Aufgaben werden gelöscht. Die Aufgaben bleiben 7 Tage unter „Zuletzt gelöscht“.", onDismiss = { confirmDelList = false }) {
+    if (confirmDelList) ConfirmDialog("Liste löschen?", "Die Liste „$filter“ und alle ihre Aufgaben werden gelöscht. Die Aufgaben bleiben ${Store.TASK_TRASH_DAYS} Tage im Papierkorb.", onDismiss = { confirmDelList = false }) {
         Store.tasks.filter { it.list == filter }.forEach { Reminders.cancel(ctx, it); Store.deleteTask(it.id) }
         Store.taskLists.remove(filter)
         Store.save()
@@ -540,7 +540,7 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
     Scaffold(topBar = {
         ModuleTopBar(t.list, nav, onBack = { close() }) {
             IconButton(onClick = {
-                // deleted at once; the list shows "Rückgängig", and it stays 7 days under "Zuletzt gelöscht"
+                // deleted at once; the list shows "Rückgängig", and it stays 7 days in the task Papierkorb
                 val c = cur(); gone = true; com.multiapp.data.Feel.tick(ctx); Reminders.cancel(ctx, c); Store.deleteTask(c.id); onDeleted(c); onClose()
             }) { Icon(Icons.Rounded.Delete, "Löschen") }
         }
@@ -651,15 +651,15 @@ fun NameDialog(title: String, initial: String, onResult: (String?) -> Unit) {
 }
 
 
-/** "Zuletzt gelöscht": tasks deleted in the last 7 days, to restore or remove for good. */
+/** Papierkorb for tasks: deleted in the last 7 days, to restore or remove for good. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TaskTrashSheet(onClose: () -> Unit) {
     val ctx = LocalContext.current
     LaunchedEffect(Store.taskTrash.size) { if (Store.taskTrash.isEmpty()) onClose() }
     androidx.compose.material3.ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = onClose) {
-        Text("Zuletzt gelöscht", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
-        Text("Gelöschte Aufgaben bleiben ${Store.TASK_TRASH_DAYS} Tage hier.", style = MaterialTheme.typography.bodySmall,
+        Text("Papierkorb", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
+        Text("Wird nach ${Store.TASK_TRASH_DAYS} Tagen endgültig gelöscht", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
         LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
             items(Store.taskTrash.toList(), key = { it.first.id }) { (t, at) ->

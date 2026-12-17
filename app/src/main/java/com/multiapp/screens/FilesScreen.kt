@@ -452,7 +452,7 @@ fun FilesScreen(nav: Nav) {
                 }
                 FView.Trash -> {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${Store.trash.size} Elemente · nach ${FileOps.TRASH_DAYS} Tagen automatisch gelöscht", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        Text("${Store.trash.size} Elemente · wird nach ${FileOps.TRASH_DAYS} Tagen endgültig gelöscht", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { emptyTrash = true }, enabled = Store.trash.isNotEmpty()) { Text("Papierkorb leeren") }
                     }
                     LazyColumn {

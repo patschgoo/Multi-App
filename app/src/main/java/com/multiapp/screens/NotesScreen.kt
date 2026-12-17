@@ -726,7 +726,7 @@ private fun NotesTrash(onClose: () -> Unit) {
     }) { pad ->
         androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
             item {
-                Text("Gelöschte Notizen bleiben hier 30 Tage und werden dann endgültig entfernt.",
+                Text("Wird nach 30 Tagen endgültig gelöscht",
                     Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
             }
