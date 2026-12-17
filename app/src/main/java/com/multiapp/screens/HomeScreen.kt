@@ -143,7 +143,8 @@ fun HomeScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     // With auto-updates on: look for a new GitHub release when the start page opens (at most every 6 hours).
     LaunchedEffect(Unit) {
-        if (Updater.auto && System.currentTimeMillis() - Updater.lastCheck > 6 * 3600_000L) Updater.check(ctx)
+        // "Nur im WLAN" also applies here, not only to the background check
+        if (Updater.auto && (!Updater.wifi || com.multiapp.data.CloudBackup.onWifi(ctx)) && System.currentTimeMillis() - Updater.lastCheck > 6 * 3600_000L) Updater.check(ctx)
     }
     // After an update: short message with a link to the release notes.
     LaunchedEffect(Updater.justUpdated) {
