@@ -165,7 +165,7 @@ object ArchiveOps {
         return n
     }
 
-    private fun streamOpen(file: File) = when (file.extension.lowercase()) {
+    private fun streamOpen(file: File): java.io.InputStream = when (file.extension.lowercase()) {
         "xz", "txz" -> XZCompressorInputStream(FileInputStream(file).buffered())
         else -> LZMACompressorInputStream(FileInputStream(file).buffered())
     }
