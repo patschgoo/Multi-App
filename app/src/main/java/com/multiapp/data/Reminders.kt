@@ -10,37 +10,65 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.multiapp.MainActivity
+import java.time.DayOfWeek
+import java.time.LocalDate
+
+/** How a task repeats (like Microsoft To Do). */
+enum class Repeat(val key: String, val label: String) {
+    DAILY("daily", "Täglich"), WEEKDAYS("weekdays", "Werktags"), WEEKLY("weekly", "Wöchentlich"),
+    MONTHLY("monthly", "Monatlich"), YEARLY("yearly", "Jährlich");
+
+    fun next(d: LocalDate): LocalDate = when (this) {
+        DAILY -> d.plusDays(1)
+        WEEKDAYS -> { var n = d.plusDays(1); while (n.dayOfWeek == DayOfWeek.SATURDAY || n.dayOfWeek == DayOfWeek.SUNDAY) n = n.plusDays(1); n }
+        WEEKLY -> d.plusWeeks(1)
+        MONTHLY -> d.plusMonths(1)
+        YEARLY -> d.plusYears(1)
+    }
+
+    companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } }
+}
 
 object Reminders {
     private const val CHANNEL = "reminders"
 
-    private fun pi(ctx: Context, t: Task): PendingIntent {
-        val i = Intent(ctx, ReminderReceiver::class.java).putExtra("id", t.id).putExtra("title", t.title)
-        return PendingIntent.getBroadcast(ctx, (t.id % Int.MAX_VALUE).toInt(), i,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    private fun pi(ctx: Context, kind: String, id: Long, title: String): PendingIntent {
+        val i = Intent(ctx, ReminderReceiver::class.java).putExtra("id", id).putExtra("title", title).putExtra("kind", kind)
+            .setAction("$kind:$id")
+        val code = ((id % Int.MAX_VALUE).toInt()) xor (if (kind == "note") 0x40000000 else 0)
+        return PendingIntent.getBroadcast(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    fun schedule(ctx: Context, t: Task) {
+    private fun set(ctx: Context, at: Long?, p: PendingIntent, active: Boolean) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-        am.cancel(pi(ctx, t))
-        val at = t.reminder ?: return
-        if (t.done || at < System.currentTimeMillis()) return
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(ctx, t))
+        am.cancel(p)
+        if (at == null || !active || at < System.currentTimeMillis()) return
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
     }
 
-    fun cancel(ctx: Context, t: Task) {
-        ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, t))
+    fun schedule(ctx: Context, t: Task) = set(ctx, t.reminder, pi(ctx, "task", t.id, t.title), !t.done)
+    fun cancel(ctx: Context, t: Task) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, "task", t.id, t.title)) }
+
+    fun schedule(ctx: Context, n: Note) = set(ctx, n.reminder, pi(ctx, "note", n.id, n.displayTitle), true)
+    fun cancel(ctx: Context, n: Note) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, "note", n.id, n.displayTitle)) }
+
+    fun rescheduleAll(ctx: Context) {
+        Store.tasks.filter { it.reminder != null && !it.done }.forEach { schedule(ctx, it) }
+        Store.notes.filter { it.reminder != null }.forEach { schedule(ctx, it) }
     }
 
-    fun show(ctx: Context, id: Long, title: String) {
+    fun show(ctx: Context, kind: String, id: Long, title: String) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Erinnerungen", NotificationManager.IMPORTANCE_HIGH))
-        val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java).putExtra("open", "AUFGABEN"),
+        val note = kind == "note"
+        val open = PendingIntent.getActivity(ctx, (id % 100000).toInt(),
+            Intent(ctx, MainActivity::class.java).putExtra("open", if (note) "NOTIZEN" else "AUFGABEN").putExtra("action", "open:$id")
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(title)
-            .setContentText("Erinnerung aus deinen Aufgaben")
+            .setContentText(if (note) "Erinnerung an deine Notiz" else "Erinnerung aus deinen Aufgaben")
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
@@ -50,7 +78,14 @@ object Reminders {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        Reminders.show(ctx, intent.getLongExtra("id", 0), intent.getStringExtra("title") ?: "Aufgabe")
+        val kind = intent.getStringExtra("kind") ?: "task"
+        val id = intent.getLongExtra("id", 0)
+        Reminders.show(ctx, kind, id, intent.getStringExtra("title") ?: if (kind == "note") "Notiz" else "Aufgabe")
+        if (kind == "note") {
+            // A note reminder fires once: clear it so the bell disappears.
+            Store.load(ctx)
+            Store.notes.firstOrNull { it.id == id }?.let { n -> Store.setNoteReminder(n, null) }
+        }
     }
 }
 
@@ -58,6 +93,6 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         Store.load(ctx)
-        Store.tasks.filter { it.reminder != null && !it.done }.forEach { Reminders.schedule(ctx, it) }
+        Reminders.rescheduleAll(ctx)
     }
 }

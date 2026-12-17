@@ -41,7 +41,8 @@ object CalendarRepo {
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
     fun events(ctx: Context, from: LocalDate, toExclusive: LocalDate): List<Ev> {
-        if (!canRead(ctx)) return emptyList()
+        val birthdays = Birthdays.events(ctx, from, toExclusive)
+        if (!canRead(ctx)) return birthdays.sortedBy { it.title }
         // widen by a day each side so all-day events (stored in UTC) are not missed
         val s = from.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val e = toExclusive.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -69,7 +70,7 @@ object CalendarRepo {
             }
         }
         val last = toExclusive.minusDays(1)
-        return out.filter { !it.endDate.isBefore(from) && !it.startDate.isAfter(last) }
+        return (out.filter { !it.endDate.isBefore(from) && !it.startDate.isAfter(last) } + birthdays)
             .sortedWith(compareBy({ !it.allDay }, { it.begin }))
     }
 

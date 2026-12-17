@@ -15,6 +15,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import com.multiapp.data.Store
+import com.multiapp.data.AppLock
+import com.multiapp.screens.LockScreen
+import com.multiapp.screens.LockSetupDialog
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.multiapp.screens.AppsScreen
 import com.multiapp.screens.ArchiveScreen
 import com.multiapp.screens.CalculatorScreen
@@ -29,7 +35,7 @@ import com.multiapp.ui.MultiTheme
 import com.multiapp.ui.Nav
 import com.multiapp.ui.SwitcherSheet
 
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val nav = Nav()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,6 +43,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Store.load(this)
         com.multiapp.data.Updater.onAppStart(this)
+        AppLock.load(this)
         handle(intent)
         setContent {
             MultiTheme {
@@ -57,10 +64,17 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     SwitcherSheet(n)
+                    if (AppLock.blocks(notes = n.current == Mod.NOTIZEN))
+                        LockScreen(if (AppLock.scope == AppLock.Scope.NOTES) "Notizen sind gesperrt" else "Multi-App ist gesperrt")
+                    var askLock by remember { mutableStateOf(!AppLock.asked(this@MainActivity) && AppLock.scope == AppLock.Scope.OFF) }
+                    if (askLock) LockSetupDialog(firstStart = true) { askLock = false }
                 }
             }
         }
     }
+
+    override fun onStart() { super.onStart(); AppLock.onForeground() }
+    override fun onStop() { super.onStop(); AppLock.onBackground() }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -68,6 +82,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(i: android.content.Intent?) {
-        i?.getStringExtra("open")?.let { name -> Mod.entries.firstOrNull { it.name == name }?.let { nav.open(it) } }
+        if (i == null) return
+        i.getStringExtra("open")?.let { name ->
+            Mod.entries.firstOrNull { it.name == name }?.let { nav.open(it, i.getStringExtra("action")) }
+        }
+        when (i.action) {
+            android.content.Intent.ACTION_SEND -> {
+                val text = i.getStringExtra(android.content.Intent.EXTRA_TEXT)?.trim().orEmpty()
+                if (text.isEmpty()) return
+                if (i.component?.className?.endsWith("ShareAsNote") == true) nav.open(Mod.NOTIZEN, "text:$text")
+                else nav.open(Mod.AUFGABEN, "import:$text")
+            }
+            android.content.Intent.ACTION_VIEW -> i.data?.let { nav.open(Mod.KALENDER, "ics:$it") }
+        }
     }
 }

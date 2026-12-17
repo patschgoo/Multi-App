@@ -25,6 +25,8 @@ data class Task(
     /** due date as epochDay */
     val due: Long? = null,
     val reminder: Long? = null,
+    /** [Repeat] key; when a repeating task is done, the next one is created. */
+    val repeat: String? = null,
     val done: Boolean = false,
     val doneAt: Long? = null,
     val steps: List<Step> = emptyList(),
@@ -52,6 +54,7 @@ data class Note(
     val items: List<Step> = emptyList(),
     val image: String? = null,
     val modified: Long = System.currentTimeMillis(),
+    val reminder: Long? = null,
 ) {
     val locked get() = passHash != null
     val displayTitle get() = title.ifBlank { (if (checklist) items.firstOrNull()?.title else body.lineSequence().firstOrNull()) ?: "" }.ifBlank { "Ohne Titel" }
@@ -90,7 +93,10 @@ object Store {
     var calVersion by mutableIntStateOf(0)
 
     @Synchronized
+    lateinit var app: Context
+
     fun load(ctx: Context) {
+        app = ctx.applicationContext
         if (loaded) return
         file = File(ctx.filesDir, "data.json")
         loaded = true
@@ -125,6 +131,18 @@ object Store {
 
     fun save() {
         if (!loaded) return
+        val text = json()
+        val f = file
+        io.execute {
+            val tmp = File(f.parentFile, "data.json.tmp")
+            tmp.writeText(text)
+            tmp.renameTo(f)
+        }
+        changed()
+    }
+
+    /** Everything as one JSON text (also used for backups). */
+    fun json(): String {
         val o = JSONObject()
         o.put("tasks", JSONArray(tasks.map { taskTo(it) }))
         o.put("taskLists", JSONArray(taskLists.toList()))
@@ -142,21 +160,50 @@ object Store {
         o.put("rates", JSONObject().also { r -> rates.forEach { (k, v) -> r.put(k, v) } })
         o.put("ratesDate", ratesDate)
         o.put("ratesFetched", ratesFetched)
-        val text = o.toString()
-        val f = file
-        io.execute {
-            val tmp = File(f.parentFile, "data.json.tmp")
-            tmp.writeText(text)
-            tmp.renameTo(f)
-        }
+        return o.toString()
+    }
+
+    /** Replaces all data with [text] (a backup) and saves it. */
+    fun restore(text: String) {
+        JSONObject(text) // throws if it is not a backup
+        file.writeText(text)
+        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); calcHistory.clear(); archives.clear(); trash.clear()
+        settings = Settings()
+        loaded = false
+        load(app)
+        changed()
     }
 
     // ---------- tasks ----------
     fun upsertTask(t: Task) {
         val i = tasks.indexOfFirst { it.id == t.id }
+        val wasDone = i >= 0 && tasks[i].done
         if (i >= 0) tasks[i] = t else tasks.add(t)
+        // Completing a repeating task creates the next one, like Microsoft To Do.
+        val rep = Repeat.of(t.repeat)
+        if (rep != null && t.done && !wasDone) {
+            val base = t.dueDate ?: LocalDate.now()
+            val nextDue = rep.next(base)
+            val shift = java.time.temporal.ChronoUnit.DAYS.between(base, nextDue) * 86_400_000L
+            val next = t.copy(id = System.nanoTime(), done = false, doneAt = null, due = nextDue.toEpochDay(),
+                reminder = t.reminder?.plus(shift), myDay = null, steps = t.steps.map { it.copy(done = false) }, created = System.currentTimeMillis())
+            tasks.add(next)
+            if (::app.isInitialized) Reminders.schedule(app, next)
+        }
         save()
     }
+
+    fun setNoteReminder(n: Note, at: Long?) {
+        val i = notes.indexOfFirst { it.id == n.id }
+        if (i < 0) return
+        notes[i] = notes[i].copy(reminder = at)
+        save()
+        if (::app.isInitialized) Reminders.schedule(app, notes[i])
+    }
+
+    /** Lets home screen widgets refresh after data changes. */
+    var onChanged: (() -> Unit)? = null
+    private fun changed() { onChanged?.invoke() }
 
     fun deleteTask(id: Long) { tasks.removeAll { it.id == id }; save() }
 
@@ -191,25 +238,26 @@ object Store {
     private fun taskTo(t: Task) = JSONObject().put("id", t.id).put("title", t.title).put("list", t.list)
         .put("imp", t.important).put("myDay", t.myDay ?: JSONObject.NULL).put("due", t.due ?: JSONObject.NULL)
         .put("rem", t.reminder ?: JSONObject.NULL).put("done", t.done).put("doneAt", t.doneAt ?: JSONObject.NULL)
-        .put("steps", stepsTo(t.steps)).put("note", t.note).put("created", t.created)
+        .put("steps", stepsTo(t.steps)).put("note", t.note).put("created", t.created).put("rep", t.repeat ?: JSONObject.NULL)
 
     private fun taskFrom(o: JSONObject) = Task(
         id = o.getLong("id"), title = o.getString("title"), list = o.optString("list", Task.DEFAULT_LIST),
         important = o.optBoolean("imp"), myDay = o.optLongOrNull("myDay"), due = o.optLongOrNull("due"),
         reminder = o.optLongOrNull("rem"), done = o.optBoolean("done"), doneAt = o.optLongOrNull("doneAt"),
         steps = stepsFrom(o.optJSONArray("steps")), note = o.optString("note"), created = o.optLong("created"),
+        repeat = o.optStringOrNull("rep"),
     )
 
     private fun noteTo(n: Note) = JSONObject().put("id", n.id).put("title", n.title).put("body", n.body)
         .put("folder", n.folder ?: JSONObject.NULL).put("color", n.color).put("pinned", n.pinned)
         .put("pass", n.passHash ?: JSONObject.NULL).put("check", n.checklist).put("items", stepsTo(n.items))
-        .put("image", n.image ?: JSONObject.NULL).put("modified", n.modified)
+        .put("image", n.image ?: JSONObject.NULL).put("modified", n.modified).put("rem", n.reminder ?: JSONObject.NULL)
 
     private fun noteFrom(o: JSONObject) = Note(
         id = o.getLong("id"), title = o.optString("title"), body = o.optString("body"),
         folder = o.optStringOrNull("folder"), color = o.optInt("color"), pinned = o.optBoolean("pinned"),
         passHash = o.optStringOrNull("pass"), checklist = o.optBoolean("check"), items = stepsFrom(o.optJSONArray("items")),
-        image = o.optStringOrNull("image"), modified = o.optLong("modified"),
+        image = o.optStringOrNull("image"), modified = o.optLong("modified"), reminder = o.optLongOrNull("rem"),
     )
 }
 
