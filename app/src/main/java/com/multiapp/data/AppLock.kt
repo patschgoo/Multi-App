@@ -54,7 +54,11 @@ object AppLock {
 
     fun onBackground() { backgroundAt = System.currentTimeMillis() }
     fun onForeground() {
-        if (scope != Scope.OFF && backgroundAt > 0 && System.currentTimeMillis() - backgroundAt > GRACE_MS) locked = true
+        if (scope != Scope.OFF && backgroundAt > 0 && System.currentTimeMillis() - backgroundAt > GRACE_MS) {
+            locked = true
+            // Unlocked notes need their password again after the lock.
+            NoteVault.forgetAll()
+        }
     }
 
     /** Is [module] behind the lock right now? */

@@ -1,9 +1,13 @@
 package com.multiapp.data
 
 import android.util.Base64
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
@@ -14,53 +18,93 @@ import javax.crypto.spec.SecretKeySpec
 object Crypto {
     private const val ITER = 120_000
 
-    private fun key(pw: String, salt: ByteArray): SecretKeySpec {
+    /** PBKDF2 key for [pw] and [salt]. Slow on purpose (hundreds of ms on a phone): not on the main thread. */
+    fun key(pw: String, salt: ByteArray): SecretKeySpec {
         val f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
         return SecretKeySpec(f.generateSecret(PBEKeySpec(pw.toCharArray(), salt, ITER, 256)).encoded, "AES")
     }
 
+    fun newSalt(): ByteArray = ByteArray(16).also { SecureRandom().nextBytes(it) }
+
     /** salt(16) | iv(12) | ciphertext+tag */
     fun encrypt(pw: String, plain: ByteArray): ByteArray {
-        val rnd = SecureRandom()
-        val salt = ByteArray(16).also { rnd.nextBytes(it) }
-        val iv = ByteArray(12).also { rnd.nextBytes(it) }
+        val salt = newSalt()
+        return encryptWith(key(pw, salt), salt, plain)
+    }
+
+    /** Same format as [encrypt] with a key derived before for [salt]; a fresh iv every time. Fast. */
+    fun encryptWith(key: SecretKeySpec, salt: ByteArray, plain: ByteArray): ByteArray {
+        val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
         val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.ENCRYPT_MODE, key(pw, salt), GCMParameterSpec(128, iv))
+        c.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
         return salt + iv + c.doFinal(plain)
     }
 
     /** null if the password is wrong or the data is damaged */
-    fun decrypt(pw: String, data: ByteArray): ByteArray? = runCatching {
+    fun decrypt(pw: String, data: ByteArray): ByteArray? =
+        if (data.size < 28) null else runCatching { decryptWith(key(pw, data.copyOfRange(0, 16)), data) }.getOrNull()
+
+    /** With a key derived before; null if it does not fit (other salt, wrong password, damaged data). */
+    fun decryptWith(key: SecretKeySpec, data: ByteArray): ByteArray? = runCatching {
         val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, key(pw, data.copyOfRange(0, 16)), GCMParameterSpec(128, data, 16, 12))
+        c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data, 16, 12))
         c.doFinal(data, 28, data.size - 28)
     }.getOrNull()
 }
 
 /**
  * Locked notes keep their title visible; text and checklist are stored encrypted in [Note.cipher].
- * Passwords typed in this session are kept in memory only, so an open note can be saved again.
+ * After a note was unlocked, only the derived key is kept in memory for this session (not the password),
+ * so saving it again is fast. Unlocking derives the key and is slow: call [unlock] and [remember] off the main thread.
  */
 object NoteVault {
     const val MARK = "aes"
-    private val pws = mutableMapOf<Long, String>()
+    private class Key(val salt: ByteArray, val key: SecretKeySpec)
+    private val keys = ConcurrentHashMap<Long, Key>()
+    /** Changes when all keys were forgotten (app lock locked again), so open screens notice. */
+    var epoch by mutableIntStateOf(0)
+        private set
 
-    /** Checks the password; for old notes (only a hash) it is remembered so the next save encrypts them. */
+    /** Checks the password and keeps the key for this session. Slow: call off the main thread. */
     fun unlock(n: Note, pw: String): Boolean {
-        val ok = if (n.cipher != null) decryptFields(n, pw) != null else Store.hash(pw) == n.passHash
-        if (ok) pws[n.id] = pw
-        return ok
+        val c = n.cipher
+        if (c != null) {
+            val raw = runCatching { Base64.decode(c, Base64.NO_WRAP) }.getOrNull() ?: return false
+            if (raw.size < 28) return false
+            val salt = raw.copyOfRange(0, 16)
+            val k = Crypto.key(pw, salt)
+            if (Crypto.decryptWith(k, raw) == null) return false
+            keys[n.id] = Key(salt, k)
+            return true
+        }
+        // older locked notes: only a password hash, text not encrypted yet (see [encryptOld])
+        if (Store.hash(pw) != n.passHash) return false
+        remember(n.id, pw)
+        return true
     }
 
-    fun remember(id: Long, pw: String) { pws[id] = pw }
-    fun forget(id: Long) { pws.remove(id) }
-    fun forgetAll() = pws.clear()
+    /** A new password for the note. Slow: call off the main thread. */
+    fun remember(id: Long, pw: String) {
+        val salt = Crypto.newSalt()
+        keys[id] = Key(salt, Crypto.key(pw, salt))
+    }
+
+    fun forget(id: Long) { keys.remove(id) }
+
+    /** Forgets every unlocked note (when the app lock locks again). */
+    fun forgetAll() {
+        if (keys.isEmpty()) return
+        keys.clear()
+        epoch++
+    }
+
+    fun isOpen(id: Long) = keys.containsKey(id)
 
     /** The note with its text decrypted (when unlocked in this session). */
     fun plain(n: Note): Note {
         val c = n.cipher ?: return n
-        val pw = pws[n.id] ?: return n
-        val o = decryptFields(n, pw) ?: return n
+        val k = keys[n.id] ?: return n
+        val o = decryptFields(c, k) ?: return n
         val items = mutableListOf<Step>()
         o.optJSONArray("i")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let { items.add(Step(it.getString("t"), it.optBoolean("d"))) } }
         return n.copy(body = o.optString("b"), items = items, cipher = c)
@@ -69,14 +113,26 @@ object NoteVault {
     /** Before saving: encrypt text and checklist of a locked note. Unlocked notes pass unchanged. */
     fun seal(n: Note): Note {
         if (n.passHash == null) return n.copy(cipher = null)
-        val pw = pws[n.id] ?: return n
+        // Not unlocked (any more): never store the text in the clear; the encrypted text saved before stays.
+        val k = keys[n.id] ?: return if (n.cipher != null) n.copy(body = "", items = emptyList()) else n
         val o = JSONObject().put("b", n.body).put("i", JSONArray(n.items.map { JSONObject().put("t", it.title).put("d", it.done) }))
-        val enc = Base64.encodeToString(Crypto.encrypt(pw, o.toString().toByteArray()), Base64.NO_WRAP)
+        val enc = Base64.encodeToString(Crypto.encryptWith(k.key, k.salt, o.toString().toByteArray()), Base64.NO_WRAP)
         return n.copy(body = "", items = emptyList(), cipher = enc, passHash = MARK)
     }
 
-    private fun decryptFields(n: Note, pw: String): JSONObject? {
-        val raw = runCatching { Base64.decode(n.cipher, Base64.NO_WRAP) }.getOrNull() ?: return null
-        return Crypto.decrypt(pw, raw)?.let { runCatching { JSONObject(String(it)) }.getOrNull() }
+    /** Encrypts an older locked note (only a password hash so far) right after it was unlocked. Main thread. */
+    fun encryptOld(id: Long) {
+        val i = Store.notes.indexOfFirst { it.id == id }
+        if (i < 0) return
+        val n = Store.notes[i]
+        if (!n.locked || n.cipher != null || !isOpen(id)) return
+        Store.notes[i] = seal(n)
+        Store.save()
+    }
+
+    private fun decryptFields(cipher: String, k: Key): JSONObject? {
+        val raw = runCatching { Base64.decode(cipher, Base64.NO_WRAP) }.getOrNull() ?: return null
+        if (raw.size < 28 || !raw.copyOfRange(0, 16).contentEquals(k.salt)) return null
+        return Crypto.decryptWith(k.key, raw)?.let { runCatching { JSONObject(String(it)) }.getOrNull() }
     }
 }

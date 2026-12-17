@@ -140,7 +140,6 @@ fun NotesScreen(nav: Nav) {
     var folder by remember { mutableStateOf(ALL) }
     var openId by remember { mutableStateOf<Long?>(null) }
     var unlockFor by remember { mutableStateOf<Note?>(null) }
-    var unlocked by remember { mutableStateOf(setOf<Long>()) }
     var search by remember { mutableStateOf<String?>(null) }
     var newFolder by remember { mutableStateOf(false) }
     var folderMenu by remember { mutableStateOf<String?>(null) }
@@ -204,7 +203,10 @@ fun NotesScreen(nav: Nav) {
 
     openId?.let { id ->
         val n = Store.notes.firstOrNull { it.id == id }
-        if (n != null) { NoteEditor(n, nav, onTrashed = { undoFor = it }) { openId = null }; return }
+        val epoch = NoteVault.epoch
+        // The app lock locked again and the note's key was forgotten: close it (its text was saved before).
+        if (n != null && n.locked && n.cipher != null && !NoteVault.isOpen(n.id)) LaunchedEffect(epoch) { openId = null }
+        else if (n != null) { NoteEditor(n, nav, onTrashed = { undoFor = it }) { openId = null }; return }
     }
 
     val q = search?.trim()?.lowercase().orEmpty()
@@ -303,7 +305,7 @@ fun NotesScreen(nav: Nav) {
                 modifier = Modifier.weight(1f),
             ) {
                 items(list, key = { it.id }) { n ->
-                    NoteCard(n) { if (n.locked && n.id !in unlocked) unlockFor = n else openId = n.id }
+                    NoteCard(n) { if (n.locked && !NoteVault.isOpen(n.id)) unlockFor = n else openId = n.id }
                 }
             }
         }
@@ -311,7 +313,12 @@ fun NotesScreen(nav: Nav) {
 
     unlockFor?.let { n ->
         PasswordDialog("„${n.displayTitle}“ entsperren", confirm = false, onDismiss = { unlockFor = null }) { pw ->
-            if (NoteVault.unlock(n, pw)) { unlocked = unlocked + n.id; openId = n.id; unlockFor = null } else toast(ctx, "Falsches Passwort")
+            unlockFor = null
+            // The key is derived off the main thread (slow on purpose); older notes get encrypted right away.
+            scope.launch {
+                val ok = withContext(Dispatchers.Default) { NoteVault.unlock(n, pw) }
+                if (ok) { NoteVault.encryptOld(n.id); openId = n.id } else { toast(ctx, "Falsches Passwort"); unlockFor = n }
+            }
         }
     }
     if (newFolder) NameDialog("Neuer Ordner", "") { name ->
@@ -564,8 +571,13 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         if (n.locked) ConfirmDialog("Sperre entfernen?", "Die Notiz ist dann ohne Passwort lesbar.", "Entfernen", { lockDlg = false }) {
             NoteVault.forget(n.id); put(current().copy(passHash = null, cipher = null))
         } else PasswordDialog("Passwort festlegen", confirm = true, onDismiss = { lockDlg = false }) { pw ->
-            NoteVault.remember(n.id, pw); put(current().copy(passHash = NoteVault.MARK, pinned = false)); lockDlg = false
-            toast(ctx, "Notiz gesperrt")
+            lockDlg = false
+            // Not tied to this screen: the lock is applied even if the note is closed meanwhile.
+            kotlinx.coroutines.MainScope().launch {
+                withContext(Dispatchers.Default) { NoteVault.remember(n.id, pw) }
+                put(current().copy(passHash = NoteVault.MARK, pinned = false))
+                toast(ctx, "Notiz gesperrt")
+            }
         }
     }
     saveTpl?.let { name ->
