@@ -121,6 +121,7 @@ fun CalendarScreen(nav: Nav) {
         bdayTick++
     }
     var draft by remember { mutableStateOf<EventDraft?>(null) }
+    var evMenu by remember { mutableStateOf<Ev?>(null) }
     LaunchedEffect(nav.pending) {
         val a = nav.take() ?: return@LaunchedEffect
         if (a == "new") showNew = true
@@ -224,9 +225,7 @@ fun CalendarScreen(nav: Nav) {
                 LazyColumn(Modifier.weight(1f)) {
                     items(dayEvents, key = { "e${it.id}-${it.begin}" }) { e -> EventRow(e) {
                         if (e.id < 0) { toast(ctx, "Geburtstag aus deinen Kontakten"); return@EventRow }
-                        runCatching {
-                            ctx.startActivity(Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id)))
-                        }.onFailure { toast(ctx, "Keine Kalender-App zum Öffnen gefunden") }
+                        evMenu = e
                     } }
                     items(dayTasks, key = { "t${it.id}" }) { t ->
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -242,6 +241,51 @@ fun CalendarScreen(nav: Nav) {
 
     icsEvents?.let { IcsImportDialog(it) { icsEvents = null } }
     if (showNew) EventDialog(selected, onDismiss = { showNew = false })
+    evMenu?.let { e ->
+        val pinned = e.id in Store.settings.countdownIds
+        val auto = com.multiapp.data.Countdown.isAuto(e)
+        var confirmDelete by remember(e) { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { evMenu = null },
+            title = { Text(e.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (e.allDay) e.startDate.deLong() else e.startDate.deLong() + ", " + millisToTime(e.begin).de() + " – " + millisToTime(e.end).de(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (e.location.isNotBlank()) Text(e.location, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Countdown auf der Startseite", Modifier.weight(1f))
+                        Switch(pinned || auto, enabled = !auto, onCheckedChange = { on ->
+                            val ids = Store.settings.countdownIds
+                            Store.settings = Store.settings.copy(countdownIds = if (on) ids + e.id else ids - e.id); Store.save()
+                        })
+                    }
+                    if (auto) Text("Reisen und Urlaub zählen automatisch herunter.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (auto) TextButton(onClick = {
+                        val t = com.multiapp.data.Templates.builtins.first()
+                        val n = t.toNote(null).copy(title = "Packliste: " + e.title.trim())
+                        Store.upsertNote(n)
+                        evMenu = null
+                        nav.open(Mod.NOTIZEN, "open:${n.id}")
+                    }) { Text("Packliste für diese Reise anlegen") }
+                    if (confirmDelete) TextButton(onClick = {
+                        if (CalendarRepo.delete(ctx, e.id)) toast(ctx, "Termin gelöscht") else toast(ctx, "Löschen nicht möglich")
+                        evMenu = null
+                    }) { Text("Wirklich löschen (alle Wiederholungen)", color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    evMenu = null
+                    runCatching {
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id)))
+                    }.onFailure { toast(ctx, "Keine Kalender-App zum Öffnen gefunden") }
+                }) { Text("Im Kalender öffnen") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = true }) { Text("Löschen") } },
+        )
+    }
     draft?.let { d ->
         key(d) {
             EventDialog(d.date, d, onDismiss = { saved ->

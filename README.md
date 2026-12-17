@@ -40,3 +40,11 @@ Without them the APK is signed with a throwaway debug key and no release is made
 Every release must use the same key, or Android refuses the update.
 
 Locally: `gradle :app:assembleRelease` with the Android SDK installed.
+
+## Also included
+
+- **Document scanner** (Dateien › Dokument scannen): live page outline, auto capture, crop with magnifier, clean-up presets, saved as PDF in Dokumente/Scans. Edge detection and clean-up come from [Docs+](https://github.com/patschgoo/docs-).
+- **QR and barcode scanner** (start page): links, WLAN, contacts, events, phone numbers; save any result as a note or event.
+- **Quick settings tiles**: new note, new task, calculator, scan, QR code (Einstellungen › Schnelleinstellungen).
+- **Countdown** on the Heute card for trips, holidays and events you mark.
+- **Templates** for notes and checklists (packing lists, shopping, moving, meeting, week plan, recipe) plus your own.

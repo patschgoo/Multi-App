@@ -32,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -114,6 +115,11 @@ fun HomeScreen(nav: Nav) {
     val events by produceState(emptyList<Ev>(), Store.calVersion) {
         value = withContext(Dispatchers.IO) { CalendarRepo.events(ctx, today, today.plusDays(1)) }
     }
+    val countdown by produceState(emptyList<com.multiapp.data.Countdown.Item>(), Store.calVersion, settings.countdownIds, settings.cardCountdown) {
+        value = if (!settings.cardCountdown) emptyList() else withContext(Dispatchers.IO) {
+            runCatching { com.multiapp.data.Countdown.items(ctx, settings.countdownIds) }.getOrDefault(emptyList())
+        }
+    }
     val calPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Store.calVersion++ }
     var updateDialog by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
@@ -139,6 +145,9 @@ fun HomeScreen(nav: Nav) {
                 TopAppBar(
                     title = { Text("Multi-App") },
                     actions = {
+                        IconButton(onClick = {
+                            (ctx as? android.app.Activity)?.let { a -> com.multiapp.data.QrScanner.start(a) { m -> com.multiapp.ui.toast(ctx, m) } }
+                        }) { Icon(Icons.Rounded.QrCodeScanner, "QR-Code scannen") }
                         IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Suchen") }
                         IconButton(onClick = { customize = true }) { Icon(Icons.Rounded.Tune, "Startseite anpassen") }
                     },
@@ -158,7 +167,7 @@ fun HomeScreen(nav: Nav) {
                     item(span = { GridItemSpan(2) }) { UpdateBanner(rel) { updateDialog = true } }
                 }
                 if (settings.showCard) item(span = { GridItemSpan(2) }) {
-                    TodayCard(settings, events, nav, onConnect = {
+                    TodayCard(settings, events, countdown, nav, onConnect = {
                         calPerm.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
                     }, onHide = {
                         val before = Store.settings
@@ -270,7 +279,7 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
 }
 
 @Composable
-private fun TodayCard(s: Settings, events: List<Ev>, nav: Nav, onConnect: () -> Unit, onHide: () -> Unit) {
+private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiapp.data.Countdown.Item>, nav: Nav, onConnect: () -> Unit, onHide: () -> Unit) {
     val ctx = LocalContext.current
     val onP = MaterialTheme.colorScheme.onPrimary
     Surface(
@@ -283,6 +292,19 @@ private fun TodayCard(s: Settings, events: List<Ev>, nav: Nav, onConnect: () -> 
             Icon(Icons.Rounded.VisibilityOff, "Heute-Karte ausblenden", tint = onP.copy(alpha = .85f))
         }
         Column(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 48.dp)) {
+            if (s.cardCountdown && countdown.isNotEmpty()) {
+                Column(Modifier.clickable { nav.open(Mod.KALENDER) }) {
+                    countdown.forEach { c ->
+                        Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("⏳", modifier = Modifier.width(24.dp))
+                            Text(c.ev.title, Modifier.weight(1f), color = onP, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(c.label, color = onP, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).background(onP.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 2.dp))
+                        }
+                    }
+                }
+                if (s.cardEvents || s.cardTasks) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = onP.copy(alpha = .3f))
+            }
             if (s.cardEvents) {
                 if (!CalendarRepo.canRead(ctx)) {
                     Text("Termine aus deinem Kalender anzeigen?", color = onP)
@@ -355,6 +377,7 @@ fun CustomizeContent() {
             SwitchRow("  Termine", s.cardEvents) { set(s.copy(cardEvents = it)) }
             SwitchRow("  Aufgaben", s.cardTasks) { set(s.copy(cardTasks = it)) }
             SwitchRow("  Angeheftete Notiz", s.cardNote) { set(s.copy(cardNote = it)) }
+            SwitchRow("  Countdown (Reisen, Urlaub, markierte Termine)", s.cardCountdown) { set(s.copy(cardCountdown = it)) }
         }
         Text("Kacheln", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
         val order = orderedTiles(s)

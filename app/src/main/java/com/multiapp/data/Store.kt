@@ -69,6 +69,9 @@ data class Settings(
     val cardNote: Boolean = true,
     val tileOrder: List<String> = emptyList(),
     val hiddenTiles: Set<String> = emptySet(),
+    val cardCountdown: Boolean = true,
+    /** Calendar event ids picked by hand for the countdown. */
+    val countdownIds: Set<Long> = emptySet(),
 )
 
 /** All app data, kept in memory as Compose state and written as one JSON file. */
@@ -81,6 +84,7 @@ object Store {
     val taskLists = mutableStateListOf<String>()
     val notes = mutableStateListOf<Note>()
     val folders = mutableStateListOf<String>()
+    val templates = mutableStateListOf<NoteTemplate>()
     val calcHistory = mutableStateListOf<String>()
     val archives = mutableStateListOf<ArchiveEntry>()
     /** trash file name -> original absolute path */
@@ -111,6 +115,9 @@ object Store {
             o.optJSONArray("taskLists")?.forEachStr { taskLists.add(it) }
             o.optJSONArray("notes")?.forEachObj { notes.add(noteFrom(it)) }
             o.optJSONArray("folders")?.forEachStr { folders.add(it) }
+            o.optJSONArray("templates")?.forEachObj {
+                templates.add(NoteTemplate(it.optString("n"), it.optBoolean("c"), it.optString("b"), it.optJSONArray("i")?.toStrList() ?: emptyList()))
+            }
             o.optJSONArray("calc")?.forEachStr { calcHistory.add(it) }
             o.optJSONArray("archives")?.forEachObj {
                 archives.add(ArchiveEntry(it.getString("name"), it.optString("info"), it.optString("kind"), it.optLong("time")))
@@ -122,6 +129,8 @@ object Store {
                     s.optBoolean("cardNote", true),
                     s.optJSONArray("tileOrder")?.toStrList() ?: emptyList(),
                     s.optJSONArray("hidden")?.toStrList()?.toSet() ?: emptySet(),
+                    s.optBoolean("cardCd", true),
+                    s.optJSONArray("cdIds")?.toStrList()?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet(),
                 )
             }
             o.optJSONObject("rates")?.let { r -> rates = r.keys().asSequence().associateWith { r.getDouble(it) } }
@@ -149,6 +158,7 @@ object Store {
         o.put("taskLists", JSONArray(taskLists.toList()))
         o.put("notes", JSONArray(notes.map { noteTo(it) }))
         o.put("folders", JSONArray(folders.toList()))
+        o.put("templates", JSONArray(templates.map { JSONObject().put("n", it.name).put("c", it.checklist).put("b", it.body).put("i", JSONArray(it.items)) }))
         o.put("calc", JSONArray(calcHistory.takeLast(200)))
         o.put("archives", JSONArray(archives.takeLast(50).map {
             JSONObject().put("name", it.name).put("info", it.info).put("kind", it.kind).put("time", it.time)
@@ -157,7 +167,8 @@ object Store {
         val s = settings
         o.put("settings", JSONObject().put("showCard", s.showCard).put("cardEvents", s.cardEvents)
             .put("cardTasks", s.cardTasks).put("cardNote", s.cardNote)
-            .put("tileOrder", JSONArray(s.tileOrder)).put("hidden", JSONArray(s.hiddenTiles.toList())))
+            .put("tileOrder", JSONArray(s.tileOrder)).put("hidden", JSONArray(s.hiddenTiles.toList()))
+            .put("cardCd", s.cardCountdown).put("cdIds", JSONArray(s.countdownIds.map { it.toString() })))
         o.put("rates", JSONObject().also { r -> rates.forEach { (k, v) -> r.put(k, v) } })
         o.put("ratesDate", ratesDate)
         o.put("ratesFetched", ratesFetched)
@@ -168,7 +179,7 @@ object Store {
     fun restore(text: String) {
         JSONObject(text) // throws if it is not a backup
         file.writeText(text)
-        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); calcHistory.clear(); archives.clear(); trash.clear()
+        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear()
         settings = Settings()
         loaded = false
         load(app)

@@ -54,6 +54,8 @@ android {
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // Compress native libraries in the APK (OpenCV is large).
+        jniLibs.useLegacyPackaging = true
     }
 }
 
@@ -75,4 +77,13 @@ dependencies {
     implementation("com.sorrowblue.sevenzipjbinding:7-Zip-JBinding-4Android:16.02-2.4")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
+    // Document scanner (camera, edge detection and clean-up as in Docs+)
+    val camerax = "1.4.1"
+    implementation("androidx.camera:camera-core:$camerax")
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
+    implementation("org.opencv:opencv:4.10.0")
+    // QR and barcode scanner (Google code scanner, runs in Play services)
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 }
