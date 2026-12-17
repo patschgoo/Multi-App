@@ -40,8 +40,14 @@ jobs:
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          gradle :app:assembleRelease --stacktrace
+          set -o pipefail
+          gradle :app:assembleRelease --stacktrace 2>&1 | tee build.log
           mv app/build/outputs/apk/release/app-release.apk "Multi-App-1.0.${VERSION_CODE}.apk"
+
+      - name: Show build errors
+        if: failure()
+        run: |
+          grep -E "^e: |error:|What went wrong|Could not|> " build.log | grep -v "^> Task" | head -40 | while IFS= read -r l; do echo "::error::$l"; done
 
       - uses: actions/upload-artifact@v4
         with:
