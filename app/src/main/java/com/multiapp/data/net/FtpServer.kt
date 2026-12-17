@@ -11,29 +11,49 @@ import java.net.Socket
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Small FTP server for "Zugriff vom PC": type ftp://<phone>:2121 into Windows Explorer or Finder.
  * One user with a random password, passive and active mode, files limited to [root].
  */
-class FtpServer(private val root: File, private val user: String, private val pass: String, val port: Int = 2121) {
+class FtpServer(private val root: File, private val user: String, private val pass: String, val port: Int = 2121,
+                private val onLocked: () -> Unit = {}) {
     private var server: ServerSocket? = null
-    private val pool = Executors.newCachedThreadPool()
-    @Volatile var clients = 0
-        private set
+    /** At most 16 connections at once; more are turned away instead of starting ever more threads. */
+    private val pool = ThreadPoolExecutor(0, 16, 60, TimeUnit.SECONDS, SynchronousQueue())
+    private val clientCount = AtomicInteger(0)
+    val clients get() = clientCount.get()
+    /** Wrong passwords from all devices together; after [MAX_FAILS] no more logins until the server is switched on again. */
+    private val fails = AtomicInteger(0)
+
+    companion object {
+        const val MAX_FAILS = 20
+        /** Longest command line before login (after login: [MAX_LINE] * 8). */
+        const val MAX_LINE = 1024
+    }
 
     fun start() {
         val s = ServerSocket()
         s.reuseAddress = true
         s.bind(InetSocketAddress(port))
         server = s
-        pool.execute {
+        Thread {
             while (!s.isClosed) {
                 val c = runCatching { s.accept() }.getOrNull() ?: break
-                pool.execute { runCatching { Session(c).run() }; runCatching { c.close() } }
+                // Only devices in the local network (Wi-Fi, hotspot)
+                if (!LocalNet.isLocal(c.inetAddress)) { runCatching { c.close() }; continue }
+                try {
+                    pool.execute { runCatching { c.soTimeout = 300_000; Session(c).run() }; runCatching { c.close() } }
+                } catch (e: RejectedExecutionException) {
+                    runCatching { c.getOutputStream().write("421 Zu viele Verbindungen\r\n".toByteArray()); c.close() }
+                }
             }
-        }
+        }.apply { isDaemon = true; name = "ftp-accept" }.start()
     }
 
     fun stop() { runCatching { server?.close() }; pool.shutdownNow() }
@@ -75,12 +95,25 @@ class FtpServer(private val root: File, private val user: String, private val pa
             error("no data connection")
         }
 
+        /** One command line; null at the end or when it is longer than allowed (the session then ends). */
+        fun readLine(): String? {
+            val max = if (authed) MAX_LINE * 8 else MAX_LINE
+            val sb = StringBuilder()
+            while (true) {
+                val c = inp.read()
+                if (c < 0) return if (sb.isEmpty()) null else sb.toString()
+                if (c == '\n'.code) return sb.toString().trimEnd('\r')
+                sb.append(c.toChar())
+                if (sb.length > max) return null
+            }
+        }
+
         fun run() {
-            clients++
+            clientCount.incrementAndGet()
             try {
                 reply("220 Multi-App FTP bereit")
                 while (true) {
-                    val line = inp.readLine() ?: break
+                    val line = readLine() ?: break
                     val cmd = line.substringBefore(' ').uppercase(Locale.ROOT)
                     val arg = line.substringAfter(' ', "").ifEmpty { null }
                     if (!authed && cmd !in setOf("USER", "PASS", "QUIT", "FEAT", "SYST", "OPTS", "AUTH")) { reply("530 Bitte anmelden"); continue }
@@ -88,13 +121,21 @@ class FtpServer(private val root: File, private val user: String, private val pa
                         if (!handle(cmd, arg)) break
                     } catch (e: Exception) { reply("550 ${e.message ?: "Fehler"}") }
                 }
-            } finally { clients--; runCatching { pasv?.close() } }
+            } finally { clientCount.decrementAndGet(); runCatching { pasv?.close() } }
         }
 
         fun handle(cmd: String, arg: String?): Boolean {
             when (cmd) {
                 "USER" -> { userOk = arg == user; reply("331 Passwort bitte") }
-                "PASS" -> if (userOk && arg == pass) { authed = true; reply("230 Angemeldet") } else { Thread.sleep(800); reply("530 Falsches Passwort") }
+                "PASS" -> when {
+                    fails.get() >= MAX_FAILS -> { reply("421 Zu viele Fehlversuche. Zugriff vom PC auf dem Handy aus- und wieder einschalten."); return false }
+                    userOk && arg == pass -> { authed = true; reply("230 Angemeldet") }
+                    else -> {
+                        // Only tries for the right user count (Explorer and Finder first try "anonymous")
+                        if (userOk && fails.incrementAndGet() >= MAX_FAILS) onLocked()
+                        Thread.sleep(800); reply("530 Falsches Passwort")
+                    }
+                }
                 "AUTH" -> reply("502 Kein TLS")
                 "SYST" -> reply("215 UNIX Type: L8")
                 "FEAT" -> { reply("211-Features:"); listOf("UTF8", "SIZE", "MDTM", "PASV", "EPSV", "REST STREAM", "MLSD").forEach { reply(" $it") }; reply("211 End") }
@@ -104,11 +145,12 @@ class FtpServer(private val root: File, private val user: String, private val pa
                 "CWD", "XCWD" -> { val f = resolve(arg); if (f != null && f.isDirectory) { cwd = virt(f); reply("250 OK") } else reply("550 Ordner nicht gefunden") }
                 "CDUP", "XCUP" -> { val f = resolve(".."); if (f != null) cwd = virt(f); reply("250 OK") }
                 "PASV" -> {
+                    runCatching { pasv?.close() }
                     val p = ServerSocket(0); pasv = p
                     val ip = (sock.localAddress as? java.net.Inet4Address ?: InetAddress.getByName("127.0.0.1")).hostAddress!!.replace('.', ',')
                     reply("227 Entering Passive Mode ($ip,${p.localPort / 256},${p.localPort % 256})")
                 }
-                "EPSV" -> { val p = ServerSocket(0); pasv = p; reply("229 Entering Extended Passive Mode (|||${p.localPort}|)") }
+                "EPSV" -> { runCatching { pasv?.close() }; val p = ServerSocket(0); pasv = p; reply("229 Entering Extended Passive Mode (|||${p.localPort}|)") }
                 "PORT" -> {
                     val n = arg?.split(',')?.mapNotNull { it.trim().toIntOrNull() } ?: emptyList()
                     val host = n.take(4).joinToString(".")

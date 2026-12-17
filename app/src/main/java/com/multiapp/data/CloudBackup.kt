@@ -161,7 +161,12 @@ object CloudBackup {
 
     private fun toServer(ctx: Context, job: BackupJob, pw: String?): String {
         val conf = Store.servers.firstOrNull { it.id == job.serverId } ?: throw IllegalStateException("Server wurde gelöscht")
-        val (remote, _) = Remote.open(conf, Secret.open(conf.pass))
+        // The server key is checked before the password is sent; a server never opened before is learned and kept
+        val (remote, learned) = Remote.open(conf, Secret.open(conf.pass), acceptNew = true)
+        if (learned.hostKey != conf.hostKey) android.os.Handler(android.os.Looper.getMainLooper()).post {
+            val i = Store.servers.indexOfFirst { it.id == conf.id }
+            if (i >= 0 && Store.servers[i].hostKey == null) { Store.servers[i] = Store.servers[i].copy(hostKey = learned.hostKey); Store.save() }
+        }
         var copied = 0; var same = 0
         remote.use { r ->
             val base = job.path.ifEmpty { r.home }

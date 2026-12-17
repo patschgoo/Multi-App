@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.multiapp.data.ArchiveOps
 import com.multiapp.data.Store
+import com.multiapp.data.net.NewHostKey
 import com.multiapp.data.net.Proto
 import com.multiapp.data.net.RFile
 import com.multiapp.data.net.Remote
@@ -110,7 +111,8 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
     var deleting by remember { mutableStateOf<ServerConf?>(null) }
     val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     fun ensureNotif() { if (Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS) }
-    val ip = remember(ShareService.ftpOn, ShareService.webOn) { ShareService.wifiIp(ctx) }
+    // Kept up to date by the service when Wi-Fi changes
+    val ip = ShareService.ip
 
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
         item { Head("Verbindungen") }
@@ -153,12 +155,15 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
             ShareCard(
                 on = ShareService.ftpOn,
                 title = if (ShareService.ftpOn) "FTP-Server läuft" else "FTP-Server",
-                sub = "Das Handy wird zum Laufwerk: Adresse im Windows-Explorer oder Finder eingeben. Läuft nur, solange du es eingeschaltet lässt.",
+                sub = "Das Handy wird zum Laufwerk: Adresse im Windows-Explorer oder Finder eingeben. Nur im WLAN oder Hotspot, nur für Geräte im selben Netz. Läuft nur, solange du es eingeschaltet lässt.",
                 toggle = { on -> if (on) ensureNotif(); ShareService.set(ctx, on, ShareService.webOn) },
             ) {
                 if (ShareService.ftpOn) {
-                    Text("ftp://$ip:2121", fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    Text(ShareService.address("ftp", 2121), fontFamily = if (ip != null) FontFamily.Monospace else null,
+                        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                     Text("Benutzer: multiapp · Passwort: ${ShareService.ftpPass}", style = MaterialTheme.typography.bodySmall)
+                    if (ShareService.ftpLocked) Text("Zu viele falsche Passwörter: Anmelden ist gesperrt. Zum Entsperren aus- und wieder einschalten (neues Passwort).",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -171,8 +176,11 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
                 toggle = { on -> if (on) ensureNotif(); ShareService.set(ctx, ShareService.ftpOn, on) },
             ) {
                 if (ShareService.webOn) {
-                    Text("http://$ip:8080", fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    Text(ShareService.address("http", 8080), fontFamily = if (ip != null) FontFamily.Monospace else null,
+                        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                     Text("Code: ${ShareService.webPin}", style = MaterialTheme.typography.titleSmall)
+                    if (ShareService.webLocked) Text("Zu viele falsche Codes: Die Übertragung nimmt keinen Code mehr an. Zum Entsperren aus- und wieder einschalten (neuer Code).",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -287,14 +295,33 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
     val io = remember { java.util.concurrent.Executors.newSingleThreadExecutor() }
     val dispatcher = remember { io.asCoroutineDispatcher() }
 
-    LaunchedEffect(conf.id, pw) {
+    // SFTP, first connection: the fingerprint the person confirmed (the password is only sent after that)
+    var newKey by remember { mutableStateOf<String?>(null) }
+    var trusted by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(conf.id, pw, trusted) {
         if (conf.pass.isNotEmpty() && pw.isEmpty()) { askPw = true; return@LaunchedEffect }
         err = null
-        val r = withContext(dispatcher) { runCatching { Remote.open(conf, pw) } }
+        val c = trusted?.let { conf.copy(hostKey = it) } ?: conf
+        val r = withContext(dispatcher) { runCatching { Remote.open(c, pw) } }
         r.onSuccess { (rem, newConf) ->
             remote = rem; path = rem.home
-            if (newConf.hostKey != conf.hostKey) { val i = Store.servers.indexOfFirst { it.id == conf.id }; if (i >= 0) { Store.servers[i] = newConf; Store.save() } }
-        }.onFailure { err = it.message ?: it.javaClass.simpleName }
+            if (newConf.hostKey != conf.hostKey) { val i = Store.servers.indexOfFirst { it.id == conf.id }; if (i >= 0) { Store.servers[i] = Store.servers[i].copy(hostKey = newConf.hostKey); Store.save() } }
+        }.onFailure { e -> if (e is NewHostKey) newKey = e.fingerprint else err = e.message ?: e.javaClass.simpleName }
+    }
+    newKey?.let { fp ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { newKey = null; onClose() },
+            title = { Text("Neuer Server – Fingerabdruck prüfen") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Du verbindest dich zum ersten Mal mit ${conf.host}. Prüfe, ob dieser Fingerabdruck zum Server gehört " +
+                        "(auf dem Server z. B. mit „ssh-keygen -lf“ anzeigen). Erst danach wird das Passwort gesendet.")
+                    Text(fp, style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                }
+            },
+            confirmButton = { TextButton(onClick = { newKey = null; trusted = fp }) { Text("Vertrauen und verbinden") } },
+            dismissButton = { TextButton(onClick = { newKey = null; onClose() }) { Text("Abbrechen") } },
+        )
     }
     DisposableEffect(Unit) { onDispose { val r = remote; io.execute { runCatching { r?.close() } }; io.shutdown() } }
     LaunchedEffect(remote, path, tick) {
@@ -317,7 +344,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
             var n = 0
             uris.forEach { u ->
                 val (name, size) = ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-                    if (c.moveToFirst()) (c.getString(0) ?: "Datei") to c.getLong(1) else null
+                    if (c.moveToFirst()) com.multiapp.data.SafeName.of(c.getString(0)) to c.getLong(1) else null
                 } ?: ("Datei" to 0L)
                 job = Triple("↑ $name", 0, size)
                 val ok = withContext(dispatcher) {
@@ -332,7 +359,8 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
     fun download(f: RFile) {
         val r = remote ?: return
         scope.launch {
-            val dest = ArchiveOps.uniqueFile(ArchiveOps.downloads, f.name)
+            // The name comes from the server: only its last part, so the file always lands in Download
+            val dest = ArchiveOps.uniqueFile(ArchiveOps.downloads, com.multiapp.data.SafeName.of(f.name, "Download"))
             job = Triple("↓ ${f.name}", 0, f.size)
             val ok = withContext(dispatcher) {
                 runCatching { dest.outputStream().use { o -> r.download(f.path, o) { d -> job = Triple("↓ ${f.name}", d, f.size) } } }
