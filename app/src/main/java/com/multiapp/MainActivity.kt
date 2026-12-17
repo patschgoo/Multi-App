@@ -70,6 +70,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     var drag by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
                     val swipe = com.multiapp.data.Store.look.swipeModules && n.current != null
+                    // The setup replaces the app instead of covering it, so "Durchsichtig" shows only the wallpaper behind it
+                    val setupOn = com.multiapp.data.Setup.show && !AppLock.blocks(notes = false)
+                    if (!setupOn) {
                     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(if (!swipe) Modifier else Modifier.pointerInput(n.current) {
                         // Swipe left/right to the next/previous area in the start page order
                         detectHorizontalDragGestures(onDragStart = { drag = 0f }, onDragEnd = {
@@ -105,28 +108,28 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                     }
                     SwitcherSheet(n)
+                    }
                     com.multiapp.screens.Confetti()
                     com.multiapp.data.QrScanner.result?.let { com.multiapp.screens.QrResultDialog(it, n) }
                     if (AppLock.blocks(notes = n.current == Mod.NOTIZEN))
                         LockScreen(if (AppLock.scope == AppLock.Scope.NOTES) "Notizen sind gesperrt" else "Multi-App ist gesperrt")
                     if (com.multiapp.data.Help.show) com.multiapp.screens.HelpScreen(n) { com.multiapp.data.Help.show = false }
                     // First-start setup (also shown once after updating from a version without it)
-                    if (com.multiapp.data.Setup.show && !AppLock.blocks(notes = false))
+                    if (setupOn)
                         com.multiapp.screens.SetupWizard { com.multiapp.data.Setup.finish(this@MainActivity) }
                 }
             }
         }
     }
 
-    /** Wallpaper behind the window only while "Durchsichtig" is on; otherwise a solid window background. */
+    /** "Durchsichtig": the wallpaper shows where the window background is transparent. */
     private fun applyWallpaper(see: Boolean) {
-        if (see) {
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-        } else {
-            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-            window.setBackgroundDrawableResource(R.color.bg)
-        }
+        // The wallpaper flag stays on all the time (set in the theme): adding or clearing it makes the system
+        // rebuild the window, which was slow and on some phones did nothing. Only the window background changes,
+        // which takes effect at once.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        if (see) window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        else window.setBackgroundDrawableResource(R.color.bg)
     }
 
     override fun onStart() { super.onStart(); AppLock.onForeground() }
