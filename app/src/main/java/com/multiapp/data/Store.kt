@@ -97,6 +97,7 @@ object Store {
 
     fun load(ctx: Context) {
         app = ctx.applicationContext
+        if (onChanged == null) onChanged = { Widgets.requestUpdate(app) }
         if (loaded) return
         file = File(ctx.filesDir, "data.json")
         loaded = true
