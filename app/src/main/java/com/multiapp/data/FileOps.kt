@@ -1,0 +1,149 @@
+package com.multiapp.data
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
+import java.io.File
+
+enum class Kind { IMAGE, VIDEO, AUDIO, DOC, ARCHIVE, APK, OTHER }
+
+object FileOps {
+    val root: File get() = Environment.getExternalStorageDirectory()
+
+    fun hasAccess() = Environment.isExternalStorageManager()
+
+    fun kind(f: File): Kind = when (f.extension.lowercase()) {
+        "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp" -> Kind.IMAGE
+        "mp4", "mkv", "webm", "3gp", "mov", "avi" -> Kind.VIDEO
+        "mp3", "m4a", "aac", "ogg", "wav", "flac", "opus", "amr" -> Kind.AUDIO
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "ods", "csv", "rtf", "md", "epub" -> Kind.DOC
+        "zip", "rar", "7z", "tar", "gz", "apks" -> Kind.ARCHIVE
+        "apk", "xapk" -> Kind.APK
+        else -> Kind.OTHER
+    }
+
+    fun mime(f: File): String =
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase())
+            ?: if (f.extension.equals("apk", true)) "application/vnd.android.package-archive" else "*/*"
+
+    fun uri(ctx: Context, f: File): Uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+
+    fun open(ctx: Context, f: File): Boolean = try {
+        ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri(ctx, f), mime(f))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (e: ActivityNotFoundException) { false }
+
+    fun share(ctx: Context, files: List<File>) {
+        val uris = ArrayList(files.map { uri(ctx, it) })
+        val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0]).setType(mime(files[0]))
+        else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris).setType("*/*")
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        ctx.startActivity(Intent.createChooser(i, "Teilen").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun list(dir: File): List<File> = (dir.listFiles()?.toList() ?: emptyList())
+        .filter { !it.name.startsWith(".") }
+        .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
+
+    fun trashDir(ctx: Context): File = File(ctx.getExternalFilesDir(null), "Papierkorb").apply { mkdirs() }
+
+    fun moveToTrash(ctx: Context, f: File): Boolean {
+        val dest = ArchiveOps.uniqueFile(trashDir(ctx), f.name)
+        val ok = f.renameTo(dest) || (copyRec(f, dest) && f.deleteRecursively())
+        if (ok) { Store.trash.add(dest.name to f.absolutePath); Store.save() }
+        return ok
+    }
+
+    fun restore(ctx: Context, name: String): Boolean {
+        val orig = Store.trash.firstOrNull { it.first == name }?.second ?: return false
+        val src = File(trashDir(ctx), name)
+        val dest = ArchiveOps.uniqueFile(File(orig).parentFile ?: root, File(orig).name)
+        dest.parentFile?.mkdirs()
+        val ok = src.renameTo(dest) || (copyRec(src, dest) && src.deleteRecursively())
+        if (ok) { Store.trash.removeAll { it.first == name }; Store.save() }
+        return ok
+    }
+
+    fun deleteForever(ctx: Context, name: String) {
+        File(trashDir(ctx), name).deleteRecursively()
+        Store.trash.removeAll { it.first == name }
+        Store.save()
+    }
+
+    fun copyRec(src: File, dest: File): Boolean = runCatching { src.copyRecursively(dest, overwrite = false); true }.getOrDefault(false)
+
+    fun paste(files: List<File>, dir: File, move: Boolean): Int {
+        var n = 0
+        files.forEach { f ->
+            if (dir.canonicalPath.startsWith(f.canonicalPath)) return@forEach // no copy into itself
+            val dest = ArchiveOps.uniqueFile(dir, f.name)
+            val ok = if (move) f.renameTo(dest) || (copyRec(f, dest) && f.deleteRecursively()) else copyRec(f, dest)
+            if (ok) n++
+        }
+        return n
+    }
+
+    fun folderSize(f: File): Long = if (f.isFile) f.length() else f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+    /** Files of one kind across the whole storage via MediaStore, newest first. */
+    fun byKind(ctx: Context, k: Kind, limit: Int = 500): List<File> {
+        val uri = MediaStore.Files.getContentUri("external")
+        @Suppress("DEPRECATION") val data = MediaStore.Files.FileColumns.DATA
+        val (sel, args) = when (k) {
+            Kind.IMAGE -> "${MediaStore.Files.FileColumns.MEDIA_TYPE}=?" to arrayOf("${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}")
+            Kind.VIDEO -> "${MediaStore.Files.FileColumns.MEDIA_TYPE}=?" to arrayOf("${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO}")
+            Kind.AUDIO -> "${MediaStore.Files.FileColumns.MEDIA_TYPE}=?" to arrayOf("${MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO}")
+            Kind.DOC -> listOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "csv", "epub")
+                .joinToString(" OR ") { "$data LIKE ?" } to listOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "csv", "epub").map { "%.$it" }.toTypedArray()
+            Kind.ARCHIVE -> listOf("zip", "rar", "7z", "apks").joinToString(" OR ") { "$data LIKE ?" } to arrayOf("%.zip", "%.rar", "%.7z", "%.apks")
+            Kind.APK -> "$data LIKE ?" to arrayOf("%.apk")
+            Kind.OTHER -> null to null
+        }
+        return query(ctx, uri, data, sel, args, limit)
+    }
+
+    fun recent(ctx: Context, limit: Int = 8): List<File> = query(ctx, MediaStore.Files.getContentUri("external"),
+        MediaStore.Files.FileColumns.DATA,
+        "${MediaStore.Files.FileColumns.MIME_TYPE} IS NOT NULL", null, limit * 3)
+        .filter { !it.absolutePath.contains("/Android/") && !it.name.startsWith(".") }.take(limit)
+
+    private fun query(ctx: Context, uri: Uri, data: String, sel: String?, args: Array<String>?, limit: Int): List<File> {
+        val out = mutableListOf<File>()
+        runCatching {
+            ctx.contentResolver.query(uri, arrayOf(data), sel, args, "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC")?.use { c ->
+                while (c.moveToNext() && out.size < limit) {
+                    c.getString(0)?.let { File(it) }?.takeIf { it.isFile }?.let { out.add(it) }
+                }
+            }
+        }
+        return out
+    }
+
+    /** Bytes per media type from MediaStore. */
+    fun usage(ctx: Context): Map<Kind, Long> {
+        val m = mutableMapOf<Kind, Long>()
+        runCatching {
+            @Suppress("DEPRECATION") val data = MediaStore.Files.FileColumns.DATA
+            ctx.contentResolver.query(MediaStore.Files.getContentUri("external"),
+                arrayOf(MediaStore.Files.FileColumns.SIZE, MediaStore.Files.FileColumns.MEDIA_TYPE, data), null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val size = c.getLong(0)
+                    val k = when (c.getInt(1)) {
+                        MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> Kind.IMAGE
+                        MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> Kind.VIDEO
+                        MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO -> Kind.AUDIO
+                        else -> kind(File(c.getString(2) ?: ""))
+                    }
+                    m[k] = (m[k] ?: 0L) + size
+                }
+            }
+        }
+        return m
+    }
+}
