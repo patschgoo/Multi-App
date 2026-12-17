@@ -1,5 +1,12 @@
 package com.multiapp.screens
 
+import com.multiapp.data.NoteVersion
+import com.multiapp.data.NoteVersions
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import com.multiapp.data.Templates
 import com.multiapp.data.NoteTemplate
 import androidx.compose.material.icons.rounded.Delete
@@ -128,6 +135,15 @@ fun NotesScreen(nav: Nav) {
     var newFolder by remember { mutableStateOf(false) }
     var folderMenu by remember { mutableStateOf<String?>(null) }
     var pickTemplate by remember { mutableStateOf(false) }
+    var trashView by remember { mutableStateOf(false) }
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    var undoFor by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(undoFor) {
+        val id = undoFor ?: return@LaunchedEffect
+        val r = snackbar.showSnackbar("In den Papierkorb verschoben", actionLabel = "Rückgängig", duration = androidx.compose.material3.SnackbarDuration.Long)
+        if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) Store.restoreNote(id)
+        undoFor = null
+    }
 
     fun create(checklist: Boolean, image: String? = null) {
         val n = Note(folder = folder.takeIf { it != ALL }, checklist = checklist, image = image, items = if (checklist) listOf(Step("")) else emptyList())
@@ -177,7 +193,7 @@ fun NotesScreen(nav: Nav) {
 
     openId?.let { id ->
         val n = Store.notes.firstOrNull { it.id == id }
-        if (n != null) { NoteEditor(n, nav) { openId = null }; return }
+        if (n != null) { NoteEditor(n, nav, onTrashed = { undoFor = it }) { openId = null }; return }
     }
 
     val q = search?.trim()?.lowercase().orEmpty()
@@ -192,7 +208,10 @@ fun NotesScreen(nav: Nav) {
         Store.upsertNote(n); openId = n.id
     }
 
+    if (trashView) { NotesTrash { trashView = false }; return }
+
     Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         topBar = {
             ModuleTopBar("Notizen", nav) {
                 IconButton(onClick = { search = if (search == null) "" else null }) { Icon(Icons.Rounded.Search, "Suchen") }
@@ -232,6 +251,10 @@ fun NotesScreen(nav: Nav) {
                 }
                 item { FilterChip(false, { newFolder = true }, label = { Text("+ Ordner") }) }
                 if (folder != ALL) item { FilterChip(false, { folderMenu = folder }, label = { Text("…") }) }
+                if (Store.noteTrash.isNotEmpty()) item {
+                    FilterChip(false, { trashView = true }, label = { Text("Papierkorb (${Store.noteTrash.size})") },
+                        leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)) })
+                }
             }
             if (list.isEmpty()) {
                 Text(if (q.isNotEmpty()) "Keine Treffer." else "Noch keine Notizen. Tippe auf „Notiz“.",
@@ -306,7 +329,7 @@ private fun NoteCard(n: Note, onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
+private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val plain = remember(n.id) { NoteVault.plain(n) }
     var title by remember(n.id) { mutableStateOf(plain.title) }
@@ -321,13 +344,24 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
     var confirmDel by remember { mutableStateOf(false) }
     var remPick by remember { mutableStateOf("") }
     var remDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
+    var versions by remember { mutableStateOf(false) }
+    // Undo/redo while editing: snapshots of (title, body, items), taken after a short pause in typing.
+    val undo = remember(n.id) { mutableStateListOf<Triple<String, String, List<Step>>>() }
+    val redo = remember(n.id) { mutableStateListOf<Triple<String, String, List<Step>>>() }
+    var last by remember(n.id) { mutableStateOf(Triple(plain.title, plain.body, plain.items)) }
+    LaunchedEffect(title, body, items) {
+        kotlinx.coroutines.delay(600)
+        val now = Triple(title, body, items)
+        if (now != last) { undo.add(last); if (undo.size > 100) undo.removeAt(0); redo.clear(); last = now }
+    }
+    fun apply(t: Triple<String, String, List<Step>>) { title = t.first; body = t.second; items = t.third; last = t }
 
     fun put(x: Note) = Store.upsertNote(NoteVault.seal(x))
     fun current() = (Store.notes.firstOrNull { it.id == n.id } ?: n).copy(title = title, body = body, items = items)
     fun isEmpty(x: Note) = x.title.isBlank() && x.body.isBlank() && x.items.none { it.title.isNotBlank() } && x.image == null
     fun save(x: Note = current()) {
         if (deleted) return
-        if (isEmpty(x)) { Store.deleteNote(x.id); deleted = true }
+        if (isEmpty(x)) { Store.deleteNote(x.id, forGood = true); deleted = true }
         else put(x.copy(items = x.items.filter { it.title.isNotBlank() || x.items.size == 1 }))
     }
     fun close() { save(); onClose() }
@@ -361,6 +395,14 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
         topBar = {
             CompositionLocalProvider(LocalContentColor provides fg) {
                 ModuleTopBar("", nav, onBack = { close() }) {
+                    if (undo.isNotEmpty() || redo.isNotEmpty()) {
+                        IconButton(onClick = { val now = Triple(title, body, items); val p = undo.removeAt(undo.lastIndex); redo.add(now); apply(p) }, enabled = undo.isNotEmpty()) {
+                            Icon(Icons.AutoMirrored.Rounded.Undo, "Rückgängig")
+                        }
+                        IconButton(onClick = { val now = Triple(title, body, items); val p = redo.removeAt(redo.lastIndex); undo.add(now); apply(p) }, enabled = redo.isNotEmpty()) {
+                            Icon(Icons.AutoMirrored.Rounded.Redo, "Wiederholen")
+                        }
+                    }
                     IconButton(onClick = { put(current().copy(pinned = !n.pinned)) }) {
                         Icon(Icons.Rounded.PushPin, if (n.pinned) "Lösen" else "Anheften",
                             tint = if (n.pinned) MaterialTheme.colorScheme.primary else fg)
@@ -392,6 +434,7 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
                             val text = c.title + "\n\n" + if (c.checklist) c.items.joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.title } else c.body
                             ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text.trim()), "Teilen"))
                         })
+                        if (Store.prefs.noteVersions && !n.locked) DropdownMenuItem(text = { Text("Frühere Versionen") }, onClick = { menu = false; versions = true })
                         DropdownMenuItem(text = { Text("Löschen") }, onClick = { menu = false; confirmDel = true })
                     }
                 }
@@ -483,8 +526,22 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
             remPick = ""; remDate = null
         }
     }
-    if (confirmDel) ConfirmDialog("Notiz löschen?", "„${n.displayTitle}“ wird endgültig gelöscht.", onDismiss = { confirmDel = false }) {
-        deleted = true; Store.deleteNote(n.id); onClose()
+    if (confirmDel) ConfirmDialog("Notiz löschen?",
+        if (Store.prefs.noteTrash) "„${n.displayTitle}“ kommt in den Papierkorb und bleibt dort 30 Tage." else "„${n.displayTitle}“ wird endgültig gelöscht.",
+        onDismiss = { confirmDel = false }) {
+        if (!isEmpty(current())) put(current())
+        deleted = true
+        if (Store.deleteNote(n.id)) onTrashed(n.id)
+        onClose()
+    }
+    if (versions) VersionsSheet(n, onDismiss = { versions = false }) { v ->
+        versions = false
+        val c = current()
+        NoteVersions.keep(ctx, c.copy(modified = System.currentTimeMillis()))
+        undo.add(Triple(title, body, items))
+        apply(Triple(v.title, v.body, v.items))
+        put(c.copy(title = v.title, body = v.body, items = v.items, checklist = v.checklist))
+        toast(ctx, "Version wiederhergestellt")
     }
 }
 
@@ -534,4 +591,87 @@ private fun TemplatePicker(onDismiss: () -> Unit, onPick: (NoteTemplate) -> Unit
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VersionsSheet(n: Note, onDismiss: () -> Unit, onRestore: (Note) -> Unit) {
+    val ctx = LocalContext.current
+    val list = remember(n.id) { NoteVersions.of(ctx, n.id) }
+    var preview by remember { mutableStateOf<NoteVersion?>(null) }
+    val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("EEE, d. MMM yyyy, HH:mm", java.util.Locale.GERMAN) }
+    fun whenOf(v: NoteVersion) = java.time.Instant.ofEpochMilli(v.time).atZone(java.time.ZoneId.systemDefault()).format(fmt)
+    fun textOf(x: Note) = if (x.checklist) x.items.joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.title } else x.body
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            Text("Frühere Versionen", style = MaterialTheme.typography.titleLarge)
+            Text("Für jeden Tag mit Änderungen wird der letzte Stand aufbewahrt (bis zu 30).",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
+            if (list.isEmpty()) Text("Noch keine früheren Versionen. Sie entstehen, wenn du die Notiz an einem anderen Tag änderst.",
+                Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val p = preview
+            if (p != null) {
+                Text(whenOf(p), fontWeight = FontWeight.Bold)
+                Text(p.note.title.ifBlank { "(ohne Titel)" }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                Text(textOf(p.note), Modifier.padding(vertical = 8.dp).heightIn(max = 320.dp).verticalScroll(rememberScrollState()))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { preview = null }) { Text("Zurück") }
+                    androidx.compose.material3.Button(onClick = { onRestore(p.note) }) { Text("Diese Version wiederherstellen") }
+                }
+            } else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 480.dp)) {
+                items(list) { v ->
+                    Column(Modifier.fillMaxWidth().clickable { preview = v }.padding(vertical = 10.dp)) {
+                        Text(whenOf(v), fontWeight = FontWeight.SemiBold)
+                        Text(textOf(v.note).replace("\n", " ").take(90), maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NotesTrash(onClose: () -> Unit) {
+    var confirmAll by remember { mutableStateOf(false) }
+    var purge by remember { mutableStateOf<Note?>(null) }
+    BackHandler { onClose() }
+    LaunchedEffect(Store.noteTrash.size) { if (Store.noteTrash.isEmpty()) onClose() }
+    Scaffold(topBar = {
+        androidx.compose.material3.TopAppBar(
+            title = { Text("Papierkorb") },
+            navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
+            actions = { TextButton(onClick = { confirmAll = true }) { Text("Leeren") } },
+        )
+    }) { pad ->
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+            item {
+                Text("Gelöschte Notizen bleiben hier 30 Tage und werden dann endgültig entfernt.",
+                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            items(Store.noteTrash.toList(), key = { it.first.id }) { (note, t) ->
+                val left = (30 - ((System.currentTimeMillis() - t) / 86_400_000L)).coerceAtLeast(0)
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(note.displayTitle, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(if (note.locked) "Gesperrt · noch $left Tage" else (if (note.checklist) note.items.joinToString(", ") { it.title } else note.body).replace("\n", " ").take(60) + " · noch $left Tage",
+                            maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = { Store.restoreNote(note.id) }) { Text("Wiederherstellen") }
+                    IconButton(onClick = { purge = note }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
+                }
+            }
+        }
+    }
+    purge?.let { p ->
+        ConfirmDialog("Endgültig löschen?", "„${p.displayTitle}“ kann danach nicht wiederhergestellt werden.", onDismiss = { purge = null }) {
+            Store.purgeNote(p.id); purge = null
+        }
+    }
+    if (confirmAll) ConfirmDialog("Papierkorb leeren?", "${Store.noteTrash.size} Notizen werden endgültig gelöscht.", "Leeren", { confirmAll = false }) {
+        Store.noteTrash.map { it.first.id }.forEach { Store.purgeNote(it) }; confirmAll = false
+    }
 }

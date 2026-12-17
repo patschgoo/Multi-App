@@ -122,11 +122,11 @@ object CalendarRepo {
     /** Everything needed to edit an event in [EventDialog]. */
     data class Full(
         val id: Long, val calId: Long, val title: String, val location: String, val description: String,
-        val begin: Long, val end: Long, val allDay: Boolean, val rrule: String?, val color: Int?, val colorKey: String?, val reminder: Int?,
+        val begin: Long, val end: Long, val allDay: Boolean, val rrule: String?, val color: Int?, val colorKey: String?, val reminders: List<Int>,
     )
 
     fun load(ctx: Context, id: Long): Full? = LocalCal.find(id)?.let { e ->
-        Full(e.id, LocalCal.ID, e.title, e.location, e.description, e.begin, e.end, e.allDay, e.rrule, e.color, null, e.reminder)
+        Full(e.id, LocalCal.ID, e.title, e.location, e.description, e.begin, e.end, e.allDay, e.rrule, e.color, null, e.reminders)
     } ?: loadSystem(ctx, id)
 
     private fun loadSystem(ctx: Context, id: Long): Full? = runCatching {
@@ -141,7 +141,7 @@ object CalendarRepo {
             val begin = c.getLong(4)
             val end = if (!c.isNull(5) && c.getLong(5) > 0) c.getLong(5) else begin + durationMs(c.getString(6))
             val rem = ctx.contentResolver.query(CalendarContract.Reminders.CONTENT_URI, arrayOf(CalendarContract.Reminders.MINUTES),
-                "${CalendarContract.Reminders.EVENT_ID} = ?", arrayOf(id.toString()), null)?.use { r -> if (r.moveToFirst()) r.getInt(0) else null }
+                "${CalendarContract.Reminders.EVENT_ID} = ?", arrayOf(id.toString()), null)?.use { r -> buildList { while (r.moveToNext()) add(r.getInt(0)) }.distinct().sorted() } ?: emptyList()
             Full(id, c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "", c.getString(3) ?: "", begin, end, c.getInt(7) == 1,
                 c.getString(8), if (c.isNull(9)) null else c.getInt(9), c.getString(10), rem)
         }
@@ -163,11 +163,11 @@ object CalendarRepo {
 
     /**
      * Creates (editId == null) or updates an event. Returns null on success, or an error text.
-     * [reminder]: minutes before, null = none. [colorKey]/[color]: from [eventColors], both null = calendar colour.
+     * [reminders]: minutes before (all-day: before midnight of the day), empty = none. [colorKey]/[color]: from [eventColors], both null = calendar colour.
      */
     fun insert(
         ctx: Context, title: String, location: String, date: LocalDate, start: LocalDateTime?, end: LocalDateTime?, allDay: Boolean,
-        description: String = "", endDate: LocalDate = date, calId: Long? = null, reminder: Int? = null, rrule: String? = null,
+        description: String = "", endDate: LocalDate = date, calId: Long? = null, reminders: List<Int> = emptyList(), rrule: String? = null,
         color: Int? = null, colorKey: String? = null, editId: Long? = null,
     ): String? {
         if (calId == LocalCal.ID) {
@@ -176,7 +176,7 @@ object CalendarRepo {
             val e = if (allDay) maxOf(endDate, date).plusDays(1).atStartOfDay(z)
             else (end?.takeIf { it.isAfter(start ?: date.atTime(9, 0)) } ?: (start ?: date.atTime(9, 0)).plusHours(1)).atZone(z)
             LocalCal.save(ctx, LocalEvent(editId ?: System.nanoTime(), title, location, description, s.toInstant().toEpochMilli(),
-                e.toInstant().toEpochMilli(), allDay, rrule, color, reminder))
+                e.toInstant().toEpochMilli(), allDay, rrule, color, reminders))
             return null
         }
         if (!canWrite(ctx)) return "Kein Zugriff auf den Kalender"
@@ -217,7 +217,7 @@ object CalendarRepo {
             color != null -> v.put(CalendarContract.Events.EVENT_COLOR, color)
             editId != null -> { v.putNull(CalendarContract.Events.EVENT_COLOR_KEY); v.putNull(CalendarContract.Events.EVENT_COLOR) }
         }
-        if (reminder != null) v.put(CalendarContract.Events.HAS_ALARM, 1)
+        v.put(CalendarContract.Events.HAS_ALARM, if (reminders.isNotEmpty()) 1 else 0)
         return runCatching {
             val id = if (editId == null) {
                 val uri = ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, v) ?: return "Speichern fehlgeschlagen"
@@ -227,11 +227,13 @@ object CalendarRepo {
                 ctx.contentResolver.delete(CalendarContract.Reminders.CONTENT_URI, "${CalendarContract.Reminders.EVENT_ID} = ?", arrayOf(editId.toString()))
                 editId
             }
-            if (reminder != null) ctx.contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
-                put(CalendarContract.Reminders.EVENT_ID, id)
-                put(CalendarContract.Reminders.MINUTES, reminder)
-                put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
-            })
+            reminders.distinct().forEach { m ->
+                ctx.contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
+                    put(CalendarContract.Reminders.EVENT_ID, id)
+                    put(CalendarContract.Reminders.MINUTES, m)
+                    put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+                })
+            }
             Store.calVersion++
             null
         }.getOrElse { it.message ?: "Speichern fehlgeschlagen" }

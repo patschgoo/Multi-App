@@ -30,6 +30,85 @@ enum class Repeat(val key: String, val label: String) {
     companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } }
 }
 
+/**
+ * A repeat rule. Stored in [Task.repeat] either as a [Repeat] key (old tasks) or as
+ * "c|interval|unit(d,w,m,y)|weekdays(1-7, comma)|end(-, d<epochDay>, n<count>)|fromDone(0/1)".
+ */
+data class RepeatRule(
+    val every: Int = 1,
+    val unit: Char = 'd',
+    val days: Set<Int> = emptySet(),
+    /** last date (epochDay) on which it may still repeat */
+    val until: Long? = null,
+    /** how many more times it repeats (including the next one) */
+    val count: Int? = null,
+    /** count from the day it was ticked off instead of the due date */
+    val fromDone: Boolean = false,
+) {
+    fun key(): String = "c|$every|$unit|${days.sorted().joinToString(",")}|" +
+        (until?.let { "d$it" } ?: count?.let { "n$it" } ?: "-") + "|" + (if (fromDone) 1 else 0)
+
+    fun next(base: LocalDate): LocalDate = when (unit) {
+        'w' -> if (days.isEmpty()) base.plusWeeks(every.toLong()) else {
+            val startWeek = base.minusDays((base.dayOfWeek.value - 1).toLong())
+            var d = base.plusDays(1)
+            while (true) {
+                val wk = java.time.temporal.ChronoUnit.WEEKS.between(startWeek, d.minusDays((d.dayOfWeek.value - 1).toLong()))
+                if (d.dayOfWeek.value in days && wk % every == 0L) break
+                d = d.plusDays(1)
+            }
+            d
+        }
+        'm' -> base.plusMonths(every.toLong())
+        'y' -> base.plusYears(every.toLong())
+        else -> base.plusDays(every.toLong())
+    }
+
+    /** Next due date and the rule the next task gets, or null when the series has ended. */
+    fun after(due: LocalDate, today: LocalDate): Pair<LocalDate, String>? {
+        val n = next(if (fromDone) today else due)
+        if (until != null && n.toEpochDay() > until) return null
+        if (count != null) { if (count <= 1) return null; return n to copy(count = count - 1).key() }
+        return n to key()
+    }
+
+    val label: String get() {
+        val u = when (unit) { 'w' -> if (every == 1) "Woche" else "Wochen"; 'm' -> if (every == 1) "Monat" else "Monate"; 'y' -> if (every == 1) "Jahr" else "Jahre"; else -> if (every == 1) "Tag" else "Tage" }
+        val head = if (every == 1) when (unit) { 'w' -> "Jede Woche"; 'm' -> "Jeden Monat"; 'y' -> "Jedes Jahr"; else -> "Jeden Tag" } else "Alle $every $u"
+        val wd = if (unit == 'w' && days.isNotEmpty()) " am " + days.sorted().joinToString(", ") { DOW[it - 1] } else ""
+        val end = until?.let { ", bis " + LocalDate.ofEpochDay(it).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")) }
+            ?: count?.let { ", noch $it-mal" } ?: ""
+        return head + wd + end + if (fromDone) " ab Erledigung" else ""
+    }
+
+    companion object {
+        val DOW = listOf("Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa.", "So.")
+        fun of(key: String?): RepeatRule? {
+            if (key == null) return null
+            if (!key.startsWith("c|")) return when (Repeat.of(key)) {
+                Repeat.DAILY -> RepeatRule(1, 'd')
+                Repeat.WEEKDAYS -> RepeatRule(1, 'w', setOf(1, 2, 3, 4, 5))
+                Repeat.WEEKLY -> RepeatRule(1, 'w')
+                Repeat.MONTHLY -> RepeatRule(1, 'm')
+                Repeat.YEARLY -> RepeatRule(1, 'y')
+                null -> null
+            }
+            val p = key.split("|")
+            if (p.size < 6) return null
+            val end = p[4]
+            return RepeatRule(
+                every = p[1].toIntOrNull()?.coerceAtLeast(1) ?: 1, unit = p[2].firstOrNull() ?: 'd',
+                days = p[3].split(",").mapNotNull { it.toIntOrNull() }.toSet(),
+                until = if (end.startsWith("d")) end.drop(1).toLongOrNull() else null,
+                count = if (end.startsWith("n")) end.drop(1).toIntOrNull() else null,
+                fromDone = p[5] == "1",
+            )
+        }
+        /** Text for any stored repeat value (old key or custom rule). */
+        fun labelOf(key: String?): String? = Repeat.of(key)?.label ?: of(key)?.label
+    }
+}
+
 object Reminders {
     private const val CHANNEL = "reminders"
 
@@ -70,8 +149,75 @@ object Reminders {
     fun scheduleEvent(ctx: Context, e: LocalEvent, at: Long?) = set(ctx, at, pi(ctx, "event", e.id, e.title), true)
     fun cancelEvent(ctx: Context, e: LocalEvent) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, "event", e.id, e.title)) }
 
+    // ---------- morning "Plane deinen Tag" ----------
+    private const val PLAN_CHANNEL = "plan"
+    private const val PLAN_ID = 0x5150
+
+    private fun planPi(ctx: Context) = PendingIntent.getBroadcast(ctx, PLAN_ID, Intent(ctx, PlanReceiver::class.java).setAction("plan"),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    fun schedulePlan(ctx: Context) {
+        val am = ctx.getSystemService(AlarmManager::class.java) ?: return
+        val p = planPi(ctx)
+        am.cancel(p)
+        val pr = Store.prefs
+        if (!pr.planNotif) return
+        val now = java.time.LocalDateTime.now()
+        var at = LocalDate.now().atTime(pr.planTime / 60, pr.planTime % 60)
+        if (!at.isAfter(now)) at = at.plusDays(1)
+        val ms = at.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, p)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, p)
+    }
+
+    /** Tasks suggested for today: (from yesterday, overdue, due soon). */
+    fun suggestions(): Triple<List<Task>, List<Task>, List<Task>> {
+        val today = LocalDate.now().toEpochDay()
+        val open = Store.tasks.filter { !it.done && !it.inMyDay }
+        val yesterday = open.filter { it.myDay != null && it.myDay < today && (it.due == null || it.due >= today) }
+        val overdue = open.filter { it.due != null && it.due < today }
+        val soon = open.filter { it.due != null && it.due in today + 1..today + 7 && it !in yesterday }
+        return Triple(yesterday, overdue, soon)
+    }
+
+    /** Adds yesterday's and overdue tasks to today's "Mein Tag". */
+    fun takeOver(): Int {
+        val (y, o, _) = suggestions()
+        val today = LocalDate.now().toEpochDay()
+        (y + o).distinctBy { it.id }.forEach { Store.upsertTask(it.copy(myDay = today)) }
+        return (y + o).distinctBy { it.id }.size
+    }
+
+    fun showPlan(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(PLAN_CHANNEL, "Tag planen", NotificationManager.IMPORTANCE_DEFAULT))
+        val (y, o, _) = suggestions()
+        val today = LocalDate.now().toEpochDay()
+        val dueToday = Store.tasks.count { !it.done && it.due == today }
+        val parts = buildList {
+            if (y.isNotEmpty()) add("${y.size} von gestern offen")
+            if (o.isNotEmpty()) add("${o.size} überfällig")
+            if (dueToday > 0) add("$dueToday heute fällig")
+        }
+        val open = PendingIntent.getActivity(ctx, PLAN_ID,
+            Intent(ctx, MainActivity::class.java).putExtra("open", "AUFGABEN").putExtra("action", "plan").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val take = PendingIntent.getBroadcast(ctx, PLAN_ID + 1, Intent(ctx, PlanReceiver::class.java).setAction("take"),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(ctx, PLAN_CHANNEL)
+            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
+            .setContentTitle("Plane deinen Tag")
+            .setContentText(parts.joinToString(" · ").ifBlank { "Was möchtest du heute erledigen?" })
+            .setContentIntent(open).setAutoCancel(true)
+            .addAction(0, "Mein Tag öffnen", open)
+            .apply { if (y.isNotEmpty() || o.isNotEmpty()) addAction(0, "Alle übernehmen", take) }
+            .build()
+        runCatching { NotificationManagerCompat.from(ctx).notify(PLAN_ID, n) }
+    }
+
     fun rescheduleAll(ctx: Context) {
         LocalCal.rescheduleAll(ctx)
+        schedulePlan(ctx)
         Store.tasks.filter { it.reminder != null && !it.done }.forEach { schedule(ctx, it) }
         Store.notes.filter { it.reminder != null }.forEach { schedule(ctx, it) }
     }
@@ -144,5 +290,18 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         Store.load(ctx)
         Reminders.rescheduleAll(ctx)
+    }
+}
+
+class PlanReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        Store.load(ctx)
+        if (intent.action == "take") {
+            Reminders.takeOver()
+            NotificationManagerCompat.from(ctx).cancel(0x5150)
+            return
+        }
+        Reminders.showPlan(ctx)
+        Reminders.schedulePlan(ctx)
     }
 }

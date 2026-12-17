@@ -19,16 +19,18 @@ data class LocalEvent(
     val allDay: Boolean = false,
     val rrule: String? = null,
     val color: Int? = null,
-    /** minutes before, null = none */
-    val reminder: Int? = null,
+    /** minutes before (all-day: before midnight of the day), empty = none */
+    val reminders: List<Int> = emptyList(),
 ) {
     fun toJson(): JSONObject = JSONObject().put("id", id).put("t", title).put("l", location).put("d", description).put("b", begin).put("e", end)
-        .put("a", allDay).put("r", rrule ?: JSONObject.NULL).put("c", color ?: JSONObject.NULL).put("m", reminder ?: JSONObject.NULL)
+        .put("a", allDay).put("r", rrule ?: JSONObject.NULL).put("c", color ?: JSONObject.NULL).put("m", reminders.firstOrNull() ?: JSONObject.NULL)
+        .put("ms", org.json.JSONArray(reminders))
 
     companion object {
         fun from(o: JSONObject) = LocalEvent(
             o.getLong("id"), o.optString("t"), o.optString("l"), o.optString("d"), o.getLong("b"), o.getLong("e"), o.optBoolean("a"),
-            if (o.isNull("r")) null else o.optString("r"), if (o.isNull("c")) null else o.optInt("c"), if (o.isNull("m")) null else o.optInt("m"),
+            if (o.isNull("r")) null else o.optString("r"), if (o.isNull("c")) null else o.optInt("c"),
+            o.optJSONArray("ms")?.let { a -> (0 until a.length()).map { a.getInt(it) } } ?: (if (o.isNull("m")) emptyList() else listOf(o.optInt("m"))),
         )
     }
 }
@@ -88,10 +90,13 @@ object LocalCal {
 
     /** Alarm for the next occurrence that still has its reminder ahead. */
     fun scheduleNext(ctx: Context, e: LocalEvent) {
-        val m = e.reminder ?: return Reminders.cancelEvent(ctx, e)
+        if (e.reminders.isEmpty()) return Reminders.cancelEvent(ctx, e)
         val now = System.currentTimeMillis()
-        val next = occurrences(e, now + m * 60_000L, now + 400L * 86_400_000L).firstOrNull { it - m * 60_000L > now }
-        Reminders.scheduleEvent(ctx, e, next?.minus(m * 60_000L))
+        // the earliest alarm still ahead over all reminders of the event; the next one is set when it fires
+        val next = e.reminders.mapNotNull { m ->
+            occurrences(e, now, now + 400L * 86_400_000L + m * 60_000L).map { it - m * 60_000L }.firstOrNull { it > now }
+        }.minOrNull()
+        Reminders.scheduleEvent(ctx, e, next)
     }
 
     fun rescheduleAll(ctx: Context) = Store.localEvents.forEach { scheduleNext(ctx, it) }

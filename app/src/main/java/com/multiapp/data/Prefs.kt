@@ -1,0 +1,112 @@
+package com.multiapp.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+/** A date range of your own (holidays, company closing) shown in the calendar. */
+data class Period(val name: String, val from: Long, val to: Long, val color: Int = 0xFF6D5E0F.toInt())
+
+/** A saved formula for the calculator's Werkzeuge tab, e.g. "Strecke / 100 * Verbrauch * Preis". */
+data class Formula(val name: String, val expr: String)
+
+/**
+ * Settings added with the second idea batch. Kept apart from [Settings] (which is read positionally)
+ * and stored as its own JSON object "prefs" in data.json.
+ */
+data class Prefs(
+    /** Dates typed into a task title: 0 off, 1 recognise automatically, 2 only suggest */
+    val dateParse: Int = 1,
+    /** Morning "Plane deinen Tag" notification */
+    val planNotif: Boolean = false,
+    /** minutes after midnight */
+    val planTime: Int = 7 * 60 + 30,
+    /** Deleted notes go to a Papierkorb for 30 days */
+    val noteTrash: Boolean = true,
+    /** Keep the state of each earlier day of a note */
+    val noteVersions: Boolean = true,
+
+    // ---- calendar ----
+    /** ISO country for public holidays ("" = none) */
+    val holCountry: String = Locale.getDefault().country.ifBlank { "DE" },
+    /** ISO 3166-2 region, e.g. DE-NW ("" = whole country only) */
+    val holRegion: String = "",
+    /** kinds of special days shown, see Holidays.KINDS */
+    val holKinds: Set<String> = setOf("legal"),
+    /** single days hidden by the user ("kind:key") */
+    val holHidden: Set<String> = emptySet(),
+    /** more countries whose public holidays are shown in their own colour */
+    val holExtra: List<String> = emptyList(),
+    val showKw: Boolean = true,
+    /** 1 = Monday … 7 = Sunday */
+    val weekStart: Int = 1,
+    val schoolHol: Boolean = false,
+    val ownPeriodsOn: Boolean = true,
+    val periods: List<Period> = emptyList(),
+    /** default reminders for new events, minutes before start */
+    val evReminders: List<Int> = listOf(30),
+    /** all-day events: minutes before midnight of the day (e.g. 360 = 18:00 the day before) */
+    val allDayRem: Int = 360,
+    val evDuration: Int = 60,
+    /** calendar id for new events, -1 = first writable */
+    val evCalendar: Long = -1,
+
+    // ---- calculator ----
+    val vatCountry: String = Locale.getDefault().country.ifBlank { "DE" },
+    val formulas: List<Formula> = listOf(Formula("Spritkosten", "Strecke / 100 * Verbrauch * Preis")),
+
+    // ---- files ----
+    val bookmarks: List<String> = emptyList(),
+    /** open pictures, text and music inside the app */
+    val ownViewers: Boolean = true,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
+        .put("noteTrash", noteTrash).put("noteVersions", noteVersions)
+        .put("holCountry", holCountry).put("holRegion", holRegion)
+        .put("holKinds", JSONArray(holKinds.toList())).put("holHidden", JSONArray(holHidden.toList()))
+        .put("holExtra", JSONArray(holExtra)).put("showKw", showKw).put("weekStart", weekStart)
+        .put("schoolHol", schoolHol).put("ownPeriodsOn", ownPeriodsOn)
+        .put("periods", JSONArray(periods.map { JSONObject().put("n", it.name).put("f", it.from).put("t", it.to).put("c", it.color) }))
+        .put("evRem", JSONArray(evReminders)).put("allDayRem", allDayRem).put("evDur", evDuration).put("evCal", evCalendar)
+        .put("vatCountry", vatCountry)
+        .put("formulas", JSONArray(formulas.map { JSONObject().put("n", it.name).put("e", it.expr) }))
+        .put("bookmarks", JSONArray(bookmarks)).put("ownViewers", ownViewers)
+
+    companion object {
+        fun from(o: JSONObject?): Prefs {
+            if (o == null) return Prefs()
+            val d = Prefs()
+            fun strs(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } }
+            return Prefs(
+                dateParse = o.optInt("dateParse", d.dateParse),
+                planNotif = o.optBoolean("planNotif", d.planNotif),
+                planTime = o.optInt("planTime", d.planTime),
+                noteTrash = o.optBoolean("noteTrash", d.noteTrash),
+                noteVersions = o.optBoolean("noteVersions", d.noteVersions),
+                holCountry = o.optString("holCountry", d.holCountry),
+                holRegion = o.optString("holRegion", d.holRegion),
+                holKinds = strs("holKinds")?.toSet() ?: d.holKinds,
+                holHidden = strs("holHidden")?.toSet() ?: d.holHidden,
+                holExtra = strs("holExtra") ?: d.holExtra,
+                showKw = o.optBoolean("showKw", d.showKw),
+                weekStart = o.optInt("weekStart", d.weekStart),
+                schoolHol = o.optBoolean("schoolHol", d.schoolHol),
+                ownPeriodsOn = o.optBoolean("ownPeriodsOn", d.ownPeriodsOn),
+                periods = o.optJSONArray("periods")?.let { a ->
+                    (0 until a.length()).map { a.getJSONObject(it) }.map { Period(it.optString("n"), it.optLong("f"), it.optLong("t"), it.optInt("c", 0xFF6D5E0F.toInt())) }
+                } ?: d.periods,
+                evReminders = o.optJSONArray("evRem")?.let { a -> (0 until a.length()).map { a.getInt(it) } } ?: d.evReminders,
+                allDayRem = o.optInt("allDayRem", d.allDayRem),
+                evDuration = o.optInt("evDur", d.evDuration),
+                evCalendar = o.optLong("evCal", d.evCalendar),
+                vatCountry = o.optString("vatCountry", d.vatCountry),
+                formulas = o.optJSONArray("formulas")?.let { a ->
+                    (0 until a.length()).map { a.getJSONObject(it) }.map { Formula(it.optString("n"), it.optString("e")) }
+                } ?: d.formulas,
+                bookmarks = strs("bookmarks") ?: d.bookmarks,
+                ownViewers = o.optBoolean("ownViewers", d.ownViewers),
+            )
+        }
+    }
+}

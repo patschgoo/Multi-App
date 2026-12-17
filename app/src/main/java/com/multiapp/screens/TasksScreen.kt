@@ -39,6 +39,10 @@ import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Star
@@ -110,11 +114,13 @@ fun TasksScreen(nav: Nav) {
     var confirmDelList by remember { mutableStateOf(false) }
 
     var importText by remember { mutableStateOf<String?>(null) }
+    var suggest by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val a = nav.take()
         if (a == "new") adding = true
         if (a?.startsWith("import:") == true) importText = a.removePrefix("import:")
         if (a?.startsWith("open:") == true) openId = a.removePrefix("open:").toLongOrNull()
+        if (a == "plan") { filter = F_MYDAY; suggest = true }
     }
 
     openId?.let { id ->
@@ -140,6 +146,9 @@ fun TasksScreen(nav: Nav) {
     Scaffold(
         topBar = {
             ModuleTopBar("Aufgaben", nav) {
+                if (filter == F_MYDAY) IconButton(onClick = { suggest = true }) {
+                    Icon(Icons.Rounded.Lightbulb, "Vorschläge")
+                }
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text("Aus Text importieren") }, onClick = { menu = false; importText = "" })
@@ -192,6 +201,7 @@ fun TasksScreen(nav: Nav) {
     }
 
     if (adding) QuickAddTask(filter) { adding = false }
+    if (suggest) SuggestSheet { suggest = false }
     if (newList) NameDialog("Neue Liste", "") { name ->
         newList = false
         if (name != null && name.isNotBlank() && name !in Store.taskLists && name != Task.DEFAULT_LIST) {
@@ -229,7 +239,7 @@ private fun TaskRow(t: Task, filter: String, onOpen: () -> Unit) {
                     if (t.steps.isNotEmpty()) add("${t.steps.count { it.done }} von ${t.steps.size}")
                     t.dueDate?.let { add(if (t.overdue) "Überfällig, ${relDay(it)}" else relDay(it)) }
                     t.reminder?.let { add("Erinnerung ${millisToTime(it).de()}") }
-                    Repeat.of(t.repeat)?.let { add(it.label) }
+                    com.multiapp.data.RepeatRule.labelOf(t.repeat)?.let { add(it) }
                 }
                 if (parts.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (t.steps.isNotEmpty()) Icon(Icons.Rounded.AccountTree, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -249,24 +259,70 @@ private fun TaskRow(t: Task, filter: String, onOpen: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QuickAddTask(filter: String, onDone: () -> Unit) {
+    val ctx = LocalContext.current
     var title by remember { mutableStateOf("") }
     var myDay by remember { mutableStateOf(filter == F_MYDAY) }
     var important by remember { mutableStateOf(filter == F_IMPORTANT) }
     var due by remember { mutableStateOf<LocalDate?>(if (filter == F_PLANNED) LocalDate.now() else null) }
-    val list = if (filter in Store.taskLists || filter == Task.DEFAULT_LIST) filter else Task.DEFAULT_LIST
+    val baseList = if (filter in Store.taskLists || filter == Task.DEFAULT_LIST) filter else Task.DEFAULT_LIST
     var pickDate by remember { mutableStateOf(false) }
+    val mode = Store.prefs.dateParse
+    /** words the user wants to keep as typed (tapped ✕ on a chip) */
+    var keepWords by remember { mutableStateOf(false) }
+    /** "only suggest" mode: the suggestion was accepted */
+    var accepted by remember { mutableStateOf(false) }
+    val parsed = remember(title) { com.multiapp.data.DateParse.parse(title, listOf(Task.DEFAULT_LIST) + Store.taskLists) }
+    LaunchedEffect(title) { if (!parsed.found) { keepWords = false; accepted = false } }
+    val use = parsed.found && !keepWords && (mode == 1 || (mode == 2 && accepted))
     fun add() {
         if (title.isBlank()) return
-        Store.upsertTask(Task(title = title.trim(), list = list, important = important,
-            myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = due?.toEpochDay()))
-        title = ""
+        val p = if (use) parsed else null
+        val list = p?.list ?: baseList
+        if (p?.list != null && p.list != Task.DEFAULT_LIST && p.list !in Store.taskLists) { Store.taskLists.add(p.list); Store.save() }
+        val d = p?.date ?: due
+        val rem = p?.time?.let { (d ?: LocalDate.now()).atTime(it).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+        val t = Task(title = (p?.title ?: title).trim(), list = list, important = important || p?.important == true,
+            myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = d?.toEpochDay(), reminder = rem)
+        Store.upsertTask(t)
+        if (rem != null) Reminders.schedule(ctx, t)
+        title = ""; keepWords = false; accepted = false
+    }
+    val hiColor = MaterialTheme.colorScheme.secondaryContainer
+    val hiText = MaterialTheme.colorScheme.onSecondaryContainer
+    val visual = remember(parsed, use, hiColor) {
+        androidx.compose.ui.text.input.VisualTransformation { t ->
+            val b = androidx.compose.ui.text.AnnotatedString.Builder(t.text)
+            if (use) parsed.spans.forEach { r ->
+                if (r.last < t.text.length) b.addStyle(androidx.compose.ui.text.SpanStyle(background = hiColor, color = hiText), r.first, r.last + 1)
+            }
+            androidx.compose.ui.text.input.TransformedText(b.toAnnotatedString(), androidx.compose.ui.text.input.OffsetMapping.Identity)
+        }
     }
     ModalBottomSheet(onDismissRequest = { add(); onDone() }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp).imePadding()) {
             OutlinedTextField(
-                title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Neue Aufgabe in „$list“") }, singleLine = true,
+                title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Neue Aufgabe in „${(if (use) parsed.list else null) ?: baseList}“") }, singleLine = true,
+                visualTransformation = visual,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add() }),
             )
+            if (parsed.found && mode != 0) {
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (mode == 2 && !accepted) {
+                        val what = listOfNotNull(parsed.date?.let { relDay(it) }, parsed.time?.de()).joinToString(" · ")
+                        androidx.compose.material3.AssistChip({ accepted = true }, label = { Text("${what.ifBlank { "Erkannt" }} übernehmen?") },
+                            leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp)) })
+                    } else if (use) {
+                        parsed.date?.let { androidx.compose.material3.InputChip(true, { keepWords = true }, label = { Text(relDay(it)) },
+                            leadingIcon = { Icon(Icons.Rounded.Event, null, Modifier.size(16.dp)) }, trailingIcon = { Icon(Icons.Rounded.Close, "Als Text lassen", Modifier.size(16.dp)) }) }
+                        parsed.time?.let { androidx.compose.material3.InputChip(true, { keepWords = true }, label = { Text(it.de()) },
+                            leadingIcon = { Icon(Icons.Rounded.Notifications, null, Modifier.size(16.dp)) }, trailingIcon = { Icon(Icons.Rounded.Close, "Als Text lassen", Modifier.size(16.dp)) }) }
+                        if (parsed.important) androidx.compose.material3.InputChip(true, { keepWords = true }, label = { Text("Wichtig") },
+                            leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(16.dp)) })
+                        parsed.list?.let { androidx.compose.material3.InputChip(true, { keepWords = true }, label = { Text(it) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null, Modifier.size(16.dp)) }) }
+                    }
+                }
+            }
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(myDay, { myDay = !myDay }, label = { Text("Mein Tag") }, leadingIcon = { Icon(Icons.Rounded.LightMode, null, Modifier.size(18.dp)) })
                 FilterChip(important, { important = !important }, label = { Text("Wichtig") }, leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(18.dp)) })
@@ -280,6 +336,118 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
         }
     }
     if (pickDate) DatePick(due, { pickDate = false }) { due = it }
+}
+
+/** "Mein Tag" suggestions: from yesterday, overdue, due soon. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SuggestSheet(onDone: () -> Unit) {
+    val (y, o, soon) = Reminders.suggestions()
+    val today = LocalDate.now().toEpochDay()
+    ModalBottomSheet(onDismissRequest = onDone) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Lightbulb, null, tint = MaterialTheme.colorScheme.tertiary)
+                Text("Vorschläge für heute", Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.titleMedium)
+                if (y.isNotEmpty() || o.isNotEmpty()) TextButton(onClick = { Reminders.takeOver() }) { Text("Alle übernehmen") }
+            }
+            if (y.isEmpty() && o.isEmpty() && soon.isEmpty())
+                Text("Keine Vorschläge. Alles erledigt oder geplant.", Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            listOf("Von gestern" to y, "Überfällig" to o, "Bald fällig" to soon).forEach { (h, l) ->
+                if (l.isEmpty()) return@forEach
+                Text(h, Modifier.padding(top = 14.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                l.forEach { t ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t.title)
+                            Text(listOfNotNull(t.list, t.dueDate?.let { "Fällig: ${relDay(it)}" }).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { Store.upsertTask(t.copy(myDay = today)) }) {
+                            Icon(Icons.Rounded.AddCircleOutline, "Zu Mein Tag", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Custom repeat: every N days/weeks/months/years, weekdays, end, count from completion. */
+@Composable
+private fun CustomRepeatDialog(initial: com.multiapp.data.RepeatRule?, due: LocalDate, onDismiss: () -> Unit, onOk: (com.multiapp.data.RepeatRule) -> Unit) {
+    val i0 = initial ?: com.multiapp.data.RepeatRule(1, 'w', setOf(due.dayOfWeek.value))
+    var every by remember { mutableStateOf(i0.every.toString()) }
+    var unit by remember { mutableStateOf(i0.unit) }
+    var days by remember { mutableStateOf(i0.days) }
+    var endKind by remember { mutableStateOf(if (i0.until != null) 1 else if (i0.count != null) 2 else 0) }
+    var until by remember { mutableStateOf(i0.until?.let { LocalDate.ofEpochDay(it) } ?: due.plusMonths(3)) }
+    var count by remember { mutableStateOf((i0.count ?: 10).toString()) }
+    var fromDone by remember { mutableStateOf(i0.fromDone) }
+    var pickUntil by remember { mutableStateOf(false) }
+    var unitMenu by remember { mutableStateOf(false) }
+    val units = listOf('d' to "Tage", 'w' to "Wochen", 'm' to "Monate", 'y' to "Jahre")
+    fun rule() = com.multiapp.data.RepeatRule(every.toIntOrNull()?.coerceIn(1, 999) ?: 1, unit, if (unit == 'w') days else emptySet(),
+        until = if (endKind == 1) until.toEpochDay() else null, count = if (endKind == 2) count.toIntOrNull()?.coerceAtLeast(1) else null, fromDone = fromDone)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Wiederholen") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Alle ")
+                    OutlinedTextField(every, { v -> every = v.filter { it.isDigit() }.take(3) }, Modifier.size(width = 72.dp, height = 56.dp), singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                    Box(Modifier.padding(start = 8.dp)) {
+                        androidx.compose.material3.OutlinedButton(onClick = { unitMenu = true }) { Text(units.first { it.first == unit }.second + " ▾") }
+                        DropdownMenu(unitMenu, { unitMenu = false }) {
+                            units.forEach { (u, l) -> DropdownMenuItem(text = { Text(l) }, onClick = { unit = u; unitMenu = false }) }
+                        }
+                    }
+                }
+                if (unit == 'w') {
+                    Text("An diesen Tagen", Modifier.padding(top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        com.multiapp.data.RepeatRule.DOW.forEachIndexed { i, d ->
+                            val on = (i + 1) in days
+                            Surface(onClick = { days = if (on) days - (i + 1) else days + (i + 1) }, shape = androidx.compose.foundation.shape.CircleShape,
+                                color = if (on) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                border = if (on) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier.size(34.dp)) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(d.dropLast(1), style = MaterialTheme.typography.labelMedium,
+                                        color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                                }
+                            }
+                        }
+                    }
+                }
+                Text("Endet", Modifier.padding(top = 12.dp, bottom = 2.dp), style = MaterialTheme.typography.labelLarge)
+                listOf("Nie", "Am ${until.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))}", "Nach … Mal").forEachIndexed { k, l ->
+                    Row(Modifier.fillMaxWidth().clickable { endKind = k; if (k == 1) pickUntil = true }, verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.RadioButton(endKind == k, { endKind = k; if (k == 1) pickUntil = true })
+                        if (k == 2) {
+                            Text("Nach ")
+                            OutlinedTextField(count, { v -> count = v.filter { it.isDigit() }.take(3); endKind = 2 }, Modifier.size(width = 72.dp, height = 56.dp), singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                            Text(" Mal")
+                        } else Text(l)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp).clickable { fromDone = !fromDone }, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Ab Erledigung zählen")
+                        Text("Die nächste kommt erst nach dem Abhaken", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.material3.Switch(fromDone, { fromDone = it })
+                }
+                Text(rule().label, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onOk(rule()) }, enabled = unit != 'w' || days.isNotEmpty() || true) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+    if (pickUntil) DatePick(until, { pickUntil = false }) { until = it; endKind = 1 }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -314,6 +482,7 @@ private fun TaskDetail(t: Task, nav: Nav, onClose: () -> Unit) {
         onDispose { owner.lifecycle.removeObserver(obs); persist() }
     }
     var repeatMenu by remember { mutableStateOf(false) }
+    var customRepeat by remember { mutableStateOf(false) }
     BackHandler { close() }
 
     Scaffold(topBar = {
@@ -359,8 +528,7 @@ private fun TaskDetail(t: Task, nav: Nav, onClose: () -> Unit) {
             DetailRow(Icons.Rounded.Event, t.dueDate?.let { "Fällig: ${relDay(it)}" } ?: "Fälligkeitsdatum hinzufügen", t.due != null,
                 onClear = { upd(t.copy(due = null)) }) { pick = "due" }
             Box {
-                val rep = Repeat.of(t.repeat)
-                DetailRow(Icons.Rounded.Repeat, rep?.let { "Wiederholen: ${it.label}" } ?: "Wiederholen", rep != null,
+                DetailRow(Icons.Rounded.Repeat, com.multiapp.data.RepeatRule.labelOf(t.repeat)?.let { "Wiederholen: $it" } ?: "Wiederholen", t.repeat != null,
                     onClear = { upd(t.copy(repeat = null)) }) { repeatMenu = true }
                 DropdownMenu(repeatMenu, { repeatMenu = false }) {
                     Repeat.entries.forEach { r ->
@@ -369,6 +537,7 @@ private fun TaskDetail(t: Task, nav: Nav, onClose: () -> Unit) {
                             upd(cur().copy(repeat = r.key, due = cur().due ?: LocalDate.now().toEpochDay()))
                         })
                     }
+                    DropdownMenuItem(text = { Text("Benutzerdefiniert …") }, onClick = { repeatMenu = false; customRepeat = true })
                 }
             }
             Row {
@@ -391,6 +560,8 @@ private fun TaskDetail(t: Task, nav: Nav, onClose: () -> Unit) {
             upd(cur().copy(reminder = d.atTime(time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()))
         }
     }
+    if (customRepeat) CustomRepeatDialog(com.multiapp.data.RepeatRule.of(t.repeat)?.takeIf { t.repeat?.startsWith("c|") == true }, cur().dueDate ?: LocalDate.now(),
+        onDismiss = { customRepeat = false }) { rule -> customRepeat = false; upd(cur().copy(repeat = rule.key(), due = cur().due ?: LocalDate.now().toEpochDay())) }
     if (confirmDel) ConfirmDialog("Aufgabe löschen?", "„${t.title}“ wird endgültig gelöscht.", onDismiss = { confirmDel = false }) {
         gone = true; Reminders.cancel(ctx, t); Store.deleteTask(t.id); onClose()
     }

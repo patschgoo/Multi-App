@@ -129,6 +129,12 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
                             androidx.compose.foundation.layout.Box {
                                 IconButton(onClick = { menuFor = c.id }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                                 DropdownMenu(menuFor == c.id, { menuFor = null }) {
+                                    val bm = "net:${c.id}"
+                                    DropdownMenuItem(text = { Text(if (bm in Store.prefs.bookmarks) "Lesezeichen entfernen" else "Als Lesezeichen (Dateien-Start)") }, onClick = {
+                                        menuFor = null
+                                        val p = Store.prefs
+                                        setPrefs(p.copy(bookmarks = if (bm in p.bookmarks) p.bookmarks - bm else p.bookmarks + bm))
+                                    })
                                     DropdownMenuItem(text = { Text("Bearbeiten") }, onClick = { menuFor = null; editing = c })
                                     DropdownMenuItem(text = { Text("Löschen") }, onClick = { menuFor = null; deleting = c })
                                 }

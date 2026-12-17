@@ -103,6 +103,15 @@ import com.multiapp.ui.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import com.multiapp.data.Holiday
+import com.multiapp.data.Holidays
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
@@ -146,11 +155,14 @@ fun CalendarScreen(nav: Nav) {
 
     val view = Store.settings.calView
     fun setView(v: Int) { Store.settings = Store.settings.copy(calView = v); Store.save() }
+    val prefs = Store.prefs
+    val ws = prefs.weekStart.coerceIn(1, 7)
+    fun startOfWeek(d: LocalDate) = d.minusDays(((d.dayOfWeek.value - ws + 7) % 7).toLong())
     val first = month.atDay(1)
-    val gridStart = first.minusDays((first.dayOfWeek.value - 1).toLong())
-    val weeks = ((first.dayOfWeek.value - 1 + month.lengthOfMonth()) + 6) / 7
+    val gridStart = startOfWeek(first)
+    val weeks = (java.time.temporal.ChronoUnit.DAYS.between(gridStart, first).toInt() + month.lengthOfMonth() + 6) / 7
     val gridEnd = gridStart.plusDays(weeks * 7L)
-    val weekStart = selected.minusDays((selected.dayOfWeek.value - 1).toLong())
+    val weekStart = startOfWeek(selected)
     val (from, to) = when (view) {
         1 -> weekStart to weekStart.plusDays(7)
         2 -> selected to selected.plusDays(90)
@@ -160,6 +172,15 @@ fun CalendarScreen(nav: Nav) {
         value = withContext(Dispatchers.IO) { CalendarRepo.events(ctx, from, to) }
     }
     var editing by remember { mutableStateOf<CalendarRepo.Full?>(null) }
+    // holidays, school holidays and own periods (all offline except school holidays, which the user switches on)
+    LaunchedEffect(from.year, to.year, prefs) { Holidays.ensure(ctx, scope, from.year..to.year) }
+    val hol = remember(from, to, prefs, Holidays.version) { Holidays.between(from, to.plusDays(1)) }
+    val school = remember(from, to, prefs, Holidays.version) { (from.year..to.year).flatMap { Holidays.school(it) } }
+    fun bands(d: LocalDate): List<Pair<Color, String>> =
+        school.filter { !d.isBefore(it.first) && !d.isAfter(it.second) }.map { Color(Holidays.KIND_COLORS.getValue("school")) to it.third } +
+            (if (prefs.ownPeriodsOn) prefs.periods.filter { d.toEpochDay() in it.from..it.to }.map { Color(it.color) to it.name } else emptyList())
+    val dayHols = hol[selected].orEmpty()
+    val dayBands = bands(selected)
     val dayEvents = events.filter { it.on(selected) }
     val dayTasks = Store.tasks.filter { it.dueDate == selected }
     val empty = dayEvents.isEmpty() && dayTasks.isEmpty()
@@ -224,19 +245,22 @@ fun CalendarScreen(nav: Nav) {
                 IconButton(onClick = { step(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Weiter") }
             }
             if (view == 1) {
-                WeekView(weekStart, selected, events, onDay = { selected = it }) { e ->
+                WeekView(weekStart, selected, events, hol, onDay = { selected = it }) { e ->
                     if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e
                 }
                 return@Column
             }
             if (view == 2) {
-                AgendaView(selected, events, nav) { e ->
+                AgendaView(selected, events, hol, nav) { e ->
                     if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e
                 }
                 return@Column
             }
+            val kwW = 22.dp
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                listOf("M", "D", "M", "D", "F", "S", "S").forEach {
+                if (prefs.showKw) Text("KW", Modifier.width(kwW), textAlign = TextAlign.Center, fontSize = 9.sp, color = MaterialTheme.colorScheme.outline)
+                val wd = listOf("M", "D", "M", "D", "F", "S", "S")
+                (0..6).map { wd[(ws - 1 + it) % 7] }.forEach {
                     Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -249,11 +273,16 @@ fun CalendarScreen(nav: Nav) {
             ) {
                 for (w in 0 until weeks) {
                     Row(Modifier.fillMaxWidth()) {
+                        if (prefs.showKw) {
+                            val thu = (0..6).map { gridStart.plusDays(w * 7L + it) }.first { it.dayOfWeek == DayOfWeek.THURSDAY }
+                            Text("${thu.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)}", Modifier.width(kwW).padding(top = 9.dp),
+                                textAlign = TextAlign.Center, fontSize = 10.sp, color = MaterialTheme.colorScheme.outline)
+                        }
                         for (d in 0 until 7) {
                             val day = gridStart.plusDays(w * 7L + d)
                             val evs = events.filter { it.on(day) }
                             val hasTask = Store.tasks.any { it.dueDate == day && !it.done }
-                            DayCell(day, month, day == selected, cellH, empty, evs, hasTask, Modifier.weight(1f)) {
+                            DayCell(day, month, day == selected, cellH, empty, evs, hasTask, Modifier.weight(1f), hol[day].orEmpty(), bands(day).map { it.first }) {
                                 selected = day
                                 if (YearMonth.from(day) != month) month = YearMonth.from(day)
                             }
@@ -262,6 +291,10 @@ fun CalendarScreen(nav: Nav) {
                 }
             }
             if (empty) {
+                Column(Modifier.padding(top = 6.dp)) {
+                    dayHols.forEach { HolidayRow(it) }
+                    dayBands.forEach { BandRow(it.first, it.second) }
+                }
                 Text("${selected.deLong()}: keine Termine. Tippe auf +, um einen anzulegen.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -274,6 +307,8 @@ fun CalendarScreen(nav: Nav) {
                         style = MaterialTheme.typography.bodySmall)
                 }
                 LazyColumn(Modifier.weight(1f)) {
+                    items(dayHols, key = { "h" + it.key }) { HolidayRow(it) }
+                    items(dayBands) { BandRow(it.first, it.second) }
                     items(dayEvents, key = { "e${it.id}-${it.begin}" }) { e -> EventRow(e) {
                         if (e.id < 0) { toast(ctx, "Geburtstag aus deinen Kontakten"); return@EventRow }
                         evMenu = e
@@ -303,7 +338,7 @@ fun CalendarScreen(nav: Nav) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(if (e.allDay) e.startDate.deLong() else e.startDate.deLong() + ", " + millisToTime(e.begin).de() + " – " + millisToTime(e.end).de(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (e.location.isNotBlank()) Text(e.location, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (e.location.isNotBlank()) LocationActions(e.location)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Countdown auf der Startseite", Modifier.weight(1f))
                         Switch(pinned || auto, enabled = !auto, onCheckedChange = { on ->
@@ -358,10 +393,11 @@ fun CalendarScreen(nav: Nav) {
 }
 
 @Composable
-private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.compose.ui.unit.Dp, big: Boolean, evs: List<Ev>, task: Boolean, mod: Modifier, onClick: () -> Unit) {
+private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.compose.ui.unit.Dp, big: Boolean, evs: List<Ev>, task: Boolean, mod: Modifier,
+                    hols: List<Holiday> = emptyList(), bands: List<Color> = emptyList(), onClick: () -> Unit) {
     val inMonth = YearMonth.from(day) == month
     val today = day == LocalDate.now()
-    val weekend = day.dayOfWeek == DayOfWeek.SATURDAY || day.dayOfWeek == DayOfWeek.SUNDAY
+    val weekend = day.dayOfWeek == DayOfWeek.SATURDAY || day.dayOfWeek == DayOfWeek.SUNDAY || hols.any { it.dayOff }
     Column(
         mod.height(h).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
             .then(if (sel && !today) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
@@ -383,8 +419,15 @@ private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.
                 },
             )
         }
+        if (bands.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 1.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            bands.take(2).forEach { c -> Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(c)) }
+        }
         if (big) {
-            evs.take(2).forEach { e ->
+            hols.take(1).forEach { hd ->
+                Text(hd.name, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, color = Color(Holidays.KIND_COLORS[hd.kind] ?: 0xFF888888.toInt()),
+                    fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 1.dp).fillMaxWidth())
+            }
+            evs.take(if (hols.isEmpty()) 2 else 1).forEach { e ->
                 Text(
                     e.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, color = Color.White,
                     modifier = Modifier.padding(horizontal = 1.dp, vertical = 1.dp).fillMaxWidth()
@@ -393,6 +436,7 @@ private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.
             }
         } else {
             Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                hols.take(1).forEach { hd -> Box(Modifier.size(5.dp).clip(CircleShape).background(Color(Holidays.KIND_COLORS[hd.kind] ?: 0xFF888888.toInt()))) }
                 evs.take(3).forEach { e -> Box(Modifier.size(5.dp).clip(CircleShape).background(Color(e.color or 0xFF000000.toInt()))) }
                 if (task) Box(Modifier.size(5.dp).clip(CircleShape).background(Mod.AUFGABEN.color))
             }
@@ -423,7 +467,22 @@ private fun EventRow(e: Ev, onClick: () -> Unit) {
     }
 }
 
-private val reminderChoices = listOf(null to "Keine", 0 to "Zur Startzeit", 5 to "5 Min. vorher", 10 to "10 Min. vorher",
+/** All-day events: minutes before midnight of the day, e.g. 900 = 9:00 the day before. */
+val allDayReminderChoices = listOf(0, 360, 540, 900, 1980, 2340, 9180, 9540)
+
+fun reminderLabel(m: Int, allDay: Boolean): String {
+    if (!allDay) return reminderChoices.firstOrNull { it.first == m }?.second ?: when {
+        m % 1440 == 0 -> "${m / 1440} Tage vorher"
+        m % 60 == 0 -> "${m / 60} Std. vorher"
+        else -> "$m Min. vorher"
+    }
+    if (m <= 0) return "Am Tag um ${LocalTime.MIDNIGHT.minusMinutes(m.toLong()).de()}"
+    val days = (m + 1439) / 1440
+    val time = LocalTime.MIDNIGHT.plusMinutes((days * 1440L - m) % 1440)
+    return when (days) { 1 -> "Am Vortag um ${time.de()}"; 7 -> "1 Woche vorher um ${time.de()}"; else -> "$days Tage vorher um ${time.de()}" }
+}
+
+val reminderChoices = listOf(null to "Keine", 0 to "Zur Startzeit", 5 to "5 Min. vorher", 10 to "10 Min. vorher",
     15 to "15 Min. vorher", 30 to "30 Min. vorher", 60 to "1 Std. vorher", 120 to "2 Std. vorher", 1440 to "1 Tag vorher", 10080 to "1 Woche vorher")
 
 /** New event, event from another app/booking ([prefill]) or editing an existing one ([edit]). */
@@ -440,13 +499,17 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
     var endDate by remember { mutableStateOf(edit?.let { day(maxOf(it.begin, it.end - 1), it.allDay) } ?: prefill?.endDate ?: prefill?.date ?: initial) }
     var allDay by remember { mutableStateOf(edit?.allDay ?: prefill?.allDay ?: false) }
     var start by remember { mutableStateOf(edit?.let { millisToTime(it.begin) } ?: prefill?.start ?: LocalTime.now().plusHours(1).withMinute(0)) }
-    var end by remember { mutableStateOf(edit?.let { millisToTime(it.end) } ?: prefill?.end ?: start.plusHours(1)) }
-    var reminder by remember { mutableStateOf(if (edit != null) edit.reminder else 30) }
+    val prefs = Store.prefs
+    var end by remember { mutableStateOf(edit?.let { millisToTime(it.end) } ?: prefill?.end ?: start.plusMinutes(prefs.evDuration.toLong())) }
+    // several reminders; new events start with the defaults from the settings (timed and all-day differ)
+    var remTouched by remember { mutableStateOf(edit != null) }
+    var reminders by remember { mutableStateOf(edit?.reminders ?: if (allDay) listOfNotNull(prefs.allDayRem.takeIf { it >= 0 }) else prefs.evReminders) }
+    LaunchedEffect(allDay) { if (!remTouched) reminders = if (allDay) listOfNotNull(prefs.allDayRem.takeIf { it >= 0 }) else prefs.evReminders }
     // a rule written by another app (with end date, interval, …) stays as it is unless a new choice is made
     var rrule by remember { mutableStateOf(edit?.rrule) }
     val cals = remember { CalendarRepo.writableCalendars(ctx) }
-    // new events go to the calendar used last time (e.g. the offline calendar)
-    var calId by remember { mutableStateOf(edit?.calId ?: cals.firstOrNull { it.id == Store.settings.lastCal }?.id ?: cals.firstOrNull()?.id) }
+    // new events go to the calendar chosen in the settings, else the one used last time (e.g. the offline calendar)
+    var calId by remember { mutableStateOf(edit?.calId ?: cals.firstOrNull { it.id == prefs.evCalendar }?.id ?: cals.firstOrNull { it.id == Store.settings.lastCal }?.id ?: cals.firstOrNull()?.id) }
     val cal = cals.firstOrNull { it.id == calId }
     val colors = remember(calId) { CalendarRepo.eventColors(ctx, cal) }
     // index into colors, -1 = colour of the calendar
@@ -491,11 +554,23 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
                     if (!allDay) TextButton(onClick = { pick = "end" }) { Text(end.de()) }
                 }
                 Box {
-                    Line(Icons.Rounded.Notifications, "Erinnerung", {
-                        Text(reminderChoices.firstOrNull { it.first == reminder }?.second ?: "$reminder Min. vorher", color = MaterialTheme.colorScheme.primary)
-                    }) { menu = "rem" }
+                    Line(Icons.Rounded.Notifications, if (reminders.isEmpty()) "Erinnerung" else "Erinnerungen", {
+                        Text(if (reminders.size < 4) "+ hinzufügen" else "", color = MaterialTheme.colorScheme.primary)
+                    }) { if (reminders.size < 4) menu = "rem" }
                     DropdownMenu(menu == "rem", { menu = "" }) {
-                        reminderChoices.forEach { (m, l) -> DropdownMenuItem(text = { Text(l) }, onClick = { reminder = m; menu = "" }) }
+                        (if (allDay) allDayReminderChoices else reminderChoices.mapNotNull { (m, _) -> m }).filter { it !in reminders }.forEach { m ->
+                            DropdownMenuItem(text = { Text(reminderLabel(m, allDay)) }, onClick = { reminders = (reminders + m).sorted(); remTouched = true; menu = "" })
+                        }
+                    }
+                }
+                if (reminders.isEmpty()) Text("Keine Erinnerung", Modifier.padding(start = 32.dp), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                reminders.forEach { m ->
+                    Row(Modifier.padding(start = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(reminderLabel(m, allDay), Modifier.weight(1f))
+                        IconButton(onClick = { reminders = reminders - m; remTouched = true }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Rounded.Close, "Entfernen", Modifier.size(18.dp))
+                        }
                     }
                 }
                 Box {
@@ -558,7 +633,7 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
                     // moving an event between the offline calendar and an account calendar: create new, remove old
                     val moved = edit != null && ((edit.calId == L) != (calId == L) || (calId != L && edit.calId != calId))
                     val err = CalendarRepo.insert(ctx, title.trim(), location.trim(), date, date.atTime(start), ed.atTime(end), allDay, notes.trim(), ed,
-                        calId = calId, reminder = reminder, rrule = rrule, color = col?.takeIf { it.key == null }?.color, colorKey = col?.key,
+                        calId = calId, reminders = reminders, rrule = rrule, color = col?.takeIf { it.key == null }?.color, colorKey = col?.key,
                         editId = if (moved) null else edit?.id)
                     if (err == null && moved && edit != null) CalendarRepo.delete(ctx, edit.id)
                     if (err == null && edit == null && calId != null) { Store.settings = Store.settings.copy(lastCal = calId); Store.save() }
@@ -579,7 +654,7 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
 
 /** Seven days with hours; events as blocks, all-day events on top. Tap a day header to select it. */
 @Composable
-private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>, onDay: (LocalDate) -> Unit, onEvent: (Ev) -> Unit) {
+private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>, hol: Map<LocalDate, List<Holiday>>, onDay: (LocalDate) -> Unit, onEvent: (Ev) -> Unit) {
     val days = (0..6).map { weekStart.plusDays(it.toLong()) }
     val hourH = 48.dp
     val gutter = 34.dp
@@ -595,16 +670,20 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                     Text(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, DE).take(2), style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant)
                     Box(Modifier.size(28.dp).clip(CircleShape).then(if (today) Modifier.background(cs.primary) else Modifier), contentAlignment = Alignment.Center) {
-                        Text("${d.dayOfMonth}", fontSize = 13.sp, color = if (today) cs.onPrimary else cs.onSurface, fontWeight = if (d == selected) FontWeight.Bold else FontWeight.Normal)
+                        Text("${d.dayOfMonth}", fontSize = 13.sp, color = if (today) cs.onPrimary else if (hol[d].orEmpty().any { it.dayOff }) cs.error else cs.onSurface, fontWeight = if (d == selected) FontWeight.Bold else FontWeight.Normal)
                     }
                 }
             }
         }
         val allDay = events.filter { it.allDay }
-        if (allDay.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp)) {
+        if (allDay.isNotEmpty() || days.any { hol[it] != null }) Row(Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp)) {
             Spacer(Modifier.width(gutter))
             days.forEach { d ->
                 Column(Modifier.weight(1f).padding(horizontal = 1.dp)) {
+                    hol[d].orEmpty().take(2).forEach { hd ->
+                        Text(hd.name, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, fontWeight = FontWeight.Medium,
+                            color = Color(Holidays.KIND_COLORS[hd.kind] ?: 0xFF888888.toInt()), modifier = Modifier.fillMaxWidth().clickable { onDay(d) })
+                    }
                     allDay.filter { it.on(d) }.take(3).forEach { e ->
                         Text(e.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, color = Color.White,
                             modifier = Modifier.padding(vertical = 1.dp).fillMaxWidth().clip(RoundedCornerShape(3.dp))
@@ -659,12 +738,12 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
 
 /** Upcoming events and due tasks grouped by day. */
 @Composable
-private fun AgendaView(from: LocalDate, events: List<Ev>, nav: Nav, onEvent: (Ev) -> Unit) {
+private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, List<Holiday>>, nav: Nav, onEvent: (Ev) -> Unit) {
     val days = (0 until 90).map { from.plusDays(it.toLong()) }
     val rows = days.mapNotNull { d ->
         val evs = events.filter { it.on(d) }
         val ts = Store.tasks.filter { it.dueDate == d && !it.done }
-        if (evs.isEmpty() && ts.isEmpty()) null else Triple(d, evs, ts)
+        if (evs.isEmpty() && ts.isEmpty() && hol[d].isNullOrEmpty()) null else Triple(d, evs, ts)
     }
     if (rows.isEmpty()) {
         Text("Keine Termine in den nächsten 90 Tagen.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -678,6 +757,7 @@ private fun AgendaView(from: LocalDate, events: List<Ev>, nav: Nav, onEvent: (Ev
                     Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp),
                     color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
             }
+            items(hol[d].orEmpty(), key = { "h${it.key}-$d" }) { HolidayRow(it) }
             items(evs, key = { "e${it.id}-${it.begin}-$d" }) { e -> EventRow(e) { onEvent(e) } }
             items(ts, key = { "t${it.id}" }) { t ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -687,5 +767,74 @@ private fun AgendaView(from: LocalDate, events: List<Ev>, nav: Nav, onEvent: (Ev
             }
         }
         item { Spacer(Modifier.height(88.dp)) }
+    }
+}
+
+
+/** A holiday or special day in the day list. Tap or long-press: hide this day (every year) or the whole kind. */
+@Composable
+private fun HolidayRow(h: Holiday) {
+    var menu by remember { mutableStateOf(false) }
+    val c = Color(Holidays.KIND_COLORS[h.kind] ?: 0xFF888888.toInt())
+    Box {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(RoundedCornerShape(12.dp))
+            .background(c.copy(alpha = .12f))
+            .pointerInput(h) { detectTapGestures(onTap = { menu = true }, onLongPress = { menu = true }) }
+            .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(c))
+            Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                Text(h.name, fontWeight = FontWeight.Medium)
+                Text(Holidays.KINDS.firstOrNull { it.first == h.kind }?.second ?: if (h.kind == "extra") "Feiertag in ${Holidays.countryName(h.country)}" else "",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (h.dayOff) Text("frei", style = MaterialTheme.typography.labelMedium, color = c)
+        }
+        DropdownMenu(menu, { menu = false }) {
+            DropdownMenuItem(text = { Text("Diesen Tag ausblenden") }, onClick = {
+                menu = false; setPrefs(Store.prefs.copy(holHidden = Store.prefs.holHidden + h.key))
+            })
+            if (h.kind != "extra") DropdownMenuItem(text = { Text("Alle „${Holidays.KINDS.firstOrNull { it.first == h.kind }?.second}“ ausblenden") }, onClick = {
+                menu = false; setPrefs(Store.prefs.copy(holKinds = Store.prefs.holKinds - h.kind))
+            })
+        }
+    }
+}
+
+@Composable
+private fun BandRow(c: Color, name: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(c.copy(alpha = .12f))
+        .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(14.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c))
+        Text(name, Modifier.padding(start = 10.dp), fontWeight = FontWeight.Medium)
+    }
+}
+
+
+/** Address of an event with Route / Karte / Kopieren. Uses whatever map app is installed (offline maps work too). */
+@Composable
+fun LocationActions(place: String) {
+    val ctx = LocalContext.current
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Place, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(place, Modifier.padding(start = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val q = Uri.encode(place)
+            fun open(uri: String, fallback: String? = null) {
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) }.recoverCatching {
+                    if (fallback != null) ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallback))) else throw it
+                }.onFailure { toast(ctx, "Keine Karten-App gefunden") }
+            }
+            androidx.compose.material3.AssistChip({ open("google.navigation:q=$q", "geo:0,0?q=$q") }, label = { Text("Route") },
+                leadingIcon = { Icon(Icons.Rounded.Directions, null, Modifier.size(16.dp)) })
+            androidx.compose.material3.AssistChip({ open("geo:0,0?q=$q") }, label = { Text("Karte") },
+                leadingIcon = { Icon(Icons.Rounded.Map, null, Modifier.size(16.dp)) })
+            androidx.compose.material3.AssistChip({
+                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("Adresse", place))
+                toast(ctx, "Adresse kopiert")
+            }, label = { Text("Kopieren") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp)) })
+        }
     }
 }

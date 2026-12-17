@@ -1,0 +1,171 @@
+package com.multiapp.data
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.app.NotificationCompat
+import com.multiapp.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
+
+/** What to do when a file with the same name already exists in the target folder. */
+enum class Conflict(val label: String) {
+    SKIP("Überspringen"), REPLACE("Ersetzen"), KEEP_BOTH("Beide behalten"), REPLACE_IF_NEWER("Nur ersetzen, wenn neuer")
+}
+
+/**
+ * Copying / moving in the background with progress, pause and cancel. A notification shows it while it runs
+ * (foreground service, so it keeps going when the app is closed).
+ */
+object CopyJob {
+    var running by mutableStateOf(false)
+        private set
+    var paused by mutableStateOf(false)
+    var title by mutableStateOf("")
+    var current by mutableStateOf("")
+    var progress by mutableFloatStateOf(0f)
+        private set
+    var done by mutableIntStateOf(0)
+        private set
+    var failed by mutableIntStateOf(0)
+        private set
+    var secondsLeft by mutableStateOf<Long?>(null)
+        private set
+    /** bumped when a job ends, so file lists reload */
+    var finished by mutableIntStateOf(0)
+        private set
+    @Volatile private var cancel = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Names in [dir] that clash with [files]. */
+    fun conflicts(files: List<File>, dir: File): List<File> = files.filter { File(dir, it.name).exists() && it.parentFile?.canonicalPath != dir.canonicalPath }
+
+    fun start(ctx: Context, files: List<File>, dir: File, move: Boolean, decide: (File) -> Conflict) {
+        if (running) return
+        val app = ctx.applicationContext
+        running = true; paused = false; cancel = false; progress = 0f; done = 0; failed = 0; secondsLeft = null
+        title = "${files.size} Elemente ${if (move) "verschieben" else "kopieren"} nach ${dir.name}"
+        runCatching { app.startForegroundService(Intent(app, CopyService::class.java)) }
+        scope.launch {
+            val total = files.sumOf { FileOps.folderSize(it) }.coerceAtLeast(1)
+            var bytes = 0L
+            val t0 = System.currentTimeMillis()
+            fun tick(n: Long) {
+                bytes += n
+                progress = (bytes.toFloat() / total).coerceIn(0f, 1f)
+                val el = (System.currentTimeMillis() - t0) / 1000.0
+                secondsLeft = if (el > 2 && bytes > 0) ((total - bytes) / (bytes / el)).toLong() else null
+            }
+            for (f in files) {
+                if (cancel) break
+                if (dir.canonicalPath.startsWith(f.canonicalPath)) { failed++; continue } // not into itself
+                var dest = File(dir, f.name)
+                if (dest.exists() && dest.canonicalPath != f.canonicalPath) {
+                    when (decide(f)) {
+                        Conflict.SKIP -> { tick(FileOps.folderSize(f)); continue }
+                        Conflict.KEEP_BOTH -> dest = ArchiveOps.uniqueFile(dir, f.name)
+                        Conflict.REPLACE_IF_NEWER -> if (f.lastModified() <= dest.lastModified()) { tick(FileOps.folderSize(f)); continue } else dest.deleteRecursively()
+                        Conflict.REPLACE -> dest.deleteRecursively()
+                    }
+                } else if (dest.canonicalPath == f.canonicalPath) dest = ArchiveOps.uniqueFile(dir, f.name)
+                current = f.name
+                val ok = if (move && f.renameTo(dest)) { tick(FileOps.folderSize(dest)); true }
+                else copyTree(f, dest, ::tick) && (!move || f.deleteRecursively())
+                if (ok) done++ else failed++
+            }
+            running = false; paused = false; current = ""
+            finished++
+            Store.app.let { a -> a.stopService(Intent(a, CopyService::class.java)) }
+            val nm = app.getSystemService(NotificationManager::class.java)
+            if (cancel) nm.cancel(CopyService.ID)
+            else nm.notify(CopyService.ID + 1, NotificationCompat.Builder(app, CopyService.CH).setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(if (failed == 0) "Fertig: $done Elemente" else "Fertig: $done Elemente, $failed fehlgeschlagen").setContentText(dir.absolutePath)
+                .setAutoCancel(true).build())
+        }
+    }
+
+    fun cancel() { cancel = true; paused = false }
+
+    private fun copyTree(src: File, dest: File, tick: (Long) -> Unit): Boolean {
+        if (cancel) return false
+        if (src.isDirectory) {
+            if (!dest.exists() && !dest.mkdirs()) return false
+            return (src.listFiles() ?: emptyArray()).all { copyTree(it, File(dest, it.name), tick) }
+        }
+        return runCatching {
+            src.inputStream().use { input ->
+                dest.outputStream().use { out ->
+                    val buf = ByteArray(256 * 1024)
+                    while (true) {
+                        while (paused && !cancel) Thread.sleep(200)
+                        if (cancel) error("abgebrochen")
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n); tick(n.toLong())
+                    }
+                }
+            }
+            dest.setLastModified(src.lastModified())
+            true
+        }.getOrElse { dest.delete(); false }
+    }
+
+    fun timeLeft(): String = secondsLeft?.let { s -> if (s >= 60) "noch ${s / 60} Min." else "noch $s Sek." } ?: ""
+}
+
+class CopyService : Service() {
+    companion object { const val ID = 0x60C; const val CH = "copy" }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            "pause" -> CopyJob.paused = !CopyJob.paused
+            "cancel" -> CopyJob.cancel()
+        }
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH, "Kopieren", NotificationManager.IMPORTANCE_LOW))
+        startForeground(ID, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        if (!CopyJob.running) { stopSelf(); return START_NOT_STICKY }
+        if (intent?.action == null) scope.launch {
+            while (CopyJob.running) { nm.notify(ID, note()); delay(1000) }
+            stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel(); super.onDestroy() }
+
+    private fun pi(action: String, code: Int) = PendingIntent.getService(this, code, Intent(this, CopyService::class.java).setAction(action),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    private fun note(): Notification {
+        val open = PendingIntent.getActivity(this, 0x60D, Intent(this, MainActivity::class.java).putExtra("open", "DATEIEN")
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return NotificationCompat.Builder(this, CH)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(CopyJob.title.ifBlank { "Kopieren" })
+            .setContentText(listOf(if (CopyJob.paused) "Pausiert" else CopyJob.current, CopyJob.timeLeft()).filter { it.isNotBlank() }.joinToString(" · "))
+            .setProgress(100, (CopyJob.progress * 100).toInt(), false)
+            .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
+            .addAction(0, if (CopyJob.paused) "Fortsetzen" else "Pause", pi("pause", 1))
+            .addAction(0, "Abbrechen", pi("cancel", 2))
+            .build()
+    }
+}

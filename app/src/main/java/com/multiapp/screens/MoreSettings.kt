@@ -1,0 +1,102 @@
+package com.multiapp.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.multiapp.data.Prefs
+import com.multiapp.data.Reminders
+import com.multiapp.data.Store
+import com.multiapp.ui.TimePick
+import com.multiapp.ui.de
+import java.time.LocalTime
+
+fun setPrefs(p: Prefs) { Store.prefs = p; Store.save() }
+
+@Composable
+fun PrefSwitch(title: String, sub: String?, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(on, onChange)
+    }
+}
+
+/** A row that shows the current value and opens a menu of [options]. */
+@Composable
+fun PrefChoice(title: String, sub: String?, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(Modifier.fillMaxWidth().clickable { open = true }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(title)
+                if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(options.getOrElse(selected) { "" }, color = MaterialTheme.colorScheme.primary)
+        }
+        DropdownMenu(open, { open = false }) {
+            options.forEachIndexed { i, o -> DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onPick(i) }) }
+        }
+    }
+}
+
+@Composable
+fun PrefValue(title: String, value: String, sub: String? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(value, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+fun TasksPrefs() {
+    val ctx = LocalContext.current
+    val p = Store.prefs
+    var pickTime by remember { mutableStateOf(false) }
+    PrefChoice("Datum im Titel erkennen", "„Zahnarzt morgen 9 Uhr !“ → Datum, Erinnerung, Wichtig; „#Liste“ wählt die Liste",
+        listOf("Aus", "Automatisch", "Nur vorschlagen"), p.dateParse) { setPrefs(p.copy(dateParse = it)) }
+    PrefSwitch("Morgens „Plane deinen Tag“", "Benachrichtigung mit Aufgaben von gestern, überfälligen und heute fälligen", p.planNotif) {
+        setPrefs(p.copy(planNotif = it)); Reminders.schedulePlan(ctx)
+    }
+    if (p.planNotif) PrefValue("Uhrzeit", LocalTime.of(p.planTime / 60, p.planTime % 60).de()) { pickTime = true }
+    if (pickTime) TimePick(LocalTime.of(p.planTime / 60, p.planTime % 60), { pickTime = false }) { t ->
+        setPrefs(Store.prefs.copy(planTime = t.hour * 60 + t.minute)); Reminders.schedulePlan(ctx)
+    }
+}
+
+@Composable
+fun NotesPrefs() {
+    val p = Store.prefs
+    PrefSwitch("Papierkorb für Notizen", "Gelöschte Notizen bleiben 30 Tage und lassen sich wiederherstellen", p.noteTrash) { setPrefs(p.copy(noteTrash = it)) }
+    PrefSwitch("Frühere Versionen", "Den Stand jedes Tages aufheben (bis 30 je Notiz, nicht bei gesperrten Notizen)", p.noteVersions) { setPrefs(p.copy(noteVersions = it)) }
+}
+
+@Composable
+fun FilesPrefs() {
+    val p = Store.prefs
+    PrefSwitch("Eigene Betrachter verwenden", "Bilder, Textdateien und Musik direkt in der App öffnen (aus = mit anderen Apps)", p.ownViewers) {
+        setPrefs(p.copy(ownViewers = it))
+    }
+    if (p.bookmarks.isNotEmpty()) PrefValue("Lesezeichen", "${p.bookmarks.size} · alle entfernen") { setPrefs(p.copy(bookmarks = emptyList())) }
+}

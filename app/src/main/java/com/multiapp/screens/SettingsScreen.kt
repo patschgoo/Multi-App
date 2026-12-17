@@ -73,6 +73,10 @@ fun SettingsScreen(nav: Nav) {
                 FilledTonalButton(onClick = { Setup.show = true }, Modifier.padding(top = 8.dp)) { Text("Einrichtung starten") }
             }
             Section("Startseite") { CustomizeContent(scroll = false) }
+            Section("Aufgaben") { TasksPrefs() }
+            Section("Notizen") { NotesPrefs() }
+            Section("Kalender") { CalendarPrefs() }
+            Section("Dateien") { FilesPrefs() }
             Section("Berechtigungen") { PermissionsContent() }
             Section("Online-Funktionen") { OnlineContent() }
             Section("Schnelleinstellungen") { QuickTilesSection() }
