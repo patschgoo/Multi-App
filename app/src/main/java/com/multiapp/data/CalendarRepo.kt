@@ -74,43 +74,144 @@ object CalendarRepo {
             .sortedWith(compareBy({ !it.allDay }, { it.begin }))
     }
 
-    private fun writableCalendar(ctx: Context): Long? {
-        val proj = arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.IS_PRIMARY)
+    data class Cal(val id: Long, val name: String, val account: String, val accountType: String, val color: Int, val primary: Boolean)
+
+    /** Calendars the person can add events to (Google accounts, local, Samsung, …). */
+    fun writableCalendars(ctx: Context): List<Cal> {
+        if (!canRead(ctx)) return emptyList()
+        val proj = arrayOf(
+            CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.ACCOUNT_NAME,
+            CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.Calendars.CALENDAR_COLOR, CalendarContract.Calendars.IS_PRIMARY,
+        )
         val sel = "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ${CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR} AND ${CalendarContract.Calendars.VISIBLE} = 1"
-        var best: Long? = null
-        ctx.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, proj, sel, null, null)?.use { c ->
-            while (c.moveToNext()) {
-                if (best == null) best = c.getLong(0)
-                if (c.getInt(1) == 1) return c.getLong(0)
+        val out = mutableListOf<Cal>()
+        runCatching {
+            ctx.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, proj, sel, null, null)?.use { c ->
+                while (c.moveToNext()) out.add(Cal(c.getLong(0), c.getString(1) ?: "Kalender", c.getString(2) ?: "", c.getString(3) ?: "",
+                    c.getInt(4), c.getInt(5) == 1))
             }
         }
-        return best
+        return out.sortedWith(compareBy({ !it.primary }, { it.account }, { it.name }))
     }
 
-    /** Returns null on success, or an error text. */
-    fun insert(ctx: Context, title: String, location: String, date: LocalDate, start: LocalDateTime?, end: LocalDateTime?, allDay: Boolean, description: String = "", endDate: LocalDate = date): String? {
+    private fun writableCalendar(ctx: Context): Long? = writableCalendars(ctx).firstOrNull()?.id
+
+    /** Event colours offered by the calendar's account (Google has 11); key null = set the colour directly. */
+    data class EvColor(val key: String?, val color: Int)
+
+    fun eventColors(ctx: Context, cal: Cal?): List<EvColor> {
+        if (cal != null) runCatching {
+            val out = mutableListOf<EvColor>()
+            ctx.contentResolver.query(CalendarContract.Colors.CONTENT_URI,
+                arrayOf(CalendarContract.Colors.COLOR_KEY, CalendarContract.Colors.COLOR),
+                "${CalendarContract.Colors.ACCOUNT_NAME} = ? AND ${CalendarContract.Colors.ACCOUNT_TYPE} = ? AND ${CalendarContract.Colors.COLOR_TYPE} = ${CalendarContract.Colors.TYPE_EVENT}",
+                arrayOf(cal.account, cal.accountType), null)?.use { c -> while (c.moveToNext()) out.add(EvColor(c.getString(0), c.getInt(1))) }
+            if (out.isNotEmpty()) return out
+        }
+        return listOf(0xFF7986CB, 0xFF33B679, 0xFF8E24AA, 0xFFE67C73, 0xFFF6BF26, 0xFFF4511E, 0xFF039BE5, 0xFF616161, 0xFF3F51B5, 0xFF0B8043, 0xFFD50000)
+            .map { EvColor(null, it.toInt()) }
+    }
+
+    /** Everything needed to edit an event in [EventDialog]. */
+    data class Full(
+        val id: Long, val calId: Long, val title: String, val location: String, val description: String,
+        val begin: Long, val end: Long, val allDay: Boolean, val rrule: String?, val color: Int?, val colorKey: String?, val reminder: Int?,
+    )
+
+    fun load(ctx: Context, id: Long): Full? = runCatching {
+        val proj = arrayOf(
+            CalendarContract.Events.CALENDAR_ID, CalendarContract.Events.TITLE, CalendarContract.Events.EVENT_LOCATION,
+            CalendarContract.Events.DESCRIPTION, CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND,
+            CalendarContract.Events.DURATION, CalendarContract.Events.ALL_DAY, CalendarContract.Events.RRULE,
+            CalendarContract.Events.EVENT_COLOR, CalendarContract.Events.EVENT_COLOR_KEY,
+        )
+        ctx.contentResolver.query(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), proj, null, null, null)?.use { c ->
+            if (!c.moveToFirst()) return@use null
+            val begin = c.getLong(4)
+            val end = if (!c.isNull(5) && c.getLong(5) > 0) c.getLong(5) else begin + durationMs(c.getString(6))
+            val rem = ctx.contentResolver.query(CalendarContract.Reminders.CONTENT_URI, arrayOf(CalendarContract.Reminders.MINUTES),
+                "${CalendarContract.Reminders.EVENT_ID} = ?", arrayOf(id.toString()), null)?.use { r -> if (r.moveToFirst()) r.getInt(0) else null }
+            Full(id, c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "", c.getString(3) ?: "", begin, end, c.getInt(7) == 1,
+                c.getString(8), if (c.isNull(9)) null else c.getInt(9), c.getString(10), rem)
+        }
+    }.getOrNull()
+
+    /** "P3600S", "PT1H", "P1D" → milliseconds */
+    private fun durationMs(d: String?): Long {
+        if (d.isNullOrBlank()) return 3_600_000L
+        return runCatching { java.time.Duration.parse(d.replace(Regex("^P(\\d+)S$"), "PT$1S")).toMillis() }.getOrElse {
+            Regex("P(\\d+)D").find(d)?.groupValues?.get(1)?.toLongOrNull()?.times(86_400_000L) ?: 3_600_000L
+        }
+    }
+
+    /** RRULE for the repeat choices of the event dialog. */
+    val repeats = listOf(
+        null to "Nie", "FREQ=DAILY" to "Täglich", "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR" to "Werktags",
+        "FREQ=WEEKLY" to "Wöchentlich", "FREQ=MONTHLY" to "Monatlich", "FREQ=YEARLY" to "Jährlich",
+    )
+
+    /**
+     * Creates (editId == null) or updates an event. Returns null on success, or an error text.
+     * [reminder]: minutes before, null = none. [colorKey]/[color]: from [eventColors], both null = calendar colour.
+     */
+    fun insert(
+        ctx: Context, title: String, location: String, date: LocalDate, start: LocalDateTime?, end: LocalDateTime?, allDay: Boolean,
+        description: String = "", endDate: LocalDate = date, calId: Long? = null, reminder: Int? = null, rrule: String? = null,
+        color: Int? = null, colorKey: String? = null, editId: Long? = null,
+    ): String? {
         if (!canWrite(ctx)) return "Kein Zugriff auf den Kalender"
-        val cal = writableCalendar(ctx) ?: return "Kein beschreibbarer Kalender gefunden (bitte ein Google-Konto im Kalender einrichten)"
+        val cal = calId ?: writableCalendar(ctx) ?: return "Kein beschreibbarer Kalender gefunden (bitte ein Google-Konto im Kalender einrichten)"
         val v = ContentValues()
+        val s0: Long
+        val e0: Long
         if (allDay) {
-            v.put(CalendarContract.Events.DTSTART, date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-            v.put(CalendarContract.Events.DTEND, maxOf(endDate, date).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+            s0 = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            e0 = maxOf(endDate, date).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
             v.put(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
             v.put(CalendarContract.Events.ALL_DAY, 1)
         } else {
             val z = ZoneId.systemDefault()
             val s = start ?: date.atTime(9, 0)
             val e = end?.takeIf { it.isAfter(s) } ?: s.plusHours(1)
-            v.put(CalendarContract.Events.DTSTART, s.atZone(z).toInstant().toEpochMilli())
-            v.put(CalendarContract.Events.DTEND, e.atZone(z).toInstant().toEpochMilli())
+            s0 = s.atZone(z).toInstant().toEpochMilli()
+            e0 = e.atZone(z).toInstant().toEpochMilli()
             v.put(CalendarContract.Events.EVENT_TIMEZONE, z.id)
+            v.put(CalendarContract.Events.ALL_DAY, 0)
+        }
+        v.put(CalendarContract.Events.DTSTART, s0)
+        if (rrule != null) {
+            // repeating events are stored with a duration instead of an end
+            v.put(CalendarContract.Events.RRULE, rrule)
+            v.put(CalendarContract.Events.DURATION, if (allDay) "P${(e0 - s0) / 86_400_000L}D" else "P${(e0 - s0) / 1000}S")
+            v.putNull(CalendarContract.Events.DTEND)
+        } else {
+            v.put(CalendarContract.Events.DTEND, e0)
+            if (editId != null) { v.putNull(CalendarContract.Events.RRULE); v.putNull(CalendarContract.Events.DURATION) }
         }
         v.put(CalendarContract.Events.TITLE, title)
         v.put(CalendarContract.Events.EVENT_LOCATION, location)
-        if (description.isNotBlank()) v.put(CalendarContract.Events.DESCRIPTION, description)
+        v.put(CalendarContract.Events.DESCRIPTION, description)
         v.put(CalendarContract.Events.CALENDAR_ID, cal)
+        when {
+            colorKey != null -> v.put(CalendarContract.Events.EVENT_COLOR_KEY, colorKey)
+            color != null -> v.put(CalendarContract.Events.EVENT_COLOR, color)
+            editId != null -> { v.putNull(CalendarContract.Events.EVENT_COLOR_KEY); v.putNull(CalendarContract.Events.EVENT_COLOR) }
+        }
+        if (reminder != null) v.put(CalendarContract.Events.HAS_ALARM, 1)
         return runCatching {
-            ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, v) ?: return "Speichern fehlgeschlagen"
+            val id = if (editId == null) {
+                val uri = ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, v) ?: return "Speichern fehlgeschlagen"
+                ContentUris.parseId(uri)
+            } else {
+                ctx.contentResolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, editId), v, null, null)
+                ctx.contentResolver.delete(CalendarContract.Reminders.CONTENT_URI, "${CalendarContract.Reminders.EVENT_ID} = ?", arrayOf(editId.toString()))
+                editId
+            }
+            if (reminder != null) ctx.contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
+                put(CalendarContract.Reminders.EVENT_ID, id)
+                put(CalendarContract.Reminders.MINUTES, reminder)
+                put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+            })
             Store.calVersion++
             null
         }.getOrElse { it.message ?: "Speichern fehlgeschlagen" }
