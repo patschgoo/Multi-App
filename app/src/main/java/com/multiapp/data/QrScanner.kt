@@ -30,11 +30,19 @@ object QrScanner {
         val e = b.calendarEvent ?: return null
         fun date(d: Barcode.CalendarDateTime?) = d?.takeIf { it.year > 0 }?.let { runCatching { LocalDate.of(it.year, it.month, it.day) }.getOrNull() }
         fun time(d: Barcode.CalendarDateTime?) = d?.takeIf { it.hours >= 0 }?.let { runCatching { LocalTime.of(it.hours, it.minutes.coerceAtLeast(0)) }.getOrNull() }
-        val sd = date(e.start) ?: return null
-        val st = time(e.start)
+        // times written in UTC ("…T170000Z") are shown in the phone's time zone (18:00 in Berlin in winter)
+        fun local(d: Barcode.CalendarDateTime?): Pair<LocalDate, LocalTime?>? {
+            val day = date(d) ?: return null
+            val t = time(d) ?: return day to null
+            if (d?.isUtc != true) return day to t
+            val z = java.time.LocalDateTime.of(day, t).atOffset(java.time.ZoneOffset.UTC).atZoneSameInstant(java.time.ZoneId.systemDefault())
+            return z.toLocalDate() to z.toLocalTime()
+        }
+        val (sd, st) = local(e.start) ?: return null
+        val end = local(e.end)
         return EventDraft(
             title = e.summary.orEmpty(), location = e.location.orEmpty(), description = e.description.orEmpty(),
-            date = sd, endDate = date(e.end) ?: sd, start = st, end = time(e.end), allDay = st == null,
+            date = sd, endDate = end?.first ?: sd, start = st, end = end?.second, allDay = st == null,
         )
     }
 }

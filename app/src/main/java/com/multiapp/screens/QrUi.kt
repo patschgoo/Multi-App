@@ -70,15 +70,19 @@ fun QrResultDialog(b: Barcode, nav: Nav) {
                     Barcode.TYPE_URL -> Action("Öffnen") { open(Intent(Intent.ACTION_VIEW, Uri.parse(b.url?.url ?: raw))) }
                     Barcode.TYPE_WIFI -> {
                         val w = b.wifi
-                        if (w != null && Build.VERSION.SDK_INT >= 30) Action("Mit WLAN verbinden") {
-                            val sb = WifiNetworkSuggestion.Builder().setSsid(w.ssid.orEmpty())
-                            when (w.encryptionType) {
-                                Barcode.WiFi.TYPE_WPA -> sb.setWpa2Passphrase(w.password.orEmpty())
-                                Barcode.WiFi.TYPE_WEP -> Unit
-                                else -> Unit
-                            }
-                            val list = arrayListOf(sb.build())
+                        // Android can add open and WPA networks; WEP only by hand in the Wi-Fi settings (with the copied password)
+                        if (w != null && Build.VERSION.SDK_INT >= 30 && w.encryptionType != Barcode.WiFi.TYPE_WEP) Action("Mit WLAN verbinden") {
+                            val list = ArrayList<WifiNetworkSuggestion>()
+                            if (w.encryptionType == Barcode.WiFi.TYPE_WPA) {
+                                // the code says only "WPA": offer WPA2 and WPA3, Android uses the one the network has
+                                list += WifiNetworkSuggestion.Builder().setSsid(w.ssid.orEmpty()).setWpa2Passphrase(w.password.orEmpty()).build()
+                                list += WifiNetworkSuggestion.Builder().setSsid(w.ssid.orEmpty()).setWpa3Passphrase(w.password.orEmpty()).build()
+                            } else list += WifiNetworkSuggestion.Builder().setSsid(w.ssid.orEmpty()).build()
                             open(Intent(Settings.ACTION_WIFI_ADD_NETWORKS).putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST, list))
+                        }
+                        if (w != null && w.encryptionType == Barcode.WiFi.TYPE_WEP) Action("WLAN-Einstellungen öffnen") {
+                            if (!w.password.isNullOrEmpty()) copy(ctx, w.password.orEmpty())
+                            open(Intent(Settings.ACTION_WIFI_SETTINGS))
                         }
                         if (!w?.password.isNullOrEmpty()) Action("Passwort kopieren") { copy(ctx, w?.password.orEmpty()); done() }
                     }
