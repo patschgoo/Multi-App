@@ -79,6 +79,7 @@ fun SettingsScreen(nav: Nav) {
                     PermRow("Benachrichtigungen", "Für Erinnerungen an Aufgaben", ok) { notif.launch(Manifest.permission.POST_NOTIFICATIONS) }
                 }
             } }
+            Section("Schnelleinstellungen") { QuickTilesSection() }
             Section("Sicherung") { BackupSection() }
             Section("Sperre") { LockSection() }
             Section("Über") {
@@ -141,6 +142,38 @@ private fun BackupSection() {
             runCatching { Backup.apply(ctx, json, images) }
                 .onSuccess { toast(ctx, "Wiederhergestellt: ${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben") }
                 .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${it.message}") }
+        }
+    }
+}
+
+
+/** Lets the person add the quick settings tiles (Android 13+ asks directly, older versions explain how). */
+@Composable
+private fun QuickTilesSection() {
+    val ctx = LocalContext.current
+    Text("Kacheln für die Schnelleinstellungen (Wischen von oben):", style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val tiles = listOf(
+        Triple(com.multiapp.data.NoteTile::class.java, "Neue Notiz", com.multiapp.R.drawable.tile_note),
+        Triple(com.multiapp.data.TaskTile::class.java, "Neue Aufgabe", com.multiapp.R.drawable.tile_task),
+        Triple(com.multiapp.data.CalcTile::class.java, "Rechner", com.multiapp.R.drawable.tile_calc),
+        Triple(com.multiapp.data.ScanTile::class.java, "Dokument scannen", com.multiapp.R.drawable.tile_scan),
+        Triple(com.multiapp.data.QrTile::class.java, "QR-Code scannen", com.multiapp.R.drawable.tile_qr),
+    )
+    tiles.forEach { (cls, label, icon) ->
+        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f))
+            TextButton(onClick = {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    val sbm = ctx.getSystemService(android.app.StatusBarManager::class.java)
+                    sbm.requestAddTileService(
+                        android.content.ComponentName(ctx, cls), label,
+                        android.graphics.drawable.Icon.createWithResource(ctx, icon), ctx.mainExecutor,
+                    ) { }
+                } else {
+                    com.multiapp.ui.toast(ctx, "Schnelleinstellungen öffnen › Bearbeiten (Stift) › \"$label\" nach oben ziehen")
+                }
+            }) { Text("Hinzufügen") }
         }
     }
 }

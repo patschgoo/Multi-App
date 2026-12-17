@@ -64,6 +64,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         }
                     }
                     SwitcherSheet(n)
+                    com.multiapp.data.QrScanner.result?.let { com.multiapp.screens.QrResultDialog(it, n) }
                     if (AppLock.blocks(notes = n.current == Mod.NOTIZEN))
                         LockScreen(if (AppLock.scope == AppLock.Scope.NOTES) "Notizen sind gesperrt" else "Multi-App ist gesperrt")
                     var askLock by remember { mutableStateOf(!AppLock.asked(this@MainActivity) && AppLock.scope == AppLock.Scope.OFF) }
@@ -84,6 +85,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun handle(i: android.content.Intent?) {
         if (i == null) return
         i.getStringExtra("open")?.let { name ->
+            if (name == "QR") { com.multiapp.data.QrScanner.start(this) { m -> android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_SHORT).show() }; return@let }
             Mod.entries.firstOrNull { it.name == name }?.let { nav.open(it, i.getStringExtra("action")) }
         }
         when (i.action) {

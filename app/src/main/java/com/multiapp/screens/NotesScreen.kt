@@ -1,5 +1,9 @@
 package com.multiapp.screens
 
+import com.multiapp.data.Templates
+import com.multiapp.data.NoteTemplate
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Dashboard
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -121,6 +125,7 @@ fun NotesScreen(nav: Nav) {
     var search by remember { mutableStateOf<String?>(null) }
     var newFolder by remember { mutableStateOf(false) }
     var folderMenu by remember { mutableStateOf<String?>(null) }
+    var pickTemplate by remember { mutableStateOf(false) }
 
     fun create(checklist: Boolean, image: String? = null) {
         val n = Note(folder = folder.takeIf { it != ALL }, checklist = checklist, image = image, items = if (checklist) listOf(Step("")) else emptyList())
@@ -156,6 +161,7 @@ fun NotesScreen(nav: Nav) {
             "newcheck" -> create(true)
             "photo" -> runCatching { camera.launch(null) }.onFailure { toast(ctx, "Keine Kamera-App gefunden") }
             "import" -> importMenu = true
+            "templates" -> pickTemplate = true
             else -> if (a?.startsWith("text:") == true) {
                 val text = a.removePrefix("text:")
                 val n = Note(title = "", body = text, folder = folder.takeIf { it != ALL })
@@ -178,11 +184,18 @@ fun NotesScreen(nav: Nav) {
         .filter { q.isEmpty() || (!it.locked && (it.title + " " + it.body + " " + it.items.joinToString(" ") { s -> s.title }).lowercase().contains(q)) || it.title.lowercase().contains(q) }
         .sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.modified })
 
+    if (pickTemplate) TemplatePicker(onDismiss = { pickTemplate = false }) { t ->
+        pickTemplate = false
+        val n = t.toNote(folder.takeIf { it != ALL })
+        Store.upsertNote(n); openId = n.id
+    }
+
     Scaffold(
         topBar = {
             ModuleTopBar("Notizen", nav) {
                 IconButton(onClick = { search = if (search == null) "" else null }) { Icon(Icons.Rounded.Search, "Suchen") }
                 IconButton(onClick = { create(true) }) { Icon(Icons.Rounded.Checklist, "Neue Checkliste") }
+                IconButton(onClick = { pickTemplate = true }) { Icon(Icons.Rounded.Dashboard, "Aus Vorlage") }
                 IconButton(onClick = { importMenu = true }) { Icon(Icons.Rounded.FileOpen, "Importieren") }
                 DropdownMenu(importMenu, { importMenu = false }) {
                     DropdownMenuItem(text = { Text("Textdateien importieren (.txt)") }, onClick = { importMenu = false; pickTxt.launch(arrayOf("text/*")) })
@@ -300,6 +313,7 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
     var palette by remember { mutableStateOf(false) }
     var lockDlg by remember { mutableStateOf(false) }
     var folderDlg by remember { mutableStateOf(false) }
+    var saveTpl by remember { mutableStateOf<String?>(null) }
     var confirmDel by remember { mutableStateOf(false) }
     var remPick by remember { mutableStateOf("") }
     var remDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
@@ -349,6 +363,7 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
                             body = x.body; items = x.items; Store.upsertNote(x)
                         })
                         DropdownMenuItem(text = { Text("In Ordner verschieben") }, onClick = { menu = false; folderDlg = true })
+                        DropdownMenuItem(text = { Text("Als Vorlage speichern") }, onClick = { menu = false; saveTpl = current().title.ifBlank { current().displayTitle } })
                         DropdownMenuItem(text = { Text("Teilen") }, onClick = {
                             menu = false
                             val c = current()
@@ -415,6 +430,15 @@ private fun NoteEditor(n: Note, nav: Nav, onClose: () -> Unit) {
             toast(ctx, "Notiz gesperrt")
         }
     }
+    saveTpl?.let { name ->
+        AlertDialog(
+            onDismissRequest = { saveTpl = null },
+            title = { Text("Als Vorlage speichern") },
+            text = { OutlinedTextField(name, { saveTpl = it }, label = { Text("Name der Vorlage") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { Templates.saveFrom(current(), name); toast(ctx, "Vorlage gespeichert"); saveTpl = null }) { Text("Speichern") } },
+            dismissButton = { TextButton(onClick = { saveTpl = null }) { Text("Abbrechen") } },
+        )
+    }
     if (folderDlg) AlertDialog(
         onDismissRequest = { folderDlg = false },
         title = { Text("Ordner wählen") },
@@ -458,5 +482,34 @@ fun PasswordDialog(title: String, confirm: Boolean, onDismiss: () -> Unit, onOk:
         },
         confirmButton = { TextButton(enabled = a.isNotEmpty() && (!confirm || a == b), onClick = { onOk(a) }) { Text("OK") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
+
+
+@Composable
+private fun TemplatePicker(onDismiss: () -> Unit, onPick: (NoteTemplate) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Aus Vorlage") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Templates.all().forEach { t ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(t) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (t.checklist) Icons.Rounded.Checklist else Icons.Rounded.Edit, null, Modifier.size(20.dp))
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(t.name, fontWeight = FontWeight.Medium)
+                            val preview = if (t.checklist) t.items.take(4).joinToString(", ") else t.body.lineSequence().filter { it.isNotBlank() }.take(3).joinToString(" · ")
+                            Text(preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                        if (!t.builtin) IconButton(onClick = { Templates.delete(t) }) { Icon(Icons.Rounded.Delete, "Vorlage löschen") }
+                    }
+                }
+                Text("Eigene Vorlagen: Notiz öffnen › ⋮ › Als Vorlage speichern", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
 }

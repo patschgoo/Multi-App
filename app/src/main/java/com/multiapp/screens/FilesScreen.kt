@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -148,8 +149,20 @@ fun FilesScreen(nav: Nav) {
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    LaunchedEffect(Unit) {
-        nav.take()?.let { a -> if (a.startsWith("dir:")) view = FView.Dir(File(a.removePrefix("dir:"))) }
+    var scanning by remember { mutableStateOf(false) }
+    LaunchedEffect(nav.pending) {
+        nav.take()?.let { a ->
+            if (a.startsWith("dir:")) view = FView.Dir(File(a.removePrefix("dir:")))
+            if (a == "scan") scanning = true
+        }
+    }
+    if (scanning) {
+        ScanScreen(onClose = { scanning = false }) { f ->
+            scanning = false
+            refresh++
+            if (f != null) view = FView.Dir(f.parentFile ?: FileOps.root)
+        }
+        return
     }
 
     fun up() {
@@ -255,7 +268,8 @@ fun FilesScreen(nav: Nav) {
             }
             when (val v = view) {
                 FView.Home -> FilesHome(refresh, access, onDir = { view = FView.Dir(it) }, onCat = { k, t -> view = FView.Cat(k, t) },
-                    onApps = { nav.open(Mod.APPS) }, onTrash = { view = FView.Trash }, onFile = { openFile(it) }, onAnalysis = { view = FView.Analysis })
+                    onApps = { nav.open(Mod.APPS) }, onTrash = { view = FView.Trash }, onFile = { openFile(it) }, onAnalysis = { view = FView.Analysis },
+                    onScan = { scanning = true }, onScans = { view = FView.Dir(com.multiapp.data.scan.Pipeline.scansDir.apply { mkdirs() }) })
                 FView.Analysis -> StorageAnalysis(refresh, onFile = { openFile(it) }) { refresh++ }
                 is FView.Dir -> {
                     Breadcrumb(v.dir) { view = if (it == null) FView.Home else FView.Dir(it) }
@@ -395,7 +409,8 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
 }
 
 @Composable
-private fun FilesHome(refresh: Int, access: Boolean, onDir: (File) -> Unit, onCat: (Kind, String) -> Unit, onApps: () -> Unit, onTrash: () -> Unit, onFile: (File) -> Unit, onAnalysis: () -> Unit) {
+private fun FilesHome(refresh: Int, access: Boolean, onDir: (File) -> Unit, onCat: (Kind, String) -> Unit, onApps: () -> Unit, onTrash: () -> Unit, onFile: (File) -> Unit, onAnalysis: () -> Unit,
+                      onScan: () -> Unit, onScans: () -> Unit) {
     val ctx = LocalContext.current
     val usage by produceState(emptyMap<Kind, Long>(), refresh, access) { value = withContext(Dispatchers.IO) { FileOps.usage(ctx) } }
     val recent by produceState(emptyList<File>(), refresh, access) { value = withContext(Dispatchers.IO) { FileOps.recent(ctx) } }
@@ -431,6 +446,20 @@ private fun FilesHome(refresh: Int, access: Boolean, onDir: (File) -> Unit, onCa
                     TextButton(onClick = onAnalysis, modifier = Modifier.padding(top = 4.dp)) {
                         Icon(Icons.Rounded.Insights, null, Modifier.size(18.dp)); Text("  Speicher analysieren: große und doppelte Dateien")
                     }
+                }
+            }
+        }
+        item {
+            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Row(Modifier.clickable(onClick = onScan).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.DocumentScanner, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("Dokument scannen", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text("Papier fotografieren, als sauberes PDF speichern", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = .8f))
+                    }
+                    TextButton(onClick = onScans) { Text("Scans") }
                 }
             }
         }
