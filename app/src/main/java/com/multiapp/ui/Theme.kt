@@ -1,5 +1,7 @@
 package com.multiapp.ui
 
+import android.app.Activity
+import android.content.ContextWrapper
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -8,8 +10,10 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -25,6 +29,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.WindowCompat
 import com.multiapp.data.ColorMath
 import com.multiapp.data.Store
 
@@ -120,13 +125,17 @@ private val StyleSat = floatArrayOf(1f, .55f, .18f, 0f)
 
 private fun withSat(c: Color, mul: Float): Color { val h = hsl(c); h[1] = (h[1] * mul).coerceIn(0f, 1f); return Color(ColorUtils.HSLToColor(h)) }
 
+/** Whether the app is dark: Einstellungen › Hell/Dunkel, or the phone's setting for "System". */
+@Composable
+fun isAppDark(): Boolean = when (Store.settings.themeMode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+
 /** The look as it is set: accent (or wallpaper), colour style, dark tone, true black, see-through. */
 @Composable
 fun currentScheme(): ColorScheme {
     val s = Store.settings
     val l = Store.look
     val ctx = LocalContext.current
-    val dark = when (s.themeMode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+    val dark = isAppDark()
     val dyn = l.dynamic && Build.VERSION.SDK_INT >= 31
     val accent = if (s.accent == Accents.size) Color(s.customAccent) else Accents.getOrElse(s.accent) { Accents[0] }.second
     var scheme = when {
@@ -189,6 +198,16 @@ fun MultiTheme(content: @Composable () -> Unit) {
         extraSmall = RoundedCornerShape((4 * f).dp), small = RoundedCornerShape((8 * f).dp), medium = RoundedCornerShape((12 * f).dp),
         large = RoundedCornerShape((16 * f).dp), extraLarge = RoundedCornerShape((28 * f).dp),
     )
+    // Clock, battery and navigation icons follow the app's Hell/Dunkel choice, not the phone's
+    val view = LocalView.current
+    val dark = isAppDark()
+    if (!view.isInEditMode) SideEffect {
+        var c = view.context
+        while (c is ContextWrapper && c !is Activity) c = c.baseContext
+        (c as? Activity)?.window?.let { w ->
+            WindowCompat.getInsetsController(w, view).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
+        }
+    }
     val d = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * l.textScale.coerceIn(.8f, 1.4f))) {
         MaterialTheme(colorScheme = currentScheme(), shapes = shapes, typography = typography(fontFamily(l.font)), content = content)
