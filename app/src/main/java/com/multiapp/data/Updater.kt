@@ -225,10 +225,15 @@ class UpdateReceiver : BroadcastReceiver() {
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 val shown = runCatching { ctx.startActivity(confirm) }.isSuccess
                 // In the background Android blocks this, so offer it as a notification.
-                if (!shown) Updater.notify(ctx, "Update bereit", "Tippen, um Multi-App zu aktualisieren", confirm)
+                if (!shown) Updater.notify(ctx, if (intent.action == "install-bundle") "Installation bereit" else "Update bereit",
+                    if (intent.action == "install-bundle") "Tippen, um die App zu installieren" else "Tippen, um Multi-App zu aktualisieren", confirm)
             }
-            PackageInstaller.STATUS_SUCCESS -> Unit // the new version shows "Aktualisiert auf …" on its next start
-            else -> {
+            PackageInstaller.STATUS_SUCCESS -> if (intent.action == "install-bundle")
+                android.widget.Toast.makeText(ctx, "App installiert", android.widget.Toast.LENGTH_SHORT).show()
+            else -> if (intent.action == "install-bundle") {
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "abgebrochen"
+                android.widget.Toast.makeText(ctx, "Installation: $msg", android.widget.Toast.LENGTH_LONG).show()
+            } else {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Installation abgebrochen"
                 Updater.progress = null
                 Updater.error = "Update fehlgeschlagen: $msg"

@@ -86,6 +86,11 @@ data class Settings(
     val backupPw: Boolean = false,
     /** calendar view: 0 Monat, 1 Woche, 2 Liste */
     val calView: Int = 0,
+    /** Dateien: sort 0 Name, 1 Datum, 2 Größe, 3 Typ */
+    val fileSort: Int = 0,
+    val fileDesc: Boolean = false,
+    val showHidden: Boolean = false,
+    val fileGrid: Boolean = false,
 )
 
 /** All app data, kept in memory as Compose state and written as one JSON file. */
@@ -151,6 +156,7 @@ object Store {
                     s.optBoolean("cardCd", true),
                     s.optJSONArray("cdIds")?.toStrList()?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet(),
                     s.optInt("theme"), s.optBoolean("black"), s.optInt("accent"), s.optInt("customAccent", 0xFF3755C3.toInt()), s.optBoolean("backupPw"), s.optInt("calView"),
+                    s.optInt("fileSort"), s.optBoolean("fileDesc"), s.optBoolean("showHidden"), s.optBoolean("fileGrid"),
                 )
             }
             o.optJSONObject("rates")?.let { r -> rates = r.keys().asSequence().associateWith { r.getDouble(it) } }
@@ -189,7 +195,8 @@ object Store {
             .put("cardTasks", s.cardTasks).put("cardNote", s.cardNote)
             .put("tileOrder", JSONArray(s.tileOrder)).put("hidden", JSONArray(s.hiddenTiles.toList()))
             .put("cardCd", s.cardCountdown).put("cdIds", JSONArray(s.countdownIds.map { it.toString() }))
-            .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("customAccent", s.customAccent).put("backupPw", s.backupPw).put("calView", s.calView))
+            .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("customAccent", s.customAccent).put("backupPw", s.backupPw).put("calView", s.calView)
+            .put("fileSort", s.fileSort).put("fileDesc", s.fileDesc).put("showHidden", s.showHidden).put("fileGrid", s.fileGrid))
         o.put("rates", JSONObject().also { r -> rates.forEach { (k, v) -> r.put(k, v) } })
         o.put("ratesDate", ratesDate)
         o.put("ratesFetched", ratesFetched)
