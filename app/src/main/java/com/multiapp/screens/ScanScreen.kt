@@ -48,6 +48,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -367,6 +370,17 @@ private fun ReviewView(
     var name by remember { mutableStateOf("Scan " + SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.GERMANY).format(Date())) }
     var saving by remember { mutableStateOf(false) }
     val page = pages.getOrNull(sel)
+    var nameEdited by remember { mutableStateOf(false) }
+    var textOf by remember { mutableStateOf<String?>(null) }
+    var reading by remember { mutableStateOf(false) }
+    // read the first page in the background to suggest a file name like "Rechnung Telekom 2026-12"
+    val firstPage = pages.firstOrNull()
+    val suggestion by produceState<String?>(null, firstPage?.id, firstPage?.rotation, firstPage?.corners) {
+        val p0 = firstPage ?: return@produceState
+        value = withContext(Dispatchers.Default) {
+            runCatching { com.multiapp.data.scan.Ocr.suggestName(com.multiapp.data.scan.Ocr.read(Pipeline.render(p0, Preset.entries.first(), 1800)).text) }.getOrNull()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -408,6 +422,15 @@ private fun ReviewView(
                 TextButton(onClick = { page?.let { pages[sel] = it.copy(rotation = (it.rotation + 90) % 360) } }) {
                     Icon(Icons.Rounded.RotateRight, null, Modifier.size(18.dp)); Text(" Drehen")
                 }
+                TextButton(enabled = !reading, onClick = {
+                    val pg = page ?: return@TextButton
+                    reading = true
+                    scope.launch {
+                        val t = withContext(Dispatchers.Default) { runCatching { com.multiapp.data.scan.Ocr.read(Pipeline.render(pg, preset, 2200)).text }.getOrNull() }
+                        reading = false
+                        if (t.isNullOrBlank()) toast(ctx, "Kein Text erkannt") else textOf = t
+                    }
+                }) { Icon(Icons.Rounded.TextFields, null, Modifier.size(18.dp)); Text(if (reading) " Lese …" else " Text") }
                 TextButton(onClick = {
                     if (page != null) { pages.removeAt(sel); page.original.delete(); if (pages.isEmpty()) onAddMore() }
                 }) { Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)); Text(" Löschen") }
@@ -420,8 +443,14 @@ private fun ReviewView(
                 FilterChip(a4, { onA4(true) }, { Text("A4") })
                 FilterChip(!a4, { onA4(false) }, { Text("Wie gescannt") })
             }
+            val sug = suggestion
+            if (sug != null && sug != name && !nameEdited) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Vorschlag:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.material3.SuggestionChip(onClick = { name = sug; nameEdited = true }, label = { Text(sug, maxLines = 1) },
+                    modifier = Modifier.padding(start = 8.dp))
+            }
             Row(Modifier.fillMaxWidth().padding(12.dp).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(name, { name = it }, Modifier.weight(1f), label = { Text("Name") }, singleLine = true)
+                OutlinedTextField(name, { name = it; nameEdited = true }, Modifier.weight(1f), label = { Text("Name") }, singleLine = true)
                 Spacer(Modifier.width(10.dp))
                 Button(enabled = !saving && pages.isNotEmpty(), onClick = {
                     saving = true
@@ -430,7 +459,7 @@ private fun ReviewView(
                             runCatching { Pipeline.savePdf(ctx, name, pages.toList(), preset, a4, FileOps.hasAccess()) }
                         }
                         saving = false
-                        r.onSuccess { f -> toast(ctx, "Als PDF gespeichert: Dokumente/Scans"); onSaved(f) }
+                        r.onSuccess { f -> toast(ctx, "Als durchsuchbares PDF gespeichert: Dokumente/Scans"); onSaved(f) }
                             .onFailure { toast(ctx, "Speichern fehlgeschlagen: ${it.message}") }
                     }
                 }) {
@@ -438,6 +467,29 @@ private fun ReviewView(
                 }
             }
         }
+    }
+    textOf?.let { t ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { textOf = null },
+            title = { Text("Erkannter Text") },
+            text = {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(t, Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val n = com.multiapp.data.Note(title = name.trim(), body = t)
+                    com.multiapp.data.Store.upsertNote(n); toast(ctx, "Als Notiz gespeichert"); textOf = null
+                }) { Text("Als Notiz") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Scan", t)); toast(ctx, "Kopiert"); textOf = null
+                }) { Text("Kopieren") }
+            },
+        )
     }
 }
 
