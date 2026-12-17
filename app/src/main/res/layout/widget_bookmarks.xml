@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="14dp" android:background="@drawable/widget_bg">
+    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_accent" android:textSize="15sp" android:textStyle="bold" android:text="Lesezeichen" />
+    <TextView android:id="@+id/b1" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_fg" android:textSize="15sp" android:maxLines="1" android:ellipsize="end"
+        android:paddingTop="6dp" android:paddingBottom="3dp" android:visibility="gone" />
+    <TextView android:id="@+id/b2" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_fg" android:textSize="15sp" android:maxLines="1" android:ellipsize="end"
+        android:paddingTop="6dp" android:paddingBottom="3dp" android:visibility="gone" />
+    <TextView android:id="@+id/b3" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_fg" android:textSize="15sp" android:maxLines="1" android:ellipsize="end"
+        android:paddingTop="6dp" android:paddingBottom="3dp" android:visibility="gone" />
+    <TextView android:id="@+id/b4" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_fg" android:textSize="15sp" android:maxLines="1" android:ellipsize="end"
+        android:paddingTop="6dp" android:paddingBottom="3dp" android:visibility="gone" />
+    <TextView android:id="@+id/b5" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_fg" android:textSize="15sp" android:maxLines="1" android:ellipsize="end"
+        android:paddingTop="6dp" android:paddingBottom="3dp" android:visibility="gone" />
+    <TextView android:id="@+id/b6" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_fg" android:textSize="15sp" android:maxLines="1" android:ellipsize="end"
+        android:paddingTop="6dp" android:paddingBottom="3dp" android:visibility="gone" />
+    <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_sub" android:textSize="14sp" android:paddingTop="6dp"
+        android:text="Ordner in Dateien mit ☆ als Lesezeichen merken" android:visibility="gone" />
+</LinearLayout>

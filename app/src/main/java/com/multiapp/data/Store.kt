@@ -121,6 +121,10 @@ object Store {
     /** trash file name -> when it was deleted */
     val trashTime = java.util.concurrent.ConcurrentHashMap<String, Long>()
     var settings by mutableStateOf(Settings())
+    /** settings of the second idea batch (see Prefs) */
+    var prefs by mutableStateOf(Prefs())
+    /** deleted notes, kept 30 days: note -> when it was deleted */
+    val noteTrash = mutableStateListOf<Pair<Note, Long>>()
     var rates by mutableStateOf<Map<String, Double>>(emptyMap())
     var ratesDate by mutableStateOf("")
     var ratesFetched by mutableStateOf(0L)
@@ -174,6 +178,10 @@ object Store {
                     s.optBoolean("ratesAuto", false),
                 )
             }
+            prefs = Prefs.from(o.optJSONObject("prefs"))
+            o.optJSONArray("noteTrash")?.forEachObj { noteTrash.add(noteFrom(it.getJSONObject("n")) to it.optLong("t")) }
+            val cut = System.currentTimeMillis() - 30L * 86_400_000L
+            noteTrash.removeAll { it.second < cut }
             o.optJSONObject("rates")?.let { r -> rates = r.keys().asSequence().associateWith { r.getDouble(it) } }
             ratesDate = o.optString("ratesDate")
             ratesFetched = o.optLong("ratesFetched")
@@ -215,6 +223,8 @@ object Store {
             .put("cardCd", s.cardCountdown).put("cdIds", JSONArray(s.countdownIds.map { it.toString() }))
             .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("customAccent", s.customAccent).put("backupPw", s.backupPw).put("calView", s.calView)
             .put("fileSort", s.fileSort).put("fileDesc", s.fileDesc).put("showHidden", s.showHidden).put("fileGrid", s.fileGrid).put("lastCal", s.lastCal ?: JSONObject.NULL).put("ratesAuto", s.ratesAuto))
+        o.put("prefs", prefs.toJson())
+        o.put("noteTrash", JSONArray(noteTrash.map { JSONObject().put("n", noteTo(it.first)).put("t", it.second) }))
         o.put("rates", JSONObject().also { r -> rates.forEach { (k, v) -> r.put(k, v) } })
         o.put("ratesDate", ratesDate)
         o.put("ratesFetched", ratesFetched)
@@ -225,8 +235,8 @@ object Store {
     fun restore(text: String) {
         JSONObject(text) // throws if it is not a backup
         file.writeText(text)
-        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear(); servers.clear(); localEvents.clear(); backupJobs.clear()
-        settings = Settings()
+        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear(); servers.clear(); localEvents.clear(); backupJobs.clear(); noteTrash.clear()
+        settings = Settings(); prefs = Prefs()
         loaded = false
         load(app)
         changed()
@@ -238,12 +248,13 @@ object Store {
         val wasDone = i >= 0 && tasks[i].done
         if (i >= 0) tasks[i] = t else tasks.add(t)
         // Completing a repeating task creates the next one, like Microsoft To Do.
-        val rep = Repeat.of(t.repeat)
-        if (rep != null && t.done && !wasDone) {
+        val rule = RepeatRule.of(t.repeat)
+        val plan = if (rule != null && t.done && !wasDone) rule.after(t.dueDate ?: LocalDate.now(), LocalDate.now()) else null
+        if (rule != null && plan != null) {
+            val (nextDue, nextRule) = plan
             val base = t.dueDate ?: LocalDate.now()
-            val nextDue = rep.next(base)
             val shift = java.time.temporal.ChronoUnit.DAYS.between(base, nextDue) * 86_400_000L
-            val next = t.copy(id = System.nanoTime(), done = false, doneAt = null, due = nextDue.toEpochDay(),
+            val next = t.copy(id = System.nanoTime(), done = false, doneAt = null, due = nextDue.toEpochDay(), repeat = nextRule,
                 reminder = t.reminder?.plus(shift), myDay = null, steps = t.steps.map { it.copy(done = false) }, created = System.currentTimeMillis())
             tasks.add(next)
             if (::app.isInitialized) Reminders.schedule(app, next)
@@ -269,14 +280,33 @@ object Store {
     fun upsertNote(n: Note) {
         val i = notes.indexOfFirst { it.id == n.id }
         val m = n.copy(modified = System.currentTimeMillis())
-        if (i >= 0) notes[i] = m else notes.add(m)
+        if (i >= 0) {
+            val old = notes[i]
+            if (prefs.noteVersions && ::app.isInitialized && old.cipher == null && !old.locked && (old.body != m.body || old.title != m.title || old.items != m.items))
+                NoteVersions.keep(app, old)
+            notes[i] = m
+        } else notes.add(m)
         save()
     }
 
-    fun deleteNote(id: Long) {
-        notes.firstOrNull { it.id == id }?.image?.let { File(it).delete() }
+    /** Deletes a note: into the note Papierkorb when that is on, else for good. Returns true if it can be restored. */
+    fun deleteNote(id: Long, forGood: Boolean = false): Boolean {
+        val n = notes.firstOrNull { it.id == id } ?: return false
         notes.removeAll { it.id == id }
+        val keep = prefs.noteTrash && !forGood
+        if (keep) noteTrash.add(0, n to System.currentTimeMillis()) else { n.image?.let { File(it).delete() }; NoteVersions.drop(n.id) }
         save()
+        return keep
+    }
+
+    fun restoreNote(id: Long) {
+        val e = noteTrash.firstOrNull { it.first.id == id } ?: return
+        noteTrash.remove(e); notes.add(e.first); save()
+    }
+
+    fun purgeNote(id: Long) {
+        val e = noteTrash.firstOrNull { it.first.id == id } ?: return
+        noteTrash.remove(e); e.first.image?.let { File(it).delete() }; NoteVersions.drop(id); save()
     }
 
     fun addCalc(entry: String) { calcHistory.add(entry); save() }
@@ -306,13 +336,13 @@ object Store {
         repeat = o.optStringOrNull("rep"),
     )
 
-    private fun noteTo(n: Note) = JSONObject().put("id", n.id).put("title", n.title).put("body", n.body)
+    fun noteTo(n: Note) = JSONObject().put("id", n.id).put("title", n.title).put("body", n.body)
         .put("folder", n.folder ?: JSONObject.NULL).put("color", n.color).put("pinned", n.pinned)
         .put("pass", n.passHash ?: JSONObject.NULL).put("check", n.checklist).put("items", stepsTo(n.items))
         .put("image", n.image ?: JSONObject.NULL).put("modified", n.modified).put("rem", n.reminder ?: JSONObject.NULL)
         .put("enc", n.cipher ?: JSONObject.NULL)
 
-    private fun noteFrom(o: JSONObject) = Note(
+    fun noteFrom(o: JSONObject) = Note(
         id = o.getLong("id"), title = o.optString("title"), body = o.optString("body"),
         folder = o.optStringOrNull("folder"), color = o.optInt("color"), pinned = o.optBoolean("pinned"),
         passHash = o.optStringOrNull("pass"), checklist = o.optBoolean("check"), items = stepsFrom(o.optJSONArray("items")),

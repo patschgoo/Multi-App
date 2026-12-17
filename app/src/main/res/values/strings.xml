@@ -3,4 +3,5 @@
     <string name="widget_today">Heute: Termine und Aufgaben</string>
     <string name="widget_tasks">Aufgaben für heute</string>
     <string name="widget_note">Schnelle Notiz</string>
+    <string name="widget_bookmarks">Lesezeichen: Ordner mit einem Tipp öffnen</string>
 </resources>

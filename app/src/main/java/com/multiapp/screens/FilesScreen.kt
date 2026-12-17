@@ -130,6 +130,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.multiapp.data.CopyJob
+import com.multiapp.data.Conflict
+import com.multiapp.data.Music
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.rounded.Insights
 
@@ -200,6 +207,11 @@ fun FilesScreen(nav: Nav) {
     var sortMenu by remember { mutableStateOf(false) }
     var remoteConf by remember { mutableStateOf<com.multiapp.data.net.ServerConf?>(null) }
     var browse by remember { mutableStateOf<File?>(null) }
+    var viewer by remember { mutableStateOf<Pair<String, File>?>(null) }
+    var props by remember { mutableStateOf<File?>(null) }
+    var conflicts by remember { mutableStateOf<Triple<List<File>, File, Boolean>?>(null) }
+    var pending by remember { mutableStateOf<List<File>>(emptyList()) }
+    LaunchedEffect(CopyJob.finished) { if (CopyJob.finished > 0) refresh++ }
     LaunchedEffect(nav.pending) {
         nav.take()?.let { a ->
             if (a.startsWith("dir:")) view = FView.Dir(File(a.removePrefix("dir:")))
@@ -208,6 +220,13 @@ fun FilesScreen(nav: Nav) {
         }
     }
     remoteConf?.let { c -> RemoteBrowser(c, nav) { remoteConf = null }; return }
+    viewer?.let { (kind, f) ->
+        when (kind) {
+            "image" -> ImageViewer(f) { ch -> viewer = null; if (ch) refresh++ }
+            else -> TextEditor(f) { ch -> viewer = null; if (ch) refresh++ }
+        }
+        return
+    }
     browse?.let { f ->
         ArchiveBrowser(f, onClose = { browse = null }) { dir -> browse = null; refresh++; view = FView.Dir(dir) }
         return
@@ -240,6 +259,8 @@ fun FilesScreen(nav: Nav) {
         when {
             f.isDirectory -> view = FView.Dir(f)
             ArchiveOps.isArchive(f) || f.extension.lowercase() == "apk" -> browse = f
+            ownViewer(f) == "audio" -> Music.play(ctx, f)
+            ownViewer(f) != null -> viewer = ownViewer(f)!! to f
             !FileOps.open(ctx, f) -> toast(ctx, "Keine App zum Öffnen von .${f.extension} gefunden")
         }
     }
@@ -263,6 +284,7 @@ fun FilesScreen(nav: Nav) {
                     actions = {
                         val v = view
                         if (v is FView.Dir) IconButton(onClick = { selected = FileOps.list(v.dir, Store.settings.showHidden).toSet() }) { Icon(Icons.Rounded.SelectAll, "Alle auswählen") }
+                        if (selected.size == 1) IconButton(onClick = { props = selected.first() }) { Icon(Icons.Rounded.Info, "Eigenschaften") }
                         if (view != FView.Trash) {
                             IconButton(onClick = { FileOps.share(ctx, selected.filter { it.isFile }) }, enabled = selected.any { it.isFile }) { Icon(Icons.Rounded.Share, "Teilen") }
                             IconButton(onClick = { confirmTrash = true }) { Icon(Icons.Rounded.Delete, "In den Papierkorb") }
@@ -276,6 +298,14 @@ fun FilesScreen(nav: Nav) {
                         Icon(if (st.fileGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (st.fileGrid) "Liste" else "Raster")
                     }
                 }
+                (view as? FView.Dir)?.let { d ->
+                    val marked = d.dir.absolutePath in Store.prefs.bookmarks
+                    IconButton(onClick = {
+                        val p = Store.prefs
+                        setPrefs(p.copy(bookmarks = if (marked) p.bookmarks - d.dir.absolutePath else p.bookmarks + d.dir.absolutePath))
+                        toast(ctx, if (marked) "Lesezeichen entfernt" else "Als Lesezeichen gemerkt")
+                    }) { Icon(if (marked) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (marked) "Lesezeichen entfernen" else "Lesezeichen") }
+                }
                 if (view is FView.Dir) Box {
                     IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sortieren") }
                     DropdownMenu(sortMenu, { sortMenu = false }) {
@@ -288,6 +318,11 @@ fun FilesScreen(nav: Nav) {
                             onClick = { Store.settings = st.copy(fileDesc = !st.fileDesc); Store.save(); sortMenu = false })
                         DropdownMenuItem(text = { Text("Versteckte Dateien zeigen") }, trailingIcon = { if (st.showHidden) Icon(Icons.Rounded.Check, null) },
                             onClick = { Store.settings = st.copy(showHidden = !st.showHidden); Store.save(); sortMenu = false })
+                        androidx.compose.material3.HorizontalDivider()
+                        DropdownMenuItem(text = { Text("Verknüpfung auf Startbildschirm") }, onClick = {
+                            sortMenu = false; (view as? FView.Dir)?.let { pinFolderShortcut(ctx, it.dir) }
+                        })
+                        DropdownMenuItem(text = { Text("Eigenschaften") }, onClick = { sortMenu = false; props = (view as? FView.Dir)?.dir })
                     }
                 }
             }
@@ -308,16 +343,17 @@ fun FilesScreen(nav: Nav) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${clip!!.first.size} Elemente ${if (clip!!.second) "verschieben" else "kopieren"}", Modifier.weight(1f))
                         TextButton(onClick = { clip = null }) { Text("Abbrechen") }
-                        Button(onClick = {
+                        Button(enabled = !CopyJob.running, onClick = {
                             val (files, move) = clip!!
                             clip = null
-                            scope.launch {
-                                val n = withContext(Dispatchers.IO) { FileOps.paste(files, dir, move) }
-                                toast(ctx, "$n Elemente eingefügt"); refresh++
-                            }
+                            val c = CopyJob.conflicts(files, dir)
+                            if (c.isEmpty()) CopyJob.start(ctx, files, dir, move) { Conflict.KEEP_BOTH }
+                            else { pending = files; conflicts = Triple(c, dir, move) }
                         }) { Icon(Icons.Rounded.ContentPaste, null); Spacer(Modifier.width(6.dp)); Text("Hier einfügen") }
                     }
                 }
+            } else if (Music.current != null) {
+                Box(Modifier.navigationBarsPadding()) { MusicBar() }
             }
         },
         floatingActionButton = {
@@ -339,6 +375,18 @@ fun FilesScreen(nav: Nav) {
                     }
                 }
             }
+            if (CopyJob.running) {
+                Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(CopyJob.title, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOf(if (CopyJob.paused) "Pausiert" else CopyJob.current, CopyJob.timeLeft()).filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        LinearProgressIndicator(progress = { CopyJob.progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                    }
+                    TextButton(onClick = { CopyJob.paused = !CopyJob.paused }) { Text(if (CopyJob.paused) "Weiter" else "Pause") }
+                    TextButton(onClick = { CopyJob.cancel() }) { Text("Abbrechen") }
+                }
+            }
             if (ArchiveJob.running) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                     Text(ArchiveJob.title, style = MaterialTheme.typography.bodySmall)
@@ -348,7 +396,8 @@ fun FilesScreen(nav: Nav) {
             when (val v = view) {
                 FView.Home -> FilesHome(refresh, access, vols, onDir = { view = FView.Dir(it) }, onCat = { c -> view = FView.Cat(c) }, onNet = { view = FView.Net },
                     onTrash = { view = FView.Trash }, onFile = { openFile(it) }, onAnalysis = { view = FView.Analysis },
-                    onScan = { scanning = true }, onScans = { view = FView.Dir(com.multiapp.data.scan.Pipeline.scansDir.apply { mkdirs() }) })
+                    onScan = { scanning = true }, onScans = { view = FView.Dir(com.multiapp.data.scan.Pipeline.scansDir.apply { mkdirs() }) },
+                    onServer = { remoteConf = it })
                 FView.Net -> NetworkHome { remoteConf = it }
                 FView.Analysis -> StorageAnalysis(refresh, onFile = { openFile(it) }) { refresh++ }
                 is FView.Dir -> {
@@ -422,6 +471,13 @@ fun FilesScreen(nav: Nav) {
         }
     }
 
+    props?.let { f -> PropertiesSheet(f) { props = null } }
+    conflicts?.let { (c, dir, move) ->
+        ConflictDialog(c, dir, onCancel = { conflicts = null }) { choice ->
+            conflicts = null
+            CopyJob.start(ctx, pending, dir, move) { f -> choice[f.name] ?: Conflict.KEEP_BOTH }
+        }
+    }
     if (newFolder) NameDialog("Neuer Ordner", "") { name ->
         newFolder = false
         val v = view
@@ -525,7 +581,7 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: (File) -> Unit, onCat: (Cat) -> Unit, onNet: () -> Unit, onTrash: () -> Unit, onFile: (File) -> Unit, onAnalysis: () -> Unit,
-                      onScan: () -> Unit, onScans: () -> Unit) {
+                      onScan: () -> Unit, onScans: () -> Unit, onServer: (com.multiapp.data.net.ServerConf) -> Unit = {}) {
     val ctx = LocalContext.current
     val usage by produceState(emptyMap<Kind, Long>(), refresh, access) { value = withContext(Dispatchers.IO) { FileOps.usage(ctx) } }
     val recent by produceState(emptyList<File>(), refresh, access) { value = withContext(Dispatchers.IO) { FileOps.recent(ctx) } }
@@ -534,6 +590,24 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
     val used = total - (st?.availableBytes ?: 0L)
 
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+        val bms = Store.prefs.bookmarks
+        if (bms.isNotEmpty()) item {
+            Text("Lesezeichen", Modifier.padding(start = 20.dp, top = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(bms) { b ->
+                    if (b.startsWith("net:")) {
+                        val conf = Store.servers.firstOrNull { it.id.toString() == b.removePrefix("net:") }
+                        if (conf != null) androidx.compose.material3.AssistChip({ onServer(conf) }, label = { Text(conf.name) },
+                            leadingIcon = { Icon(Icons.Rounded.Lan, null, Modifier.size(18.dp)) })
+                    } else {
+                        val f = File(b)
+                        androidx.compose.material3.AssistChip({ if (f.isDirectory) onDir(f) else toast(ctx, "Ordner nicht gefunden (SD-Karte entfernt?)") },
+                            label = { Text(com.multiapp.data.Widgets.bookmarkName(b)) },
+                            leadingIcon = { Icon(if (vols.any { it.removable && b.startsWith(it.root.absolutePath) }) Icons.Rounded.SdCard else Icons.Rounded.Star, null, Modifier.size(18.dp)) })
+                    }
+                }
+            }
+        }
         item {
             Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clickable { onDir(FileOps.root) }) {
@@ -815,4 +889,19 @@ private fun InstallerList(files: List<File>, infos: Map<String, ApkInfo?>, selec
             }
         }
     }
+}
+
+
+/** Pins a shortcut to [dir] on the home screen (the launcher asks the person to confirm). */
+fun pinFolderShortcut(ctx: android.content.Context, dir: File) {
+    val sm = ctx.getSystemService(android.content.pm.ShortcutManager::class.java)
+    if (sm == null || !sm.isRequestPinShortcutSupported) { toast(ctx, "Dein Startbildschirm unterstützt keine Verknüpfungen"); return }
+    val intent = Intent(ctx, com.multiapp.MainActivity::class.java).setAction(Intent.ACTION_VIEW)
+        .putExtra("open", "DATEIEN").putExtra("action", "dir:${dir.absolutePath}").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    val info = android.content.pm.ShortcutInfo.Builder(ctx, "dir:" + dir.absolutePath.hashCode())
+        .setShortLabel(com.multiapp.data.Widgets.bookmarkName(dir.absolutePath).take(20))
+        .setLongLabel(dir.absolutePath.take(60))
+        .setIcon(android.graphics.drawable.Icon.createWithResource(ctx, com.multiapp.R.drawable.ic_shortcut_folder))
+        .setIntent(intent).build()
+    runCatching { sm.requestPinShortcut(info, null) }.onFailure { toast(ctx, "Verknüpfung nicht möglich") }
 }

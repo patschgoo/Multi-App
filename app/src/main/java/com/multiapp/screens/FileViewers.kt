@@ -1,0 +1,476 @@
+package com.multiapp.screens
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Slideshow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.multiapp.data.Conflict
+import com.multiapp.data.FileOps
+import com.multiapp.data.Kind
+import com.multiapp.data.Music
+import com.multiapp.ui.fmtSize
+import com.multiapp.ui.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.MessageDigest
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** Text files the built-in editor opens. */
+val TEXT_EXT = setOf("txt", "log", "json", "csv", "md", "xml", "ini", "cfg", "conf", "yml", "yaml", "properties", "srt", "html", "css", "js", "kt", "java", "py", "sh", "gradle", "toml")
+
+/** Which built-in viewer fits [f]: "image", "text", "audio" or null (open in another app). */
+fun ownViewer(f: File): String? = when {
+    !com.multiapp.data.Store.prefs.ownViewers -> null
+    FileOps.kind(f) == Kind.IMAGE && f.extension.lowercase() != "heic" -> "image"
+    FileOps.kind(f) == Kind.AUDIO -> "audio"
+    f.extension.lowercase() in TEXT_EXT && f.length() < 5_000_000 -> "text"
+    else -> null
+}
+
+private fun decode(f: File, max: Int = 2048): Bitmap? = runCatching {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(f.absolutePath, o)
+    var s = 1
+    while (o.outWidth / s > max || o.outHeight / s > max) s *= 2
+    BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = s })
+}.getOrNull()
+
+// ------------------------------------------------------------------------------------------------ pictures
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ImageViewer(start: File, onClose: (changed: Boolean) -> Unit) {
+    val ctx = LocalContext.current
+    val files = remember(start) {
+        mutableStateListOf<File>().apply {
+            addAll(start.parentFile?.listFiles()?.filter { it.isFile && FileOps.kind(it) == Kind.IMAGE && !it.name.startsWith(".") }
+                ?.sortedBy { it.name.lowercase() } ?: listOf(start))
+        }
+    }
+    val pager = rememberPagerState(files.indexOf(start).coerceAtLeast(0)) { files.size }
+    var chrome by remember { mutableStateOf(true) }
+    var slideshow by remember { mutableStateOf(false) }
+    var changed by remember { mutableStateOf(false) }
+    var rotation by remember { mutableStateOf(mapOf<Int, Float>()) }
+    var menu by remember { mutableStateOf(false) }
+    var confirmDel by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    BackHandler { onClose(changed) }
+    LaunchedEffect(slideshow) {
+        while (slideshow) { delay(3000); if (files.isNotEmpty()) pager.animateScrollToPage((pager.currentPage + 1) % files.size) }
+    }
+    if (files.isEmpty()) { LaunchedEffect(Unit) { onClose(true) }; return }
+    val cur = files.getOrNull(pager.currentPage) ?: files.first()
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        HorizontalPager(pager, Modifier.fillMaxSize(), key = { files.getOrNull(it)?.absolutePath ?: it }) { page ->
+            val f = files[page]
+            val bmp by produceState<Bitmap?>(null, f) { value = withContext(Dispatchers.IO) { decode(f) } }
+            var scale by remember(f) { mutableFloatStateOf(1f) }
+            var ox by remember(f) { mutableFloatStateOf(0f) }
+            var oy by remember(f) { mutableFloatStateOf(0f) }
+            Box(Modifier.fillMaxSize()
+                .pointerInput(f) { detectTapGestures(onTap = { chrome = !chrome }, onDoubleTap = { if (scale > 1f) { scale = 1f; ox = 0f; oy = 0f } else scale = 2.5f }) }
+                .pointerInput(f) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, 6f)
+                        if (scale > 1f) { ox += pan.x; oy += pan.y } else { ox = 0f; oy = 0f }
+                    }
+                }, contentAlignment = Alignment.Center) {
+                bmp?.let {
+                    Image(it.asImageBitmap(), f.name, Modifier.fillMaxSize().graphicsLayer {
+                        scaleX = scale; scaleY = scale; translationX = ox; translationY = oy; rotationZ = rotation[page] ?: 0f
+                    }, contentScale = ContentScale.Fit)
+                }
+            }
+        }
+        if (chrome) {
+            Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .55f)).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onClose(changed) }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück", tint = Color.White) }
+                Column(Modifier.weight(1f)) {
+                    Text(cur.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${pager.currentPage + 1} von ${files.size} · ${fmtSize(cur.length())}", color = Color.White.copy(alpha = .7f), fontSize = 12.sp)
+                }
+                IconButton(onClick = { slideshow = !slideshow; chrome = !slideshow }) { Icon(Icons.Rounded.Slideshow, "Diashow", tint = if (slideshow) MaterialTheme.colorScheme.primary else Color.White) }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr", tint = Color.White) }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(text = { Text("Als Hintergrund / Kontaktbild …") }, onClick = {
+                            menu = false
+                            runCatching {
+                                ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_ATTACH_DATA).setDataAndType(FileOps.uri(ctx, cur), "image/*")
+                                    .putExtra("mimeType", "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Bild verwenden als"))
+                            }
+                        })
+                        DropdownMenuItem(text = { Text("In anderer App öffnen") }, onClick = { menu = false; FileOps.open(ctx, cur) })
+                    }
+                }
+            }
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .55f)).navigationBarsPadding().padding(6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly) {
+                IconButton(onClick = { FileOps.share(ctx, listOf(cur)) }) { Icon(Icons.Rounded.Share, "Teilen", tint = Color.White) }
+                IconButton(onClick = { val p = pager.currentPage; rotation = rotation + (p to ((rotation[p] ?: 0f) + 90f) % 360f) }) {
+                    Icon(Icons.Rounded.RotateRight, "Drehen", tint = Color.White)
+                }
+                IconButton(onClick = { confirmDel = true }) { Icon(Icons.Rounded.Delete, "In den Papierkorb", tint = Color.White) }
+            }
+        }
+    }
+    if (confirmDel) com.multiapp.ui.ConfirmDialog("In den Papierkorb?", "„${cur.name}“ kommt in den Papierkorb (30 Tage).", "Verschieben", { confirmDel = false }) {
+        confirmDel = false
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { FileOps.moveToTrash(ctx, cur) }
+            if (ok) { files.remove(cur); changed = true } else toast(ctx, "Konnte nicht verschoben werden")
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ text
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TextEditor(file: File, onClose: (changed: Boolean) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var loaded by remember { mutableStateOf<String?>(null) }
+    var value by remember { mutableStateOf(TextFieldValue("")) }
+    var savedText by remember { mutableStateOf("") }
+    val undo = remember { mutableStateListOf<TextFieldValue>() }
+    val redo = remember { mutableStateListOf<TextFieldValue>() }
+    var lastSnap by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf<String?>(null) }
+    var hit by remember { mutableIntStateOf(0) }
+    var ask by remember { mutableStateOf(false) }
+    var wrap by remember { mutableStateOf(true) }
+    LaunchedEffect(file) {
+        val t = withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrElse { "" } }
+        loaded = t; savedText = t; lastSnap = t; value = TextFieldValue(t)
+    }
+    LaunchedEffect(value.text) {
+        delay(700)
+        if (loaded != null && value.text != lastSnap) {
+            undo.add(TextFieldValue(lastSnap)); if (undo.size > 100) undo.removeAt(0); redo.clear(); lastSnap = value.text
+        }
+    }
+    val dirty = loaded != null && value.text != savedText
+    fun save(then: () -> Unit = {}) {
+        val t = value.text
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { file.writeText(t) }.isSuccess }
+            if (ok) { savedText = t; toast(ctx, "Gespeichert"); then() } else toast(ctx, "Speichern fehlgeschlagen")
+        }
+    }
+    BackHandler { if (dirty) ask = true else onClose(false) }
+    val q = search.orEmpty()
+    val hits = remember(value.text, q) {
+        if (q.isBlank()) emptyList() else Regex(Regex.escape(q), RegexOption.IGNORE_CASE).findAll(value.text).map { it.range }.toList()
+    }
+    fun jump(i: Int) {
+        if (hits.isEmpty()) return
+        hit = ((i % hits.size) + hits.size) % hits.size
+        value = value.copy(selection = TextRange(hits[hit].first, hits[hit].last + 1))
+    }
+    val hlColor = MaterialTheme.colorScheme.tertiaryContainer
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Column { Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis); if (dirty) Text("Nicht gespeichert", fontSize = 12.sp, color = MaterialTheme.colorScheme.error) } },
+            navigationIcon = { IconButton(onClick = { if (dirty) ask = true else onClose(false) }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
+            actions = {
+                IconButton(enabled = undo.isNotEmpty(), onClick = { redo.add(value); val p = undo.removeAt(undo.lastIndex); lastSnap = p.text; value = p }) { Icon(Icons.AutoMirrored.Rounded.Undo, "Rückgängig") }
+                IconButton(enabled = redo.isNotEmpty(), onClick = { undo.add(value); val p = redo.removeAt(redo.lastIndex); lastSnap = p.text; value = p }) { Icon(Icons.AutoMirrored.Rounded.Redo, "Wiederholen") }
+                IconButton(onClick = { search = if (search == null) "" else null }) { Icon(Icons.Rounded.Search, "Suchen") }
+                IconButton(enabled = dirty, onClick = { save() }) { Icon(Icons.Rounded.Save, "Speichern") }
+                Box {
+                    var m by remember { mutableStateOf(false) }
+                    IconButton(onClick = { m = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                    DropdownMenu(m, { m = false }) {
+                        DropdownMenuItem(text = { Text(if (wrap) "Zeilennummern (ohne Umbruch)" else "Zeilen umbrechen") }, onClick = { m = false; wrap = !wrap })
+                        DropdownMenuItem(text = { Text("In anderer App öffnen") }, onClick = { m = false; FileOps.open(ctx, file) })
+                    }
+                }
+            },
+        )
+    }) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
+            search?.let { s ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(s, { search = it; hit = 0 }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Suchen") },
+                        suffix = { Text(if (hits.isEmpty()) "0" else "${hit + 1}/${hits.size}") })
+                    IconButton(onClick = { jump(hit - 1) }) { Icon(Icons.Rounded.KeyboardArrowUp, "Vorheriger") }
+                    IconButton(onClick = { jump(hit + 1) }) { Icon(Icons.Rounded.KeyboardArrowDown, "Nächster") }
+                }
+            }
+            if (loaded == null) { Text("Lädt …", Modifier.padding(20.dp)); return@Column }
+            val lines = value.text.count { it == '\n' } + 1
+            val style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface)
+            val vs = rememberScrollState()
+            Row(Modifier.fillMaxSize().verticalScroll(vs)) {
+                // line numbers (exact when lines don't wrap; with wrapping they mark where each line starts)
+                if (!wrap) Text((1..lines).joinToString("\n"), style = style.copy(color = MaterialTheme.colorScheme.outline, fontSize = 12.sp),
+                    modifier = Modifier.padding(start = 6.dp, end = 8.dp, top = 8.dp))
+                val hs = rememberScrollState()
+                BasicTextField(value = value, onValueChange = { value = it },
+                    modifier = Modifier.weight(1f).padding(8.dp).then(if (!wrap) Modifier.horizontalScroll(hs) else Modifier),
+                    textStyle = style, cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                    visualTransformation = androidx.compose.ui.text.input.VisualTransformation { t: AnnotatedString ->
+                        if (hits.isEmpty()) TransformedText(t, OffsetMapping.Identity)
+                        else TransformedText(buildAnnotatedString {
+                            append(t)
+                            hits.forEach { r -> if (r.last < t.length) addStyle(SpanStyle(background = hlColor), r.first, r.last + 1) }
+                        }, OffsetMapping.Identity)
+                    })
+            }
+        }
+    }
+    if (ask) AlertDialog(
+        onDismissRequest = { ask = false },
+        title = { Text("Änderungen speichern?") },
+        text = { Text("„${file.name}“ wurde geändert.") },
+        confirmButton = { TextButton(onClick = { ask = false; save { onClose(true) } }) { Text("Speichern") } },
+        dismissButton = { Row {
+            TextButton(onClick = { ask = false; onClose(false) }) { Text("Verwerfen") }
+            TextButton(onClick = { ask = false }) { Text("Abbrechen") }
+        } },
+    )
+}
+
+// ------------------------------------------------------------------------------------------------ music
+
+/** Small player bar shown at the bottom of Dateien while music plays. */
+@Composable
+fun MusicBar() {
+    val f = Music.current ?: return
+    var pos by remember { mutableStateOf(0 to 0) }
+    LaunchedEffect(f, Music.playing) { while (true) { pos = Music.position(); delay(500) } }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    Text(f.nameWithoutExtension, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                    Text("${mmss(pos.first)} / ${mmss(pos.second)} · ${Music.index + 1} von ${Music.queue.size}", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { Music.prev() }) { Icon(Icons.Rounded.SkipPrevious, "Zurück") }
+                IconButton(onClick = { Music.toggle() }) { Icon(if (Music.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (Music.playing) "Pause" else "Abspielen") }
+                IconButton(onClick = { Music.next() }) { Icon(Icons.Rounded.SkipNext, "Weiter") }
+                IconButton(onClick = { Music.stop() }) { Icon(Icons.Rounded.Close, "Stopp") }
+            }
+            if (pos.second > 0) Slider(pos.first.toFloat(), { Music.seek(it.toInt()); pos = it.toInt() to pos.second }, valueRange = 0f..pos.second.toFloat(),
+                modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+private fun mmss(ms: Int) = "%d:%02d".format(ms / 60000, (ms / 1000) % 60)
+
+// ------------------------------------------------------------------------------------------------ copy conflicts
+
+/** Asks what to do with each name that already exists; "Für alle" applies the choice to the rest. */
+@Composable
+fun ConflictDialog(conflicts: List<File>, dir: File, onCancel: () -> Unit, onDone: (Map<String, Conflict>) -> Unit) {
+    var i by remember { mutableIntStateOf(0) }
+    var all by remember { mutableStateOf(false) }
+    val chosen = remember { mutableMapOf<String, Conflict>() }
+    val f = conflicts.getOrNull(i) ?: return
+    val existing = File(dir, f.name)
+    val fmt = remember { DateTimeFormatter.ofPattern("d.M.yyyy HH:mm", Locale.GERMAN) }
+    fun info(x: File) = (if (x.isDirectory) "Ordner" else fmtSize(x.length())) + " · " +
+        Instant.ofEpochMilli(x.lastModified()).atZone(ZoneId.systemDefault()).format(fmt)
+    fun pick(c: Conflict) {
+        if (all) conflicts.drop(i).forEach { chosen[it.name] = c } else chosen[f.name] = c
+        if (all || i >= conflicts.lastIndex) onDone(chosen.toMap()) else i++
+    }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("„${f.name}“ gibt es schon") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Neu: ${info(f)}", style = MaterialTheme.typography.bodySmall)
+                Text("Vorhanden: ${info(existing)}", style = MaterialTheme.typography.bodySmall)
+                if (f.lastModified() > existing.lastModified()) Text("Die neue Datei ist neuer.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary)
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                Conflict.entries.forEach { c ->
+                    OutlinedButton(onClick = { pick(c) }, modifier = Modifier.fillMaxWidth()) { Text(c.label) }
+                }
+                if (conflicts.size - i > 1) Row(Modifier.clickable { all = !all }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(all, { all = it })
+                    Text("Für alle ${conflicts.size - i} übernehmen")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onCancel) { Text("Abbrechen") } },
+    )
+}
+
+// ------------------------------------------------------------------------------------------------ properties
+
+private fun hash(f: File, algo: String): String {
+    val md = MessageDigest.getInstance(algo)
+    f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }
+    return md.digest().joinToString("") { "%02x".format(it) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PropertiesSheet(f: File, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val fmt = remember { DateTimeFormatter.ofPattern("EEE, d. MMMM yyyy, HH:mm", Locale.GERMAN) }
+    fun date(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(fmt)
+    val stats by produceState<Triple<Long, Int, Int>?>(null, f) {
+        value = withContext(Dispatchers.IO) {
+            if (f.isFile) Triple(f.length(), 1, 0)
+            else { var s = 0L; var files = 0; var dirs = 0; f.walkTopDown().forEach { if (it.isFile) { files++; s += it.length() } else if (it != f) dirs++ }; Triple(s, files, dirs) }
+        }
+    }
+    val created = remember(f) {
+        runCatching { java.nio.file.Files.readAttributes(f.toPath(), java.nio.file.attribute.BasicFileAttributes::class.java).creationTime().toMillis() }.getOrNull()
+    }
+    var md5 by remember { mutableStateOf<String?>(null) }
+    var sha by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    fun copy(label: String, s: String) {
+        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(label, s))
+        toast(ctx, "$label kopiert")
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(f.name, style = MaterialTheme.typography.titleLarge)
+            @Composable fun kv(k: String, v: String, onCopy: (() -> Unit)? = null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(k, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(v, fontFamily = if (k.startsWith("MD5") || k.startsWith("SHA")) FontFamily.Monospace else null, fontSize = if (v.length > 40) 12.sp else 15.sp)
+                    }
+                    if (onCopy != null) IconButton(onClick = onCopy) { Icon(Icons.Rounded.ContentCopy, "Kopieren") }
+                }
+            }
+            kv("Pfad", f.absolutePath) { copy("Pfad", f.absolutePath) }
+            kv("Art", if (f.isDirectory) "Ordner" else (f.extension.uppercase().ifBlank { "Datei" } + " · " + FileOps.mime(f)))
+            val st = stats
+            kv("Größe", when {
+                st == null -> "wird berechnet …"
+                f.isDirectory -> "${fmtSize(st.first)} · ${st.second} Dateien, ${st.third} Ordner"
+                else -> "${fmtSize(st.first)} (${"%,d".format(Locale.GERMAN, st.first)} Bytes)"
+            })
+            kv("Geändert", date(f.lastModified()))
+            created?.let { kv("Erstellt", date(it)) }
+            if (f.isFile) {
+                HorizontalDivider()
+                if (md5 == null && sha == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        md5 = "wird berechnet …"; sha = "wird berechnet …"
+                        scope.launch {
+                            md5 = withContext(Dispatchers.IO) { runCatching { hash(f, "MD5") }.getOrElse { "Fehler" } }
+                            sha = withContext(Dispatchers.IO) { runCatching { hash(f, "SHA-256") }.getOrElse { "Fehler" } }
+                        }
+                    }) { Text("Prüfsummen berechnen (MD5, SHA-256)") }
+                }
+                md5?.let { m -> kv("MD5", m, if (m.length == 32) ({ copy("MD5", m) }) else null) }
+                sha?.let { s -> kv("SHA-256", s, if (s.length == 64) ({ copy("SHA-256", s) }) else null) }
+            }
+        }
+    }
+}

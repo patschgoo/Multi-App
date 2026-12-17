@@ -44,7 +44,7 @@ object Widgets {
 
     fun updateAll(ctx: Context) {
         val m = AppWidgetManager.getInstance(ctx)
-        listOf(TodayWidget::class.java, TasksWidget::class.java, NoteWidget::class.java).forEach { c ->
+        listOf(TodayWidget::class.java, TasksWidget::class.java, NoteWidget::class.java, BookmarksWidget::class.java).forEach { c ->
             val ids = m.getAppWidgetIds(ComponentName(ctx, c))
             if (ids.isNotEmpty()) update(ctx, m, c, ids)
         }
@@ -55,6 +55,7 @@ object Widgets {
         val views = when (c) {
             TodayWidget::class.java -> today(ctx)
             TasksWidget::class.java -> tasks(ctx)
+            BookmarksWidget::class.java -> bookmarks(ctx)
             else -> note(ctx)
         }
         ids.forEach { runCatching { m.updateAppWidget(it, views) } }
@@ -94,6 +95,21 @@ object Widgets {
         return v
     }
 
+    private fun bookmarks(ctx: Context): RemoteViews {
+        val v = RemoteViews(ctx.packageName, R.layout.widget_bookmarks)
+        val ids = listOf(R.id.b1, R.id.b2, R.id.b3, R.id.b4, R.id.b5, R.id.b6)
+        val bm = Store.prefs.bookmarks.filterNot { it.startsWith("net:") }.take(ids.size)
+        fill(v, ids, bm.map { "📁  " + bookmarkName(it) })
+        bm.forEachIndexed { i, path -> v.setOnClickPendingIntent(ids[i], open(ctx, 20 + i, "DATEIEN", "dir:$path")) }
+        v.setViewVisibility(R.id.empty, if (bm.isEmpty()) View.VISIBLE else View.GONE)
+        v.setOnClickPendingIntent(R.id.root, open(ctx, 19, "DATEIEN"))
+        return v
+    }
+
+    fun bookmarkName(path: String): String = java.io.File(path).let { f ->
+        if (f.absolutePath == FileOps.root.absolutePath) "Interner Speicher" else f.name.ifBlank { path }
+    }
+
     private fun note(ctx: Context): RemoteViews {
         val v = RemoteViews(ctx.packageName, R.layout.widget_note)
         val n = Store.notes.filter { it.pinned && !it.locked }.maxByOrNull { it.modified }
@@ -121,4 +137,8 @@ class TasksWidget : AppWidgetProvider() {
 
 class NoteWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.update(ctx, m, NoteWidget::class.java, ids)
+}
+
+class BookmarksWidget : AppWidgetProvider() {
+    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.update(ctx, m, BookmarksWidget::class.java, ids)
 }
