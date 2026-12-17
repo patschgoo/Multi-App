@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.multiapp.MainActivity
@@ -43,8 +44,22 @@ object Reminders {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         am.cancel(p)
         if (at == null || !active || at < System.currentTimeMillis()) return
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
+        // On the minute when Android allows exact alarms (always for this app on Android 13+), else close to it.
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
     }
+
+    /** Snooze: shows the same reminder again in [minutes]. */
+    fun snooze(ctx: Context, kind: String, id: Long, title: String, minutes: Int = 10) =
+        set(ctx, System.currentTimeMillis() + minutes * 60_000L, pi(ctx, kind, id, title), true)
+
+    private fun action(ctx: Context, what: String, kind: String, id: Long, title: String): PendingIntent {
+        val i = Intent(ctx, ReminderReceiver::class.java).setAction("$what:$kind:$id")
+            .putExtra("id", id).putExtra("title", title).putExtra("kind", kind).putExtra("do", what)
+        return PendingIntent.getBroadcast(ctx, ("$what$kind$id").hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    fun notifId(id: Long) = (id % Int.MAX_VALUE).toInt()
 
     fun schedule(ctx: Context, t: Task) = set(ctx, t.reminder, pi(ctx, "task", t.id, t.title), !t.done)
     fun cancel(ctx: Context, t: Task) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, "task", t.id, t.title)) }
@@ -66,13 +81,16 @@ object Reminders {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
             .setContentTitle(title)
             .setContentText(if (note) "Erinnerung an deine Notiz" else "Erinnerung aus deinen Aufgaben")
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .apply { if (!note) addAction(0, "Erledigt", action(ctx, "done", kind, id, title)) }
+            .addAction(0, "10 Min. später", action(ctx, "snooze", kind, id, title))
             .build()
-        runCatching { NotificationManagerCompat.from(ctx).notify((id % Int.MAX_VALUE).toInt(), n) }
+        runCatching { NotificationManagerCompat.from(ctx).notify(notifId(id), n) }
     }
 }
 
@@ -80,6 +98,23 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val kind = intent.getStringExtra("kind") ?: "task"
         val id = intent.getLongExtra("id", 0)
+        val title = intent.getStringExtra("title") ?: ""
+        when (intent.getStringExtra("do")) {
+            "done" -> {
+                NotificationManagerCompat.from(ctx).cancel(Reminders.notifId(id))
+                Store.load(ctx)
+                Store.tasks.firstOrNull { it.id == id }?.let { t ->
+                    Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis()))
+                    Reminders.cancel(ctx, t)
+                }
+                return
+            }
+            "snooze" -> {
+                NotificationManagerCompat.from(ctx).cancel(Reminders.notifId(id))
+                Reminders.snooze(ctx, kind, id, title)
+                return
+            }
+        }
         Reminders.show(ctx, kind, id, intent.getStringExtra("title") ?: if (kind == "note") "Notiz" else "Aufgabe")
         if (kind == "note") {
             // A note reminder fires once: clear it so the bell disappears.

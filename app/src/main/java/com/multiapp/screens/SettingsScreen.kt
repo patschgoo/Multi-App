@@ -42,6 +42,12 @@ import com.multiapp.ui.ConfirmDialog
 import com.multiapp.ui.toast
 import com.multiapp.data.Backup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +66,7 @@ fun SettingsScreen(nav: Nav) {
 
     Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+            Section("Aussehen") { LookSection() }
             Section("Startseite") { CustomizeContent(scroll = false) }
             Section("Berechtigungen") { androidx.compose.runtime.key(tick) {
                 PermRow("Kalender", "Termine lesen und anlegen (synchron mit Google Kalender)", CalendarRepo.canRead(ctx)) {
@@ -117,23 +124,45 @@ private fun BackupSection() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<Pair<String, Map<String, ByteArray>>?>(null) }
+    var backupPw by remember { mutableStateOf<String?>(null) }
+    var askSavePw by remember { mutableStateOf(false) }
+    var askOpenPw by remember { mutableStateOf<Uri?>(null) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u ->
+        val pw = backupPw
+        backupPw = null
         if (u != null) scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { Backup.export(ctx, u) } }
+            val r = withContext(Dispatchers.IO) { runCatching { Backup.export(ctx, u, pw) } }
             toast(ctx, r.fold({ "Gesichert: $it" }, { "Sichern fehlgeschlagen: ${it.message}" }))
         }
     }
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
-        if (u != null) scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u) } }
-            r.onSuccess { pending = it }.onFailure { toast(ctx, it.message ?: "Datei nicht lesbar") }
+    fun readBackup(u: Uri, pw: String?) = scope.launch {
+        val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u, pw) } }
+        r.onSuccess { pending = it }.onFailure {
+            if (it is Backup.NeedPassword) { if (pw != null) toast(ctx, "Falsches Passwort"); askOpenPw = u }
+            else toast(ctx, it.message ?: "Datei nicht lesbar")
         }
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) readBackup(u, null) }
+    val name = "Multi-App-Sicherung-${java.time.LocalDate.now()}.zip"
+    if (askSavePw) PasswordDialog("Passwort für die Sicherung", confirm = true, onDismiss = { askSavePw = false }) { pw ->
+        askSavePw = false; backupPw = pw; save.launch(name)
+    }
+    askOpenPw?.let { u ->
+        PasswordDialog("Passwort der Sicherung", confirm = false, onDismiss = { askOpenPw = null }) { pw -> askOpenPw = null; readBackup(u, pw) }
     }
     Text("Alle Aufgaben, Notizen (mit Fotos), Listen, Ordner und Einstellungen in einer Datei, z. B. für ein neues Handy. Termine liegen schon in deinem Kalender-Konto.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = { save.launch("Multi-App-Sicherung-${java.time.LocalDate.now()}.zip") }) { Text("Sichern") }
+        FilledTonalButton(onClick = { if (Store.settings.backupPw) askSavePw = true else save.launch(name) }) { Text("Sichern") }
         OutlinedButton(onClick = { open.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text("Wiederherstellen") }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Mit Passwort schützen")
+            Text("Die ganze Sicherung wird verschlüsselt (AES-256). Ohne Passwort lässt sie sich nicht wiederherstellen.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.material3.Switch(Store.settings.backupPw, { Store.settings = Store.settings.copy(backupPw = it); Store.save() })
     }
     pending?.let { (json, images) ->
         ConfirmDialog("Sicherung wiederherstellen?", "Deine aktuellen Aufgaben, Notizen und Einstellungen werden durch die Sicherung ersetzt.",
@@ -174,6 +203,40 @@ private fun QuickTilesSection() {
                     com.multiapp.ui.toast(ctx, "Schnelleinstellungen öffnen › Bearbeiten (Stift) › \"$label\" nach oben ziehen")
                 }
             }) { Text("Hinzufügen") }
+        }
+    }
+}
+
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun LookSection() {
+    val s = Store.settings
+    fun set(n: com.multiapp.data.Settings) { Store.settings = n; Store.save() }
+    androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        listOf("System", "Hell", "Dunkel").forEachIndexed { i, l ->
+            androidx.compose.material3.SegmentedButton(s.themeMode == i, { set(s.copy(themeMode = i)) },
+                androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 3)) { Text(l) }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Tiefschwarz")
+            Text("Schwarzer Hintergrund im dunklen Design, spart Akku bei OLED", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.material3.Switch(s.black, { set(s.copy(black = it)) })
+    }
+    Text("Akzentfarbe", Modifier.padding(top = 10.dp, bottom = 6.dp))
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        com.multiapp.ui.Accents.forEachIndexed { i, (name, c) ->
+            val on = s.accent == i
+            androidx.compose.foundation.layout.Box(
+                Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c)
+                    .border(if (on) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape)
+                    .clickable { set(s.copy(accent = i)) },
+                contentAlignment = Alignment.Center,
+            ) { if (on) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Check, name, tint = androidx.compose.ui.graphics.Color.White) }
         }
     }
 }

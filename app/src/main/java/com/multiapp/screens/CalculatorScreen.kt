@@ -85,50 +85,84 @@ fun CalculatorScreen(nav: Nav) {
 @Composable
 private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
     var sci by remember { mutableStateOf(false) }
-    val preview = Calc.eval(expr)?.let { Calc.format(it) }
+    var deg by remember { mutableStateOf(true) }
+    var inv by remember { mutableStateOf(false) }
+    // After "=", a digit starts a new calculation while an operator continues with the result.
+    var fresh by remember { mutableStateOf(false) }
+    val preview = Calc.eval(expr, deg)?.let { Calc.format(it) }
     fun press(k: String) {
         val ops = "+−×÷^"
+        val wasFresh = fresh
+        fresh = false
         when (k) {
             "AC" -> setExpr("")
-            "⌫" -> setExpr(expr.dropLast(1))
+            "⌫" -> setExpr(if (wasFresh) "" else expr.dropLast(1))
             "=" -> {
-                val r = Calc.eval(expr) ?: return
+                val r = Calc.eval(expr, deg) ?: return
                 val s = Calc.format(r)
                 if (s != expr) Store.addCalc("$expr = $s")
-                setExpr(s)
+                setExpr(s); fresh = true
             }
             "( )" -> {
+                if (wasFresh) { setExpr("("); return }
                 val open = expr.count { it == '(' } - expr.count { it == ')' }
                 val last = expr.lastOrNull()
                 setExpr(expr + if (open > 0 && last != null && (last.isDigit() || last == ')' || last == '%' || last == 'π')) ")" else "(")
             }
             else -> {
-                if (k in ops && expr.isNotEmpty() && expr.last() in ops) setExpr(expr.dropLast(1) + k)
-                else if (k in ops && expr.isEmpty() && k != "−") Unit
-                else setExpr(expr + k)
+                val startsNew = wasFresh && k !in ops && k != "%" && k != "!"
+                val e = if (startsNew) "" else expr
+                if (k in ops && e.isNotEmpty() && e.last() in ops) setExpr(e.dropLast(1) + k)
+                else if (k in ops && e.isEmpty() && k != "−") Unit
+                else setExpr(e + k)
             }
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Text(Store.calcHistory.lastOrNull() ?: "", Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
-            textAlign = TextAlign.End, color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyMedium)
+        // paper tape: the last three calculations
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp), horizontalAlignment = Alignment.End) {
+            Store.calcHistory.takeLast(3).forEach { h ->
+                Text(h, Modifier.clickable { setExpr(h.substringAfterLast("= ")); fresh = true }.padding(vertical = 2.dp),
+                    color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+        }
         Spacer(Modifier.weight(1f))
         Text(expr.ifEmpty { "0" }, Modifier.fillMaxWidth().padding(horizontal = 24.dp), textAlign = TextAlign.End,
             fontSize = if (expr.length > 14) 30.sp else 42.sp, maxLines = 2)
         Text(if (preview != null && preview != expr) preview else " ", Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
             textAlign = TextAlign.End, fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (sci) listOf("√", "π", "^", "!").forEach { k ->
-                TextButton(onClick = { press(k) }, modifier = Modifier.weight(1f)) { Text(k, fontSize = 18.sp) }
-            } else Spacer(Modifier.weight(1f))
+            TextButton(onClick = { deg = !deg }) { Text(if (deg) "DEG" else "RAD", fontSize = 15.sp) }
+            Spacer(Modifier.weight(1f))
             IconButton(onClick = { sci = !sci }) { Icon(if (sci) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, "Wissenschaftlich") }
+        }
+        if (sci) {
+            val trig = if (inv) listOf("asin", "acos", "atan") else listOf("sin", "cos", "tan")
+            val rows = listOf(listOf("INV") + trig + listOf("ln"), listOf("log", "√", "π", "e", "^", "!"))
+            Column(Modifier.padding(horizontal = 12.dp)) {
+                rows.forEach { r ->
+                    Row {
+                        r.forEach { k ->
+                            TextButton(onClick = {
+                                when (k) {
+                                    "INV" -> inv = !inv
+                                    in listOf("sin", "cos", "tan", "asin", "acos", "atan", "ln", "log") -> press("$k(")
+                                    else -> press(k)
+                                }
+                            }, modifier = Modifier.weight(1f)) {
+                                Text(if (k == "INV" && inv) "INV ✓" else k, fontSize = 17.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
         }
         val keys = listOf("AC", "( )", "%", "÷", "7", "8", "9", "×", "4", "5", "6", "−", "1", "2", "3", "+", "0", ",", "⌫", "=")
         Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             keys.chunked(4).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { k -> Key(k, Modifier.weight(1f)) { press(k) } }
+                    row.forEach { k -> Key(k, Modifier.weight(1f), if (sci) 1.6f else 1.35f) { press(k) } }
                 }
             }
         }
@@ -136,14 +170,14 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
 }
 
 @Composable
-private fun Key(k: String, mod: Modifier, onClick: () -> Unit) {
+private fun Key(k: String, mod: Modifier, ratio: Float = 1.35f, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val (bg, fg) = when {
         k == "=" -> cs.primary to cs.onPrimary
         k in listOf("AC", "( )", "%", "÷", "×", "−", "+") -> cs.primaryContainer to cs.onPrimaryContainer
         else -> cs.surfaceContainerHigh to cs.onSurface
     }
-    Box(mod.aspectRatio(1.35f).clip(RoundedCornerShape(50)).background(bg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(mod.aspectRatio(ratio).clip(RoundedCornerShape(50)).background(bg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(k, fontSize = 24.sp, color = fg)
     }
 }

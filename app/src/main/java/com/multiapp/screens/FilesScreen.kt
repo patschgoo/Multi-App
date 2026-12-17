@@ -278,8 +278,10 @@ fun FilesScreen(nav: Nav) {
                 FView.Analysis -> StorageAnalysis(refresh, onFile = { openFile(it) }) { refresh++ }
                 is FView.Dir -> {
                     Breadcrumb(v.dir) { view = if (it == null) FView.Home else FView.Dir(it) }
-                    val files by produceState(emptyList<File>(), v.dir, refresh, access) { value = withContext(Dispatchers.IO) { FileOps.list(v.dir) } }
-                    if (files.isEmpty()) Text("Leerer Ordner", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // null while loading, so "Leerer Ordner" only shows for folders that really are empty
+                    val loaded by produceState<List<File>?>(null, v.dir, refresh, access) { value = withContext(Dispatchers.IO) { FileOps.list(v.dir) } }
+                    val files = loaded ?: emptyList()
+                    if (loaded?.isEmpty() == true) Text("Leerer Ordner", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FileList(files, selected, onClick = { f -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) },
                         onLong = { selected = selected.toggle(it) })
                 }
@@ -290,7 +292,7 @@ fun FilesScreen(nav: Nav) {
                 }
                 FView.Trash -> {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${Store.trash.size} Elemente", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${Store.trash.size} Elemente · nach ${FileOps.TRASH_DAYS} Tagen automatisch gelöscht", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { emptyTrash = true }, enabled = Store.trash.isNotEmpty()) { Text("Papierkorb leeren") }
                     }
                     LazyColumn {

@@ -44,6 +44,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         Store.load(this)
         com.multiapp.data.Updater.onAppStart(this)
         AppLock.load(this)
+        Thread { runCatching { com.multiapp.data.FileOps.purgeTrash(applicationContext) } }.start()
         handle(intent)
         setContent {
             MultiTheme {
