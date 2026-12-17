@@ -219,7 +219,11 @@ fun MultiTheme(content: @Composable () -> Unit) {
         }
     }
     val d = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * l.textScale.coerceIn(.8f, 1.4f))) {
+    // In-app Textgröße on top of the phone's font size, but together never above 2× (or the phone's own size if larger).
+    // At 100 % the phone's density is kept as it is (with Android's own scaling for large text).
+    val ts = l.textScale.coerceIn(.8f, 1.4f)
+    val density = if (ts == 1f) d else Density(d.density, (d.fontScale * ts).coerceAtMost(maxOf(2f, d.fontScale)))
+    CompositionLocalProvider(LocalDensity provides density) {
         val scheme = currentScheme()
         MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography(fontFamily(l.font))) {
             // "Durchsichtig": the one page layer over the wallpaper (the scheme's background itself is clear then)
