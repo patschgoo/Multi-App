@@ -1,22 +1,87 @@
-# Multi-App
+<p align="center">
+  <img src="docs/readme/feature-graphic.png" alt="Multi-App: seven apps in one" width="820">
+</p>
 
-One Android app that combines the most-used features of seven apps, works fully offline, and
-shows no ads. The UI is in German, and the app needs Android 10 or newer (64-bit).
+<h1 align="center">Multi-App</h1>
 
-| Module | Replaces | What it does |
-|---|---|---|
-| Start page | – | Heute card (appointments, tasks, pinned note, countdowns), module tiles that fit on one screen, search, QR scanner, + menu |
-| Kalender | Google Calendar, Kalenderspeicher | Month, week and list views, holidays for any country, an offline calendar, and sync with the phone's calendars |
-| Aufgaben | Microsoft To Do | Mein Tag, Wichtig, Geplant, own lists, steps, reminders, repeats, dates read from the title |
-| Notizen | Simple Notepad | Folders, colours, checklists, photos, encrypted lock, templates, versions, trash |
-| Dateien | Dateimanager+ | Every storage (internal, all SD cards and USB sticks), file types, viewers, background copy, network, scanner |
-| Archive | RAR | Extract RAR4/RAR5, 7z, ZIP, TAR, ISO and more, look inside archives, pack ZIP/7z/TAR |
-| Rechner | Google Calculator | Scientific calculator, history, unit and currency converter, tools (VAT, discount, dates, formulas) |
-| Apps sichern | APK Extractor | Save installed apps as APK or .apks bundles, share, app info, uninstall |
+<p align="center">
+  <b>Seven apps in one.</b><br>
+  Calendar, tasks, notes, files, archives, calculator and app backup for Android, offline and without ads.
+</p>
 
-## Features
+<p align="center">
+  <a href="../../releases/latest"><img alt="Download the newest APK" src="https://img.shields.io/badge/Download-newest%20APK-9AA7FF?style=for-the-badge&labelColor=17191D"></a>
+</p>
 
-### Start page
+<p align="center">
+  <sub>Android 10 and newer (64-bit) &nbsp;·&nbsp; German interface &nbsp;·&nbsp; Light and dark &nbsp;·&nbsp; Works offline &nbsp;·&nbsp; No account, no ads</sub>
+</p>
+
+<br>
+
+## Why Multi-App
+
+It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Simple Notepad, Dateimanager+, RAR, Google Calculator and APK Extractor. Everything lives in one place, shares one look and one backup, and works **without internet**.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="#user-content-start"><b>🏠 One start page</b></a><br><sub>Today's events, tasks and countdowns above a tile for every area.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-calendar"><b>📅 Calendar</b></a><br><sub>Month, week and list, holidays for any country, works offline.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="#user-content-tasks"><b>✅ Tasks</b></a><br><sub>Mein Tag, lists, repeats, and dates typed right into the title.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-notes"><b>📝 Notes</b></a><br><sub>Checklists, photos, templates, versions and encrypted notes.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="#user-content-files"><b>📁 Files</b></a><br><sub>Every SD card and USB stick, viewers, scanner and network drives.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-archives"><b>🗜️ Archives</b></a><br><sub>Open RAR, 7z, ZIP and more, pack ZIP, 7z and TAR.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="#user-content-calculator"><b>🧮 Calculator</b></a><br><sub>Scientific, converter with currencies, VAT and date tools.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-apps"><b>📦 Save apps</b></a><br><sub>Export installed apps as APK or .apks bundles.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="#user-content-backup"><b>💾 Backups</b></a><br><sub>One file, or automatic jobs to Drive, a folder or a server.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-look"><b>🎨 Yours</b></a><br><sub>Designs, colours, corners, fonts, icons and widgets.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="#user-content-settings"><b>⚙️ Easy to find</b></a><br><sub>Grouped settings with search, and help in every area.</sub></td>
+    <td width="50%" valign="top"><a href="#offline-by-default"><b>🔒 Offline and private</b></a><br><sub>No account, no ads. Online features are opt-in.</sub></td>
+  </tr>
+</table>
+
+## Screens
+
+<p align="center">
+  <img src="docs/readme/01-start.png" width="160" alt="">
+  <img src="docs/readme/02-calendar.png" width="160" alt="">
+  <img src="docs/readme/03-event.png" width="160" alt="">
+  <img src="docs/readme/04-tasks.png" width="160" alt="">
+  <img src="docs/readme/05-undo.png" width="160" alt="">
+  <img src="docs/readme/06-notes.png" width="160" alt="">
+  <img src="docs/readme/07-editor.png" width="160" alt="">
+  <img src="docs/readme/08-files.png" width="160" alt="">
+  <img src="docs/readme/09-calculator.png" width="160" alt="">
+  <img src="docs/readme/10-settings.png" width="160" alt="">
+  <img src="docs/readme/11-help.png" width="160" alt="">
+  <img src="docs/readme/13-setup.png" width="160" alt="">
+</p>
+
+<p align="center"><sub>The pictures are drawn after the app's screens with example data.</sub></p>
+
+## Everything it can do
+
+Tap a topic to open it. The tiles above jump to their topic.
+
+<details>
+<summary><b>🏠&nbsp; Start page</b></summary>
+<a name="start"></a>
+<br>
+
+<p align="center"><img src="docs/readme/01-start.png" width="200" alt=""></p>
+
+The app opens on one screen that never scrolls: the Heute card on top, then a tile for every area.
+
 - Heute card with today's events, tasks, a pinned note and countdowns. Each part can be switched on or off, or the whole card hidden.
 - Tiles for every module. You can reorder and hide them, and they always fit on one screen without scrolling.
 - Global search across tasks, notes, events and file names.
@@ -25,7 +90,17 @@ shows no ads. The UI is in German, and the app needs Android 10 or newer (64-bit
 - Layout: 2 columns, 3 columns or a list, tile size, neutral or tinted tiles. Long-press a tile for its own colour and symbol.
 - Heute card: detailed, compact or off, with the order of its parts and an optional greeting with your name.
 
-### Kalender
+</details>
+
+<details>
+<summary><b>📅&nbsp; Calendar</b></summary>
+<a name="calendar"></a>
+<br>
+
+<p align="center"><img src="docs/readme/02-calendar.png" width="200" alt=""> <img src="docs/readme/03-event.png" width="200" alt=""></p>
+
+Your phone's calendars and an offline calendar inside the app, together in one view.
+
 - **Views:** Monat, Woche (hours) and Liste (next 90 days). Week numbers and the first weekday (Mon/Sun/Sat) are adjustable.
 - **New event** opens in a large window with title, time, repeat, place, reminders, calendar and colour. The note field opens on tap and the window grows with it, up to almost the full screen.
 - **Events:** location (route, map, copy), several reminders, calendar, repeat and colour, plus defaults for new events. Events can be edited and moved between calendars.
@@ -36,7 +111,17 @@ shows no ads. The UI is in German, and the app needs Android 10 or newer (64-bit
 - **From other apps:** Multi-App appears for "Add to calendar", a booking shared with "Als Termin" (flight, train, hotel) becomes a prefilled event, and .ics files can be imported.
 - **Countdown** on the Heute card for trips, holidays and events you mark.
 
-### Aufgaben
+</details>
+
+<details>
+<summary><b>✅&nbsp; Tasks</b></summary>
+<a name="tasks"></a>
+<br>
+
+<p align="center"><img src="docs/readme/04-tasks.png" width="200" alt=""> <img src="docs/readme/05-undo.png" width="200" alt=""></p>
+
+Plan your day and keep lists, like Microsoft To Do, without an account.
+
 - Four tiles at the top (Mein Tag, Wichtig, Geplant, Alle) with counts, and own lists as one row of chips.
 - Mein Tag, Wichtig, Geplant and own lists, with steps, due dates, notes and reminders on the minute (with "Erledigt" and "10 Min. später").
 - Dates are read from the title: "Zahnarzt morgen 9 Uhr !" sets date, time and importance, and "#Einkauf" picks the list.
@@ -45,7 +130,17 @@ shows no ads. The UI is in German, and the app needs Android 10 or newer (64-bit
 - Tasks can be imported from text or the share menu.
 - Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 7 days under ⋮ › Zuletzt gelöscht.
 
-### Notizen
+</details>
+
+<details>
+<summary><b>📝&nbsp; Notes</b></summary>
+<a name="notes"></a>
+<br>
+
+<p align="center"><img src="docs/readme/06-notes.png" width="200" alt=""> <img src="docs/readme/07-editor.png" width="200" alt=""></p>
+
+Quick notes and checklists that save as you type and can't get lost.
+
 - Notes and checklists with folders, colours, photos and pinning. Everything saves automatically.
 - Search field always at the top. The + button opens a small menu: Notiz, Checkliste, Aus Vorlage, Foto-Notiz.
 - The editor has a toolbar at the bottom: colour, reminder, pin, lock and share.
@@ -54,7 +149,17 @@ shows no ads. The UI is in German, and the app needs Android 10 or newer (64-bit
 - Undo and redo while typing, earlier versions, and a 30-day trash with undo.
 - Note reminders, and .txt files or whole folders can be imported.
 
-### Dateien
+</details>
+
+<details>
+<summary><b>📁&nbsp; Files</b></summary>
+<a name="files"></a>
+<br>
+
+<p align="center"><img src="docs/readme/08-files.png" width="200" alt=""></p>
+
+A file manager for every storage on the phone, plus a document scanner and network drives.
+
 - **Overview order:** a slim storage bar with "Analysieren", then the file types, then Scannen and Netzwerk side by side, then recent files.
 - **Storage:** internal storage, every SD card and every USB stick or card reader (OTG, hubs), each with its name and free space. They appear and disappear live, and "Auswerfen" opens Android's storage settings.
 - **File types across all storages:** Bilder, Videos, Audio, Dokumente, Installierbar (APK/APKS/XAPK/APKM with install status), Archive, E-Books, Screenshots, Neu and Groß, each with one row of filters.
@@ -70,23 +175,57 @@ shows no ads. The UI is in German, and the app needs Android 10 or newer (64-bit
   - "WLAN-Übertragung" lets any browser on the same Wi-Fi upload and download with a 6-digit code.
   - Both run only while switched on.
 
-### Archive
+</details>
+
+<details>
+<summary><b>🗜️&nbsp; Archives</b></summary>
+<a name="archives"></a>
+<br>
+
+Open almost any archive and look inside before you extract.
+
 - Extract RAR4/RAR5, 7z, ZIP, TAR, GZ, BZ2, XZ, ISO, CAB and more (7-Zip), with passwords and split volumes.
 - Tap an archive to look inside, open single files or extract only some.
 - Pack as ZIP, 7z (AES-256) or TAR, and test archives.
 
-### Rechner
+</details>
+
+<details>
+<summary><b>🧮&nbsp; Calculator</b></summary>
+<a name="calculator"></a>
+<br>
+
+<p align="center"><img src="docs/readme/09-calculator.png" width="200" alt=""></p>
+
+A calculator with a tape, a converter and small everyday tools.
+
 - Scientific functions (sin/cos/tan with INV, ln, log, roots, powers, DEG/RAD), a short tape of the last calculations, and a history.
 - Converter with 15 categories. Currency uses ECB rates, either loaded once or automatically (opt-in).
 - Tools: VAT for any country, discount, split a bill, percent, date and working days, age, and your own formulas.
 - Settings: round, square or flat keys, vibration and key sound, comma or point as decimal separator, number of decimals.
 
-### Apps sichern
+</details>
+
+<details>
+<summary><b>📦&nbsp; Save apps</b></summary>
+<a name="apps"></a>
+<br>
+
+Keep a copy of the apps on your phone.
+
 - Lists user or system apps, with search and sorting.
 - Exports one or several apps as base APK or .apks bundles, and shares them.
 - Opens app info or uninstalls.
 
-### Backup
+</details>
+
+<details>
+<summary><b>💾&nbsp; Backup</b></summary>
+<a name="backup"></a>
+<br>
+
+Your tasks, notes, events and settings in one file, by hand or automatically.
+
 - **One file:** tasks, notes with photos, offline events, templates and settings in one ZIP, optionally password-protected (AES-256). Restore from any file, including from Google Drive.
 - **Backup jobs** for app data and chosen folders. Targets:
   - Google Drive, Dropbox or OneDrive (one ZIP via their apps)
@@ -95,24 +234,55 @@ shows no ads. The UI is in German, and the app needs Android 10 or newer (64-bit
 
   Jobs run by hand, daily or weekly, optionally only on Wi-Fi. Mirroring never deletes anything at the target.
 
-### Look and settings
+</details>
+
+<details>
+<summary><b>🎨&nbsp; Look and feel</b></summary>
+<a name="look"></a>
+<br>
+
+Make it yours, from the colours to the app icon.
+
 - System, light or dark theme, true black, 8 accent colours or your own colour.
 - Wallpaper colours (Android 12+) with a colour style (vivid, pastel, neutral, mono), a see-through mode that shows the phone wallpaper, and an optional gradient.
 - Corner roundness, font (system, rounded, serif, mono) and text size.
 - Designs: ready-made presets, save your own and share or load them as a code.
 - App icon style and colour. Calendar month view (dots, bars or titles, weekend tint, dim past days) and notes view (tiles, list or large, preview length, colours, sorting).
 - Feel: animation speed, vibration strength, swipe between areas, confetti when a list is done.
+
+</details>
+
+<details>
+<summary><b>⚙️&nbsp; Settings, help and setup</b></summary>
+<a name="settings"></a>
+<br>
+
+<p align="center"><img src="docs/readme/10-settings.png" width="200" alt=""> <img src="docs/readme/11-help.png" width="200" alt=""> <img src="docs/readme/12-help-search.png" width="200" alt=""></p>
+
+Find any setting in seconds, and get help right where you are.
+
 - **Settings** are grouped into 12 pages (Aussehen und Designs, Startseite, Kalender und Feiertage, Aufgaben und Notizen, Dateien, Rechner, Bedienung, Widgets und Schnelleinstellungen, Sperre und Berechtigungen, Sicherung, Online-Funktionen, Hilfe und Über). Each row shows the current state. A search at the top finds any setting, and four quick switches (Dunkel, Sperre, Updates, Sichern) sit above the groups.
 - First-start setup: choose "Schnell" (look, calendar, lock) or "Ausführlich" (also holidays, permissions, online features and start page), with "Schritt 3 von 8" and the step name at the top. It ends on an "Alles bereit" page with what you set and three tips. It can be run again from Einstellungen › Hilfe und Über.
-- Optional lock for the whole app or only notes, with fingerprint or password.
-- Widgets: Heute, Mein Tag, Schnelle Notiz and Lesezeichen, with opacity, light/dark colours and text size. Quick settings tiles: new note, new task, calculator, scanner and QR code.
 - **In-app help** (Einstellungen › Hilfe und Über, or "Hilfe zu …" in every area's ⋮ menu and the area switcher): a "Neu in Version" card, topics with icons, search that shows matching tips with the words highlighted and a button that jumps to the setting, and numbered steps with "Hinführen".
 - Empty screens show a symbol and a short hint instead of a blank page.
 
+</details>
+
+<details>
+<summary><b>🧩&nbsp; Widgets, quick tiles and lock</b></summary>
+<a name="extras"></a>
+<br>
+
+Small things that make daily use quicker and safer.
+
+- Optional lock for the whole app or only notes, with fingerprint or password.
+- Widgets: Heute, Mein Tag, Schnelle Notiz and Lesezeichen, with opacity, light/dark colours and text size. Quick settings tiles: new note, new task, calculator, scanner and QR code.
+
+</details>
+
 ## Offline by default
 
-Everything works without internet. These online features stay off until you switch them on
-(Einstellungen › Online-Funktionen, or the first-start setup):
+Everything works without internet. There is no account, no tracking and no ads. These online features stay off until you switch them on (Einstellungen › Online-Funktionen, or the first-start setup):
 
 | Feature | Goes to |
 |---|---|
@@ -121,14 +291,25 @@ Everything works without internet. These online features stay off until you swit
 | School holidays | public school-holiday data |
 | Backup jobs and network connections | only the targets you set up |
 
-## Install and updates
+## Install
 
-Download the APK from the latest [release](https://github.com/patschgoo/Multi-App/releases/latest).
-Einstellungen › Hilfe und Über has "Nach Updates suchen". With automatic updates switched on, the app
-checks twice a day, daily or weekly (optionally only on Wi-Fi) and installs silently. On
-Android 12+ this needs no tap from the second update on.
+Multi-App is only available here on GitHub, not on Google Play. The app can update itself from this page.
 
-## Build and release
+1. Download the newest APK from the [latest release](../../releases/latest).
+2. Open it on your phone and allow the installation when Android asks.
+3. The first start asks a few questions: "Schnell" takes three, "Ausführlich" goes through everything. You can also restore a backup from your old phone there.
+
+<details>
+<summary><b>Updating</b></summary>
+<br>
+
+Open Einstellungen › Hilfe und Über and tap **Nach Updates suchen**. With automatic updates switched on (off by default, recommended), the app checks twice a day, daily or weekly, optionally only on Wi-Fi, and installs silently. On Android 12 and newer this needs no tap from the second update on. Your data stays.
+
+</details>
+
+<details>
+<summary><b>Building from source</b></summary>
+<br>
 
 The "Build APK" workflow builds a release APK and runs the unit tests on every push and pull
 request. Every push to `main` publishes a GitHub release `v1.0.<run number>` (versionCode = run
@@ -146,3 +327,5 @@ To build locally, run `gradle :app:assembleRelease` with the Android SDK install
 Built with Kotlin 2.0 and Jetpack Compose (Material 3). Libraries: 7-Zip-JBinding, zip4j,
 Commons Compress, OpenCV, CameraX, ML Kit text recognition, Google code scanner, JSch, smbj,
 Commons Net, OkHttp and WorkManager.
+
+</details>
