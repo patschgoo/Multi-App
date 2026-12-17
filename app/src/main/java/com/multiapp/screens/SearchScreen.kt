@@ -54,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.foundation.layout.statusBarsPadding
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -68,15 +69,18 @@ fun SearchScreen(nav: Nav, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BackHandler { onClose() }
-    val hits by produceState(emptyList<Hit>(), q) {
+    // The hits together with the words they were found for, so "Nichts gefunden" only shows once the search is done
+    val found by produceState<Pair<String, List<Hit>>>("" to emptyList(), q) {
         val s = q.trim()
-        if (s.length < 2) { value = emptyList(); return@produceState }
+        if (s.length < 2) { value = s to emptyList(); return@produceState }
         delay(250) // wait until typing pauses
-        value = search(ctx, nav, s, onClose)
+        value = s to search(ctx, nav, s, onClose)
     }
+    val hits = found.second
+    val searching = q.trim().length >= 2 && found.first != q.trim()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = 1f)) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(top = 36.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }
                 TextField(q, { q = it }, Modifier.weight(1f).focusRequester(focus), singleLine = true,
                     placeholder = { Text("Notizen, Aufgaben, Termine, Dateien") },
@@ -85,7 +89,8 @@ fun SearchScreen(nav: Nav, onClose: () -> Unit) {
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
                 if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Rounded.Close, "Leeren") }
             }
-            if (q.trim().length >= 2 && hits.isEmpty()) Text("Nichts gefunden", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (searching) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            else if (q.trim().length >= 2 && hits.isEmpty()) Text("Nichts gefunden", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
                 hits.groupBy { it.mod }.forEach { (mod, list) ->
                     item(key = "h" + mod.name) {
