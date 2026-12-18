@@ -19,7 +19,7 @@ object Help {
 
     /** Help chapter for each area of the app, for "Hilfe zu …" in its menu. */
     val forModule = mapOf("KALENDER" to "kalender", "AUFGABEN" to "aufgaben", "NOTIZEN" to "notizen", "DATEIEN" to "dateien",
-        "RECHNER" to "rechner", "ARCHIVE" to "archive", "APPS" to "apps", "WERKZEUGE" to "werkzeuge", "EINSTELLUNGEN" to "einstellungen")
+        "RECHNER" to "rechner", "ARCHIVE" to "archive", "APPS" to "apps", "WERKZEUGE" to "werkzeuge", "TRESOR" to "tresor", "EINSTELLUNGEN" to "einstellungen")
 
     /** Small symbols that tips show inline, written as {name} in the text. */
     val symbolWords = mapOf("add" to "Plus", "apps" to "Raster", "search" to "Lupe", "eye" to "Auge", "tune" to "Regler", "more" to "Mehr")

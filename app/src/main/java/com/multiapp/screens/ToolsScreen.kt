@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.multiapp.data.Safe
 import com.multiapp.data.ToolFiles
 import com.multiapp.ui.IconTile
 import com.multiapp.ui.Mod
@@ -30,21 +29,22 @@ import com.multiapp.ui.toast
 enum class ToolPart(val key: String, val title: String, val info: String, val icon: ImageVector, val color: Color) {
     PDF("pdf", "PDF", "Zusammenfügen, teilen, Seiten ordnen, unterschreiben, Formulare", Icons.Rounded.PictureAsPdf, Color(0xFFD32F2F)),
     BILD("bild", "Bilder", "Verkleinern, zuschneiden, drehen, Standort entfernen", Icons.Rounded.Image, Color(0xFF0277BD)),
-    TRESOR("tresor", "Tresor", "Verschlüsselte Fotos und Dateien", Icons.Rounded.Lock, Color(0xFF5E35B1)),
+    SCAN("scan", "Dokument scannen", "Kamera, Ränder finden, Text erkennen, als PDF", Icons.Rounded.DocumentScanner, Color(0xFFD9622B)),
+    QR("qr", "QR-Code", "QR- und Barcodes lesen, auch aus Bildern, mit Verlauf", Icons.Rounded.QrCodeScanner, Color(0xFF2E7D5B)),
 }
 
-/** Werkzeuge: PDF, Bilder and Tresor, each opened from a big card. */
+/** Werkzeuge: PDF, Bilder, document scanner and QR scanner, each opened from a big card. */
 @Composable
 fun ToolsScreen(nav: Nav) {
     val ctx = LocalContext.current
     var part by rememberSaveable { mutableStateOf<String?>(null) }
-    // a file handed over from Dateien: "pdf:<path>", "bild:<path>", "tresor-add:<paths>"
+    // a file handed over from Dateien: "pdf:<path>", "bild:<path>"
     var handover by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(nav.pending) {
         val a = nav.takeFor(Mod.WERKZEUGE) ?: return@LaunchedEffect
         val k = a.substringBefore(':')
-        ToolPart.entries.firstOrNull { it.key == k || (k == "tresor-add" && it == ToolPart.TRESOR) }?.let { part = it.key }
-        handover = a.substringAfter(':', "").ifEmpty { null }?.let { if (k == "tresor-add") "add:$it" else it }
+        ToolPart.entries.firstOrNull { it.key == k && (it == ToolPart.PDF || it == ToolPart.BILD) }?.let { part = it.key }
+        handover = a.substringAfter(':', "").ifEmpty { null }
     }
     val cur = ToolPart.entries.firstOrNull { it.key == part }
     BackHandler(enabled = cur != null) { part = null }
@@ -52,13 +52,19 @@ fun ToolsScreen(nav: Nav) {
     when (cur) {
         ToolPart.PDF -> PdfTools(nav, handover, { handover = null }, back)
         ToolPart.BILD -> ImageTools(nav, handover, { handover = null }, back)
-        ToolPart.TRESOR -> SafeTools(nav, handover, { handover = null }, back)
+        ToolPart.SCAN, ToolPart.QR -> part = null
         null -> Scaffold(topBar = { ModuleTopBar("Werkzeuge", nav) }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ToolPart.entries.chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
                         row.forEach { p ->
-                            Surface(onClick = { part = p.key }, shape = rs(20), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            Surface(onClick = {
+                                when (p) {
+                                    ToolPart.SCAN -> nav.open(Mod.DATEIEN, "scan")
+                                    ToolPart.QR -> com.multiapp.data.QrScanner.scanning = true
+                                    else -> part = p.key
+                                }
+                            }, shape = rs(20), color = MaterialTheme.colorScheme.surfaceContainerLowest,
                                 modifier = Modifier.weight(1f).fillMaxHeight()) {
                                 Column(Modifier.padding(16.dp)) {
                                     IconTile(p.icon, p.color, 44.dp)
@@ -70,16 +76,21 @@ fun ToolsScreen(nav: Nav) {
                         }
                     }
                 }
-                Text("Alles läuft offline auf dem Handy. Tipp: In Dateien hat jede PDF und jedes Bild im Menü ⋮ „Mit Werkzeugen bearbeiten“.",
+                Text("Alles läuft offline auf dem Handy. Tipp: In Dateien eine PDF oder ein Bild lange antippen, dann ⋮ › „Mit Werkzeugen bearbeiten“.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
             }
         }
     }
 }
 
-private fun partInfo(p: ToolPart): String = when (p) {
-    ToolPart.TRESOR -> if (Safe.open) "Offen · ${Safe.items.size} Dateien" else p.info
-    else -> p.info
+private fun partInfo(p: ToolPart): String = p.info
+
+/** The Tresor tile. Files from Dateien arrive as "add:<paths>". */
+@Composable
+fun SafeScreen(nav: Nav) {
+    var handover by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(nav.pending) { nav.takeFor(Mod.TRESOR)?.let { handover = it } }
+    SafeTools(nav, handover, { handover = null }) { nav.home() }
 }
 
 /** Top bar of a Werkzeuge area: back goes to the Werkzeuge overview. */

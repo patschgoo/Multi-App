@@ -309,7 +309,7 @@ fun FilesScreen(nav: Nav) {
                                         selMenu = false
                                         val paths = selected.joinToString("\n") { it.absolutePath }
                                         selected = emptySet()
-                                        nav.open(Mod.WERKZEUGE, "tresor-add:$paths")
+                                        nav.open(Mod.TRESOR, "add:$paths")
                                     })
                                     if (v is FView.Dir) DropdownMenuItem(text = { Text("Auswahl umkehren") }, onClick = {
                                         selMenu = false

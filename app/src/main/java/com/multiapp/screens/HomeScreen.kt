@@ -212,7 +212,15 @@ fun HomeScreen(nav: Nav) {
                     })
                 }
                 val tiles = orderedTiles(settings).filter { it.name !in settings.hiddenTiles }
-                val cols = when (Store.look.homeLayout) { 1 -> 3; 2 -> 1; else -> 2 }
+                val chosen = when (Store.look.homeLayout) { 1 -> 3; 2 -> 1; else -> 2 }
+                // Many tiles: rows that would get too low switch to one more column, so all fit evenly on one screen
+                val room = maxHeight - (if (settings.showCard) cardMax else 0.dp)
+                fun rowH(c: Int) = room / ((tiles.size + c - 1) / c).coerceAtLeast(1)
+                val cols = when {
+                    chosen == 1 && rowH(1) < 48.dp -> if (rowH(2) < 56.dp) 3 else 2
+                    chosen == 2 && rowH(2) < 56.dp -> 3
+                    else -> chosen
+                }
                 val gap = if (cols == 1) 8.dp else 10.dp
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
                     tiles.chunked(cols).forEach { row ->
@@ -373,7 +381,8 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     Mod.RECHNER -> Store.calcHistory.lastOrNull()?.substringAfterLast("= ")?.let { "Letzte: $it" } ?: "Rechnen & Umrechnen"
     Mod.ARCHIVE -> Store.archives.lastOrNull()?.name ?: "RAR, 7z, ZIP entpacken"
     Mod.APPS -> "Apps als APK sichern"
-    Mod.WERKZEUGE -> if (com.multiapp.data.Safe.open) "Tresor ist offen" else "PDF, Bilder, Tresor"
+    Mod.WERKZEUGE -> "PDF, Bilder, Scanner, QR"
+    Mod.TRESOR -> if (com.multiapp.data.Safe.open) "Offen · ${com.multiapp.data.Safe.items.size} Dateien" else "Verschlüsselte Fotos und Dateien"
     Mod.EINSTELLUNGEN -> "Aussehen, Sperre, Sicherung"
 }
 

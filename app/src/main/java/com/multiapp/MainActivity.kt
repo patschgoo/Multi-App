@@ -120,6 +120,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             Mod.ARCHIVE -> ArchiveScreen(n)
                             Mod.APPS -> AppsScreen(n)
                             Mod.WERKZEUGE -> com.multiapp.screens.ToolsScreen(n)
+                            Mod.TRESOR -> com.multiapp.screens.SafeScreen(n)
                             Mod.EINSTELLUNGEN -> SettingsScreen(n)
                         }
                     }
@@ -129,6 +130,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                     com.multiapp.screens.Confetti()
                     val lockShown = AppLock.blocks(notes = n.current == Mod.NOTIZEN)
+                    // own QR scanner (camera inside Multi-App), over every screen
+                    if (!lockShown && com.multiapp.data.QrScanner.scanning) com.multiapp.screens.QrScanScreen(n)
                     if (!lockShown) com.multiapp.data.QrScanner.result?.let { com.multiapp.screens.QrResultDialog(it, n) }
                     if (lockShown)
                         LockScreen(if (AppLock.scope == AppLock.Scope.NOTES) "Notizen sind gesperrt" else "Multi-App ist gesperrt")
