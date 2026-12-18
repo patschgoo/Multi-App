@@ -137,7 +137,7 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 - "Plane deinen Tag" suggests tasks for Mein Tag, with an optional morning notification.
 - Repeats: daily, weekly, monthly, yearly, every N days/weeks/months, chosen weekdays, with an end date or counted from completion.
 - Tasks can be imported from text or the share menu.
-- Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 7 days under ⋮ › Papierkorb. Optionally, done tasks move there by themselves after 90 days.
+- Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 7 days under ⋮ › Papierkorb. ⋮ › Erledigte aufräumen moves all done tasks of the list there at once; optionally they move there by themselves after 90 days.
 
 </details>
 
@@ -153,7 +153,7 @@ Quick notes and checklists that save as you type and can't get lost.
 - Notes and checklists with folders, colours, photos and pinning. Everything saves automatically.
 - Search field always at the top. The + button opens a small menu: Notiz, Checkliste, Aus Vorlage, Foto-Notiz.
 - The editor has a toolbar at the bottom: colour, reminder, pin, lock and share.
-- Locked notes are encrypted with their password (AES-256).
+- Locked notes are encrypted with their password (AES-256): title, text, checklist, photos and voice memo.
 - Templates (packing list, shopping, moving, meeting, week plan, recipe) and your own templates.
 - Undo and redo while typing, earlier versions, and a 30-day trash with undo.
 - Note reminders, and .txt files or whole folders can be imported.
@@ -180,7 +180,7 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **Document scanner:** live page outline, auto capture, crop with magnifier, clean-up presets, on-device text recognition, searchable PDFs with a suggested name. Edge detection and clean-up come from [Docs+](https://github.com/patschgoo/docs-).
 - **Netzwerk:**
   - Browse and transfer files on a Raspberry Pi or Linux (SFTP), Windows/NAS shares (SMB), FTP and Nextcloud (WebDAV).
-  - "Zugriff vom PC" turns the phone into an FTP drive.
+  - "Zugriff vom PC" turns the phone into an FTP drive. It and the browser transfer switch themselves off after 30 minutes without use.
   - "WLAN-Übertragung" lets any browser on the same Wi-Fi upload and download with a 6-digit code.
   - Both run only while switched on, only on Wi-Fi or with the hotspot on, and only for devices in the same network.
   - SFTP shows the server's fingerprint on the first connection, before the password is sent.
@@ -343,9 +343,8 @@ Open Einstellungen › Hilfe und Über and tap **Nach Updates suchen**. With aut
 <br>
 
 The "Build APK" workflow builds a release APK and runs the unit tests on every push and pull
-request. Every push to `main` publishes a GitHub pre-release `v1.0.<run number>` ("Vorabversion", versionCode = run
-number) with the squash commit message as release notes. The app's updater ignores pre-releases. After a check on the phone,
-the "Release freigeben" workflow (or "Set as the latest release" on the release page) makes it the latest release. The release is signed with the
+request. Every push to `main` publishes GitHub release `v1.0.<run number>` (versionCode = run
+number) as the latest release, with the squash commit message as release notes. The app's updater offers it right away. The release is signed with the
 release key from two repository secrets:
 
 - `KEYSTORE_BASE64`: the PKCS12 keystore (alias `multiapp`), base64-encoded

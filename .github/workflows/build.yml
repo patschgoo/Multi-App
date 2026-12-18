@@ -67,7 +67,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           git log -1 --format=%B | sed '/^Co-Authored-By:/d;/^Claude-Session:/d' > notes.md
-          # Every build from main starts as a "Vorabversion" (pre-release): the app's updater ignores it until it is
-          # promoted with the "Release freigeben" workflow after a check on the phone.
+          # Every build from main is published as the latest release right away, so the app's updater offers it.
+          # (The "Release freigeben" workflow stays for older pre-releases.)
           gh release create "v1.0.${VERSION_CODE}" "Multi-App-1.0.${VERSION_CODE}.apk" \
-            --title "Multi-App 1.0.${VERSION_CODE} (Vorabversion)" --notes-file notes.md --target "$GITHUB_SHA" --prerelease
+            --title "Multi-App 1.0.${VERSION_CODE}" --notes-file notes.md --target "$GITHUB_SHA" --latest

@@ -58,7 +58,8 @@ data class Note(
     val passHash: String? = null,
     val checklist: Boolean = false,
     val items: List<Step> = emptyList(),
-    val image: String? = null,
+    /** photos (files/images, JPEG; encrypted on disk while the note is locked, see NoteVault) */
+    val photos: List<String> = emptyList(),
     val modified: Long = System.currentTimeMillis(),
     val reminder: Long? = null,
     /** encrypted text + checklist of a locked note (see NoteVault) */
@@ -71,9 +72,13 @@ data class Note(
     val memo: String? = null,
 ) {
     val locked get() = passHash != null
-    /** Deletes the note's photo and voice memo. */
-    fun deleteFiles() { image?.let { File(it).delete() }; memo?.let { File(it).delete() } }
-    val displayTitle get() = title.ifBlank { (if (checklist) items.firstOrNull()?.title else body.lineSequence().firstOrNull()) ?: "" }.ifBlank { "Ohne Titel" }
+    /** The first photo (list cover). */
+    val image get() = photos.firstOrNull()
+    /** Photos and voice memo: the files that belong to this note. */
+    val files get() = photos + listOfNotNull(memo)
+    /** Deletes the note's photos and voice memo. */
+    fun deleteFiles() { files.forEach { File(it).delete() } }
+    val displayTitle get() = if (locked && title.isBlank()) "Gesperrte Notiz" else title.ifBlank { (if (checklist) items.firstOrNull()?.title else body.lineSequence().firstOrNull()) ?: "" }.ifBlank { "Ohne Titel" }
 }
 
 data class ArchiveEntry(val name: String, val info: String, val kind: String, val time: Long = System.currentTimeMillis())
@@ -536,7 +541,7 @@ object Store {
     fun noteTo(n: Note) = JSONObject().put("id", n.id).put("title", n.title).put("body", n.body)
         .put("folder", n.folder ?: JSONObject.NULL).put("color", n.color).put("pinned", n.pinned)
         .put("pass", n.passHash ?: JSONObject.NULL).put("check", n.checklist).put("items", stepsTo(n.items))
-        .put("image", n.image ?: JSONObject.NULL).put("modified", n.modified).put("rem", n.reminder ?: JSONObject.NULL)
+        .put("image", n.image ?: JSONObject.NULL).put("photos", JSONArray(n.photos)).put("modified", n.modified).put("rem", n.reminder ?: JSONObject.NULL)
         .put("enc", n.cipher ?: JSONObject.NULL).put("created", n.created)
         .apply { n.memo?.let { put("memo", it) } }
         .withExtra(n.extra)
@@ -545,13 +550,13 @@ object Store {
         id = o.getLong("id"), title = o.optString("title"), body = o.optString("body"),
         folder = o.optStringOrNull("folder"), color = o.optInt("color"), pinned = o.optBoolean("pinned"),
         passHash = o.optStringOrNull("pass"), checklist = o.optBoolean("check"), items = stepsFrom(o.optJSONArray("items")),
-        image = o.optStringOrNull("image"), modified = o.optLong("modified"), reminder = o.optLongOrNull("rem"),
+        photos = o.optJSONArray("photos")?.toStrList() ?: listOfNotNull(o.optStringOrNull("image")), modified = o.optLong("modified"), reminder = o.optLongOrNull("rem"),
         cipher = o.optStringOrNull("enc"), created = o.optLong("created", o.optLong("modified")), extra = o.extraKeys(NOTE_KEYS),
         memo = o.optStringOrNull("memo"),
     )
 
     private val TASK_KEYS = setOf("id", "title", "list", "imp", "myDay", "due", "rem", "done", "doneAt", "steps", "note", "created", "rep")
-    private val NOTE_KEYS = setOf("id", "title", "body", "folder", "color", "pinned", "pass", "check", "items", "image", "modified", "rem", "enc", "created", "memo")
+    private val NOTE_KEYS = setOf("id", "title", "body", "folder", "color", "pinned", "pass", "check", "items", "image", "photos", "modified", "rem", "enc", "created", "memo")
 
     /** Keys of [this] not in [known] as JSON text (fields of a newer version), or null. */
     private fun JSONObject.extraKeys(known: Set<String>): String? {

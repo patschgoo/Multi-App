@@ -245,6 +245,7 @@ fun MemoRecordPanel(onSaved: (File) -> Unit, onCancel: () -> Unit) {
     var secs by remember { mutableIntStateOf(0) }
     var level by remember { mutableFloatStateOf(0f) }
     val cancel by rememberUpdatedState(onCancel)
+    val saved by rememberUpdatedState(onSaved)
     fun begin() {
         val r = VoiceMemo.Recorder(ctx, VoiceMemo.newFile(ctx))
         if (r.start()) rec = r else { toast(ctx, "Das Mikrofon ist gerade nicht verfügbar."); cancel() }
@@ -256,7 +257,14 @@ fun MemoRecordPanel(onSaved: (File) -> Unit, onCancel: () -> Unit) {
         if (SpeechIn.hasPermission(ctx)) begin() else runCatching { perm.launch(Manifest.permission.RECORD_AUDIO) }.onFailure { cancel() }
     }
     LaunchedEffect(rec) { while (rec != null) { delay(200); level = rec?.level() ?: 0f; secs = (((System.currentTimeMillis() - (rec?.startedAt ?: 0L)) / 1000).toInt()) } }
-    DisposableEffect(Unit) { onDispose { rec?.cancel(); rec = null } }
+    // Leaving the note while recording keeps what was recorded so far.
+    DisposableEffect(Unit) {
+        onDispose {
+            val r = rec ?: return@onDispose
+            rec = null
+            if (r.stop()) { saved(r.file); toast(ctx, "Sprachmemo gespeichert") }
+        }
+    }
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -278,8 +286,19 @@ fun MemoRecordPanel(onSaved: (File) -> Unit, onCancel: () -> Unit) {
 
 /** Play a note's voice memo: play/pause, progress, length, remove. */
 @Composable
-fun MemoPlayer(path: String, onDelete: () -> Unit, modifier: Modifier = Modifier) {
-    val total = remember(path) { VoiceMemo.durationMs(path) }
+fun MemoPlayer(path: String, onDelete: () -> Unit, modifier: Modifier = Modifier, noteId: Long? = null) {
+    // A locked note's memo is encrypted on disk: it is decrypted into memory only and played from there.
+    var bytes by remember(path) { mutableStateOf<ByteArray?>(null) }
+    var total by remember(path) { mutableLongStateOf(0L) }
+    LaunchedEffect(path, noteId) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val sealed = noteId != null && com.multiapp.data.NoteVault.isSealed(File(path))
+            if (sealed) {
+                bytes = com.multiapp.data.NoteVault.readFile(noteId!!, path)
+                total = bytes?.let { VoiceMemo.durationMs(it) } ?: 0L
+            } else total = VoiceMemo.durationMs(path)
+        }
+    }
     var player by remember(path) { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember(path) { mutableStateOf(false) }
     var pos by remember(path) { mutableLongStateOf(0L) }
@@ -289,7 +308,9 @@ fun MemoPlayer(path: String, onDelete: () -> Unit, modifier: Modifier = Modifier
     fun toggle() {
         val p = player ?: runCatching {
             MediaPlayer().apply {
-                setDataSource(path); prepare()
+                val b = bytes
+                if (b != null) setDataSource(VoiceMemo.Source(b)) else setDataSource(path)
+                prepare()
                 setOnCompletionListener { playing = false; pos = 0L }
             }
         }.getOrNull()?.also { player = it }

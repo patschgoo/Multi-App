@@ -35,7 +35,7 @@ class WebServer(private val root: File, val pin: String, val port: Int = 8080, p
                 val c = runCatching { s.accept() }.getOrNull() ?: break
                 // Only devices in the local network (Wi-Fi, hotspot)
                 if (!LocalNet.isLocal(c.inetAddress)) { runCatching { c.close() }; continue }
-                pool.execute { runCatching { c.soTimeout = 60_000; handle(c) }; runCatching { c.close() } }
+                pool.execute { runCatching { c.soTimeout = 60_000; ShareService.busy { handle(c) } }; runCatching { c.close() } }
             }
         }
     }

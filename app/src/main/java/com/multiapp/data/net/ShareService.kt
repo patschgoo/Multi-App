@@ -46,6 +46,17 @@ class ShareService : Service() {
         var ftpLocked by mutableStateOf(false)
         var webLocked by mutableStateOf(false)
 
+        /** Switches itself off after this long without any request from a PC or browser. */
+        const val IDLE_MS = 30 * 60_000L
+        @Volatile private var lastUse = System.currentTimeMillis()
+        private val running = java.util.concurrent.atomic.AtomicInteger(0)
+
+        /** Runs one request or command of a client; while any runs, and for [IDLE_MS] after, the servers stay on. */
+        fun <T> busy(block: () -> T): T {
+            running.incrementAndGet(); lastUse = System.currentTimeMillis()
+            try { return block() } finally { lastUse = System.currentTimeMillis(); running.decrementAndGet() }
+        }
+
         private var ftp: FtpServer? = null
         private var web: WebServer? = null
 
@@ -113,7 +124,9 @@ class ShareService : Service() {
         if (!wantFtp) { ftp?.stop(); ftp = null }
         if (!wantWeb) { web?.stop(); web = null }
         ftpOn = ftp != null; webOn = web != null
+        if (starting) lastUse = System.currentTimeMillis()
         watchNetwork()
+        watchIdle()
         if (!ftpOn && !webOn) { stopSelf(); return START_NOT_STICKY }
         getSystemService(NotificationManager::class.java).notify(7, note())
         return START_NOT_STICKY
@@ -132,6 +145,7 @@ class ShareService : Service() {
         return NotificationCompat.Builder(this, "share")
             .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
             .setContentTitle("Dateiübertragung ist an")
+            .setSubText("Aus nach 30 Min. ohne Nutzung")
             .setContentText(lines.joinToString(" · ").ifEmpty { "Startet …" })
             .setOngoing(true).setContentIntent(open)
             .addAction(0, "Stoppen", stop)
@@ -139,6 +153,30 @@ class ShareService : Service() {
     }
 
     private var netCb: ConnectivityManager.NetworkCallback? = null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val idleCheck = object : Runnable {
+        override fun run() {
+            if (ftp == null && web == null) return
+            if (running.get() == 0 && System.currentTimeMillis() - lastUse >= IDLE_MS) {
+                stopSelf()
+                runCatching {
+                    getSystemService(NotificationManager::class.java).notify(8, NotificationCompat.Builder(this@ShareService, "share")
+                        .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
+                        .setContentTitle("Dateiübertragung ausgeschaltet")
+                        .setContentText("30 Minuten lang nicht benutzt. In Dateien › Netzwerk wieder einschalten.")
+                        .setAutoCancel(true).build())
+                }
+                return
+            }
+            handler.postDelayed(this, 60_000L)
+        }
+    }
+
+    /** Checks every minute whether the servers were used in the last 30 minutes. */
+    private fun watchIdle() {
+        handler.removeCallbacks(idleCheck)
+        if (ftp != null || web != null) handler.postDelayed(idleCheck, 60_000L)
+    }
 
     private fun refresh() { runCatching { getSystemService(NotificationManager::class.java).notify(7, note()) } }
 
@@ -158,6 +196,7 @@ class ShareService : Service() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(idleCheck)
         netCb?.let { cb -> runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
         netCb = null
         ftp?.stop(); ftp = null; web?.stop(); web = null

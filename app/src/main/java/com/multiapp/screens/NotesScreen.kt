@@ -111,6 +111,16 @@ import com.multiapp.data.Note
 import com.multiapp.data.Step
 import com.multiapp.data.Store
 import com.multiapp.data.NoteVault
+import com.multiapp.data.NotePhotos
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.produceState
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.Fullscreen
 import com.multiapp.ui.ConfirmDialog
 import com.multiapp.ui.ModuleTopBar
 import com.multiapp.ui.Nav
@@ -159,22 +169,35 @@ fun NotesScreen(nav: Nav) {
         undoFor = null
     }
 
-    fun create(checklist: Boolean, image: String? = null) {
-        val n = Note(folder = folder.takeIf { it != ALL }, checklist = checklist, image = image, items = if (checklist) listOf(Step("")) else emptyList())
+    fun create(checklist: Boolean, photos: List<String> = emptyList()) {
+        val n = Note(folder = folder.takeIf { it != ALL }, checklist = checklist, photos = photos, items = if (checklist) listOf(Step("")) else emptyList())
         Store.upsertNote(n)
         openId = n.id
-    }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp: Bitmap? ->
-        if (bmp != null) {
-            val dir = File(ctx.filesDir, "images").apply { mkdirs() }
-            val f = File(dir, "${System.currentTimeMillis()}.jpg")
-            f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-            create(false, f.absolutePath)
-        }
     }
     var importMenu by remember { mutableStateOf(false) }
     var fabOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // Foto-Notiz: the camera app saves the full photo into a temp file, which becomes the note's photo
+    var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val f = cameraFile?.let { File(it) }
+        cameraFile = null
+        if (f != null) scope.launch {
+            val path = if (ok) withContext(Dispatchers.IO) { NotePhotos.importFile(ctx, f) } else { f.delete(); null }
+            if (path != null) create(false, listOf(path)) else if (ok) toast(ctx, "Das Foto konnte nicht gespeichert werden.")
+        }
+    }
+    fun takePhoto() {
+        val (f, uri) = NotePhotos.cameraTarget(ctx)
+        cameraFile = f.absolutePath
+        runCatching { camera.launch(uri) }.onFailure { cameraFile = null; toast(ctx, "Keine Kamera-App gefunden") }
+    }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            val paths = withContext(Dispatchers.IO) { uris.mapNotNull { NotePhotos.import(ctx, it) } }
+            if (paths.isNotEmpty()) create(false, paths) else toast(ctx, "Die Fotos konnten nicht gelesen werden.")
+        }
+    }
     val pickTxt = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             val docs = withContext(Dispatchers.IO) { Importers.docsFromFiles(ctx, uris) }
@@ -193,7 +216,7 @@ fun NotesScreen(nav: Nav) {
         when (val a = nav.takeFor(Mod.NOTIZEN) ?: return@LaunchedEffect) {
             "new" -> create(false)
             "newcheck" -> create(true)
-            "photo" -> runCatching { camera.launch(null) }.onFailure { toast(ctx, "Keine Kamera-App gefunden") }
+            "photo" -> takePhoto()
             "import" -> importMenu = true
             "templates" -> pickTemplate = true
             else -> if (a?.startsWith("text:") == true) {
@@ -252,7 +275,8 @@ fun NotesScreen(nav: Nav) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 androidx.compose.animation.AnimatedVisibility(fabOpen) {
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        listOf(Triple(Icons.Rounded.PhotoCamera, "Foto-Notiz") { runCatching { camera.launch(null) }.onFailure { toast(ctx, "Keine Kamera-App gefunden") }; Unit },
+                        listOf(Triple(Icons.Rounded.PhotoLibrary, "Aus Galerie") { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            Triple(Icons.Rounded.PhotoCamera, "Foto-Notiz") { takePhoto() },
                             Triple(Icons.Rounded.Dashboard, "Aus Vorlage") { pickTemplate = true },
                             Triple(Icons.Rounded.Checklist, "Checkliste") { create(true) },
                             Triple(Icons.Rounded.Edit, "Notiz") { create(false) }).forEach { (ic, label, act) ->
@@ -383,7 +407,8 @@ private fun NoteCard(n: Note, onClick: () -> Unit) {
     ) {
         Column {
             if (n.image != null && !n.locked) {
-                val bmp = remember(n.image) { runCatching { BitmapFactory.decodeFile(n.image) }.getOrNull() }
+                val path = n.image!!
+                val bmp by produceState<Bitmap?>(null, path) { value = withContext(Dispatchers.IO) { NotePhotos.load(n.id, path, 720) } }
                 bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().height(110.dp), contentScale = ContentScale.Crop) }
             }
             Column(Modifier.padding(12.dp)) {
@@ -438,7 +463,9 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
     var recording by remember(n.id) { mutableStateOf(false) }
     var transcribing by remember(n.id) { mutableStateOf(false) }
     var delMemo by remember { mutableStateOf(false) }
+    var viewPhoto by remember(n.id) { mutableStateOf<String?>(null) }
     val alive = remember(n.id) { java.util.concurrent.atomic.AtomicBoolean(true) }
+    val photoScope = rememberCoroutineScope()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     // Undo/redo while editing: snapshots of (title, body, items), taken after a short pause in typing.
     val undo = remember(n.id) { mutableStateListOf<Triple<String, String, List<Step>>>() }
@@ -453,7 +480,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
 
     fun put(x: Note) = Store.upsertNote(NoteVault.seal(x))
     fun current() = (Store.notes.firstOrNull { it.id == n.id } ?: n).copy(title = title, body = body, items = items)
-    fun isEmpty(x: Note) = x.title.isBlank() && x.body.isBlank() && x.items.none { it.title.isNotBlank() } && x.image == null && x.memo == null
+    fun isEmpty(x: Note) = x.title.isBlank() && x.body.isBlank() && x.items.none { it.title.isNotBlank() } && x.photos.isEmpty() && x.memo == null
     fun save(x: Note = current()) {
         if (deleted) return
         if (isEmpty(x)) { Store.deleteNote(x.id, forGood = true); deleted = true }
@@ -476,6 +503,25 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         onDispose { alive.set(false); owner.lifecycle.removeObserver(obs); save() }
     }
     BackHandler { close() }
+
+    // more photos: camera (full size) or gallery; on a locked note they are encrypted right after (NoteVault.seal)
+    fun addPhotos(paths: List<String>) {
+        if (paths.isEmpty()) { toast(ctx, "Das Foto konnte nicht gespeichert werden."); return }
+        val c = current()
+        put(c.copy(photos = c.photos + paths))
+    }
+    var cameraFile by rememberSaveable(n.id) { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val f = cameraFile?.let { File(it) }
+        cameraFile = null
+        if (f != null) photoScope.launch {
+            if (!ok) { f.delete(); return@launch }
+            addPhotos(listOfNotNull(withContext(Dispatchers.IO) { NotePhotos.importFile(ctx, f) }))
+        }
+    }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        if (uris.isNotEmpty()) photoScope.launch { addPhotos(withContext(Dispatchers.IO) { uris.mapNotNull { NotePhotos.import(ctx, it) } }) }
+    }
 
     val bg = if (n.color > 0) NoteColors[n.color] else MaterialTheme.colorScheme.surface
     val fg = noteFg(n) ?: MaterialTheme.colorScheme.onSurface
@@ -507,6 +553,15 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                             val x = if (c.checklist) c.copy(checklist = false, body = c.items.joinToString("\n") { it.title }, items = emptyList())
                             else c.copy(checklist = true, items = c.body.lines().filter { it.isNotBlank() }.map { Step(it.trim()) }.ifEmpty { listOf(Step("")) }, body = "")
                             body = x.body; items = x.items; put(x)
+                        })
+                        DropdownMenuItem(text = { Text("Foto aufnehmen") }, leadingIcon = { Icon(Icons.Rounded.AddAPhoto, null) }, onClick = {
+                            menu = false
+                            val (f, uri) = NotePhotos.cameraTarget(ctx)
+                            cameraFile = f.absolutePath
+                            runCatching { camera.launch(uri) }.onFailure { cameraFile = null; toast(ctx, "Keine Kamera-App gefunden") }
+                        })
+                        DropdownMenuItem(text = { Text("Foto aus Galerie") }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) }, onClick = {
+                            menu = false; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         })
                         DropdownMenuItem(text = { Text("In Ordner verschieben") }, onClick = { menu = false; folderDlg = true })
                         DropdownMenuItem(text = { Text("Als Vorlage speichern") }, onClick = { menu = false; saveTpl = current().title.ifBlank { current().displayTitle } })
@@ -558,11 +613,14 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                     }
                     Tool(Icons.Rounded.PushPin, if (n.pinned) "Angeheftet" else "Anheften", n.pinned) { put(current().copy(pinned = !n.pinned)) }
                     if (com.multiapp.data.Voice.dictate && !n.checklist) Tool(Icons.Rounded.Mic, "Diktieren") { focus.clearFocus(); dictating = true }
-                    // not on locked notes: the audio file is not encrypted
+                    // not on locked notes: the recording is plain on disk while the phone reads its text
                     if (com.multiapp.data.Voice.voiceMemo && !n.locked && !n.checklist) Tool(Icons.Rounded.FiberManualRecord, "Aufnehmen") {
                         focus.clearFocus(); recording = true
                     }
-                    Tool(if (n.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (n.locked) "Gesperrt" else "Sperren", n.locked) { lockDlg = true }
+                    Tool(if (n.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (n.locked) "Gesperrt" else "Sperren", n.locked) {
+                        // the memo text is still being read from the recording: lock (and encrypt it) afterwards
+                        if (transcribing) toast(ctx, "Einen Moment, der Text zum Sprachmemo wird noch erkannt.") else lockDlg = true
+                    }
                     Tool(Icons.Rounded.Share, "Teilen") {
                         val c = current()
                         val text = c.title + "\n\n" + if (c.checklist) c.items.joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.title } else c.body
@@ -585,12 +643,14 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                     }
                 }
             }
-            n.image?.let { path ->
-                val bmp = remember(path) { runCatching { BitmapFactory.decodeFile(path) }.getOrNull() }
-                bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().heightIn(max = 320.dp).padding(horizontal = 16.dp).clip(rs(16)), contentScale = ContentScale.Crop) }
+            // photos: one fills the width, several scroll sideways; tap shows it big
+            if (n.photos.size == 1) NotePhoto(n.id, n.photos[0], 1600,
+                Modifier.fillMaxWidth().heightIn(max = 320.dp).padding(horizontal = 16.dp).clip(rs(16)).clickable { viewPhoto = n.photos[0] })
+            else if (n.photos.size > 1) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(n.photos) { p -> NotePhoto(n.id, p, 720, Modifier.size(width = 200.dp, height = 160.dp).clip(rs(16)).clickable { viewPhoto = p }) }
             }
-            n.memo?.takeIf { !n.locked && File(it).exists() }?.let { path ->
-                com.multiapp.ui.MemoPlayer(path, onDelete = { delMemo = true }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            n.memo?.takeIf { File(it).exists() }?.let { path ->
+                com.multiapp.ui.MemoPlayer(path, onDelete = { delMemo = true }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp), noteId = n.id)
             }
             if (transcribing) Text("Text zum Sprachmemo wird erkannt …", Modifier.padding(horizontal = 20.dp),
                 style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = .7f))
@@ -626,7 +686,11 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
 
     if (lockDlg) {
         if (n.locked) ConfirmDialog("Sperre entfernen?", "Die Notiz ist dann ohne Passwort lesbar.", "Entfernen", { lockDlg = false }) {
-            NoteVault.forget(n.id); put(current().copy(passHash = null, cipher = null))
+            val c = current()
+            kotlinx.coroutines.MainScope().launch {
+                withContext(Dispatchers.IO) { NoteVault.awaitFiles(); NoteVault.openFiles(c) }
+                NoteVault.forget(n.id); put(current().copy(passHash = null, cipher = null))
+            }
         } else PasswordDialog("Passwort festlegen", confirm = true, onDismiss = { lockDlg = false }) { pw ->
             lockDlg = false
             // Not tied to this screen: the lock is applied even if the note is closed meanwhile.
@@ -677,6 +741,14 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         com.multiapp.data.Feel.tick(ctx)
         if (Store.deleteNote(n.id)) onTrashed(n.id)
         onClose()
+    }
+    viewPhoto?.let { p ->
+        PhotoViewer(n.id, p, onClose = { viewPhoto = null }) {
+            viewPhoto = null
+            put(current().copy(photos = current().photos - p))
+            File(p).delete()
+            toast(ctx, "Foto entfernt")
+        }
     }
     if (delMemo) ConfirmDialog("Sprachmemo löschen?", "Die Aufnahme wird gelöscht. Der erkannte Text bleibt in der Notiz.",
         onDismiss = { delMemo = false }) {
@@ -825,4 +897,38 @@ private fun NotesTrash(onClose: () -> Unit) {
     if (confirmAll) ConfirmDialog("Papierkorb leeren?", "${Store.noteTrash.size} Notizen werden endgültig gelöscht.", "Leeren", { confirmAll = false }) {
         Store.noteTrash.map { it.first.id }.forEach { Store.purgeNote(it) }; confirmAll = false
     }
+}
+
+/** One note photo, loaded in the background (decrypted when the note is locked and open). */
+@Composable
+private fun NotePhoto(noteId: Long, path: String, maxSide: Int, modifier: Modifier) {
+    val bmp by produceState<Bitmap?>(null, path) { value = withContext(Dispatchers.IO) { NotePhotos.load(noteId, path, maxSide) } }
+    bmp?.let { Image(it.asImageBitmap(), null, modifier, contentScale = ContentScale.Crop) }
+        ?: Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+}
+
+/** A note photo over the whole screen: pinch to zoom, remove or close. */
+@Composable
+private fun PhotoViewer(noteId: Long, path: String, onClose: () -> Unit, onRemove: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val zoom = androidx.compose.foundation.gestures.rememberTransformableState { z, pan, _ ->
+        scale = (scale * z).coerceIn(1f, 6f)
+        offset = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else offset + pan
+    }
+    val bmp by produceState<Bitmap?>(null, path) { value = withContext(Dispatchers.IO) { NotePhotos.load(noteId, path, 2560) } }
+    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            bmp?.let {
+                Image(it.asImageBitmap(), "Foto", Modifier.fillMaxSize().transformable(zoom)
+                    .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }, contentScale = ContentScale.Fit)
+            }
+            Row(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp)) {
+                IconButton(onClick = { confirm = true }) { Icon(Icons.Rounded.Delete, "Foto entfernen", tint = Color.White) }
+                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Schließen", tint = Color.White) }
+            }
+        }
+    }
+    if (confirm) ConfirmDialog("Foto entfernen?", "Das Foto wird aus der Notiz gelöscht.", onDismiss = { confirm = false }) { confirm = false; onRemove() }
 }
