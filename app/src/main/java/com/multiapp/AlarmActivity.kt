@@ -1,0 +1,123 @@
+package com.multiapp
+
+import android.os.Build
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AlarmOff
+import androidx.compose.material.icons.rounded.Snooze
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.multiapp.data.Clock
+import com.multiapp.data.RingService
+import kotlinx.coroutines.delay
+
+/** Full-screen page while an alarm or a finished timer rings, also over the lock screen. */
+class AlarmActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
+        @Suppress("DEPRECATION")
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+            (if (Build.VERSION.SDK_INT < 27) WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON else 0))
+        com.multiapp.data.Store.load(this)
+        Clock.load(this)
+        setContent {
+            val r = RingService.current
+            LaunchedEffect(r) { if (r == null) finish() }
+            if (r != null) RingPage(r, onSnooze = { send("snooze") }, onDismiss = { send("dismiss") }, onAdd = { send("add1") })
+        }
+    }
+
+    private fun send(what: String) { RingService.command(this, what); finish() }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val r = RingService.current ?: return super.onKeyDown(keyCode, event)
+            when (Clock.volumeKeys) {
+                1 -> send(if (r.kind == "alarm") "snooze" else "dismiss")
+                2 -> send("dismiss")
+                else -> return super.onKeyDown(keyCode, event)
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+}
+
+@Composable
+private fun RingPage(r: RingService.Ringing, onSnooze: () -> Unit, onDismiss: () -> Unit, onAdd: () -> Unit) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(500) } }
+    val alarm = r.kind == "alarm"
+    val accent = if (alarm) Color(0xFF0277BD) else Color(0xFF00838F)
+    Box(Modifier.fillMaxSize().background(Color(0xFF0E1015)).systemBarsPadding()) {
+        Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 48.dp)) {
+                Box(Modifier.size(88.dp).clip(CircleShape).background(accent.copy(alpha = .25f)), contentAlignment = Alignment.Center) {
+                    Icon(if (alarm) Icons.Rounded.Alarm else Icons.Rounded.Timer, null, tint = Color.White, modifier = Modifier.size(48.dp))
+                }
+                Spacer(Modifier.height(24.dp))
+                Text(java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalTime().toString().take(5),
+                    color = Color.White, fontSize = 84.sp, fontWeight = FontWeight.Light)
+                Text(r.title, color = Color.White, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                Text(if (alarm) java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d. MMMM", java.util.Locale.GERMANY))
+                    else r.sub + " · vor " + Clock.fmtDuration(now - r.since),
+                    color = Color(0xFFC5C6D0), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+            }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (alarm) FilledTonalButton(onClick = onSnooze, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+                    Icon(Icons.Rounded.Snooze, null); Spacer(Modifier.size(10.dp)); Text("Schlummern (${Clock.snoozeMin} Min.)", fontSize = 18.sp)
+                } else FilledTonalButton(onClick = onAdd, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+                    Icon(Icons.Rounded.Add, null); Spacer(Modifier.size(10.dp)); Text("+1 Minute", fontSize = 18.sp)
+                }
+                Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(72.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)) {
+                    Icon(Icons.Rounded.AlarmOff, null); Spacer(Modifier.size(10.dp)); Text(if (alarm) "Aus" else "Stopp", fontSize = 22.sp, fontWeight = FontWeight.Medium)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    if (Clock.volumeKeys != 0) Text(if (Clock.volumeKeys == 1 && alarm) "Lautstärketaste: schlummern" else "Lautstärketaste: aus",
+                        color = Color(0xFF8F909A), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}

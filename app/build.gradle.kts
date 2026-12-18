@@ -119,4 +119,6 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
+    // real org.json for parser tests (Android's is only a stub in unit tests)
+    testImplementation("org.json:json:20240303")
 }

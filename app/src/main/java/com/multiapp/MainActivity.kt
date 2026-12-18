@@ -55,6 +55,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         super.onCreate(savedInstanceState)
         Store.load(this)
         com.multiapp.data.Reading.load(this)
+        com.multiapp.data.Clock.load(this)
+        // alarms and running timers are set again at every start (cheap; covers anything Android dropped)
+        runCatching { com.multiapp.data.ClockAlarms.rescheduleAll(this) }
         com.multiapp.data.Updater.onAppStart(this)
         AppLock.load(this)
         com.multiapp.data.Voice.load(this)
@@ -116,6 +119,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             Mod.NOTIZEN -> if (!AppLock.blocks(notes = true)) NotesScreen(n)
                             Mod.DATEIEN -> FilesScreen(n)
                             Mod.RECHNER -> CalculatorScreen(n)
+                            Mod.UHR -> com.multiapp.screens.ClockScreen(n)
                             Mod.ARCHIVE -> ArchiveScreen(n)
                             Mod.APPS -> AppsScreen(n)
                             Mod.EINSTELLUNGEN -> SettingsScreen(n)
@@ -238,6 +242,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             android.content.Intent.ACTION_INSERT -> {
                 com.multiapp.data.EventDraft.pending = com.multiapp.data.EventDraft.fromInsertIntent(i)
                 nav.open(Mod.KALENDER, "draft")
+            }
+            // Other apps and the assistant: „Wecker auf 7 Uhr“, „Timer 5 Minuten“ (only from the Uhr entry of the manifest)
+            android.provider.AlarmClock.ACTION_SET_ALARM, android.provider.AlarmClock.ACTION_SET_TIMER,
+            android.provider.AlarmClock.ACTION_SHOW_ALARMS, android.provider.AlarmClock.ACTION_SHOW_TIMERS -> {
+                val r = com.multiapp.data.ClockIntents.handle(this, i)
+                r.toast?.let { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }
+                if (r.open != null) nav.open(Mod.UHR, r.open)
+                else if (r.finish && isTaskRoot && nav.current == null) finish()
             }
         }
     }

@@ -26,7 +26,7 @@
 
 ## Why Multi-App
 
-It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Simple Notepad, Dateimanager+, RAR, Google Calculator and APK Extractor. Everything lives in one place, shares one look and one backup, and works **without internet**.
+It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Simple Notepad, Dateimanager+, RAR, Google Calculator, Google Clock and APK Extractor. Everything lives in one place, shares one look and one backup, and works **without internet**.
 
 <table>
   <tr>
@@ -44,6 +44,9 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
   <tr>
     <td width="50%" valign="top"><a href="#user-content-calculator"><b>🧮 Calculator</b></a><br><sub>Scientific, converter with currencies, VAT and date tools.</sub></td>
     <td width="50%" valign="top"><a href="#user-content-apps"><b>📦 Save apps</b></a><br><sub>Export installed apps as APK or .apks bundles.</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top"><a href="#user-content-clock"><b>⏰ Clock</b></a><br><sub>Alarms with export, world clock, several timers, stopwatch with laps, bedtime and sleep sounds.</sub></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="#user-content-backup"><b>💾 Backups</b></a><br><sub>One file, or automatic jobs to Drive, a folder or a server.</sub></td>
@@ -136,7 +139,7 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 - Dates are read from the title: "Zahnarzt morgen 9 Uhr !" sets date, time and importance, and "#Einkauf" picks the list.
 - "Plane deinen Tag" suggests tasks for Mein Tag, with an optional morning notification.
 - Repeats: daily, weekly, monthly, yearly, every N days/weeks/months, chosen weekdays, with an end date or counted from completion.
-- Tasks can be imported from text or the share menu.
+- Tasks can be imported from text or the share menu, and taken over from Google Tasks (Takeout), Todoist, TickTick and any CSV list (see Backup › From other apps).
 - Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 7 days under ⋮ › Papierkorb. ⋮ › Erledigte aufräumen moves all done tasks of the list there at once; optionally they move there by themselves after 90 days.
 
 </details>
@@ -156,7 +159,7 @@ Quick notes and checklists that save as you type and can't get lost.
 - Locked notes are encrypted with their password (AES-256): title, text, checklist, photos and voice memo.
 - Templates (packing list, shopping, moving, meeting, week plan, recipe) and your own templates.
 - Undo and redo while typing, earlier versions, and a 30-day trash with undo.
-- Note reminders, and .txt files or whole folders can be imported.
+- Note reminders, and .txt/.md files or whole folders can be imported. Notes come over from Simple Notepad, Google Keep, Evernote, ColorNote, Notion and Obsidian (see Backup › From other apps).
 
 </details>
 
@@ -238,6 +241,24 @@ A calculator with a tape, a converter and small everyday tools.
 </details>
 
 <details>
+<summary><b>⏰&nbsp; Clock</b></summary>
+<a name="clock"></a>
+<br>
+
+Alarms, world clock, timers and stopwatch in one place, all offline.
+
+- **Alarms** ring on silent and over the lock screen. Name, days or a date, your own tone or audio file, vibration, getting louder, and "not on public holidays" (country from the calendar settings). Snooze and off are big buttons, the volume keys snooze.
+- A notice two hours before lets you skip just this one. Alarms that ring too long stop by themselves and leave a "missed" note.
+- **Export and import** all alarms as a JSON file; they are also in the normal backup and the "Neues Handy" file.
+- **World clock** for any number of places (offline list of cities plus every time zone), digital or analog, with "Zuhause" while you travel.
+- **Timers**: several at once, typed like a microwave or picked from quick buttons, with names, pause and +1 min, also from the notification.
+- **Stopwatch** with laps (fastest green, slowest red), share the laps or save them as CSV. Keeps running when the app is closed.
+- **Bedtime**: reminder, wake-up time with sleep length, optional Do Not Disturb until the alarm, and sleep sounds (noise, waves, rain) made on the phone.
+- Night clock for the bedside table, a home screen widget with time, next alarm and three places, and "set alarm" / "set timer" from other apps and the assistant.
+
+</details>
+
+<details>
 <summary><b>📦&nbsp; Save apps</b></summary>
 <a name="apps"></a>
 <br>
@@ -259,6 +280,22 @@ Your tasks, notes, events and settings in one file, by hand or automatically.
 
 - **One file:** tasks, notes with photos and earlier versions, offline events, templates and settings in one ZIP, optionally password-protected (AES-256). The lock is not included. Restore from any file, including from Google Drive.
 - **New phone:** Einstellungen › Sicherung › **Neues Handy** packs Multi-App itself (the APK) and all your data into one file, password-protected by default. Send it by Quick Share, Bluetooth, cable, USB stick or mail, no internet needed. On the new phone, tap the APK inside the file to install, then pick the same file under "Aus Sicherung wiederherstellen" at the first start. The lock and Android permissions are set up again there. Other apps' data can't be taken along this way, because Android keeps each app's data private; use Android's own "Copy apps & data" when setting up the new phone for those.
+- **From other apps:** Einstellungen › Sicherung › **Aus anderer App übernehmen** (also in ⋮ of Notes and Tasks) reads the export or backup file of another app, shows what is in it, and takes it over, offline. Notes and tasks that are already there are skipped, so importing twice is safe.
+
+  | App | File | What comes over |
+  |---|---|---|
+  | Simple Notepad | backup `.snz` | notes, checklists, folders, colours, reminders (password-locked notes stay out) |
+  | Google Tasks | Takeout ZIP or `Tasks.json` | lists, subtasks as steps, due dates, done |
+  | Google Keep | Takeout ZIP | notes, checklists, labels as folders, colours, pinned (no images) |
+  | Google Calendar | Takeout ZIP or `.ics` | events, into the calendar you pick |
+  | Evernote | `.enex` | notes, checkboxes, notebook as folder |
+  | ColorNote | backup file | notes, checklists, colours (asks for the backup password if it isn't 0000) |
+  | Todoist | project CSV | tasks, subtasks, comments, p1 as important |
+  | TickTick | backup CSV | lists, checklists, priority, done |
+  | Any.do and others | any CSV with a title column | title, list, due, done, note, priority |
+  | Notion, Obsidian | Markdown ZIP or folder | one note per page, folders, `- [ ]` checklists |
+
+  Microsoft To Do has no export file (share a list as text into "Aus Text importieren"), and Samsung Notes only shares PDF or text.
 - **Daily safety copies:** the app keeps the last 7 days on the phone (Einstellungen › Sicherung › Frühere Stände). If the data file is ever damaged, the app offers the last good state at start instead of starting empty.
 - **No Google cloud backup:** app data stays out of Android's Google backup; a direct phone-to-phone transfer still takes it along.
 - **Backup jobs** for app data and chosen folders. Targets:
