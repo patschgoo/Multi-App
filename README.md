@@ -26,7 +26,7 @@
 
 ## Why Multi-App
 
-It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Simple Notepad, Dateimanager+, RAR, Google Calculator and APK Extractor. Everything lives in one place, shares one look and one backup, and works **without internet**.
+It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Simple Notepad, Dateimanager+, RAR, Google Calculator, Google Clock and APK Extractor. Everything lives in one place, shares one look and one backup, and works **without internet**.
 
 <table>
   <tr>
@@ -44,6 +44,9 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
   <tr>
     <td width="50%" valign="top"><a href="#user-content-calculator"><b>🧮 Calculator</b></a><br><sub>Scientific, converter with currencies, VAT and date tools.</sub></td>
     <td width="50%" valign="top"><a href="#user-content-apps"><b>📦 Save apps</b></a><br><sub>Export installed apps as APK or .apks bundles.</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top"><a href="#user-content-clock"><b>⏰ Clock</b></a><br><sub>Alarms with export, world clock, several timers, stopwatch with laps, bedtime and sleep sounds.</sub></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="#user-content-backup"><b>💾 Backups</b></a><br><sub>One file, or automatic jobs to Drive, a folder or a server.</sub></td>
@@ -222,6 +225,24 @@ A calculator with a tape, a converter and small everyday tools.
 - Converter with 15 categories. Currency uses ECB rates, either loaded once or automatically (opt-in).
 - Tools: VAT for any country, discount, split a bill, percent, date and working days, age, and your own formulas.
 - Settings: round, square or flat keys, vibration and key sound, comma or point as decimal separator, number of decimals.
+
+</details>
+
+<details>
+<summary><b>⏰&nbsp; Clock</b></summary>
+<a name="clock"></a>
+<br>
+
+Alarms, world clock, timers and stopwatch in one place, all offline.
+
+- **Alarms** ring on silent and over the lock screen. Name, days or a date, your own tone or audio file, vibration, getting louder, and "not on public holidays" (country from the calendar settings). Snooze and off are big buttons, the volume keys snooze.
+- A notice two hours before lets you skip just this one. Alarms that ring too long stop by themselves and leave a "missed" note.
+- **Export and import** all alarms as a JSON file; they are also in the normal backup and the "Neues Handy" file.
+- **World clock** for any number of places (offline list of cities plus every time zone), digital or analog, with "Zuhause" while you travel.
+- **Timers**: several at once, typed like a microwave or picked from quick buttons, with names, pause and +1 min, also from the notification.
+- **Stopwatch** with laps (fastest green, slowest red), share the laps or save them as CSV. Keeps running when the app is closed.
+- **Bedtime**: reminder, wake-up time with sleep length, optional Do Not Disturb until the alarm, and sleep sounds (noise, waves, rain) made on the phone.
+- Night clock for the bedside table, a home screen widget with time, next alarm and three places, and "set alarm" / "set timer" from other apps and the assistant.
 
 </details>
 

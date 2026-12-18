@@ -19,7 +19,7 @@ object Help {
 
     /** Help chapter for each area of the app, for "Hilfe zu …" in its menu. */
     val forModule = mapOf("KALENDER" to "kalender", "AUFGABEN" to "aufgaben", "NOTIZEN" to "notizen", "DATEIEN" to "dateien",
-        "RECHNER" to "rechner", "ARCHIVE" to "archive", "APPS" to "apps", "WERKZEUGE" to "werkzeuge", "TRESOR" to "tresor", "EINSTELLUNGEN" to "einstellungen")
+        "RECHNER" to "rechner", "UHR" to "uhr", "ARCHIVE" to "archive", "APPS" to "apps", "WERKZEUGE" to "werkzeuge", "TRESOR" to "tresor", "EINSTELLUNGEN" to "einstellungen")
 
     /** Small symbols that tips show inline, written as {name} in the text. */
     val symbolWords = mapOf("add" to "Plus", "apps" to "Raster", "search" to "Lupe", "eye" to "Auge", "tune" to "Regler", "more" to "Mehr")
@@ -40,6 +40,7 @@ object Help {
         "einstellungen/Sperre" to listOf("Einstellungen › Sperre und Berechtigungen öffnen", "Ganze App oder nur Notizen wählen", "Fingerabdruck oder Passwort festlegen"),
         "netzwerk/Zugriff vom PC" to listOf("Dateien › Netzwerk öffnen", "„Zugriff vom PC“ einschalten", "Die angezeigte Adresse im Windows-Explorer eingeben"),
         "aufgaben/Wiederholen" to listOf("Aufgabe öffnen", "„Wiederholen“ tippen", "Muster wählen oder „Benutzerdefiniert …“"),
+        "uhr/Wecker exportieren" to listOf("Uhr öffnen", "Oben {more} tippen", "„Wecker exportieren“ und einen Ort wählen"),
         "sprache/Einschalten" to listOf("Einstellungen › Sprache und Vorlesen öffnen", "Unter Offline-Prüfung fehlende deutsche Sprachdaten laden", "Die gewünschten Schalter einschalten"),
     )
 
@@ -78,6 +79,8 @@ object Help {
         "einstellungen/Online-Funktionen" to ("Zu den Online-Funktionen" to "set:online"),
         "einstellungen/Updates" to ("Zu den Updates" to "set:about"),
         "sprache/Einschalten" to ("Zu Sprache und Vorlesen" to "set:voice"),
+        "uhr/Wecker" to ("Uhr öffnen" to "mod:UHR"),
+        "uhr/Weltuhr" to ("Uhr öffnen" to "mod:UHR"),
         "sprache/Stimme und Tempo" to ("Zu Sprache und Vorlesen" to "set:voice"),
         "sprache/Erinnerungen ansagen" to ("Zu Sprache und Vorlesen" to "set:voice"),
     )
@@ -218,6 +221,18 @@ object Help {
             "Umrechner" to "15 Kategorien wie Länge, Gewicht, Temperatur und Datenmenge. Währungen mit Kursen der EZB: einmal laden oder automatisch (Online-Funktion, standardmäßig aus).",
             "Werkzeuge" to "Mehrwertsteuer für jedes Land, Rabatt, Rechnung teilen, Prozent, Datum und Arbeitstage, Alter und eigene Formeln.",
             "Rechner-Einstellungen" to "Einstellungen › Rechner: Tasten rund, eckig oder flach, Vibration und Tastenton, Komma oder Punkt als Dezimalzeichen und die Zahl der Nachkommastellen.",
+        )),
+        HelpTopic("uhr", "Uhr", "Wecker, Weltuhr, Timer, Stoppuhr und Schlafenszeit", listOf(
+            "Wecker" to "Auf {add} tippen und die Uhrzeit wählen. Antippen öffnet Name, Tage, Datum, Weckton (auch eigene Audiodatei), Vibration, „Langsam lauter“ und „Nicht an Feiertagen“ (Land aus Einstellungen › Kalender und Feiertage). Er klingelt auch im Lautlos-Modus und über dem Sperrbildschirm.",
+            "Klingeln" to "Groß „Aus“ oder „Schlummern“. Die Lautstärketasten schlummern (einstellbar). Nach 10 Minuten verstummt er von selbst und hinterlässt „Verpasster Wecker“.",
+            "Überspringen" to "Zwei Stunden vorher kommt ein Hinweis mit „Nur diesmal überspringen“. Im Wecker geht das auch mit „Nächsten überspringen“.",
+            "Wecker exportieren" to "Oben {more} › „Wecker exportieren“ speichert alle Wecker als JSON-Datei, „Wecker importieren“ holt sie zurück (doppelte werden übersprungen). Sie sind auch in der normalen Sicherung.",
+            "Weltuhr" to "Uhrzeit hier und an beliebig vielen Orten, ganz ohne Internet. Antippen eines Orts: sortieren, als Heimatzeit, entfernen. Auf Reisen zeigt sie automatisch „Zuhause“.",
+            "Timer" to "Ziffern tippen wie bei der Mikrowelle (1, 3, 0 = 1:30) oder eine Schnellwahl. Mehrere Timer gleichzeitig, mit Namen, Pause und +1 Min., auch in der Benachrichtigung.",
+            "Stoppuhr" to "Start, Runde, Pause. Schnellste Runde grün, langsamste rot. Runden teilen oder als CSV speichern. Läuft weiter, wenn die App zu ist.",
+            "Schlafenszeit" to "Erinnerung vor dem Schlafengehen, Weckzeit mit Schlafdauer, optional „Nicht stören“ bis zum Wecker. Einschlafgeräusche (Rauschen, Wellen, Regen) werden auf dem Handy erzeugt und am Ende leiser.",
+            "Nachtuhr" to "Das Mond-Symbol oben zeigt eine große, gedimmte Uhr für den Nachttisch. Antippen schließt sie.",
+            "Andere Apps" to "„Wecker stellen“ und „Timer stellen“ aus anderen Apps oder dem Assistenten können Multi-App Uhr wählen. Widget „Uhr“: Uhrzeit, nächster Wecker und bis zu drei Orte.",
         )),
         HelpTopic("apps", "Apps sichern", "Installierte Apps als APK speichern", listOf(
             "Sichern" to "Apps auswählen und als APK speichern oder teilen. Apps mit mehreren Teilen werden als .apks-Bündel gespeichert.",

@@ -267,6 +267,7 @@ object Reminders {
         ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE).edit().putString("zone", java.time.ZoneId.systemDefault().id).apply()
         LocalCal.rescheduleAll(ctx)
         schedulePlan(ctx)
+        runCatching { ClockAlarms.rescheduleAll(ctx) }
         Store.tasks.filter { it.reminder != null && !it.done }.forEach { schedule(ctx, it) }
         Store.notes.filter { it.reminder != null }.forEach { schedule(ctx, it) }
         Habits.scheduleAll(ctx)
@@ -356,7 +357,8 @@ class ReminderReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED -> { Store.load(ctx); Reminders.rescheduleAll(ctx) }
+            // after a restart and after each app update (Android may drop the alarms of an updated app)
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> { Store.load(ctx); Reminders.rescheduleAll(ctx) }
             // travel or a changed clock: alarms are set again (task and note reminders keep their clock time)
             Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED -> {
                 Store.load(ctx); Reminders.onClockChanged(ctx, intent.action == Intent.ACTION_TIMEZONE_CHANGED)

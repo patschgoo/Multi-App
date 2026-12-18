@@ -23,7 +23,7 @@ object Widgets {
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.GERMANY)
     private const val LOCKED = "Gesperrt – zum Öffnen tippen"
 
-    private fun open(ctx: Context, code: Int, module: String? = null, action: String? = null): PendingIntent {
+    internal fun open(ctx: Context, code: Int, module: String? = null, action: String? = null): PendingIntent {
         val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (module != null) i.putExtra("open", module)
         if (action != null) i.putExtra("action", action)
@@ -47,7 +47,7 @@ object Widgets {
 
     fun updateAll(ctx: Context) {
         val m = AppWidgetManager.getInstance(ctx)
-        listOf(TodayWidget::class.java, TasksWidget::class.java, NoteWidget::class.java, BookmarksWidget::class.java).forEach { c ->
+        listOf(TodayWidget::class.java, TasksWidget::class.java, NoteWidget::class.java, BookmarksWidget::class.java, ClockWidget::class.java).forEach { c ->
             val ids = m.getAppWidgetIds(ComponentName(ctx, c))
             if (ids.isNotEmpty()) update(ctx, m, c, ids)
         }
@@ -59,6 +59,7 @@ object Widgets {
             TodayWidget::class.java -> today(ctx)
             TasksWidget::class.java -> tasks(ctx)
             BookmarksWidget::class.java -> bookmarks(ctx)
+            ClockWidget::class.java -> ClockWidget.views(ctx)
             else -> note(ctx)
         }
         ids.forEach { runCatching { m.updateAppWidget(it, views) } }
@@ -149,7 +150,7 @@ object Widgets {
      * With "App-Farben" the widgets follow the app's Hell/Dunkel choice and accent colour, else they look as before
      * (phone's light/dark, blue).
      */
-    private fun styled(ctx: Context, v: RemoteViews, vararg groups: Pair<List<Pair<Int, Float>>, Int>, chips: List<Int> = emptyList()): RemoteViews {
+    internal fun styled(ctx: Context, v: RemoteViews, vararg groups: Pair<List<Pair<Int, Float>>, Int>, chips: List<Int> = emptyList()): RemoteViews {
         val l = Store.look
         val app = l.wColors == 0
         val sysNight = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
