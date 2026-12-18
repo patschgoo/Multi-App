@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -77,7 +78,12 @@ import kotlinx.coroutines.withContext
 fun CalculatorScreen(nav: Nav) {
     var tab by remember { mutableIntStateOf(0) }
     var expr by remember { mutableStateOf("") }
-    Scaffold(topBar = { ModuleTopBar("Rechner", nav) }) { pad ->
+    Scaffold(topBar = {
+        ModuleTopBar("Rechner", nav) {
+            // a spoken calculation becomes the expression (always check it: numbers are easy to mishear)
+            if (com.multiapp.data.Voice.calcMic) CalcMic { expr = it; tab = 0 }
+        }
+    }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             val tabFit = com.multiapp.ui.rememberFitGroup()
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -154,6 +160,12 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { deg = !deg }) { Text(if (deg) "DEG" else "RAD", fontSize = 15.sp) }
             Spacer(Modifier.weight(1f))
+            // 🔊 the result in German words („eintausenddreihunderteinundzwanzig Komma fünf“)
+            if (com.multiapp.data.Voice.calcSpeak) IconButton(onClick = {
+                val r = preview ?: Calc.eval(expr, deg)?.let { Calc.result(it) }
+                if (r == null) com.multiapp.ui.toast(ctx, "Noch kein Ergebnis")
+                else com.multiapp.data.Speaker.say(ctx, com.multiapp.data.ReadText.number(r))
+            }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.VolumeUp, "Ergebnis vorlesen") }
             IconButton(onClick = { sci = !sci }) { Icon(if (sci) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, "Wissenschaftlich") }
         }
         if (sci) {
@@ -353,4 +365,16 @@ private fun Converter() {
             }
         }
     }
+}
+
+/** Mic in the Rechner top bar: „zwölf Komma fünf mal vier plus achtzehn Komma neun“ → 12,5×4+18,9. */
+@Composable
+private fun CalcMic(onExpr: (String) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val sp = com.multiapp.ui.rememberSpeech { spoken ->
+        val e = com.multiapp.data.SpokenCalc.toExpression(spoken)
+        if (e == null) com.multiapp.ui.toast(ctx, "Keine Rechnung erkannt: „$spoken“")
+        else onExpr(e)
+    }
+    com.multiapp.ui.MicIcon(sp.listening, sp.level) { if (sp.listening) sp.stop() else sp.start() }
 }

@@ -39,6 +39,7 @@ object Help {
         "einstellungen/Sperre" to listOf("Einstellungen › Sperre und Berechtigungen öffnen", "Ganze App oder nur Notizen wählen", "Fingerabdruck oder Passwort festlegen"),
         "netzwerk/Zugriff vom PC" to listOf("Dateien › Netzwerk öffnen", "„Zugriff vom PC“ einschalten", "Die angezeigte Adresse im Windows-Explorer eingeben"),
         "aufgaben/Wiederholen" to listOf("Aufgabe öffnen", "„Wiederholen“ tippen", "Muster wählen oder „Benutzerdefiniert …“"),
+        "sprache/Einschalten" to listOf("Einstellungen › Sprache und Vorlesen öffnen", "Unter Offline-Prüfung fehlende deutsche Sprachdaten laden", "Die gewünschten Schalter einschalten"),
     )
 
     /**
@@ -74,10 +75,14 @@ object Help {
         "einstellungen/Schnelleinstellungen" to ("Zu den Schnelleinstellungen" to "set:widgets"),
         "einstellungen/Online-Funktionen" to ("Zu den Online-Funktionen" to "set:online"),
         "einstellungen/Updates" to ("Zu den Updates" to "set:about"),
+        "sprache/Einschalten" to ("Zu Sprache und Vorlesen" to "set:voice"),
+        "sprache/Stimme und Tempo" to ("Zu Sprache und Vorlesen" to "set:voice"),
+        "sprache/Erinnerungen ansagen" to ("Zu Sprache und Vorlesen" to "set:voice"),
     )
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Sprache und Vorlesen: sprechen statt tippen, Diktieren, Sprachmemos, Vorlesen mit Bildschirm aus, dein Tag zum Anhören. Alles offline und standardmäßig aus",
         "Sicherer speichern: tägliche Sicherheitskopien unter Einstellungen › Sicherung › Frühere Stände",
         "Ordner werden beim Kopieren zusammengeführt, ersetzte Dateien kommen in den Papierkorb",
         "Papierkorb auf SD-Karte und USB-Stick, Sperre verbirgt alles und hat „Passwort vergessen?“",
@@ -193,6 +198,19 @@ object Help {
             "Gespiegelte Ordner" to "Bei Ordner- und Server-Zielen werden nur neue und geänderte Dateien kopiert. Am Ziel wird nie etwas gelöscht.",
             "Wiederherstellen" to "„Wiederherstellen“ und die Sicherungsdatei wählen, auch direkt aus Google Drive. Ersetzt die aktuellen Daten.",
         )),
+        HelpTopic("sprache", "Sprache und Vorlesen", "Sprechen statt tippen, Diktieren und Vorlesen, offline", listOf(
+            "Einschalten" to "Alles ist zuerst aus. Einstellungen › Sprache und Vorlesen: jede Funktion einzeln einschalten. Es wird nur Deutsch auf dem Handy erkannt und gesprochen, ohne Internet („Nur auf dem Gerät“ ist an). Die Offline-Prüfung zeigt, ob die Sprachdaten da sind, und lädt sie mit „Laden“.",
+            "Mikrofon in Eingabefeldern" to "Ein Mikrofon in Aufgabe, Termin-Titel, den Suchfeldern und der Einstellungen-Suche. Antippen und sprechen, der Text erscheint beim Sprechen. Beim ersten Mal fragt Android nach dem Mikrofon.",
+            "Sprechen zum Anlegen" to "„Sprechen“ im Plus-Menü {add}: sagen, was du willst, z. B. „Zahnarzt morgen halb zehn“. Danach Aufgabe, Termin oder Notiz wählen. Auch als Schnell-Kachel „Sprechen“, oder das Plus gedrückt halten, sprechen und loslassen: mit Uhrzeit wird es ein Termin, sonst eine Aufgabe, „Notiz …“ macht eine Notiz. „Rückgängig“ nimmt es zurück.",
+            "Diktieren" to "In einer Notiz „Diktieren“: das Handy hört weiter zu, bis du „Fertig“ tippst. Satzzeichen über Knöpfe (Punkt, Komma, Neue Zeile …) oder gesprochen („Punkt“, „Komma“). Mit „Satzzeichen automatisch“ setzt die Erkennung sie selbst (ab Android 13).",
+            "Sprachmemo" to "In einer Notiz „Aufnehmen“: eine Sprachaufnahme in der Notiz, mit Player. Ab Android 13 wird der Text dazu auf dem Handy erkannt und unter „🎤“ in die Notiz geschrieben. Nicht bei gesperrten Notizen und Checklisten.",
+            "Vorlesen" to "Notizen (🔊 oben in der Notiz), Textdateien ({more}), erkannter Text beim Scannen und jeder Hilfe-Tipp lassen sich vorlesen, auch bei ausgeschaltetem Bildschirm. Der Player zeigt den aktuellen Satz: zurück, Pause, weiter, Tempo 0,75× bis 2,0×. Steuern geht auch über die Benachrichtigung, den Sperrbildschirm und Kopfhörer-Tasten.",
+            "Dein Tag zum Anhören" to "Ein kleines 🔊 auf der Heute-Karte und in der Benachrichtigung „Plane deinen Tag“ liest Termine, Aufgaben und Countdowns vor. Optional morgens beim ersten Öffnen (vor 12 Uhr, nie bei lautlos oder Nicht stören).",
+            "Rechner" to "Mikrofon im Rechner: „zwölf Komma fünf mal vier“ wird zur Rechnung. 🔊 neben DEG/RAD liest das Ergebnis vor.",
+            "Erinnerungen ansagen" to "Erinnerungen werden zusätzlich angesagt, nur mit Kopfhörern oder immer. Nie bei lautlos, Vibration, Nicht stören oder während eines Anrufs. Bei eingeschalteter Sperre sagt die App nur „Erinnerung“.",
+            "Vorlesen im Textmenü" to "In anderen Apps Text markieren › „Vorlesen“. In Multi-App selbst bieten die Textfelder diesen Eintrag nicht an.",
+            "Stimme und Tempo" to "Deutsche Stimme des Handys und Sprechtempo wählen, mit „Probe hören“.",
+        )),
         HelpTopic("einstellungen", "Aussehen und Einstellungen", "Farben, Designs, App-Symbol, Sperre, Widgets und Online-Funktionen", listOf(
             "Einstellungen finden" to "Einstellungen zeigt Gruppen mit ihrem aktuellen Stand. Oben suchen (z. B. „Tiefschwarz“) und vier Schnellschalter: Dunkel, Sperre, Updates und Sichern. In jeder Gruppe führt das Fragezeichen zur passenden Hilfe.",
             "Hilfe" to "Themen mit Symbolen, Suche nach einzelnen Tipps mit Sprung zur Einstellung, Schritt-für-Schritt-Anleitungen und „Neu in Version …“. Aus jedem Bereich über das Raster-Symbol {apps} › Hilfe zu …",
@@ -206,7 +224,7 @@ object Help {
             "Bedienung" to "Animationen (aus, schnell, normal, verspielt), Vibration und ihre Stärke, Wischen zwischen Bereichen und Konfetti, wenn eine Liste erledigt ist.",
             "Sperre" to "Die ganze App oder nur die Notizen mit Fingerabdruck oder Passwort schützen. Nach 30 Sekunden im Hintergrund wird wieder gesperrt. Gesperrt zeigen Widgets, Heute-Karte, Erinnerungen und die Vorschau der letzten Apps keinen Inhalt. „Passwort vergessen?“ entsperrt mit der Displaysperre des Handys.",
             "Widgets" to "Heute, Mein Tag, Schnelle Notiz und Lesezeichen für den Startbildschirm. Einstellungen › Widgets und Schnelleinstellungen: Deckkraft (ab Android 12), Farben „Wie die App“ (Design und Akzentfarbe) oder „Klassisch blau“, hell oder dunkel, und Textgröße.",
-            "Schnelleinstellungen" to "Kacheln für neue Notiz, neue Aufgabe, Rechner, Scanner und QR-Code im Wischmenü von oben.",
+            "Schnelleinstellungen" to "Kacheln für neue Notiz, neue Aufgabe, Rechner, Scanner und QR-Code im Wischmenü von oben, dazu „Sprechen“, wenn es unter Sprache und Vorlesen eingeschaltet ist.",
             "Online-Funktionen" to "Alles funktioniert offline. Automatische Updates, Währungskurse, Schulferien, Feiertage für Länder ohne eingebaute Regeln und Cloud-Sicherung gehen nur ins Internet, wenn du sie einschaltest. Updates und Kurse sind empfohlen.",
             "Updates" to "Einstellungen › Hilfe und Über: nach Updates suchen. Mit automatischen Updates prüft die App (zweimal täglich, täglich oder wöchentlich, wahlweise nur im WLAN) und installiert still.",
             "Einrichtung" to "Die Fragen vom ersten Start unter Einstellungen › Hilfe und Über › Einrichtung erneut durchgehen.",

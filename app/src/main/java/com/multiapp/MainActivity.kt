@@ -23,6 +23,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import com.multiapp.data.Store
 import com.multiapp.data.AppLock
 import com.multiapp.screens.LockScreen
@@ -53,6 +56,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         Store.load(this)
         com.multiapp.data.Updater.onAppStart(this)
         AppLock.load(this)
+        com.multiapp.data.Voice.load(this)
+        // „Vorlesen“ in other apps' text menus follows the setting (also after a restore)
+        com.multiapp.data.Speaker.syncSelectRead(this)
         runCatching { com.multiapp.data.AppIcons.ensure(this) }
         com.multiapp.data.Setup.init(this)
         com.multiapp.data.CloudBackup.schedule(this)
@@ -124,6 +130,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     if (lockShown)
                         LockScreen(if (AppLock.scope == AppLock.Scope.NOTES) "Notizen sind gesperrt" else "Multi-App ist gesperrt")
                     if (com.multiapp.data.Help.show && !lockShown) com.multiapp.screens.HelpScreen(n) { com.multiapp.data.Help.show = false }
+                    // „Vorlesen“: the small player over every screen (next to the + on the start page); never over the lock,
+                    // and no sentence of a note while notes are locked
+                    val sp = com.multiapp.data.Speaker
+                    if (sp.active && !lockShown && !AppLock.blocks(notes = sp.source?.startsWith("note:") == true) && !setupOn)
+                        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                            com.multiapp.screens.ReadPlayerBar(Modifier.align(androidx.compose.ui.Alignment.BottomStart).navigationBarsPadding().imePadding()
+                                .padding(start = 16.dp, end = 88.dp, bottom = if (n.current == null) 16.dp else 76.dp))
+                        }
                     // data.json could not be read completely: asked once what to do
                     com.multiapp.screens.DataProblemDialog()
                     // Recents shows a blank card while a lock is set up (screenshots stay possible)
@@ -195,6 +209,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         open?.let { name ->
             if (name == "QR") { if (own) com.multiapp.data.QrScanner.start(this) { m -> android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_SHORT).show() }; return@let }
+            // Quick-settings tile „Sprechen“: the start page listens and offers Aufgabe, Termin or Notiz
+            if (name == "SPEAK") { if (own && com.multiapp.data.Voice.speakTile) { nav.home(); com.multiapp.screens.SpeakRequest.open = true }; return@let }
             Mod.entries.firstOrNull { it.name == name }?.let { nav.open(it, com.multiapp.data.OwnIntents.allowedAction(i.getStringExtra("action"), own)) }
         }
         when (i.action) {

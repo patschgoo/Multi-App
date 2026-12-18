@@ -4,6 +4,8 @@
 
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Speaking to the app (off until switched on; asked at the first use) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
@@ -32,6 +34,13 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+
+    <!-- The phone's speech recogniser (Android 11+ package visibility) -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="true"
@@ -2995,6 +3004,22 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- „Vorlesen“ in the text menu of other apps; off until Einstellungen › Sprache und Vorlesen turns it on -->
+        <activity
+            android:name=".ReadTextActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="Vorlesen"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MultiApp.ReadText">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".data.ReminderReceiver"
             android:exported="false" />
@@ -3039,6 +3064,11 @@
             android:foregroundServiceType="dataSync" />
         <service
             android:name=".data.MusicService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <!-- Reading aloud with the screen off, controls on the lock screen -->
+        <service
+            android:name=".data.ReadService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".data.BookmarksWidget" android:exported="true" android:label="Lesezeichen">
@@ -3110,6 +3140,17 @@
             android:exported="true"
             android:icon="@drawable/tile_qr"
             android:label="QR-Code scannen"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+        <service
+            android:name=".data.SpeakTile"
+            android:exported="true"
+            android:icon="@drawable/tile_speak"
+            android:label="Sprechen"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

@@ -285,6 +285,9 @@ fun TextEditor(file: File, onClose: (changed: Boolean) -> Unit) {
         value = value.copy(selection = TextRange(hits[hit].first, hits[hit].last + 1))
     }
     val hlColor = MaterialTheme.colorScheme.tertiaryContainer
+    // „Vorlesen“: the sentence being read is marked too
+    val readRange = com.multiapp.data.Speaker.highlight("file:${file.path}")
+    val readColor = MaterialTheme.colorScheme.secondaryContainer
     Scaffold(topBar = {
         TopAppBar(
             title = { Column { Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis); if (dirty) Text("Nicht gespeichert", fontSize = 12.sp, color = MaterialTheme.colorScheme.error) } },
@@ -300,6 +303,13 @@ fun TextEditor(file: File, onClose: (changed: Boolean) -> Unit) {
                     DropdownMenu(m, { m = false }) {
                         DropdownMenuItem(text = { Text(if (wrap) "Zeilennummern (ohne Umbruch)" else "Zeilen umbrechen") }, onClick = { m = false; wrap = !wrap })
                         DropdownMenuItem(text = { Text("In anderer App öffnen") }, onClick = { m = false; FileOps.open(ctx, file) })
+                        if (com.multiapp.data.Voice.readAloud) {
+                            val reading = com.multiapp.data.Speaker.active && com.multiapp.data.Speaker.source == "file:${file.path}"
+                            DropdownMenuItem(text = { Text(if (reading) "Vorlesen beenden" else "Vorlesen") }, onClick = {
+                                m = false
+                                if (reading) com.multiapp.data.Speaker.stop() else com.multiapp.data.Speaker.read(ctx, value.text, file.name, "file:${file.path}")
+                            })
+                        }
                     }
                 }
             },
@@ -327,9 +337,10 @@ fun TextEditor(file: File, onClose: (changed: Boolean) -> Unit) {
                     modifier = Modifier.weight(1f).padding(8.dp).then(if (!wrap) Modifier.horizontalScroll(hs) else Modifier),
                     textStyle = style, cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                     visualTransformation = androidx.compose.ui.text.input.VisualTransformation { t: AnnotatedString ->
-                        if (hits.isEmpty()) TransformedText(t, OffsetMapping.Identity)
+                        if (hits.isEmpty() && readRange == null) TransformedText(t, OffsetMapping.Identity)
                         else TransformedText(buildAnnotatedString {
                             append(t)
+                            readRange?.let { r -> if (r.last < t.length) addStyle(SpanStyle(background = readColor), r.first, r.last + 1) }
                             hits.forEach { r -> if (r.last < t.length) addStyle(SpanStyle(background = hlColor), r.first, r.last + 1) }
                         }, OffsetMapping.Identity)
                     })

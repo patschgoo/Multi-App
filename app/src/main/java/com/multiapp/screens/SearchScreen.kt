@@ -90,6 +90,7 @@ fun SearchScreen(nav: Nav, onClose: () -> Unit) {
                     colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
                 if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Rounded.Close, "Leeren") }
+                if (com.multiapp.data.Voice.micFields) com.multiapp.ui.MicButton(q, { q = it }, replace = true)
             }
             if (searching) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             else if (q.trim().length >= 2 && hits.isEmpty()) Text("Nichts gefunden", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

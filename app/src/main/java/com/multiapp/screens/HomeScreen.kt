@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.TaskAlt
@@ -131,6 +132,7 @@ fun HomeScreen(nav: Nav) {
     var customize by remember { mutableStateOf(false) }
     var editTile by remember { mutableStateOf<Mod?>(null) }
     var fabOpen by remember { mutableStateOf(false) }
+    var speakSheet by remember { mutableStateOf(false) }
     val settings = Store.settings
     val events by produceState(emptyList<Ev>(), Store.calVersion) {
         value = withContext(Dispatchers.IO) { CalendarRepo.events(ctx, today, today.plusDays(1)) }
@@ -159,6 +161,7 @@ fun HomeScreen(nav: Nav) {
         if (r == SnackbarResult.ActionPerformed) whatsNew = rel
     }
 
+    DayAutoRead()
     val grad = Store.look.gradient
     Box(Modifier.fillMaxSize().then(if (grad) Modifier.background(Brush.verticalGradient(
         0f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = .75f), .45f to Color.Transparent)) else Modifier)) {
@@ -233,13 +236,23 @@ fun HomeScreen(nav: Nav) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (fabOpen) {
+                if (com.multiapp.data.Voice.speakAdd)
+                    QuickBtn(Icons.Rounded.Mic, "Sprechen", MaterialTheme.colorScheme.primary) { fabOpen = false; speakSheet = true }
                 QuickBtn(Icons.Rounded.Event, "Termin", Mod.KALENDER.color) { fabOpen = false; nav.open(Mod.KALENDER, "new") }
                 QuickBtn(Icons.Rounded.TaskAlt, "Aufgabe", Mod.AUFGABEN.color) { fabOpen = false; nav.open(Mod.AUFGABEN, "new") }
                 QuickBtn(Icons.Rounded.StickyNote2, "Notiz", Mod.NOTIZEN.color) { fabOpen = false; nav.open(Mod.NOTIZEN, "new") }
                 QuickBtn(Icons.Rounded.Checklist, "Checkliste", Mod.NOTIZEN.color) { fabOpen = false; nav.open(Mod.NOTIZEN, "newcheck") }
                 QuickBtn(Icons.Rounded.PhotoCamera, "Foto-Notiz", Mod.NOTIZEN.color) { fabOpen = false; nav.open(Mod.NOTIZEN, "photo") }
             }
-            FloatingActionButton(
+            // „Halten und sprechen“: hold +, speak, let go; the app decides and offers „Rückgängig“
+            if (com.multiapp.data.Voice.holdPlus) HoldToSpeakFab(fabOpen, onClick = { fabOpen = !fabOpen }) { spoken ->
+                fabOpen = false
+                val done = quickCreate(ctx, nav, spoken)
+                if (done != null) scope.launch {
+                    val r = snackbar.showSnackbar(done.first, actionLabel = "Rückgängig", duration = SnackbarDuration.Long)
+                    if (r == SnackbarResult.ActionPerformed) done.second()
+                }
+            } else FloatingActionButton(
                 onClick = { fabOpen = !fabOpen },
                 containerColor = if (fabOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
                 contentColor = if (fabOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
@@ -250,6 +263,9 @@ fun HomeScreen(nav: Nav) {
     if (customize) CustomizeDialog { customize = false }
     editTile?.let { m -> TileEditDialog(m) { editTile = null } }
     if (searching) SearchScreen(nav) { searching = false }
+    // „Sprechen“ from the + menu or the quick-settings tile
+    if (speakSheet || (SpeakRequest.open && com.multiapp.data.Voice.speakTile))
+        SpeakAddSheet(nav) { speakSheet = false; SpeakRequest.open = false }
     Updater.available?.let { rel -> if (updateDialog) UpdateDialog(rel) { updateDialog = false } }
     whatsNew?.let { WhatsNewDialog(it) { whatsNew = null } }
 }
@@ -414,6 +430,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                     Text("${c.ev.title} ${c.label}", color = onP.copy(alpha = .9f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
                 Spacer(Modifier.weight(1f))
+                DayReadButton(events, countdown, onP.copy(alpha = .85f), 28.dp)
                 IconButton(onClick = onHide, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.VisibilityOff, "Heute-Karte ausblenden", tint = onP.copy(alpha = .85f)) }
             }
         }
@@ -488,8 +505,11 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
     var whole by remember { mutableStateOf(false) }
     Surface(shape = rs(22), color = MaterialTheme.colorScheme.primary, modifier = modifier.fillMaxWidth()) {
         Box {
-            IconButton(onClick = onHide, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(40.dp)) {
-                Icon(Icons.Rounded.VisibilityOff, "Heute-Karte ausblenden", tint = onP.copy(alpha = .85f))
+            Column(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+                IconButton(onClick = onHide, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.VisibilityOff, "Heute-Karte ausblenden", tint = onP.copy(alpha = .85f))
+                }
+                DayReadButton(events, countdown, onP.copy(alpha = .85f))
             }
             CappedLines(lines, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 48.dp)) { hidden ->
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(rs(10)).clickable { whole = true }.padding(vertical = 4.dp),

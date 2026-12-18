@@ -82,6 +82,7 @@ import com.multiapp.data.Help
 import com.multiapp.data.HelpTopic
 import com.multiapp.data.Updater
 import com.multiapp.ui.IconTile
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import com.multiapp.ui.Mod
 import com.multiapp.ui.Nav
 import com.multiapp.ui.rs
@@ -100,6 +101,7 @@ private val topicLook: Map<String, Pair<ImageVector, Color>> = mapOf(
     "rechner" to (Icons.Rounded.Calculate to Color(0xFF00796B)),
     "apps" to (Icons.Rounded.Android to Color(0xFF3F8F3A)),
     "sicherung" to (Icons.Rounded.Backup to Color(0xFF00838F)),
+    "sprache" to (Icons.Rounded.RecordVoiceOver to Color(0xFF7B1FA2)),
     "einstellungen" to (Icons.Rounded.Palette to Color(0xFF6A3FB5)),
 )
 private fun look(key: String) = topicLook[key] ?: (Icons.Rounded.Lightbulb to Color(0xFF5D5E67))
@@ -285,7 +287,12 @@ private fun Chapter(t: HelpTopic, go: (String) -> Unit) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-                        Text(title, Modifier.padding(start = 10.dp), fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleSmall)
+                        Text(title, Modifier.padding(start = 10.dp).weight(1f), fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleSmall)
+                        // „Vorlesen“: the tip with its steps ({symbol} marks said as words)
+                        ReadAloudButton("help:$k", title = { title }, size = 36.dp, intro = { title }) {
+                            fun said(x: String) = Regex("\\{(\\w+)}").replace(x) { m -> Help.symbolWords[m.groupValues[1]] ?: "" }
+                            said(body) + (steps?.let { st -> "\nSo geht's:\n" + st.mapIndexed { i, x -> "Schritt ${i + 1}: ${said(x)}" }.joinToString("\n") } ?: "")
+                        }
                     }
                     Text(rich(body, "", none), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, inlineContent = inline)
                     if (steps != null) {

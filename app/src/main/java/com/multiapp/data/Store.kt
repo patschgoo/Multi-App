@@ -67,8 +67,12 @@ data class Note(
     val created: Long = modified,
     /** fields written by a newer app version, kept as they were (JSON object text) */
     val extra: String? = null,
+    /** voice memo (.m4a next to the photos in files/images), see VoiceMemo */
+    val memo: String? = null,
 ) {
     val locked get() = passHash != null
+    /** Deletes the note's photo and voice memo. */
+    fun deleteFiles() { image?.let { File(it).delete() }; memo?.let { File(it).delete() } }
     val displayTitle get() = title.ifBlank { (if (checklist) items.firstOrNull()?.title else body.lineSequence().firstOrNull()) ?: "" }.ifBlank { "Ohne Titel" }
 }
 
@@ -256,7 +260,7 @@ object Store {
         taskTrash.removeAll { it.second < System.currentTimeMillis() - TASK_TRASH_DAYS * 86_400_000L }
         val cut = System.currentTimeMillis() - 30L * 86_400_000L
         // Expired notes take their photo and earlier versions with them (as "Endgültig löschen" does)
-        noteTrash.filter { it.second < cut }.forEach { (n, _) -> n.image?.let { File(it).delete() }; NoteVersions.drop(n.id) }
+        noteTrash.filter { it.second < cut }.forEach { (n, _) -> n.deleteFiles(); NoteVersions.drop(n.id) }
         noteTrash.removeAll { it.second < cut }
         part { o.optJSONObject("rates")?.let { r -> rates = r.keys().asSequence().associateWith { r.getDouble(it) } } }
         ratesDate = o.optString("ratesDate")
@@ -485,7 +489,7 @@ object Store {
         if (::app.isInitialized) Reminders.cancel(app, n)
         notes.removeAll { it.id == id }
         val keep = prefs.noteTrash && !forGood
-        if (keep) noteTrash.add(0, n to System.currentTimeMillis()) else { n.image?.let { File(it).delete() }; NoteVersions.drop(n.id) }
+        if (keep) noteTrash.add(0, n to System.currentTimeMillis()) else { n.deleteFiles(); NoteVersions.drop(n.id) }
         save()
         return keep
     }
@@ -498,7 +502,7 @@ object Store {
 
     fun purgeNote(id: Long) {
         val e = noteTrash.firstOrNull { it.first.id == id } ?: return
-        noteTrash.remove(e); e.first.image?.let { File(it).delete() }; NoteVersions.drop(id); save()
+        noteTrash.remove(e); e.first.deleteFiles(); NoteVersions.drop(id); save()
     }
 
     fun addCalc(entry: String) { calcHistory.add(entry); save() }
@@ -534,6 +538,7 @@ object Store {
         .put("pass", n.passHash ?: JSONObject.NULL).put("check", n.checklist).put("items", stepsTo(n.items))
         .put("image", n.image ?: JSONObject.NULL).put("modified", n.modified).put("rem", n.reminder ?: JSONObject.NULL)
         .put("enc", n.cipher ?: JSONObject.NULL).put("created", n.created)
+        .apply { n.memo?.let { put("memo", it) } }
         .withExtra(n.extra)
 
     fun noteFrom(o: JSONObject) = Note(
@@ -542,10 +547,11 @@ object Store {
         passHash = o.optStringOrNull("pass"), checklist = o.optBoolean("check"), items = stepsFrom(o.optJSONArray("items")),
         image = o.optStringOrNull("image"), modified = o.optLong("modified"), reminder = o.optLongOrNull("rem"),
         cipher = o.optStringOrNull("enc"), created = o.optLong("created", o.optLong("modified")), extra = o.extraKeys(NOTE_KEYS),
+        memo = o.optStringOrNull("memo"),
     )
 
     private val TASK_KEYS = setOf("id", "title", "list", "imp", "myDay", "due", "rem", "done", "doneAt", "steps", "note", "created", "rep")
-    private val NOTE_KEYS = setOf("id", "title", "body", "folder", "color", "pinned", "pass", "check", "items", "image", "modified", "rem", "enc", "created")
+    private val NOTE_KEYS = setOf("id", "title", "body", "folder", "color", "pinned", "pass", "check", "items", "image", "modified", "rem", "enc", "created", "memo")
 
     /** Keys of [this] not in [known] as JSON text (fields of a newer version), or null. */
     private fun JSONObject.extraKeys(known: Set<String>): String? {
