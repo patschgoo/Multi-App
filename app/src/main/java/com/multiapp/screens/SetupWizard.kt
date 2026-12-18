@@ -81,9 +81,10 @@ fun SetupWizard(onDone: () -> Unit) {
             ModeCard("Schnell (4 Schritte)", "Aussehen, Kalender, Sperre. Der Rest bleibt auf den Standardwerten.", quick) { quick = true }
             ModeCard("Ausführlich (8 Schritte)", "Auch Feiertage, Berechtigungen, Online-Funktionen und Startseite.", !quick) { quick = false }
             Spacer(Modifier.height(14.dp))
-            Text("Schon eine Sicherung vom alten Handy, aus Google Drive oder von der SD-Karte?", style = MaterialTheme.typography.bodyMedium)
+            Text("Vom alten Handy umgezogen? Wähle die Umzug-Datei („Multi-App-Umzug-….zip“) oder eine Sicherung aus Google Drive oder von der SD-Karte.", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
-            RestoreButton("Aus Sicherung wiederherstellen", Modifier.fillMaxWidth())
+            // Everything came with the file (also these settings): straight to the end page
+            RestoreButton("Aus Sicherung wiederherstellen", Modifier.fillMaxWidth()) { finished = true }
             Text("Alle Funktionen erklärt die Hilfe unter Einstellungen › Hilfe und Über.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         },
         Step(Icons.Rounded.Palette, "Aussehen", "Hell, dunkel und deine Farbe.", quick = true) { LookSection() },
