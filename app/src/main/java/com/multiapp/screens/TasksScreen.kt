@@ -358,6 +358,7 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
             OutlinedTextField(
                 title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Neue Aufgabe in „${(if (use) parsed.list else null) ?: baseList}“") }, singleLine = true,
                 visualTransformation = visual,
+                trailingIcon = if (com.multiapp.data.Voice.micFields) { { com.multiapp.ui.MicButton(title, { title = it }) } } else null,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add() }),
             )
             if (parsed.found && mode != 0) {

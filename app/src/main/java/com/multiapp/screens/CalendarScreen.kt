@@ -611,7 +611,8 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
                 }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     TextField(title, { title = it }, Modifier.fillMaxWidth().padding(start = 40.dp), placeholder = { Text("Titel") }, singleLine = true,
-                        textStyle = MaterialTheme.typography.headlineSmall, colors = bare)
+                        textStyle = MaterialTheme.typography.headlineSmall, colors = bare,
+                        trailingIcon = if (com.multiapp.data.Voice.micFields) { { com.multiapp.ui.MicButton(title, { title = it }) } } else null)
                     androidx.compose.material3.HorizontalDivider()
                     @Composable fun Sect(icon: androidx.compose.ui.graphics.vector.ImageVector, divider: Boolean = true, content: @Composable () -> Unit) {
                         if (divider) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))

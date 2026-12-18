@@ -193,7 +193,12 @@ fun SettingsScreen(nav: Nav) {
             item {
                 TextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), singleLine = true,
                     placeholder = { Text("Einstellungen durchsuchen") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Rounded.Close, "Leeren") } },
+                    trailingIcon = {
+                        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Rounded.Close, "Leeren") }
+                            if (com.multiapp.data.Voice.micFields) com.multiapp.ui.MicButton(q, { q = it }, replace = true)
+                        }
+                    },
                     shape = rs(28), colors = TextFieldDefaults.colors(
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh))

@@ -77,7 +77,12 @@ import kotlinx.coroutines.withContext
 fun CalculatorScreen(nav: Nav) {
     var tab by remember { mutableIntStateOf(0) }
     var expr by remember { mutableStateOf("") }
-    Scaffold(topBar = { ModuleTopBar("Rechner", nav) }) { pad ->
+    Scaffold(topBar = {
+        ModuleTopBar("Rechner", nav) {
+            // a spoken calculation becomes the expression (always check it: numbers are easy to mishear)
+            if (com.multiapp.data.Voice.calcMic) CalcMic { expr = it; tab = 0 }
+        }
+    }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             val tabFit = com.multiapp.ui.rememberFitGroup()
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -353,4 +358,16 @@ private fun Converter() {
             }
         }
     }
+}
+
+/** Mic in the Rechner top bar: „zwölf Komma fünf mal vier plus achtzehn Komma neun“ → 12,5×4+18,9. */
+@Composable
+private fun CalcMic(onExpr: (String) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val sp = com.multiapp.ui.rememberSpeech { spoken ->
+        val e = com.multiapp.data.SpokenCalc.toExpression(spoken)
+        if (e == null) com.multiapp.ui.toast(ctx, "Keine Rechnung erkannt: „$spoken“")
+        else onExpr(e)
+    }
+    com.multiapp.ui.MicIcon(sp.listening, sp.level) { if (sp.listening) sp.stop() else sp.start() }
 }
