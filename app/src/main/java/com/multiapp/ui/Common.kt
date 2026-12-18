@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Folder
@@ -117,6 +118,7 @@ enum class Mod(val title: String, val icon: ImageVector, val color: Color) {
     NOTIZEN("Notizen", Icons.Rounded.StickyNote2, Color(0xFFB07D00)),
     DATEIEN("Dateien", Icons.Rounded.Folder, Color(0xFFD9622B)),
     RECHNER("Rechner", Icons.Rounded.Calculate, Color(0xFF00796B)),
+    UHR("Uhr", Icons.Rounded.Alarm, Color(0xFF0277BD)),
     ARCHIVE("Archive", Icons.Rounded.FolderZip, Color(0xFF7B4FBB)),
     APPS("Apps sichern", Icons.Rounded.Android, Color(0xFF3F8F3A)),
     EINSTELLUNGEN("Einstellungen", Icons.Rounded.Settings, Color(0xFF5D5E67)),
@@ -162,7 +164,7 @@ val TileIcons: Map<String, ImageVector> = linkedMapOf(
     "note" to androidx.compose.material.icons.Icons.Rounded.StickyNote2, "edit" to androidx.compose.material.icons.Icons.Rounded.EditNote,
     "idea" to androidx.compose.material.icons.Icons.Rounded.Lightbulb, "bookmark" to androidx.compose.material.icons.Icons.Rounded.Bookmark,
     "folder" to androidx.compose.material.icons.Icons.Rounded.Folder, "storage" to androidx.compose.material.icons.Icons.Rounded.Storage,
-    "calc" to androidx.compose.material.icons.Icons.Rounded.Calculate, "zip" to androidx.compose.material.icons.Icons.Rounded.FolderZip,
+    "calc" to androidx.compose.material.icons.Icons.Rounded.Calculate, "alarm" to androidx.compose.material.icons.Icons.Rounded.Alarm, "zip" to androidx.compose.material.icons.Icons.Rounded.FolderZip,
     "android" to androidx.compose.material.icons.Icons.Rounded.Android, "apps" to androidx.compose.material.icons.Icons.Rounded.Apps,
     "settings" to androidx.compose.material.icons.Icons.Rounded.Settings, "star" to androidx.compose.material.icons.Icons.Rounded.Star,
     "heart" to androidx.compose.material.icons.Icons.Rounded.Favorite, "home" to androidx.compose.material.icons.Icons.Rounded.Home,
