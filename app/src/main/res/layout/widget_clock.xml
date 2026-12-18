@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="14dp" android:gravity="center_vertical" android:background="@drawable/widget_bg">
+    <TextClock android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:format24Hour="HH:mm" android:format12Hour="HH:mm" android:textColor="@color/w_fg" android:textSize="48sp"
+        android:fontFamily="sans-serif-light" android:includeFontPadding="false" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextClock android:id="@+id/date" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:format24Hour="EEEE, d. MMMM" android:format12Hour="EEEE, d. MMMM" android:textColor="@color/w_sub" android:textSize="14sp" />
+        <TextView android:id="@+id/next" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="10dp"
+            android:textColor="@color/w_sub" android:textSize="14sp" android:maxLines="1" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/p1" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="6dp" android:orientation="horizontal" android:visibility="gone">
+        <TextView android:id="@+id/n1" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="@color/w_fg" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" />
+        <TextClock android:id="@+id/c1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:format24Hour="EE HH:mm" android:format12Hour="EE HH:mm" android:textColor="@color/w_fg" android:textSize="14sp" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/p2" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="2dp" android:orientation="horizontal" android:visibility="gone">
+        <TextView android:id="@+id/n2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="@color/w_fg" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" />
+        <TextClock android:id="@+id/c2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:format24Hour="EE HH:mm" android:format12Hour="EE HH:mm" android:textColor="@color/w_fg" android:textSize="14sp" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/p3" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="2dp" android:orientation="horizontal" android:visibility="gone">
+        <TextView android:id="@+id/n3" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="@color/w_fg" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" />
+        <TextClock android:id="@+id/c3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:format24Hour="EE HH:mm" android:format12Hour="EE HH:mm" android:textColor="@color/w_fg" android:textSize="14sp" />
+    </LinearLayout>
+</LinearLayout>

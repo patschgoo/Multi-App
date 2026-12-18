@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /**
  * Settings Android keeps outside data.json that travel with the Sicherung: automatic updates, birthdays in the
- * calendar, whether the Einrichtung was done, and the voice settings. The app lock (password, fingerprint) is left out on purpose.
+ * calendar, whether the Einrichtung was done, the voice settings and the Uhr (alarms, timers, world clock). The app lock (password, fingerprint) is left out on purpose.
  */
 object DeviceSettings {
     fun json(ctx: Context): String = JSONObject()
@@ -13,6 +13,7 @@ object DeviceSettings {
         .put("birthdays", JSONObject().put("on", Birthdays.enabled(ctx)))
         .put("setup", JSONObject().put("done", Setup.isDone(ctx)))
         .put("voice", Voice.apply { load(ctx) }.toJson())
+        .put("clock", Clock.apply { load(ctx) }.toJson())
         .toString()
 
     /** Applies the settings of a Sicherung (main thread). Missing parts stay as they are. */
@@ -24,5 +25,12 @@ object DeviceSettings {
         runCatching { o.optJSONObject("birthdays")?.let { Birthdays.setEnabled(ctx, it.optBoolean("on", true)) } }
         runCatching { o.optJSONObject("setup")?.let { if (it.optBoolean("done")) Setup.markDone(ctx) } }
         runCatching { o.optJSONObject("voice")?.let { Voice.fromJson(it); Voice.save(ctx) } }
+        // Wecker, Timer, Weltuhr and Schlafenszeit; the old alarms are taken off Android first (Backup.apply sets all again)
+        runCatching {
+            o.optJSONObject("clock")?.let { c ->
+                Clock.load(ctx); Clock.alarms.forEach { ClockAlarms.cancel(ctx, it) }
+                Clock.fromJson(c); Clock.save(ctx)
+            }
+        }
     }
 }
