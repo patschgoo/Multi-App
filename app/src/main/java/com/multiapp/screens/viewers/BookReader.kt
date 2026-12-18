@@ -349,29 +349,29 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Schrift und Farben", style = MaterialTheme.typography.titleLarge)
             Text("Schriftgröße ${prefs.fontSize} %")
-            Slider(prefs.fontSize.toFloat(), { Reading.setPrefs(Reading.prefs.copy(fontSize = (it / 5).toInt() * 5)) }, valueRange = 70f..250f)
+            Slider(prefs.fontSize.toFloat(), { Reading.changePrefs(Reading.prefs.copy(fontSize = (it / 5).toInt() * 5)) }, valueRange = 70f..250f)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Tag", "Sepia", "Nacht").forEachIndexed { i, l -> FilterChip(prefs.theme == i, { Reading.setPrefs(Reading.prefs.copy(theme = i)) }, { Text(l) }, Modifier.weight(1f)) }
+                listOf("Tag", "Sepia", "Nacht").forEachIndexed { i, l -> FilterChip(prefs.theme == i, { Reading.changePrefs(Reading.prefs.copy(theme = i)) }, { Text(l) }, Modifier.weight(1f)) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(prefs.serif, { Reading.setPrefs(Reading.prefs.copy(serif = true)) }, { Text("Mit Serifen") }, Modifier.weight(1f))
-                FilterChip(!prefs.serif, { Reading.setPrefs(Reading.prefs.copy(serif = false)) }, { Text("Ohne Serifen") }, Modifier.weight(1f))
+                FilterChip(prefs.serif, { Reading.changePrefs(Reading.prefs.copy(serif = true)) }, { Text("Mit Serifen") }, Modifier.weight(1f))
+                FilterChip(!prefs.serif, { Reading.changePrefs(Reading.prefs.copy(serif = false)) }, { Text("Ohne Serifen") }, Modifier.weight(1f))
             }
             Text("Zeilenabstand %.1f".format(prefs.lineHeight))
-            Slider(prefs.lineHeight, { Reading.setPrefs(Reading.prefs.copy(lineHeight = (it * 10).toInt() / 10f)) }, valueRange = 1.1f..2.2f)
+            Slider(prefs.lineHeight, { Reading.changePrefs(Reading.prefs.copy(lineHeight = (it * 10).toInt() / 10f)) }, valueRange = 1.1f..2.2f)
             Text("Rand ${prefs.margin} dp")
-            Slider(prefs.margin.toFloat(), { Reading.setPrefs(Reading.prefs.copy(margin = it.toInt())) }, valueRange = 0f..48f)
+            Slider(prefs.margin.toFloat(), { Reading.changePrefs(Reading.prefs.copy(margin = it.toInt())) }, valueRange = 0f..48f)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Tippen am Rand blättert", Modifier.weight(1f))
-                Switch(prefs.tapZones, { Reading.setPrefs(Reading.prefs.copy(tapZones = it)) })
+                Switch(prefs.tapZones, { Reading.changePrefs(Reading.prefs.copy(tapZones = it)) })
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Bildschirm bleibt an", Modifier.weight(1f))
-                Switch(prefs.keepScreenOn, { Reading.setPrefs(Reading.prefs.copy(keepScreenOn = it)) })
+                Switch(prefs.keepScreenOn, { Reading.changePrefs(Reading.prefs.copy(keepScreenOn = it)) })
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("„Weiterlesen“ auf der Heute-Karte", Modifier.weight(1f))
-                Switch(prefs.onToday, { Reading.setPrefs(Reading.prefs.copy(onToday = it)) })
+                Switch(prefs.onToday, { Reading.changePrefs(Reading.prefs.copy(onToday = it)) })
             }
         }
     }

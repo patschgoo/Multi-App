@@ -176,7 +176,7 @@ fun ComicReader(file: File, o: Open, onClose: () -> Unit) {
                         DropdownMenuItem(text = { Text("Lesemodus …") }, onClick = { menu = false; modeSheet = true })
                         DropdownMenuItem(text = { Text("Lesezeichen (${marks.size})") }, onClick = { menu = false; marksSheet = true })
                         DropdownMenuItem(text = { Text(if (prefs.tapZones) "Tippen am Rand blättert: an" else "Tippen am Rand blättert: aus") },
-                            onClick = { Reading.setPrefs(prefs.copy(tapZones = !prefs.tapZones)) })
+                            onClick = { Reading.changePrefs(prefs.copy(tapZones = !prefs.tapZones)) })
                         DropdownMenuItem(text = { Text("Seite als Bild teilen") }, onClick = {
                             menu = false
                             runCatching { FileOps.share(ctx, listOf(comic.page(page).let { p -> File(File(ctx.cacheDir, "share").apply { mkdirs() }, "${file.nameWithoutExtension}-Seite-${page + 1}.${p.extension}").also { p.copyTo(it, true) } })) }
@@ -189,7 +189,7 @@ fun ComicReader(file: File, o: Open, onClose: () -> Unit) {
                 if (mode == "webtoon") Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { auto = !auto; if (auto) chrome = false }) { Icon(if (auto) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Automatisch scrollen", tint = Color.White) }
                     Text("Tempo", color = Color.White, fontSize = 13.sp)
-                    Slider(prefs.scrollSpeed.toFloat(), { Reading.setPrefs(prefs.copy(scrollSpeed = it.toInt())) }, valueRange = 20f..600f, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                    Slider(prefs.scrollSpeed.toFloat(), { Reading.changePrefs(prefs.copy(scrollSpeed = it.toInt())) }, valueRange = 20f..600f, modifier = Modifier.weight(1f).padding(start = 8.dp))
                 }
                 if (total > 1) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${page + 1}", color = Color.White, fontSize = 13.sp, modifier = Modifier.width(36.dp))
@@ -218,7 +218,7 @@ fun ComicReader(file: File, o: Open, onClose: () -> Unit) {
                 Checkbox(series, { series = it })
                 Text("Für alle Comics in „${file.parentFile?.name ?: "diesem Ordner"}“ merken")
             }
-            TextButton(onClick = { Reading.setPrefs(prefs.copy(comicMode = mode)); toast(ctx, "Neue Comics öffnen so"); modeSheet = false }) {
+            TextButton(onClick = { Reading.changePrefs(prefs.copy(comicMode = mode)); toast(ctx, "Neue Comics öffnen so"); modeSheet = false }) {
                 Text("Als Standard für neue Comics")
             }
         }

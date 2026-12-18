@@ -152,7 +152,7 @@ object Reading {
         update(f, "comic") { it.copy(mode = if (wholeSeries) "" else mode) }
     }
 
-    fun setPrefs(p: ReaderPrefs) { prefs = p; changed() }
+    fun changePrefs(p: ReaderPrefs) { prefs = p; changed() }
 
     /** Files read lately that are not finished, newest first (for "Weiterlesen"). */
     @Synchronized

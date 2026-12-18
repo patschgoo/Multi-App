@@ -593,7 +593,7 @@ fun CustomizeContent(scroll: Boolean = true) {
                     IconButton(enabled = i < l.cardOrder.lastIndex, onClick = { val o = l.cardOrder.toMutableList(); o.add(i + 1, o.removeAt(i)); setLook(l.copy(cardOrder = o)) },
                         modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
                     Switch(on, { v ->
-                        if (k == "rd") com.multiapp.data.Reading.setPrefs(com.multiapp.data.Reading.prefs.copy(onToday = v))
+                        if (k == "rd") com.multiapp.data.Reading.changePrefs(com.multiapp.data.Reading.prefs.copy(onToday = v))
                         else set(when (k) { "cd" -> s.copy(cardCountdown = v); "ev" -> s.copy(cardEvents = v); "tk" -> s.copy(cardTasks = v); else -> s.copy(cardNote = v) })
                     })
                 }
