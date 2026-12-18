@@ -121,7 +121,10 @@ import java.time.LocalDate
 
 fun orderedTiles(s: Settings): List<Mod> {
     val known = s.tileOrder.mapNotNull { n -> Mod.entries.firstOrNull { it.name == n } }
-    return known + Mod.entries.filter { it !in known }
+    val added = Mod.entries.filter { it !in known }
+    // areas added by an update come before Einstellungen, when that is the last tile
+    if (added.isNotEmpty() && known.lastOrNull() == Mod.EINSTELLUNGEN) return known.dropLast(1) + added + Mod.EINSTELLUNGEN
+    return known + added
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -194,6 +197,7 @@ fun HomeScreen(nav: Nav) {
                     .padding(start = 14.dp, end = 14.dp, bottom = 84.dp),
             ) {
             val cardMax = maxHeight * .4f
+            val fullH = maxHeight
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Updater.available?.let { rel -> UpdateBanner(rel) { updateDialog = true } }
                 if (settings.showCard) {
@@ -209,7 +213,15 @@ fun HomeScreen(nav: Nav) {
                     })
                 }
                 val tiles = orderedTiles(settings).filter { it.name !in settings.hiddenTiles }
-                val cols = when (Store.look.homeLayout) { 1 -> 3; 2 -> 1; else -> 2 }
+                val chosen = when (Store.look.homeLayout) { 1 -> 3; 2 -> 1; else -> 2 }
+                // Many tiles: rows that would get too low switch to one more column, so all fit evenly on one screen
+                val room = fullH - (if (settings.showCard) cardMax else 0.dp)
+                fun rowH(c: Int) = room / ((tiles.size + c - 1) / c).coerceAtLeast(1)
+                val cols = when {
+                    chosen == 1 && rowH(1) < 48.dp -> if (rowH(2) < 56.dp) 3 else 2
+                    chosen == 2 && rowH(2) < 56.dp -> 3
+                    else -> chosen
+                }
                 val gap = if (cols == 1) 8.dp else 10.dp
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
                     tiles.chunked(cols).forEach { row ->
@@ -362,11 +374,16 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     }
     Mod.DATEIEN -> runCatching {
         val st = StatFs(Environment.getExternalStorageDirectory().path)
-        "${fmtSize(st.totalBytes - st.availableBytes)} von ${fmtSize(st.totalBytes)} belegt"
+        val used = st.totalBytes - st.availableBytes
+        // nearly full (90 % and more): said first, so it is seen on the tile
+        if (st.totalBytes > 0 && used * 10 >= st.totalBytes * 9) "⚠ Speicher fast voll: nur noch ${fmtSize(st.availableBytes)} frei"
+        else "${fmtSize(used)} von ${fmtSize(st.totalBytes)} belegt"
     }.getOrDefault("Speicher durchsuchen")
     Mod.RECHNER -> Store.calcHistory.lastOrNull()?.substringAfterLast("= ")?.let { "Letzte: $it" } ?: "Rechnen & Umrechnen"
     Mod.ARCHIVE -> Store.archives.lastOrNull()?.name ?: "RAR, 7z, ZIP entpacken"
     Mod.APPS -> "Apps als APK sichern"
+    Mod.WERKZEUGE -> "PDF, Bilder, Scanner, QR"
+    Mod.TRESOR -> if (com.multiapp.data.Safe.open) "Offen · ${com.multiapp.data.Safe.items.size} Dateien" else "Verschlüsselte Fotos und Dateien"
     Mod.GALERIE -> com.multiapp.data.Gallery.cache.let { l ->
         if (l.isEmpty()) "Fotos und Videos" else { val v = l.count { it.video }; "${l.size - v} Fotos, $v Videos" }
     }

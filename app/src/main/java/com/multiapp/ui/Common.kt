@@ -46,6 +46,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.TaskAlt
@@ -123,7 +125,9 @@ enum class Mod(val title: String, val icon: ImageVector, val color: Color) {
     UHR("Uhr", Icons.Rounded.Alarm, Color(0xFF0277BD)),
     ARCHIVE("Archive", Icons.Rounded.FolderZip, Color(0xFF7B4FBB)),
     APPS("Apps sichern", Icons.Rounded.Android, Color(0xFF3F8F3A)),
-    GALERIE("Galerie", Icons.Rounded.PhotoLibrary, Color(0xFFC2185B)),
+    WERKZEUGE("Werkzeuge", Icons.Rounded.Handyman, Color(0xFFC2185B)),
+    TRESOR("Tresor", Icons.Rounded.Lock, Color(0xFF5E35B1)),
+    GALERIE("Galerie", Icons.Rounded.PhotoLibrary, Color(0xFF00838F)),
     EINSTELLUNGEN("Einstellungen", Icons.Rounded.Settings, Color(0xFF5D5E67)),
 }
 

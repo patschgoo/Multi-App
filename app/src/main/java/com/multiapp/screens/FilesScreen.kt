@@ -103,6 +103,7 @@ import com.multiapp.data.Installers
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -292,6 +293,30 @@ fun FilesScreen(nav: Nav) {
                         if (view != FView.Trash) {
                             IconButton(onClick = { FileOps.share(ctx, selected.filter { it.isFile }) }, enabled = selected.any { it.isFile }) { Icon(Icons.Rounded.Share, "Teilen") }
                             IconButton(onClick = { confirmTrash = true }) { Icon(Icons.Rounded.Delete, "In den Papierkorb") }
+                            // Werkzeuge: PDF/Bilder tools, Tresor; and "Auswahl umkehren"
+                            var selMenu by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { selMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                                DropdownMenu(selMenu, { selMenu = false }) {
+                                    val one = selected.singleOrNull()?.takeIf { it.isFile }
+                                    val ext = one?.extension?.lowercase()
+                                    if (ext == "pdf" || ext in listOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp"))
+                                        DropdownMenuItem(text = { Text("Mit Werkzeugen bearbeiten") }, onClick = {
+                                            selMenu = false; selected = emptySet()
+                                            nav.open(Mod.WERKZEUGE, (if (ext == "pdf") "pdf:" else "bild:") + one!!.absolutePath)
+                                        })
+                                    if (selected.all { it.isFile }) DropdownMenuItem(text = { Text("In den Tresor") }, onClick = {
+                                        selMenu = false
+                                        val paths = selected.joinToString("\n") { it.absolutePath }
+                                        selected = emptySet()
+                                        nav.open(Mod.TRESOR, "add:$paths")
+                                    })
+                                    if (v is FView.Dir) DropdownMenuItem(text = { Text("Auswahl umkehren") }, onClick = {
+                                        selMenu = false
+                                        selected = FileOps.list(v.dir, Store.settings.showHidden).toSet() - selected
+                                    })
+                                }
+                            }
                         }
                     },
                 )

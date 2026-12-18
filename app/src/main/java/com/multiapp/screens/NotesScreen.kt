@@ -1,5 +1,10 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.FindReplace
+
 import com.multiapp.ui.rs
 import com.multiapp.data.NoteVersion
 import com.multiapp.data.NoteVersions
@@ -73,6 +78,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -469,6 +475,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
     var transcribing by remember(n.id) { mutableStateOf(false) }
     var delMemo by remember { mutableStateOf(false) }
     var viewPhoto by remember(n.id) { mutableStateOf<String?>(null) }
+    var findReplace by remember { mutableStateOf(false) }
     val alive = remember(n.id) { java.util.concurrent.atomic.AtomicBoolean(true) }
     val photoScope = rememberCoroutineScope()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -508,6 +515,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         onDispose { alive.set(false); owner.lifecycle.removeObserver(obs); save() }
     }
     BackHandler { close() }
+    if (findReplace) FindReplaceDialog(body, onDismiss = { findReplace = false }) { body = it; findReplace = false }
 
     // more photos: camera (full size) or gallery; on a locked note they are encrypted right after (NoteVault.seal)
     fun addPhotos(paths: List<String>) {
@@ -558,6 +566,24 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                             val x = if (c.checklist) c.copy(checklist = false, body = c.items.joinToString("\n") { it.title }, items = emptyList())
                             else c.copy(checklist = true, items = c.body.lines().filter { it.isNotBlank() }.map { Step(it.trim()) }.ifEmpty { listOf(Step("")) }, body = "")
                             body = x.body; items = x.items; put(x)
+                        })
+                        // checklist tools
+                        if (n.checklist && items.any { it.title.isNotBlank() }) {
+                            val allDone = items.filter { it.title.isNotBlank() }.all { it.done }
+                            DropdownMenuItem(text = { Text(if (allDone) "Alle abwählen" else "Alle abhaken") }, leadingIcon = { Icon(Icons.Rounded.DoneAll, null) }, onClick = {
+                                menu = false; items = items.map { it.copy(done = !allDone) }
+                            })
+                            if (items.any { it.done }) {
+                                DropdownMenuItem(text = { Text("Erledigte nach unten") }, leadingIcon = { Icon(Icons.Rounded.Sort, null) }, onClick = {
+                                    menu = false; items = items.sortedBy { it.done }
+                                })
+                                DropdownMenuItem(text = { Text("Erledigte löschen (${items.count { it.done }})") }, leadingIcon = { Icon(Icons.Rounded.DeleteSweep, null) }, onClick = {
+                                    menu = false; items = items.filter { !it.done }.ifEmpty { listOf(Step("")) }
+                                })
+                            }
+                        }
+                        if (!n.checklist) DropdownMenuItem(text = { Text("Suchen und Ersetzen") }, leadingIcon = { Icon(Icons.Rounded.FindReplace, null) }, onClick = {
+                            menu = false; findReplace = true
                         })
                         DropdownMenuItem(text = { Text("Foto aufnehmen") }, leadingIcon = { Icon(Icons.Rounded.AddAPhoto, null) }, onClick = {
                             menu = false
@@ -936,4 +962,37 @@ private fun PhotoViewer(noteId: Long, path: String, onClose: () -> Unit, onRemov
         }
     }
     if (confirm) ConfirmDialog("Foto entfernen?", "Das Foto wird aus der Notiz gelöscht.", onDismiss = { confirm = false }) { confirm = false; onRemove() }
+}
+
+
+/** Suchen und Ersetzen in a text note, with word and character count. */
+@Composable
+private fun FindReplaceDialog(text: String, onDismiss: () -> Unit, onApply: (String) -> Unit) {
+    var find by remember { mutableStateOf("") }
+    var repl by remember { mutableStateOf("") }
+    var case by remember { mutableStateOf(false) }
+    val hits = remember(find, case, text) { if (find.isEmpty()) 0 else Regex(Regex.escape(find), if (case) emptySet() else setOf(RegexOption.IGNORE_CASE)).findAll(text).count() }
+    val words = remember(text) { text.split(Regex("\\s+")).count { it.isNotBlank() } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Suchen und Ersetzen") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(find, { find = it }, label = { Text("Suchen") }, singleLine = true,
+                    supportingText = { Text(if (find.isEmpty()) " " else if (hits == 1) "1 Treffer" else "$hits Treffer") })
+                OutlinedTextField(repl, { repl = it }, label = { Text("Ersetzen durch") }, singleLine = true)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(case, { case = it }); Text("Groß-/Kleinschreibung beachten")
+                }
+                Text("$words Wörter · ${text.length} Zeichen · ${text.count { !it.isWhitespace() }} ohne Leerzeichen",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = hits > 0, onClick = {
+                onApply(Regex(Regex.escape(find), if (case) emptySet() else setOf(RegexOption.IGNORE_CASE)).replace(text, Regex.escapeReplacement(repl)))
+            }) { Text("Alle ersetzen") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Schließen") } },
+    )
 }

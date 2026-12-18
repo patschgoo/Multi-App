@@ -64,6 +64,10 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
     <td width="50%" valign="top"><a href="#user-content-voice"><b>🎙️ Voice</b></a><br><sub>Speak to add and dictate, have notes and your day read aloud. Offline, off until you switch it on.</sub></td>
     <td width="50%" valign="top"><a href="#user-content-extras"><b>🧩 Widgets and lock</b></a><br><sub>Home screen widgets, quick tiles and an optional lock.</sub></td>
   </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="#user-content-tools"><b>🛠️ Werkzeuge</b></a><br><sub>PDF merge, split, sign and forms, picture tools, scanner and an in-app QR scanner.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-safe"><b>🔐 Tresor</b></a><br><sub>An encrypted safe for photos and files, with fingerprint.</sub></td>
+  </tr>
 </table>
 
 ## Screens
@@ -99,9 +103,9 @@ Tap a topic to open it. The tiles above jump to their topic.
 The app opens on one screen that never scrolls: the Heute card on top, then a tile for every area.
 
 - Heute card with today's events, tasks, a pinned note and countdowns. Each part can be switched on or off, or the whole card hidden. It takes at most 40 % of the height; on busy days "+ N weitere" opens the whole day.
-- Tiles for every module. You can reorder and hide them, and they always fit on one screen without scrolling.
+- Tiles for every module. You can reorder and hide them, and they always fit on one screen without scrolling; with many tiles the page moves to one more column by itself.
 - Global search across tasks, notes, events and file names.
-- QR and barcode scanner: open links, join Wi-Fi, save contacts and events, or keep any code as a note.
+- QR and barcode scanner inside the app (camera, torch, from a picture, history; offline): open links, join Wi-Fi, save contacts and events, or keep any code as a note.
 - + menu: new event, task, note, checklist or photo note.
 - Layout: 2 columns, 3 columns or a list, tile size, neutral or tinted tiles. Long-press a tile for its own colour and symbol.
 - Heute card: detailed, compact or off, with the order of its parts and an optional greeting with your name.
@@ -126,6 +130,7 @@ Your phone's calendars and an offline calendar inside the app, together in one v
 - **Birthdays** from your contacts.
 - **From other apps:** Multi-App appears for "Add to calendar", a booking shared with "Als Termin" (flight, train, hotel) becomes a prefilled event, and .ics files can be imported.
 - **Countdown** on the Heute card for trips, holidays and events you mark.
+- **Duplicate** an event to save a copy with changes.
 
 </details>
 
@@ -143,7 +148,9 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 - Dates are read from the title: "Zahnarzt morgen 9 Uhr !" sets date, time and importance, and "#Einkauf" picks the list.
 - "Plane deinen Tag" suggests tasks for Mein Tag, with an optional morning notification.
 - Repeats: daily, weekly, monthly, yearly, every N days/weeks/months, chosen weekdays, with an end date or counted from completion.
-- Tasks can be imported from text or the share menu, and taken over from Google Tasks (Takeout), Todoist, TickTick and any CSV list (see Backup › From other apps).
+- Tasks can be imported from text or the share menu, and taken over from Google Tasks (Takeout), Todoist, TickTick and any CSV list (see Backup › From other apps). Pasting several lines into the input makes one task per line.
+- Sort each list on its own (important first, due date, A–Z, newest, oldest), share a list as text, and turn a step into its own task.
+- **Habits (Gewohnheiten):** tick once a day or on chosen weekdays, with streak 🔥, best streak and 30-day rate, the last 7 days to fix, and an optional daily reminder with "Erledigt".
 - Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 7 days under ⋮ › Papierkorb. ⋮ › Erledigte aufräumen moves all done tasks of the list there at once; optionally they move there by themselves after 90 days.
 
 </details>
@@ -164,6 +171,7 @@ Quick notes and checklists that save as you type and can't get lost.
 - Templates (packing list, shopping, moving, meeting, week plan, recipe) and your own templates.
 - Undo and redo while typing, earlier versions, and a 30-day trash with undo.
 - Note reminders, and .txt/.md files or whole folders can be imported. Notes come over from Simple Notepad, Google Keep, Evernote, ColorNote, Notion and Obsidian (see Backup › From other apps).
+- Checklist tools (check or uncheck all, done to the bottom, delete done) and search and replace with a word and character count.
 
 </details>
 
@@ -179,7 +187,8 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **Overview order:** a slim storage bar with "Analysieren", then the file types, then Scannen and Netzwerk side by side, then recent files.
 - **Storage:** internal storage, every SD card and every USB stick or card reader (OTG, hubs), each with its name and free space. They appear and disappear live, and "Auswerfen" opens Android's storage settings.
 - **File types across all storages:** Bilder, Videos, Audio, Dokumente, Installierbar (APK/APKS/XAPK/APKM with install status), Archive, E-Books, Screenshots, Neu and Groß, each with one row of filters.
-- **View:** sort by name, date, size or type, hidden files, and a grid with thumbnails.
+- **View:** sort by name, date, size or type, hidden files, and a grid with thumbnails. Invert a selection, and send a PDF or picture to the Werkzeuge or any files into the Tresor.
+- **Storage warning:** at 90 % full the Dateien tile says so.
 - **Built-in viewers:** image viewer, text editor and music player.
 - **Copy and move** in the background with progress, pause and cancel. Conflicts can be skipped, replaced, kept as both, or replaced only if newer; folders are merged. Replaced files go to the Papierkorb, and cancelling leaves everything as it was.
 - **Organize:** bookmarks (also on SD and network), folder shortcuts on the home screen, and properties with folder size and checksums.
@@ -203,7 +212,7 @@ Open almost any archive and look inside before you extract.
 
 - Extract RAR4/RAR5, 7z, ZIP, TAR, GZ, BZ2, XZ, ISO, CAB and more (7-Zip), with passwords and split volumes.
 - Tap an archive to look inside, open single files or extract only some.
-- Pack as ZIP, 7z (AES-256) or TAR, and test archives.
+- Pack as ZIP, 7z (AES-256) or TAR with a chosen compression (store, fast, normal, best), and test archives.
 
 </details>
 
@@ -251,6 +260,36 @@ Keep a copy of the apps on your phone.
 - Lists user or system apps, with search and sorting.
 - Exports one or several apps as base APK or .apks bundles, and shares them.
 - Opens app info or uninstalls.
+
+</details>
+
+<details>
+<summary><b>🛠️&nbsp; Werkzeuge</b></summary>
+<a name="tools"></a>
+<br>
+
+Everyday tools for PDFs and pictures, all on the phone.
+
+- **PDF:** merge several PDFs in any order, split by ranges ("1-3, 5, 8-") or into single pages, reorder, turn and delete pages with previews, sign with a signature drawn by finger, and fill in PDF forms (text, check boxes, lists), optionally flattened.
+- **Pictures:** crop (free or 1:1, 4:3, 3:2, 16:9, 9:16), turn, resize by percent or to at most 1080/1600/2048 px, save as JPG, PNG or WebP with a chosen quality, one or many at once.
+- **Before sharing:** remove only the location, or all metadata, without changing the picture.
+- Results go to Dokumente/Multi-App/PDF or Bilder/Multi-App; originals stay untouched.
+- **Dokument scannen** opens the document scanner, **QR-Code** the own QR and barcode scanner with torch, scanning from a picture and a history.
+
+</details>
+
+<details>
+<summary><b>🔐&nbsp; Tresor</b></summary>
+<a name="safe"></a>
+<br>
+
+A private safe for photos and files.
+
+- Everything inside is encrypted with AES-256 under your Tresor password, file names and thumbnails too. Optionally opens with your fingerprint.
+- Add from the picker or from Dateien, then delete the originals so they leave the gallery.
+- Pictures are shown inside the safe; other files open from a short-lived copy that is deleted when the safe closes.
+- Closes itself after 30 seconds in the background or when the app lock locks.
+- Not part of the normal backup: "Tresor sichern" saves it, still encrypted, to move it to a new phone.
 
 </details>
 

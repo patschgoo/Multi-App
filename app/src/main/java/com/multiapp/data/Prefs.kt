@@ -67,6 +67,8 @@ data class Prefs(
     // ---- tasks ----
     /** Done tasks older than 90 days go to the task Papierkorb by themselves (off by default) */
     val purgeDone: Boolean = false,
+    /** task sort per list name: 0 Wichtig+Fällig (default), 1 Fälligkeit, 2 Alphabet, 3 Neueste zuerst, 4 Älteste zuerst */
+    val taskSort: Map<String, Int> = emptyMap(),
 
     // ---- gallery ----
     /** favourite photos and videos (file paths) */
@@ -91,6 +93,7 @@ data class Prefs(
         .put("formulas", JSONArray(formulas.map { JSONObject().put("n", it.name).put("e", it.expr) }))
         .put("bookmarks", JSONArray(bookmarks)).put("ownViewers", ownViewers)
         .put("purgeDone", purgeDone)
+        .put("taskSort", JSONObject().also { o -> taskSort.forEach { (k, v) -> o.put(k, v) } })
         .put("galFav", JSONArray(galFav.toList())).put("galHidden", JSONArray(galHidden.toList()))
         .put("galCols", galCols).put("galSort", galSort)
 
@@ -130,6 +133,7 @@ data class Prefs(
                 bookmarks = strs("bookmarks") ?: d.bookmarks,
                 ownViewers = o.optBoolean("ownViewers", d.ownViewers),
                 purgeDone = o.optBoolean("purgeDone", d.purgeDone),
+                taskSort = o.optJSONObject("taskSort")?.let { t -> t.keys().asSequence().associateWith { t.optInt(it) } } ?: d.taskSort,
                 galFav = strs("galFav")?.toSet() ?: d.galFav,
                 galHidden = strs("galHidden")?.toSet() ?: d.galHidden,
                 galCols = o.optInt("galCols", d.galCols).coerceIn(2, 6),
