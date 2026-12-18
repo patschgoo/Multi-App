@@ -716,7 +716,10 @@ fun GalleryPicker(videos: Boolean?, multiple: Boolean, onCancel: () -> Unit, onP
                     albums.forEach { a -> FilterChip(album == a.id, { album = a.id }, { Text(a.name, maxLines = 1) }) }
                 }
                 MediaGrid(shown, 4, headers = true, sel, badge = { null },
-                    onToggle = { ids, on -> if (multiple) sel = if (on) sel + ids else sel - ids.toSet() else shown.firstOrNull { it.id == ids.first() }?.let { onPick(listOf(it)) } },
+                    onToggle = { ids, on ->
+                        if (multiple) { sel = if (on) sel + ids else sel - ids.toSet() }
+                        else { shown.firstOrNull { it.id == ids.first() }?.let { onPick(listOf(it)) } }
+                    },
                 ) { i -> if (multiple && sel.isNotEmpty()) { val id = shown[i].id; sel = if (id in sel) sel - id else sel + id } else onPick(listOf(shown[i])) }
             }
         }

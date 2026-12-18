@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -213,7 +214,7 @@ private fun ZoomImage(m: Media, onTap: () -> Unit) {
 
 /** Two-finger pinch without taking one-finger drags (those go to the pager). */
 private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.awaitEachGesture2(onZoom: (Float) -> Unit) {
-    androidx.compose.foundation.gestures.awaitEachGesture {
+    awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
         do {
             val e = awaitPointerEvent()

@@ -272,7 +272,7 @@ object Gallery {
     /** Moves into [relPath] (e.g. "Pictures/Urlaub/"). With file access directly, else with MediaStore's write request. */
     fun move(ctx: Context, items: List<Media>, relPath: String): Result {
         if (items.isEmpty()) return Result.Done(0)
-        fun run(): Result.Done {
+        fun doMove(): Result.Done {
             var ok = 0
             val scan = ArrayList<String>()
             val fav = Store.prefs.galFav.toMutableSet()
@@ -292,9 +292,9 @@ object Gallery {
         }
         if (Build.VERSION.SDK_INT >= 30 && !mayWrite(ctx)) {
             val pi = MediaStore.createWriteRequest(ctx.contentResolver, items.map { it.uri })
-            return Result.Ask(pi.intentSender) { run() }
+            return Result.Ask(pi.intentSender) { doMove() }
         }
-        return run()
+        return doMove()
     }
 
     /** Copies into [relPath] as new items (no question needed). */

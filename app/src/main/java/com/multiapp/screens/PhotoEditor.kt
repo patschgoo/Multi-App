@@ -66,6 +66,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -245,8 +246,11 @@ fun PhotoEditor(m: Media?, source: Uri, target: Uri? = null, canReplace: Boolean
                             val cr = ratio * cw / ch
                             val (iw, ih) = if (w / h > cr) (h * cr) to h else w to (w / cr)
                             Box(Modifier.align(Alignment.Center).size(iw, ih).clip(androidx.compose.ui.graphics.RectangleShape)) {
-                                Image(bmp.asImageBitmap(), null, Modifier.size(iw / cw, ih / ch).offset(-(iw / cw) * st.l, -(ih / ch) * st.t),
-                                    contentScale = ContentScale.FillBounds,
+                                Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize().graphicsLayer {
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                                    scaleX = 1f / cw; scaleY = 1f / ch
+                                    translationX = -st.l * size.width / cw; translationY = -st.t * size.height / ch
+                                }, contentScale = ContentScale.FillBounds,
                                     colorFilter = ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(st.matrix(autoM).array)))
                             }
                         }
