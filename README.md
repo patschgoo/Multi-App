@@ -237,6 +237,7 @@ Keep a copy of the apps on your phone.
 Your tasks, notes, events and settings in one file, by hand or automatically.
 
 - **One file:** tasks, notes with photos and earlier versions, offline events, templates and settings in one ZIP, optionally password-protected (AES-256). The lock is not included. Restore from any file, including from Google Drive.
+- **New phone:** Einstellungen › Sicherung › **Neues Handy** packs Multi-App itself (the APK) and all your data into one file, password-protected by default. Send it by Quick Share, Bluetooth, cable, USB stick or mail, no internet needed. On the new phone, tap the APK inside the file to install, then pick the same file under "Aus Sicherung wiederherstellen" at the first start. The lock and Android permissions are set up again there. Other apps' data can't be taken along this way, because Android keeps each app's data private; use Android's own "Copy apps & data" when setting up the new phone for those.
 - **Daily safety copies:** the app keeps the last 7 days on the phone (Einstellungen › Sicherung › Frühere Stände). If the data file is ever damaged, the app offers the last good state at start instead of starting empty.
 - **No Google cloud backup:** app data stays out of Android's Google backup; a direct phone-to-phone transfer still takes it along.
 - **Backup jobs** for app data and chosen folders. Targets:
@@ -328,7 +329,7 @@ Multi-App is only available here on GitHub, not on Google Play. The app can upda
 
 1. Download the newest APK from the [latest release](../../releases/latest).
 2. Open it on your phone and allow the installation when Android asks.
-3. The first start asks a few questions: "Schnell" takes three, "Ausführlich" goes through everything. You can also restore a backup from your old phone there.
+3. The first start asks a few questions: "Schnell" takes three, "Ausführlich" goes through everything. You can also restore a backup or a "Neues Handy" file from your old phone there.
 
 <details>
 <summary><b>Updating</b></summary>

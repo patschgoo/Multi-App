@@ -210,6 +210,9 @@ fun BackupSection() {
         }
         androidx.compose.material3.Switch(Store.settings.backupPw, { Store.settings = Store.settings.copy(backupPw = it); Store.save() })
     }
+    PhoneMoveButton(Modifier.fillMaxWidth().padding(top = 12.dp))
+    Text("Multi-App und alle Daten in einer Datei, zum Installieren und Wiederherstellen auf dem neuen Handy.",
+        Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 
