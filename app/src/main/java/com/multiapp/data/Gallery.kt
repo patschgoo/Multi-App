@@ -1,0 +1,517 @@
+package com.multiapp.data
+
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.IntentSender
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.pdf.PdfDocument
+import android.media.MediaExtractor
+import android.media.MediaMetadataRetriever
+import android.media.MediaMuxer
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.LruCache
+import android.util.Size
+import java.io.File
+import java.nio.ByteBuffer
+
+/** One photo or video from the phone's media index (MediaStore). */
+data class Media(
+    val id: Long,
+    val uri: Uri,
+    val path: String,
+    val name: String,
+    val video: Boolean,
+    /** taken (or else changed) in ms */
+    val time: Long,
+    val size: Long,
+    val width: Int,
+    val height: Int,
+    /** video length in ms */
+    val duration: Long,
+    val bucketId: Long,
+    val bucket: String,
+    /** folder relative to the volume root, e.g. "DCIM/Camera/" */
+    val relPath: String,
+    val mime: String,
+    /** trashed items: when Android deletes them for good (ms), else 0 */
+    val expires: Long = 0,
+) {
+    val folder: String get() = path.substringBeforeLast('/', "")
+}
+
+/** A folder with photos or videos. */
+data class Album(val id: Long, val name: String, val folder: String, val relPath: String, val items: List<Media>) {
+    val cover: Media get() = items.first()
+    val count: Int get() = items.size
+    val size: Long get() = items.sumOf { it.size }
+    val latest: Long get() = items.maxOf { it.time }
+}
+
+/**
+ * Galerie: photos and videos from MediaStore, everything offline.
+ * Writing (trash, delete, move, replace) goes through MediaStore's own requests on Android 11+, so the system asks once
+ * per batch (no question at all with „Medien verwalten“); Android 10 uses the app's file Papierkorb.
+ */
+object Gallery {
+    /** Bumped after every change, so screens load again. */
+    @Volatile var version = 0L
+
+    /** The last full load, for the start page tile and quick reopen. */
+    @Volatile var cache: List<Media> = emptyList()
+
+    private val thumbs = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+
+    fun hasPermission(ctx: Context): Boolean = FileOps.hasAccess() ||
+        if (Build.VERSION.SDK_INT >= 33) granted(ctx, "android.permission.READ_MEDIA_IMAGES") || granted(ctx, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+        else granted(ctx, android.Manifest.permission.READ_EXTERNAL_STORAGE)
+
+    private fun granted(ctx: Context, p: String) = ctx.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** Permissions to ask for when the gallery opens. */
+    fun permissions(): Array<String> = when {
+        Build.VERSION.SDK_INT >= 34 -> arrayOf("android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO",
+            "android.permission.READ_MEDIA_VISUAL_USER_SELECTED", "android.permission.ACCESS_MEDIA_LOCATION")
+        Build.VERSION.SDK_INT >= 33 -> arrayOf("android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO", "android.permission.ACCESS_MEDIA_LOCATION")
+        else -> arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, "android.permission.ACCESS_MEDIA_LOCATION")
+    }
+
+    /** Android 12+: „Medien verwalten“ lets the app trash and move without asking each time. */
+    fun canManageMedia(ctx: Context): Boolean = Build.VERSION.SDK_INT >= 31 && MediaStore.canManageMedia(ctx)
+
+    fun manageMediaIntent(ctx: Context): Intent? = if (Build.VERSION.SDK_INT >= 31)
+        Intent(android.provider.Settings.ACTION_REQUEST_MANAGE_MEDIA, Uri.parse("package:" + ctx.packageName)) else null
+
+    // ------------------------------------------------------------------------------------------ reading
+
+    private val COLS = arrayOf(
+        MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DATA, MediaStore.Files.FileColumns.DISPLAY_NAME,
+        MediaStore.Files.FileColumns.MEDIA_TYPE, MediaStore.MediaColumns.DATE_TAKEN, MediaStore.Files.FileColumns.DATE_MODIFIED,
+        MediaStore.Files.FileColumns.SIZE, MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT,
+        MediaStore.MediaColumns.DURATION, MediaStore.MediaColumns.BUCKET_ID, MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
+        MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.Files.FileColumns.MIME_TYPE, MediaStore.MediaColumns.ORIENTATION,
+    )
+
+    /** All photos and videos, newest first. [trashed]: only the ones in Android's Papierkorb (Android 11+). */
+    fun load(ctx: Context, trashed: Boolean = false): List<Media> {
+        if (trashed && Build.VERSION.SDK_INT < 30) return emptyList()
+        val uri = MediaStore.Files.getContentUri("external")
+        val sel = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE},${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
+        val out = ArrayList<Media>()
+        val c = if (Build.VERSION.SDK_INT >= 30) {
+            val cols = COLS + MediaStore.MediaColumns.DATE_EXPIRES
+            val args = Bundle().apply {
+                putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, sel)
+                putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC")
+                putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, if (trashed) MediaStore.MATCH_ONLY else MediaStore.MATCH_EXCLUDE)
+                putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_EXCLUDE)
+            }
+            runCatching { ctx.contentResolver.query(uri, cols, args, null) }.getOrNull()
+        } else runCatching { ctx.contentResolver.query(uri, COLS, sel, null, "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC") }.getOrNull()
+        c?.use {
+            val exp = if (Build.VERSION.SDK_INT >= 30) it.getColumnIndex(MediaStore.MediaColumns.DATE_EXPIRES) else -1
+            while (it.moveToNext()) {
+                val id = it.getLong(0)
+                val path = it.getString(1) ?: continue
+                val video = it.getInt(3) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+                val taken = it.getLong(4)
+                val time = if (taken > 0) taken else it.getLong(5) * 1000
+                val orient = it.getInt(14)
+                var w = it.getInt(7); var h = it.getInt(8)
+                if (orient == 90 || orient == 270) { val t = w; w = h; h = t }
+                val base = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                out += Media(
+                    id, ContentUris.withAppendedId(base, id), path, it.getString(2) ?: path.substringAfterLast('/'), video, time,
+                    it.getLong(6), w, h, it.getLong(9), it.getLong(10), it.getString(11) ?: path.substringBeforeLast('/').substringAfterLast('/'),
+                    it.getString(12) ?: "", it.getString(13) ?: if (video) "video/*" else "image/*",
+                    if (exp >= 0) it.getLong(exp) * 1000 else 0,
+                )
+            }
+        }
+        out.sortByDescending { it.time }
+        if (!trashed) cache = out
+        return out
+    }
+
+    /** Folders, sorted: 0 zuletzt geändert, 1 Name A–Z, 2 Name Z–A, 3 Größe, 4 Anzahl. Camera and Screenshots first when by date. */
+    fun albums(items: List<Media>, sort: Int = 0): List<Album> {
+        val list = items.groupBy { it.bucketId }.map { (id, l) -> Album(id, l.first().bucket, l.first().folder, l.first().relPath, l) }
+        return when (sort) {
+            1 -> list.sortedBy { it.name.lowercase() }
+            2 -> list.sortedByDescending { it.name.lowercase() }
+            3 -> list.sortedByDescending { it.size }
+            4 -> list.sortedByDescending { it.count }
+            else -> list.sortedWith(compareBy<Album>({ !isCamera(it) }, { -it.latest }))
+        }
+    }
+
+    fun isCamera(a: Album) = a.relPath.equals("DCIM/Camera/", true) || a.folder.endsWith("/DCIM/Camera", true)
+    fun isScreenshot(m: Media) = m.relPath.contains("Screenshot", true) || m.bucket.contains("Screenshot", true)
+
+    /** Small picture for grids (cached). */
+    fun thumb(ctx: Context, m: Media, px: Int = 320): Bitmap? {
+        val key = "${m.id}:${m.time}:$px"
+        thumbs.get(key)?.let { return it }
+        val b = runCatching { ctx.contentResolver.loadThumbnail(m.uri, Size(px, px), null) }.getOrNull()
+            ?: runCatching { if (m.video) null else decode(ctx, m.uri, px) }.getOrNull()
+        if (b != null) thumbs.put(key, b)
+        return b
+    }
+
+    fun cachedThumb(m: Media, px: Int = 320): Bitmap? = thumbs.get("${m.id}:${m.time}:$px")
+
+    /** The picture at most [max] pixels on its long side, turned the right way. */
+    fun decode(ctx: Context, uri: Uri, max: Int = 2560): Bitmap? = runCatching {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, uri)) { d, info, _ ->
+            val s = info.size
+            val long = maxOf(s.width, s.height)
+            if (long > max) { val f = max.toFloat() / long; d.setTargetSize((s.width * f).toInt().coerceAtLeast(1), (s.height * f).toInt().coerceAtLeast(1)) }
+            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            d.isMutableRequired = false
+        }
+    }.getOrNull() ?: runCatching { ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
+
+    // ------------------------------------------------------------------------------------------ favourites and hidden albums
+
+    fun isFav(m: Media) = m.path in Store.prefs.galFav
+    fun toggleFav(items: List<Media>, on: Boolean) {
+        val p = Store.prefs
+        Store.prefs = p.copy(galFav = if (on) p.galFav + items.map { it.path } else p.galFav - items.map { it.path }.toSet())
+        Store.save()
+    }
+
+    fun setHidden(folder: String, hidden: Boolean) {
+        val p = Store.prefs
+        Store.prefs = p.copy(galHidden = if (hidden) p.galHidden + folder else p.galHidden - folder)
+        Store.save()
+    }
+
+    // ------------------------------------------------------------------------------------------ writing
+
+    /** What a change needs: done, or the system must ask first ([sender]); after a yes, call [after]. */
+    sealed class Result {
+        data class Done(val ok: Int, val failed: Int = 0) : Result()
+        class Ask(val sender: IntentSender, val after: () -> Result) : Result()
+    }
+
+    private fun changed(ctx: Context, paths: List<String>) {
+        version++
+        if (paths.isNotEmpty()) runCatching { MediaScannerConnection.scanFile(ctx, paths.toTypedArray(), null, null) }
+    }
+
+    /**
+     * True when the app may change other apps' photos directly (all-files access). Otherwise Android's request is used,
+     * which asks once per batch, or not at all with „Medien verwalten“.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun mayWrite(ctx: Context) = FileOps.hasAccess()
+
+    /** Runs [block] on every item directly; returns the count, or null when Android refused (then ask). */
+    private fun direct(ctx: Context, items: List<Media>, block: (Media) -> Boolean): Result.Done? {
+        if (!mayWrite(ctx)) return null
+        var ok = 0
+        try { items.forEach { if (block(it)) ok++ } } catch (e: SecurityException) { return if (ok == 0) null else Result.Done(ok, items.size - ok) }
+        version++
+        return Result.Done(ok, items.size - ok)
+    }
+
+    private fun setTrashed(ctx: Context, m: Media, on: Boolean): Boolean =
+        ctx.contentResolver.update(m.uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_TRASHED, if (on) 1 else 0) }, null, null) > 0
+
+    /** Into Android's Papierkorb (30 days); Android 10: the app's file Papierkorb. */
+    fun trash(ctx: Context, items: List<Media>): Result {
+        if (items.isEmpty()) return Result.Done(0)
+        if (Build.VERSION.SDK_INT >= 30) {
+            direct(ctx, items) { setTrashed(ctx, it, true) }?.let { return it }
+            val pi = MediaStore.createTrashRequest(ctx.contentResolver, items.map { it.uri }, true)
+            return Result.Ask(pi.intentSender) { version++; Result.Done(items.size) }
+        }
+        var ok = 0
+        items.forEach { m -> if (FileOps.hasAccess() && FileOps.moveToTrash(ctx, File(m.path))) ok++ }
+        changed(ctx, items.map { it.path })
+        return Result.Done(ok, items.size - ok)
+    }
+
+    fun restore(ctx: Context, items: List<Media>): Result {
+        if (items.isEmpty() || Build.VERSION.SDK_INT < 30) return Result.Done(0)
+        direct(ctx, items) { setTrashed(ctx, it, false) }?.let { return it }
+        val pi = MediaStore.createTrashRequest(ctx.contentResolver, items.map { it.uri }, false)
+        return Result.Ask(pi.intentSender) { version++; Result.Done(items.size) }
+    }
+
+    fun deleteForever(ctx: Context, items: List<Media>): Result {
+        if (items.isEmpty()) return Result.Done(0)
+        if (Build.VERSION.SDK_INT >= 30) {
+            direct(ctx, items) { ctx.contentResolver.delete(it.uri, null, null) > 0 }?.let { return it }
+            val pi = MediaStore.createDeleteRequest(ctx.contentResolver, items.map { it.uri })
+            return Result.Ask(pi.intentSender) { version++; Result.Done(items.size) }
+        }
+        var ok = 0
+        items.forEach { m -> if (File(m.path).delete()) ok++ }
+        changed(ctx, items.map { it.path })
+        return Result.Done(ok, items.size - ok)
+    }
+
+    /** Folder for a new album: Pictures/<name>/ (relative path as MediaStore writes it). */
+    fun newAlbumPath(name: String): String = Environment.DIRECTORY_PICTURES + "/" + SafeName.of(name.trim(), "Album") + "/"
+
+    /** Moves into [relPath] (e.g. "Pictures/Urlaub/"). With file access directly, else with MediaStore's write request. */
+    fun move(ctx: Context, items: List<Media>, relPath: String): Result {
+        if (items.isEmpty()) return Result.Done(0)
+        fun run(): Result.Done {
+            var ok = 0
+            val scan = ArrayList<String>()
+            val fav = Store.prefs.galFav.toMutableSet()
+            items.forEach { m ->
+                val done = if (FileOps.hasAccess() && Build.VERSION.SDK_INT < 30) {
+                    val dest = free(File(volumeRoot(m.path), relPath), m.name)
+                    dest.parentFile?.mkdirs()
+                    File(m.path).renameTo(dest).also { if (it) { scan += m.path; scan += dest.path; if (fav.remove(m.path)) fav += dest.path } }
+                } else runCatching {
+                    ctx.contentResolver.update(m.uri, ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, relPath) }, null, null) > 0
+                }.getOrDefault(false).also { if (it && fav.remove(m.path)) fav += File(File(volumeRoot(m.path), relPath), m.name).path }
+                if (done) ok++
+            }
+            if (fav != Store.prefs.galFav) { Store.prefs = Store.prefs.copy(galFav = fav); Store.save() }
+            changed(ctx, scan)
+            return Result.Done(ok, items.size - ok)
+        }
+        if (Build.VERSION.SDK_INT >= 30 && !mayWrite(ctx)) {
+            val pi = MediaStore.createWriteRequest(ctx.contentResolver, items.map { it.uri })
+            return Result.Ask(pi.intentSender) { run() }
+        }
+        return run()
+    }
+
+    /** Copies into [relPath] as new items (no question needed). */
+    fun copy(ctx: Context, items: List<Media>, relPath: String): Result.Done {
+        var ok = 0
+        items.forEach { m ->
+            val out = insert(ctx, m.name, m.mime, relPath, m.video) ?: return@forEach
+            val done = runCatching {
+                ctx.contentResolver.openInputStream(m.uri)!!.use { i -> ctx.contentResolver.openOutputStream(out)!!.use { o -> i.copyTo(o) } }
+                publish(ctx, out); true
+            }.getOrElse { ctx.contentResolver.delete(out, null, null); false }
+            if (done) ok++
+        }
+        version++
+        return Result.Done(ok, items.size - ok)
+    }
+
+    private fun volumeRoot(path: String): File {
+        val ext = Environment.getExternalStorageDirectory().path
+        if (path.startsWith(ext)) return File(ext)
+        // /storage/XXXX-XXXX/…
+        val parts = path.split('/')
+        return if (parts.size > 3 && parts[1] == "storage") File("/storage/" + parts[2]) else File(ext)
+    }
+
+    private fun free(dir: File, name: String): File {
+        var f = File(dir, name)
+        var n = 1
+        val base = name.substringBeforeLast('.'); val ext = name.substringAfterLast('.', "")
+        while (f.exists()) { f = File(dir, "$base ($n)" + if (ext.isNotEmpty()) ".$ext" else ""); n++ }
+        return f
+    }
+
+    /** A new pending item in MediaStore; [publish] makes it visible. */
+    fun insert(ctx: Context, name: String, mime: String, relPath: String, video: Boolean): Uri? {
+        val base = if (video) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        else MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val v = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relPath.ifEmpty { if (video) Environment.DIRECTORY_MOVIES + "/" else Environment.DIRECTORY_PICTURES + "/" })
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        return runCatching { ctx.contentResolver.insert(base, v) }.getOrNull()
+    }
+
+    fun publish(ctx: Context, uri: Uri) {
+        ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        version++
+    }
+
+    /** Where a copy of [m] goes: the same folder on the internal storage, else Pictures/Multi-App. */
+    fun copyPath(m: Media): String =
+        if (m.path.startsWith(Environment.getExternalStorageDirectory().path) && m.relPath.isNotEmpty()) m.relPath
+        else (if (m.video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/Multi-App/"
+
+    /** "IMG_1234.jpg" -> "IMG_1234_bearbeitet.jpg" */
+    fun editedName(name: String, tag: String = "bearbeitet", ext: String? = null): String {
+        val base = name.substringBeforeLast('.')
+        val e = ext ?: name.substringAfterLast('.', "jpg")
+        return "${base}_$tag.$e"
+    }
+
+    /** Saves [bmp] as a new picture next to [m] (or as a replacement when [replace] and allowed). */
+    fun saveEdited(ctx: Context, m: Media?, bmp: Bitmap, replace: Boolean, name: String = "Bild.jpg", target: Uri? = null): Result {
+        val png = (m?.mime ?: "") == "image/png"
+        val fmt = if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+        if (target != null) {
+            return Result.Done(if (runCatching { ctx.contentResolver.openOutputStream(target, "wt")!!.use { bmp.compress(fmt, 95, it) } }.getOrDefault(false)) 1 else 0)
+        }
+        if (replace && m != null) {
+            fun write(): Result.Done {
+                val ok = runCatching {
+                    if (FileOps.hasAccess() && Build.VERSION.SDK_INT < 30) File(m.path).outputStream().use { bmp.compress(fmt, 95, it) }
+                    else ctx.contentResolver.openOutputStream(m.uri, "wt")!!.use { bmp.compress(fmt, 95, it) }
+                }.getOrDefault(false)
+                // Rotation is in the pixels now
+                if (ok) runCatching { ctx.contentResolver.update(m.uri, ContentValues().apply { put(MediaStore.MediaColumns.ORIENTATION, 0) }, null, null) }
+                changed(ctx, listOf(m.path))
+                return Result.Done(if (ok) 1 else 0, if (ok) 0 else 1)
+            }
+            if (Build.VERSION.SDK_INT >= 30 && !mayWrite(ctx)) {
+                val pi = MediaStore.createWriteRequest(ctx.contentResolver, listOf(m.uri))
+                return Result.Ask(pi.intentSender) { write() }
+            }
+            return write()
+        }
+        val out = insert(ctx, editedName(m?.name ?: name, ext = if (png) "png" else "jpg"), if (png) "image/png" else "image/jpeg",
+            m?.let { copyPath(it) } ?: (Environment.DIRECTORY_PICTURES + "/Multi-App/"), false) ?: return Result.Done(0, 1)
+        val ok = runCatching { ctx.contentResolver.openOutputStream(out)!!.use { bmp.compress(fmt, 95, it) }; publish(ctx, out); true }
+            .getOrElse { ctx.contentResolver.delete(out, null, null); false }
+        return Result.Done(if (ok) 1 else 0, if (ok) 0 else 1)
+    }
+
+    // ------------------------------------------------------------------------------------------ share, use as, pdf, collage
+
+    fun share(ctx: Context, items: List<Media>) {
+        if (items.isEmpty()) return
+        val uris = ArrayList(items.map { it.uri })
+        val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0]).setType(items[0].mime)
+        else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            .setType(if (items.all { !it.video }) "image/*" else if (items.all { it.video }) "video/*" else "*/*")
+        i.clipData = android.content.ClipData.newRawUri("", uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        ctx.startActivity(Intent.createChooser(i, "Teilen").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun useAs(ctx: Context, m: Media) = runCatching {
+        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_ATTACH_DATA).setDataAndType(m.uri, m.mime).putExtra("mimeType", m.mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Verwenden als").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
+
+    fun editElsewhere(ctx: Context, m: Media) = runCatching {
+        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_EDIT).setDataAndType(m.uri, m.mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION), "Bearbeiten in").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
+
+    /** One PDF page per photo (A4 width, page as tall as the photo needs), in the cache for sharing. */
+    fun pdf(ctx: Context, items: List<Media>): File? = runCatching {
+        val doc = PdfDocument()
+        items.filter { !it.video }.forEachIndexed { i, m ->
+            val b = decode(ctx, m.uri, 2000) ?: return@forEachIndexed
+            val w = 595; val h = (w * b.height.toFloat() / b.width).toInt().coerceIn(1, 14400)
+            val page = doc.startPage(PdfDocument.PageInfo.Builder(w, h, i + 1).create())
+            page.canvas.drawBitmap(b, null, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+            doc.finishPage(page)
+            b.recycle()
+        }
+        val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
+        val f = File(dir, "Fotos-${java.time.LocalDate.now()}.pdf")
+        f.outputStream().use { doc.writeTo(it) }
+        doc.close()
+        f
+    }.getOrNull()
+
+    /** 2 to 9 photos in a grid (2048 px wide), saved to Pictures/Collagen. Returns the new item's uri. */
+    fun collage(ctx: Context, items: List<Media>): Uri? {
+        val pics = items.filter { !it.video }.take(9)
+        if (pics.size < 2) return null
+        val n = pics.size
+        val cols = when (n) { 2, 3, 4 -> 2; else -> 3 }
+        val rows = (n + cols - 1) / cols
+        val size = 2048; val gap = 12
+        val cell = (size - gap * (cols + 1)) / cols
+        val out = Bitmap.createBitmap(size, gap + rows * (cell + gap), Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawColor(Color.WHITE)
+        val p = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        pics.forEachIndexed { i, m ->
+            val b = decode(ctx, m.uri, cell * 2) ?: return@forEachIndexed
+            val r = i / cols
+            // A last row with fewer photos is centred
+            val inRow = if (r == rows - 1) n - r * cols else cols
+            val off = (cols - inRow) * (cell + gap) / 2
+            val x = gap + off + (i % cols) * (cell + gap); val y = gap + r * (cell + gap)
+            // centre crop to a square
+            val s = minOf(b.width, b.height)
+            val src = Rect((b.width - s) / 2, (b.height - s) / 2, (b.width + s) / 2, (b.height + s) / 2)
+            c.drawBitmap(b, src, Rect(x, y, x + cell, y + cell), p)
+            b.recycle()
+        }
+        val uri = insert(ctx, "Collage_${System.currentTimeMillis()}.jpg", "image/jpeg", Environment.DIRECTORY_PICTURES + "/Collagen/", false) ?: return null
+        return runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { out.compress(Bitmap.CompressFormat.JPEG, 92, it) }; publish(ctx, uri); uri }
+            .getOrElse { ctx.contentResolver.delete(uri, null, null); null }.also { out.recycle() }
+    }
+
+    // ------------------------------------------------------------------------------------------ video
+
+    /** Cuts [from]..[to] (ms) into a new video next to the original, without re-encoding (starts at the key frame before [from]). */
+    fun trimVideo(ctx: Context, m: Media, from: Long, to: Long): Boolean {
+        val out = insert(ctx, editedName(m.name, "geschnitten", "mp4"), "video/mp4", copyPath(m), true) ?: return false
+        val ok = runCatching {
+            ctx.contentResolver.openFileDescriptor(out, "rw")!!.use { pfd ->
+                val ex = MediaExtractor()
+                ex.setDataSource(ctx, m.uri, null)
+                val mux = MediaMuxer(pfd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                val map = HashMap<Int, Int>()
+                var bufSize = 1 shl 20
+                for (t in 0 until ex.trackCount) {
+                    val f = ex.getTrackFormat(t)
+                    val mime = f.getString(android.media.MediaFormat.KEY_MIME) ?: continue
+                    if (!mime.startsWith("video/") && !mime.startsWith("audio/")) continue
+                    ex.selectTrack(t)
+                    map[t] = mux.addTrack(f)
+                    if (f.containsKey(android.media.MediaFormat.KEY_MAX_INPUT_SIZE)) bufSize = maxOf(bufSize, f.getInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE))
+                }
+                runCatching {
+                    val r = MediaMetadataRetriever(); r.setDataSource(ctx, m.uri)
+                    r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull()?.let { mux.setOrientationHint(it) }
+                    r.release()
+                }
+                mux.start()
+                val buf = ByteBuffer.allocate(bufSize)
+                val info = android.media.MediaCodec.BufferInfo()
+                ex.seekTo(from * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                val start = ex.sampleTime.coerceAtLeast(0)
+                while (true) {
+                    info.offset = 0
+                    info.size = ex.readSampleData(buf, 0)
+                    if (info.size < 0) break
+                    val t = ex.sampleTime
+                    if (t > to * 1000) break
+                    info.presentationTimeUs = t - start
+                    info.flags = if ((ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                    map[ex.sampleTrackIndex]?.let { mux.writeSampleData(it, buf, info) }
+                    ex.advance()
+                }
+                mux.stop(); mux.release(); ex.release()
+            }
+            publish(ctx, out); true
+        }.getOrElse { runCatching { ctx.contentResolver.delete(out, null, null) }; false }
+        return ok
+    }
+
+    /** "1:05" or "1:02:05" */
+    fun duration(ms: Long): String {
+        val s = ms / 1000
+        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+    }
+}

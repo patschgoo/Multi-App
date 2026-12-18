@@ -67,6 +67,16 @@ data class Prefs(
     // ---- tasks ----
     /** Done tasks older than 90 days go to the task Papierkorb by themselves (off by default) */
     val purgeDone: Boolean = false,
+
+    // ---- gallery ----
+    /** favourite photos and videos (file paths) */
+    val galFav: Set<String> = emptySet(),
+    /** folders not shown in Galerie (file paths) */
+    val galHidden: Set<String> = emptySet(),
+    /** columns in the photo grid (2–6) */
+    val galCols: Int = 4,
+    /** album order: 0 zuletzt, 1 A–Z, 2 Z–A, 3 Größe, 4 Anzahl */
+    val galSort: Int = 0,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -81,6 +91,8 @@ data class Prefs(
         .put("formulas", JSONArray(formulas.map { JSONObject().put("n", it.name).put("e", it.expr) }))
         .put("bookmarks", JSONArray(bookmarks)).put("ownViewers", ownViewers)
         .put("purgeDone", purgeDone)
+        .put("galFav", JSONArray(galFav.toList())).put("galHidden", JSONArray(galHidden.toList()))
+        .put("galCols", galCols).put("galSort", galSort)
 
     companion object {
         fun from(o: JSONObject?): Prefs {
@@ -118,6 +130,10 @@ data class Prefs(
                 bookmarks = strs("bookmarks") ?: d.bookmarks,
                 ownViewers = o.optBoolean("ownViewers", d.ownViewers),
                 purgeDone = o.optBoolean("purgeDone", d.purgeDone),
+                galFav = strs("galFav")?.toSet() ?: d.galFav,
+                galHidden = strs("galHidden")?.toSet() ?: d.galHidden,
+                galCols = o.optInt("galCols", d.galCols).coerceIn(2, 6),
+                galSort = o.optInt("galSort", d.galSort),
             )
         }
     }

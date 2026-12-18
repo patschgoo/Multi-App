@@ -19,7 +19,7 @@ object Help {
 
     /** Help chapter for each area of the app, for "Hilfe zu …" in its menu. */
     val forModule = mapOf("KALENDER" to "kalender", "AUFGABEN" to "aufgaben", "NOTIZEN" to "notizen", "DATEIEN" to "dateien",
-        "RECHNER" to "rechner", "ARCHIVE" to "archive", "APPS" to "apps", "EINSTELLUNGEN" to "einstellungen")
+        "RECHNER" to "rechner", "ARCHIVE" to "archive", "APPS" to "apps", "GALERIE" to "galerie", "EINSTELLUNGEN" to "einstellungen")
 
     /** Small symbols that tips show inline, written as {name} in the text. */
     val symbolWords = mapOf("add" to "Plus", "apps" to "Raster", "search" to "Lupe", "eye" to "Auge", "tune" to "Regler", "more" to "Mehr")
@@ -36,6 +36,8 @@ object Help {
         "aufgaben/Löschen und Papierkorb" to listOf("In der Liste oben {more} tippen", "„Papierkorb“ wählen", "Beim Eintrag auf Wiederherstellen tippen"),
         "sicherung/Automatische Sicherung" to listOf("Einstellungen › Sicherung öffnen", "„Auftrag hinzufügen“", "Was, wohin und wann wählen"),
         "sicherung/Neues Handy" to listOf("Einstellungen › Sicherung › „Neues Handy“", "„Senden“ (z. B. Quick Share) oder „Speichern“", "Auf dem neuen Handy die Datei öffnen und die APK darin antippen", "Multi-App öffnen › „Aus Sicherung wiederherstellen“ › dieselbe Datei"),
+        "galerie/Standard-Galerie" to listOf("Kamera öffnen und ein Foto machen", "Auf das kleine Vorschaubild tippen", "„Multi-App Galerie“ wählen", "„Immer“ tippen"),
+        "galerie/Ordner ausblenden" to listOf("In der Galerie oben {more} tippen", "„Ordneroptionen“ wählen", "Haken beim Ordner entfernen"),
         "start/Kacheln" to listOf("Auf der Startseite oben {tune} tippen", "Mit den Pfeilen sortieren oder mit dem Auge ausblenden"),
         "einstellungen/Sperre" to listOf("Einstellungen › Sperre und Berechtigungen öffnen", "Ganze App oder nur Notizen wählen", "Fingerabdruck oder Passwort festlegen"),
         "netzwerk/Zugriff vom PC" to listOf("Dateien › Netzwerk öffnen", "„Zugriff vom PC“ einschalten", "Die angezeigte Adresse im Windows-Explorer eingeben"),
@@ -195,6 +197,20 @@ object Help {
             "Sichern" to "Apps auswählen und als APK speichern oder teilen. Apps mit mehreren Teilen werden als .apks-Bündel gespeichert.",
             "Filter" to "Oben „Benutzer | System“, Suche und Sortieren über das Symbol in der Leiste oben.",
             "Details" to "App-Info öffnen und App deinstallieren („Deinstallieren“).",
+        )),
+        HelpTopic("galerie", "Galerie", "Fotos, Alben, Videos, Bearbeiten und Papierkorb", listOf(
+            "Fotos" to "Alle Fotos und Videos nach Tagen, neueste oben. Filter in einer Zeile: Alle, Fotos, Videos, Favoriten, Screenshots. Über {more} größere oder kleinere Vorschau.",
+            "Alben" to "Jeder Ordner mit Fotos, die Kamera zuerst; SD-Karte und USB-Stick sind markiert. Sortieren nach Datum, Name, Größe oder Anzahl. Oben Favoriten, Große Dateien und Papierkorb.",
+            "Ordner ausblenden" to "{more} › Ordneroptionen: Haken weg, und der Ordner erscheint nicht mehr in Fotos und Alben. Lange auf ein Album tippen geht auch.",
+            "Ansehen" to "Wischen zum nächsten Bild, mit zwei Fingern oder doppeltem Tippen zoomen. Oben der Stern für Favoriten, unter {more} Diashow, Verwenden als (Hintergrund, Kontakt) und In anderer App bearbeiten.",
+            "Videos" to "Spielen direkt in der Galerie, mit Position, Pause und Ton aus. „Schneiden“ speichert Anfang bis Ende als neues Video.",
+            "Bearbeiten" to "Zuschneiden (frei oder 1:1, 4:3, 16:9 …), drehen, spiegeln, Automatisch, 11 Filter und Regler für Helligkeit, Kontrast, Farbe und Wärme. „Kopie speichern“ lässt das Original stehen, „Ersetzen“ überschreibt es.",
+            "Mehrere auswählen" to "Lange auf ein Bild tippen, dann weitere antippen; ein Tipp auf das Datum nimmt den ganzen Tag. Teilen, Favoriten, Papierkorb und unter {more} In Album verschieben oder kopieren (auch neues Album), Collage (2 bis 9 Fotos) und Als PDF teilen.",
+            "Info" to "Datum, Größe, Auflösung, Ordner, Kamera und Belichtung. Hat das Foto einen Ort, öffnet ihn deine Karten-App.",
+            "Papierkorb" to "Der Papierkorb von Android: 30 Tage, dann ist es weg. Wiederherstellen, endgültig löschen oder Leeren. Auf Android 10 kommt Gelöschtes in den Papierkorb von Dateien.",
+            "Standard-Galerie" to "Kamera öffnen, auf das kleine Vorschaubild tippen, „Multi-App Galerie“ und „Immer“ wählen. Ob die Kamera fragt, entscheidet die Kamera-App; die Samsung-Kamera öffnet immer die Samsung-Galerie.",
+            "Weniger Nachfragen" to "Android fragt vor Papierkorb und Verschieben. Mit „Medien verwalten“ ({more} › Galerie-Einstellungen, ab Android 12) oder dem Zugriff auf alle Dateien fällt die Frage weg.",
+            "Offline" to "Die Galerie arbeitet nur auf dem Handy, ohne Internet und ohne Konto.",
         )),
         HelpTopic("sicherung", "Sicherung", "Daten sichern und wiederherstellen", listOf(
             "Sicherung als Datei" to "Einstellungen › Sicherung: Aufgaben, Notizen mit Fotos und früheren Versionen, Offline-Termine, Vorlagen und Einstellungen in einer ZIP-Datei, optional mit Passwort (AES-256). Die Sperre ist nicht dabei.",

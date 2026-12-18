@@ -367,6 +367,9 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     Mod.RECHNER -> Store.calcHistory.lastOrNull()?.substringAfterLast("= ")?.let { "Letzte: $it" } ?: "Rechnen & Umrechnen"
     Mod.ARCHIVE -> Store.archives.lastOrNull()?.name ?: "RAR, 7z, ZIP entpacken"
     Mod.APPS -> "Apps als APK sichern"
+    Mod.GALERIE -> com.multiapp.data.Gallery.cache.let { l ->
+        if (l.isEmpty()) "Fotos und Videos" else { val v = l.count { it.video }; "${l.size - v} Fotos, $v Videos" }
+    }
     Mod.EINSTELLUNGEN -> "Aussehen, Sperre, Sicherung"
 }
 

@@ -117,6 +117,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             Mod.RECHNER -> CalculatorScreen(n)
                             Mod.ARCHIVE -> ArchiveScreen(n)
                             Mod.APPS -> AppsScreen(n)
+                            Mod.GALERIE -> com.multiapp.screens.GalleryScreen(n)
                             Mod.EINSTELLUNGEN -> SettingsScreen(n)
                         }
                     }

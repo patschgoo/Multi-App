@@ -26,7 +26,7 @@
 
 ## Why Multi-App
 
-It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Simple Notepad, Dateimanager+, RAR, Google Calculator and APK Extractor. Everything lives in one place, shares one look and one backup, and works **without internet**.
+It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Simple Notepad, Dateimanager+, RAR, Google Calculator, APK Extractor and Google Gallery. Everything lives in one place, shares one look and one backup, and works **without internet**.
 
 <table>
   <tr>
@@ -44,6 +44,10 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
   <tr>
     <td width="50%" valign="top"><a href="#user-content-calculator"><b>🧮 Calculator</b></a><br><sub>Scientific, converter with currencies, VAT and date tools.</sub></td>
     <td width="50%" valign="top"><a href="#user-content-apps"><b>📦 Save apps</b></a><br><sub>Export installed apps as APK or .apks bundles.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="#user-content-gallery"><b>🖼️ Gallery</b></a><br><sub>Timeline, albums, favourites, video player, editing and trash.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-gallery"><b>📷 For the camera</b></a><br><sub>Can be the gallery your camera and other apps open.</sub></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="#user-content-backup"><b>💾 Backups</b></a><br><sub>One file, or automatic jobs to Drive, a folder or a server.</sub></td>
@@ -226,6 +230,25 @@ Keep a copy of the apps on your phone.
 - Lists user or system apps, with search and sorting.
 - Exports one or several apps as base APK or .apks bundles, and shares them.
 - Opens app info or uninstalls.
+
+</details>
+
+<details>
+<summary><b>🖼️&nbsp; Gallery</b></summary>
+<a name="gallery"></a>
+<br>
+
+All photos and videos on the phone, offline, like Google Gallery.
+
+- **Fotos:** a timeline by day (Heute, Gestern, dates), filters in one row: Alle, Fotos, Videos, Favoriten, Screenshots. Bigger or smaller previews.
+- **Alben:** every folder with photos (camera first, SD card and USB marked), sorted by date, name, size or count. Hide folders you don't want to see. Shortcuts to Favoriten, Große Dateien and Papierkorb.
+- **Viewing:** swipe, pinch or double-tap to zoom, moving GIFs, slideshow, star as favourite, info with date, size, resolution, camera data and the place (opens your map app).
+- **Videos** play right there with position, pause and sound on/off; cut the start and end off as a new video (no re-encoding).
+- **Editing:** crop (free, original, 1:1, 4:3, 16:9 …), turn, mirror, Automatisch, 11 looks (Lebendig, Warm, Schwarzweiß, Sepia, Vintage …) and sliders for light, contrast, colour and warmth. Saves a copy, or replaces the photo.
+- **Choose several** (long press, or a whole day at once): share, favourite, Papierkorb, move or copy to an album (or a new one), collage of 2 to 9 photos, share as PDF.
+- **Papierkorb:** Android's own, 30 days, restore or delete for good, empty it.
+- **For other apps:** the camera's preview (and any app that opens a photo or video) can open Multi-App Galerie; pick „Immer“ to make it the standard. Other apps can also edit or choose photos through it. Whether the camera lets you choose depends on the camera app (Samsung's always opens its own gallery).
+- With „Medien verwalten“ (Android 12+) or all-files access, Android doesn't ask each time you trash or move.
 
 </details>
 
