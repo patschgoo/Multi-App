@@ -53,6 +53,10 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
     <td width="50%" valign="top"><a href="#user-content-settings"><b>⚙️ Easy to find</b></a><br><sub>Grouped settings with search, and help in every area.</sub></td>
     <td width="50%" valign="top"><a href="#offline-by-default"><b>🔒 Offline and private</b></a><br><sub>No account, no ads. Online features are opt-in.</sub></td>
   </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="#user-content-voice"><b>🎙️ Voice</b></a><br><sub>Speak to add and dictate, have notes and your day read aloud. Offline, off until you switch it on.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-extras"><b>🧩 Widgets and lock</b></a><br><sub>Home screen widgets, quick tiles and an optional lock.</sub></td>
+  </tr>
 </table>
 
 ## Screens
@@ -269,10 +273,28 @@ Make it yours, from the colours to the app icon.
 
 Find any setting in seconds, and get help right where you are.
 
-- **Settings** are grouped into 12 pages (Aussehen und Designs, Startseite, Kalender und Feiertage, Aufgaben und Notizen, Dateien, Rechner, Bedienung, Widgets und Schnelleinstellungen, Sperre und Berechtigungen, Sicherung, Online-Funktionen, Hilfe und Über). Each row shows the current state. A search at the top finds any setting, and four quick switches (Dunkel, Sperre, Updates, Sichern) sit above the groups.
+- **Settings** are grouped into 13 pages (Aussehen und Designs, Startseite, Kalender und Feiertage, Aufgaben und Notizen, Dateien, Rechner, Bedienung, Sprache und Vorlesen, Widgets und Schnelleinstellungen, Sperre und Berechtigungen, Sicherung, Online-Funktionen, Hilfe und Über). Each row shows the current state. A search at the top finds any setting, and four quick switches (Dunkel, Sperre, Updates, Sichern) sit above the groups.
 - First-start setup: choose "Schnell" (look, calendar, lock) or "Ausführlich" (also holidays, permissions, online features and start page), with "Schritt 3 von 8" and the step name at the top. It ends on an "Alles bereit" page with what you set and three tips. It can be run again from Einstellungen › Hilfe und Über.
 - **In-app help** (Einstellungen › Hilfe und Über, or "Hilfe zu …" in every area's ⋮ menu and the round "?" in the area switcher): a "Neu in Version" card, topics with icons, search that shows matching tips with the words highlighted and a button that jumps to the setting, and numbered steps with "Hinführen".
 - Empty screens show a symbol and a short hint instead of a blank page.
+
+</details>
+
+<details>
+<summary><b>🎙️&nbsp; Voice and read aloud</b></summary>
+<a name="voice"></a>
+<br>
+
+Speak instead of typing, and let the app read to you. Everything runs on the phone in German, without internet, and every switch starts **off** (Einstellungen › Sprache und Vorlesen).
+
+- **Mic in text fields:** task, event title, the search fields and the settings search fill in while you speak.
+- **Speak to add:** "Sprechen" in the + menu, a "Sprechen" quick settings tile, or hold + and speak. "Zahnarzt morgen halb zehn" becomes an event; without a time it becomes a task, "Notiz …" makes a note. "Rückgängig" takes it back.
+- **Notes:** "Diktieren" keeps listening with punctuation buttons or spoken punctuation (automatic punctuation on Android 13+), and "Aufnehmen" adds a voice memo with its text recognised on the phone (Android 13+).
+- **Read aloud, also with the screen off:** notes, text files, scanned text and help tips, with a player (previous/pause/next sentence, 0.75×–2.0×), notification, lock screen and headset buttons.
+- **Your day:** a small 🔊 on the Heute card and in the "Plane deinen Tag" notification, and optionally read once in the morning at first opening (never on silent or Do Not Disturb).
+- **Calculator:** speak a sum ("zwölf Komma fünf mal vier") and hear the result.
+- **Reminders** can be announced, only with headphones or always; while the lock is on they only say "Erinnerung".
+- **"Vorlesen" in the text menu** of other apps.
 
 </details>
 
@@ -284,7 +306,7 @@ Find any setting in seconds, and get help right where you are.
 Small things that make daily use quicker and safer.
 
 - Optional lock for the whole app or only notes, with fingerprint or password. While locked, widgets, the Heute card, reminders and the recent-apps preview show no content. "Passwort vergessen?" unlocks with the phone's own screen lock.
-- Widgets: Heute, Mein Tag, Schnelle Notiz and Lesezeichen, with opacity, colours like the app (theme and accent) or the classic blue, light/dark and text size. Quick settings tiles: new note, new task, calculator, scanner and QR code.
+- Widgets: Heute, Mein Tag, Schnelle Notiz and Lesezeichen, with opacity, colours like the app (theme and accent) or the classic blue, light/dark and text size. Quick settings tiles: new note, new task, calculator, scanner, QR code and (when switched on) Sprechen.
 
 </details>
 

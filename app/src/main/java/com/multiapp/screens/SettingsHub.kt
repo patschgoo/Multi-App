@@ -124,7 +124,7 @@ private val groups: List<SetGroup> = listOf(
         listOf("Animationen", "Vibration", "Wischen zwischen Bereichen", "Konfetti"),
         summary = { "Animationen, Vibration und Wischen" },
         content = { Section("Bedienung") { FeelSection() } }),
-    SetGroup("voice", "Sprache und Vorlesen", Icons.Rounded.RecordVoiceOver, Color(0xFF7B1FA2), "einstellungen",
+    SetGroup("voice", "Sprache und Vorlesen", Icons.Rounded.RecordVoiceOver, Color(0xFF7B1FA2), "sprache",
         voiceTerms, summary = { voiceSummary() }, content = { VoiceSettings() }),
     SetGroup("widgets", "Widgets und Schnelleinstellungen", Icons.Rounded.Widgets, Color(0xFFB08A00), "einstellungen",
         listOf("Widgets", "Deckkraft", "Kacheln im Schnellmenü", "Schnelleinstellungen", "Neue Notiz", "QR-Code"),

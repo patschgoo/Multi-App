@@ -82,6 +82,7 @@ import com.multiapp.data.Help
 import com.multiapp.data.HelpTopic
 import com.multiapp.data.Updater
 import com.multiapp.ui.IconTile
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import com.multiapp.ui.Mod
 import com.multiapp.ui.Nav
 import com.multiapp.ui.rs
@@ -100,6 +101,7 @@ private val topicLook: Map<String, Pair<ImageVector, Color>> = mapOf(
     "rechner" to (Icons.Rounded.Calculate to Color(0xFF00796B)),
     "apps" to (Icons.Rounded.Android to Color(0xFF3F8F3A)),
     "sicherung" to (Icons.Rounded.Backup to Color(0xFF00838F)),
+    "sprache" to (Icons.Rounded.RecordVoiceOver to Color(0xFF7B1FA2)),
     "einstellungen" to (Icons.Rounded.Palette to Color(0xFF6A3FB5)),
 )
 private fun look(key: String) = topicLook[key] ?: (Icons.Rounded.Lightbulb to Color(0xFF5D5E67))
