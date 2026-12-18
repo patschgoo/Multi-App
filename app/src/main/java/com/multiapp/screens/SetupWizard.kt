@@ -87,7 +87,11 @@ fun SetupWizard(onDone: () -> Unit) {
             RestoreButton("Aus Sicherung wiederherstellen", Modifier.fillMaxWidth()) { finished = true }
             Text("Alle Funktionen erklärt die Hilfe unter Einstellungen › Hilfe und Über.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         },
-        Step(Icons.Rounded.Palette, "Aussehen", "Hell, dunkel und deine Farbe.", quick = true) { LookSection() },
+        Step(Icons.Rounded.Palette, "Aussehen", "Hell, dunkel und deine Farbe.", quick = true) {
+            LookSection()
+            // Asked here in the quick setup; the detailed setup asks it on the Startseite step
+            if (quick) { Spacer(Modifier.height(12.dp)); TilesByUseSwitch() }
+        },
         Step(Icons.Rounded.CalendarMonth, "Kalender", "Wo sollen deine Termine liegen?", quick = true) { CalendarChoice() },
         Step(Icons.Rounded.Celebration, "Feiertage", "Land und Region für Feiertage, und welche besonderen Tage der Kalender zeigt. Wird offline berechnet, Länder mit „online“ nur, wenn du es erlaubst.") { HolidayPrefs() },
         Step(Icons.Rounded.VerifiedUser, "Berechtigungen", "Nur was du nutzen willst. Ohne Berechtigung bleibt der Teil einfach leer.") { PermissionsContent() },

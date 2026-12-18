@@ -31,7 +31,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +82,10 @@ fun QrScanScreen(nav: Nav) {
     var torch by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var showHistory by remember { mutableStateOf(false) }
+    var showDesigns by remember { mutableStateOf(false) }
+    var design by remember { mutableIntStateOf(com.multiapp.data.Store.prefs.qrDesign.coerceIn(0, QR_DESIGNS.lastIndex)) }
+    val outerTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val outerBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val scanner = remember { BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS).build()) }
     val exec = remember { Executors.newSingleThreadExecutor() }
     val found = remember { AtomicBoolean(false) }
@@ -92,7 +107,7 @@ fun QrScanScreen(nav: Nav) {
         }.onFailure { toast(ctx, "Bild konnte nicht gelesen werden") }
     }
     Dialog(onDismissRequest = { close() }, properties = DialogProperties(dismissOnBackPress = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        BackHandler { if (showHistory) showHistory = false else close() }
+        BackHandler { if (showHistory) showHistory = false else if (showDesigns) showDesigns = false else close() }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (granted) {
                 AndroidView(factory = { c ->
@@ -118,34 +133,89 @@ fun QrScanScreen(nav: Nav) {
                 }, modifier = Modifier.fillMaxSize(), onRelease = {
                     runCatching { ProcessCameraProvider.getInstance(it.context).get().unbindAll() }
                 })
-                // the frame to aim at
-                Canvas(Modifier.fillMaxSize()) {
-                    val side = minOf(size.width, size.height) * .68f
-                    val tl = Offset((size.width - side) / 2, (size.height - side) / 2.3f)
-                    drawRect(Color.Black.copy(alpha = .45f), Offset.Zero, Size(size.width, tl.y))
-                    drawRect(Color.Black.copy(alpha = .45f), Offset(0f, tl.y + side), Size(size.width, size.height - tl.y - side))
-                    drawRect(Color.Black.copy(alpha = .45f), Offset(0f, tl.y), Size(tl.x, side))
-                    drawRect(Color.Black.copy(alpha = .45f), Offset(tl.x + side, tl.y), Size(size.width - tl.x - side, side))
-                    drawRoundRect(Color.White, tl, Size(side, side), CornerRadius(24.dp.toPx()), style = Stroke(3.dp.toPx()))
-                }
             } else Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Für den Scanner braucht Multi-App die Kamera. Das Bild bleibt auf dem Handy.", color = Color.White, textAlign = TextAlign.Center)
                 Button(onClick = { ask.launch(Manifest.permission.CAMERA) }, modifier = Modifier.padding(top = 16.dp)) { Text("Kamera erlauben") }
                 TextButton(onClick = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Stattdessen ein Bild wählen", color = Color.White) }
             }
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { close() }) { Icon(Icons.Rounded.Close, "Schließen", tint = Color.White) }
-                Text("QR- oder Barcode scannen", color = Color.White, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Code in den Rahmen halten", color = Color.White.copy(alpha = .85f), modifier = Modifier.padding(bottom = 18.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    RoundBtn(Icons.Rounded.PhotoLibrary, "Aus Bild") { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                    if (granted) RoundBtn(if (torch) Icons.Rounded.FlashlightOff else Icons.Rounded.FlashlightOn, if (torch) "Licht aus" else "Licht", torch) { torch = !torch }
-                    RoundBtn(Icons.Rounded.History, "Verlauf") { showHistory = true }
+            // Insets: a dialog window does not always get them, so the app's own values count too
+            val topPad = maxOf(outerTop, WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
+            val bottomPad = maxOf(outerBottom, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                // free room between the title row and the buttons; the frame sits in its middle, the hint right below it
+                val top = topPad + 64.dp
+                val bottom = bottomPad + 124.dp
+                val room = maxHeight - top - bottom
+                val side = minOf(maxWidth * .72f, room - 56.dp).coerceAtLeast(120.dp)
+                val frameTop = top + (room - side - 40.dp) / 2
+                if (granted) {
+                    val t by rememberInfiniteTransition(label = "qr").animateFloat(0f, 1f,
+                        infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "qrT")
+                    val accent = MaterialTheme.colorScheme.primary
+                    Canvas(Modifier.fillMaxSize()) {
+                        val l = (size.width - side.toPx()) / 2
+                        drawQrFrame(design, Rect(Offset(l, frameTop.toPx()), Size(side.toPx(), side.toPx())), t, accent)
+                    }
+                    Text("Code in den Rahmen halten", color = Color.White, textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.fillMaxWidth().padding(top = frameTop + side + 18.dp, start = 24.dp, end = 24.dp))
                 }
             }
+            Row(Modifier.fillMaxWidth().padding(top = topPad).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { close() }) { Icon(Icons.Rounded.Close, "Schließen", tint = Color.White) }
+                Text("QR- oder Barcode scannen", color = Color.White, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (granted) IconButton(onClick = { showDesigns = !showDesigns }) { Icon(Icons.Rounded.Palette, "Rahmen-Design", tint = Color.White) }
+            }
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = bottomPad + 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                RoundBtn(Icons.Rounded.PhotoLibrary, "Aus Bild") { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                if (granted) RoundBtn(if (torch) Icons.Rounded.FlashlightOff else Icons.Rounded.FlashlightOn, if (torch) "Licht aus" else "Licht", torch) { torch = !torch }
+                RoundBtn(Icons.Rounded.History, "Verlauf") { showHistory = true }
+            }
+            if (showDesigns) DesignPicker(design, bottomPad, onPick = { d ->
+                design = d
+                com.multiapp.data.Store.prefs = com.multiapp.data.Store.prefs.copy(qrDesign = d); com.multiapp.data.Store.save()
+            }) { showDesigns = false }
             if (showHistory) QrHistory(nav, onClose = { showHistory = false }) { close() }
+        }
+    }
+}
+
+/** Row of frame looks, each a small live preview. */
+@Composable
+private fun DesignPicker(current: Int, bottomPad: androidx.compose.ui.unit.Dp, onPick: (Int) -> Unit, onClose: () -> Unit) {
+    val t by rememberInfiniteTransition(label = "qrPick").animateFloat(0f, 1f,
+        infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "qrPickT")
+    val accent = MaterialTheme.colorScheme.primary
+    Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = onClose)) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+            .background(Color(0xF2121418)).clickable(interactionSource = null, indication = null) {}
+            .padding(bottom = bottomPad + 12.dp, top = 14.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Rahmen-Design", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text(QR_DESIGNS[current].let { "${it.first}: ${it.second}" }, color = Color.White.copy(alpha = .7f),
+                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = onClose) { Icon(Icons.Rounded.Check, "Fertig", tint = Color.White) }
+            }
+            LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                itemsIndexed(QR_DESIGNS) { i, (name, _) ->
+                    val on = i == current
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(84.dp).clip(rs(16)).clickable { onPick(i) }.padding(4.dp)) {
+                        Box(Modifier.size(76.dp).clip(rs(16))
+                            .background(Brush.linearGradient(listOf(Color(0xFF59606E), Color(0xFF2A2E36))))
+                            .then(if (on) Modifier.border(2.5.dp, accent, rs(16)) else Modifier)) {
+                            Canvas(Modifier.fillMaxSize()) {
+                                val side = size.minDimension * .62f
+                                drawQrFrame(i, Rect(Offset((size.width - side) / 2, (size.height - side) / 2), Size(side, side)), t, accent, thick = 1.9f)
+                            }
+                        }
+                        Text(name, color = if (on) accent else Color.White, style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+            }
         }
     }
 }

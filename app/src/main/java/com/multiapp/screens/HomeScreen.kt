@@ -119,7 +119,40 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 
+/** Order when the person has not moved any tile (the person's own pick, 2026-12-18). */
+val DEFAULT_TILES = listOf(
+    Mod.AUFGABEN, Mod.NOTIZEN,
+    Mod.KALENDER, Mod.UHR,
+    Mod.RECHNER, Mod.DATEIEN,
+    Mod.TRESOR, Mod.GALERIE,
+    Mod.ARCHIVE, Mod.WERKZEUGE,
+    Mod.APPS, Mod.EINSTELLUNGEN,
+)
+
+/** Counts one opening of [m] for "Nach Nutzung sortieren" (only while that is on). */
+fun recordTileUse(m: Mod) {
+    val s = Store.settings
+    if (!s.tilesByUse) return
+    val today = LocalDate.now().toEpochDay().toInt()
+    val use = s.tileUse.mapValues { (_, v) -> v.filter { today - it < 28 } }.filterValues { it.isNotEmpty() }.toMutableMap()
+    use[m.name] = (use[m.name].orEmpty() + today).takeLast(200)
+    Store.settings = s.copy(tileUse = use)
+    Store.save()
+}
+
 fun orderedTiles(s: Settings): List<Mod> {
+    val base = manualTiles(s)
+    if (!s.tilesByUse) return base
+    // Most opened in the last 4 weeks first; ties keep the normal order; Einstellungen stays last
+    val today = LocalDate.now().toEpochDay().toInt()
+    fun uses(m: Mod) = s.tileUse[m.name].orEmpty().count { today - it < 28 }
+    val sorted = base.filter { it != Mod.EINSTELLUNGEN }.sortedByDescending { uses(it) }
+    return if (Mod.EINSTELLUNGEN in base) sorted + Mod.EINSTELLUNGEN else sorted
+}
+
+/** The order without "Nach Nutzung": the person's own or the default. */
+fun manualTiles(s: Settings): List<Mod> {
+    if (s.tileOrder.isEmpty()) return DEFAULT_TILES + Mod.entries.filter { it !in DEFAULT_TILES }
     val known = s.tileOrder.mapNotNull { n -> Mod.entries.firstOrNull { it.name == n } }
     val added = Mod.entries.filter { it !in known }
     // areas added by an update come before Einstellungen, when that is the last tile
@@ -633,8 +666,12 @@ fun CustomizeContent(scroll: Boolean = true) {
         if (l.greet) OutlinedTextField(l.name, { setLook(Store.look.copy(name = it.take(30))) }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("Dein Name") })
 
-        Text("Kacheln", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
-        val order = orderedTiles(s)
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Kacheln", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (s.tileOrder.isNotEmpty()) TextButton(onClick = { set(s.copy(tileOrder = emptyList())) }) { Text("Standard-Reihenfolge") }
+        }
+        TilesByUseSwitch()
+        val order = manualTiles(s)
         order.forEachIndexed { i, m ->
             val hidden = m.name in s.hiddenTiles
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -655,6 +692,18 @@ fun CustomizeContent(scroll: Boolean = true) {
         }
     }
     editTile?.let { m -> TileEditDialog(m) { editTile = null } }
+}
+
+/** "Nach Nutzung sortieren": off by default; also asked in the setup. */
+@Composable
+fun TilesByUseSwitch() {
+    val s = Store.settings
+    SwitchRow("Nach Nutzung sortieren", s.tilesByUse) {
+        Store.settings = Store.settings.copy(tilesByUse = it, tileUse = if (it) Store.settings.tileUse else emptyMap()); Store.save()
+    }
+    Text(if (s.tilesByUse) "Die meistgenutzten Bereiche der letzten 4 Wochen stehen oben, Einstellungen bleibt unten. Die Reihenfolge unten gilt wieder, wenn du es ausschaltest."
+        else "Aus: Die Kacheln bleiben in der Reihenfolge unten.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
 }
 
 /** Own colour and symbol for one start page tile. */

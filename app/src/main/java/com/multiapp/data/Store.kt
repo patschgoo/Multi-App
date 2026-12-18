@@ -90,6 +90,10 @@ data class Settings(
     val cardNote: Boolean = true,
     val tileOrder: List<String> = emptyList(),
     val hiddenTiles: Set<String> = emptySet(),
+    /** sort start page tiles by how often they were opened in the last 4 weeks (off by default) */
+    val tilesByUse: Boolean = false,
+    /** opens per area: area name -> epoch days of the opens in the last 28 days */
+    val tileUse: Map<String, List<Int>> = emptyMap(),
     val cardCountdown: Boolean = true,
     /** Calendar event ids picked by hand for the countdown. */
     val countdownIds: Set<Long> = emptySet(),
@@ -251,6 +255,8 @@ object Store {
                     cardNote = s.optBoolean("cardNote", true),
                     tileOrder = s.optJSONArray("tileOrder")?.toStrList() ?: emptyList(),
                     hiddenTiles = s.optJSONArray("hidden")?.toStrList()?.toSet() ?: emptySet(),
+                    tilesByUse = s.optBoolean("tilesByUse", false),
+                    tileUse = s.optJSONObject("tileUse")?.let { u -> u.keys().asSequence().associateWith { k -> u.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optInt(it) } } ?: emptyList() } } ?: emptyMap(),
                     cardCountdown = s.optBoolean("cardCd", true),
                     countdownIds = s.optJSONArray("cdIds")?.toStrList()?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet(),
                     themeMode = s.optInt("theme"), black = s.optBoolean("black"), accent = s.optInt("accent"),
@@ -351,6 +357,7 @@ object Store {
         o.put("settings", JSONObject().put("showCard", s.showCard).put("cardEvents", s.cardEvents)
             .put("cardTasks", s.cardTasks).put("cardNote", s.cardNote)
             .put("tileOrder", JSONArray(s.tileOrder)).put("hidden", JSONArray(s.hiddenTiles.toList()))
+            .put("tilesByUse", s.tilesByUse).put("tileUse", JSONObject().also { o2 -> s.tileUse.forEach { (k, v) -> o2.put(k, JSONArray(v)) } })
             .put("cardCd", s.cardCountdown).put("cdIds", JSONArray(s.countdownIds.map { it.toString() }))
             .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("customAccent", s.customAccent).put("backupPw", s.backupPw).put("calView", s.calView)
             .put("fileSort", s.fileSort).put("fileDesc", s.fileDesc).put("showHidden", s.showHidden).put("fileGrid", s.fileGrid).put("lastCal", s.lastCal ?: JSONObject.NULL).put("ratesAuto", s.ratesAuto)
