@@ -106,7 +106,10 @@ dependencies {
     val media3 = "1.5.1"
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-ui:$media3")
-    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
+        // bcprov-jdk18on (from smbj/jsch) already has the same classes
+        exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
+    }
     val commonmark = "0.21.0"
     implementation("org.commonmark:commonmark:$commonmark")
     implementation("org.commonmark:commonmark-ext-gfm-tables:$commonmark")
