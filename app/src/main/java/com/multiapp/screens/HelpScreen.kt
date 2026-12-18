@@ -285,7 +285,12 @@ private fun Chapter(t: HelpTopic, go: (String) -> Unit) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-                        Text(title, Modifier.padding(start = 10.dp), fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleSmall)
+                        Text(title, Modifier.padding(start = 10.dp).weight(1f), fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleSmall)
+                        // „Vorlesen“: the tip with its steps ({symbol} marks said as words)
+                        ReadAloudButton("help:$k", title = { title }, size = 36.dp, intro = { title }) {
+                            fun said(x: String) = Regex("\\{(\\w+)}").replace(x) { m -> Help.symbolWords[m.groupValues[1]] ?: "" }
+                            said(body) + (steps?.let { st -> "\nSo geht's:\n" + st.mapIndexed { i, x -> "Schritt ${i + 1}: ${said(x)}" }.joinToString("\n") } ?: "")
+                        }
                     }
                     Text(rich(body, "", none), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, inlineContent = inline)
                     if (steps != null) {

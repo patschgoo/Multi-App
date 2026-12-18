@@ -476,6 +476,9 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         topBar = {
             CompositionLocalProvider(LocalContentColor provides fg) {
                 ModuleTopBar("", nav, onBack = { close() }) {
+                    // „Vorlesen“ (the note is open, so a locked note is unlocked here); the lock screen only sees „Notiz“ while notes can lock
+                    ReadAloudButton("note:${n.id}", title = { if (com.multiapp.data.AppLock.hidesNotes(ctx) || n.locked) "Notiz" else title.ifBlank { "Notiz" } },
+                        intro = { title }, text = { if (n.checklist) items.filter { it.title.isNotBlank() }.joinToString("\n") { it.title } else body })
                     IconButton(onClick = { val now = Triple(title, body, items); val p = undo.removeAt(undo.lastIndex); redo.add(now); apply(p) }, enabled = undo.isNotEmpty()) {
                         Icon(Icons.AutoMirrored.Rounded.Undo, "Rückgängig")
                     }
@@ -570,7 +573,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                 }
             } else {
                 TextField(body, { body = it }, Modifier.fillMaxWidth().heightIn(min = 400.dp), placeholder = { Text("Notiz") },
-                    colors = fieldColors, textStyle = MaterialTheme.typography.bodyLarge)
+                    colors = fieldColors, textStyle = MaterialTheme.typography.bodyLarge, visualTransformation = readHighlight("note:${n.id}"))
             }
             Spacer(Modifier.height(40.dp))
         }
