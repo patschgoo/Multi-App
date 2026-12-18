@@ -84,7 +84,7 @@ data class Prefs(
     /** last Galerie tab (for galStart = 2) */
     val galLastTab: Int = 0,
     /** look of the QR scanner frame, see QR_DESIGNS */
-    val qrDesign: Int = 0,
+    val qrDesign: Int = 1,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)

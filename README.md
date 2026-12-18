@@ -103,7 +103,7 @@ Tap a topic to open it. The tiles above jump to their topic.
 The app opens on one screen that never scrolls: the Heute card on top, then a tile for every area.
 
 - Heute card with today's events, tasks, a pinned note and countdowns. Each part can be switched on or off, or the whole card hidden. It takes at most 40 % of the height; on busy days "+ N weitere" opens the whole day.
-- Tiles for every module. You can reorder and hide them, and they always fit on one screen without scrolling; with many tiles the page moves to one more column by itself.
+- Tiles for every module. You can reorder and hide them (or switch on „Nach Nutzung sortieren“, off by default and asked in the setup), and they always fit on one screen without scrolling; with many tiles the page moves to one more column by itself.
 - Global search across tasks, notes, events and file names.
 - QR and barcode scanner inside the app (camera, torch, from a picture, history; offline): open links, join Wi-Fi, save contacts and events, or keep any code as a note.
 - + menu: new event, task, note, checklist or photo note.
@@ -295,7 +295,7 @@ Everyday tools for PDFs and pictures, all on the phone.
 - **Pictures:** crop (free or 1:1, 4:3, 3:2, 16:9, 9:16), turn, resize by percent or to at most 1080/1600/2048 px, save as JPG, PNG or WebP with a chosen quality, one or many at once.
 - **Before sharing:** remove only the location, or all metadata, without changing the picture.
 - Results go to Dokumente/Multi-App/PDF or Bilder/Multi-App; originals stay untouched.
-- **Dokument scannen** opens the document scanner, **QR-Code** the own QR and barcode scanner with torch, scanning from a picture and a history. The palette button picks one of 12 animated frame designs (Klassisch, Ecken, Laser, Neon, Radar, Bunt, Raster, Puls, Pixel, Sucher, Polarlicht, Ziel).
+- **Dokument scannen** opens the document scanner, **QR-Code** the own QR and barcode scanner with torch, scanning from a picture and a history. The palette button picks one of 12 animated frame designs (Ecken by default; Klassisch, Laser, Neon, Radar, Bunt, Raster, Puls, Pixel, Sucher, Polarlicht, Ziel).
 
 </details>
 

@@ -91,7 +91,7 @@ object Help {
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
         "QR-Scanner: 12 Rahmen-Designs zur Wahl (Palette oben), Hinweis direkt unter dem Rahmen, Knöpfe nicht mehr unter der Navigationsleiste",
-        "Galerie: wählen, ob Fotos oder Alben zuerst kommen (Galerie-Einstellungen). Startseite: bessere Standard-Reihenfolge der Kacheln",
+        "Galerie: wählen, ob Fotos oder Alben zuerst kommen (Galerie-Einstellungen). Startseite: neue Standard-Reihenfolge, auf Wunsch nach Nutzung sortiert",
         "Lesen: Comics (Seiten, Manga, Webtoon mit Auto-Scroll), EPUB, FB2, PDF mit Suche, DjVu, Lesezeichen und „Weiterlesen“ auf der Heute-Karte",
         "Viele neue Formate: Videos mit Untertiteln, FLAC/Opus, Playlists, Word/Excel/PowerPoint-Vorschau, E-Mails, Kontakte, GPX-Strecken, Tickets, 3D-Modelle und mehr",
         "Fotos in Notizen in voller Größe, auch aus der Galerie und mehrere pro Notiz",
@@ -117,7 +117,7 @@ object Help {
     val topics = listOf(
         HelpTopic("start", "Startseite", "Heute-Karte, Kacheln, Suche und das Plus", listOf(
             "Heute-Karte" to "Zeigt Termine, Aufgaben für heute, eine angeheftete Notiz und Countdowns. Sie nimmt höchstens 40 % der Höhe ein; an vollen Tagen zeigt „+ N weitere“ den ganzen Tag. Mit dem Auge {eye} ausblenden, unter Einstellungen › Startseite wieder einblenden und einzelne Teile wählen.",
-            "Kacheln" to "Tippen öffnet den Bereich. Reihenfolge ändern und Kacheln ausblenden: Regler-Symbol {tune} oben rechts oder Einstellungen › Startseite. „Standard-Reihenfolge“ stellt die Kacheln wieder so: Kalender, Aufgaben, Notizen, Uhr, Galerie, Dateien, Rechner, Werkzeuge, Tresor, Archive, Apps sichern, Einstellungen. Alles passt auf einen Bildschirm: Werden die Kacheln bei vielen Bereichen zu niedrig, rückt die Startseite sie von selbst in eine Spalte mehr.",
+            "Kacheln" to "Tippen öffnet den Bereich. Reihenfolge ändern und Kacheln ausblenden: Regler-Symbol {tune} oben rechts oder Einstellungen › Startseite. „Standard-Reihenfolge“ stellt die Kacheln wieder so: Aufgaben, Notizen, Kalender, Uhr, Rechner, Dateien, Tresor, Galerie, Archive, Werkzeuge, Apps sichern, Einstellungen. „Nach Nutzung sortieren“ (aus, bis du es einschaltest) stellt die meistgenutzten Bereiche der letzten 4 Wochen nach oben. Alles passt auf einen Bildschirm: Werden die Kacheln bei vielen Bereichen zu niedrig, rückt die Startseite sie von selbst in eine Spalte mehr.",
             "Plus-Knopf" to "Neuer Termin, neue Aufgabe, Notiz, Checkliste oder Foto-Notiz direkt von der Startseite.",
             "Suche" to "Lupe {search} oben: sucht gleichzeitig in Aufgaben, Notizen, Terminen und Dateinamen.",
             "QR-Code" to "QR- und Barcodes mit dem eigenen Scanner lesen (auch aus einem Bild, mit Taschenlampe und Verlauf): Links öffnen, WLAN verbinden, Kontakte und Termine speichern oder als Notiz behalten.",
@@ -216,7 +216,7 @@ object Help {
             "Standort entfernen" to "„Standort entfernen“ löscht nur die GPS-Daten, Bild und Qualität bleiben gleich. „Alle Daten“ entfernt auch Kamera, Datum und Co. Gut vor dem Teilen.",
             "Wo landet was" to "PDFs in Dokumente/Multi-App/PDF, Bilder in Bilder/Multi-App. Das Original bleibt immer unverändert. Danach direkt Öffnen oder Teilen.",
             "Dokument scannen" to "Öffnet den Scanner (siehe „Scanner“).",
-            "QR-Code" to "Eigener Scanner in Multi-App: Code in den Rahmen halten, mit Taschenlampe, oder einen Code aus einem Bild der Galerie lesen. Oben {palette} wählt eins von 12 Rahmen-Designs (Klassisch, Ecken, Laser, Neon, Radar, Bunt, Raster, Puls, Pixel, Sucher, Polarlicht, Ziel). Die letzten 100 Scans stehen im Verlauf (nur auf dem Handy). Läuft offline; die Kamera braucht einmal die Erlaubnis.",
+            "QR-Code" to "Eigener Scanner in Multi-App: Code in den Rahmen halten, mit Taschenlampe, oder einen Code aus einem Bild der Galerie lesen. Oben {palette} wählt eins von 12 Rahmen-Designs (Ecken ist der Standard; Klassisch, Laser, Neon, Radar, Bunt, Raster, Puls, Pixel, Sucher, Polarlicht, Ziel). Die letzten 100 Scans stehen im Verlauf (nur auf dem Handy). Läuft offline; die Kamera braucht einmal die Erlaubnis.",
             "Aus Dateien" to "In Dateien eine PDF oder ein Bild lange antippen, dann {more} › „Mit Werkzeugen bearbeiten“.",
         )),
         HelpTopic("tresor", "Tresor", "Verschlüsselte Fotos und Dateien", listOf(

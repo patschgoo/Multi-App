@@ -208,7 +208,7 @@ private fun DesignPicker(current: Int, bottomPad: androidx.compose.ui.unit.Dp, o
                             .then(if (on) Modifier.border(2.5.dp, accent, rs(16)) else Modifier)) {
                             Canvas(Modifier.fillMaxSize()) {
                                 val side = size.minDimension * .62f
-                                drawQrFrame(i, Rect(Offset((size.width - side) / 2, (size.height - side) / 2), Size(side, side)), t, accent)
+                                drawQrFrame(i, Rect(Offset((size.width - side) / 2, (size.height - side) / 2), Size(side, side)), t, accent, thick = 1.9f)
                             }
                         }
                         Text(name, color = if (on) accent else Color.White, style = MaterialTheme.typography.labelMedium,

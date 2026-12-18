@@ -133,6 +133,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                     val lockOn = AppLock.blocks(notes = n.current == Mod.NOTIZEN)
                     if (!lockOn) SwitcherSheet(n)
+                    // counts openings for "Nach Nutzung sortieren" (does nothing while that is off)
+                    androidx.compose.runtime.LaunchedEffect(n.current) { n.current?.let { com.multiapp.screens.recordTileUse(it) } }
                     }
                     com.multiapp.screens.Confetti()
                     val lockShown = AppLock.blocks(notes = n.current == Mod.NOTIZEN)

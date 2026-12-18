@@ -42,9 +42,10 @@ private val VIOLET = Color(0xFF8C7CFF)
 private val RADAR = Color(0xFF39FF88)
 private val RETRO = Color(0xFF7CFF4F)
 
-/** The aiming frame [r] for design [d] at animation phase [t] (0..1, loops). [accent] = the person's colour. */
-fun DrawScope.drawQrFrame(d: Int, r: Rect, t: Float, accent: Color) {
-    val u = r.width / 90f
+/** The aiming frame [r] for design [d] at animation phase [t] (0..1, loops). [accent] = the person's colour.
+ *  [thick] makes lines thicker, for the small previews. */
+fun DrawScope.drawQrFrame(d: Int, r: Rect, t: Float, accent: Color, thick: Float = 1f) {
+    val u = r.width / 90f * thick
     val design = d.coerceIn(0, QR_DESIGNS.lastIndex)
     val cr = when (design) { 8, 9 -> 0f; 1, 2, 5 -> 6 * u; else -> 8 * u }
     val circle = design == 4 || design == 11

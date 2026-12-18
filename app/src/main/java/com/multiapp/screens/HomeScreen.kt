@@ -648,7 +648,8 @@ fun CustomizeContent(scroll: Boolean = true) {
             Text("Kacheln", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             if (s.tileOrder.isNotEmpty()) TextButton(onClick = { set(s.copy(tileOrder = emptyList())) }) { Text("Standard-Reihenfolge") }
         }
-        val order = orderedTiles(s)
+        TilesByUseSwitch()
+        val order = manualTiles(s)
         order.forEachIndexed { i, m ->
             val hidden = m.name in s.hiddenTiles
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -669,6 +670,18 @@ fun CustomizeContent(scroll: Boolean = true) {
         }
     }
     editTile?.let { m -> TileEditDialog(m) { editTile = null } }
+}
+
+/** "Nach Nutzung sortieren": off by default; also asked in the setup. */
+@Composable
+fun TilesByUseSwitch() {
+    val s = Store.settings
+    SwitchRow("Nach Nutzung sortieren", s.tilesByUse) {
+        Store.settings = Store.settings.copy(tilesByUse = it, tileUse = if (it) Store.settings.tileUse else emptyMap()); Store.save()
+    }
+    Text(if (s.tilesByUse) "Die meistgenutzten Bereiche der letzten 4 Wochen stehen oben, Einstellungen bleibt unten. Die Reihenfolge unten gilt wieder, wenn du es ausschaltest."
+        else "Aus: Die Kacheln bleiben in der Reihenfolge unten.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
 }
 
 /** Own colour and symbol for one start page tile. */
