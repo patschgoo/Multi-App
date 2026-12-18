@@ -10,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -305,7 +306,7 @@ private fun PdfPages(nav: Nav, given: File?, onBack: () -> Unit, done: (List<Too
 }
 
 private fun Modifier.clickableNoRipple(onClick: () -> Unit) = this.then(Modifier.pointerInput(Unit) {
-    androidx.compose.foundation.gestures.detectTapGestures(onTap = { onClick() })
+    detectTapGestures(onTap = { onClick() })
 })
 
 // ---------- sign ----------

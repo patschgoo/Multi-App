@@ -365,7 +365,10 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     }
     Mod.DATEIEN -> runCatching {
         val st = StatFs(Environment.getExternalStorageDirectory().path)
-        "${fmtSize(st.totalBytes - st.availableBytes)} von ${fmtSize(st.totalBytes)} belegt"
+        val used = st.totalBytes - st.availableBytes
+        // nearly full (90 % and more): said first, so it is seen on the tile
+        if (st.totalBytes > 0 && used * 10 >= st.totalBytes * 9) "⚠ Speicher fast voll: nur noch ${fmtSize(st.availableBytes)} frei"
+        else "${fmtSize(used)} von ${fmtSize(st.totalBytes)} belegt"
     }.getOrDefault("Speicher durchsuchen")
     Mod.RECHNER -> Store.calcHistory.lastOrNull()?.substringAfterLast("= ")?.let { "Letzte: $it" } ?: "Rechnen & Umrechnen"
     Mod.ARCHIVE -> Store.archives.lastOrNull()?.name ?: "RAR, 7z, ZIP entpacken"

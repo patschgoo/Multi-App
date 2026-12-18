@@ -1,5 +1,10 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.AlertDialog
+
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Upgrade
 
@@ -164,8 +169,15 @@ fun TasksScreen(nav: Nav) {
             else -> t.list == filter
         }
     }
-    val open = Store.tasks.filter { !it.done && matches(it) }
-        .sortedWith(compareBy<Task>({ !it.important }, { it.due ?: Long.MAX_VALUE }, { it.created }))
+    val sortMode = Store.prefs.taskSort[filter] ?: 0
+    val open = Store.tasks.filter { !it.done && matches(it) }.sortedWith(when (sortMode) {
+        1 -> compareBy<Task>({ it.due ?: Long.MAX_VALUE }, { it.created })
+        2 -> compareBy<Task> { it.title.lowercase() }
+        3 -> compareByDescending<Task> { it.created }
+        4 -> compareBy<Task> { it.created }
+        else -> compareBy<Task>({ !it.important }, { it.due ?: Long.MAX_VALUE }, { it.created })
+    })
+    var sortMenu by remember { mutableStateOf(false) }
     val done = Store.tasks.filter { it.done && matches(it) }.sortedByDescending { it.doneAt ?: 0 }
     val ownList = filter !in listOf(F_MYDAY, F_IMPORTANT, F_PLANNED, F_ALL, F_HABITS)
     val habits = filter == F_HABITS
@@ -180,6 +192,14 @@ fun TasksScreen(nav: Nav) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text("Aus Text importieren") }, onClick = { menu = false; importText = "" })
+                    if (!habits) DropdownMenuItem(text = { Text("Sortieren …") }, leadingIcon = { Icon(Icons.Rounded.SwapVert, null) }, onClick = { menu = false; sortMenu = true })
+                    if (!habits && open.isNotEmpty()) DropdownMenuItem(text = { Text("Liste als Text teilen") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = {
+                        menu = false
+                        val txt = filter + "\n" + open.joinToString("\n") { "☐ " + it.title + (it.dueDate?.let { d -> " (" + relDay(d) + ")" } ?: "") } +
+                            if (done.isNotEmpty()) "\n" + done.joinToString("\n") { "☑ " + it.title } else ""
+                        runCatching { ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(android.content.Intent.EXTRA_TEXT, txt), "Liste teilen")) }
+                    })
                     // all finished tasks shown here at once into the Papierkorb, with "Rückgängig"
                     if (done.isNotEmpty())
                         DropdownMenuItem(text = { Text("Erledigte aufräumen (${done.size})") },
@@ -283,6 +303,23 @@ fun TasksScreen(nav: Nav) {
     }
 
     if (adding) QuickAddTask(filter) { adding = false }
+    if (sortMenu) AlertDialog(
+        onDismissRequest = { sortMenu = false },
+        title = { Text("„$filter“ sortieren") },
+        text = {
+            Column {
+                listOf("Wichtige, dann nach Fälligkeit", "Nach Fälligkeit", "Alphabetisch", "Neueste zuerst", "Älteste zuerst").forEachIndexed { i, l ->
+                    Row(Modifier.fillMaxWidth().clickable {
+                        Store.prefs = Store.prefs.copy(taskSort = Store.prefs.taskSort + (filter to i)); Store.save(); sortMenu = false
+                    }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(sortMode == i, null)
+                        Text(l, Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { sortMenu = false }) { Text("Schließen") } },
+    )
     habitEdit?.let { h -> HabitDialog(h) { habitEdit = null } }
     if (suggest) SuggestSheet { suggest = false }
     if (newList) NameDialog("Neue Liste", "") { name ->

@@ -86,7 +86,10 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
     // PDF tools (merge, split, pages, signature, forms), offline
-    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
+        // Bouncy Castle comes with the network clients already (only needed for certificate-encrypted PDFs)
+        exclude(group = "org.bouncycastle")
+    }
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     // Document scanner (camera, edge detection and clean-up as in Docs+)
     val camerax = "1.4.1"
