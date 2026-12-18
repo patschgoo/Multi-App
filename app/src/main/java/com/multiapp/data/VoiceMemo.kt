@@ -8,7 +8,7 @@ import java.io.File
 
 /**
  * Voice memos in notes: an .m4a next to the note photos (files/images), so backups, the note Papierkorb and the
- * clean-up of left-over files treat it like a photo. Not offered on locked notes (the audio is not encrypted).
+ * clean-up of left-over files treat it like a photo. On locked notes it is encrypted like the photos (NoteVault.sealFiles).
  */
 object VoiceMemo {
     fun dir(ctx: Context) = File(ctx.filesDir, "images").apply { mkdirs() }
@@ -23,6 +23,27 @@ object VoiceMemo {
             r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
         } finally { runCatching { r.release() } }
     }.getOrDefault(0L)
+
+    /** Length of a recording held in memory (a decrypted memo of a locked note). */
+    fun durationMs(bytes: ByteArray): Long = runCatching {
+        val r = MediaMetadataRetriever()
+        try {
+            r.setDataSource(Source(bytes))
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        } finally { runCatching { r.release() } }
+    }.getOrDefault(0L)
+
+    /** Plays or reads a recording from memory, so a decrypted memo never touches the disk. */
+    class Source(private val data: ByteArray) : android.media.MediaDataSource() {
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+            if (position >= data.size) return -1
+            val n = minOf(size.toLong(), data.size - position).toInt()
+            System.arraycopy(data, position.toInt(), buffer, offset, n)
+            return n
+        }
+        override fun getSize(): Long = data.size.toLong()
+        override fun close() {}
+    }
 
     fun clock(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
 

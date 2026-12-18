@@ -118,7 +118,9 @@ class FtpServer(private val root: File, private val user: String, private val pa
                     val arg = line.substringAfter(' ', "").ifEmpty { null }
                     if (!authed && cmd !in setOf("USER", "PASS", "QUIT", "FEAT", "SYST", "OPTS", "AUTH")) { reply("530 Bitte anmelden"); continue }
                     try {
-                        if (!handle(cmd, arg)) break
+                        // counts as use (keeps the transfer on), also while a long download runs
+                        val go = ShareService.busy { handle(cmd, arg) }
+                        if (!go) break
                     } catch (e: Exception) { reply("550 ${e.message ?: "Fehler"}") }
                 }
             } finally { clientCount.decrementAndGet(); runCatching { pasv?.close() } }

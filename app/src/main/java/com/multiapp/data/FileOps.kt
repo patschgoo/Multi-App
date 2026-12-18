@@ -91,7 +91,7 @@ object FileOps {
     fun cleanNoteLeftovers(ctx: Context) {
         val (ids, images) = java.util.concurrent.FutureTask(java.util.concurrent.Callable {
             val all = Store.notes.toList() + Store.noteTrash.map { it.first }
-            all.map { it.id }.toSet() to all.flatMap { n -> listOfNotNull(n.image, n.memo).map { File(it).name } }.toSet()
+            all.map { it.id }.toSet() to all.flatMap { n -> n.files.map { File(it).name } }.toSet()
         }).also { android.os.Handler(android.os.Looper.getMainLooper()).post(it) }.get(10, java.util.concurrent.TimeUnit.SECONDS)
         // Nothing loaded (new install or unreadable save file): don't guess, keep everything
         if (ids.isEmpty()) return

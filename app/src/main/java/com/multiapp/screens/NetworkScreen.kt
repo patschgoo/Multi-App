@@ -155,7 +155,7 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
             ShareCard(
                 on = ShareService.ftpOn,
                 title = if (ShareService.ftpOn) "FTP-Server läuft" else "FTP-Server",
-                sub = "Das Handy wird zum Laufwerk: Adresse im Windows-Explorer oder Finder eingeben. Nur im WLAN oder Hotspot, nur für Geräte im selben Netz. Läuft nur, solange du es eingeschaltet lässt.",
+                sub = "Das Handy wird zum Laufwerk: Adresse im Windows-Explorer oder Finder eingeben. Nur im WLAN oder Hotspot, nur für Geräte im selben Netz. Schaltet sich nach 30 Minuten ohne Nutzung selbst aus.",
                 toggle = { on -> if (on) ensureNotif(); ShareService.set(ctx, on, ShareService.webOn) },
             ) {
                 if (ShareService.ftpOn) {
@@ -172,7 +172,7 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
             ShareCard(
                 on = ShareService.webOn,
                 title = if (ShareService.webOn) "Im Browser öffnen" else "Übertragung im Browser",
-                sub = "Auf jedem PC, Tablet oder Handy im selben WLAN: Adresse öffnen, Code eingeben, Dateien hineinziehen oder herunterladen. Kein Programm nötig.",
+                sub = "Auf jedem PC, Tablet oder Handy im selben WLAN: Adresse öffnen, Code eingeben, Dateien hineinziehen oder herunterladen. Kein Programm nötig. Aus nach 30 Minuten ohne Nutzung.",
                 toggle = { on -> if (on) ensureNotif(); ShareService.set(ctx, ShareService.ftpOn, on) },
             ) {
                 if (ShareService.webOn) {

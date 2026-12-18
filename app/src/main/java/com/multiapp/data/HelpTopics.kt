@@ -82,6 +82,9 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Fotos in Notizen in voller Größe, auch aus der Galerie und mehrere pro Notiz",
+        "Gesperrte Notizen: auch Titel, Fotos und Sprachmemo verschlüsselt",
+        "Erledigte Aufgaben mit einem Tipp aufräumen, Dateiübertragung schaltet sich nach 30 Minuten ohne Nutzung aus",
         "Sprache und Vorlesen: sprechen statt tippen, Diktieren, Sprachmemos, Vorlesen mit Bildschirm aus, dein Tag zum Anhören. Alles offline und standardmäßig aus",
         "Sicherer speichern: tägliche Sicherheitskopien unter Einstellungen › Sicherung › Frühere Stände",
         "Ordner werden beim Kopieren zusammengeführt, ersetzte Dateien kommen in den Papierkorb",
@@ -128,7 +131,7 @@ object Help {
         )),
         HelpTopic("aufgaben", "Aufgaben", "Mein Tag, Listen, Erinnerungen und Wiederholungen", listOf(
             "Listen" to "Oben die vier Kacheln Mein Tag, Wichtig, Geplant und Alle mit der Zahl offener Aufgaben, darunter deine eigenen Listen. Aufgaben haben Schritte, Fälligkeit, Erinnerung und Notizen.",
-            "Löschen und Papierkorb" to "Der Papierkorb in einer Aufgabe löscht sofort, unten erscheint „Rückgängig“. Gelöschte Aufgaben bleiben 7 Tage unter {more} › Papierkorb. Auf Wunsch kommen erledigte Aufgaben nach 90 Tagen von selbst dorthin (Einstellungen › Aufgaben und Notizen).",
+            "Löschen und Papierkorb" to "Der Papierkorb in einer Aufgabe löscht sofort, unten erscheint „Rückgängig“. Gelöschte Aufgaben bleiben 7 Tage unter {more} › Papierkorb. {more} › „Erledigte aufräumen“ legt alle erledigten Aufgaben der Liste auf einmal dorthin. Auf Wunsch kommen sie nach 90 Tagen von selbst dorthin (Einstellungen › Aufgaben und Notizen).",
             "Datum im Titel" to "„Zahnarzt morgen 9 Uhr“ setzt Datum und Uhrzeit, „!“ macht die Aufgabe wichtig, „#Einkauf“ legt sie in die Liste Einkauf. Abschaltbar.",
             "Plane deinen Tag" to "Vorschläge aus überfälligen und bald fälligen Aufgaben für Mein Tag, optional mit Benachrichtigung am Morgen.",
             "Wiederholen" to "Täglich, wöchentlich, monatlich, jährlich oder eigene Regeln: alle N Tage/Wochen/Monate, bestimmte Wochentage, mit Ende oder ab Erledigung.",
@@ -138,7 +141,8 @@ object Help {
         HelpTopic("notizen", "Notizen", "Ordner, Checklisten, Sperre, Vorlagen und Versionen", listOf(
             "Notizen und Checklisten" to "Plus-Knopf {add}: Notiz, Checkliste, aus Vorlage oder Foto-Notiz. Mit Farben, Ordnern, Fotos und Anheften. Alles speichert sich automatisch. Das Suchfeld steht immer oben.",
             "Werkzeuge" to "In einer Notiz unten: Farbe, Erinnern, Anheften, Sperren und Teilen. Oben Rückgängig, Wiederholen und {more} für Ordner, Vorlage, Versionen und Löschen.",
-            "Sperren" to "Einzelne Notizen mit Passwort sperren. Ihr Inhalt wird dann mit AES-256 verschlüsselt.",
+            "Fotos" to "In einer Notiz {more} › „Foto aufnehmen“ oder „Foto aus Galerie“, auch mehrere. Antippen zeigt das Foto groß (mit zwei Fingern zoomen), dort lässt es sich auch entfernen.",
+            "Sperren" to "Einzelne Notizen mit Passwort sperren. Titel, Text, Fotos und Sprachmemo werden dann mit AES-256 verschlüsselt; in der Liste steht nur „Gesperrte Notiz“.",
             "Vorlagen" to "Packliste, Einkauf, Umzug, Besprechung, Wochenplan, Rezept und eigene Vorlagen aus jeder Notiz.",
             "Rückgängig und Versionen" to "Beim Schreiben rückgängig und wiederholen. Frühere Versionen einer Notiz wiederherstellen.",
             "Papierkorb" to "Gelöschte Notizen bleiben 30 Tage im Papierkorb ({more} › Papierkorb), mit „Rückgängig“ direkt nach dem Löschen.",
@@ -163,9 +167,9 @@ object Help {
         )),
         HelpTopic("netzwerk", "Netzwerk und PC", "Server, Zugriff vom PC und WLAN-Übertragung", listOf(
             "Server" to "Dateien › Netzwerk: Raspberry Pi oder Linux (SFTP), Windows- und NAS-Freigaben (SMB), FTP und Nextcloud (WebDAV). Durchsuchen, herunter- und hochladen. Passwörter werden verschlüsselt gespeichert. Bei der ersten SFTP-Verbindung zeigt die App den Fingerabdruck des Servers; das Passwort geht erst danach raus.",
-            "Zugriff vom PC" to "Das Handy wird zum FTP-Laufwerk, solange du es einschaltest. Adresse in den Windows-Explorer tippen.",
+            "Zugriff vom PC" to "Das Handy wird zum FTP-Laufwerk, solange du es einschaltest. Adresse in den Windows-Explorer tippen. Nach 30 Minuten ohne Nutzung schaltet es sich selbst aus.",
             "WLAN-Übertragung" to "Eine Adresse im Browser eines PCs öffnen, den Code eingeben und Dateien hinein ziehen oder herunterladen.",
-            "Sicherheit" to "Beides läuft nur, solange du es einschaltest (Benachrichtigung mit „Stoppen“), nur im WLAN oder mit eingeschaltetem Hotspot und nur für Geräte im selben Netz. Nach 10 falschen Codes ist Schluss, bis du es neu startest.",
+            "Sicherheit" to "Beides läuft nur, solange du es einschaltest (Benachrichtigung mit „Stoppen“) und höchstens 30 Minuten ohne Nutzung, nur im WLAN oder mit eingeschaltetem Hotspot und nur für Geräte im selben Netz. Nach 10 falschen Codes ist Schluss, bis du es neu startest.",
         )),
         HelpTopic("scanner", "Scanner", "Dokumente scannen und Text erkennen", listOf(
             "Scannen" to "Dateien › Dokument scannen: die Seite wird erkannt und automatisch aufgenommen. Zuschneiden mit Lupe, Verbesserung (Auto, Graustufen, Schwarzweiß, Farbe+).",
@@ -203,7 +207,7 @@ object Help {
             "Mikrofon in Eingabefeldern" to "Ein Mikrofon in Aufgabe, Termin-Titel, den Suchfeldern und der Einstellungen-Suche. Antippen und sprechen, der Text erscheint beim Sprechen. Beim ersten Mal fragt Android nach dem Mikrofon.",
             "Sprechen zum Anlegen" to "„Sprechen“ im Plus-Menü {add}: sagen, was du willst, z. B. „Zahnarzt morgen halb zehn“. Danach Aufgabe, Termin oder Notiz wählen. Auch als Schnell-Kachel „Sprechen“, oder das Plus gedrückt halten, sprechen und loslassen: mit Uhrzeit wird es ein Termin, sonst eine Aufgabe, „Notiz …“ macht eine Notiz. „Rückgängig“ nimmt es zurück.",
             "Diktieren" to "In einer Notiz „Diktieren“: das Handy hört weiter zu, bis du „Fertig“ tippst. Satzzeichen über Knöpfe (Punkt, Komma, Neue Zeile …) oder gesprochen („Punkt“, „Komma“). Mit „Satzzeichen automatisch“ setzt die Erkennung sie selbst (ab Android 13).",
-            "Sprachmemo" to "In einer Notiz „Aufnehmen“: eine Sprachaufnahme in der Notiz, mit Player. Ab Android 13 wird der Text dazu auf dem Handy erkannt und unter „🎤“ in die Notiz geschrieben. Nicht bei gesperrten Notizen und Checklisten.",
+            "Sprachmemo" to "In einer Notiz „Aufnehmen“: eine Sprachaufnahme in der Notiz, mit Player. Ab Android 13 wird der Text dazu auf dem Handy erkannt und unter „🎤“ in die Notiz geschrieben. Nicht bei gesperrten Notizen und Checklisten; wird eine Notiz danach gesperrt, wird auch das Sprachmemo verschlüsselt. Wer die Notiz während der Aufnahme verlässt, behält das bis dahin Aufgenommene.",
             "Vorlesen" to "Notizen (🔊 oben in der Notiz), Textdateien ({more}), erkannter Text beim Scannen und jeder Hilfe-Tipp lassen sich vorlesen, auch bei ausgeschaltetem Bildschirm. Der Player zeigt den aktuellen Satz: zurück, Pause, weiter, Tempo 0,75× bis 2,0×. Steuern geht auch über die Benachrichtigung, den Sperrbildschirm und Kopfhörer-Tasten.",
             "Dein Tag zum Anhören" to "Ein kleines 🔊 auf der Heute-Karte und in der Benachrichtigung „Plane deinen Tag“ liest Termine, Aufgaben und Countdowns vor. Optional morgens beim ersten Öffnen (vor 12 Uhr, nie bei lautlos oder Nicht stören).",
             "Rechner" to "Mikrofon im Rechner: „zwölf Komma fünf mal vier“ wird zur Rechnung. 🔊 neben DEG/RAD liest das Ergebnis vor.",

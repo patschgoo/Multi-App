@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import kotlinx.coroutines.launch
 import com.multiapp.ui.rs
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.rounded.Repeat
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -171,6 +173,19 @@ fun TasksScreen(nav: Nav) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text("Aus Text importieren") }, onClick = { menu = false; importText = "" })
+                    // all finished tasks shown here at once into the Papierkorb, with "Rückgängig"
+                    if (done.isNotEmpty())
+                        DropdownMenuItem(text = { Text("Erledigte aufräumen (${done.size})") },
+                            leadingIcon = { Icon(Icons.Rounded.DeleteSweep, null) }, onClick = {
+                                menu = false
+                                val gone = done.toList()
+                                gone.forEach { Store.deleteTask(it.id) }
+                                scope.launch {
+                                    val r = snackbar.showSnackbar("${gone.size} erledigte ${if (gone.size == 1) "Aufgabe" else "Aufgaben"} im Papierkorb",
+                                        actionLabel = "Rückgängig", duration = androidx.compose.material3.SnackbarDuration.Long)
+                                    if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) gone.forEach { Store.restoreTask(it.id) }
+                                }
+                            })
                     if (Store.taskTrash.isNotEmpty())
                         DropdownMenuItem(text = { Text("Papierkorb (${Store.taskTrash.size})") },
                             leadingIcon = { Icon(Icons.Rounded.History, null) }, onClick = { menu = false; trashView = true })
