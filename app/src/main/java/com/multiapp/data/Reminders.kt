@@ -251,6 +251,12 @@ object Reminders {
             .setContentIntent(open).setAutoCancel(true)
             .addAction(0, "Mein Tag öffnen", open)
             .apply { if (y.isNotEmpty() || o.isNotEmpty()) addAction(0, "Alle übernehmen", take) }
+            .apply {
+                // 🔊 reads the day aloud (Einstellungen › Sprache und Vorlesen), as small as Android allows
+                Voice.load(ctx)
+                if (Voice.dayNotif) addAction(0, "🔊", PendingIntent.getForegroundService(ctx, PLAN_ID + 2,
+                    Intent(ctx, ReadService::class.java).setAction("day"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            }
             .build()
         runCatching { NotificationManagerCompat.from(ctx).notify(PLAN_ID, n) }
     }
@@ -325,7 +331,16 @@ class ReminderReceiver : BroadcastReceiver() {
             "note" -> Store.notes.firstOrNull { it.id == id }?.displayTitle
             else -> Store.tasks.firstOrNull { it.id == id }?.takeIf { !it.done }?.title
         } ?: return
-        Reminders.show(ctx, kind, id, current.ifBlank { title.ifBlank { if (kind == "note") "Notiz" else "Aufgabe" } })
+        val shown = current.ifBlank { title.ifBlank { if (kind == "note") "Notiz" else "Aufgabe" } }
+        Reminders.show(ctx, kind, id, shown)
+        // „Erinnerungen ansagen“: the title said aloud (only „Erinnerung“ while the Sperre hides it)
+        Voice.load(ctx)
+        if (Voice.announce) {
+            val hide = if (kind == "note") AppLock.hidesNotes(ctx) else AppLock.hidesAll(ctx)
+            val said = when { hide -> "Erinnerung"; kind == "event" -> "Termin: $shown"; kind == "note" -> "Notiz: $shown"; else -> "Erinnerung: $shown" }
+            val pending = goAsync()
+            Speaker.announce(ctx.applicationContext, said) { runCatching { pending.finish() } }
+        }
         if (kind == "event") {
             LocalCal.find(id)?.let { e -> LocalCal.scheduleNext(ctx, e) }
         }

@@ -2995,6 +2995,22 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- „Vorlesen“ in the text menu of other apps; off until Einstellungen › Sprache und Vorlesen turns it on -->
+        <activity
+            android:name=".ReadTextActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="Vorlesen"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MultiApp.ReadText">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".data.ReminderReceiver"
             android:exported="false" />
@@ -3039,6 +3055,11 @@
             android:foregroundServiceType="dataSync" />
         <service
             android:name=".data.MusicService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <!-- Reading aloud with the screen off, controls on the lock screen -->
+        <service
+            android:name=".data.ReadService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".data.BookmarksWidget" android:exported="true" android:label="Lesezeichen">
