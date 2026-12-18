@@ -60,6 +60,8 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
@@ -274,7 +276,12 @@ fun NotesScreen(nav: Nav) {
             androidx.compose.material3.TextField(search.orEmpty(), { search = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
                 placeholder = { Text("Notizen durchsuchen") }, singleLine = true, shape = rs(28),
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = { if (!search.isNullOrEmpty()) IconButton(onClick = { search = null }) { Icon(Icons.Rounded.Close, "Leeren") } },
+                trailingIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!search.isNullOrEmpty()) IconButton(onClick = { search = null }) { Icon(Icons.Rounded.Close, "Leeren") }
+                        if (com.multiapp.data.Voice.micFields) com.multiapp.ui.MicButton(search.orEmpty(), { search = it }, replace = true)
+                    }
+                },
                 colors = androidx.compose.material3.TextFieldDefaults.colors(
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh))
@@ -426,6 +433,13 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
     var remDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
     val askNotif = com.multiapp.ui.rememberNotificationAsk()
     var versions by remember { mutableStateOf(false) }
+    // speaking: „Diktieren“ panel, voice memo recording, memo text being recognised
+    var dictating by remember(n.id) { mutableStateOf(false) }
+    var recording by remember(n.id) { mutableStateOf(false) }
+    var transcribing by remember(n.id) { mutableStateOf(false) }
+    var delMemo by remember { mutableStateOf(false) }
+    val alive = remember(n.id) { java.util.concurrent.atomic.AtomicBoolean(true) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     // Undo/redo while editing: snapshots of (title, body, items), taken after a short pause in typing.
     val undo = remember(n.id) { mutableStateListOf<Triple<String, String, List<Step>>>() }
     val redo = remember(n.id) { mutableStateListOf<Triple<String, String, List<Step>>>() }
@@ -439,7 +453,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
 
     fun put(x: Note) = Store.upsertNote(NoteVault.seal(x))
     fun current() = (Store.notes.firstOrNull { it.id == n.id } ?: n).copy(title = title, body = body, items = items)
-    fun isEmpty(x: Note) = x.title.isBlank() && x.body.isBlank() && x.items.none { it.title.isNotBlank() } && x.image == null
+    fun isEmpty(x: Note) = x.title.isBlank() && x.body.isBlank() && x.items.none { it.title.isNotBlank() } && x.image == null && x.memo == null
     fun save(x: Note = current()) {
         if (deleted) return
         if (isEmpty(x)) { Store.deleteNote(x.id, forGood = true); deleted = true }
@@ -459,7 +473,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP && !deleted && !isEmpty(current())) put(current())
         }
         owner.lifecycle.addObserver(obs)
-        onDispose { owner.lifecycle.removeObserver(obs); save() }
+        onDispose { alive.set(false); owner.lifecycle.removeObserver(obs); save() }
     }
     BackHandler { close() }
 
@@ -501,8 +515,29 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             }
         },
         bottomBar = {
+            if (dictating) com.multiapp.ui.DictationPanel(
+                onPiece = { body = com.multiapp.data.SpokenText.append(body, it) },
+                onMark = { body = com.multiapp.data.SpokenText.insertMark(body, it) },
+                onClose = { dictating = false },
+            ) else if (recording) com.multiapp.ui.MemoRecordPanel(onSaved = { f ->
+                recording = false
+                val old = current().memo
+                put(current().copy(memo = f.absolutePath))
+                old?.let { File(it).delete() }
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    transcribing = true
+                    com.multiapp.data.SpeechIn.transcribeFile(ctx, f) { t ->
+                        transcribing = false
+                        if (t.isNullOrBlank()) { toast(ctx, "Im Sprachmemo wurde kein Text erkannt"); return@transcribeFile }
+                        val add = "🎤 " + com.multiapp.data.SpokenText.convert(t)
+                        fun withMemo(b: String) = if (b.isBlank()) add else b.trimEnd() + "\n\n" + add
+                        if (alive.get()) body = withMemo(body)
+                        else Store.notes.firstOrNull { it.id == n.id }?.let { x -> put(NoteVault.plain(x).let { p -> p.copy(body = withMemo(p.body)) }) }
+                    }
+                } else toast(ctx, "Sprachmemo gespeichert. Den Text dazu erkennt das Handy erst ab Android 13.")
+            }, onCancel = { recording = false })
             // the note's tools, labelled and spread across the width (easy to reach with the thumb)
-            CompositionLocalProvider(LocalContentColor provides fg) {
+            else CompositionLocalProvider(LocalContentColor provides fg) {
                 // all tool names shrink together when they do not fit
                 val toolFit = com.multiapp.ui.rememberFitGroup()
                 Row(Modifier.fillMaxWidth().background(fg.copy(alpha = .06f)).navigationBarsPadding().imePadding().padding(vertical = 4.dp)) {
@@ -519,6 +554,11 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                         else remPick = "date"
                     }
                     Tool(Icons.Rounded.PushPin, if (n.pinned) "Angeheftet" else "Anheften", n.pinned) { put(current().copy(pinned = !n.pinned)) }
+                    if (com.multiapp.data.Voice.dictate && !n.checklist) Tool(Icons.Rounded.Mic, "Diktieren") { focus.clearFocus(); dictating = true }
+                    // not on locked notes: the audio file is not encrypted
+                    if (com.multiapp.data.Voice.voiceMemo && !n.locked && !n.checklist) Tool(Icons.Rounded.FiberManualRecord, "Aufnehmen") {
+                        focus.clearFocus(); recording = true
+                    }
                     Tool(if (n.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (n.locked) "Gesperrt" else "Sperren", n.locked) { lockDlg = true }
                     Tool(Icons.Rounded.Share, "Teilen") {
                         val c = current()
@@ -546,6 +586,11 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                 val bmp = remember(path) { runCatching { BitmapFactory.decodeFile(path) }.getOrNull() }
                 bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().heightIn(max = 320.dp).padding(horizontal = 16.dp).clip(rs(16)), contentScale = ContentScale.Crop) }
             }
+            n.memo?.takeIf { !n.locked && File(it).exists() }?.let { path ->
+                com.multiapp.ui.MemoPlayer(path, onDelete = { delMemo = true }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            }
+            if (transcribing) Text("Text zum Sprachmemo wird erkannt …", Modifier.padding(horizontal = 20.dp),
+                style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = .7f))
             TextField(title, { title = it }, Modifier.fillMaxWidth(), placeholder = { Text("Titel") },
                 textStyle = MaterialTheme.typography.headlineSmall, colors = fieldColors)
             if (n.checklist) {
@@ -629,6 +674,13 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         com.multiapp.data.Feel.tick(ctx)
         if (Store.deleteNote(n.id)) onTrashed(n.id)
         onClose()
+    }
+    if (delMemo) ConfirmDialog("Sprachmemo löschen?", "Die Aufnahme wird gelöscht. Der erkannte Text bleibt in der Notiz.",
+        onDismiss = { delMemo = false }) {
+        delMemo = false
+        val old = current().memo
+        put(current().copy(memo = null))
+        old?.let { File(it).delete() }
     }
     if (versions) VersionsSheet(n, onDismiss = { versions = false }) { v ->
         versions = false
