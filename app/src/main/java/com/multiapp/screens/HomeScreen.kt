@@ -121,7 +121,10 @@ import java.time.LocalDate
 
 fun orderedTiles(s: Settings): List<Mod> {
     val known = s.tileOrder.mapNotNull { n -> Mod.entries.firstOrNull { it.name == n } }
-    return known + Mod.entries.filter { it !in known }
+    val added = Mod.entries.filter { it !in known }
+    // areas added by an update come before Einstellungen, when that is the last tile
+    if (added.isNotEmpty() && known.lastOrNull() == Mod.EINSTELLUNGEN) return known.dropLast(1) + added + Mod.EINSTELLUNGEN
+    return known + added
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -367,6 +370,7 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     Mod.RECHNER -> Store.calcHistory.lastOrNull()?.substringAfterLast("= ")?.let { "Letzte: $it" } ?: "Rechnen & Umrechnen"
     Mod.ARCHIVE -> Store.archives.lastOrNull()?.name ?: "RAR, 7z, ZIP entpacken"
     Mod.APPS -> "Apps als APK sichern"
+    Mod.WERKZEUGE -> if (com.multiapp.data.Safe.open) "Tresor ist offen" else "PDF, Bilder, Tresor"
     Mod.EINSTELLUNGEN -> "Aussehen, Sperre, Sicherung"
 }
 

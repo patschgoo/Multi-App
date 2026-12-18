@@ -1,5 +1,8 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Upgrade
+
 import kotlinx.coroutines.launch
 import com.multiapp.ui.rs
 import androidx.compose.foundation.layout.Box
@@ -108,6 +111,7 @@ private const val F_MYDAY = "Mein Tag"
 private const val F_IMPORTANT = "Wichtig"
 private const val F_PLANNED = "Geplant"
 private const val F_ALL = "Alle"
+private const val F_HABITS = "Gewohnheiten"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -142,6 +146,7 @@ fun TasksScreen(nav: Nav) {
         if (a?.startsWith("import:") == true) importText = a.removePrefix("import:")
         if (a?.startsWith("open:") == true) openId = a.removePrefix("open:").toLongOrNull()
         if (a == "plan") { filter = F_MYDAY; suggest = true }
+        if (a == "habits") filter = F_HABITS
     }
 
     openId?.let { id ->
@@ -162,7 +167,9 @@ fun TasksScreen(nav: Nav) {
     val open = Store.tasks.filter { !it.done && matches(it) }
         .sortedWith(compareBy<Task>({ !it.important }, { it.due ?: Long.MAX_VALUE }, { it.created }))
     val done = Store.tasks.filter { it.done && matches(it) }.sortedByDescending { it.doneAt ?: 0 }
-    val ownList = filter !in listOf(F_MYDAY, F_IMPORTANT, F_PLANNED, F_ALL)
+    val ownList = filter !in listOf(F_MYDAY, F_IMPORTANT, F_PLANNED, F_ALL, F_HABITS)
+    val habits = filter == F_HABITS
+    var habitEdit by remember { mutableStateOf<com.multiapp.data.Habit?>(null) }
 
     Scaffold(
         topBar = {
@@ -196,7 +203,8 @@ fun TasksScreen(nav: Nav) {
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { adding = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Aufgabe") })
+            if (habits) ExtendedFloatingActionButton(onClick = { habitEdit = com.multiapp.data.Habit(name = "") }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Gewohnheit") })
+            else ExtendedFloatingActionButton(onClick = { adding = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Aufgabe") })
         },
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
     ) { pad ->
@@ -233,13 +241,19 @@ fun TasksScreen(nav: Nav) {
                 }
             }
             LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    val hOpen = com.multiapp.data.Habits.openToday()
+                    FilterChip(habits, { filter = F_HABITS }, label = { Text(if (hOpen > 0) "$F_HABITS · $hOpen" else F_HABITS) },
+                        leadingIcon = { Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(18.dp)) })
+                }
                 items(listOf(Task.DEFAULT_LIST) + Store.taskLists) { n ->
                     val c = openCount(n)
                     FilterChip(filter == n, { filter = n }, label = { Text(if (c > 0) "$n · $c" else n) })
                 }
                 item { FilterChip(false, { newList = true }, label = { Text("+ Liste") }) }
             }
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {
+            if (habits) HabitsPane(Modifier.weight(1f)) { habitEdit = it }
+            else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 4.dp)) {
                         Text(filter, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
@@ -269,6 +283,7 @@ fun TasksScreen(nav: Nav) {
     }
 
     if (adding) QuickAddTask(filter) { adding = false }
+    habitEdit?.let { h -> HabitDialog(h) { habitEdit = null } }
     if (suggest) SuggestSheet { suggest = false }
     if (newList) NameDialog("Neue Liste", "") { name ->
         newList = false
@@ -346,6 +361,15 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
     val use = parsed.found && !keepWords && (mode == 1 || (mode == 2 && accepted))
     fun add() {
         if (title.isBlank()) return
+        // several lines pasted at once: every line becomes a task
+        val lines = title.lines().map { it.trim().trimStart('-', '*', '•', '–').trim() }.filter { it.isNotBlank() }
+        if (lines.size > 1) {
+            lines.forEach { l -> Store.upsertTask(Task(title = l, list = baseList, important = important,
+                myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = due?.toEpochDay())) }
+            com.multiapp.ui.toast(ctx, "${lines.size} Aufgaben angelegt")
+            title = ""; keepWords = false; accepted = false
+            return
+        }
         val p = if (use) parsed else null
         val list = p?.list ?: baseList
         if (p?.list != null && p.list != Task.DEFAULT_LIST && p.list !in Store.taskLists) { Store.taskLists.add(p.list); Store.save() }
@@ -576,6 +600,12 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp)) {
                     RoundCheck(s.done, size = 18.dp) { upd(t.copy(steps = t.steps.toMutableList().also { it[i] = s.copy(done = !s.done) })) }
                     Text(s.title, Modifier.weight(1f), textDecoration = if (s.done) TextDecoration.LineThrough else null)
+                    // a step that grew: becomes a task of its own in the same list (the step goes)
+                    if (!s.done) IconButton(onClick = {
+                        Store.upsertTask(Task(title = s.title, list = t.list, due = t.due, myDay = t.myDay))
+                        upd(t.copy(steps = t.steps.toMutableList().also { it.removeAt(i) }))
+                        com.multiapp.ui.toast(ctx, "„${s.title}“ ist jetzt eine eigene Aufgabe")
+                    }) { Icon(Icons.Rounded.Upgrade, "Zur eigenen Aufgabe machen", Modifier.size(18.dp)) }
                     IconButton(onClick = { upd(t.copy(steps = t.steps.toMutableList().also { it.removeAt(i) })) }) {
                         Icon(Icons.Rounded.Close, "Schritt entfernen", Modifier.size(18.dp))
                     }

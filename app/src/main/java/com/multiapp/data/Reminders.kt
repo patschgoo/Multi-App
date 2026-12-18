@@ -162,6 +162,7 @@ object Reminders {
         Store.tasks.forEach { cancel(ctx, it) }
         Store.notes.forEach { cancel(ctx, it) }
         Store.localEvents.forEach { cancelEvent(ctx, it) }
+        Store.habits.forEach { Habits.cancel(ctx, it) }
     }
 
     /**
@@ -268,6 +269,7 @@ object Reminders {
         schedulePlan(ctx)
         Store.tasks.filter { it.reminder != null && !it.done }.forEach { schedule(ctx, it) }
         Store.notes.filter { it.reminder != null }.forEach { schedule(ctx, it) }
+        Habits.scheduleAll(ctx)
     }
 
     fun show(ctx: Context, kind: String, id: Long, title: String) {

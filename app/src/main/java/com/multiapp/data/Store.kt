@@ -159,6 +159,8 @@ object Store {
     val backupJobs = mutableStateListOf<BackupJob>()
     /** saved network servers (passwords sealed with the Android Keystore) */
     val servers = mutableStateListOf<com.multiapp.data.net.ServerConf>()
+    /** habits in Aufgaben (Habits) */
+    val habits = mutableStateListOf<Habit>()
     /** trash file name -> when it was deleted */
     val trashTime = java.util.concurrent.ConcurrentHashMap<String, Long>()
     var settings by mutableStateOf(Settings())
@@ -235,6 +237,7 @@ object Store {
         objs("localEvents") { localEvents.add(LocalEvent.from(it)) }
         objs("backupJobs") { backupJobs.add(BackupJob.from(it)) }
         objs("servers") { servers.add(com.multiapp.data.net.ServerConf.from(it)) }
+        objs("habits") { habits.add(Habit.from(it)) }
         objs("trash") {
             val n = it.getString("n")
             trash.add(n to it.getString("p"))
@@ -275,7 +278,7 @@ object Store {
 
     /** Top-level keys this version writes in [json]. */
     private val KNOWN = setOf("v", "tasks", "taskLists", "notes", "folders", "templates", "calc", "archives", "servers", "localEvents",
-        "backupJobs", "trash", "settings", "prefs", "look", "noteTrash", "taskTrash", "rates", "ratesDate", "ratesFetched")
+        "backupJobs", "habits", "trash", "settings", "prefs", "look", "noteTrash", "taskTrash", "rates", "ratesDate", "ratesFetched")
 
     /** Tidying after data was read: no note history for locked notes, old done tasks (when switched on). */
     private fun afterLoad() {
@@ -342,6 +345,7 @@ object Store {
         o.put("servers", JSONArray(servers.map { it.toJson() }))
         o.put("localEvents", JSONArray(localEvents.map { it.toJson() }))
         o.put("backupJobs", JSONArray(backupJobs.map { it.toJson() }))
+        o.put("habits", JSONArray(habits.map { it.toJson() }))
         o.put("trash", JSONArray(trash.map { JSONObject().put("n", it.first).put("p", it.second).put("t", trashTime[it.first] ?: System.currentTimeMillis()) }))
         val s = settings
         o.put("settings", JSONObject().put("showCard", s.showCard).put("cardEvents", s.cardEvents)
@@ -390,7 +394,7 @@ object Store {
         if (::app.isInitialized) Reminders.cancelAll(app)
         val before = file
         if (diskClean) io.execute { DailyCopies.keepBeforeRestore(before, DailyCopies.dir(before.parentFile ?: before)) }
-        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear(); servers.clear(); localEvents.clear(); backupJobs.clear(); noteTrash.clear(); taskTrash.clear()
+        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear(); servers.clear(); localEvents.clear(); backupJobs.clear(); habits.clear(); noteTrash.clear(); taskTrash.clear()
         settings = Settings(); prefs = Prefs(); look = Look()
         val bad = readAll(o)
         loaded = true

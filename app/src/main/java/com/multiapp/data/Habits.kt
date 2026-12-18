@@ -1,0 +1,208 @@
+package com.multiapp.data
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.multiapp.MainActivity
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+
+/**
+ * A habit in Aufgaben ("Gewohnheiten"): ticked once per day, on every day or only on chosen weekdays.
+ * [done] holds the days (epochDay) it was ticked.
+ */
+data class Habit(
+    val id: Long = System.nanoTime(),
+    val name: String,
+    val emoji: String = "",
+    val color: Int = 0xFF2E7D5B.toInt(),
+    /** weekdays 1 (Mo) … 7 (So) it is due on; empty = every day */
+    val days: Set<Int> = emptySet(),
+    val done: Set<Long> = emptySet(),
+    /** daily reminder, minutes after midnight; null = none */
+    val remind: Int? = null,
+    val created: Long = LocalDate.now().toEpochDay(),
+    val paused: Boolean = false,
+) {
+    fun due(d: LocalDate) = days.isEmpty() || d.dayOfWeek.value in days
+    fun doneOn(d: LocalDate) = d.toEpochDay() in done
+
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("n", name).put("e", emoji).put("c", color)
+        .put("d", JSONArray(days.sorted())).put("x", JSONArray(done.sorted())).put("r", remind ?: JSONObject.NULL)
+        .put("cr", created).put("p", paused)
+
+    companion object {
+        fun from(o: JSONObject) = Habit(
+            id = o.getLong("id"), name = o.optString("n"), emoji = o.optString("e"), color = o.optInt("c", 0xFF2E7D5B.toInt()),
+            days = o.optJSONArray("d")?.let { a -> (0 until a.length()).map { a.getInt(it) }.filter { it in 1..7 }.toSet() } ?: emptySet(),
+            done = o.optJSONArray("x")?.let { a -> (0 until a.length()).map { a.getLong(it) }.toSet() } ?: emptySet(),
+            remind = if (o.isNull("r") || !o.has("r")) null else o.optInt("r"),
+            created = o.optLong("cr", LocalDate.now().toEpochDay()), paused = o.optBoolean("p"),
+        )
+    }
+}
+
+/** Streaks and rates of habits (pure functions, unit-tested). */
+object HabitMath {
+    /**
+     * Days in a row the habit was done, counting only the days it is due. Today not ticked yet does not break
+     * the streak (the day isn't over).
+     */
+    fun streak(h: Habit, today: LocalDate = LocalDate.now()): Int {
+        var d = today
+        if (h.due(d) && !h.doneOn(d)) d = d.minusDays(1)
+        var n = 0
+        val first = LocalDate.ofEpochDay(minOf(h.created, h.done.minOrNull() ?: h.created))
+        var guard = 0
+        while (!d.isBefore(first) && guard++ < 5000) {
+            if (h.due(d)) { if (h.doneOn(d)) n++ else break }
+            else if (h.doneOn(d)) n++ // ticked on a free day: counts as a bonus, never breaks
+            d = d.minusDays(1)
+        }
+        return n
+    }
+
+    /** The longest streak ever. */
+    fun best(h: Habit, today: LocalDate = LocalDate.now()): Int {
+        val start = LocalDate.ofEpochDay(minOf(h.created, h.done.minOrNull() ?: h.created))
+        var best = 0; var cur = 0
+        var d = start
+        var guard = 0
+        while (!d.isAfter(today) && guard++ < 20000) {
+            if (h.doneOn(d)) { cur++; if (cur > best) best = cur }
+            else if (h.due(d) && d != today) cur = 0
+            d = d.plusDays(1)
+        }
+        return best
+    }
+
+    /** Share of due days done in the last [days] days (since it was made), 0..1. */
+    fun rate(h: Habit, today: LocalDate = LocalDate.now(), days: Int = 30): Float {
+        var due = 0; var done = 0
+        val created = LocalDate.ofEpochDay(h.created)
+        for (i in 0 until days) {
+            val d = today.minusDays(i.toLong())
+            if (d.isBefore(created)) break
+            if (!h.due(d)) continue
+            if (d == today && !h.doneOn(d)) continue
+            due++
+            if (h.doneOn(d)) done++
+        }
+        return if (due == 0) 0f else done.toFloat() / due
+    }
+
+    fun toggle(h: Habit, d: LocalDate): Habit {
+        val e = d.toEpochDay()
+        return h.copy(done = if (e in h.done) h.done - e else h.done + e)
+    }
+}
+
+/** Saving and the daily habit reminders. */
+object Habits {
+    private const val CHANNEL = "habits"
+
+    fun upsert(ctx: Context, h: Habit) {
+        val i = Store.habits.indexOfFirst { it.id == h.id }
+        if (i >= 0) Store.habits[i] = h else Store.habits.add(h)
+        Store.save()
+        schedule(ctx, h)
+    }
+
+    fun delete(ctx: Context, id: Long) {
+        Store.habits.firstOrNull { it.id == id }?.let { cancel(ctx, it) }
+        Store.habits.removeAll { it.id == id }
+        Store.save()
+    }
+
+    /** Habits due today and not ticked yet. */
+    fun openToday(): Int { val d = LocalDate.now(); return Store.habits.count { !it.paused && it.due(d) && !it.doneOn(d) } }
+
+    fun toggleToday(ctx: Context, id: Long, day: LocalDate = LocalDate.now()) {
+        val h = Store.habits.firstOrNull { it.id == id } ?: return
+        upsert(ctx, HabitMath.toggle(h, day))
+    }
+
+    private fun pi(ctx: Context, id: Long, what: String = "ring"): PendingIntent =
+        PendingIntent.getBroadcast(ctx, ((id % 100_000).toInt() + 0x0A000000) xor what.hashCode(),
+            Intent(ctx, HabitReceiver::class.java).setAction(what).putExtra("id", id)
+                .setData(android.net.Uri.parse("multiapp://habit/$what/$id")),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    /** The next time the reminder should ring: a due day, not yet ticked, at the chosen time. */
+    fun nextRing(h: Habit, now: java.time.LocalDateTime = java.time.LocalDateTime.now()): java.time.LocalDateTime? {
+        val m = h.remind ?: return null
+        if (h.paused) return null
+        val t = LocalTime.of(m / 60 % 24, m % 60)
+        for (i in 0..14) {
+            val d = now.toLocalDate().plusDays(i.toLong())
+            val at = d.atTime(t)
+            if (at.isAfter(now) && h.due(d) && !h.doneOn(d)) return at
+        }
+        return null
+    }
+
+    fun schedule(ctx: Context, h: Habit) {
+        val am = ctx.getSystemService(AlarmManager::class.java) ?: return
+        val p = pi(ctx, h.id)
+        val at = nextRing(h)
+        if (at == null) { am.cancel(p); return }
+        val ms = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, p)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, p)
+    }
+
+    fun cancel(ctx: Context, h: Habit) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, h.id)) }
+
+    fun scheduleAll(ctx: Context) { Store.habits.forEach { runCatching { schedule(ctx, it) } } }
+
+    fun notifId(id: Long) = 0x0A000000 + (id % 100_000).toInt()
+
+    fun show(ctx: Context, h: Habit) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Gewohnheiten", NotificationManager.IMPORTANCE_DEFAULT))
+        val hide = AppLock.hidesAll(ctx)
+        val open = PendingIntent.getActivity(ctx, notifId(h.id),
+            OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java).putExtra("open", "AUFGABEN").putExtra("action", "habits")
+                .setData(android.net.Uri.parse("multiapp://open/habit/${h.id}")).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val streak = HabitMath.streak(h)
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
+            .setContentTitle(if (hide) "Gewohnheit" else listOf(h.emoji, h.name).filter { it.isNotBlank() }.joinToString(" "))
+            .setContentText(if (streak > 0) "Heute noch offen · $streak Tage in Folge" else "Heute noch offen")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .addAction(0, "Erledigt", pi(ctx, h.id, "done"))
+            .build()
+        runCatching { NotificationManagerCompat.from(ctx).notify(notifId(h.id), n) }
+    }
+}
+
+class HabitReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        Store.load(ctx)
+        val id = intent.getLongExtra("id", 0)
+        val h = Store.habits.firstOrNull { it.id == id } ?: return
+        when (intent.action) {
+            "done" -> {
+                NotificationManagerCompat.from(ctx).cancel(Habits.notifId(id))
+                if (!h.doneOn(LocalDate.now())) Habits.toggleToday(ctx, id)
+                Store.flush()
+            }
+            else -> {
+                if (h.due(LocalDate.now()) && !h.doneOn(LocalDate.now()) && !h.paused) Habits.show(ctx, h)
+                Habits.schedule(ctx, h)
+            }
+        }
+    }
+}

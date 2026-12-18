@@ -1,0 +1,138 @@
+package com.multiapp.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.multiapp.data.Safe
+import com.multiapp.data.ToolFiles
+import com.multiapp.ui.IconTile
+import com.multiapp.ui.Mod
+import com.multiapp.ui.ModuleTopBar
+import com.multiapp.ui.Nav
+import com.multiapp.ui.rs
+import com.multiapp.ui.toast
+
+/** The areas of "Werkzeuge". */
+enum class ToolPart(val key: String, val title: String, val info: String, val icon: ImageVector, val color: Color) {
+    PDF("pdf", "PDF", "Zusammenfügen, teilen, Seiten ordnen, unterschreiben, Formulare", Icons.Rounded.PictureAsPdf, Color(0xFFD32F2F)),
+    BILD("bild", "Bilder", "Verkleinern, zuschneiden, drehen, Standort entfernen", Icons.Rounded.Image, Color(0xFF0277BD)),
+    TRESOR("tresor", "Tresor", "Verschlüsselte Fotos und Dateien", Icons.Rounded.Lock, Color(0xFF5E35B1)),
+}
+
+/** Werkzeuge: PDF, Bilder and Tresor, each opened from a big card. */
+@Composable
+fun ToolsScreen(nav: Nav) {
+    val ctx = LocalContext.current
+    var part by rememberSaveable { mutableStateOf<String?>(null) }
+    // a file handed over from Dateien: "pdf:<path>", "bild:<path>", "tresor-add:<paths>"
+    var handover by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(nav.pending) {
+        val a = nav.takeFor(Mod.WERKZEUGE) ?: return@LaunchedEffect
+        val k = a.substringBefore(':')
+        ToolPart.entries.firstOrNull { it.key == k || (k == "tresor-add" && it == ToolPart.TRESOR) }?.let { part = it.key }
+        handover = a.substringAfter(':', "").ifEmpty { null }?.let { if (k == "tresor-add") "add:$it" else it }
+    }
+    val cur = ToolPart.entries.firstOrNull { it.key == part }
+    BackHandler(enabled = cur != null) { part = null }
+    val back = { part = null }
+    when (cur) {
+        ToolPart.PDF -> PdfTools(nav, handover, { handover = null }, back)
+        ToolPart.BILD -> ImageTools(nav, handover, { handover = null }, back)
+        ToolPart.TRESOR -> SafeTools(nav, handover, { handover = null }, back)
+        null -> Scaffold(topBar = { ModuleTopBar("Werkzeuge", nav) }) { pad ->
+            Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ToolPart.entries.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
+                        row.forEach { p ->
+                            Surface(onClick = { part = p.key }, shape = rs(20), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                Column(Modifier.padding(16.dp)) {
+                                    IconTile(p.icon, p.color, 44.dp)
+                                    Text(p.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                                    Text(partInfo(p), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+                Text("Alles läuft offline auf dem Handy. Tipp: In Dateien hat jede PDF und jedes Bild im Menü ⋮ „Mit Werkzeugen bearbeiten“.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
+            }
+        }
+    }
+}
+
+private fun partInfo(p: ToolPart): String = when (p) {
+    ToolPart.TRESOR -> if (Safe.open) "Offen · ${Safe.items.size} Dateien" else p.info
+    else -> p.info
+}
+
+/** Top bar of a Werkzeuge area: back goes to the Werkzeuge overview. */
+@Composable
+fun ToolBar(title: String, nav: Nav, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) =
+    ModuleTopBar(title, nav, onBack = onBack, actions = actions)
+
+/** "Gespeichert in …" with Öffnen and Teilen. */
+@Composable
+fun SavedCard(saved: List<ToolFiles.Saved>, onClose: () -> Unit) {
+    if (saved.isEmpty()) return
+    val ctx = LocalContext.current
+    Surface(shape = rs(16), color = MaterialTheme.colorScheme.secondaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.CheckCircle, null)
+                Text(if (saved.size == 1) "Gespeichert: ${saved[0].name}" else "${saved.size} Dateien gespeichert",
+                    Modifier.weight(1f).padding(start = 10.dp), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Schließen") }
+            }
+            Text("in ${saved[0].where}", style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                if (saved.size == 1) FilledTonalButton(onClick = { if (!ToolFiles.open(ctx, saved[0])) toast(ctx, "Keine App zum Öffnen gefunden") }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Rounded.OpenInNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Öffnen")
+                }
+                FilledTonalButton(onClick = { ToolFiles.share(ctx, saved) }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Teilen")
+                }
+            }
+        }
+    }
+}
+
+/** A big action button of a tool page. */
+@Composable
+fun ToolAction(icon: ImageVector, title: String, text: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = modifier) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconTile(icon, color, 40.dp)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(title, fontWeight = FontWeight.Medium)
+                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Busy overlay text while a tool works. */
+@Composable
+fun BusyRow(text: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+        Text(text, Modifier.padding(start = 12.dp))
+    }
+}

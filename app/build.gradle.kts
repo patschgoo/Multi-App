@@ -85,6 +85,9 @@ dependencies {
     implementation("com.sorrowblue.sevenzipjbinding:7-Zip-JBinding-4Android:16.02-2.4")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
+    // PDF tools (merge, split, pages, signature, forms), offline
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
     // Document scanner (camera, edge detection and clean-up as in Docs+)
     val camerax = "1.4.1"
     implementation("androidx.camera:camera-core:$camerax")

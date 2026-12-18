@@ -3035,6 +3035,9 @@
         <receiver
             android:name=".data.PlanReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".data.HabitReceiver"
+            android:exported="false" />
 
         <receiver android:name=".data.TodayWidget" android:exported="true" android:label="Heute">
             <intent-filter>
