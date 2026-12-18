@@ -196,6 +196,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         open?.let { name ->
             if (name == "QR") { if (own) com.multiapp.data.QrScanner.start(this) { m -> android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_SHORT).show() }; return@let }
+            // Quick-settings tile „Sprechen“: the start page listens and offers Aufgabe, Termin or Notiz
+            if (name == "SPEAK") { if (own && com.multiapp.data.Voice.speakTile) { nav.home(); com.multiapp.screens.SpeakRequest.open = true }; return@let }
             Mod.entries.firstOrNull { it.name == name }?.let { nav.open(it, com.multiapp.data.OwnIntents.allowedAction(i.getStringExtra("action"), own)) }
         }
         when (i.action) {

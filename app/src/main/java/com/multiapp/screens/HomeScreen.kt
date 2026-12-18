@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.TaskAlt
@@ -131,6 +132,7 @@ fun HomeScreen(nav: Nav) {
     var customize by remember { mutableStateOf(false) }
     var editTile by remember { mutableStateOf<Mod?>(null) }
     var fabOpen by remember { mutableStateOf(false) }
+    var speakSheet by remember { mutableStateOf(false) }
     val settings = Store.settings
     val events by produceState(emptyList<Ev>(), Store.calVersion) {
         value = withContext(Dispatchers.IO) { CalendarRepo.events(ctx, today, today.plusDays(1)) }
@@ -233,13 +235,23 @@ fun HomeScreen(nav: Nav) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (fabOpen) {
+                if (com.multiapp.data.Voice.speakAdd)
+                    QuickBtn(Icons.Rounded.Mic, "Sprechen", MaterialTheme.colorScheme.primary) { fabOpen = false; speakSheet = true }
                 QuickBtn(Icons.Rounded.Event, "Termin", Mod.KALENDER.color) { fabOpen = false; nav.open(Mod.KALENDER, "new") }
                 QuickBtn(Icons.Rounded.TaskAlt, "Aufgabe", Mod.AUFGABEN.color) { fabOpen = false; nav.open(Mod.AUFGABEN, "new") }
                 QuickBtn(Icons.Rounded.StickyNote2, "Notiz", Mod.NOTIZEN.color) { fabOpen = false; nav.open(Mod.NOTIZEN, "new") }
                 QuickBtn(Icons.Rounded.Checklist, "Checkliste", Mod.NOTIZEN.color) { fabOpen = false; nav.open(Mod.NOTIZEN, "newcheck") }
                 QuickBtn(Icons.Rounded.PhotoCamera, "Foto-Notiz", Mod.NOTIZEN.color) { fabOpen = false; nav.open(Mod.NOTIZEN, "photo") }
             }
-            FloatingActionButton(
+            // „Halten und sprechen“: hold +, speak, let go; the app decides and offers „Rückgängig“
+            if (com.multiapp.data.Voice.holdPlus) HoldToSpeakFab(fabOpen, onClick = { fabOpen = !fabOpen }) { spoken ->
+                fabOpen = false
+                val done = quickCreate(ctx, nav, spoken)
+                if (done != null) scope.launch {
+                    val r = snackbar.showSnackbar(done.first, actionLabel = "Rückgängig", duration = SnackbarDuration.Long)
+                    if (r == SnackbarResult.ActionPerformed) done.second()
+                }
+            } else FloatingActionButton(
                 onClick = { fabOpen = !fabOpen },
                 containerColor = if (fabOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
                 contentColor = if (fabOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
@@ -250,6 +262,9 @@ fun HomeScreen(nav: Nav) {
     if (customize) CustomizeDialog { customize = false }
     editTile?.let { m -> TileEditDialog(m) { editTile = null } }
     if (searching) SearchScreen(nav) { searching = false }
+    // „Sprechen“ from the + menu or the quick-settings tile
+    if (speakSheet || (SpeakRequest.open && com.multiapp.data.Voice.speakTile))
+        SpeakAddSheet(nav) { speakSheet = false; SpeakRequest.open = false }
     Updater.available?.let { rel -> if (updateDialog) UpdateDialog(rel) { updateDialog = false } }
     whatsNew?.let { WhatsNewDialog(it) { whatsNew = null } }
 }

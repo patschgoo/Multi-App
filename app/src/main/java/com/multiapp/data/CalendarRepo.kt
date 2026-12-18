@@ -185,6 +185,8 @@ object CalendarRepo {
         ctx: Context, title: String, location: String, date: LocalDate, start: LocalDateTime?, end: LocalDateTime?, allDay: Boolean,
         description: String = "", endDate: LocalDate = date, calId: Long? = null, reminders: List<Int> = emptyList(), rrule: String? = null,
         color: Int? = null, colorKey: String? = null, editId: Long? = null,
+        /** gets the id of the saved event (for „Rückgängig“) */
+        onId: (Long) -> Unit = {},
     ): String? {
         if (calId == LocalCal.ID) {
             val z = if (allDay) ZoneOffset.UTC else ZoneId.systemDefault()
@@ -193,8 +195,10 @@ object CalendarRepo {
             else (end?.takeIf { it.isAfter(start ?: date.atTime(9, 0)) } ?: (start ?: date.atTime(9, 0)).plusHours(1)).atZone(z)
             // repeat rules the offline calendar can't do are refused instead of silently simplified
             val rule = if (rrule == null) null else LocalCal.normalizeRule(rrule, s.toInstant().toEpochMilli(), allDay) ?: return LocalCal.UNSUPPORTED
-            LocalCal.save(ctx, LocalEvent(editId ?: System.nanoTime(), title, location, description, s.toInstant().toEpochMilli(),
+            val newId = editId ?: System.nanoTime()
+            LocalCal.save(ctx, LocalEvent(newId, title, location, description, s.toInstant().toEpochMilli(),
                 e.toInstant().toEpochMilli(), allDay, rule, color, reminders, editId?.let { LocalCal.find(it)?.uid }))
+            onId(newId)
             return null
         }
         if (!canWrite(ctx)) return "Kein Zugriff auf den Kalender"
@@ -253,6 +257,7 @@ object CalendarRepo {
                 })
             }
             Store.calVersion++
+            onId(id)
             null
         }.getOrElse { "Speichern fehlgeschlagen: ${ErrorText.of(it)}" }
     }
