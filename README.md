@@ -284,7 +284,7 @@ Find any setting in seconds, and get help right where you are.
 Small things that make daily use quicker and safer.
 
 - Optional lock for the whole app or only notes, with fingerprint or password. While locked, widgets, the Heute card, reminders and the recent-apps preview show no content. "Passwort vergessen?" unlocks with the phone's own screen lock.
-- Widgets: Heute, Mein Tag, Schnelle Notiz and Lesezeichen, with opacity, light/dark colours and text size. Quick settings tiles: new note, new task, calculator, scanner and QR code.
+- Widgets: Heute, Mein Tag, Schnelle Notiz and Lesezeichen, with opacity, colours like the app (theme and accent) or the classic blue, light/dark and text size. Quick settings tiles: new note, new task, calculator, scanner and QR code.
 
 </details>
 
