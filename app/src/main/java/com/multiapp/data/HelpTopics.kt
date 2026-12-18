@@ -138,7 +138,7 @@ object Help {
             "Plane deinen Tag" to "Vorschläge aus überfälligen und bald fälligen Aufgaben für Mein Tag, optional mit Benachrichtigung am Morgen.",
             "Wiederholen" to "Täglich, wöchentlich, monatlich, jährlich oder eigene Regeln: alle N Tage/Wochen/Monate, bestimmte Wochentage, mit Ende oder ab Erledigung.",
             "Erinnerungen" to "Kommen auf die Minute. In der Benachrichtigung „Erledigt“ oder „10 Min. später“.",
-            "Importieren" to "Aufgaben aus Text oder über das Teilen-Menü anderer Apps anlegen.",
+            "Importieren" to "Aufgaben aus Text oder über das Teilen-Menü anderer Apps anlegen. {more} › „Aus anderer App übernehmen“ liest Google Tasks (Takeout), Todoist, TickTick und andere CSV-Listen.",
         )),
         HelpTopic("notizen", "Notizen", "Ordner, Checklisten, Sperre, Vorlagen und Versionen", listOf(
             "Notizen und Checklisten" to "Plus-Knopf {add}: Notiz, Checkliste, aus Vorlage oder Foto-Notiz. Mit Farben, Ordnern, Fotos und Anheften. Alles speichert sich automatisch. Das Suchfeld steht immer oben.",
@@ -149,7 +149,7 @@ object Help {
             "Rückgängig und Versionen" to "Beim Schreiben rückgängig und wiederholen. Frühere Versionen einer Notiz wiederherstellen.",
             "Papierkorb" to "Gelöschte Notizen bleiben 30 Tage im Papierkorb ({more} › Papierkorb), mit „Rückgängig“ direkt nach dem Löschen.",
             "Erinnerung" to "Eine Notiz kann zu einer Uhrzeit erinnern.",
-            "Importieren" to ".txt-Dateien oder ganze Ordner als Notizen übernehmen.",
+            "Importieren" to ".txt- und .md-Dateien oder ganze Ordner als Notizen übernehmen. {more} › „Aus anderer App übernehmen“ liest Simple Notepad (.snz), Google Keep (Takeout), Evernote (.enex), ColorNote, Notion und Obsidian.",
         )),
         HelpTopic("notizenansicht", "Notizen-Ansicht", "Kacheln, Liste, Vorschau und Sortierung", listOf(
             "Ansicht" to "Einstellungen › Aufgaben und Notizen: Kacheln, Liste oder große Karten, Vorschau mit 1 Zeile, 3 Zeilen oder allem Text.",
@@ -204,6 +204,7 @@ object Help {
             "Gespiegelte Ordner" to "Bei Ordner- und Server-Zielen werden nur neue und geänderte Dateien kopiert. Am Ziel wird nie etwas gelöscht.",
             "Wiederherstellen" to "„Wiederherstellen“ und die Sicherungsdatei wählen, auch direkt aus Google Drive. Auch eine Umzug-Datei geht. Ersetzt die aktuellen Daten.",
             "Neues Handy" to "Einstellungen › Sicherung › „Neues Handy“ packt Multi-App selbst (zum Installieren) und alle Daten in eine Datei, standardmäßig mit Passwort. Per Quick Share, Bluetooth, Kabel, USB-Stick oder E-Mail aufs neue Handy, ohne Internet. Dort die APK in der Datei antippen, Multi-App öffnen und beim Start „Aus Sicherung wiederherstellen“ mit derselben Datei. Sperre und Berechtigungen richtest du dort neu ein. Andere Apps nimmt das nicht mit: Android lässt keine App die Daten einer anderen lesen. Dafür beim Einrichten des neuen Handys „Apps und Daten kopieren“ nutzen.",
+            "Aus anderer App übernehmen" to "Einstellungen › Sicherung, oder in Notizen und Aufgaben {more}: Export- oder Sicherungsdatei einer anderen App wählen. Simple Notepad (.snz), Google Keep, Google Tasks und Google Kalender (Takeout-ZIP), Evernote (.enex), ColorNote-Sicherung (Passwort sonst 0000), Todoist, TickTick und andere CSV-Listen, Notion-Export und Markdown. Vorher siehst du, was drin ist. Alles bleibt offline, schon vorhandene Notizen und Aufgaben werden übersprungen. Wie du an die Datei kommst, steht im Fenster unter „So bekommst du die Datei“. Gesperrte Notizen und Bilder kommen nicht mit.",
         )),
         HelpTopic("sprache", "Sprache und Vorlesen", "Sprechen statt tippen, Diktieren und Vorlesen, offline", listOf(
             "Einschalten" to "Alles ist zuerst aus. Einstellungen › Sprache und Vorlesen: jede Funktion einzeln einschalten. Es wird nur Deutsch auf dem Handy erkannt und gesprochen, ohne Internet („Nur auf dem Gerät“ ist an). Die Offline-Prüfung zeigt, ob die Sprachdaten da sind, und lädt sie mit „Laden“.",

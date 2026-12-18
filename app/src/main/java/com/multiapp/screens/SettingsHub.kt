@@ -135,9 +135,11 @@ private val groups: List<SetGroup> = listOf(
         summary = { "Sperre: ${AppLock.scope.label}" },
         content = { Section("Sperre") { LockSection() }; Section("Berechtigungen") { PermissionsContent() } }),
     SetGroup("backup", "Sicherung", Icons.Rounded.Backup, Color(0xFF00838F), "sicherung",
-        listOf("Sichern", "Wiederherstellen", "Neues Handy", "Umzug", "Handywechsel", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive", "Dropbox", "OneDrive", "Nextcloud", "SD-Karte", "Frühere Stände"),
+        listOf("Sichern", "Wiederherstellen", "Neues Handy", "Umzug", "Handywechsel", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive", "Dropbox", "OneDrive", "Nextcloud", "SD-Karte", "Frühere Stände",
+            "Importieren", "Aus anderer App", "Simple Notepad", "Google Keep", "Google Tasks", "Takeout", "Evernote", "ColorNote", "Todoist", "TickTick", "Notion", "Obsidian", "CSV"),
         summary = { val n = Store.backupJobs.size; if (n == 0) "Keine automatische Sicherung" else "$n ${if (n == 1) "Auftrag" else "Aufträge"}" },
-        content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() }; Section("Frühere Stände") { SafetyCopiesSection() } }),
+        content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() }; Section("Frühere Stände") { SafetyCopiesSection() }
+            Section("Aus anderer App übernehmen") { ForeignImportSection() } }),
     SetGroup("online", "Online-Funktionen", Icons.Rounded.CloudOff, Color(0xFF5D5E67), "einstellungen",
         listOf("Automatische Updates", "Währungskurse", "Schulferien", "Feiertage", "Internet"),
         summary = {
