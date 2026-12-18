@@ -119,17 +119,39 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 
-/** Order when the person has not moved any tile: daily things first, then photos and files, tools, rarely used ones, Einstellungen last. */
+/** Order when the person has not moved any tile (the person's own pick, 2026-12-18). */
 val DEFAULT_TILES = listOf(
-    Mod.KALENDER, Mod.AUFGABEN,
-    Mod.NOTIZEN, Mod.UHR,
-    Mod.GALERIE, Mod.DATEIEN,
-    Mod.RECHNER, Mod.WERKZEUGE,
-    Mod.TRESOR, Mod.ARCHIVE,
+    Mod.AUFGABEN, Mod.NOTIZEN,
+    Mod.KALENDER, Mod.UHR,
+    Mod.RECHNER, Mod.DATEIEN,
+    Mod.TRESOR, Mod.GALERIE,
+    Mod.ARCHIVE, Mod.WERKZEUGE,
     Mod.APPS, Mod.EINSTELLUNGEN,
 )
 
+/** Counts one opening of [m] for "Nach Nutzung sortieren" (only while that is on). */
+fun recordTileUse(m: Mod) {
+    val s = Store.settings
+    if (!s.tilesByUse) return
+    val today = LocalDate.now().toEpochDay().toInt()
+    val use = s.tileUse.mapValues { (_, v) -> v.filter { today - it < 28 } }.filterValues { it.isNotEmpty() }.toMutableMap()
+    use[m.name] = (use[m.name].orEmpty() + today).takeLast(200)
+    Store.settings = s.copy(tileUse = use)
+    Store.save()
+}
+
 fun orderedTiles(s: Settings): List<Mod> {
+    val base = manualTiles(s)
+    if (!s.tilesByUse) return base
+    // Most opened in the last 4 weeks first; ties keep the normal order; Einstellungen stays last
+    val today = LocalDate.now().toEpochDay().toInt()
+    fun uses(m: Mod) = s.tileUse[m.name].orEmpty().count { today - it < 28 }
+    val sorted = base.filter { it != Mod.EINSTELLUNGEN }.sortedByDescending { uses(it) }
+    return if (Mod.EINSTELLUNGEN in base) sorted + Mod.EINSTELLUNGEN else sorted
+}
+
+/** The order without "Nach Nutzung": the person's own or the default. */
+fun manualTiles(s: Settings): List<Mod> {
     if (s.tileOrder.isEmpty()) return DEFAULT_TILES + Mod.entries.filter { it !in DEFAULT_TILES }
     val known = s.tileOrder.mapNotNull { n -> Mod.entries.firstOrNull { it.name == n } }
     val added = Mod.entries.filter { it !in known }
