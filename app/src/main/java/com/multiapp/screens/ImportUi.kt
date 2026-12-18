@@ -138,3 +138,127 @@ fun TaskImportDialog(initial: String, defaultList: String, onDismiss: () -> Unit
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
 }
+
+/** How to get the export file out of each app; shown in the "Aus anderer App übernehmen" window. */
+internal val FOREIGN_HOWTO = listOf(
+    "Simple Notepad" to "Simple Notepad › Menü › Einstellungen › Sichern › „Sicherung erstellen“. Die .snz-Datei hier wählen (Notizen, Checklisten, Ordner, Farben, Erinnerungen).",
+    "Google Tasks" to "takeout.google.com › nur „Tasks“ auswählen › Export. Die ZIP-Datei (oder Tasks.json daraus) hier wählen. Listen, Unteraufgaben, Fälligkeit und Erledigt kommen mit.",
+    "Google Keep" to "takeout.google.com › nur „Notizen“ (Keep) › Export. Die ZIP-Datei hier wählen. Labels werden Ordner, Farben und Anheften bleiben; Bilder nicht.",
+    "Google Kalender" to "takeout.google.com › „Kalender“ › Export. Die ZIP-Datei hier wählen, danach den Ziel-Kalender aussuchen.",
+    "Microsoft To Do" to "To Do hat keine Export-Datei. Liste öffnen › Teilen › als Text, und hier unter Aufgaben › „Aus Text importieren“ einfügen. Oder über Outlook als CSV exportieren und die CSV hier wählen.",
+    "Evernote" to "Evernote am Computer › Notizbuch › „Notizbuch exportieren“ als .enex. Das Notizbuch wird ein Ordner, Checkboxen bleiben.",
+    "ColorNote" to "ColorNote › Einstellungen › Sichern › „Notizen auf Gerät sichern“. Die Sicherungsdatei hier wählen; ohne eigenes Passwort ist es 0000.",
+    "Todoist" to "Todoist im Browser › Projekt › … › „Als Vorlage exportieren“ › CSV. Jedes Projekt wird eine Liste.",
+    "TickTick" to "TickTick › Einstellungen › Konto › „Backup erstellen“ (CSV). Listen, Checklisten, Priorität und Erledigt kommen mit.",
+    "Any.do und andere" to "Jede CSV-Datei mit einer Spalte wie Title/Titel/Aufgabe geht. Erkannt werden auch Liste, Fällig, Erledigt, Notiz und Priorität.",
+    "Obsidian, Notion, Markdown" to "Obsidian: Tresor-Ordner unter Notizen › „Ganzen Ordner importieren“ oder als ZIP hier. Notion: Export als „Markdown & CSV“, die ZIP hier wählen.",
+    "Samsung Notes" to "Kann nur als PDF, Bild oder Text teilen. Notiz › Teilen › Textdatei, dann unter Notizen › „Textdateien importieren“.",
+)
+
+/** Einstellungen, Notizen and Aufgaben: pick another app's export file, see what is in it, take it over. */
+@Composable
+fun ForeignImportDialog(onDismiss: () -> Unit, onDone: () -> Unit = {}) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var uri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var haul by remember { mutableStateOf<com.multiapp.data.Haul?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var password by remember { mutableStateOf("") }
+    var open by remember { mutableStateOf<String?>(null) }
+    var events by remember { mutableStateOf<List<IcsEvent>?>(null) }
+    fun load(u: android.net.Uri, pw: String?) {
+        busy = true; error = null
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { com.multiapp.data.ForeignImport.read(ctx, u, pw) } }
+            busy = false
+            r.onSuccess { haul = it }.onFailure { error = it.message ?: "Die Datei ließ sich nicht lesen." }
+        }
+    }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) { uri = u; haul = null; password = ""; load(u, null) }
+    }
+    events?.let { evs -> IcsImportDialog(evs, onDismiss = { events = null; onDone(); onDismiss() }); return }
+    val h = haul
+    val evs = remember(h) { h?.ics?.flatMap { Importers.parseIcs(it) }.orEmpty() }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Aus anderer App übernehmen") },
+        text = {
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                when {
+                    busy -> Text("Lese Datei …")
+                    h == null -> {
+                        Text("Wähle die Export- oder Sicherungsdatei der anderen App. Alles bleibt auf dem Handy, nichts geht ins Internet. Doppelte Einträge werden übersprungen.",
+                            style = MaterialTheme.typography.bodyMedium)
+                        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        Text("So bekommst du die Datei", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                        FOREIGN_HOWTO.forEach { (app, how) ->
+                            Column(Modifier.fillMaxWidth().selectable(open == app) { open = if (open == app) null else app }.padding(vertical = 4.dp)) {
+                                Text((if (open == app) "▾ " else "▸ ") + app, style = MaterialTheme.typography.bodyMedium)
+                                if (open == app) Text(how, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    h.needsPassword -> {
+                        Text("Die ColorNote-Sicherung hat ein eigenes Passwort. Gib das Passwort ein, das du in ColorNote beim Sichern gesetzt hast.")
+                        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Passwort") },
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    }
+                    else -> {
+                        Text("Gefunden in ${h.sources.joinToString(", ").ifEmpty { "der Datei" }}:", style = MaterialTheme.typography.titleSmall)
+                        val folders = h.notes.mapNotNull { it.folder }.distinct()
+                        val lists = h.tasks.map { it.list ?: Task.DEFAULT_LIST }.distinct()
+                        val nEvents = evs.size
+                        if (h.notes.isNotEmpty()) Text("• ${h.notes.size} Notizen" + (if (h.notes.any { it.checklist }) " (davon ${h.notes.count { it.checklist }} Checklisten)" else "") +
+                            (if (folders.isNotEmpty()) " in ${folders.size} Ordnern: ${folders.take(4).joinToString(", ")}${if (folders.size > 4) " …" else ""}" else ""))
+                        if (h.tasks.isNotEmpty()) Text("• ${h.tasks.size} Aufgaben in ${lists.size} ${if (lists.size == 1) "Liste" else "Listen"}: ${lists.take(4).joinToString(", ")}${if (lists.size > 4) " …" else ""}")
+                        if (nEvents > 0) Text("• $nEvents Termine (Kalender wählst du danach)")
+                        if (h.notes.isEmpty() && h.tasks.isEmpty() && nEvents == 0) Text("Nichts gefunden, das sich übernehmen lässt.", color = MaterialTheme.colorScheme.error)
+                        h.notes.take(5).forEach { Text("  ${if (it.checklist) "☑" else "📝"} ${it.title.ifEmpty { it.body.lineSequence().firstOrNull().orEmpty() }.take(50)}",
+                            style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        h.tasks.take(5).forEach { Text("  ${if (it.done) "✔" else "○"} ${it.title}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        if (h.skipped.isNotEmpty()) {
+                            Text("Nicht übernommen", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                            h.skipped.take(8).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            if (h.skipped.size > 8) Text("+ ${h.skipped.size - 8} weitere", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                busy -> {}
+                h == null -> TextButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text("Datei wählen") }
+                h.needsPassword -> TextButton(enabled = password.isNotEmpty(), onClick = { uri?.let { load(it, password) } }) { Text("Öffnen") }
+                else -> {
+                    TextButton(enabled = h.notes.isNotEmpty() || h.tasks.isNotEmpty() || evs.isNotEmpty(), onClick = {
+                        val r = com.multiapp.data.ForeignImport.apply(ctx, h)
+                        if (r.notes + r.tasks + r.twice > 0) toast(ctx, buildList {
+                            if (r.notes > 0) add("${r.notes} Notizen")
+                            if (r.tasks > 0) add("${r.tasks} Aufgaben")
+                        }.joinToString(" und ").ifEmpty { "Nichts Neues" } + " übernommen" + (if (r.twice > 0) ", ${r.twice} schon vorhanden" else ""))
+                        if (evs.isNotEmpty()) events = evs else { onDone(); onDismiss() }
+                    }) { Text("Übernehmen") }
+                }
+            }
+        },
+        dismissButton = {
+            if (!busy) Row {
+                if (h != null) TextButton(onClick = { haul = null; error = null }) { Text("Andere Datei") }
+                TextButton(onClick = onDismiss) { Text("Abbrechen") }
+            }
+        },
+    )
+}
+
+/** Einstellungen › Sicherung › Aus anderer App übernehmen. */
+@Composable
+fun ForeignImportSection() {
+    var show by remember { mutableStateOf(false) }
+    Text("Notizen, Aufgaben und Termine aus Simple Notepad, Google Keep, Google Tasks, Google Kalender, Evernote, ColorNote, Todoist, TickTick, Notion, Obsidian oder einer CSV-Liste übernehmen. Offline, doppelte werden übersprungen.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    androidx.compose.material3.OutlinedButton(onClick = { show = true }, modifier = Modifier.padding(top = 8.dp)) { Text("Datei aus anderer App wählen") }
+    if (show) ForeignImportDialog(onDismiss = { show = false })
+}
