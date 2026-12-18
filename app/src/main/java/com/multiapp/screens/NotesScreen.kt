@@ -71,6 +71,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.MoveToInbox
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Palette
@@ -181,6 +182,8 @@ fun NotesScreen(nav: Nav) {
         openId = n.id
     }
     var importMenu by remember { mutableStateOf(false) }
+    var foreign by remember { mutableStateOf(false) }
+    if (foreign) ForeignImportDialog(onDismiss = { foreign = false })
     var fabOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Foto-Notiz: the camera app saves the full photo into a temp file, which becomes the note's photo
@@ -270,6 +273,8 @@ fun NotesScreen(nav: Nav) {
                         onClick = { importMenu = false; pickTxt.launch(arrayOf("text/*")) })
                     DropdownMenuItem(text = { Text("Ganzen Ordner importieren") }, leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
                         onClick = { importMenu = false; pickDir.launch(null) })
+                    DropdownMenuItem(text = { Text("Aus anderer App übernehmen …") }, leadingIcon = { Icon(Icons.Rounded.MoveToInbox, null) },
+                        onClick = { importMenu = false; foreign = true })
                     if (Store.noteTrash.isNotEmpty()) DropdownMenuItem(text = { Text("Papierkorb (${Store.noteTrash.size})") },
                         leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { importMenu = false; trashView = true })
                     HelpMenuItem(Mod.NOTIZEN) { importMenu = false }

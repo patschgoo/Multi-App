@@ -141,7 +141,7 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 - Dates are read from the title: "Zahnarzt morgen 9 Uhr !" sets date, time and importance, and "#Einkauf" picks the list.
 - "Plane deinen Tag" suggests tasks for Mein Tag, with an optional morning notification.
 - Repeats: daily, weekly, monthly, yearly, every N days/weeks/months, chosen weekdays, with an end date or counted from completion.
-- Tasks can be imported from text or the share menu. Pasting several lines into the input makes one task per line.
+- Tasks can be imported from text or the share menu, and taken over from Google Tasks (Takeout), Todoist, TickTick and any CSV list (see Backup › From other apps). Pasting several lines into the input makes one task per line.
 - Sort each list on its own (important first, due date, A–Z, newest, oldest), share a list as text, and turn a step into its own task.
 - **Habits (Gewohnheiten):** tick once a day or on chosen weekdays, with streak 🔥, best streak and 30-day rate, the last 7 days to fix, and an optional daily reminder with "Erledigt".
 - Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 7 days under ⋮ › Papierkorb. ⋮ › Erledigte aufräumen moves all done tasks of the list there at once; optionally they move there by themselves after 90 days.
@@ -163,7 +163,7 @@ Quick notes and checklists that save as you type and can't get lost.
 - Locked notes are encrypted with their password (AES-256): title, text, checklist, photos and voice memo.
 - Templates (packing list, shopping, moving, meeting, week plan, recipe) and your own templates.
 - Undo and redo while typing, earlier versions, and a 30-day trash with undo.
-- Note reminders, and .txt files or whole folders can be imported.
+- Note reminders, and .txt/.md files or whole folders can be imported. Notes come over from Simple Notepad, Google Keep, Evernote, ColorNote, Notion and Obsidian (see Backup › From other apps).
 - Checklist tools (check or uncheck all, done to the bottom, delete done) and search and replace with a word and character count.
 
 </details>
@@ -277,6 +277,22 @@ Your tasks, notes, events and settings in one file, by hand or automatically.
 
 - **One file:** tasks, notes with photos and earlier versions, offline events, templates and settings in one ZIP, optionally password-protected (AES-256). The lock is not included. Restore from any file, including from Google Drive.
 - **New phone:** Einstellungen › Sicherung › **Neues Handy** packs Multi-App itself (the APK) and all your data into one file, password-protected by default. Send it by Quick Share, Bluetooth, cable, USB stick or mail, no internet needed. On the new phone, tap the APK inside the file to install, then pick the same file under "Aus Sicherung wiederherstellen" at the first start. The lock and Android permissions are set up again there. Other apps' data can't be taken along this way, because Android keeps each app's data private; use Android's own "Copy apps & data" when setting up the new phone for those.
+- **From other apps:** Einstellungen › Sicherung › **Aus anderer App übernehmen** (also in ⋮ of Notes and Tasks) reads the export or backup file of another app, shows what is in it, and takes it over, offline. Notes and tasks that are already there are skipped, so importing twice is safe.
+
+  | App | File | What comes over |
+  |---|---|---|
+  | Simple Notepad | backup `.snz` | notes, checklists, folders, colours, reminders (password-locked notes stay out) |
+  | Google Tasks | Takeout ZIP or `Tasks.json` | lists, subtasks as steps, due dates, done |
+  | Google Keep | Takeout ZIP | notes, checklists, labels as folders, colours, pinned (no images) |
+  | Google Calendar | Takeout ZIP or `.ics` | events, into the calendar you pick |
+  | Evernote | `.enex` | notes, checkboxes, notebook as folder |
+  | ColorNote | backup file | notes, checklists, colours (asks for the backup password if it isn't 0000) |
+  | Todoist | project CSV | tasks, subtasks, comments, p1 as important |
+  | TickTick | backup CSV | lists, checklists, priority, done |
+  | Any.do and others | any CSV with a title column | title, list, due, done, note, priority |
+  | Notion, Obsidian | Markdown ZIP or folder | one note per page, folders, `- [ ]` checklists |
+
+  Microsoft To Do has no export file (share a list as text into "Aus Text importieren"), and Samsung Notes only shares PDF or text.
 - **Daily safety copies:** the app keeps the last 7 days on the phone (Einstellungen › Sicherung › Frühere Stände). If the data file is ever damaged, the app offers the last good state at start instead of starting empty.
 - **No Google cloud backup:** app data stays out of Android's Google backup; a direct phone-to-phone transfer still takes it along.
 - **Backup jobs** for app data and chosen folders. Targets:

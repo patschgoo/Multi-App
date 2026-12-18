@@ -138,7 +138,7 @@ object Help {
             "Plane deinen Tag" to "Vorschläge aus überfälligen und bald fälligen Aufgaben für Mein Tag, optional mit Benachrichtigung am Morgen.",
             "Wiederholen" to "Täglich, wöchentlich, monatlich, jährlich oder eigene Regeln: alle N Tage/Wochen/Monate, bestimmte Wochentage, mit Ende oder ab Erledigung.",
             "Erinnerungen" to "Kommen auf die Minute. In der Benachrichtigung „Erledigt“ oder „10 Min. später“.",
-            "Importieren" to "Aufgaben aus Text oder über das Teilen-Menü anderer Apps anlegen. Mehrere Zeilen auf einmal ins Eingabefeld einfügen: jede Zeile wird eine Aufgabe.",
+            "Importieren" to "Aufgaben aus Text oder über das Teilen-Menü anderer Apps anlegen. {more} › „Aus anderer App übernehmen“ liest Google Tasks (Takeout), Todoist, TickTick und andere CSV-Listen. Mehrere Zeilen auf einmal ins Eingabefeld einfügen: jede Zeile wird eine Aufgabe.",
             "Sortieren und teilen" to "{more} › „Sortieren …“ für jede Liste einzeln: wichtige zuerst, nach Fälligkeit, alphabetisch, neueste oder älteste zuerst. {more} › „Liste als Text teilen“ schickt die Liste z. B. per Messenger.",
             "Schritt zur Aufgabe" to "In einer Aufgabe beim Schritt auf den Pfeil nach oben tippen: der Schritt wird eine eigene Aufgabe in derselben Liste.",
             "Gewohnheiten" to "Der Chip „Gewohnheiten“ über den Listen: jeden Tag (oder an gewählten Wochentagen) einmal abhaken. Die Karte zeigt die Serie 🔥, den Rekord und wie oft in 30 Tagen. Die letzten 7 Tage lassen sich antippen, falls du einen Tag vergessen hast. Freie Tage unterbrechen die Serie nicht. Optional eine tägliche Erinnerung, die nur kommt, wenn noch nicht abgehakt; „Erledigt“ geht direkt in der Benachrichtigung.",
@@ -152,9 +152,9 @@ object Help {
             "Rückgängig und Versionen" to "Beim Schreiben rückgängig und wiederholen. Frühere Versionen einer Notiz wiederherstellen.",
             "Papierkorb" to "Gelöschte Notizen bleiben 30 Tage im Papierkorb ({more} › Papierkorb), mit „Rückgängig“ direkt nach dem Löschen.",
             "Erinnerung" to "Eine Notiz kann zu einer Uhrzeit erinnern.",
+            "Importieren" to ".txt- und .md-Dateien oder ganze Ordner als Notizen übernehmen. {more} › „Aus anderer App übernehmen“ liest Simple Notepad (.snz), Google Keep (Takeout), Evernote (.enex), ColorNote, Notion und Obsidian.",
             "Checklisten-Werkzeuge" to "In einer Checkliste unter {more}: alle abhaken oder abwählen, erledigte nach unten, erledigte löschen.",
             "Suchen und Ersetzen" to "In einer Textnotiz {more} › „Suchen und Ersetzen“, mit Zählung von Wörtern und Zeichen.",
-            "Importieren" to ".txt-Dateien oder ganze Ordner als Notizen übernehmen.",
         )),
         HelpTopic("notizenansicht", "Notizen-Ansicht", "Kacheln, Liste, Vorschau und Sortierung", listOf(
             "Ansicht" to "Einstellungen › Aufgaben und Notizen: Kacheln, Liste oder große Karten, Vorschau mit 1 Zeile, 3 Zeilen oder allem Text.",
@@ -232,6 +232,7 @@ object Help {
             "Gespiegelte Ordner" to "Bei Ordner- und Server-Zielen werden nur neue und geänderte Dateien kopiert. Am Ziel wird nie etwas gelöscht.",
             "Wiederherstellen" to "„Wiederherstellen“ und die Sicherungsdatei wählen, auch direkt aus Google Drive. Auch eine Umzug-Datei geht. Ersetzt die aktuellen Daten.",
             "Neues Handy" to "Einstellungen › Sicherung › „Neues Handy“ packt Multi-App selbst (zum Installieren) und alle Daten in eine Datei, standardmäßig mit Passwort. Per Quick Share, Bluetooth, Kabel, USB-Stick oder E-Mail aufs neue Handy, ohne Internet. Dort die APK in der Datei antippen, Multi-App öffnen und beim Start „Aus Sicherung wiederherstellen“ mit derselben Datei. Sperre und Berechtigungen richtest du dort neu ein. Andere Apps nimmt das nicht mit: Android lässt keine App die Daten einer anderen lesen. Dafür beim Einrichten des neuen Handys „Apps und Daten kopieren“ nutzen.",
+            "Aus anderer App übernehmen" to "Einstellungen › Sicherung, oder in Notizen und Aufgaben {more}: Export- oder Sicherungsdatei einer anderen App wählen. Simple Notepad (.snz), Google Keep, Google Tasks und Google Kalender (Takeout-ZIP), Evernote (.enex), ColorNote-Sicherung (Passwort sonst 0000), Todoist, TickTick und andere CSV-Listen, Notion-Export und Markdown. Vorher siehst du, was drin ist. Alles bleibt offline, schon vorhandene Notizen und Aufgaben werden übersprungen. Wie du an die Datei kommst, steht im Fenster unter „So bekommst du die Datei“. Gesperrte Notizen und Bilder kommen nicht mit.",
         )),
         HelpTopic("sprache", "Sprache und Vorlesen", "Sprechen statt tippen, Diktieren und Vorlesen, offline", listOf(
             "Einschalten" to "Alles ist zuerst aus. Einstellungen › Sprache und Vorlesen: jede Funktion einzeln einschalten. Es wird nur Deutsch auf dem Handy erkannt und gesprochen, ohne Internet („Nur auf dem Gerät“ ist an). Die Offline-Prüfung zeigt, ob die Sprachdaten da sind, und lädt sie mit „Laden“.",
