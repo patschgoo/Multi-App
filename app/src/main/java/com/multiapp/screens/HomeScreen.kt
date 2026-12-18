@@ -370,6 +370,16 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     Mod.GALERIE -> com.multiapp.data.Gallery.cache.let { l ->
         if (l.isEmpty()) "Fotos und Videos" else { val v = l.count { it.video }; "${l.size - v} Fotos, $v Videos" }
     }
+    Mod.UHR -> {
+        val running = com.multiapp.data.Clock.timers.count { it.running }
+        val next = com.multiapp.data.Clock.upcoming()
+        when {
+            running > 0 -> if (running == 1) "1 Timer läuft" else "$running Timer laufen"
+            com.multiapp.data.Clock.swStart != null -> "Stoppuhr läuft"
+            next != null -> "Wecker " + next.second.format(java.time.format.DateTimeFormatter.ofPattern("EE HH:mm", java.util.Locale.GERMANY))
+            else -> "Wecker, Timer, Weltuhr"
+        }
+    }
     Mod.EINSTELLUNGEN -> "Aussehen, Sperre, Sicherung"
 }
 
@@ -377,7 +387,7 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
 private val TileIconNames = mapOf(
     "calendar" to "Kalender", "event" to "Termin", "task" to "Aufgabe", "checklist" to "Checkliste", "note" to "Notiz",
     "edit" to "Bearbeiten", "idea" to "Idee", "bookmark" to "Lesezeichen", "folder" to "Ordner", "storage" to "Speicher",
-    "calc" to "Rechner", "zip" to "Archiv", "android" to "Android", "apps" to "Apps", "settings" to "Zahnrad",
+    "calc" to "Rechner", "alarm" to "Wecker", "zip" to "Archiv", "android" to "Android", "apps" to "Apps", "settings" to "Zahnrad",
     "star" to "Stern", "heart" to "Herz", "home" to "Haus",
 )
 

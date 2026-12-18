@@ -1,0 +1,599 @@
+package com.multiapp.data
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.multiapp.AlarmActivity
+import com.multiapp.MainActivity
+import com.multiapp.R
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/** Sets the alarms, timers and Schlafenszeit with Android and keeps their notifications up to date. */
+object ClockAlarms {
+    const val CH_ALARM = "clock_alarm2"
+    const val CH_TIMER = "clock_timer"
+    const val CH_PRE = "clock_pre"
+    const val CH_MISSED = "clock_missed"
+    const val CH_BED = "clock_bed"
+    const val RING_ID = 0x7A10
+    private const val PRE_HOURS = 2L
+
+    fun channels(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        // The alarm sound is played by RingService itself, the channel stays silent
+        nm.createNotificationChannel(NotificationChannel(CH_ALARM, "Wecker und abgelaufene Timer", NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(null, null); enableVibration(false); lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        })
+        nm.createNotificationChannel(NotificationChannel(CH_TIMER, "Laufende Timer und Stoppuhr", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CH_PRE, "Bevorstehende Wecker", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CH_MISSED, "Verpasste Wecker", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CH_BED, "Schlafenszeit", NotificationManager.IMPORTANCE_DEFAULT))
+    }
+
+    private fun am(ctx: Context) = ctx.getSystemService(AlarmManager::class.java)
+
+    fun broadcast(ctx: Context, action: String, code: Int): PendingIntent =
+        PendingIntent.getBroadcast(ctx, code, Intent(ctx, ClockReceiver::class.java).setAction(action),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    private fun code(prefix: Int, id: Long) = prefix xor (id % 0x0FFFFFFF).toInt()
+
+    private fun ringPi(ctx: Context, id: Long) = broadcast(ctx, "alarm:$id", code(0x10000000, id))
+    private fun prePi(ctx: Context, id: Long) = broadcast(ctx, "pre:$id", code(0x20000000, id))
+    private fun timerPi(ctx: Context, id: Long) = broadcast(ctx, "timer:$id", code(0x30000000, id))
+
+    /** Opens the Uhr area (for the alarm icon in the status bar and taps on notifications). */
+    fun openPi(ctx: Context, action: String? = null, code: Int = 0x7A00): PendingIntent {
+        val i = Intent(ctx, MainActivity::class.java).putExtra("open", "UHR").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .setData(Uri.parse("multiapp://clock/$code"))
+        if (action != null) i.putExtra("action", action)
+        return PendingIntent.getActivity(ctx, code, OwnIntents.sign(ctx, i), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun exact(ctx: Context, at: Long, p: PendingIntent) {
+        val am = am(ctx) ?: return
+        am.cancel(p)
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
+    }
+
+    // ---------------------------------------------------------------- alarms
+
+    /** [fresh]: just set or changed by the person, so a ring within 2 hours shows its notice at once. */
+    fun schedule(ctx: Context, a: Alarm, fresh: Boolean = true) {
+        val am = am(ctx) ?: return
+        val ring = ringPi(ctx, a.id)
+        val pre = prePi(ctx, a.id)
+        am.cancel(ring); am.cancel(pre)
+        if (fresh) NotificationManagerCompat.from(ctx).cancel("pre", a.id.toInt())
+        val at = Clock.nextMillis(a) ?: return
+        // As an alarm clock: exact, allowed while the phone sleeps, shown with the alarm symbol in the status bar
+        runCatching { am.setAlarmClock(AlarmManager.AlarmClockInfo(at, openPi(ctx, "tab:0")), ring) }
+            .onFailure { exact(ctx, at, ring) }
+        if (Clock.preNotify && a.snoozeUntil == null) {
+            val preAt = at - PRE_HOURS * 3_600_000L
+            val now = System.currentTimeMillis()
+            if (preAt > now) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, preAt, pre)
+            else if (fresh) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, now + 2_000L, pre)
+        }
+    }
+
+    fun cancel(ctx: Context, a: Alarm) {
+        am(ctx)?.cancel(ringPi(ctx, a.id)); am(ctx)?.cancel(prePi(ctx, a.id))
+        NotificationManagerCompat.from(ctx).cancel("pre", a.id.toInt())
+    }
+
+    /** Nothing extra: each alarm is its own alarm clock with Android, which shows the next one. */
+    fun refreshSystem(ctx: Context) { Widgets.requestUpdate(ctx) }
+
+    /** After a restart, a restore or a changed clock: all alarms, timers and Schlafenszeit again. */
+    fun rescheduleAll(ctx: Context) {
+        Clock.load(ctx)
+        val now = System.currentTimeMillis()
+        // A snooze that passed while the phone was off is dropped
+        for (i in Clock.alarms.indices) {
+            val a = Clock.alarms[i]
+            if (a.snoozeUntil != null && a.snoozeUntil < now) Clock.alarms[i] = a.copy(snoozeUntil = null)
+        }
+        Clock.alarms.forEach { schedule(ctx, it, fresh = false) }
+        Clock.timers.filter { it.running }.forEach { t -> exact(ctx, t.endAt!!.coerceAtLeast(now + 1000), timerPi(ctx, t.id)) }
+        scheduleBed(ctx)
+        Clock.save(ctx)
+        updateOngoing(ctx)
+    }
+
+    fun showPre(ctx: Context, a: Alarm) {
+        channels(ctx)
+        val at = Clock.next(a) ?: return
+        val n = NotificationCompat.Builder(ctx, CH_PRE)
+            .setSmallIcon(R.drawable.tile_alarm)
+            .setContentTitle("Bevorstehender Wecker")
+            .setContentText(at.toLocalTime().toString().take(5) + (if (a.label.isNotBlank()) " · ${a.label}" else "") +
+                (if (at.toLocalDate() != LocalDate.now()) " (morgen)" else ""))
+            .setContentIntent(openPi(ctx, "tab:0"))
+            .setAutoCancel(true)
+            .addAction(0, if (a.days.isEmpty() && a.date == null) "Ausschalten" else "Nur diesmal überspringen",
+                broadcast(ctx, "skip:${a.id}", code(0x40000000, a.id)))
+            .build()
+        runCatching { NotificationManagerCompat.from(ctx).notify("pre", a.id.toInt(), n) }
+    }
+
+    /** Skips the next ring of [a] (one-time alarms are switched off). */
+    fun skipNext(ctx: Context, a: Alarm) {
+        val next = Clock.next(a)
+        val upd = if (a.days.isEmpty() || a.date != null || next == null) a.copy(on = false, snoozeUntil = null)
+            else a.copy(skip = next.toLocalDate().toEpochDay(), snoozeUntil = null)
+        Clock.upsert(ctx, upd)
+        NotificationManagerCompat.from(ctx).cancel("pre", a.id.toInt())
+    }
+
+    /** Called when [a] has just rung: one-time alarms switch off, repeating ones are set for the next day. */
+    fun afterRing(ctx: Context, a: Alarm) {
+        val oneTime = a.days.isEmpty() || a.date != null
+        // (snoozing switches it on again; a skip for a later day stays)
+        val keepSkip = a.skip?.takeIf { it > LocalDate.now().toEpochDay() }
+        val upd = if (oneTime) a.copy(on = false, date = null, skip = null, snoozeUntil = null) else a.copy(snoozeUntil = null, skip = keepSkip)
+        val i = Clock.alarms.indexOfFirst { it.id == a.id }
+        if (i >= 0) Clock.alarms[i] = upd
+        Clock.save(ctx)
+        // the next time is looked for from one minute on, so an alarm that fired a moment early never rings twice
+        val am = am(ctx) ?: return
+        val at = Clock.next(upd, LocalDateTime.now().plusMinutes(1))?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
+        if (at != null) {
+            runCatching { am.setAlarmClock(AlarmManager.AlarmClockInfo(at, openPi(ctx, "tab:0")), ringPi(ctx, a.id)) }
+            if (Clock.preNotify) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, (at - PRE_HOURS * 3_600_000L).coerceAtLeast(System.currentTimeMillis() + 60_000L), prePi(ctx, a.id))
+        }
+    }
+
+    fun snooze(ctx: Context, id: Long) {
+        Clock.load(ctx)
+        val a = Clock.alarm(id) ?: return
+        Clock.upsert(ctx, a.copy(on = true, snoozeUntil = System.currentTimeMillis() + Clock.snoozeMin * 60_000L))
+    }
+
+    // ---------------------------------------------------------------- timers
+
+    fun startTimer(ctx: Context, t: ClockTimer) {
+        val now = System.currentTimeMillis()
+        val left = if (t.done || t.left <= 0) t.total else t.left
+        val r = t.copy(endAt = now + left, left = left, done = false)
+        putTimer(ctx, r)
+        exact(ctx, r.endAt!!, timerPi(ctx, r.id))
+        updateOngoing(ctx)
+    }
+
+    fun pauseTimer(ctx: Context, t: ClockTimer) {
+        am(ctx)?.cancel(timerPi(ctx, t.id))
+        putTimer(ctx, t.copy(left = t.remaining().coerceAtLeast(0), endAt = null))
+        updateOngoing(ctx)
+    }
+
+    fun resetTimer(ctx: Context, t: ClockTimer) {
+        am(ctx)?.cancel(timerPi(ctx, t.id))
+        putTimer(ctx, t.copy(left = t.total, endAt = null, done = false))
+        updateOngoing(ctx)
+    }
+
+    fun addMinute(ctx: Context, t: ClockTimer) {
+        if (t.running) {
+            val r = t.copy(endAt = t.endAt!! + 60_000L, total = t.total + 60_000L)
+            putTimer(ctx, r); exact(ctx, r.endAt!!, timerPi(ctx, r.id))
+        } else if (t.done) {
+            startTimer(ctx, t.copy(left = 60_000L, total = t.total + 60_000L, done = false))
+            return
+        } else putTimer(ctx, t.copy(left = t.left + 60_000L, total = t.total + 60_000L))
+        updateOngoing(ctx)
+    }
+
+    fun deleteTimer(ctx: Context, t: ClockTimer) {
+        am(ctx)?.cancel(timerPi(ctx, t.id))
+        Clock.timers.removeAll { it.id == t.id }
+        Clock.save(ctx)
+        NotificationManagerCompat.from(ctx).cancel("timer", t.id.toInt())
+        updateOngoing(ctx)
+    }
+
+    private fun putTimer(ctx: Context, t: ClockTimer) {
+        val i = Clock.timers.indexOfFirst { it.id == t.id }
+        if (i >= 0) Clock.timers[i] = t else Clock.timers += t
+        Clock.save(ctx)
+    }
+
+    /** Time is up: the timer rings. */
+    fun timerDone(ctx: Context, id: Long) {
+        val t = Clock.timers.firstOrNull { it.id == id } ?: return
+        if (!t.running) return
+        putTimer(ctx, t.copy(endAt = null, left = 0, done = true))
+        updateOngoing(ctx)
+        RingService.start(ctx, "timer", id)
+    }
+
+    // ---------------------------------------------------------------- stopwatch
+
+    fun swStart(ctx: Context) { if (Clock.swStart == null) { Clock.swStart = System.currentTimeMillis(); Clock.save(ctx) }; updateOngoing(ctx) }
+    fun swPause(ctx: Context) {
+        Clock.swStart?.let { s -> Clock.swAcc += System.currentTimeMillis() - s; Clock.swStart = null; Clock.save(ctx) }
+        updateOngoing(ctx)
+    }
+    fun swLap(ctx: Context) { if (Clock.swStart != null) { Clock.laps += Clock.swElapsed(); Clock.save(ctx); updateOngoing(ctx) } }
+    fun swReset(ctx: Context) { Clock.swStart = null; Clock.swAcc = 0; Clock.laps.clear(); Clock.save(ctx); updateOngoing(ctx) }
+
+    // ---------------------------------------------------------------- ongoing notifications
+
+    /** One notification per running or paused timer, one for the stopwatch; removed when they are reset. */
+    fun updateOngoing(ctx: Context) {
+        channels(ctx)
+        val nm = NotificationManagerCompat.from(ctx)
+        val sys = ctx.getSystemService(NotificationManager::class.java)
+        val now = System.currentTimeMillis()
+        val keep = mutableSetOf<Int>()
+        Clock.timers.filter { (it.running || it.left < it.total) && !it.done }.forEach { t ->
+            val nid = t.id.toInt(); keep += nid
+            val b = NotificationCompat.Builder(ctx, CH_TIMER)
+                .setSmallIcon(R.drawable.tile_timer)
+                .setContentTitle(t.label.ifBlank { "Timer " + Clock.fmtDuration(t.total) })
+                .setContentIntent(openPi(ctx, "tab:2", 0x7A02))
+                .setOnlyAlertOnce(true).setSilent(true)
+                .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            if (t.running) {
+                b.setOngoing(true).setUsesChronometer(true).setChronometerCountDown(true).setWhen(t.endAt!!).setShowWhen(true)
+                    .setContentText("Läuft · fertig um " + java.time.Instant.ofEpochMilli(t.endAt).atZone(ZoneId.systemDefault()).toLocalTime().toString().take(5))
+                    .addAction(0, "Pause", broadcast(ctx, "tpause:${t.id}", code(0x50000000, t.id)))
+                    .addAction(0, "+1 Min.", broadcast(ctx, "tadd:${t.id}", code(0x51000000, t.id)))
+            } else {
+                b.setOngoing(false).setShowWhen(false).setContentText("Pausiert · noch " + Clock.fmtDuration(t.left))
+                    .addAction(0, "Weiter", broadcast(ctx, "tstart:${t.id}", code(0x52000000, t.id)))
+            }
+            b.addAction(0, "Zurücksetzen", broadcast(ctx, "treset:${t.id}", code(0x53000000, t.id)))
+            runCatching { nm.notify("timer", nid, b.build()) }
+        }
+        runCatching { sys?.activeNotifications?.filter { it.tag == "timer" && it.id !in keep }?.forEach { nm.cancel("timer", it.id) } }
+
+        val sw = Clock.swElapsed(now)
+        if (Clock.swStart != null || sw > 0) {
+            val running = Clock.swStart != null
+            val b = NotificationCompat.Builder(ctx, CH_TIMER)
+                .setSmallIcon(R.drawable.tile_timer)
+                .setContentTitle("Stoppuhr")
+                .setContentIntent(openPi(ctx, "tab:3", 0x7A03))
+                .setOnlyAlertOnce(true).setSilent(true)
+                .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            if (running) b.setOngoing(true).setUsesChronometer(true).setWhen(now - sw).setShowWhen(true)
+                .setContentText(if (Clock.laps.isEmpty()) "Läuft" else "Runde ${Clock.laps.size + 1}")
+                .addAction(0, "Pause", broadcast(ctx, "swpause", 0x7A21))
+                .addAction(0, "Runde", broadcast(ctx, "swlap", 0x7A22))
+            else b.setOngoing(false).setShowWhen(false).setContentText("Pausiert · " + Clock.fmtDuration(sw, tenths = true))
+                .addAction(0, "Weiter", broadcast(ctx, "swstart", 0x7A23))
+                .addAction(0, "Zurücksetzen", broadcast(ctx, "swreset", 0x7A24))
+            runCatching { nm.notify("sw", 1, b.build()) }
+        } else nm.cancel("sw", 1)
+    }
+
+    // ---------------------------------------------------------------- Schlafenszeit
+
+    /** Next bedtime after [now] on one of the chosen days. */
+    fun nextBed(now: LocalDateTime = LocalDateTime.now(), time: Int = Clock.bedTime, days: Set<Int> = Clock.bedDays): LocalDateTime? {
+        if (days.isEmpty()) return null
+        var d = now.toLocalDate()
+        repeat(8) {
+            val t = d.atTime(time / 60, time % 60)
+            if (t.isAfter(now) && d.dayOfWeek.value in days) return t
+            d = d.plusDays(1)
+        }
+        return null
+    }
+
+    private fun ms(t: LocalDateTime) = t.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    fun scheduleBed(ctx: Context) {
+        val am = am(ctx) ?: return
+        val remind = broadcast(ctx, "bed:remind", 0x7A31)
+        val start = broadcast(ctx, "bed:start", 0x7A32)
+        am.cancel(remind); am.cancel(start)
+        if (!Clock.bedOn) return
+        val now = LocalDateTime.now()
+        nextBed(now.plusMinutes(Clock.bedRemind.toLong()))?.let { bed -> exact(ctx, ms(bed.minusMinutes(Clock.bedRemind.toLong())), remind) }
+        if (Clock.bedDnd) nextBed(now)?.let { exact(ctx, ms(it), start) }
+    }
+
+    fun bedRemindNow(ctx: Context) {
+        channels(ctx)
+        val bed = nextBed(LocalDateTime.now().minusMinutes(1)) ?: return
+        val wake = Clock.alarm(Clock.wakeAlarm)?.let { Clock.next(it, bed) }
+        val sleep = wake?.let { java.time.Duration.between(bed, it) }
+        val n = NotificationCompat.Builder(ctx, CH_BED)
+            .setSmallIcon(R.drawable.tile_alarm)
+            .setContentTitle(if (Clock.bedRemind == 0) "Schlafenszeit" else "Schlafenszeit um ${bed.toLocalTime().toString().take(5)}")
+            .setContentText(if (wake != null && sleep != null) "Wecker ${wake.toLocalTime().toString().take(5)} · ${sleep.toHours()} Std. ${sleep.toMinutesPart()} Min. Schlaf"
+                else "Zeit, langsam zur Ruhe zu kommen")
+            .setContentIntent(openPi(ctx, "tab:4", 0x7A04))
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(ctx).notify("bed", 1, n) }
+    }
+
+    /** Nicht stören on at bedtime (only alarms get through), off again after the wake-up alarm. */
+    fun bedStart(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        if (!Clock.bedDnd || !nm.isNotificationPolicyAccessGranted) return
+        if (nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) {
+            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+            ctx.getSharedPreferences("clock", Context.MODE_PRIVATE).edit().putBoolean("dndByUs", true).apply()
+        }
+        // ends with the wake-up alarm, or after 9 hours when there is none
+        val wake = Clock.alarm(Clock.wakeAlarm)?.let { Clock.nextMillis(it) }
+        exact(ctx, wake ?: (System.currentTimeMillis() + 9 * 3_600_000L), broadcast(ctx, "bed:end", 0x7A33))
+    }
+
+    fun bedEnd(ctx: Context) {
+        val sp = ctx.getSharedPreferences("clock", Context.MODE_PRIVATE)
+        if (!sp.getBoolean("dndByUs", false)) return
+        sp.edit().putBoolean("dndByUs", false).apply()
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        if (nm.isNotificationPolicyAccessGranted && nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALARMS)
+            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+    }
+}
+
+/** Alarms going off, timers ending and the buttons in the clock notifications. */
+class ClockReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        val act = intent.action ?: return
+        Store.load(ctx)
+        Clock.load(ctx)
+        val id = act.substringAfter(':', "").toLongOrNull() ?: 0L
+        when (act.substringBefore(':')) {
+            "alarm" -> {
+                val a = Clock.alarm(id) ?: return
+                if (!a.on) return
+                RingService.start(ctx, "alarm", id)
+                ClockAlarms.afterRing(ctx, a)
+                NotificationManagerCompat.from(ctx).cancel("pre", id.toInt())
+                if (Clock.wakeAlarm == id) ClockAlarms.bedEnd(ctx)
+            }
+            "pre" -> Clock.alarm(id)?.let { a ->
+                val at = Clock.nextMillis(a) ?: return
+                if (a.on && at - System.currentTimeMillis() <= 2 * 3_600_000L + 120_000L) ClockAlarms.showPre(ctx, a)
+            }
+            "skip" -> Clock.alarm(id)?.let { ClockAlarms.skipNext(ctx, it) }
+            "timer" -> ClockAlarms.timerDone(ctx, id)
+            "tpause" -> Clock.timers.firstOrNull { it.id == id }?.let { ClockAlarms.pauseTimer(ctx, it) }
+            "tstart" -> Clock.timers.firstOrNull { it.id == id }?.let { ClockAlarms.startTimer(ctx, it) }
+            "tadd" -> Clock.timers.firstOrNull { it.id == id }?.let { ClockAlarms.addMinute(ctx, it) }
+            "treset" -> Clock.timers.firstOrNull { it.id == id }?.let { ClockAlarms.resetTimer(ctx, it) }
+            "swpause" -> ClockAlarms.swPause(ctx)
+            "swstart" -> ClockAlarms.swStart(ctx)
+            "swlap" -> ClockAlarms.swLap(ctx)
+            "swreset" -> ClockAlarms.swReset(ctx)
+            "bed" -> when (act.substringAfter(':')) {
+                "remind" -> { ClockAlarms.bedRemindNow(ctx); ClockAlarms.scheduleBed(ctx) }
+                "start" -> { ClockAlarms.bedStart(ctx); ClockAlarms.scheduleBed(ctx) }
+                "end" -> ClockAlarms.bedEnd(ctx)
+            }
+            // buttons of the ringing notification
+            "ring" -> RingService.command(ctx, act.substringAfter(':'))
+        }
+    }
+}
+
+/**
+ * Plays the alarm or timer sound (as an alarm, so it rings on silent too), vibrates and shows the full-screen
+ * page. Stops by itself after Clock.silenceMin minutes.
+ */
+class RingService : Service() {
+    data class Ringing(val kind: String, val id: Long, val title: String, val sub: String, val since: Long)
+
+    companion object {
+        var current by mutableStateOf<Ringing?>(null)
+            private set
+
+        fun start(ctx: Context, kind: String, id: Long) {
+            val i = Intent(ctx, RingService::class.java).setAction("ring").putExtra("kind", kind).putExtra("id", id)
+            runCatching { if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i) }
+        }
+
+        /** snooze, dismiss or add1 for what rings now. */
+        fun command(ctx: Context, what: String) {
+            val r = current
+            if (r == null) {
+                // the service is gone (e.g. the app was closed): do the change without it
+                return
+            }
+            runCatching { ctx.startService(Intent(ctx, RingService::class.java).setAction(what)) }
+        }
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var player: MediaPlayer? = null
+    private var vib: Vibrator? = null
+    private var focus: AudioFocusRequest? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Store.load(this); Clock.load(this)
+        when (intent?.action) {
+            "ring" -> ring(intent.getStringExtra("kind") ?: "alarm", intent.getLongExtra("id", 0L))
+            "snooze" -> current?.let { r -> if (r.kind == "alarm") ClockAlarms.snooze(this, r.id); stopRing() } ?: stopIfIdle()
+            "dismiss" -> current?.let { r ->
+                if (r.kind == "timer") Clock.timers.firstOrNull { it.id == r.id }?.let { ClockAlarms.resetTimer(this, it) }
+                else Clock.alarm(r.id)?.let { a -> if (a.snoozeUntil != null) Clock.upsert(this, a.copy(snoozeUntil = null)) }
+                stopRing()
+            } ?: stopIfIdle()
+            "add1" -> current?.let { r ->
+                if (r.kind == "timer") Clock.timers.firstOrNull { it.id == r.id }?.let { ClockAlarms.addMinute(this, it) }
+                stopRing()
+            } ?: stopIfIdle()
+            else -> stopIfIdle()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun stopIfIdle() { if (current == null) { stopForegroundCompat(); stopSelf() } }
+
+    private fun ring(kind: String, id: Long) {
+        // Something else still rings: it counts as dismissed (a timer) or snoozed (an alarm), the new one takes over
+        current?.let { old -> if (old.kind == "alarm") ClockAlarms.snooze(this, old.id) else Clock.timers.firstOrNull { it.id == old.id }?.let { ClockAlarms.resetTimer(this, it) } }
+        stopSound()
+        ClockAlarms.channels(this)
+        val alarm = if (kind == "alarm") Clock.alarm(id) else null
+        val timer = if (kind == "timer") Clock.timers.firstOrNull { it.id == id } else null
+        val hide = AppLock.hidesAll(this)
+        val title = when {
+            alarm != null -> if (alarm.label.isNotBlank() && !hide) alarm.label else "Wecker"
+            timer != null -> if (timer.label.isNotBlank() && !hide) timer.label else "Timer"
+            else -> "Wecker"
+        }
+        val sub = if (timer != null) "Zeit abgelaufen · " + Clock.fmtDuration(timer.total) else java.time.LocalTime.now().toString().take(5)
+        val r = Ringing(kind, id, title, sub, System.currentTimeMillis())
+        current = r
+
+        val full = PendingIntent.getActivity(this, 0x7A40, Intent(this, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(this, ClockAlarms.CH_ALARM)
+            .setSmallIcon(if (kind == "timer") R.drawable.tile_timer else R.drawable.tile_alarm)
+            .setContentTitle(title)
+            .setContentText(sub)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setFullScreenIntent(full, true)
+            .setContentIntent(full)
+            .apply {
+                if (kind == "alarm") {
+                    addAction(0, "Schlummern", ClockAlarms.broadcast(this@RingService, "ring:snooze", 0x7A41))
+                    addAction(0, "Aus", ClockAlarms.broadcast(this@RingService, "ring:dismiss", 0x7A42))
+                } else {
+                    addAction(0, "+1 Min.", ClockAlarms.broadcast(this@RingService, "ring:add1", 0x7A43))
+                    addAction(0, "Stopp", ClockAlarms.broadcast(this@RingService, "ring:dismiss", 0x7A42))
+                }
+            }
+            .build()
+        if (Build.VERSION.SDK_INT >= 29) startForeground(ClockAlarms.RING_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        else startForeground(ClockAlarms.RING_ID, n)
+
+        val sound = if (alarm != null) alarm.sound else Clock.timerSound
+        val vibrate = alarm?.vibrate ?: Clock.timerVibrate
+        val rise = alarm?.rise ?: false
+        play(sound, rise)
+        if (vibrate) vibrate()
+        if (Clock.silenceMin > 0) handler.postDelayed({ timeout() }, Clock.silenceMin * 60_000L)
+    }
+
+    private fun play(sound: String?, rise: Boolean) {
+        if (sound == "") return
+        val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        val am = getSystemService(AudioManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) {
+            focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attrs).build().also { am?.requestAudioFocus(it) }
+        }
+        val uris = listOfNotNull(
+            sound?.let { Uri.parse(it) },
+            RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+        )
+        for (u in uris) {
+            val p = runCatching {
+                MediaPlayer().apply {
+                    setAudioAttributes(attrs)
+                    setDataSource(this@RingService, u)
+                    isLooping = true
+                    prepare()
+                }
+            }.getOrNull() ?: continue
+            player = p
+            if (rise) {
+                var v = 0.08f
+                p.setVolume(v, v)
+                val step = object : Runnable {
+                    override fun run() {
+                        v = (v + 0.05f).coerceAtMost(1f)
+                        runCatching { player?.setVolume(v, v) }
+                        if (v < 1f) handler.postDelayed(this, 3_000L)
+                    }
+                }
+                handler.postDelayed(step, 3_000L)
+            }
+            p.start()
+            return
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun vibrate() {
+        val v = if (Build.VERSION.SDK_INT >= 31) getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator else getSystemService(Vibrator::class.java)
+        vib = v
+        val effect = VibrationEffect.createWaveform(longArrayOf(0, 700, 500), 0)
+        if (Build.VERSION.SDK_INT >= 33) v?.vibrate(effect, android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM))
+        else v?.vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+    }
+
+    /** Rang too long without a tap: stops and leaves a note. */
+    private fun timeout() {
+        val r = current ?: return
+        ClockAlarms.channels(this)
+        val n = NotificationCompat.Builder(this, ClockAlarms.CH_MISSED)
+            .setSmallIcon(R.drawable.tile_alarm)
+            .setContentTitle(if (r.kind == "alarm") "Verpasster Wecker" else "Verpasster Timer")
+            .setContentText("${r.title} · ${java.time.Instant.ofEpochMilli(r.since).atZone(ZoneId.systemDefault()).toLocalTime().toString().take(5)}, nach ${Clock.silenceMin} Min. stumm geschaltet")
+            .setContentIntent(ClockAlarms.openPi(this, if (r.kind == "alarm") "tab:0" else "tab:2", 0x7A05))
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(this).notify("missed", r.id.toInt(), n) }
+        if (r.kind == "timer") Clock.timers.firstOrNull { it.id == r.id }?.let { ClockAlarms.resetTimer(this, it) }
+        stopRing()
+    }
+
+    private fun stopSound() {
+        handler.removeCallbacksAndMessages(null)
+        runCatching { player?.stop() }; runCatching { player?.release() }; player = null
+        runCatching { vib?.cancel() }; vib = null
+        if (Build.VERSION.SDK_INT >= 26) focus?.let { f -> getSystemService(AudioManager::class.java)?.abandonAudioFocusRequest(f) }
+        focus = null
+    }
+
+    private fun stopRing() {
+        stopSound()
+        current = null
+        stopForegroundCompat()
+        stopSelf()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun stopForegroundCompat() {
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else stopForeground(true)
+    }
+
+    override fun onDestroy() {
+        stopSound()
+        current = null
+        super.onDestroy()
+    }
+}

@@ -122,6 +122,8 @@ fun TasksScreen(nav: Nav) {
     var confirmDelList by remember { mutableStateOf(false) }
 
     var importText by remember { mutableStateOf<String?>(null) }
+    var foreign by remember { mutableStateOf(false) }
+    if (foreign) ForeignImportDialog(onDismiss = { foreign = false })
     var suggest by remember { mutableStateOf(false) }
     var trashView by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
@@ -173,6 +175,7 @@ fun TasksScreen(nav: Nav) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text("Aus Text importieren") }, onClick = { menu = false; importText = "" })
+                    DropdownMenuItem(text = { Text("Aus anderer App übernehmen …") }, onClick = { menu = false; foreign = true })
                     // all finished tasks shown here at once into the Papierkorb, with "Rückgängig"
                     if (done.isNotEmpty())
                         DropdownMenuItem(text = { Text("Erledigte aufräumen (${done.size})") },
