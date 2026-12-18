@@ -21,10 +21,12 @@ object FileOps {
     fun hasAccess() = Environment.isExternalStorageManager()
 
     fun kind(f: File): Kind = when (f.extension.lowercase()) {
-        "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp" -> Kind.IMAGE
-        "mp4", "mkv", "webm", "3gp", "mov", "avi" -> Kind.VIDEO
-        "mp3", "m4a", "aac", "ogg", "wav", "flac", "opus", "amr" -> Kind.AUDIO
-        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "ods", "odp", "csv", "rtf", "md", "epub", "mobi", "azw3", "fb2" -> Kind.DOC
+        "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "bmp", "svg", "ico" -> Kind.IMAGE
+        in com.multiapp.data.formats.Images.RAW -> Kind.IMAGE
+        "mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v", "ogv", "flv" -> Kind.VIDEO
+        "mp3", "m4a", "m4b", "aac", "ogg", "oga", "wav", "flac", "opus", "amr", "mid", "midi", "xmf", "mka", "3ga" -> Kind.AUDIO
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "ods", "odp", "csv", "rtf", "md", "epub", "mobi", "azw3", "fb2",
+        "djvu", "djv", "cbz", "cbr", "cb7", "cbt", "eml", "msg" -> Kind.DOC
         "apk", "xapk", "apks", "apkm" -> Kind.APK
         in ARCHIVE_EXT -> Kind.ARCHIVE
         else -> Kind.OTHER

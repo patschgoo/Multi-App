@@ -450,6 +450,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
     val look = Store.look
     val todayTasks = Store.tasks.filter { it.forToday && !it.done }.sortedByDescending { it.important }
     val pinned = if (s.cardNote) Store.notes.filter { it.pinned && !it.locked }.maxByOrNull { it.modified } else null
+    val reading = remember(com.multiapp.data.Reading.version) { if (com.multiapp.data.Reading.prefs.onToday) com.multiapp.data.Reading.recent(2) else emptyList() }
     if (look.cardStyle == 1) {
         // Compact: one line with the counts and the next countdown
         Surface(shape = rs(22), color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth()) {
@@ -506,6 +507,20 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { nav.open(Mod.AUFGABEN) }) {
                         RoundCheck(false, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis())) }
                         Text(t.title, color = onP, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }),
+        // books, comics and PDFs read lately and not finished
+        "rd" to ((com.multiapp.data.Reading.prefs.onToday && reading.isNotEmpty()) to {
+            reading.map { r ->
+                CardLine {
+                    Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { nav.open(Mod.DATEIEN, "open:${r.path}") }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (r.kind == "comic") "💬" else "📖", modifier = Modifier.width(24.dp))
+                        Text(r.title, Modifier.weight(1f), color = onP, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${(r.progress * 100).toInt()} %", color = onP, style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(start = 8.dp).clip(rs(10)).background(onP.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 2.dp))
                     }
                 }
             }
@@ -597,9 +612,10 @@ fun CustomizeContent(scroll: Boolean = true) {
             if (it == 2) set(s.copy(showCard = false)) else { set(s.copy(showCard = true)); setLook(Store.look.copy(cardStyle = it)) }
         }
         if (s.showCard) {
-            val names = mapOf("cd" to "Countdown (Reisen, Urlaub, markierte Termine)", "ev" to "Termine", "tk" to "Aufgaben", "nt" to "Angeheftete Notiz")
+            val names = mapOf("cd" to "Countdown (Reisen, Urlaub, markierte Termine)", "ev" to "Termine", "tk" to "Aufgaben", "nt" to "Angeheftete Notiz",
+                "rd" to "Weiterlesen (Bücher, Comics, PDFs)")
             l.cardOrder.forEachIndexed { i, k ->
-                val on = when (k) { "cd" -> s.cardCountdown; "ev" -> s.cardEvents; "tk" -> s.cardTasks; else -> s.cardNote }
+                val on = when (k) { "cd" -> s.cardCountdown; "ev" -> s.cardEvents; "tk" -> s.cardTasks; "rd" -> com.multiapp.data.Reading.prefs.onToday; else -> s.cardNote }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(names[k] ?: k, Modifier.weight(1f))
                     IconButton(enabled = i > 0, onClick = { val o = l.cardOrder.toMutableList(); o.add(i - 1, o.removeAt(i)); setLook(l.copy(cardOrder = o)) },
@@ -607,7 +623,8 @@ fun CustomizeContent(scroll: Boolean = true) {
                     IconButton(enabled = i < l.cardOrder.lastIndex, onClick = { val o = l.cardOrder.toMutableList(); o.add(i + 1, o.removeAt(i)); setLook(l.copy(cardOrder = o)) },
                         modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
                     Switch(on, { v ->
-                        set(when (k) { "cd" -> s.copy(cardCountdown = v); "ev" -> s.copy(cardEvents = v); "tk" -> s.copy(cardTasks = v); else -> s.copy(cardNote = v) })
+                        if (k == "rd") com.multiapp.data.Reading.changePrefs(com.multiapp.data.Reading.prefs.copy(onToday = v))
+                        else set(when (k) { "cd" -> s.copy(cardCountdown = v); "ev" -> s.copy(cardEvents = v); "tk" -> s.copy(cardTasks = v); else -> s.copy(cardNote = v) })
                     })
                 }
             }

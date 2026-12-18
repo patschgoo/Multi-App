@@ -166,7 +166,11 @@ fun ImageViewer(start: File, onClose: (changed: Boolean) -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { files.getOrNull(it)?.absolutePath ?: it }) { page ->
             val f = files[page]
-            val bmp by produceState<Bitmap?>(null, f) { value = withContext(Dispatchers.IO) { decode(f) } }
+            // still pictures (also HEIC, AVIF, SVG, RAW previews) or animated GIF/WebP
+            val img by produceState<Any?>(null, f) {
+                value = withContext(Dispatchers.IO) { com.multiapp.data.formats.Images.animated(f) ?: com.multiapp.data.formats.Images.decode(f) }
+            }
+            val bmp = img as? Bitmap
             var scale by remember(f) { mutableFloatStateOf(1f) }
             var ox by remember(f) { mutableFloatStateOf(0f) }
             var oy by remember(f) { mutableFloatStateOf(0f) }
@@ -183,6 +187,14 @@ fun ImageViewer(start: File, onClose: (changed: Boolean) -> Unit) {
                         scaleX = scale; scaleY = scale; translationX = ox; translationY = oy; rotationZ = rotation[page] ?: 0f
                     }, contentScale = ContentScale.Fit)
                 }
+                (img as? android.graphics.drawable.AnimatedImageDrawable)?.let { d ->
+                    androidx.compose.ui.viewinterop.AndroidView(factory = { c ->
+                        android.widget.ImageView(c).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER; setImageDrawable(d); d.start() }
+                    }, modifier = Modifier.fillMaxSize().graphicsLayer {
+                        scaleX = scale; scaleY = scale; translationX = ox; translationY = oy; rotationZ = rotation[page] ?: 0f
+                    })
+                }
+                if (img == null) androidx.compose.material3.CircularProgressIndicator(color = Color.White.copy(alpha = .6f))
             }
         }
         if (chrome) {
@@ -230,7 +242,7 @@ fun ImageViewer(start: File, onClose: (changed: Boolean) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TextEditor(file: File, onClose: (changed: Boolean) -> Unit) {
+fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Boolean) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var loaded by remember { mutableStateOf<String?>(null) }
@@ -285,6 +297,9 @@ fun TextEditor(file: File, onClose: (changed: Boolean) -> Unit) {
         value = value.copy(selection = TextRange(hits[hit].first, hits[hit].last + 1))
     }
     val hlColor = MaterialTheme.colorScheme.tertiaryContainer
+    // colours for JSON, XML/HTML and log files (only for files up to ~300 KB, so typing stays fast)
+    val syntax = remember(file, value.text.length > 300_000) { if (value.text.length > 300_000) null else com.multiapp.screens.viewers.Syntax.kind(file) }
+    val hl = com.multiapp.screens.viewers.Syntax.palette(com.multiapp.ui.isAppDark())
     // „Vorlesen“: the sentence being read is marked too
     val readRange = com.multiapp.data.Speaker.highlight("file:${file.path}")
     val readColor = MaterialTheme.colorScheme.secondaryContainer
@@ -303,6 +318,14 @@ fun TextEditor(file: File, onClose: (changed: Boolean) -> Unit) {
                     DropdownMenu(m, { m = false }) {
                         DropdownMenuItem(text = { Text(if (wrap) "Zeilennummern (ohne Umbruch)" else "Zeilen umbrechen") }, onClick = { m = false; wrap = !wrap })
                         DropdownMenuItem(text = { Text("In anderer App öffnen") }, onClick = { m = false; FileOps.open(ctx, file) })
+                        if (onRead != null && !dirty && file.extension.lowercase() in setOf("txt", "md", "markdown"))
+                            DropdownMenuItem(text = { Text("Im Lesemodus öffnen") }, onClick = { m = false; onRead() })
+                        if (file.extension.lowercase() == "json") DropdownMenuItem(text = { Text("JSON übersichtlich formatieren") }, onClick = {
+                            m = false
+                            val t = value.text.trim()
+                            runCatching { if (t.startsWith("[")) org.json.JSONArray(t).toString(2) else org.json.JSONObject(t).toString(2) }
+                                .onSuccess { value = TextFieldValue(it.replace("\\/", "/")) }.onFailure { toast(ctx, "Kein gültiges JSON: ${it.message ?: ""}") }
+                        })
                         if (com.multiapp.data.Voice.readAloud) {
                             val reading = com.multiapp.data.Speaker.active && com.multiapp.data.Speaker.source == "file:${file.path}"
                             DropdownMenuItem(text = { Text(if (reading) "Vorlesen beenden" else "Vorlesen") }, onClick = {
@@ -337,9 +360,10 @@ fun TextEditor(file: File, onClose: (changed: Boolean) -> Unit) {
                     modifier = Modifier.weight(1f).padding(8.dp).then(if (!wrap) Modifier.horizontalScroll(hs) else Modifier),
                     textStyle = style, cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                     visualTransformation = androidx.compose.ui.text.input.VisualTransformation { t: AnnotatedString ->
-                        if (hits.isEmpty() && readRange == null) TransformedText(t, OffsetMapping.Identity)
+                        if (hits.isEmpty() && readRange == null && syntax == null) TransformedText(t, OffsetMapping.Identity)
                         else TransformedText(buildAnnotatedString {
                             append(t)
+                            syntax?.let { h -> com.multiapp.screens.viewers.Syntax.spans(h, t.text, hl).forEach { (st, r) -> addStyle(st, r.first, r.last + 1) } }
                             readRange?.let { r -> if (r.last < t.length) addStyle(SpanStyle(background = readColor), r.first, r.last + 1) }
                             hits.forEach { r -> if (r.last < t.length) addStyle(SpanStyle(background = hlColor), r.first, r.last + 1) }
                         }, OffsetMapping.Identity)

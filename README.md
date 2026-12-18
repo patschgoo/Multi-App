@@ -189,7 +189,7 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **File types across all storages:** Bilder, Videos, Audio, Dokumente, Installierbar (APK/APKS/XAPK/APKM with install status), Archive, E-Books, Screenshots, Neu and Groß, each with one row of filters.
 - **View:** sort by name, date, size or type, hidden files, and a grid with thumbnails. Invert a selection, and send a PDF or picture to the Werkzeuge or any files into the Tresor.
 - **Storage warning:** at 90 % full the Dateien tile says so.
-- **Built-in viewers:** image viewer, text editor and music player.
+- **Built-in viewers:** almost every file opens inside the app, see [Reader and viewers](#user-content-reader).
 - **Copy and move** in the background with progress, pause and cancel. Conflicts can be skipped, replaced, kept as both, or replaced only if newer; folders are merged. Replaced files go to the Papierkorb, and cancelling leaves everything as it was.
 - **Organize:** bookmarks (also on SD and network), folder shortcuts on the home screen, and properties with folder size and checksums.
 - **Clean-up:** a Papierkorb (`.Papierkorb-MultiApp`) on each storage, internal, SD card or USB stick (emptied after 30 days, survives reinstalling) and a storage analysis for big and duplicate files.
@@ -200,6 +200,27 @@ A file manager for every storage on the phone, plus a document scanner and netwo
   - "WLAN-Übertragung" lets any browser on the same Wi-Fi upload and download with a 6-digit code.
   - Both run only while switched on, only on Wi-Fi or with the hotspot on, and only for devices in the same network.
   - SFTP shows the server's fingerprint on the first connection, before the password is sent.
+
+</details>
+
+<details>
+<summary><b>📖&nbsp; Reader and viewers</b></summary>
+<a name="reader"></a>
+<br>
+
+Read comics and books and open almost any file, all offline.
+
+- **Comics** (CBZ, CBR, CB7, CBT): page mode, manga right-to-left, and webtoon vertical scroll with auto-scroll and speed. The mode is remembered per file or for the whole series (folder), and so is the last page.
+- **Books:** EPUB, FB2/FBZ, TXT, Markdown, DOCX, ODT and RTF in reading mode with chapters, font size, serif or sans, line height, margins, day/sepia/night and search in the chapter.
+- **PDF and DjVu:** pinch zoom, go to page, text search and night mode.
+- **Bookmarks** in every reader, "x % gelesen" in Files, covers in the E-Books list, and an optional "Weiterlesen" part on the Heute card.
+- **Images:** HEIC, AVIF, SVG, RAW previews and animated GIF/WebP.
+- **Video:** MP4, MKV, WebM and more with SRT, VTT and ASS/SSA subtitles; it remembers where you stopped.
+- **Audio:** FLAC, OGG, Opus and MIDI, and M3U/PLS playlists.
+- **Documents (read-only):** Word, Excel/CSV with filter, PowerPoint/ODP with notes, HTML/MHT without internet, JSON/XML/logs with highlighting, SQLite browser with your own queries.
+- **More:** e-mails (EML/MSG) with attachments, contacts (VCF) to import, font previews, GPX/KML tracks with a height profile (no map), PKPASS tickets with barcode, torrent info, certificates, 3D models (STL/OBJ/GLB), APK details with permissions.
+- **Unknown files** open as hex with a type guess and MD5/SHA-1/SHA-256 checksums.
+- Multi-App shows up in "Open with" for these types from other apps.
 
 </details>
 

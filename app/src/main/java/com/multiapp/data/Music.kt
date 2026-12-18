@@ -129,6 +129,15 @@ object Music {
         start()
     }
 
+    /** Plays exactly these files in this order (a playlist). */
+    fun playQueue(ctx: Context, files: List<File>, start: Int) {
+        if (files.isEmpty()) return
+        app = ctx.applicationContext
+        queue = files
+        index = start.coerceIn(0, files.lastIndex)
+        start()
+    }
+
     private fun start() {
         val f = current ?: return stop()
         mp?.release()

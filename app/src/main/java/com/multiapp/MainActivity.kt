@@ -54,6 +54,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         Store.load(this)
+        com.multiapp.data.Reading.load(this)
         com.multiapp.data.Clock.load(this)
         // alarms and running timers are set again at every start (cheap; covers anything Android dropped)
         runCatching { com.multiapp.data.ClockAlarms.rescheduleAll(this) }

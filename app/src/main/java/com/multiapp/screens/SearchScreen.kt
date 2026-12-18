@@ -174,7 +174,9 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
         }
         FileOps.search(ctx, q, 25).forEach { f: File ->
             out += Hit(Mod.DATEIEN, f.name, f.parent ?: "") {
-                if (!FileOps.open(ctx, f)) go(Mod.DATEIEN, "dir:${f.parent}")
+                // the app's own viewers first (books, PDFs, pictures …), else another app, else the folder
+                if (com.multiapp.screens.viewers.Viewers.kind(f) != null) go(Mod.DATEIEN, "open:${f.absolutePath}")
+                else if (!FileOps.open(ctx, f)) go(Mod.DATEIEN, "dir:${f.parent}")
             }
         }
     }

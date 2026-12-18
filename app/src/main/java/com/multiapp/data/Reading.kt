@@ -1,0 +1,184 @@
+package com.multiapp.data
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
+
+/** A place in a book, comic, PDF or video: [pos] is a page, chapter or millisecond, [frac] the part of it already read. */
+data class ReadMark(val pos: Int, val frac: Float = 0f, val label: String = "", val time: Long = System.currentTimeMillis())
+
+/** Where reading stopped in one file, plus its bookmarks. */
+data class ReadState(
+    val path: String,
+    val title: String,
+    /** comic, book, pdf, djvu, video */
+    val kind: String,
+    val pos: Int = 0,
+    val frac: Float = 0f,
+    val total: Int = 0,
+    /** comics: pages, manga, webtoon ("" = the series' or the default mode) */
+    val mode: String = "",
+    val time: Long = System.currentTimeMillis(),
+    val marks: List<ReadMark> = emptyList(),
+) {
+    /** 0…1 through the whole file */
+    val progress: Float get() = if (total <= 0) 0f else ((pos + frac) / total).coerceIn(0f, 1f)
+    val finished: Boolean get() = total > 0 && progress >= .985f
+}
+
+/** Reader settings that apply to every book. */
+data class ReaderPrefs(
+    /** book text size in percent */
+    val fontSize: Int = 110,
+    /** 0 day, 1 sepia, 2 night */
+    val theme: Int = 0,
+    /** serif or sans */
+    val serif: Boolean = true,
+    val lineHeight: Float = 1.5f,
+    val margin: Int = 16,
+    /** comics: pages, manga, webtoon */
+    val comicMode: String = "pages",
+    /** webtoon auto-scroll speed, pixels per second */
+    val scrollSpeed: Int = 120,
+    /** tap on the left/right edge turns pages */
+    val tapZones: Boolean = true,
+    val keepScreenOn: Boolean = true,
+    /** the Heute card shows "Weiterlesen" */
+    val onToday: Boolean = true,
+) {
+    fun toJson(): JSONObject = JSONObject().put("fs", fontSize).put("th", theme).put("serif", serif).put("lh", lineHeight.toDouble())
+        .put("mg", margin).put("cm", comicMode).put("ss", scrollSpeed).put("tap", tapZones).put("on", keepScreenOn).put("today", onToday)
+
+    companion object {
+        fun from(o: JSONObject?): ReaderPrefs {
+            val d = ReaderPrefs()
+            o ?: return d
+            return ReaderPrefs(o.optInt("fs", d.fontSize), o.optInt("th", d.theme), o.optBoolean("serif", d.serif),
+                o.optDouble("lh", d.lineHeight.toDouble()).toFloat(), o.optInt("mg", d.margin), o.optString("cm", d.comicMode),
+                o.optInt("ss", d.scrollSpeed), o.optBoolean("tap", d.tapZones), o.optBoolean("on", d.keepScreenOn), o.optBoolean("today", d.onToday))
+        }
+    }
+}
+
+/**
+ * Reading progress, bookmarks and the comic mode per series. Kept in its own file (reading.json) so the main data file
+ * is not rewritten on every page turn; written in the background a moment after the last change.
+ */
+object Reading {
+    private var file: File? = null
+    private val states = LinkedHashMap<String, ReadState>()
+    /** series folder → comic mode */
+    private val series = HashMap<String, String>()
+    var prefs by mutableStateOf(ReaderPrefs())
+        private set
+    /** bumps on every change, so screens that show progress recompose */
+    var version by mutableStateOf(0)
+        private set
+    private val io = Executors.newSingleThreadExecutor()
+    private var cacheDir: File? = null
+
+    @Synchronized
+    fun load(ctx: Context) {
+        if (file != null) return
+        cacheDir = ctx.cacheDir
+        val f = File(ctx.filesDir, "reading.json").also { file = it }
+        val o = runCatching { JSONObject(f.readText()) }.getOrNull() ?: return
+        prefs = ReaderPrefs.from(o.optJSONObject("prefs"))
+        o.optJSONObject("series")?.let { s -> s.keys().forEach { k -> series[k] = s.optString(k) } }
+        o.optJSONArray("items")?.let { a ->
+            for (i in 0 until a.length()) runCatching {
+                val x = a.getJSONObject(i)
+                val marks = x.optJSONArray("marks")?.let { m ->
+                    (0 until m.length()).map { j -> m.getJSONObject(j).let { ReadMark(it.optInt("p"), it.optDouble("f", 0.0).toFloat(), it.optString("l"), it.optLong("t")) } }
+                } ?: emptyList()
+                val st = ReadState(x.getString("path"), x.optString("title"), x.optString("kind"), x.optInt("pos"), x.optDouble("frac", 0.0).toFloat(),
+                    x.optInt("total"), x.optString("mode"), x.optLong("time"), marks)
+                states[st.path] = st
+            }
+        }
+    }
+
+    /** The key a file is remembered under. Files opened from other apps are copies in the cache: name and size then. */
+    fun key(f: File): String {
+        val c = cacheDir
+        return if (c != null && f.absolutePath.startsWith(c.absolutePath)) "ext:${f.name}:${f.length()}" else f.absolutePath
+    }
+
+    @Synchronized
+    fun get(f: File): ReadState? = states[key(f)]
+
+    @Synchronized
+    fun update(f: File, kind: String, title: String = f.nameWithoutExtension, change: (ReadState) -> ReadState) {
+        val k = key(f)
+        val old = states[k] ?: ReadState(k, title, kind)
+        val n = change(old).copy(path = k, kind = kind, time = System.currentTimeMillis())
+        states.remove(k)
+        states[k] = n
+        // keep the 400 most recent files
+        while (states.size > 400) states.remove(states.keys.first())
+        changed()
+    }
+
+    fun savePos(f: File, kind: String, pos: Int, frac: Float, total: Int, title: String = f.nameWithoutExtension) =
+        update(f, kind, title) { it.copy(pos = pos, frac = frac, total = total, title = title) }
+
+    fun toggleMark(f: File, kind: String, m: ReadMark): Boolean {
+        var added = false
+        update(f, kind) { st ->
+            val same = st.marks.firstOrNull { it.pos == m.pos && kotlin.math.abs(it.frac - m.frac) < .02f }
+            added = same == null
+            st.copy(marks = if (same != null) st.marks - same else (st.marks + m).sortedWith(compareBy({ it.pos }, { it.frac })))
+        }
+        return added
+    }
+
+    fun removeMark(f: File, kind: String, m: ReadMark) = update(f, kind) { it.copy(marks = it.marks - m) }
+
+    @Synchronized
+    fun forget(f: File) { states.remove(key(f)); changed() }
+
+    /** Comic mode: the file's own, else its series' (= folder), else the default. */
+    @Synchronized
+    fun comicMode(f: File): String = states[key(f)]?.mode?.ifBlank { null } ?: series[f.parentFile?.absolutePath ?: ""] ?: prefs.comicMode
+
+    @Synchronized
+    fun setComicMode(f: File, mode: String, wholeSeries: Boolean) {
+        if (wholeSeries) f.parentFile?.absolutePath?.let { series[it] = mode }
+        update(f, "comic") { it.copy(mode = if (wholeSeries) "" else mode) }
+    }
+
+    fun changePrefs(p: ReaderPrefs) { prefs = p; changed() }
+
+    /** Files read lately that are not finished, newest first (for "Weiterlesen"). */
+    @Synchronized
+    fun recent(limit: Int = 3, days: Int = 30): List<ReadState> {
+        val since = System.currentTimeMillis() - days * 86_400_000L
+        return states.values.filter { it.time >= since && !it.finished && it.kind != "video" && !it.path.startsWith("ext:") && File(it.path).isFile }
+            .sortedByDescending { it.time }.take(limit)
+    }
+
+    @Synchronized
+    fun progress(path: String): Float? = states[path]?.takeIf { it.total > 0 }?.progress
+
+    private fun changed() {
+        version++
+        val f = file ?: return
+        val json = snapshot()
+        io.execute { runCatching { val tmp = File(f.path + ".tmp"); tmp.writeText(json); if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) } } }
+    }
+
+    @Synchronized
+    private fun snapshot(): String = JSONObject()
+        .put("prefs", prefs.toJson())
+        .put("series", JSONObject(series as Map<*, *>))
+        .put("items", JSONArray(states.values.map { s ->
+            JSONObject().put("path", s.path).put("title", s.title).put("kind", s.kind).put("pos", s.pos).put("frac", s.frac.toDouble())
+                .put("total", s.total).put("mode", s.mode).put("time", s.time)
+                .put("marks", JSONArray(s.marks.map { JSONObject().put("p", it.pos).put("f", it.frac.toDouble()).put("l", it.label).put("t", it.time) }))
+        })).toString()
+}

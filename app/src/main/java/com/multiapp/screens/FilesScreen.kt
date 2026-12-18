@@ -212,7 +212,7 @@ fun FilesScreen(nav: Nav) {
     var sortMenu by remember { mutableStateOf(false) }
     var remoteConf by remember { mutableStateOf<com.multiapp.data.net.ServerConf?>(null) }
     var browse by remember { mutableStateOf<File?>(null) }
-    var viewer by remember { mutableStateOf<Pair<String, File>?>(null) }
+    var viewer by remember { mutableStateOf<Pair<com.multiapp.screens.viewers.VK, File>?>(null) }
     var props by remember { mutableStateOf<File?>(null) }
     var conflicts by remember { mutableStateOf<Triple<List<File>, File, Boolean>?>(null) }
     var pending by remember { mutableStateOf<List<File>>(emptyList()) }
@@ -222,14 +222,16 @@ fun FilesScreen(nav: Nav) {
             if (a.startsWith("dir:")) view = FView.Dir(File(a.removePrefix("dir:")))
             if (a == "scan") scanning = true
             if (a == "net") view = FView.Net
+            if (a.startsWith("open:")) File(a.removePrefix("open:")).takeIf { it.isFile }?.let { f ->
+                view = FView.Dir(f.parentFile ?: FileOps.root)
+                com.multiapp.screens.viewers.Viewers.kind(f)?.let { k -> viewer = k to f }
+            }
         }
     }
     remoteConf?.let { c -> RemoteBrowser(c, nav) { remoteConf = null }; return }
     viewer?.let { (kind, f) ->
-        when (kind) {
-            "image" -> ImageViewer(f) { ch -> viewer = null; if (ch) refresh++ }
-            else -> TextEditor(f) { ch -> viewer = null; if (ch) refresh++ }
-        }
+        com.multiapp.screens.viewers.ViewerHost(f, kind, onClose = { ch -> viewer = null; if (ch) refresh++ },
+            onBrowse = { a -> viewer = null; browse = a })
         return
     }
     browse?.let { f ->
@@ -261,12 +263,15 @@ fun FilesScreen(nav: Nav) {
     }
 
     fun openFile(f: File) {
+        val k = if (f.isDirectory) null else com.multiapp.screens.viewers.Viewers.kind(f)
         when {
             f.isDirectory -> view = FView.Dir(f)
+            k == com.multiapp.screens.viewers.VK.AUDIO -> Music.play(ctx, f)
+            k == com.multiapp.screens.viewers.VK.PLAYLIST -> com.multiapp.screens.viewers.Playlists.play(ctx, f)
+            k != null -> viewer = k to f
             ArchiveOps.isArchive(f) || f.extension.lowercase() == "apk" -> browse = f
-            ownViewer(f) == "audio" -> Music.play(ctx, f)
-            ownViewer(f) != null -> viewer = ownViewer(f)!! to f
-            !FileOps.open(ctx, f) -> toast(ctx, "Keine App zum Öffnen von .${f.extension} gefunden")
+            // nothing on the phone opens it: show its bytes and checksums instead
+            !FileOps.open(ctx, f) -> viewer = com.multiapp.screens.viewers.VK.HEX to f
         }
     }
 
@@ -625,7 +630,9 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
                 else Thumb(f, 38.dp)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(f.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val sub = if (f.isDirectory) "${f.list()?.size ?: 0} Elemente" else "${fmtSize(f.length())} · ${fmtDate(f.lastModified())}"
+                    val read = if (f.isDirectory) null else com.multiapp.data.Reading.version.let { com.multiapp.data.Reading.progress(f.absolutePath) }
+                    val sub = if (f.isDirectory) "${f.list()?.size ?: 0} Elemente" else "${fmtSize(f.length())} · ${fmtDate(f.lastModified())}" +
+                        (read?.let { p -> if (p >= .985f) " · gelesen" else " · ${(p * 100).toInt()} % gelesen" } ?: "")
                     Text(if (showPath) "$sub · ${f.parentFile?.name}" else sub, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
@@ -868,11 +875,16 @@ private val thumbCache = android.util.LruCache<String, androidx.compose.ui.graph
 private fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false) {
     val k = FileOps.kind(f)
     val key = f.absolutePath + f.lastModified()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val cover = !f.isDirectory && com.multiapp.data.formats.Covers.supports(f)
     val bmp by produceState(thumbCache.get(key), key) {
-        if (value == null && (k == Kind.IMAGE || k == Kind.VIDEO)) value = withContext(Dispatchers.IO) {
+        if (value == null && (k == Kind.IMAGE || k == Kind.VIDEO || cover)) value = withContext(Dispatchers.IO) {
             runCatching {
                 val sz = android.util.Size(256, 256)
-                (if (k == Kind.IMAGE) android.media.ThumbnailUtils.createImageThumbnail(f, sz, null)
+                // books, comics, PDFs, app icons and pictures the system can't preview (SVG, RAW, AVIF)
+                if (cover) com.multiapp.data.formats.Covers.load(ctx, f)?.asImageBitmap()
+                    ?: (if (k == Kind.IMAGE) android.media.ThumbnailUtils.createImageThumbnail(f, sz, null).asImageBitmap() else null)
+                else (if (k == Kind.IMAGE) android.media.ThumbnailUtils.createImageThumbnail(f, sz, null)
                 else android.media.ThumbnailUtils.createVideoThumbnail(f, sz, null)).asImageBitmap()
             }.getOrNull()?.also { thumbCache.put(key, it) }
         }
@@ -897,7 +909,8 @@ private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> 
             val sel = f in selected
             Box(Modifier.aspectRatio(1f).clip(rs(12)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 .combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })) {
-                val media = FileOps.kind(f).let { it == Kind.IMAGE || it == Kind.VIDEO }
+                val media = FileOps.kind(f).let { it == Kind.IMAGE || it == Kind.VIDEO } ||
+                    f.extension.lowercase() in setOf("epub", "pdf", "cbz", "cbr", "cb7", "cbt", "fb2", "fbz")
                 if (f.isDirectory) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IconTile(Icons.Rounded.Folder, Color(0xFFF2B134), 48.dp) }
                 else if (media) Thumb(f, 48.dp, fill = true)
                 else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Thumb(f, 48.dp) }

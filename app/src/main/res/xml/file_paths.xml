@@ -8,6 +8,9 @@
     <cache-path name="picked" path="picked/" />
     <cache-path name="share" path="share/" />
     <cache-path name="scan" path="scan/" />
+    <!-- Files opened from other apps (copied here) and mail attachments, handed on with "In anderer App öffnen" -->
+    <cache-path name="opened" path="opened/" />
+    <cache-path name="mailatt" path="mail-att/" />
     <!-- Tresor: a decrypted copy only while it is opened in another app (deleted when the Tresor closes) -->
     <cache-path name="tresor" path="tresor-open/" />
     <external-path name="external" path="." />
