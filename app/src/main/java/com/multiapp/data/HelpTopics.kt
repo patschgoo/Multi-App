@@ -19,7 +19,7 @@ object Help {
 
     /** Help chapter for each area of the app, for "Hilfe zu …" in its menu. */
     val forModule = mapOf("KALENDER" to "kalender", "AUFGABEN" to "aufgaben", "NOTIZEN" to "notizen", "DATEIEN" to "dateien",
-        "RECHNER" to "rechner", "UHR" to "uhr", "ARCHIVE" to "archive", "APPS" to "apps", "EINSTELLUNGEN" to "einstellungen")
+        "RECHNER" to "rechner", "UHR" to "uhr", "ARCHIVE" to "archive", "APPS" to "apps", "WERKZEUGE" to "werkzeuge", "TRESOR" to "tresor", "EINSTELLUNGEN" to "einstellungen")
 
     /** Small symbols that tips show inline, written as {name} in the text. */
     val symbolWords = mapOf("add" to "Plus", "apps" to "Raster", "search" to "Lupe", "eye" to "Auge", "tune" to "Regler", "more" to "Mehr")
@@ -113,10 +113,10 @@ object Help {
     val topics = listOf(
         HelpTopic("start", "Startseite", "Heute-Karte, Kacheln, Suche und das Plus", listOf(
             "Heute-Karte" to "Zeigt Termine, Aufgaben für heute, eine angeheftete Notiz und Countdowns. Sie nimmt höchstens 40 % der Höhe ein; an vollen Tagen zeigt „+ N weitere“ den ganzen Tag. Mit dem Auge {eye} ausblenden, unter Einstellungen › Startseite wieder einblenden und einzelne Teile wählen.",
-            "Kacheln" to "Tippen öffnet den Bereich. Reihenfolge ändern und Kacheln ausblenden: Regler-Symbol {tune} oben rechts oder Einstellungen › Startseite. Alles passt auf einen Bildschirm.",
+            "Kacheln" to "Tippen öffnet den Bereich. Reihenfolge ändern und Kacheln ausblenden: Regler-Symbol {tune} oben rechts oder Einstellungen › Startseite. Alles passt auf einen Bildschirm: Werden die Kacheln bei vielen Bereichen zu niedrig, rückt die Startseite sie von selbst in eine Spalte mehr.",
             "Plus-Knopf" to "Neuer Termin, neue Aufgabe, Notiz, Checkliste oder Foto-Notiz direkt von der Startseite.",
             "Suche" to "Lupe {search} oben: sucht gleichzeitig in Aufgaben, Notizen, Terminen und Dateinamen.",
-            "QR-Code" to "QR- und Barcodes scannen: Links öffnen, WLAN verbinden, Kontakte und Termine speichern oder als Notiz behalten.",
+            "QR-Code" to "QR- und Barcodes mit dem eigenen Scanner lesen (auch aus einem Bild, mit Taschenlampe und Verlauf): Links öffnen, WLAN verbinden, Kontakte und Termine speichern oder als Notiz behalten.",
             "Zwischen Bereichen wechseln" to "In jedem Bereich oben das Raster-Symbol {apps}: alle Bereiche als Liste, dazu das runde Fragezeichen für die Hilfe zu dem Bereich, in dem du gerade bist. Mit „Wischen zwischen Bereichen“ (Einstellungen › Bedienung) auch durch Wischen nach links oder rechts.",
             "Anordnung" to "Regler-Symbol {tune} oben rechts: 2 Spalten, 3 Spalten oder Liste, Kachelgröße, neutrale oder getönte Kacheln.",
             "Eigene Kachel" to "Kachel lange drücken (oder im Regler-Menü auf ihr Symbol tippen): eigene Farbe und eigenes Symbol. „Zurücksetzen“ stellt das Original wieder her.",
@@ -125,7 +125,7 @@ object Help {
         HelpTopic("kalender", "Kalender", "Monat, Woche, Liste, Feiertage und der Offline-Kalender", listOf(
             "Ansichten" to "Oben zwischen Monat, Woche und Liste wechseln. Die Liste zeigt die nächsten 90 Tage.",
             "Monatsansicht anpassen" to "Einstellungen › Kalender und Feiertage › Ansicht: Termine als Punkte, Balken oder Titel, Wochenenden hervorheben und vergangene Tage abdunkeln.",
-            "Neuer Termin" to "Plus-Knopf {add}: ein großes Fenster mit Zeit, Wiederholung, Ort, mehreren Erinnerungen, Kalender, Farbe und Notiz. Das Fenster ist nur so groß wie nötig und wächst mit der Notiz. Tippen auf einen Termin öffnet ihn zum Bearbeiten.",
+            "Neuer Termin" to "Plus-Knopf {add}: ein großes Fenster mit Zeit, Wiederholung, Ort, mehreren Erinnerungen, Kalender, Farbe und Notiz. Das Fenster ist nur so groß wie nötig und wächst mit der Notiz. Tippen auf einen Termin öffnet ihn zum Bearbeiten; dort auch „Duplizieren“ für eine Kopie.",
             "Offline-Kalender" to "Kalender „Multi-App (nur auf diesem Handy)“: Termine ohne Konto und ohne Internet, mit Erinnerungen und Wiederholung. Sie sind in der Sicherung enthalten.",
             "Handy-Kalender" to "Mit der Kalender-Berechtigung zeigt und bearbeitet Multi-App die Kalender des Handys, z. B. Google Kalender, und bleibt mit ihnen synchron. Unter Einstellungen › Kalender und Feiertage › Welche Termine wählst du Handy-Kalender, Nur in Multi-App (offline) oder Beides.",
             "Feiertage" to "Einstellungen › Kalender und Feiertage: Land und Region wählen (jedes Land; für Länder ohne eingebaute Regeln nur, wenn du das Laden aus dem Internet erlaubst), welche Arten von Tagen gezeigt werden (gesetzlich, christlich, jüdisch, islamisch, hinduistisch, orthodox, Aktionstage), einzelne Tage ausblenden und weitere Länder in eigener Farbe.",
@@ -144,7 +144,10 @@ object Help {
             "Plane deinen Tag" to "Vorschläge aus überfälligen und bald fälligen Aufgaben für Mein Tag, optional mit Benachrichtigung am Morgen.",
             "Wiederholen" to "Täglich, wöchentlich, monatlich, jährlich oder eigene Regeln: alle N Tage/Wochen/Monate, bestimmte Wochentage, mit Ende oder ab Erledigung.",
             "Erinnerungen" to "Kommen auf die Minute. In der Benachrichtigung „Erledigt“ oder „10 Min. später“.",
-            "Importieren" to "Aufgaben aus Text oder über das Teilen-Menü anderer Apps anlegen. {more} › „Aus anderer App übernehmen“ liest Google Tasks (Takeout), Todoist, TickTick und andere CSV-Listen.",
+            "Importieren" to "Aufgaben aus Text oder über das Teilen-Menü anderer Apps anlegen. {more} › „Aus anderer App übernehmen“ liest Google Tasks (Takeout), Todoist, TickTick und andere CSV-Listen. Mehrere Zeilen auf einmal ins Eingabefeld einfügen: jede Zeile wird eine Aufgabe.",
+            "Sortieren und teilen" to "{more} › „Sortieren …“ für jede Liste einzeln: wichtige zuerst, nach Fälligkeit, alphabetisch, neueste oder älteste zuerst. {more} › „Liste als Text teilen“ schickt die Liste z. B. per Messenger.",
+            "Schritt zur Aufgabe" to "In einer Aufgabe beim Schritt auf den Pfeil nach oben tippen: der Schritt wird eine eigene Aufgabe in derselben Liste.",
+            "Gewohnheiten" to "Der Chip „Gewohnheiten“ über den Listen: jeden Tag (oder an gewählten Wochentagen) einmal abhaken. Die Karte zeigt die Serie 🔥, den Rekord und wie oft in 30 Tagen. Die letzten 7 Tage lassen sich antippen, falls du einen Tag vergessen hast. Freie Tage unterbrechen die Serie nicht. Optional eine tägliche Erinnerung, die nur kommt, wenn noch nicht abgehakt; „Erledigt“ geht direkt in der Benachrichtigung.",
         )),
         HelpTopic("notizen", "Notizen", "Ordner, Checklisten, Sperre, Vorlagen und Versionen", listOf(
             "Notizen und Checklisten" to "Plus-Knopf {add}: Notiz, Checkliste, aus Vorlage oder Foto-Notiz. Mit Farben, Ordnern, Fotos und Anheften. Alles speichert sich automatisch. Das Suchfeld steht immer oben.",
@@ -156,6 +159,8 @@ object Help {
             "Papierkorb" to "Gelöschte Notizen bleiben 30 Tage im Papierkorb ({more} › Papierkorb), mit „Rückgängig“ direkt nach dem Löschen.",
             "Erinnerung" to "Eine Notiz kann zu einer Uhrzeit erinnern.",
             "Importieren" to ".txt- und .md-Dateien oder ganze Ordner als Notizen übernehmen. {more} › „Aus anderer App übernehmen“ liest Simple Notepad (.snz), Google Keep (Takeout), Evernote (.enex), ColorNote, Notion und Obsidian.",
+            "Checklisten-Werkzeuge" to "In einer Checkliste unter {more}: alle abhaken oder abwählen, erledigte nach unten, erledigte löschen.",
+            "Suchen und Ersetzen" to "In einer Textnotiz {more} › „Suchen und Ersetzen“, mit Zählung von Wörtern und Zeichen.",
         )),
         HelpTopic("notizenansicht", "Notizen-Ansicht", "Kacheln, Liste, Vorschau und Sortierung", listOf(
             "Ansicht" to "Einstellungen › Aufgaben und Notizen: Kacheln, Liste oder große Karten, Vorschau mit 1 Zeile, 3 Zeilen oder allem Text.",
@@ -170,7 +175,8 @@ object Help {
             "Lesezeichen" to "Ordner merken, auch auf SD-Karte und im Netzwerk. Ordner als Verknüpfung auf den Startbildschirm legen, Lesezeichen-Widget.",
             "Eigenschaften" to "Größe, Ordnergröße, Datum und Prüfsummen (MD5, SHA-256).",
             "Papierkorb" to "Gelöschte Dateien landen im Ordner .Papierkorb-MultiApp auf demselben Speicher (intern, SD-Karte oder USB-Stick) und werden nach 30 Tagen gelöscht. Er übersteht eine Neuinstallation. „Endgültig löschen“ fragt vorher.",
-            "Speicheranalyse" to "Große und doppelte Dateien finden und aufräumen.",
+            "Speicheranalyse" to "Große und doppelte Dateien finden und aufräumen. Ist der Speicher zu 90 % voll, warnt die Dateien-Kachel auf der Startseite.",
+            "Auswahl" to "Lange tippen wählt aus. Oben {more}: „Auswahl umkehren“, „Mit Werkzeugen bearbeiten“ (PDF oder Bild) und „In den Tresor“.",
             "APKs installieren" to "APK, APKS, XAPK und APKM direkt installieren. Die Liste zeigt, ob eine Datei neuer als die installierte App ist.",
         )),
         HelpTopic("lesen", "Lesen und Betrachter", "Comics, E-Books, PDF und alle anderen Formate", listOf(
@@ -192,14 +198,36 @@ object Help {
             "Sicherheit" to "Beides läuft nur, solange du es einschaltest (Benachrichtigung mit „Stoppen“) und höchstens 30 Minuten ohne Nutzung, nur im WLAN oder mit eingeschaltetem Hotspot und nur für Geräte im selben Netz. Nach 10 falschen Codes ist Schluss, bis du es neu startest.",
         )),
         HelpTopic("scanner", "Scanner", "Dokumente scannen und Text erkennen", listOf(
-            "Scannen" to "Dateien › Dokument scannen: die Seite wird erkannt und automatisch aufgenommen. Zuschneiden mit Lupe, Verbesserung (Auto, Graustufen, Schwarzweiß, Farbe+).",
+            "Scannen" to "Werkzeuge › Dokument scannen oder Dateien › Dokument scannen: die Seite wird erkannt und automatisch aufgenommen. Zuschneiden mit Lupe, Verbesserung (Auto, Graustufen, Schwarzweiß, Farbe+).",
             "PDF" to "Gespeichert als durchsuchbares PDF in Dokumente/Scans, mit Namensvorschlag wie „Rechnung Telekom 2026-12“.",
             "Text" to "Den Text einer Seite erkennen (auf dem Handy, ohne Internet), kopieren oder als Notiz speichern.",
+        )),
+        HelpTopic("werkzeuge", "Werkzeuge", "PDF, Bilder, Dokument-Scanner und QR-Code", listOf(
+            "PDF zusammenfügen" to "Mehrere PDFs wählen, Reihenfolge mit den Pfeilen ändern, zu einer PDF zusammenfügen.",
+            "PDF teilen" to "Seitenbereiche wie „1-3, 5, 8-“ (jeder Bereich eine Datei) oder jede Seite als eigene PDF.",
+            "Seiten ordnen" to "Alle Seiten als Vorschau. Eine Seite antippen, dann verschieben, drehen oder löschen, und als neue PDF speichern.",
+            "Unterschreiben" to "Unterschrift mit dem Finger zeichnen (bleibt nur auf dem Handy gespeichert), Seite wählen, Unterschrift hinschieben und in der Größe anpassen.",
+            "Formulare" to "Ausfüllbare PDF-Formulare: Textfelder, Kästchen und Auswahllisten. „Fixieren“ macht daraus normalen Text, der sich nicht mehr ändern lässt.",
+            "Bilder" to "Ein Bild zuschneiden (frei oder 1:1, 4:3, 3:2, 16:9, 9:16) und drehen, oder viele auf einmal verkleinern (Prozent oder höchstens 1080/1600/2048 Pixel), als JPG, PNG oder WebP mit wählbarer Qualität.",
+            "Standort entfernen" to "„Standort entfernen“ löscht nur die GPS-Daten, Bild und Qualität bleiben gleich. „Alle Daten“ entfernt auch Kamera, Datum und Co. Gut vor dem Teilen.",
+            "Wo landet was" to "PDFs in Dokumente/Multi-App/PDF, Bilder in Bilder/Multi-App. Das Original bleibt immer unverändert. Danach direkt Öffnen oder Teilen.",
+            "Dokument scannen" to "Öffnet den Scanner (siehe „Scanner“).",
+            "QR-Code" to "Eigener Scanner in Multi-App: Code in den Rahmen halten, mit Taschenlampe, oder einen Code aus einem Bild der Galerie lesen. Die letzten 100 Scans stehen im Verlauf (nur auf dem Handy). Läuft offline; die Kamera braucht einmal die Erlaubnis.",
+            "Aus Dateien" to "In Dateien eine PDF oder ein Bild lange antippen, dann {more} › „Mit Werkzeugen bearbeiten“.",
+        )),
+        HelpTopic("tresor", "Tresor", "Verschlüsselte Fotos und Dateien", listOf(
+            "Einrichten" to "Beim ersten Öffnen ein Tresor-Passwort festlegen. Wer es vergisst, kommt nicht mehr an die Dateien; es gibt keine Hintertür.",
+            "Hineinlegen" to "„Hinzufügen“ oder in Dateien lange tippen › {more} › „In den Tresor“. Danach fragt die App, ob die Originale gelöscht werden sollen, damit sie nicht mehr in der Galerie stehen.",
+            "Verschlüsselung" to "AES-256, auch Dateinamen und Vorschaubilder. Ohne Passwort kann niemand die Dateien öffnen, auch nicht über einen PC.",
+            "Fingerabdruck" to "{more} › „Mit Fingerabdruck öffnen“. Werden am Handy Fingerabdrücke geändert, geht wieder nur das Passwort.",
+            "Ansehen und herausholen" to "Bilder zeigt der Tresor selbst. Andere Dateien öffnen in einer App über eine kurzzeitige Kopie, die beim Schließen gelöscht wird. Lange tippen zum Auswählen, dann „Herausholen“ in einen Ordner oder löschen.",
+            "Schließen" to "Mit dem Schloss oben, und von selbst nach 30 Sekunden im Hintergrund oder wenn die App-Sperre greift.",
+            "Neues Handy" to "Der Tresor ist nicht in der normalen Sicherung. {more} › „Tresor sichern …“ speichert ihn verschlüsselt als ZIP; auf dem neuen Handy mit „Tresor wiederherstellen …“ und demselben Passwort öffnen.",
         )),
         HelpTopic("archive", "Archive", "Packen, entpacken und hineinschauen", listOf(
             "Entpacken" to "RAR4/RAR5, 7z, ZIP, TAR, GZ, BZ2, XZ, ISO, CAB und mehr, mit Passwort und geteilten Archiven.",
             "Hineinschauen" to "Ein Archiv in Dateien antippen: durch Ordner gehen, einzelne Dateien öffnen oder nur ausgewählte entpacken.",
-            "Packen" to "Als ZIP, 7z (AES-256 mit Passwort) oder TAR.",
+            "Packen" to "Als ZIP, 7z (AES-256 mit Passwort) oder TAR, mit wählbarer Kompression: Speichern, Schnell, Normal oder Beste.",
             "Testen" to "Prüft, ob ein Archiv beschädigt ist.",
         )),
         HelpTopic("rechner", "Rechner", "Rechnen, Umrechnen und Werkzeuge", listOf(

@@ -1,0 +1,433 @@
+package com.multiapp.screens
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.documentfile.provider.DocumentFile
+import androidx.fragment.app.FragmentActivity
+import com.multiapp.data.ErrorText
+import com.multiapp.data.Safe
+import com.multiapp.data.ToolFiles
+import com.multiapp.ui.ConfirmDialog
+import com.multiapp.ui.Nav
+import com.multiapp.ui.fmtDate
+import com.multiapp.ui.fmtSize
+import com.multiapp.ui.rs
+import com.multiapp.ui.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.LocalDate
+
+private val SafeViolet = Color(0xFF5E35B1)
+
+private fun bioPossible(ctx: android.content.Context) =
+    BiometricManager.from(ctx).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+
+/** Shows the fingerprint prompt bound to [cipher]; [onOk] gets the unlocked cipher. */
+private fun bioPrompt(act: FragmentActivity, title: String, cipher: javax.crypto.Cipher, onOk: (javax.crypto.Cipher) -> Unit) {
+    val p = BiometricPrompt(act, ContextCompat.getMainExecutor(act), object : BiometricPrompt.AuthenticationCallback() {
+        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { result.cryptoObject?.cipher?.let(onOk) }
+    })
+    p.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(title).setSubtitle("Fingerabdruck")
+        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG).setNegativeButtonText("Passwort eingeben").build(),
+        BiometricPrompt.CryptoObject(cipher))
+}
+
+/** Tresor: encrypted files and photos. [handover] = "add:<paths separated by newlines>" from Dateien. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val act = ctx as? FragmentActivity
+    val scope = rememberCoroutineScope()
+    var exists by remember { mutableStateOf(Safe.exists(ctx)) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    val selected = remember { mutableStateListOf<Long>() }
+    var viewing by remember { mutableStateOf<Safe.Item?>(null) }
+    var askDeleteOriginals by remember { mutableStateOf<List<Pair<Uri?, File?>>>(emptyList()) }
+    var menu by remember { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf("") }
+    var pendingPaths by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    LaunchedEffect(handover) {
+        val h = handover ?: return@LaunchedEffect
+        onHandled()
+        if (h.startsWith("add:")) pendingPaths = h.removePrefix("add:").split('\n').filter { it.isNotBlank() }
+    }
+
+    suspend fun importAll(sources: List<Pair<Uri?, File?>>) {
+        busy = "Wird verschlüsselt …"
+        val added = mutableListOf<Safe.Item>()
+        var failed = 0
+        withContext(Dispatchers.IO) {
+            sources.forEach { (u, f) ->
+                runCatching {
+                    if (u != null) {
+                        val name = ToolFiles.displayName(ctx, u)
+                        (ctx.contentResolver.openInputStream(u) ?: error("nicht lesbar")).use { added += Safe.add(ctx, name, ToolFiles.mime(ctx, u, name), it) }
+                    } else if (f != null) {
+                        val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "application/octet-stream"
+                        f.inputStream().use { added += Safe.add(ctx, f.name, mime, it) }
+                    }
+                }.onFailure { failed++ }
+            }
+        }
+        Safe.items.addAll(added)
+        withContext(Dispatchers.IO) { runCatching { Safe.commit(ctx) } }
+        busy = null
+        if (failed > 0) toast(ctx, "$failed Dateien konnten nicht übernommen werden")
+        if (added.isNotEmpty()) askDeleteOriginals = sources
+    }
+
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l: List<Uri> ->
+        if (l.isNotEmpty()) scope.launch { importAll(l.map { it to null }) }
+    }
+    val exportTo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree: Uri? ->
+        if (tree == null) return@rememberLauncherForActivityResult
+        val list = Safe.items.filter { it.id in selected }
+        scope.launch {
+            busy = "Wird entschlüsselt …"
+            val n = withContext(Dispatchers.IO) {
+                val dir = DocumentFile.fromTreeUri(ctx, tree) ?: return@withContext 0
+                list.count { it2 ->
+                    runCatching {
+                        val d = dir.createFile(it2.mime.ifBlank { "application/octet-stream" }, it2.name) ?: error("x")
+                        (ctx.contentResolver.openOutputStream(d.uri) ?: error("x")).use { o -> Safe.decryptTo(ctx, it2, o) }
+                    }.isSuccess
+                }
+            }
+            busy = null
+            selected.clear()
+            toast(ctx, "$n von ${list.size} Dateien herausgeholt (sie bleiben auch im Tresor)")
+        }
+    }
+    val backupTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u: Uri? ->
+        if (u != null) scope.launch {
+            busy = "Tresor wird gesichert …"
+            val r = withContext(Dispatchers.IO) { runCatching { (ctx.contentResolver.openOutputStream(u) ?: error("x")).use { Safe.exportZip(ctx, it) } } }
+            busy = null
+            toast(ctx, if (r.isSuccess) "Tresor gesichert (verschlüsselt, gleiches Passwort)" else "Sichern fehlgeschlagen")
+        }
+    }
+    val restoreFrom = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? ->
+        if (u != null) scope.launch {
+            busy = "Tresor wird wiederhergestellt …"
+            val ok = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(u)?.use { Safe.importZip(ctx, it) } ?: false }.getOrDefault(false) }
+            busy = null
+            exists = Safe.exists(ctx)
+            toast(ctx, if (ok) "Tresor wiederhergestellt. Mit dem Passwort dieses Tresors öffnen." else "Das ist keine Tresor-Sicherung")
+        }
+    }
+
+    // files from Dateien wait until the Tresor is open
+    LaunchedEffect(Safe.open, pendingPaths) {
+        if (Safe.open && pendingPaths.isNotEmpty()) {
+            val l = pendingPaths.map { File(it) }.filter { it.isFile }
+            pendingPaths = emptyList()
+            importAll(l.map { null to it })
+        }
+    }
+
+    Scaffold(topBar = {
+        ToolBar(if (selected.isNotEmpty()) "${selected.size} gewählt" else "Tresor", nav, onBack = { if (selected.isNotEmpty()) selected.clear() else onBack() }) {
+            if (Safe.open) {
+                if (selected.isNotEmpty()) {
+                    IconButton(onClick = { exportTo.launch(null) }) { Icon(Icons.Rounded.Output, "Herausholen") }
+                    IconButton(onClick = { dialog = "delete" }) { Icon(Icons.Rounded.Delete, "Löschen") }
+                } else {
+                    IconButton(onClick = { Safe.close(ctx) }) { Icon(Icons.Rounded.Lock, "Tresor schließen") }
+                }
+            }
+            if (exists) Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                DropdownMenu(menu, { menu = false }) {
+                    if (Safe.open) {
+                        if (selected.isEmpty()) DropdownMenuItem(text = { Text("Alle auswählen") }, onClick = { menu = false; selected.addAll(Safe.items.map { it.id }) })
+                        DropdownMenuItem(text = { Text("Passwort ändern") }, onClick = { menu = false; dialog = "pw" })
+                        if (bioPossible(ctx)) DropdownMenuItem(text = { Text(if (Safe.bioEnabled(ctx)) "Fingerabdruck ausschalten" else "Mit Fingerabdruck öffnen") }, onClick = {
+                            menu = false
+                            if (Safe.bioEnabled(ctx)) { Safe.disableBio(ctx); toast(ctx, "Fingerabdruck aus") }
+                            else {
+                                val c = Safe.bioCipher(ctx, forOpen = false)
+                                if (c == null || act == null) toast(ctx, "Auf diesem Handy nicht möglich")
+                                else bioPrompt(act, "Fingerabdruck für den Tresor", c) { ok -> toast(ctx, if (Safe.enableBio(ctx, ok)) "Tresor öffnet jetzt auch mit Fingerabdruck" else "Hat nicht geklappt") }
+                            }
+                        })
+                        DropdownMenuItem(text = { Text("Tresor sichern …") }, onClick = { menu = false; backupTo.launch("Multi-App-Tresor-${LocalDate.now()}.zip") })
+                    }
+                    DropdownMenuItem(text = { Text("Tresor wiederherstellen …") }, onClick = { menu = false; dialog = "restore" })
+                    DropdownMenuItem(text = { Text("Tresor löschen …") }, onClick = { menu = false; dialog = "wipe" })
+                }
+            }
+        }
+    }, floatingActionButton = {
+        if (Safe.open && selected.isEmpty() && busy == null) ExtendedFloatingActionButton(onClick = { pick.launch(arrayOf("*/*")) },
+            icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Hinzufügen") }, containerColor = SafeViolet, contentColor = Color.White)
+    }) { pad ->
+        Box(Modifier.padding(pad).fillMaxSize()) {
+            when {
+                !exists -> SafeCreate(onRestore = { restoreFrom.launch(arrayOf("application/zip", "application/octet-stream")) }) { pw ->
+                    scope.launch {
+                        busy = "Tresor wird angelegt …"
+                        val r = withContext(Dispatchers.IO) { runCatching { Safe.create(ctx, pw) } }
+                        busy = null
+                        r.onSuccess { exists = true }.onFailure { toast(ctx, "Fehler: " + ErrorText.of(it)) }
+                    }
+                }
+                !Safe.open -> SafeUnlock(
+                    bio = Safe.bioEnabled(ctx) && bioPossible(ctx) && act != null,
+                    onBio = {
+                        val c = Safe.bioCipher(ctx, forOpen = true)
+                        if (c == null || act == null) toast(ctx, "Fingerabdruck geht nicht mehr, bitte das Passwort eingeben")
+                        else bioPrompt(act, "Tresor öffnen", c) { ok ->
+                            scope.launch { val r = withContext(Dispatchers.IO) { Safe.unlockBio(ctx, ok) }; if (!r) toast(ctx, "Hat nicht geklappt") }
+                        }
+                    },
+                ) { pw ->
+                    scope.launch {
+                        busy = "Wird geöffnet …"
+                        val ok = withContext(Dispatchers.IO) { runCatching { Safe.unlock(ctx, pw) }.getOrDefault(false) }
+                        busy = null
+                        if (!ok) toast(ctx, "Falsches Passwort")
+                    }
+                }
+                Safe.items.isEmpty() -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(Icons.Rounded.Lock, null, Modifier.size(64.dp), tint = SafeViolet)
+                    Text("Der Tresor ist leer", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
+                    Text("Mit „Hinzufügen“ Fotos und Dateien hineinlegen. Sie werden verschlüsselt und sind nur hier mit deinem Passwort zu sehen. In Dateien geht es auch über ⋮ › „In den Tresor“.",
+                        textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                }
+                else -> Column {
+                    Text("${Safe.items.size} Dateien · ${fmtSize(Safe.totalSize())} · verschlüsselt", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+                    LazyVerticalGrid(GridCells.Adaptive(108.dp), contentPadding = PaddingValues(10.dp, 4.dp, 10.dp, 88.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(Safe.items.sortedByDescending { it.added }, key = { it.id }) { it2 ->
+                            val sel = it2.id in selected
+                            val thumb by produceState<Bitmap?>(null, it2.id, Safe.version) {
+                                value = if (it2.hasThumb) withContext(Dispatchers.IO) { Safe.thumb(ctx, it2.id) } else null
+                            }
+                            Column(Modifier.clip(rs(12)).border(if (sel) 3.dp else 0.dp, if (sel) SafeViolet else Color.Transparent, rs(12))
+                                .combinedClickable(onLongClick = { if (sel) selected.remove(it2.id) else selected.add(it2.id) }) {
+                                    if (selected.isNotEmpty()) { if (sel) selected.remove(it2.id) else selected.add(it2.id) }
+                                    else viewing = it2
+                                }) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
+                                    val t = thumb
+                                    if (t != null) Image(t.asImageBitmap(), it2.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    else Icon(iconFor(it2.mime), null, Modifier.size(40.dp), tint = SafeViolet)
+                                    if (sel) Icon(Icons.Rounded.CheckCircle, null, tint = SafeViolet, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
+                                }
+                                Text(it2.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(4.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            busy?.let { b ->
+                Surface(Modifier.align(Alignment.BottomCenter).padding(16.dp), shape = rs(16), tonalElevation = 6.dp, shadowElevation = 4.dp) {
+                    Box(Modifier.padding(horizontal = 16.dp)) { BusyRow(b) }
+                }
+            }
+        }
+    }
+
+    viewing?.let { v -> SafeViewer(v, onDismiss = { viewing = null }) }
+
+    if (askDeleteOriginals.isNotEmpty()) AlertDialog(
+        onDismissRequest = { askDeleteOriginals = emptyList() },
+        title = { Text("Originale löschen?") },
+        text = { Text("Die Dateien liegen jetzt verschlüsselt im Tresor. Sollen die unverschlüsselten Originale gelöscht werden, damit sie nicht mehr in der Galerie oder in Dateien zu sehen sind?") },
+        confirmButton = {
+            TextButton(onClick = {
+                val l = askDeleteOriginals; askDeleteOriginals = emptyList()
+                scope.launch {
+                    val n = withContext(Dispatchers.IO) {
+                        l.count { (u, f) ->
+                            runCatching {
+                                if (f != null) f.delete().also { ok -> if (ok) android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.path), null, null) }
+                                else android.provider.DocumentsContract.deleteDocument(ctx.contentResolver, u!!)
+                            }.getOrDefault(false)
+                        }
+                    }
+                    toast(ctx, if (n == l.size) "Originale gelöscht" else "$n von ${l.size} Originalen gelöscht. Die übrigen bitte in der Galerie löschen.")
+                }
+            }) { Text("Löschen") }
+        },
+        dismissButton = { TextButton(onClick = { askDeleteOriginals = emptyList() }) { Text("Behalten") } },
+    )
+
+    when (dialog) {
+        "delete" -> ConfirmDialog("Aus dem Tresor löschen?", "${selected.size} Dateien werden endgültig gelöscht.", onDismiss = { dialog = "" }) {
+            val ids = selected.toSet(); selected.clear()
+            scope.launch(Dispatchers.IO) { Safe.delete(ctx, ids) }
+        }
+        "wipe" -> ConfirmDialog("Ganzen Tresor löschen?", "Alle Dateien im Tresor werden endgültig gelöscht. Das geht auch ohne Passwort (falls du es vergessen hast).", onDismiss = { dialog = "" }) {
+            Safe.wipe(ctx); exists = false
+        }
+        "restore" -> ConfirmDialog("Tresor wiederherstellen?", "Eine Tresor-Sicherung ersetzt den Tresor auf diesem Handy" +
+            if (exists) " mit allen Dateien darin." else ".", confirm = "Datei wählen", onDismiss = { dialog = "" }) {
+            restoreFrom.launch(arrayOf("application/zip", "application/octet-stream"))
+        }
+        "pw" -> PasswordDialog("Neues Tresor-Passwort", confirm = true, onDismiss = { dialog = "" }) { pw ->
+            dialog = ""
+            scope.launch {
+                busy = "Passwort wird geändert …"
+                val r = withContext(Dispatchers.IO) { runCatching { Safe.changePassword(ctx, pw) } }
+                busy = null
+                toast(ctx, if (r.isSuccess) "Passwort geändert" else "Hat nicht geklappt")
+            }
+        }
+    }
+}
+
+private fun iconFor(mime: String) = when {
+    mime.startsWith("image/") -> Icons.Rounded.Image
+    mime.startsWith("video/") -> Icons.Rounded.Movie
+    mime.startsWith("audio/") -> Icons.Rounded.MusicNote
+    mime == "application/pdf" -> Icons.Rounded.PictureAsPdf
+    mime.startsWith("text/") -> Icons.Rounded.Description
+    else -> Icons.Rounded.InsertDriveFile
+}
+
+@Composable
+private fun SafeCreate(onRestore: () -> Unit, onCreate: (String) -> Unit) {
+    var a by remember { mutableStateOf("") }
+    var b by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(Icons.Rounded.Lock, null, Modifier.size(56.dp), tint = SafeViolet)
+        Text("Tresor einrichten", style = MaterialTheme.typography.headlineSmall)
+        Text("Fotos und Dateien im Tresor werden mit AES-256 verschlüsselt, auch ihre Namen. Ohne das Passwort kann sie niemand öffnen, auch nicht über einen PC. Später kannst du zusätzlich den Fingerabdruck erlauben.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Wichtig: Wer das Passwort vergisst, kommt nicht mehr an die Dateien. Es gibt keine Hintertür.",
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(a, { a = it }, label = { Text("Passwort (mind. 4 Zeichen)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(b, { b = it }, label = { Text("Passwort wiederholen") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+            isError = b.isNotEmpty() && a != b, modifier = Modifier.fillMaxWidth())
+        Button(enabled = a.length >= 4 && a == b, onClick = { onCreate(a) }, modifier = Modifier.fillMaxWidth()) { Text("Tresor anlegen") }
+        TextButton(onClick = onRestore) { Text("Tresor aus einer Sicherung wiederherstellen") }
+    }
+}
+
+@Composable
+private fun SafeUnlock(bio: Boolean, onBio: () -> Unit, onPw: (String) -> Unit) {
+    var pw by remember { mutableStateOf("") }
+    LaunchedEffect(bio) { if (bio) onBio() }
+    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(Icons.Rounded.Lock, null, Modifier.size(64.dp), tint = SafeViolet)
+        Text("Tresor ist verschlossen", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(vertical = 12.dp))
+        OutlinedTextField(pw, { pw = it }, label = { Text("Tresor-Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        Button(enabled = pw.isNotEmpty(), onClick = { onPw(pw); pw = "" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Öffnen") }
+        if (bio) OutlinedButton(onClick = onBio, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.Fingerprint, null); Spacer(Modifier.width(8.dp)); Text("Mit Fingerabdruck")
+        }
+        Text("Der Tresor schließt sich von selbst, wenn Multi-App länger als 30 Sekunden im Hintergrund ist.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+
+/** Pictures are shown inside the app (never written decrypted); other files open in another app from a temporary copy. */
+@Composable
+private fun SafeViewer(item: Safe.Item, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var rename by remember { mutableStateOf(false) }
+    val bm by produceState<Bitmap?>(null, item.id) {
+        if (item.mime.startsWith("image/")) value = withContext(Dispatchers.IO) {
+            Safe.bytes(ctx, item.id)?.let { b ->
+                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size, o)
+                var s = 1
+                while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 2400) s *= 2
+                val raw = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = s })
+                val rot = runCatching { androidx.exifinterface.media.ExifInterface(b.inputStream()).rotationDegrees }.getOrDefault(0)
+                raw?.let { com.multiapp.data.ImageOps.turn(it, rot) }
+            }
+        }
+    }
+    fun openExternal(share: Boolean) {
+        scope.launch {
+            val f = withContext(Dispatchers.IO) { runCatching { Safe.tempCopy(ctx, item) }.getOrNull() }
+            if (f == null) { toast(ctx, "Konnte nicht entschlüsselt werden"); return@launch }
+            val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+            val i = if (share) Intent(Intent.ACTION_SEND).setType(item.mime).putExtra(Intent.EXTRA_STREAM, uri)
+                else Intent(Intent.ACTION_VIEW).setDataAndType(uri, item.mime)
+            runCatching { ctx.startActivity(Intent.createChooser(i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), if (share) "Teilen" else "Öffnen mit")) }
+                .onFailure { toast(ctx, "Keine App gefunden") }
+        }
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = Color.Black) {
+            Column {
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Schließen", tint = Color.White) }
+                    Column(Modifier.weight(1f)) {
+                        Text(item.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                        Text("${fmtSize(item.size)} · ${fmtDate(item.added)}", color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
+                    }
+                    IconButton(onClick = { rename = true }) { Icon(Icons.Rounded.Edit, "Umbenennen", tint = Color.White) }
+                    IconButton(onClick = { openExternal(true) }) { Icon(Icons.Rounded.Share, "Teilen", tint = Color.White) }
+                    if (!item.mime.startsWith("image/")) IconButton(onClick = { openExternal(false) }) { Icon(Icons.Rounded.OpenInNew, "Öffnen", tint = Color.White) }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val b = bm
+                    when {
+                        b != null -> Image(b.asImageBitmap(), item.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        item.mime.startsWith("image/") -> CircularProgressIndicator()
+                        else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(iconFor(item.mime), null, Modifier.size(72.dp), tint = Color.White)
+                            Button(onClick = { openExternal(false) }, modifier = Modifier.padding(top = 16.dp)) { Text("Mit App öffnen") }
+                            Text("Dafür wird kurz eine entschlüsselte Kopie angelegt; sie wird beim Schließen des Tresors gelöscht.",
+                                color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(24.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (rename) {
+        var name by remember { mutableStateOf(item.name) }
+        AlertDialog(onDismissRequest = { rename = false }, title = { Text("Umbenennen") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { rename = false; scope.launch(Dispatchers.IO) { Safe.rename(ctx, item.id, name) } }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { rename = false }) { Text("Abbrechen") } })
+    }
+}

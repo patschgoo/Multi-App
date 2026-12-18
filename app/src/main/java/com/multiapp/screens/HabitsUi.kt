@@ -1,0 +1,211 @@
+package com.multiapp.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.multiapp.data.Habit
+import com.multiapp.data.HabitMath
+import com.multiapp.data.Habits
+import com.multiapp.data.Store
+import com.multiapp.ui.ConfirmDialog
+import com.multiapp.ui.EmptyState
+import com.multiapp.ui.TimePick
+import com.multiapp.ui.choice
+import com.multiapp.ui.de
+import com.multiapp.ui.rs
+import java.time.LocalDate
+import java.time.LocalTime
+
+private val HabitColors = listOf(0xFF2E7D5B, 0xFF3755C3, 0xFFD9622B, 0xFFB07D00, 0xFF7B4FBB, 0xFFC2185B, 0xFF00838F, 0xFF5D5E67).map { it.toInt() }
+private val HabitEmojis = listOf("💧", "🏃", "📖", "🧘", "🦷", "💊", "🥗", "😴", "🚭", "✍️", "🎸", "🧹")
+private val DayLetters = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+
+/** "Gewohnheiten" in Aufgaben: tick today, see the last week, streaks. */
+@Composable
+fun HabitsPane(modifier: Modifier, onEdit: (Habit) -> Unit) {
+    val ctx = LocalContext.current
+    val today = LocalDate.now()
+    val list = Store.habits.sortedWith(compareBy<Habit>({ it.paused }, { !it.due(today) || it.doneOn(today) }, { it.name.lowercase() }))
+    LazyColumn(modifier, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (list.isEmpty()) item {
+            EmptyState(Icons.Rounded.LocalFireDepartment, Color(0xFFD9622B), "Neue Gewohnheit",
+                "Wasser trinken, lesen, laufen: einmal am Tag abhaken und die Serie wachsen sehen. Tippe auf „Gewohnheit“.")
+        } else item {
+            val due = list.count { !it.paused && it.due(today) }
+            val done = list.count { !it.paused && it.due(today) && it.doneOn(today) }
+            Text(if (due == 0) "Heute ist nichts fällig" else "Heute $done von $due erledigt", color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 2.dp))
+        }
+        items(list, key = { it.id }) { h -> HabitCard(h, today, { Habits.toggleToday(ctx, h.id, it) }) { onEdit(h) } }
+    }
+}
+
+@Composable
+private fun HabitCard(h: Habit, today: LocalDate, onToggle: (LocalDate) -> Unit, onOpen: () -> Unit) {
+    val ctx = LocalContext.current
+    val c = Color(h.color)
+    val streak = HabitMath.streak(h, today)
+    Surface(onClick = onOpen, shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(c.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
+                    if (h.emoji.isNotBlank()) Text(h.emoji, style = MaterialTheme.typography.titleMedium)
+                    else Icon(Icons.Rounded.LocalFireDepartment, null, tint = c)
+                }
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(h.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val parts = buildList {
+                        if (h.paused) add("pausiert")
+                        add(if (streak > 0) "🔥 $streak ${if (streak == 1) "Tag" else "Tage"} in Folge" else "Noch keine Serie")
+                        val best = HabitMath.best(h, today)
+                        if (best > streak) add("Rekord $best")
+                        add("${(HabitMath.rate(h, today) * 100).toInt()} % in 30 Tagen")
+                    }
+                    Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                }
+                val dueToday = h.due(today)
+                val done = h.doneOn(today)
+                Box(Modifier.size(44.dp).clip(CircleShape).then(if (done) Modifier.background(c) else Modifier.border(2.dp, if (dueToday) c else MaterialTheme.colorScheme.outlineVariant, CircleShape))
+                    .choice(if (done) "Heute erledigt" else "Heute abhaken", done) {
+                        if (!done) com.multiapp.data.Feel.tick(ctx)
+                        onToggle(today)
+                        if (!done && Store.habits.filter { !it.paused && it.due(today) }.all { it.id == h.id || it.doneOn(today) }) com.multiapp.data.Feel.celebrate()
+                    }, contentAlignment = Alignment.Center) {
+                    if (done) Icon(Icons.Rounded.Check, null, tint = Color.White)
+                    else if (!dueToday) Text("frei", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            // the last seven days, evenly spaced over the width; tap to fix a forgotten day
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                (6 downTo 0).forEach { back ->
+                    val d = today.minusDays(back.toLong())
+                    val done = h.doneOn(d)
+                    val due = h.due(d)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                        Text(DayLetters[d.dayOfWeek.value - 1], style = MaterialTheme.typography.labelSmall,
+                            color = if (back == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (back == 0) FontWeight.Bold else FontWeight.Normal)
+                        Box(Modifier.padding(top = 3.dp).size(26.dp).clip(CircleShape)
+                            .then(when {
+                                done -> Modifier.background(c)
+                                due -> Modifier.border(1.5.dp, c.copy(alpha = .5f), CircleShape)
+                                else -> Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+                            })
+                            .clickable { onToggle(d) }, contentAlignment = Alignment.Center) {
+                            Text("${d.dayOfMonth}", style = MaterialTheme.typography.labelSmall, color = if (done) Color.White else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** New or changed habit. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun HabitDialog(start: Habit, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val isNew = Store.habits.none { it.id == start.id }
+    var name by remember { mutableStateOf(start.name) }
+    var emoji by remember { mutableStateOf(start.emoji) }
+    var color by remember { mutableIntStateOf(start.color) }
+    var days by remember { mutableStateOf(start.days) }
+    var remind by remember { mutableStateOf(start.remind) }
+    var paused by remember { mutableStateOf(start.paused) }
+    var pickTime by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val askNotif = com.multiapp.ui.rememberNotificationAsk()
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(if (isNew) "Neue Gewohnheit" else "Gewohnheit") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Name, z. B. 2 Liter trinken") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Symbol", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    HabitEmojis.forEach { e ->
+                        Box(Modifier.size(38.dp).clip(CircleShape).then(if (emoji == e) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
+                            .choice(e, emoji == e) { emoji = if (emoji == e) "" else e }, contentAlignment = Alignment.Center) { Text(e) }
+                    }
+                }
+                Text("Farbe", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    HabitColors.forEach { col ->
+                        Box(Modifier.size(28.dp).clip(CircleShape).background(Color(col))
+                            .then(if (col == color) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                            .choice("Farbe", col == color) { color = col })
+                    }
+                }
+                Text("An welchen Tagen?", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    DayLetters.forEachIndexed { i, l ->
+                        val on = days.isEmpty() || (i + 1) in days
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(if (on) Color(color) else MaterialTheme.colorScheme.surfaceContainer)
+                            .choice(l, on) {
+                                val all = if (days.isEmpty()) (1..7).toSet() else days
+                                val n = if ((i + 1) in all) all - (i + 1) else all + (i + 1)
+                                days = if (n.size == 7 || n.isEmpty()) emptySet() else n
+                            }, contentAlignment = Alignment.Center) {
+                            Text(l, style = MaterialTheme.typography.labelSmall, color = if (on) Color.White else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+                Text(if (days.isEmpty()) "Jeden Tag" else "${days.size}× pro Woche, an den übrigen Tagen ist frei (die Serie reißt nicht)",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Notifications, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text("Erinnerung")
+                        Text(remind?.let { "täglich um ${LocalTime.of(it / 60, it % 60).de()}, wenn noch offen" } ?: "aus",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(remind != null, { on -> if (on) pickTime = true else remind = null })
+                }
+                if (!isNew) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Pausieren")
+                        Text("z. B. im Urlaub: keine Erinnerung", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(paused, { paused = it })
+                }
+                if (!isNew) TextButton(onClick = { confirmDelete = true }) {
+                    Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(6.dp))
+                    Text("Gewohnheit löschen", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                val cur = Store.habits.firstOrNull { it.id == start.id } ?: start
+                Habits.upsert(ctx, cur.copy(name = name.trim(), emoji = emoji, color = color, days = days, remind = remind, paused = paused))
+                if (remind != null) askNotif()
+                onDone()
+            }) { Text("Speichern") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Abbrechen") } },
+    )
+    if (pickTime) TimePick(remind?.let { LocalTime.of(it / 60, it % 60) } ?: LocalTime.of(20, 0), { pickTime = false }) { t -> remind = t.hour * 60 + t.minute }
+    if (confirmDelete) ConfirmDialog("Gewohnheit löschen?", "„${start.name}“ und alle abgehakten Tage werden gelöscht.", onDismiss = { confirmDelete = false }) {
+        Habits.delete(ctx, start.id); onDone()
+    }
+}

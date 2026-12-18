@@ -5,24 +5,61 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import java.time.LocalDate
 import java.time.LocalTime
 
 /**
- * QR and barcode scanner. Uses Google's code scanner, which runs in Play services:
- * no camera permission needed, and the photo never reaches the app.
+ * QR and barcode scanner inside Multi-App: CameraX + ML Kit's bundled barcode model (offline, no Google
+ * screen). [scanning] shows [com.multiapp.screens.QrScanScreen] over the app; the result goes to [result].
  */
 object QrScanner {
     /** The last scan result, shown by [com.multiapp.screens.QrResultDialog]. */
     var result by mutableStateOf<Barcode?>(null)
+    /** True while the scanner screen is shown. */
+    var scanning by mutableStateOf(false)
 
-    fun start(activity: Activity, onError: (String) -> Unit = {}) {
-        val opts = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS).enableAutoZoom().build()
-        GmsBarcodeScanning.getClient(activity, opts).startScan()
-            .addOnSuccessListener { result = it }
-            .addOnFailureListener { onError(ErrorText.of(it).takeIf { m -> m != ErrorText.UNKNOWN } ?: "Scanner nicht verfügbar") }
+    /** Opens the scanner (kept with the old signature for the start page, tiles and the result dialog). */
+    @Suppress("UNUSED_PARAMETER")
+    fun start(activity: Activity, onError: (String) -> Unit = {}) { result = null; scanning = true }
+
+    /** A scan kept in the history. */
+    data class Entry(val raw: String, val kind: String, val time: Long)
+
+    private const val PREFS = "qr"
+    val history = androidx.compose.runtime.mutableStateListOf<Entry>()
+    private var loaded = false
+
+    fun loadHistory(ctx: android.content.Context) {
+        if (loaded) return
+        loaded = true
+        runCatching {
+            val a = org.json.JSONArray(ctx.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString("history", "[]"))
+            for (i in 0 until a.length()) a.getJSONObject(i).let { history.add(Entry(it.optString("r"), it.optString("k"), it.optLong("t"))) }
+        }
+    }
+
+    private fun saveHistory(ctx: android.content.Context) {
+        val a = org.json.JSONArray(history.map { org.json.JSONObject().put("r", it.raw).put("k", it.kind).put("t", it.time) })
+        ctx.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString("history", a.toString()).apply()
+    }
+
+    fun remember(ctx: android.content.Context, b: Barcode) {
+        loadHistory(ctx)
+        val raw = b.rawValue ?: b.displayValue ?: return
+        history.removeAll { it.raw == raw }
+        history.add(0, Entry(raw, kindOf(b), System.currentTimeMillis()))
+        while (history.size > 100) history.removeAt(history.lastIndex)
+        saveHistory(ctx)
+    }
+
+    fun clearHistory(ctx: android.content.Context) { history.clear(); saveHistory(ctx) }
+    fun forget(ctx: android.content.Context, e: Entry) { history.remove(e); saveHistory(ctx) }
+
+    fun kindOf(b: Barcode): String = when (b.valueType) {
+        Barcode.TYPE_URL -> "Link"; Barcode.TYPE_WIFI -> "WLAN"; Barcode.TYPE_CONTACT_INFO -> "Kontakt"
+        Barcode.TYPE_CALENDAR_EVENT -> "Termin"; Barcode.TYPE_PHONE -> "Telefonnummer"; Barcode.TYPE_EMAIL -> "E-Mail"
+        Barcode.TYPE_SMS -> "SMS"; Barcode.TYPE_GEO -> "Ort"; Barcode.TYPE_ISBN -> "Buch (ISBN)"; Barcode.TYPE_PRODUCT -> "Produkt"
+        else -> if (b.format == Barcode.FORMAT_QR_CODE) "QR-Code" else "Barcode"
     }
 
     /** A calendar QR code (VEVENT) as an editable event. */

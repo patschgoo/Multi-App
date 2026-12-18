@@ -67,6 +67,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         com.multiapp.data.Setup.init(this)
         com.multiapp.data.CloudBackup.schedule(this)
         Thread { runCatching { com.multiapp.data.FileOps.purgeTrash(applicationContext) } }.start()
+        // decrypted Tresor copies and tool work files never outlive an app start
+        if (savedInstanceState == null) Thread { runCatching { com.multiapp.data.ToolFiles.clearWork(applicationContext); com.multiapp.data.Safe.openDir(applicationContext).listFiles()?.forEach { it.delete() } } }.start()
         // Rotation, dark-mode switch or a restart after the app was closed in the background: back to the same area
         savedInstanceState?.getString(NAV_KEY)?.let { name -> Mod.entries.firstOrNull { it.name == name }?.let { nav.current = it } }
         // A launch intent (share, widget, tile, notification) is handled once: not again after a rotation
@@ -122,6 +124,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             Mod.UHR -> com.multiapp.screens.ClockScreen(n)
                             Mod.ARCHIVE -> ArchiveScreen(n)
                             Mod.APPS -> AppsScreen(n)
+                            Mod.WERKZEUGE -> com.multiapp.screens.ToolsScreen(n)
+                            Mod.TRESOR -> com.multiapp.screens.SafeScreen(n)
                             Mod.EINSTELLUNGEN -> SettingsScreen(n)
                         }
                     }
@@ -131,6 +135,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                     com.multiapp.screens.Confetti()
                     val lockShown = AppLock.blocks(notes = n.current == Mod.NOTIZEN)
+                    // own QR scanner (camera inside Multi-App), over every screen
+                    if (!lockShown && com.multiapp.data.QrScanner.scanning) com.multiapp.screens.QrScanScreen(n)
                     if (!lockShown) com.multiapp.data.QrScanner.result?.let { com.multiapp.screens.QrResultDialog(it, n) }
                     if (lockShown)
                         LockScreen(if (AppLock.scope == AppLock.Scope.NOTES) "Notizen sind gesperrt" else "Multi-App ist gesperrt")
@@ -187,8 +193,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     private companion object { const val NAV_KEY = "nav.current" }
 
-    override fun onStart() { super.onStart(); AppLock.onForeground() }
-    override fun onStop() { super.onStop(); AppLock.onBackground(); Store.flush() }
+    override fun onStart() {
+        super.onStart(); AppLock.onForeground()
+        // the Tresor closes after 30 s in the background, and whenever the app lock locks again
+        com.multiapp.data.Safe.onForeground(this)
+        if (AppLock.locked) com.multiapp.data.Safe.close(this)
+    }
+    override fun onStop() { super.onStop(); AppLock.onBackground(); com.multiapp.data.Safe.onBackground(); Store.flush() }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)

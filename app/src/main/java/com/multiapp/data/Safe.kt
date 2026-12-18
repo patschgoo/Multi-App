@@ -1,0 +1,365 @@
+package com.multiapp.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.io.RandomAccessFile
+import java.security.KeyStore
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Streams of any size encrypted in chunks with AES-256-GCM: "MATR1" | 8-byte nonce prefix | chunks of
+ * [CHUNK] plain bytes (+16 tag); each chunk's iv is prefix + chunk number, the last chunk is marked in its
+ * additional data, so chunks can't be swapped, dropped or cut off unnoticed.
+ */
+object ChunkCrypt {
+    private val MAGIC = "MATR1".toByteArray()
+    const val CHUNK = 64 * 1024
+    private const val TAG = 16
+
+    private fun cipher(mode: Int, key: SecretKeySpec, prefix: ByteArray, n: Int, last: Boolean): Cipher {
+        val iv = ByteArray(12)
+        System.arraycopy(prefix, 0, iv, 0, 8)
+        iv[8] = (n ushr 24).toByte(); iv[9] = (n ushr 16).toByte(); iv[10] = (n ushr 8).toByte(); iv[11] = n.toByte()
+        return Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(mode, key, GCMParameterSpec(128, iv))
+            updateAAD(byteArrayOf(if (last) 1 else 0))
+        }
+    }
+
+    private fun readFull(i: InputStream, b: ByteArray): Int {
+        var r = 0
+        while (r < b.size) { val x = i.read(b, r, b.size - r); if (x < 0) break; r += x }
+        return r
+    }
+
+    /** Encrypts all of [input] into [out]; [progress] gets the plain bytes done. */
+    fun encrypt(key: SecretKeySpec, input: InputStream, out: OutputStream, progress: (Long) -> Unit = {}) {
+        val prefix = ByteArray(8).also { SecureRandom().nextBytes(it) }
+        out.write(MAGIC); out.write(prefix)
+        var cur = ByteArray(CHUNK); var curLen = readFull(input, cur)
+        var next = ByteArray(CHUNK)
+        var n = 0
+        var done = 0L
+        while (true) {
+            val nextLen = if (curLen == CHUNK) readFull(input, next) else 0
+            val last = nextLen == 0
+            out.write(cipher(Cipher.ENCRYPT_MODE, key, prefix, n, last).doFinal(cur, 0, curLen))
+            done += curLen; progress(done)
+            if (last) break
+            val t = cur; cur = next; next = t; curLen = nextLen; n++
+        }
+        out.flush()
+    }
+
+    /** Decrypts [f] into [out]; throws when the key does not fit or the file was changed. */
+    fun decrypt(key: SecretKeySpec, f: File, out: OutputStream) {
+        RandomAccessFile(f, "r").use { raf ->
+            val head = ByteArray(MAGIC.size + 8)
+            raf.readFully(head)
+            require(head.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) { "Keine Tresor-Datei" }
+            val prefix = head.copyOfRange(MAGIC.size, head.size)
+            val body = raf.length() - head.size
+            val full = (CHUNK + TAG).toLong()
+            val chunks = if (body <= 0) 0 else ((body + full - 1) / full).toInt()
+            require(chunks > 0) { "Datei beschädigt" }
+            val buf = ByteArray(CHUNK + TAG)
+            for (n in 0 until chunks) {
+                val len = if (n < chunks - 1) full.toInt() else (body - full * (chunks - 1)).toInt()
+                raf.readFully(buf, 0, len)
+                out.write(cipher(Cipher.DECRYPT_MODE, key, prefix, n, n == chunks - 1).doFinal(buf, 0, len))
+            }
+        }
+        out.flush()
+    }
+
+    fun encryptBytes(key: SecretKeySpec, b: ByteArray, f: File) = SafeFile.write(f, ByteArrayOutputStream().also { encrypt(key, b.inputStream(), it) }.toByteArray())
+    fun decryptBytes(key: SecretKeySpec, f: File): ByteArray = ByteArrayOutputStream().also { decrypt(key, f, it) }.toByteArray()
+}
+
+/**
+ * "Tresor": files and photos encrypted inside Multi-App (AES-256-GCM). A random master key opens everything;
+ * it is stored only wrapped by the Tresor password (PBKDF2), and optionally a second time by a fingerprint-bound
+ * Android Keystore key. File names and the list are encrypted too. While open, the key is kept in memory only;
+ * it is forgotten when the Tresor is closed, the app lock locks, or the app was in the background a while.
+ */
+object Safe {
+    data class Item(val id: Long, val name: String, val size: Long, val mime: String, val added: Long, val hasThumb: Boolean)
+
+    private const val KEY_FILE = "key.json"
+    private const val INDEX = "index.bin"
+    private const val KS_ALIAS = "multiapp_safe_bio"
+
+    val items = mutableStateListOf<Item>()
+    var open by mutableStateOf(false)
+        private set
+    /** bumped when thumbnails or contents changed */
+    var version by mutableIntStateOf(0)
+    private var master: SecretKeySpec? = null
+    private var leftAt = 0L
+
+    fun dir(ctx: Context) = File(ctx.filesDir, "tresor").apply { mkdirs() }
+    /** Decrypted copies handed to other apps for viewing; emptied whenever the Tresor closes. */
+    fun openDir(ctx: Context) = File(ctx.cacheDir, "tresor-open").apply { mkdirs() }
+
+    fun exists(ctx: Context) = File(dir(ctx), KEY_FILE).isFile
+
+    private fun keyJson(ctx: Context) = JSONObject(File(dir(ctx), KEY_FILE).readText())
+    private fun writeKeyJson(ctx: Context, o: JSONObject) = SafeFile.write(File(dir(ctx), KEY_FILE), o.toString().toByteArray())
+
+    private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
+    private fun unb64(s: String) = Base64.decode(s, Base64.NO_WRAP)
+
+    /** Makes a new, empty Tresor with [pw]. Slow (PBKDF2): not on the main thread. */
+    fun create(ctx: Context, pw: String) {
+        val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val wrapped = Crypto.encrypt(pw, raw)
+        writeKeyJson(ctx, JSONObject().put("v", 1).put("pw", b64(wrapped)))
+        master = SecretKeySpec(raw, "AES")
+        items.clear()
+        saveIndex(ctx)
+        open = true
+    }
+
+    /** Opens with the password; false if it is wrong. Slow: not on the main thread. */
+    fun unlock(ctx: Context, pw: String): Boolean {
+        val raw = Crypto.decrypt(pw, unb64(keyJson(ctx).getString("pw"))) ?: return false
+        master = SecretKeySpec(raw, "AES")
+        loadIndex(ctx)
+        open = true
+        return true
+    }
+
+    fun changePassword(ctx: Context, newPw: String) {
+        val k = master ?: return
+        val o = keyJson(ctx).put("pw", b64(Crypto.encrypt(newPw, k.encoded)))
+        writeKeyJson(ctx, o)
+    }
+
+    fun close(ctx: Context?) {
+        master = null
+        open = false
+        items.clear()
+        ctx?.let { c -> runCatching { openDir(c).listFiles()?.forEach { it.delete() } } }
+    }
+
+    fun onBackground() { leftAt = System.currentTimeMillis() }
+    /** After 30 s in the background the Tresor closes (like the app lock). */
+    fun onForeground(ctx: Context) {
+        if (open && leftAt > 0 && System.currentTimeMillis() - leftAt > 30_000L) close(ctx)
+    }
+
+    // ---------- fingerprint ----------
+    fun bioEnabled(ctx: Context) = exists(ctx) && runCatching { keyJson(ctx).has("bio") }.getOrDefault(false)
+
+    private fun bioKey(create: Boolean): SecretKey? {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(KS_ALIAS, null) as? SecretKey)?.let { return it }
+        if (!create) return null
+        val g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        g.init(KeyGenParameterSpec.Builder(KS_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256).setUserAuthenticationRequired(true).setInvalidatedByBiometricEnrollment(true).build())
+        return g.generateKey()
+    }
+
+    /** A cipher for the fingerprint prompt: encrypt (to switch it on) or decrypt (to open). null = not possible. */
+    fun bioCipher(ctx: Context, forOpen: Boolean): Cipher? = runCatching {
+        if (forOpen) {
+            val o = keyJson(ctx).getJSONObject("bio")
+            val key = bioKey(false) ?: return null
+            Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, unb64(o.getString("iv")))) }
+        } else {
+            val key = bioKey(true) ?: return null
+            Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key) }
+        }
+    }.getOrElse {
+        // fingerprints changed: the key is gone for good, the password still works
+        if (forOpen) disableBio(ctx)
+        null
+    }
+
+    fun enableBio(ctx: Context, c: Cipher): Boolean = runCatching {
+        val k = master ?: return false
+        val enc = c.doFinal(k.encoded)
+        writeKeyJson(ctx, keyJson(ctx).put("bio", JSONObject().put("iv", b64(c.iv)).put("k", b64(enc))))
+        true
+    }.getOrDefault(false)
+
+    fun unlockBio(ctx: Context, c: Cipher): Boolean = runCatching {
+        val raw = c.doFinal(unb64(keyJson(ctx).getJSONObject("bio").getString("k")))
+        master = SecretKeySpec(raw, "AES")
+        loadIndex(ctx)
+        open = true
+        true
+    }.getOrDefault(false)
+
+    fun disableBio(ctx: Context) {
+        runCatching { writeKeyJson(ctx, keyJson(ctx).apply { remove("bio") }) }
+        runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(KS_ALIAS) }
+    }
+
+    // ---------- list ----------
+    private fun loadIndex(ctx: Context) {
+        val k = master ?: return
+        val f = File(dir(ctx), INDEX)
+        items.clear()
+        if (!f.isFile) return
+        val a = JSONArray(String(ChunkCrypt.decryptBytes(k, f)))
+        for (i in 0 until a.length()) a.getJSONObject(i).let {
+            items.add(Item(it.getLong("id"), it.optString("n"), it.optLong("s"), it.optString("m"), it.optLong("a"), it.optBoolean("t")))
+        }
+    }
+
+    private fun saveIndex(ctx: Context) {
+        val k = master ?: return
+        val a = JSONArray(items.map { JSONObject().put("id", it.id).put("n", it.name).put("s", it.size).put("m", it.mime).put("a", it.added).put("t", it.hasThumb) })
+        ChunkCrypt.encryptBytes(k, a.toString().toByteArray(), File(dir(ctx), INDEX))
+    }
+
+    private fun blob(ctx: Context, id: Long) = File(dir(ctx), "$id.bin")
+    private fun thumbFile(ctx: Context, id: Long) = File(dir(ctx), "$id.thumb")
+
+    /**
+     * Encrypts [input] as a new item. Not on the main thread. The caller adds the returned items to [items]
+     * on the main thread and then calls [commit] once.
+     */
+    fun add(ctx: Context, name: String, mime: String, input: InputStream, progress: (Long) -> Unit = {}): Item {
+        val k = master ?: throw IllegalStateException("Tresor ist zu")
+        var id = System.currentTimeMillis() * 1000 + (0..999).random()
+        while (blob(ctx, id).exists()) id++
+        val tmp = File(dir(ctx), "$id.part")
+        var size = 0L
+        try {
+            tmp.outputStream().buffered().use { o -> ChunkCrypt.encrypt(k, input, o) { size = it; progress(it) } }
+            if (!tmp.renameTo(blob(ctx, id))) throw java.io.IOException("Konnte nicht gespeichert werden")
+        } finally { tmp.delete() }
+        var thumb = false
+        if (mime.startsWith("image/")) thumb = runCatching { makeThumb(ctx, k, id) }.getOrDefault(false)
+        val item = Item(id, SafeName.of(name, "Datei"), size, mime, System.currentTimeMillis(), thumb)
+        return item
+    }
+
+    /** Writes the list after [add]. */
+    fun commit(ctx: Context) { saveIndex(ctx); version++ }
+
+    private fun makeThumb(ctx: Context, k: SecretKeySpec, id: Long): Boolean {
+        val tmp = File(ctx.cacheDir, "tresor-thumb.tmp")
+        try {
+            tmp.outputStream().use { ChunkCrypt.decrypt(k, blob(ctx, id), it) }
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(tmp.path, o)
+            var s = 1
+            while (o.outWidth / (s * 2) >= 256 && o.outHeight / (s * 2) >= 256) s *= 2
+            val bm = BitmapFactory.decodeFile(tmp.path, BitmapFactory.Options().apply { inSampleSize = s }) ?: return false
+            val bytes = ByteArrayOutputStream().also { bm.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+            ChunkCrypt.encryptBytes(k, bytes, thumbFile(ctx, id))
+            return true
+        } finally { tmp.delete() }
+    }
+
+    fun thumb(ctx: Context, id: Long): Bitmap? {
+        val k = master ?: return null
+        val f = thumbFile(ctx, id)
+        if (!f.isFile) return null
+        return runCatching { ChunkCrypt.decryptBytes(k, f).let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull()
+    }
+
+    /** The whole decrypted content (for pictures shown inside the app). Not on the main thread. */
+    fun bytes(ctx: Context, id: Long): ByteArray? {
+        val k = master ?: return null
+        return runCatching { ChunkCrypt.decryptBytes(k, blob(ctx, id)) }.getOrNull()
+    }
+
+    fun decryptTo(ctx: Context, it: Item, out: OutputStream) {
+        val k = master ?: throw IllegalStateException("Tresor ist zu")
+        ChunkCrypt.decrypt(k, blob(ctx, it.id), out)
+    }
+
+    /** A decrypted copy in the cache to open with another app; deleted when the Tresor closes. */
+    fun tempCopy(ctx: Context, it: Item): File {
+        val f = File(openDir(ctx), SafeName.of(it.name, "datei"))
+        f.outputStream().use { o -> decryptTo(ctx, it, o) }
+        return f
+    }
+
+    fun delete(ctx: Context, ids: Set<Long>) {
+        ids.forEach { blob(ctx, it).delete(); thumbFile(ctx, it).delete() }
+        items.removeAll { it.id in ids }
+        saveIndex(ctx)
+        version++
+    }
+
+    fun rename(ctx: Context, id: Long, name: String) {
+        val i = items.indexOfFirst { it.id == id }
+        if (i < 0) return
+        items[i] = items[i].copy(name = SafeName.of(name, items[i].name))
+        saveIndex(ctx)
+    }
+
+    /** Removes the whole Tresor (forgotten password). */
+    fun wipe(ctx: Context) {
+        close(ctx)
+        disableBio(ctx)
+        dir(ctx).listFiles()?.forEach { it.delete() }
+    }
+
+    fun totalSize() = items.sumOf { it.size }
+
+    // ---------- moving the Tresor to another phone ----------
+    /** All encrypted files as one ZIP (still encrypted; the same password opens it). */
+    fun exportZip(ctx: Context, out: OutputStream) {
+        java.util.zip.ZipOutputStream(out).use { z ->
+            dir(ctx).listFiles()?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".tmp") }?.forEach { f ->
+                z.putNextEntry(java.util.zip.ZipEntry("tresor/" + f.name))
+                f.inputStream().use { it.copyTo(z) }
+                z.closeEntry()
+            }
+        }
+    }
+
+    /** Restores a Tresor ZIP (only into an empty Tresor). Returns false when it is not a Tresor backup. */
+    fun importZip(ctx: Context, input: InputStream): Boolean {
+        val tmp = File(ctx.cacheDir, "tresor-import").apply { deleteRecursively(); mkdirs() }
+        try {
+            var hasKey = false
+            java.util.zip.ZipInputStream(input).use { z ->
+                while (true) {
+                    val e = z.nextEntry ?: break
+                    val n = e.name.removePrefix("tresor/")
+                    if (e.isDirectory || n.contains('/') || n.contains("..") || n.isBlank()) continue
+                    if (n == KEY_FILE) hasKey = true
+                    File(tmp, n).outputStream().use { z.copyTo(it) }
+                }
+            }
+            if (!hasKey) return false
+            close(ctx)
+            disableBio(ctx)
+            val d = dir(ctx)
+            d.listFiles()?.forEach { it.delete() }
+            tmp.listFiles()?.forEach { f -> f.copyTo(File(d, f.name), overwrite = true) }
+            // fingerprint keys can't move between phones
+            runCatching { writeKeyJson(ctx, keyJson(ctx).apply { remove("bio") }) }
+            return true
+        } finally { tmp.deleteRecursively() }
+    }
+}

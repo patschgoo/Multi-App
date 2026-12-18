@@ -485,7 +485,7 @@ object ArchiveOps {
         RandomAccessFile(dest, "rw").use { raf ->
             val out = SevenZip.openOutArchive(if (format == PackFormat.SEVEN_Z) ArchiveFormat.SEVEN_ZIP else ArchiveFormat.TAR)
             try {
-                (out as? IOutFeatureSetLevel)?.setLevel(5)
+                (out as? IOutFeatureSetLevel)?.setLevel(level.coerceIn(0, 9))
                 if (pw != null) (out as? IOutFeatureSetEncryptHeader)?.setHeaderEncryption(true)
                 val cb = if (pw != null) PackWithPassword(items, pw) else Pack(items)
                 out.createArchive(RandomAccessFileOutStream(raf), items.size, cb)
@@ -532,7 +532,16 @@ object ArchiveOps {
         }
     }
 
+    /** Compression chosen in the Packen dialog: 0 Speichern, 1 Schnell, 5 Normal, 9 Beste. */
+    @Volatile var level = 5
+
     private fun params(password: String?) = ZipParameters().apply {
+        when {
+            level <= 0 -> compressionMethod = net.lingala.zip4j.model.enums.CompressionMethod.STORE
+            level <= 2 -> compressionLevel = net.lingala.zip4j.model.enums.CompressionLevel.FASTEST
+            level >= 8 -> compressionLevel = net.lingala.zip4j.model.enums.CompressionLevel.ULTRA
+            else -> compressionLevel = net.lingala.zip4j.model.enums.CompressionLevel.NORMAL
+        }
         if (!password.isNullOrEmpty()) {
             isEncryptFiles = true
             encryptionMethod = EncryptionMethod.AES

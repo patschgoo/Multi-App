@@ -378,6 +378,20 @@ fun CalendarScreen(nav: Nav) {
                         evMenu = null
                         nav.open(Mod.NOTIZEN, "open:${n.id}")
                     }) { Text("Packliste für diese Reise anlegen") }
+                    // a copy to change: same title, place, notes and times, saved as a new event
+                    TextButton(onClick = {
+                        val f = CalendarRepo.load(ctx, e.id)
+                        evMenu = null
+                        if (f == null) toast(ctx, "Termin nicht gefunden")
+                        else {
+                            val z = if (f.allDay) java.time.ZoneOffset.UTC else java.time.ZoneId.systemDefault()
+                            val b = java.time.Instant.ofEpochMilli(f.begin).atZone(z)
+                            val en = java.time.Instant.ofEpochMilli(maxOf(f.begin, f.end - if (f.allDay) 1 else 0)).atZone(z)
+                            draft = com.multiapp.data.EventDraft(title = f.title, location = f.location, description = f.description,
+                                date = b.toLocalDate(), endDate = en.toLocalDate(), start = if (f.allDay) null else b.toLocalTime(),
+                                end = if (f.allDay) null else en.toLocalTime(), allDay = f.allDay)
+                        }
+                    }) { Text("Duplizieren") }
                     if (confirmDelete) TextButton(onClick = {
                         if (CalendarRepo.delete(ctx, e.id)) toast(ctx, "Termin gelöscht") else toast(ctx, "Löschen nicht möglich")
                         evMenu = null

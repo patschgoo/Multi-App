@@ -85,6 +85,12 @@ dependencies {
     implementation("com.sorrowblue.sevenzipjbinding:7-Zip-JBinding-4Android:16.02-2.4")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
+    // PDF tools (merge, split, pages, signature, forms), offline
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
+        // Bouncy Castle comes with the network clients already (only needed for certificate-encrypted PDFs)
+        exclude(group = "org.bouncycastle")
+    }
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
     // Document scanner (camera, edge detection and clean-up as in Docs+)
     val camerax = "1.4.1"
     implementation("androidx.camera:camera-core:$camerax")
@@ -92,8 +98,8 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
     implementation("org.opencv:opencv:4.10.0")
-    // QR and barcode scanner (Google code scanner, runs in Play services)
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // QR and barcode scanner inside the app: ML Kit with the model bundled in the APK (offline, no Play services screen)
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
     // Text recognition for scans (on the device, no internet)
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // Network: SFTP (Raspberry Pi, Linux), SMB (Windows/NAS shares), FTP, WebDAV (Nextcloud)
