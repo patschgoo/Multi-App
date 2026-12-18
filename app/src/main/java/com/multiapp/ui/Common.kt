@@ -12,6 +12,8 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PhotoCamera
 import com.multiapp.ui.rs
 import android.content.Context
 import android.widget.Toast
@@ -125,6 +127,7 @@ enum class Mod(val title: String, val icon: ImageVector, val color: Color) {
     APPS("Apps sichern", Icons.Rounded.Android, Color(0xFF3F8F3A)),
     WERKZEUGE("Werkzeuge", Icons.Rounded.Handyman, Color(0xFFC2185B)),
     TRESOR("Tresor", Icons.Rounded.Lock, Color(0xFF5E35B1)),
+    GALERIE("Galerie", Icons.Rounded.PhotoLibrary, Color(0xFF00838F)),
     EINSTELLUNGEN("Einstellungen", Icons.Rounded.Settings, Color(0xFF5D5E67)),
 }
 
@@ -172,6 +175,7 @@ val TileIcons: Map<String, ImageVector> = linkedMapOf(
     "android" to androidx.compose.material.icons.Icons.Rounded.Android, "apps" to androidx.compose.material.icons.Icons.Rounded.Apps,
     "settings" to androidx.compose.material.icons.Icons.Rounded.Settings, "star" to androidx.compose.material.icons.Icons.Rounded.Star,
     "heart" to androidx.compose.material.icons.Icons.Rounded.Favorite, "home" to androidx.compose.material.icons.Icons.Rounded.Home,
+    "photo" to androidx.compose.material.icons.Icons.Rounded.PhotoLibrary, "camera" to androidx.compose.material.icons.Icons.Rounded.PhotoCamera,
 )
 
 @Composable

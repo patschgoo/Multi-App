@@ -125,6 +125,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             Mod.APPS -> AppsScreen(n)
                             Mod.WERKZEUGE -> com.multiapp.screens.ToolsScreen(n)
                             Mod.TRESOR -> com.multiapp.screens.SafeScreen(n)
+                            Mod.GALERIE -> com.multiapp.screens.GalleryScreen(n)
                             Mod.EINSTELLUNGEN -> SettingsScreen(n)
                         }
                     }
