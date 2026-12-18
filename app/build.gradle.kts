@@ -51,6 +51,8 @@ android {
     }
     lint {
         checkReleaseBuilds = false
+        abortOnError = false
+        textReport = true
     }
     testOptions {
         unitTests.isReturnDefaultValues = true

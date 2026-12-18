@@ -1,0 +1,27 @@
+name: Release freigeben
+
+# After testing a "Vorabversion" on the phone: Actions > "Release freigeben" > Run workflow, enter the version
+# (e.g. v1.0.130). The release then becomes the latest one and the app's updater offers it to everyone.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version, z. B. v1.0.130"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          case "$TAG" in v1.0.[0-9]*) ;; *) echo "::error::Ungültige Version: $TAG"; exit 1;; esac
+          title=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json name -q .name | sed 's/ (Vorabversion)//')
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --prerelease=false --latest --title "$title"
+          echo "$TAG ist jetzt freigegeben."
