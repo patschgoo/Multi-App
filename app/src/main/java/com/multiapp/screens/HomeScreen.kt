@@ -197,6 +197,7 @@ fun HomeScreen(nav: Nav) {
                     .padding(start = 14.dp, end = 14.dp, bottom = 84.dp),
             ) {
             val cardMax = maxHeight * .4f
+            val fullH = maxHeight
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Updater.available?.let { rel -> UpdateBanner(rel) { updateDialog = true } }
                 if (settings.showCard) {
@@ -214,7 +215,7 @@ fun HomeScreen(nav: Nav) {
                 val tiles = orderedTiles(settings).filter { it.name !in settings.hiddenTiles }
                 val chosen = when (Store.look.homeLayout) { 1 -> 3; 2 -> 1; else -> 2 }
                 // Many tiles: rows that would get too low switch to one more column, so all fit evenly on one screen
-                val room = maxHeight - (if (settings.showCard) cardMax else 0.dp)
+                val room = fullH - (if (settings.showCard) cardMax else 0.dp)
                 fun rowH(c: Int) = room / ((tiles.size + c - 1) / c).coerceAtLeast(1)
                 val cols = when {
                     chosen == 1 && rowH(1) < 48.dp -> if (rowH(2) < 56.dp) 3 else 2
