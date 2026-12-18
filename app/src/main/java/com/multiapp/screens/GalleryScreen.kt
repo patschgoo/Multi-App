@@ -1,0 +1,727 @@
+package com.multiapp.screens
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.SdCard
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.multiapp.data.Album
+import com.multiapp.data.Gallery
+import com.multiapp.data.Media
+import com.multiapp.data.Store
+import com.multiapp.ui.EmptyState
+import com.multiapp.ui.Mod
+import com.multiapp.ui.Nav
+import com.multiapp.ui.deShort
+import com.multiapp.ui.fmtSize
+import com.multiapp.ui.millisToDate
+import com.multiapp.ui.rs
+import com.multiapp.ui.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+// ------------------------------------------------------------------------------------------------ system questions
+
+/** Runs a change; when Android must ask first (trash, move, replace), shows its question and goes on after a yes. */
+class GalleryRunner internal constructor(
+    private val scope: kotlinx.coroutines.CoroutineScope,
+    private val launch: (IntentSenderRequest) -> Unit,
+) {
+    internal var pending: (() -> Gallery.Result)? = null
+    internal var then: ((Gallery.Result.Done) -> Unit)? = null
+
+    fun run(label: String, job: () -> Gallery.Result, onDone: (Gallery.Result.Done) -> Unit) {
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { job() }.getOrElse { Gallery.Result.Done(0, 1) } }
+            finish(r, onDone)
+        }
+    }
+
+    internal fun finish(r: Gallery.Result, onDone: (Gallery.Result.Done) -> Unit) {
+        when (r) {
+            is Gallery.Result.Done -> onDone(r)
+            is Gallery.Result.Ask -> { pending = r.after; then = onDone; launch(IntentSenderRequest.Builder(r.sender).build()) }
+        }
+    }
+
+    internal fun answered(ok: Boolean) {
+        val p = pending; val t = then
+        pending = null; then = null
+        if (p == null || t == null) return
+        if (!ok) { t(Gallery.Result.Done(0, 0)); return }
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { p() }.getOrElse { Gallery.Result.Done(0, 1) } }
+            finish(r, t)
+        }
+    }
+}
+
+@Composable
+fun rememberGalleryRunner(): GalleryRunner {
+    val scope = rememberCoroutineScope()
+    val holder = remember { arrayOfNulls<GalleryRunner>(1) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        holder[0]?.answered(res.resultCode == Activity.RESULT_OK)
+    }
+    return remember { GalleryRunner(scope) { launcher.launch(it) }.also { holder[0] = it } }
+}
+
+// ------------------------------------------------------------------------------------------------ screen
+
+private val FILTERS = listOf("Alle", "Fotos", "Videos", "Favoriten", "Screenshots")
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GalleryScreen(nav: Nav) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val runner = rememberGalleryRunner()
+    val snackbar = remember { SnackbarHostState() }
+    var allowed by remember { mutableStateOf(Gallery.hasPermission(ctx)) }
+    var all by remember { mutableStateOf(Gallery.cache.takeIf { it.isNotEmpty() }) }
+    var trash by remember { mutableStateOf<List<Media>?>(null) }
+    var tick by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(0) }
+    var filter by remember { mutableIntStateOf(0) }
+    /** null = tabs; "album:<id>", "fav", "large", "trash" */
+    var view by remember { mutableStateOf<String?>(null) }
+    var viewer by remember { mutableStateOf<Pair<List<Media>, Int>?>(null) }
+    var editing by remember { mutableStateOf<Media?>(null) }
+    var sel by remember { mutableStateOf(setOf<Long>()) }
+    var menu by remember { mutableStateOf(false) }
+    var selMenu by remember { mutableStateOf(false) }
+    var pickAlbum by remember { mutableStateOf<Boolean?>(null) } // true = move, false = copy
+    var foldersDialog by remember { mutableStateOf(false) }
+    var settingsDialog by remember { mutableStateOf(false) }
+    var sortDialog by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    val prefs = Store.prefs
+
+    val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed = Gallery.hasPermission(ctx); tick++ }
+    LaunchedEffect(Unit) {
+        val a = nav.takeFor(Mod.GALERIE)
+        if (a == "trash") view = "trash"
+        if (!allowed) perm.launch(Gallery.permissions())
+    }
+    // New photos from the camera: load again whenever the app comes back
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { allowed = Gallery.hasPermission(ctx); tick++ }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(allowed, tick) {
+        if (!allowed) return@LaunchedEffect
+        all = withContext(Dispatchers.IO) { Gallery.load(ctx) }
+    }
+    LaunchedEffect(view, tick) {
+        if (view == "trash" && allowed) trash = withContext(Dispatchers.IO) { Gallery.load(ctx, trashed = true) }
+    }
+    fun reload() { tick++ }
+
+    val visible = remember(all, prefs.galHidden) { all.orEmpty().filter { it.folder !in prefs.galHidden } }
+    val albums = remember(visible, prefs.galSort) { Gallery.albums(visible, prefs.galSort) }
+    val shown: List<Media> = remember(view, visible, all, filter, trash, prefs.galFav) {
+        when {
+            view == "trash" -> trash.orEmpty()
+            view == "fav" -> all.orEmpty().filter { Gallery.isFav(it) }
+            view == "large" -> all.orEmpty().sortedByDescending { it.size }.take(300)
+            view?.startsWith("album:") == true -> view!!.removePrefix("album:").toLongOrNull().let { id -> all.orEmpty().filter { it.bucketId == id } }
+            else -> when (filter) {
+                1 -> visible.filter { !it.video }
+                2 -> visible.filter { it.video }
+                3 -> visible.filter { Gallery.isFav(it) }
+                4 -> visible.filter { Gallery.isScreenshot(it) }
+                else -> visible
+            }
+        }
+    }
+    val selected = remember(sel, shown) { shown.filter { it.id in sel } }
+    val inTrash = view == "trash"
+
+    fun report(done: Gallery.Result.Done, what: String) {
+        if (done.ok == 0 && done.failed == 0) return
+        scope.launch { snackbar.showSnackbar(if (done.failed == 0) what else "$what ${done.failed} konnten nicht geändert werden.") }
+    }
+    fun toTrash(items: List<Media>, after: () -> Unit = {}) = runner.run("trash", { Gallery.trash(ctx, items) }) { d ->
+        if (d.ok > 0) { sel = emptySet(); reload(); after() }
+        report(d, if (d.ok == 1) "Element in den Papierkorb verschoben." else "${d.ok} Elemente in den Papierkorb verschoben.")
+    }
+
+    BackHandler(enabled = sel.isNotEmpty() || view != null) { if (sel.isNotEmpty()) sel = emptySet() else view = null }
+
+    val title = when {
+        view == "trash" -> "Papierkorb"
+        view == "fav" -> "Favoriten"
+        view == "large" -> "Große Dateien"
+        view?.startsWith("album:") == true -> shown.firstOrNull()?.bucket ?: "Album"
+        else -> Mod.GALERIE.title
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            if (sel.isNotEmpty()) TopAppBar(
+                title = { Text("${sel.size} ausgewählt") },
+                navigationIcon = { IconButton(onClick = { sel = emptySet() }) { Icon(Icons.Rounded.Close, "Auswahl aufheben") } },
+                actions = {
+                    if (inTrash) {
+                        IconButton(onClick = {
+                            runner.run("restore", { Gallery.restore(ctx, selected) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "Elemente aus dem Papierkorb wiederhergestellt.") }
+                        }) { Icon(Icons.Rounded.Restore, "Wiederherstellen") }
+                        IconButton(onClick = {
+                            confirm = "${selected.size} Elemente endgültig löschen? Das kann nicht rückgängig gemacht werden." to {
+                                runner.run("delete", { Gallery.deleteForever(ctx, selected) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "Elemente wurden gelöscht.") }
+                            }
+                        }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
+                    } else {
+                        IconButton(onClick = { Gallery.share(ctx, selected) }) { Icon(Icons.Rounded.Share, "Teilen") }
+                        val allFav = selected.isNotEmpty() && selected.all { Gallery.isFav(it) }
+                        IconButton(onClick = { Gallery.toggleFav(selected, !allFav); if (!allFav) toast(ctx, "Zu Favoriten hinzugefügt") }) {
+                            Icon(if (allFav) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (allFav) "Aus Favoriten entfernen" else "Zu Favoriten")
+                        }
+                        IconButton(onClick = { toTrash(selected) }) { Icon(Icons.Rounded.Delete, "In den Papierkorb") }
+                    }
+                    Box {
+                        IconButton(onClick = { selMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                        DropdownMenu(selMenu, { selMenu = false }) {
+                            DropdownMenuItem(text = { Text("Alle auswählen") }, onClick = { selMenu = false; sel = shown.map { it.id }.toSet() })
+                            if (!inTrash) {
+                                DropdownMenuItem(text = { Text("In Album verschieben") }, onClick = { selMenu = false; pickAlbum = true })
+                                DropdownMenuItem(text = { Text("In Album kopieren") }, onClick = { selMenu = false; pickAlbum = false })
+                                val photos = selected.count { !it.video }
+                                DropdownMenuItem(text = { Text("Collage erstellen") }, enabled = photos in 2..9, onClick = {
+                                    selMenu = false
+                                    scope.launch {
+                                        val uri = withContext(Dispatchers.IO) { Gallery.collage(ctx, selected) }
+                                        if (uri != null) { sel = emptySet(); reload(); snackbar.showSnackbar("Collage im Ordner „Collagen“ gespeichert") }
+                                        else toast(ctx, "Collage konnte nicht erstellt werden")
+                                    }
+                                })
+                                DropdownMenuItem(text = { Text("Als PDF teilen") }, enabled = photos > 0, onClick = {
+                                    selMenu = false
+                                    scope.launch {
+                                        toast(ctx, "PDF wird vorbereitet")
+                                        val f = withContext(Dispatchers.IO) { Gallery.pdf(ctx, selected) }
+                                        if (f != null) com.multiapp.data.FileOps.share(ctx, listOf(f)) else toast(ctx, "Fehler beim Teilen")
+                                    }
+                                })
+                            }
+                        }
+                    }
+                },
+            ) else TopAppBar(
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = { if (view != null) view = null else nav.home() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
+                actions = {
+                    if (inTrash && trash.orEmpty().isNotEmpty()) TextButton(onClick = {
+                        confirm = "Papierkorb leeren? Alle ${trash.orEmpty().size} Elemente werden endgültig gelöscht." to {
+                            runner.run("empty", { Gallery.deleteForever(ctx, trash.orEmpty()) }) { d -> if (d.ok > 0) reload(); report(d, "Papierkorb wurde geleert") }
+                        }
+                    }) { Text("Leeren") }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                        DropdownMenu(menu, { menu = false }) {
+                            if (view?.startsWith("album:") == true) shown.firstOrNull()?.let { m ->
+                                DropdownMenuItem(text = { Text("Ordner ausblenden") }, onClick = { menu = false; Gallery.setHidden(m.folder, true); view = null })
+                                DropdownMenuItem(text = { Text("Ordner in den Papierkorb") }, onClick = {
+                                    menu = false
+                                    confirm = "Alle ${shown.size} Elemente von „${m.bucket}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(shown) { view = null } }
+                                })
+                            }
+                            if (tab == 0 || view != null) {
+                                DropdownMenuItem(text = { Text("Größere Vorschau") }, enabled = prefs.galCols > 2, onClick = { menu = false; Store.prefs = prefs.copy(galCols = prefs.galCols - 1); Store.save() })
+                                DropdownMenuItem(text = { Text("Kleinere Vorschau") }, enabled = prefs.galCols < 6, onClick = { menu = false; Store.prefs = prefs.copy(galCols = prefs.galCols + 1); Store.save() })
+                            }
+                            if (tab == 1 && view == null) DropdownMenuItem(text = { Text("Alben sortieren") }, onClick = { menu = false; sortDialog = true })
+                            DropdownMenuItem(text = { Text("Ordneroptionen") }, onClick = { menu = false; foldersDialog = true })
+                            DropdownMenuItem(text = { Text("Galerie-Einstellungen") }, onClick = { menu = false; settingsDialog = true })
+                            HelpMenuItem(Mod.GALERIE) { menu = false }
+                        }
+                    }
+                    IconButton(onClick = { nav.showSwitcher = true }) { Icon(androidx.compose.material.icons.Icons.Rounded.Apps, "Modul wechseln") }
+                },
+            )
+        },
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            when {
+                !allowed -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Zugriff auf Fotos und Videos", "Erlaube Multi-App den Zugriff, um deine Fotos und Videos ansehen zu können. Alles bleibt auf dem Handy.")
+                    Button(onClick = {
+                        perm.launch(Gallery.permissions())
+                        // Refused twice: Android no longer asks, so the app's settings open
+                        if (ctx is Activity && Gallery.permissions().none { ctx.shouldShowRequestPermissionRationale(it) })
+                            runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName))) }
+                    }) { Text("Erlauben") }
+                }
+                all == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
+                view != null -> {
+                    if (inTrash) Text(
+                        if (android.os.Build.VERSION.SDK_INT >= 30) "Elemente im Papierkorb werden nach 30 Tagen entfernt."
+                        else "Auf Android 10 kommen gelöschte Fotos in den Papierkorb von Dateien.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    if (shown.isEmpty()) EmptyState(
+                        if (inTrash) Icons.Rounded.Delete else if (view == "fav") Icons.Rounded.StarBorder else Icons.Rounded.PhotoLibrary, Mod.GALERIE.color,
+                        when (view) { "trash" -> "Der Papierkorb ist leer"; "fav" -> "Du hast keine Favoriten"; else -> "Dieser Ordner ist leer" },
+                        when (view) { "trash" -> "Gelöschte Fotos und Videos werden hier angezeigt."; "fav" -> "Tippe beim Ansehen oben auf den Stern, um ein Foto als Favorit zu markieren."; else -> "" },
+                    )
+                    else MediaGrid(shown, prefs.galCols, headers = view != "large", sel,
+                        badge = { m ->
+                            when (view) {
+                                "large" -> fmtSize(m.size)
+                                "trash" -> if (m.expires > 0) "${((m.expires - System.currentTimeMillis()) / 86_400_000L).coerceAtLeast(0)} T." else null
+                                else -> null
+                            }
+                        },
+                        onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() },
+                    ) { i -> if (!inTrash) viewer = shown to i }
+                }
+                else -> {
+                    TabRow(tab) {
+                        Tab(tab == 0, { tab = 0; sel = emptySet() }, text = { Text("Fotos") })
+                        Tab(tab == 1, { tab = 1; sel = emptySet() }, text = { Text("Alben") })
+                    }
+                    if (tab == 0) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FILTERS.forEachIndexed { i, f -> FilterChip(filter == i, { filter = i; sel = emptySet() }, { Text(f, maxLines = 1) }) }
+                        }
+                        if (shown.isEmpty()) EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Noch nichts hier", if (filter == 0) "Nimm ein Foto auf. Fotos und Videos werden hier angezeigt." else "Für diesen Filter gibt es nichts.")
+                        else MediaGrid(shown, prefs.galCols, headers = true, sel, badge = { null },
+                            onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }) { i -> viewer = shown to i }
+                    } else AlbumsTab(albums, all.orEmpty(), onOpen = { view = it }, onHide = { Gallery.setHidden(it.folder, true) },
+                        onTrash = { a -> confirm = "Alle ${a.count} Elemente von „${a.name}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(a.items) } })
+                }
+            }
+        }
+    }
+
+    viewer?.let { (list, start) ->
+        GalleryViewer(list, start,
+            onEdit = { m -> editing = m },
+            onTrash = { m -> toTrash(listOf(m)) { val l = list - m; viewer = if (l.isEmpty()) null else l to list.indexOf(m).coerceAtMost(l.lastIndex) } },
+        ) { viewer = null }
+    }
+    editing?.let { m ->
+        if (m.video) VideoTrimmer(m) { saved -> editing = null; if (saved) { viewer = null; reload() } }
+        else PhotoEditor(m, m.uri) { saved -> editing = null; if (saved != null) { viewer = null; reload() } }
+    }
+    pickAlbum?.let { move ->
+        AlbumPickerDialog(albums, if (move) "In Album verschieben" else "In Album kopieren", onDismiss = { pickAlbum = null }) { rel ->
+            pickAlbum = null
+            val items = selected
+            if (move) runner.run("move", { Gallery.move(ctx, items, rel) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "${d.ok} Elemente verschoben.") }
+            else runner.run("copy", { Gallery.copy(ctx, items, rel) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "${d.ok} Elemente kopiert.") }
+        }
+    }
+    if (foldersDialog) HiddenFoldersDialog(Gallery.albums(all.orEmpty(), 1)) { foldersDialog = false }
+    if (settingsDialog) GallerySettingsDialog { settingsDialog = false }
+    if (sortDialog) AlertDialog(
+        onDismissRequest = { sortDialog = false },
+        title = { Text("Alben sortieren") },
+        text = {
+            Column {
+                listOf("Zuletzt geändert", "Name (A–Z)", "Name (Z–A)", "Größe", "Anzahl").forEachIndexed { i, s ->
+                    Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { Store.prefs = Store.prefs.copy(galSort = i); Store.save(); sortDialog = false },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(prefs.galSort == i, null); Spacer(Modifier.width(8.dp)); Text(s)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { sortDialog = false }) { Text("Fertig") } },
+    )
+    confirm?.let { (text, action) ->
+        com.multiapp.ui.ConfirmDialog("Sicher?", text, "Ja", { confirm = null }) { confirm = null; action() }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ grid
+
+private sealed class Cell {
+    class Head(val day: LocalDate, val ids: List<Long>) : Cell()
+    class Item(val m: Media, val index: Int) : Cell()
+}
+
+private fun dayTitle(d: LocalDate): String {
+    val t = LocalDate.now()
+    return when {
+        d == t -> "Heute"
+        d == t.minusDays(1) -> "Gestern"
+        d.year == t.year -> d.deShort()
+        else -> d.format(java.time.format.DateTimeFormatter.ofPattern("EE, d. MMM yyyy", java.util.Locale.GERMAN))
+    }
+}
+
+/**
+ * Photos in a grid, by day with a heading when [headers]. Tap opens, long press starts choosing;
+ * while choosing a tap adds or removes, and a tap on a day's heading takes the whole day.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun MediaGrid(
+    items: List<Media>, cols: Int, headers: Boolean, sel: Set<Long>,
+    badge: (Media) -> String?,
+    onToggle: (List<Long>, Boolean) -> Unit,
+    onOpen: (Int) -> Unit,
+) {
+    val cells = remember(items, headers) {
+        if (!headers) items.mapIndexed { i, m -> Cell.Item(m, i) }
+        else {
+            val out = ArrayList<Cell>(items.size + 64)
+            var i = 0
+            items.groupBy { millisToDate(it.time) }.forEach { (d, l) ->
+                out += Cell.Head(d, l.map { it.id })
+                l.forEach { out += Cell.Item(it, i++) }
+            }
+            out
+        }
+    }
+    val choosing = sel.isNotEmpty()
+    val px = if (cols <= 3) 384 else 256
+    LazyVerticalGrid(GridCells.Fixed(cols), Modifier.fillMaxSize(), contentPadding = PaddingValues(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        items(cells, key = { c -> if (c is Cell.Head) "h" + c.day else "m" + (c as Cell.Item).m.id },
+            span = { c -> GridItemSpan(if (c is Cell.Head) maxLineSpan else 1) }) { c ->
+            when (c) {
+                is Cell.Head -> {
+                    val allIn = choosing && c.ids.all { it in sel }
+                    Row(Modifier.fillMaxWidth().clip(rs(8)).clickable(enabled = choosing) { onToggle(c.ids, !allIn) }
+                        .padding(start = 10.dp, end = 6.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(dayTitle(c.day), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        if (choosing) Icon(if (allIn) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                            if (allIn) "Tag abwählen" else "Ganzen Tag auswählen", tint = if (allIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                    }
+                }
+                is Cell.Item -> {
+                    val m = c.m
+                    val on = m.id in sel
+                    Thumb(m, px, Modifier.aspectRatio(1f).combinedClickable(
+                        onLongClick = { onToggle(listOf(m.id), !on) },
+                        onClick = { if (choosing) onToggle(listOf(m.id), !on) else onOpen(c.index) },
+                    ), selected = if (choosing) on else null, badge = badge(m))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badge: String? = null, corner: Int = 0) {
+    val ctx = LocalContext.current
+    val bmp by produceState<Bitmap?>(Gallery.cachedThumb(m, px), m.id, m.time, px) {
+        if (value == null) value = withContext(Dispatchers.IO) { Gallery.thumb(ctx, m, px) }
+    }
+    Box(modifier.clip(rs(corner)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        val pad = if (selected == true) 10.dp else 0.dp
+        bmp?.let { Image(it.asImageBitmap(), m.name, Modifier.fillMaxSize().padding(pad).clip(rs(if (selected == true) 10 else corner)), contentScale = ContentScale.Crop) }
+        if (m.video) Row(Modifier.align(Alignment.TopEnd).padding(4.dp).clip(rs(6)).background(Color.Black.copy(alpha = .45f)).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(Gallery.duration(m.duration), color = Color.White, fontSize = 11.sp)
+            Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(14.dp))
+        }
+        if (m.id >= 0 && Gallery.isFav(m)) Icon(Icons.Rounded.Star, "Favorit", tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).size(16.dp))
+        badge?.let {
+            Text(it, color = Color.White, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(rs(6))
+                .background(Color.Black.copy(alpha = .5f)).padding(horizontal = 4.dp))
+        }
+        if (selected != null) Icon(if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, if (selected) "Ausgewählt" else "Nicht ausgewählt",
+            tint = if (selected) MaterialTheme.colorScheme.primary else Color.White,
+            modifier = Modifier.align(Alignment.TopStart).padding(4.dp).size(22.dp).clip(CircleShape)
+                .background(if (selected) MaterialTheme.colorScheme.surface else Color.Black.copy(alpha = .25f)))
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ albums
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) -> Unit, onHide: (Album) -> Unit, onTrash: (Album) -> Unit) {
+    val primary = android.os.Environment.getExternalStorageDirectory().path
+    LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShortcutCard(Icons.Rounded.Star, "Favoriten", Modifier.weight(1f)) { onOpen("fav") }
+                ShortcutCard(Icons.Rounded.Straighten, "Große Dateien", Modifier.weight(1f)) { onOpen("large") }
+                ShortcutCard(Icons.Rounded.Delete, "Papierkorb", Modifier.weight(1f)) { onOpen("trash") }
+            }
+        }
+        if (albums.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+            EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Keine Alben", if (all.isEmpty()) "Nimm ein Foto auf." else "Alle Ordner sind ausgeblendet (Ordneroptionen).")
+        }
+        items(albums, key = { it.id }) { a ->
+            var menu by remember { mutableStateOf(false) }
+            Column(Modifier.clip(rs(14)).combinedClickable(onLongClick = { menu = true }) { onOpen("album:${a.id}") }) {
+                Box {
+                    Thumb(a.cover, 384, Modifier.fillMaxWidth().aspectRatio(1f), corner = 14)
+                    if (!a.folder.startsWith(primary)) Icon(Icons.Rounded.SdCard, "Ordner ist auf SD-Karte oder USB-Stick", tint = Color.White,
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(20.dp))
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(text = { Text("Ausblenden") }, onClick = { menu = false; onHide(a) })
+                        DropdownMenuItem(text = { Text("Ordner in den Papierkorb") }, onClick = { menu = false; onTrash(a) })
+                    }
+                }
+                Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp))
+                Text(if (a.count == 1) "1 Element" else "${a.count} Elemente", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortcutCard(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.height(64.dp)) {
+        Column(Modifier.fillMaxSize().padding(4.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, tint = Mod.GALERIE.color)
+            com.multiapp.ui.FitText(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun AlbumPickerDialog(albums: List<Album>, title: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(name, { name = it }, Modifier.weight(1f), label = { Text("Neues Album") }, singleLine = true)
+                    TextButton(onClick = { onPick(Gallery.newAlbumPath(name)) }, enabled = name.isNotBlank()) { Text("Erstellen") }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    items(albums.filter { it.relPath.isNotEmpty() }, key = { it.id }) { a ->
+                        Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { onPick(a.relPath) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Thumb(a.cover, 256, Modifier.size(44.dp), corner = 8)
+                            Column(Modifier.padding(start = 12.dp)) {
+                                Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(a.relPath.trimEnd('/'), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
+
+@Composable
+private fun HiddenFoldersDialog(albums: List<Album>, onDismiss: () -> Unit) {
+    val hidden = Store.prefs.galHidden
+    val extra = hidden.filter { h -> albums.none { it.folder == h } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ordneroptionen") },
+        text = {
+            Column {
+                Text("Auswählen, welche Ordner in der Galerie angezeigt werden.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(albums, key = { it.id }) { a ->
+                        val on = a.folder !in hidden
+                        Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { Gallery.setHidden(a.folder, on) }, verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(on, { Gallery.setHidden(a.folder, !it) })
+                            Column(Modifier.weight(1f)) {
+                                Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${a.count} · ${fmtSize(a.size)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    items(extra) { f ->
+                        Row(Modifier.fillMaxWidth().clickable { Gallery.setHidden(f, false) }, verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(false, { Gallery.setHidden(f, false) }); Text(f.substringAfterLast('/'), maxLines = 1)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },
+    )
+}
+
+/** Standard gallery for the camera, and asking less when trashing or moving. */
+@Composable
+fun GallerySettingsDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var manage by remember { mutableStateOf(Gallery.canManageMedia(ctx)) }
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) manage = Gallery.canManageMedia(ctx) }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Galerie-Einstellungen") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Als Standard-Galerie", style = MaterialTheme.typography.titleSmall)
+                Text("Öffne die Kamera, tippe auf das kleine Vorschaubild und wähle „Multi-App Galerie“ und dann „Immer“. " +
+                    "Fotos und Videos aus anderen Apps öffnen sich dann auch hier. Ob das geht, entscheidet die Kamera-App: " +
+                    "Die Samsung-Kamera öffnet zum Beispiel immer die Samsung-Galerie.", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = {
+                    runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+                        .onFailure { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } }
+                }) { Text("Standard-Apps von Android öffnen") }
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Ohne Nachfrage löschen und verschieben", style = MaterialTheme.typography.titleSmall)
+                    Text(if (manage || Gallery.mayWrite(ctx)) "An: Android fragt nicht bei jedem Papierkorb oder Verschieben nach."
+                        else "Android fragt bei jedem Papierkorb und Verschieben nach. Mit „Medien verwalten“ fällt die Frage weg.",
+                        style = MaterialTheme.typography.bodySmall)
+                    if (!manage && !Gallery.mayWrite(ctx)) TextButton(onClick = { Gallery.manageMediaIntent(ctx)?.let { runCatching { ctx.startActivity(it) } } }) { Text("„Medien verwalten“ erlauben") }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Alles bleibt offline auf dem Handy. Die Galerie nutzt den Papierkorb von Android: Gelöschtes bleibt 30 Tage.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },
+    )
+}
+
+// ------------------------------------------------------------------------------------------------ picker (other apps ask for a photo)
+
+/** Choose photos or videos for another app (PICK / GET_CONTENT). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GalleryPicker(videos: Boolean?, multiple: Boolean, onCancel: () -> Unit, onPick: (List<Media>) -> Unit) {
+    val ctx = LocalContext.current
+    var allowed by remember { mutableStateOf(Gallery.hasPermission(ctx)) }
+    var all by remember { mutableStateOf<List<Media>?>(null) }
+    var sel by remember { mutableStateOf(setOf<Long>()) }
+    var album by remember { mutableStateOf<Long?>(null) }
+    val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed = Gallery.hasPermission(ctx) }
+    LaunchedEffect(Unit) { if (!allowed) perm.launch(Gallery.permissions()) }
+    LaunchedEffect(allowed) { if (allowed) all = withContext(Dispatchers.IO) { Gallery.load(ctx) }.filter { videos == null || it.video == videos } }
+    val shown = remember(all, album) { all.orEmpty().filter { album == null || it.bucketId == album } }
+    val albums = remember(all) { Gallery.albums(all.orEmpty()) }
+    BackHandler { if (album != null) album = null else onCancel() }
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text(if (sel.isEmpty()) (if (multiple) "Elemente auswählen" else "Element auswählen") else "${sel.size} ausgewählt") },
+            navigationIcon = { IconButton(onClick = onCancel) { Icon(Icons.Rounded.Close, "Abbrechen") } },
+            actions = { if (multiple && sel.isNotEmpty()) Button(onClick = { onPick(all.orEmpty().filter { it.id in sel }) }, Modifier.padding(end = 8.dp)) { Text("Fertig") } },
+        )
+    }) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            if (!allowed) EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Zugriff auf Fotos und Videos", "Erlaube den Zugriff, um ein Foto auszuwählen.")
+            else {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(album == null, { album = null }, { Text("Alle") })
+                    albums.forEach { a -> FilterChip(album == a.id, { album = a.id }, { Text(a.name, maxLines = 1) }) }
+                }
+                MediaGrid(shown, 4, headers = true, sel, badge = { null },
+                    onToggle = { ids, on ->
+                        if (multiple) { sel = if (on) sel + ids else sel - ids.toSet() }
+                        else { shown.firstOrNull { it.id == ids.first() }?.let { onPick(listOf(it)) } }
+                    },
+                ) { i -> if (multiple && sel.isNotEmpty()) { val id = shown[i].id; sel = if (id in sel) sel - id else sel + id } else onPick(listOf(shown[i])) }
+            }
+        }
+    }
+}
