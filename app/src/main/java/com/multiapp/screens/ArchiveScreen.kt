@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.multiapp.data.ArchiveJob
 import com.multiapp.data.ArchiveOps
+import androidx.compose.runtime.mutableIntStateOf
 import com.multiapp.data.NeedsPassword
 import com.multiapp.data.Store
 import com.multiapp.ui.IconTile
@@ -217,6 +218,7 @@ fun PackDialog(defaultName: String, onDismiss: () -> Unit, onOk: (String, String
     var fmt by remember { mutableStateOf(PackFormat.ZIP) }
     var usePw by remember { mutableStateOf(false) }
     var pw by remember { mutableStateOf("") }
+    var level by remember { mutableIntStateOf(ArchiveOps.level) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Packen") },
@@ -236,10 +238,18 @@ fun PackDialog(defaultName: String, onDismiss: () -> Unit, onOk: (String, String
                     if (usePw) OutlinedTextField(pw, { pw = it }, label = { Text("Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                     if (usePw && fmt == PackFormat.SEVEN_Z) Text("7z verschlüsselt auch die Dateinamen.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else Text("TAR packt ohne Kompression und ohne Passwort.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (fmt != PackFormat.TAR) {
+                    Text("Kompression", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to "Speichern", 1 to "Schnell", 5 to "Normal", 9 to "Beste").forEach { (l, n) ->
+                            FilterChip(selected = level == l, onClick = { level = l }, label = { Text(n) })
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank() && (!usePw || pw.isNotEmpty()), onClick = { onOk(name.trim(), if (usePw) pw else null, fmt) }) { Text("Packen") }
+            TextButton(enabled = name.isNotBlank() && (!usePw || pw.isNotEmpty()), onClick = { ArchiveOps.level = level; onOk(name.trim(), if (usePw) pw else null, fmt) }) { Text("Packen") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
