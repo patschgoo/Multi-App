@@ -53,7 +53,7 @@ enum class Cat(val title: String) {
 
     companion object {
         val DOC_EXT = listOf("pdf", "doc", "docx", "odt", "rtf", "txt", "md", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp")
-        val BOOK_EXT = listOf("epub", "mobi", "azw", "azw3", "fb2", "cbz", "cbr", "djvu")
+        val BOOK_EXT = listOf("epub", "mobi", "azw", "azw3", "fb2", "fbz", "cbz", "cbr", "cb7", "cbt", "djvu", "djv")
         val INSTALL_EXT = listOf("apk", "apks", "xapk", "apkm")
         val ARCHIVE_EXT = listOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "iso", "cab")
         const val LARGE_BYTES = 100L * 1024 * 1024
@@ -113,6 +113,7 @@ object CatQuery {
         return when (c) {
             Cat.INSTALL -> v + listOf("Nicht installiert", "Updates")
             Cat.DOCS -> v + listOf("PDF", "Word", "Excel", "PowerPoint", "Text")
+            Cat.EBOOKS -> v + listOf("Bücher", "Comics")
             else -> v
         }
     }
@@ -125,6 +126,8 @@ object CatQuery {
             "Excel" -> e in listOf("xls", "xlsx", "ods", "csv")
             "PowerPoint" -> e in listOf("ppt", "pptx", "odp")
             "Text" -> e in listOf("txt", "md")
+            "Bücher" -> e in listOf("epub", "mobi", "azw", "azw3", "fb2", "fbz", "djvu", "djv")
+            "Comics" -> e in listOf("cbz", "cbr", "cb7", "cbt")
             else -> true
         }
     }

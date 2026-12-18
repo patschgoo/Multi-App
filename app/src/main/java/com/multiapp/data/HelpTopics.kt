@@ -36,6 +36,7 @@ object Help {
         "aufgaben/Löschen und Papierkorb" to listOf("In der Liste oben {more} tippen", "„Papierkorb“ wählen", "Beim Eintrag auf Wiederherstellen tippen"),
         "sicherung/Automatische Sicherung" to listOf("Einstellungen › Sicherung öffnen", "„Auftrag hinzufügen“", "Was, wohin und wann wählen"),
         "sicherung/Neues Handy" to listOf("Einstellungen › Sicherung › „Neues Handy“", "„Senden“ (z. B. Quick Share) oder „Speichern“", "Auf dem neuen Handy die Datei öffnen und die APK darin antippen", "Multi-App öffnen › „Aus Sicherung wiederherstellen“ › dieselbe Datei"),
+        "lesen/Comics" to listOf("Comic in Dateien antippen", "Oben auf die Art tippen: Seiten, Manga oder Webtoon", "„Für alle Comics in … merken“ angekreuzt lassen, damit alle Bände im Ordner so öffnen"),
         "start/Kacheln" to listOf("Auf der Startseite oben {tune} tippen", "Mit den Pfeilen sortieren oder mit dem Auge ausblenden"),
         "einstellungen/Sperre" to listOf("Einstellungen › Sperre und Berechtigungen öffnen", "Ganze App oder nur Notizen wählen", "Fingerabdruck oder Passwort festlegen"),
         "netzwerk/Zugriff vom PC" to listOf("Dateien › Netzwerk öffnen", "„Zugriff vom PC“ einschalten", "Die angezeigte Adresse im Windows-Explorer eingeben"),
@@ -84,6 +85,8 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Lesen: Comics (Seiten, Manga, Webtoon mit Auto-Scroll), EPUB, FB2, PDF mit Suche, DjVu, Lesezeichen und „Weiterlesen“ auf der Heute-Karte",
+        "Viele neue Formate: Videos mit Untertiteln, FLAC/Opus, Playlists, Word/Excel/PowerPoint-Vorschau, E-Mails, Kontakte, GPX-Strecken, Tickets, 3D-Modelle und mehr",
         "Fotos in Notizen in voller Größe, auch aus der Galerie und mehrere pro Notiz",
         "Gesperrte Notizen: auch Titel, Fotos und Sprachmemo verschlüsselt",
         "Erledigte Aufgaben mit einem Tipp aufräumen, Dateiübertragung schaltet sich nach 30 Minuten ohne Nutzung aus",
@@ -160,12 +163,24 @@ object Help {
             "Typen" to "Bilder, Videos, Audio, Dokumente, Installierbar (APK, APKS, XAPK, APKM), Archive, E-Books, Screenshots, Neu und Groß, über alle Speicher. Filter in einer Zeile, z. B. Intern/SD oder PDF/Word.",
             "Ansicht" to "Sortieren nach Name, Datum, Größe oder Typ, versteckte Dateien zeigen, Raster mit Vorschaubildern.",
             "Kopieren und Verschieben" to "Läuft im Hintergrund mit Fortschritt, Pause und Abbrechen. Bei gleichen Namen: Dateien überspringen, ersetzen, beide behalten oder nur wenn neuer; Ordner werden zusammengeführt. Ersetzte Dateien kommen in den Papierkorb, und ein Abbruch lässt alles, wie es war.",
-            "Betrachter" to "Eigener Bildbetrachter (wischen), Texteditor und Musikplayer.",
+            "Betrachter" to "Fast jede Datei öffnet in der App: Bilder (auch HEIC, AVIF, SVG, RAW, bewegte GIF/WebP), Videos mit Untertiteln, Musik und Playlists, Texte, Tabellen, Office-Dateien, E-Mails und mehr. Siehe Hilfe › Lesen und Betrachter.",
             "Lesezeichen" to "Ordner merken, auch auf SD-Karte und im Netzwerk. Ordner als Verknüpfung auf den Startbildschirm legen, Lesezeichen-Widget.",
             "Eigenschaften" to "Größe, Ordnergröße, Datum und Prüfsummen (MD5, SHA-256).",
             "Papierkorb" to "Gelöschte Dateien landen im Ordner .Papierkorb-MultiApp auf demselben Speicher (intern, SD-Karte oder USB-Stick) und werden nach 30 Tagen gelöscht. Er übersteht eine Neuinstallation. „Endgültig löschen“ fragt vorher.",
             "Speicheranalyse" to "Große und doppelte Dateien finden und aufräumen.",
             "APKs installieren" to "APK, APKS, XAPK und APKM direkt installieren. Die Liste zeigt, ob eine Datei neuer als die installierte App ist.",
+        )),
+        HelpTopic("lesen", "Lesen und Betrachter", "Comics, E-Books, PDF und alle anderen Formate", listOf(
+            "Comics" to "CBZ, CBR, CB7 und CBT. Drei Arten: Seiten (wischen), Manga (von rechts nach links) und Webtoon (senkrecht scrollen, mit Auto-Scroll und Tempo). Die Art wird pro Datei oder für die ganze Serie (Ordner) gemerkt, ebenso die letzte Seite.",
+            "E-Books" to "EPUB, FB2 und FBZ, dazu TXT, Markdown, Word, RTF und OpenDocument im Lesemodus. Kapitel-Liste, Schriftgröße, Schrift mit oder ohne Serifen, Zeilenabstand, Rand, Tag/Sepia/Nacht, Suche im Kapitel. Tippen links/rechts blättert.",
+            "PDF und DjVu" to "Zoomen mit zwei Fingern, zu einer Seite springen, Text suchen, Nachtmodus. Passwortgeschützte PDFs werden nicht geöffnet.",
+            "Lesezeichen" to "Im Leser oben das Lesezeichen-Symbol merkt die Stelle. Im Menü {more} › „Lesezeichen“ stehen alle, antippen springt hin.",
+            "Weiterlesen" to "Die Heute-Karte zeigt, was du zuletzt gelesen hast, mit Fortschritt. Ausschalten im Regler-Menü der Startseite oder im Buch-Leser unter „Schrift und Farben“. In Dateien steht bei Büchern „x % gelesen“, und die E-Books-Liste zeigt Titelbilder.",
+            "Videos und Musik" to "MP4, MKV, WebM und mehr, mit Untertiteln (SRT, VTT, ASS/SSA) aus derselben Datei oder daneben. Merkt die Stelle. Musik auch FLAC, OGG, Opus und MIDI; M3U- und PLS-Playlists spielen als Warteschlange.",
+            "Dokumente" to "Nur ansehen: Word (DOCX, ODT, RTF), Excel (XLSX, ODS, CSV) als Tabelle mit Filter, PowerPoint (PPTX, ODP) mit Notizen, HTML/MHT ohne Internet, JSON/XML/Logs farbig, SQLite-Datenbanken mit eigenen Abfragen.",
+            "Weitere Formate" to "E-Mails (EML, MSG) mit Anhängen, Kontakte (VCF) importieren, Schriften (TTF, OTF) als Vorschau, GPX/KML-Strecken mit Höhenprofil (ohne Karte), Tickets (PKPASS) mit Barcode, Torrent-Infos, Zertifikate, 3D-Modelle (STL, OBJ, GLB) zum Drehen, APK-Infos mit Berechtigungen.",
+            "Unbekannte Dateien" to "Öffnen als Hex-Ansicht mit Typ-Erkennung und Prüfsummen (MD5, SHA-1, SHA-256) zum Vergleichen.",
+            "Aus anderen Apps öffnen" to "Multi-App erscheint bei „Öffnen mit“ für diese Formate, z. B. aus dem Browser-Download oder einem Mail-Anhang.",
         )),
         HelpTopic("netzwerk", "Netzwerk und PC", "Server, Zugriff vom PC und WLAN-Übertragung", listOf(
             "Server" to "Dateien › Netzwerk: Raspberry Pi oder Linux (SFTP), Windows- und NAS-Freigaben (SMB), FTP und Nextcloud (WebDAV). Durchsuchen, herunter- und hochladen. Passwörter werden verschlüsselt gespeichert. Bei der ersten SFTP-Verbindung zeigt die App den Fingerabdruck des Servers; das Passwort geht erst danach raus.",

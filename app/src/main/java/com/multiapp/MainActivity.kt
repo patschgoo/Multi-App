@@ -54,6 +54,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         Store.load(this)
+        com.multiapp.data.Reading.load(this)
         com.multiapp.data.Updater.onAppStart(this)
         AppLock.load(this)
         com.multiapp.data.Voice.load(this)
