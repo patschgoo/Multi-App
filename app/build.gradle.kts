@@ -103,4 +103,6 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation("junit:junit:4.13.2")
+    // real org.json for parser tests (Android's is only a stub in unit tests)
+    testImplementation("org.json:json:20240303")
 }
