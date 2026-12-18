@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -159,6 +160,12 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { deg = !deg }) { Text(if (deg) "DEG" else "RAD", fontSize = 15.sp) }
             Spacer(Modifier.weight(1f))
+            // 🔊 the result in German words („eintausenddreihunderteinundzwanzig Komma fünf“)
+            if (com.multiapp.data.Voice.calcSpeak) IconButton(onClick = {
+                val r = preview ?: Calc.eval(expr, deg)?.let { Calc.result(it) }
+                if (r == null) com.multiapp.ui.toast(ctx, "Noch kein Ergebnis")
+                else com.multiapp.data.Speaker.say(ctx, com.multiapp.data.ReadText.number(r))
+            }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.VolumeUp, "Ergebnis vorlesen") }
             IconButton(onClick = { sci = !sci }) { Icon(if (sci) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, "Wissenschaftlich") }
         }
         if (sci) {

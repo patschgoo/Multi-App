@@ -7,4 +7,12 @@
              background (solid or transparent), which takes effect at once. -->
         <item name="android:windowShowWallpaper">true</item>
     </style>
+    <!-- „Vorlesen“ from other apps' text menus: only the small player over the other app -->
+    <style name="Theme.MultiApp.ReadText" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

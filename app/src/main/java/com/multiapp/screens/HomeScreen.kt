@@ -161,6 +161,7 @@ fun HomeScreen(nav: Nav) {
         if (r == SnackbarResult.ActionPerformed) whatsNew = rel
     }
 
+    DayAutoRead()
     val grad = Store.look.gradient
     Box(Modifier.fillMaxSize().then(if (grad) Modifier.background(Brush.verticalGradient(
         0f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = .75f), .45f to Color.Transparent)) else Modifier)) {
@@ -429,6 +430,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                     Text("${c.ev.title} ${c.label}", color = onP.copy(alpha = .9f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
                 Spacer(Modifier.weight(1f))
+                DayReadButton(events, countdown, onP.copy(alpha = .85f), 28.dp)
                 IconButton(onClick = onHide, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.VisibilityOff, "Heute-Karte ausblenden", tint = onP.copy(alpha = .85f)) }
             }
         }
@@ -503,8 +505,11 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
     var whole by remember { mutableStateOf(false) }
     Surface(shape = rs(22), color = MaterialTheme.colorScheme.primary, modifier = modifier.fillMaxWidth()) {
         Box {
-            IconButton(onClick = onHide, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(40.dp)) {
-                Icon(Icons.Rounded.VisibilityOff, "Heute-Karte ausblenden", tint = onP.copy(alpha = .85f))
+            Column(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+                IconButton(onClick = onHide, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.VisibilityOff, "Heute-Karte ausblenden", tint = onP.copy(alpha = .85f))
+                }
+                DayReadButton(events, countdown, onP.copy(alpha = .85f))
             }
             CappedLines(lines, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 48.dp)) { hidden ->
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(rs(10)).clickable { whole = true }.padding(vertical = 4.dp),

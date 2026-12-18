@@ -472,7 +472,12 @@ private fun ReviewView(
     textOf?.let { t ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { textOf = null },
-            title = { Text("Erkannter Text") },
+            title = {
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Erkannter Text", Modifier.weight(1f))
+                    ReadAloudButton("scan", title = { name.trim().ifBlank { "Erkannter Text" } }) { t }
+                }
+            },
             text = {
                 androidx.compose.foundation.text.selection.SelectionContainer {
                     Text(t, Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()))
