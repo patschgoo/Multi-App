@@ -79,6 +79,12 @@ data class Prefs(
     val galCols: Int = 4,
     /** album order: 0 zuletzt, 1 A–Z, 2 Z–A, 3 Größe, 4 Anzahl */
     val galSort: Int = 0,
+    /** tab shown when Galerie opens: 0 Fotos, 1 Alben, 2 the one used last */
+    val galStart: Int = 0,
+    /** last Galerie tab (for galStart = 2) */
+    val galLastTab: Int = 0,
+    /** look of the QR scanner frame, see QR_DESIGNS */
+    val qrDesign: Int = 0,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -96,6 +102,7 @@ data class Prefs(
         .put("taskSort", JSONObject().also { o -> taskSort.forEach { (k, v) -> o.put(k, v) } })
         .put("galFav", JSONArray(galFav.toList())).put("galHidden", JSONArray(galHidden.toList()))
         .put("galCols", galCols).put("galSort", galSort)
+        .put("galStart", galStart).put("galLastTab", galLastTab).put("qrDesign", qrDesign)
 
     companion object {
         fun from(o: JSONObject?): Prefs {
@@ -138,6 +145,9 @@ data class Prefs(
                 galHidden = strs("galHidden")?.toSet() ?: d.galHidden,
                 galCols = o.optInt("galCols", d.galCols).coerceIn(2, 6),
                 galSort = o.optInt("galSort", d.galSort),
+                galStart = o.optInt("galStart", d.galStart).coerceIn(0, 2),
+                galLastTab = o.optInt("galLastTab", d.galLastTab).coerceIn(0, 1),
+                qrDesign = o.optInt("qrDesign", d.qrDesign),
             )
         }
     }

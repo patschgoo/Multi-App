@@ -119,7 +119,18 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 
+/** Order when the person has not moved any tile: daily things first, then photos and files, tools, rarely used ones, Einstellungen last. */
+val DEFAULT_TILES = listOf(
+    Mod.KALENDER, Mod.AUFGABEN,
+    Mod.NOTIZEN, Mod.UHR,
+    Mod.GALERIE, Mod.DATEIEN,
+    Mod.RECHNER, Mod.WERKZEUGE,
+    Mod.TRESOR, Mod.ARCHIVE,
+    Mod.APPS, Mod.EINSTELLUNGEN,
+)
+
 fun orderedTiles(s: Settings): List<Mod> {
+    if (s.tileOrder.isEmpty()) return DEFAULT_TILES + Mod.entries.filter { it !in DEFAULT_TILES }
     val known = s.tileOrder.mapNotNull { n -> Mod.entries.firstOrNull { it.name == n } }
     val added = Mod.entries.filter { it !in known }
     // areas added by an update come before Einstellungen, when that is the last tile
@@ -633,7 +644,10 @@ fun CustomizeContent(scroll: Boolean = true) {
         if (l.greet) OutlinedTextField(l.name, { setLook(Store.look.copy(name = it.take(30))) }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("Dein Name") })
 
-        Text("Kacheln", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Kacheln", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (s.tileOrder.isNotEmpty()) TextButton(onClick = { set(s.copy(tileOrder = emptyList())) }) { Text("Standard-Reihenfolge") }
+        }
         val order = orderedTiles(s)
         order.forEachIndexed { i, m ->
             val hidden = m.name in s.hiddenTiles

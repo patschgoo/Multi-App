@@ -177,7 +177,7 @@ fun GalleryScreen(nav: Nav) {
     var all by remember { mutableStateOf(Gallery.cache.takeIf { it.isNotEmpty() }) }
     var trash by remember { mutableStateOf<List<Media>?>(null) }
     var tick by remember { mutableIntStateOf(0) }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(Store.prefs.let { if (it.galStart == 2) it.galLastTab else it.galStart }) }
     var filter by remember { mutableIntStateOf(0) }
     /** null = tabs; "album:<id>", "fav", "large", "trash" */
     var view by remember { mutableStateOf<String?>(null) }
@@ -377,8 +377,8 @@ fun GalleryScreen(nav: Nav) {
                 }
                 else -> {
                     TabRow(tab) {
-                        Tab(tab == 0, { tab = 0; sel = emptySet() }, text = { Text("Fotos") })
-                        Tab(tab == 1, { tab = 1; sel = emptySet() }, text = { Text("Alben") })
+                        Tab(tab == 0, { tab = 0; sel = emptySet(); rememberTab(0) }, text = { Text("Fotos") })
+                        Tab(tab == 1, { tab = 1; sel = emptySet(); rememberTab(1) }, text = { Text("Alben") })
                     }
                     if (tab == 0) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -659,6 +659,13 @@ fun GallerySettingsDialog(onDismiss: () -> Unit) {
         title = { Text("Galerie-Einstellungen") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Beim Öffnen zeigen", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Fotos", "Alben", "Zuletzt").forEachIndexed { i, t ->
+                        FilterChip(Store.prefs.galStart == i, { Store.prefs = Store.prefs.copy(galStart = i); Store.save() },
+                            { Text(t, maxLines = 1) }, modifier = Modifier.weight(1f))
+                    }
+                }
                 Text("Als Standard-Galerie", style = MaterialTheme.typography.titleSmall)
                 Text("Öffne die Kamera, tippe auf das kleine Vorschaubild und wähle „Multi-App Galerie“ und dann „Immer“. " +
                     "Fotos und Videos aus anderen Apps öffnen sich dann auch hier. Ob das geht, entscheidet die Kamera-App: " +
@@ -682,6 +689,11 @@ fun GallerySettingsDialog(onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },
     )
+}
+
+/** Keeps the last tab for "Beim Öffnen zeigen: Zuletzt". */
+private fun rememberTab(t: Int) {
+    if (Store.prefs.galLastTab != t) { Store.prefs = Store.prefs.copy(galLastTab = t); Store.save() }
 }
 
 // ------------------------------------------------------------------------------------------------ picker (other apps ask for a photo)

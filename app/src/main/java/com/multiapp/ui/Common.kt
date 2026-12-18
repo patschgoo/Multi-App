@@ -217,7 +217,7 @@ fun SwitcherSheet(nav: Nav) {
         Spacer(Modifier.height(8.dp))
         // Columns share the width; all names shrink together to one size, never broken inside a word
         val names = rememberFitGroup()
-        Mod.entries.chunked(4).forEach { row ->
+        com.multiapp.screens.orderedTiles(com.multiapp.data.Store.settings).chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
                 row.forEach { m ->
                     Column(

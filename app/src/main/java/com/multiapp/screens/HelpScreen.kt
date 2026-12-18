@@ -108,7 +108,7 @@ private fun look(key: String) = topicLook[key] ?: (Icons.Rounded.Lightbulb to Co
 
 private val inlineIcons: Map<String, ImageVector> = mapOf(
     "add" to Icons.Rounded.Add, "apps" to Icons.Rounded.Apps, "search" to Icons.Rounded.Search,
-    "eye" to Icons.Rounded.Visibility, "tune" to Icons.Rounded.Tune, "more" to Icons.Rounded.MoreVert,
+    "eye" to Icons.Rounded.Visibility, "tune" to Icons.Rounded.Tune, "more" to Icons.Rounded.MoreVert, "palette" to Icons.Rounded.Palette,
 )
 
 /** Tip text with {symbol} marks drawn as small button icons, and [highlight] marked. */
