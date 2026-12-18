@@ -25,7 +25,15 @@ import java.io.File
 
 /** What to do when a file with the same name already exists in the target folder. */
 enum class Conflict(val label: String) {
-    SKIP("Überspringen"), REPLACE("Ersetzen"), KEEP_BOTH("Beide behalten"), REPLACE_IF_NEWER("Nur ersetzen, wenn neuer")
+    SKIP("Überspringen"), REPLACE("Ersetzen"), KEEP_BOTH("Beide behalten"), REPLACE_IF_NEWER("Nur ersetzen, wenn neuer"),
+    /** Folders: add the new content to the existing folder; files with the same name are replaced (old one into the Papierkorb). */
+    MERGE("Zusammenführen");
+
+    companion object {
+        /** Choices for a folder (folders are never replaced as a whole) and for a file. */
+        val forFolder = listOf(MERGE, KEEP_BOTH, SKIP)
+        val forFile = listOf(SKIP, REPLACE, KEEP_BOTH, REPLACE_IF_NEWER)
+    }
 }
 
 /**
@@ -75,17 +83,19 @@ object CopyJob {
                 if (cancel) break
                 if (dir.canonicalPath == f.canonicalPath || dir.canonicalPath.startsWith(f.canonicalPath + File.separator)) { failed++; continue } // not into itself
                 var dest = File(dir, f.name)
+                var rule = Conflict.REPLACE
                 if (dest.exists() && dest.canonicalPath != f.canonicalPath) {
-                    when (decide(f)) {
+                    rule = decide(f)
+                    when (rule) {
                         Conflict.SKIP -> { tick(FileOps.folderSize(f)); continue }
                         Conflict.KEEP_BOTH -> dest = ArchiveOps.uniqueFile(dir, f.name)
-                        Conflict.REPLACE_IF_NEWER -> if (f.lastModified() <= dest.lastModified()) { tick(FileOps.folderSize(f)); continue } else dest.deleteRecursively()
-                        Conflict.REPLACE -> dest.deleteRecursively()
+                        Conflict.REPLACE_IF_NEWER -> if (f.isFile && dest.isFile && f.lastModified() <= dest.lastModified()) { tick(FileOps.folderSize(f)); continue }
+                        // Folders are merged, files replaced safely (see transfer)
+                        Conflict.REPLACE, Conflict.MERGE -> {}
                     }
                 } else if (dest.canonicalPath == f.canonicalPath) dest = ArchiveOps.uniqueFile(dir, f.name)
                 current = f.name
-                val ok = if (move && f.renameTo(dest)) { tick(FileOps.folderSize(dest)); true }
-                else copyTree(f, dest, ::tick) && (!move || f.deleteRecursively())
+                val ok = transfer(app, f, dest, move, rule, ::tick)
                 if (ok) done++ else failed++
             }
             running = false; paused = false; current = ""
@@ -100,6 +110,55 @@ object CopyJob {
     }
 
     fun cancel() { cancel = true; paused = false }
+
+    /** Hidden name next to [dest] that a copy is written to first; only a finished copy gets the real name. */
+    private fun partFile(dest: File) = File(dest.parentFile, ".${dest.name}.multiapp-part")
+
+    /**
+     * Copies or moves [src] to [dest]. When [dest] exists, folders are merged and files replaced: the new file is
+     * copied next to it first, then the old one goes to the Papierkorb and the copy takes its name. Cancelling or
+     * an error leaves the existing files as they were.
+     */
+    private fun transfer(app: Context, src: File, dest: File, move: Boolean, rule: Conflict, tick: (Long) -> Unit): Boolean {
+        if (cancel) return false
+        if (!dest.exists()) {
+            if (move && src.renameTo(dest)) { tick(FileOps.folderSize(dest)); return true }
+            val part = partFile(dest)
+            part.deleteRecursively()
+            if (copyTree(src, part, tick) && part.renameTo(dest)) return !move || src.deleteRecursively()
+            part.deleteRecursively()
+            return false
+        }
+        if (src.isDirectory && dest.isDirectory) {
+            var ok = true
+            for (c in src.listFiles() ?: emptyArray()) {
+                if (cancel) return false
+                if (!transfer(app, c, File(dest, c.name), move, rule, tick)) ok = false
+            }
+            if (move && ok) src.delete()
+            return ok
+        }
+        if (src.isFile && dest.isFile) {
+            if (rule == Conflict.REPLACE_IF_NEWER && src.lastModified() <= dest.lastModified()) { tick(src.length()); return true }
+            return replaceFile(app, src, dest, move, tick)
+        }
+        // A file and a folder with the same name: keep both
+        return transfer(app, src, ArchiveOps.uniqueFile(dest.parentFile ?: return false, src.name), move, rule, tick)
+    }
+
+    private fun replaceFile(app: Context, src: File, dest: File, move: Boolean, tick: (Long) -> Unit): Boolean {
+        val part = partFile(dest)
+        part.delete()
+        val renamed = move && src.renameTo(part)
+        if (renamed) tick(part.length())
+        else if (!copyTree(src, part, tick)) { part.delete(); return false }
+        if (cancel) { if (renamed) part.renameTo(src) else part.delete(); return false }
+        // The replaced file goes to the Papierkorb; when that isn't possible nothing is changed
+        if (!FileOps.moveToTrash(app, dest)) { if (renamed) part.renameTo(src) else part.delete(); return false }
+        if (!part.renameTo(dest) && !(FileOps.copyRec(part, dest) && part.delete())) return false
+        if (move && !renamed) src.delete()
+        return true
+    }
 
     private fun copyTree(src: File, dest: File, tick: (Long) -> Unit): Boolean {
         if (cancel) return false
@@ -158,8 +217,8 @@ class CopyService : Service() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     private fun note(): Notification {
-        val open = PendingIntent.getActivity(this, 0x60D, Intent(this, MainActivity::class.java).putExtra("open", "DATEIEN")
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(this, 0x60D, OwnIntents.sign(this, Intent(this, MainActivity::class.java).putExtra("open", "DATEIEN")
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, CH)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(CopyJob.title.ifBlank { "Kopieren" })

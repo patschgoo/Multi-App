@@ -1,0 +1,26 @@
+package com.multiapp.data
+
+import android.content.Context
+import org.json.JSONObject
+
+/**
+ * Settings Android keeps outside data.json that travel with the Sicherung: automatic updates, birthdays in the
+ * calendar, and whether the Einrichtung was done. The app lock (password, fingerprint) is left out on purpose.
+ */
+object DeviceSettings {
+    fun json(ctx: Context): String = JSONObject()
+        .put("update", JSONObject().put("auto", Updater.autoEnabled(ctx)).put("hours", Updater.hours(ctx)).put("wifi", Updater.wifiOnly(ctx)))
+        .put("birthdays", JSONObject().put("on", Birthdays.enabled(ctx)))
+        .put("setup", JSONObject().put("done", Setup.isDone(ctx)))
+        .toString()
+
+    /** Applies the settings of a Sicherung (main thread). Missing parts stay as they are. */
+    fun apply(ctx: Context, text: String) {
+        val o = runCatching { JSONObject(text) }.getOrNull() ?: return
+        runCatching {
+            o.optJSONObject("update")?.let { u -> Updater.setAuto(ctx, u.optBoolean("auto", false), u.optInt("hours", 12), u.optBoolean("wifi", true)) }
+        }
+        runCatching { o.optJSONObject("birthdays")?.let { Birthdays.setEnabled(ctx, it.optBoolean("on", true)) } }
+        runCatching { o.optJSONObject("setup")?.let { if (it.optBoolean("done")) Setup.markDone(ctx) } }
+    }
+}

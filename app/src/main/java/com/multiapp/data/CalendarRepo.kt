@@ -40,13 +40,29 @@ object CalendarRepo {
     fun canWrite(ctx: Context) =
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
+    /**
+     * The calendar choice (Einrichtung or Einstellungen › Kalender und Feiertage): 0 phone calendar,
+     * 1 only Multi-App (offline), 2 both. Before it was stored it is derived once from the old state.
+     */
+    fun mode(stored: Int, lastCalLocal: Boolean, canRead: Boolean): Int = when {
+        stored in 0..2 -> stored
+        lastCalLocal && canRead -> 2
+        lastCalLocal -> 1
+        else -> 0
+    }
+
+    fun mode(ctx: Context): Int = mode(Store.prefs.calMode, Store.settings.lastCal == LocalCal.ID, canRead(ctx))
+
+    /** "Nur in Multi-App (offline)": the phone calendar is neither read nor offered, and nobody asks to connect it. */
+    fun offlineOnly(ctx: Context) = mode(ctx) == 1
+
     fun events(ctx: Context, from: LocalDate, toExclusive: LocalDate): List<Ev> {
         val lastDay = toExclusive.minusDays(1)
         val local = LocalCal.events(from.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
             toExclusive.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
             .filter { !it.endDate.isBefore(from) && !it.startDate.isAfter(lastDay) }
         val birthdays = Birthdays.events(ctx, from, toExclusive) + local
-        if (!canRead(ctx)) return birthdays.sortedWith(compareBy({ !it.allDay }, { it.begin }))
+        if (!canRead(ctx) || offlineOnly(ctx)) return birthdays.sortedWith(compareBy({ !it.allDay }, { it.begin }))
         // widen by a day each side so all-day events (stored in UTC) are not missed
         val s = from.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val e = toExclusive.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -85,7 +101,7 @@ object CalendarRepo {
     fun writableCalendars(ctx: Context): List<Cal> = systemCalendars(ctx) + Cal(LocalCal.ID, LocalCal.NAME, "", "local", LocalCal.COLOR, false)
 
     private fun systemCalendars(ctx: Context): List<Cal> {
-        if (!canRead(ctx)) return emptyList()
+        if (!canRead(ctx) || offlineOnly(ctx)) return emptyList()
         val proj = arrayOf(
             CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.ACCOUNT_NAME,
             CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.Calendars.CALENDAR_COLOR, CalendarContract.Calendars.IS_PRIMARY,
@@ -175,8 +191,10 @@ object CalendarRepo {
             val s = if (allDay) date.atStartOfDay(z) else (start ?: date.atTime(9, 0)).atZone(z)
             val e = if (allDay) maxOf(endDate, date).plusDays(1).atStartOfDay(z)
             else (end?.takeIf { it.isAfter(start ?: date.atTime(9, 0)) } ?: (start ?: date.atTime(9, 0)).plusHours(1)).atZone(z)
+            // repeat rules the offline calendar can't do are refused instead of silently simplified
+            val rule = if (rrule == null) null else LocalCal.normalizeRule(rrule, s.toInstant().toEpochMilli(), allDay) ?: return LocalCal.UNSUPPORTED
             LocalCal.save(ctx, LocalEvent(editId ?: System.nanoTime(), title, location, description, s.toInstant().toEpochMilli(),
-                e.toInstant().toEpochMilli(), allDay, rrule, color, reminders))
+                e.toInstant().toEpochMilli(), allDay, rule, color, reminders, editId?.let { LocalCal.find(it)?.uid }))
             return null
         }
         if (!canWrite(ctx)) return "Kein Zugriff auf den Kalender"
@@ -236,7 +254,7 @@ object CalendarRepo {
             }
             Store.calVersion++
             null
-        }.getOrElse { it.message ?: "Speichern fehlgeschlagen" }
+        }.getOrElse { "Speichern fehlgeschlagen: ${ErrorText.of(it)}" }
     }
 
     fun delete(ctx: Context, id: Long): Boolean = if (LocalCal.find(id) != null) LocalCal.delete(ctx, id) else runCatching {

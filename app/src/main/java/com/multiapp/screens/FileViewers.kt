@@ -243,22 +243,35 @@ fun TextEditor(file: File, onClose: (changed: Boolean) -> Unit) {
     var hit by remember { mutableIntStateOf(0) }
     var ask by remember { mutableStateOf(false) }
     var wrap by remember { mutableStateOf(true) }
+    // the file's own encoding (UTF-8, UTF-16 or Windows-1252), so saving keeps umlauts intact
+    var codec by remember { mutableStateOf<com.multiapp.data.TextCodec.Decoded?>(null) }
     LaunchedEffect(file) {
-        val t = withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrElse { "" } }
-        loaded = t; savedText = t; lastSnap = t; value = TextFieldValue(t)
+        val d = withContext(Dispatchers.IO) { runCatching { com.multiapp.data.TextCodec.decode(file.readBytes()) }.getOrNull() }
+        val t = d?.text ?: ""
+        codec = d; loaded = t; savedText = t; lastSnap = t; value = TextFieldValue(t)
     }
     LaunchedEffect(value.text) {
         delay(700)
         if (loaded != null && value.text != lastSnap) {
-            undo.add(TextFieldValue(lastSnap)); if (undo.size > 100) undo.removeAt(0); redo.clear(); lastSnap = value.text
+            undo.add(TextFieldValue(lastSnap)); redo.clear(); lastSnap = value.text
+            // bounded undo: at most 100 steps and about 4 million characters in all (large files)
+            while (undo.size > 100 || (undo.size > 1 && undo.sumOf { it.text.length } > 4_000_000)) undo.removeAt(0)
         }
     }
     val dirty = loaded != null && value.text != savedText
     fun save(then: () -> Unit = {}) {
         val t = value.text
         scope.launch {
-            val ok = withContext(Dispatchers.IO) { runCatching { file.writeText(t) }.isSuccess }
-            if (ok) { savedText = t; toast(ctx, "Gespeichert"); then() } else toast(ctx, "Speichern fehlgeschlagen")
+            val d = codec ?: com.multiapp.data.TextCodec.decode(ByteArray(0))
+            val r = withContext(Dispatchers.IO) {
+                runCatching { com.multiapp.data.TextCodec.encode(t, d).also { (bytes, _) -> com.multiapp.data.TextCodec.writeAtomically(file, bytes) } }.getOrNull()
+            }
+            if (r != null) {
+                savedText = t
+                if (r.second != d.charset) { codec = com.multiapp.data.TextCodec.decode(r.first); toast(ctx, "Gespeichert (als UTF-8, weil neue Zeichen nicht in die alte Kodierung passen)") }
+                else toast(ctx, "Gespeichert")
+                then()
+            } else toast(ctx, "Speichern fehlgeschlagen")
         }
     }
     BackHandler { if (dirty) ask = true else onClose(false) }
@@ -392,7 +405,12 @@ fun ConflictDialog(conflicts: List<File>, dir: File, onCancel: () -> Unit, onDon
                 if (f.lastModified() > existing.lastModified()) Text("Die neue Datei ist neuer.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary)
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                Conflict.entries.forEach { c ->
+                // Folders are merged, never replaced as a whole; a replaced file goes to the Papierkorb
+                val folder = f.isDirectory || existing.isDirectory
+                Text(if (folder) "Zusammenführen: Der Inhalt kommt dazu, gleichnamige Dateien werden ersetzt (die alten kommen in den Papierkorb)."
+                    else "Beim Ersetzen kommt die vorhandene Datei in den Papierkorb.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                (if (folder) Conflict.forFolder else Conflict.forFile).forEach { c ->
                     OutlinedButton(onClick = { pick(c) }, modifier = Modifier.fillMaxWidth()) { Text(c.label) }
                 }
                 if (conflicts.size - i > 1) Row(Modifier.clickable { all = !all }, verticalAlignment = Alignment.CenterVertically) {

@@ -115,9 +115,11 @@ object Reminders {
     private fun pi(ctx: Context, kind: String, id: Long, title: String): PendingIntent {
         val i = Intent(ctx, ReminderReceiver::class.java).putExtra("id", id).putExtra("title", title).putExtra("kind", kind)
             .setAction("$kind:$id")
-        val code = ((id % Int.MAX_VALUE).toInt()) xor (when (kind) { "note" -> 0x40000000; "event" -> 0x20000000; else -> 0 })
-        return PendingIntent.getBroadcast(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return PendingIntent.getBroadcast(ctx, code(kind, id), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
+
+    /** Request code per item, tagged by kind (also used for the tap on the notification). */
+    private fun code(kind: String, id: Long) = ((id % Int.MAX_VALUE).toInt()) xor (when (kind) { "note" -> 0x40000000; "event" -> 0x20000000; else -> 0 })
 
     private fun set(ctx: Context, at: Long?, p: PendingIntent, active: Boolean) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
@@ -140,14 +142,52 @@ object Reminders {
 
     fun notifId(id: Long) = (id % Int.MAX_VALUE).toInt()
 
-    fun schedule(ctx: Context, t: Task) = set(ctx, t.reminder, pi(ctx, "task", t.id, t.title), !t.done)
+    fun schedule(ctx: Context, t: Task) { noteZone(ctx); set(ctx, t.reminder, pi(ctx, "task", t.id, t.title), !t.done) }
     fun cancel(ctx: Context, t: Task) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, "task", t.id, t.title)) }
 
-    fun schedule(ctx: Context, n: Note) = set(ctx, n.reminder, pi(ctx, "note", n.id, n.displayTitle), true)
+    fun schedule(ctx: Context, n: Note) { noteZone(ctx); set(ctx, n.reminder, pi(ctx, "note", n.id, n.displayTitle), true) }
+
+    /** Remembers the time zone reminders were first set in (updated on every full reschedule), see [onClockChanged]. */
+    private fun noteZone(ctx: Context) {
+        val sp = ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+        if (sp.getString("zone", null) == null) sp.edit().putString("zone", java.time.ZoneId.systemDefault().id).apply()
+    }
     fun cancel(ctx: Context, n: Note) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, "note", n.id, n.displayTitle)) }
 
     fun scheduleEvent(ctx: Context, e: LocalEvent, at: Long?) = set(ctx, at, pi(ctx, "event", e.id, e.title), true)
     fun cancelEvent(ctx: Context, e: LocalEvent) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, "event", e.id, e.title)) }
+
+    /** Cancels the alarms of all current tasks, notes and offline events (before a restore replaces them). */
+    fun cancelAll(ctx: Context) {
+        Store.tasks.forEach { cancel(ctx, it) }
+        Store.notes.forEach { cancel(ctx, it) }
+        Store.localEvents.forEach { cancelEvent(ctx, it) }
+    }
+
+    /**
+     * After a time-zone change: task and note reminders keep their clock time ("09:00" stays 09:00 local),
+     * then all alarms are set again. Timed calendar events keep their moment (a meeting is at the same instant).
+     */
+    fun onClockChanged(ctx: Context, zoneChanged: Boolean) {
+        val sp = ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+        val now = java.time.ZoneId.systemDefault()
+        val old = sp.getString("zone", null)?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() }
+        if (zoneChanged && old != null && old.rules != now.rules) {
+            fun shift(t: Long) = java.time.Instant.ofEpochMilli(t).atZone(old).toLocalDateTime().atZone(now).toInstant().toEpochMilli()
+            val cut = System.currentTimeMillis() - 86_400_000L
+            var changed = false
+            for (i in Store.tasks.indices) {
+                val t = Store.tasks[i]
+                if (t.reminder != null && !t.done && t.reminder > cut) { Store.tasks[i] = t.copy(reminder = shift(t.reminder)); changed = true }
+            }
+            for (i in Store.notes.indices) {
+                val n = Store.notes[i]
+                if (n.reminder != null && n.reminder > cut) { Store.notes[i] = n.copy(reminder = shift(n.reminder)); changed = true }
+            }
+            if (changed) Store.save()
+        }
+        rescheduleAll(ctx)
+    }
 
     // ---------- morning "Plane deinen Tag" ----------
     private const val PLAN_CHANNEL = "plan"
@@ -200,7 +240,7 @@ object Reminders {
             if (dueToday > 0) add("$dueToday heute fällig")
         }
         val open = PendingIntent.getActivity(ctx, PLAN_ID,
-            Intent(ctx, MainActivity::class.java).putExtra("open", "AUFGABEN").putExtra("action", "plan").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java).putExtra("open", "AUFGABEN").putExtra("action", "plan").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val take = PendingIntent.getBroadcast(ctx, PLAN_ID + 1, Intent(ctx, PlanReceiver::class.java).setAction("take"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -216,6 +256,8 @@ object Reminders {
     }
 
     fun rescheduleAll(ctx: Context) {
+        // remembered so a later time-zone change knows the clock times the reminders were set in
+        ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE).edit().putString("zone", java.time.ZoneId.systemDefault().id).apply()
         LocalCal.rescheduleAll(ctx)
         schedulePlan(ctx)
         Store.tasks.filter { it.reminder != null && !it.done }.forEach { schedule(ctx, it) }
@@ -227,14 +269,18 @@ object Reminders {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Erinnerungen", NotificationManager.IMPORTANCE_HIGH))
         val note = kind == "note"
         val event = kind == "event"
-        val open = PendingIntent.getActivity(ctx, (id % 100000).toInt(),
-            Intent(ctx, MainActivity::class.java).putExtra("open", if (event) "KALENDER" else if (note) "NOTIZEN" else "AUFGABEN").putExtra("action", "open:$id")
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        // one tap intent per item: a unique request code and data, so two reminders never share (and overwrite) one
+        val open = PendingIntent.getActivity(ctx, code(kind, id),
+            OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java).putExtra("open", if (event) "KALENDER" else if (note) "NOTIZEN" else "AUFGABEN").putExtra("action", "open:$id")
+                .setData(android.net.Uri.parse("multiapp://open/$kind/$id"))
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // Sperre: no title or details while the lock covers them (Ganze App: all, Nur Notizen: notes)
+        val hide = if (note) AppLock.hidesNotes(ctx) else AppLock.hidesAll(ctx)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
-            .setContentTitle(title)
-            .setContentText(when {
+            .setContentTitle(if (hide) "Gesperrt" else title)
+            .setContentText(if (hide) (if (event) "Termin" else if (note) "Erinnerung an eine Notiz" else "Erinnerung aus deinen Aufgaben") else when {
                 event -> LocalCal.find(id)?.let { e -> if (e.allDay) "Termin" else "Termin um " + java.time.Instant.ofEpochMilli(
                     LocalCal.occurrences(e, System.currentTimeMillis() - 3_600_000L, System.currentTimeMillis() + 8 * 86_400_000L).firstOrNull() ?: e.begin)
                     .atZone(java.time.ZoneId.systemDefault()).toLocalTime().toString().take(5) + (if (e.location.isNotBlank()) " · ${e.location}" else "") } ?: "Termin"
@@ -272,14 +318,19 @@ class ReminderReceiver : BroadcastReceiver() {
                 return
             }
         }
-        Reminders.show(ctx, kind, id, intent.getStringExtra("title") ?: if (kind == "note") "Notiz" else "Aufgabe")
+        // Only ring for items that still exist and are open (ticked elsewhere, deleted or replaced by a restore: silent).
+        Store.load(ctx)
+        val current: String = when (kind) {
+            "event" -> LocalCal.find(id)?.title
+            "note" -> Store.notes.firstOrNull { it.id == id }?.displayTitle
+            else -> Store.tasks.firstOrNull { it.id == id }?.takeIf { !it.done }?.title
+        } ?: return
+        Reminders.show(ctx, kind, id, current.ifBlank { title.ifBlank { if (kind == "note") "Notiz" else "Aufgabe" } })
         if (kind == "event") {
-            Store.load(ctx)
             LocalCal.find(id)?.let { e -> LocalCal.scheduleNext(ctx, e) }
         }
         if (kind == "note") {
             // A note reminder fires once: clear it so the bell disappears.
-            Store.load(ctx)
             Store.notes.firstOrNull { it.id == id }?.let { n -> Store.setNoteReminder(n, null) }
         }
     }
@@ -287,9 +338,13 @@ class ReminderReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
-        Store.load(ctx)
-        Reminders.rescheduleAll(ctx)
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED -> { Store.load(ctx); Reminders.rescheduleAll(ctx) }
+            // travel or a changed clock: alarms are set again (task and note reminders keep their clock time)
+            Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED -> {
+                Store.load(ctx); Reminders.onClockChanged(ctx, intent.action == Intent.ACTION_TIMEZONE_CHANGED)
+            }
+        }
     }
 }
 

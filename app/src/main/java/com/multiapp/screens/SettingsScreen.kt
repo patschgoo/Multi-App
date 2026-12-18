@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.choice
 import com.multiapp.ui.rs
 import android.Manifest
 import android.content.Intent
@@ -102,13 +103,16 @@ fun PermissionsContent() {
 fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modifier, onDone: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pending by remember { mutableStateOf<Pair<String, Map<String, ByteArray>>?>(null) }
+    var pending by remember { mutableStateOf<Backup.Content?>(null) }
     var askOpenPw by remember { mutableStateOf<Uri?>(null) }
+    // Automatic uploads of folders in the file: listed and only kept on when the person ticks the box
+    var newJobs by remember { mutableStateOf<List<com.multiapp.data.BackupJob>>(emptyList()) }
+    var keepJobs by remember { mutableStateOf(false) }
     fun readBackup(u: Uri, pw: String?) = scope.launch {
-        val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u, pw) } }
-        r.onSuccess { pending = it }.onFailure {
+        val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u, pw).let { it to com.multiapp.data.RestoreGuard.newUploadJobs(it.json) } } }
+        r.onSuccess { (b, jobs) -> newJobs = jobs; keepJobs = false; pending = b }.onFailure {
             if (it is Backup.NeedPassword) { if (pw != null) toast(ctx, "Falsches Passwort"); askOpenPw = u }
-            else toast(ctx, it.message ?: "Datei nicht lesbar")
+            else toast(ctx, com.multiapp.data.ErrorText.of(it))
         }
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) readBackup(u, null) }
@@ -116,14 +120,42 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
         PasswordDialog("Passwort der Sicherung", confirm = false, onDismiss = { askOpenPw = null }) { pw -> askOpenPw = null; readBackup(u, pw) }
     }
     OutlinedButton(onClick = { open.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = modifier) { Text(label) }
-    pending?.let { (json, images) ->
-        ConfirmDialog("Sicherung wiederherstellen?", "Deine aktuellen Aufgaben, Notizen und Einstellungen werden durch die Sicherung ersetzt.",
-            "Wiederherstellen", { pending = null }) {
+    pending?.let { c ->
+        val newer = remember(c) { Store.formatOf(c.json) > Store.FORMAT }
+        val intro = "Deine aktuellen Aufgaben, Notizen und Einstellungen werden durch die Sicherung ersetzt." +
+            if (newer) " Die Sicherung stammt aus einer neueren Version von Multi-App: Aktualisiere die App, damit alles übernommen wird." else ""
+        fun restore() {
             pending = null
-            runCatching { Backup.apply(ctx, json, images) }
-                .onSuccess { onDone(); toast(ctx, "Wiederhergestellt: ${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben") }
-                .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${it.message}") }
+            val pause = if (keepJobs) emptySet<Long>() else newJobs.map { it.id }.toSet()
+            scope.launch {
+                runCatching { val bad = Backup.apply(ctx, c); com.multiapp.data.RestoreGuard.pause(ctx, pause); bad }
+                    .onSuccess { bad ->
+                        onDone()
+                        toast(ctx, "Wiederhergestellt: ${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben" +
+                            if (bad > 0) " ($bad beschädigte Einträge übersprungen)" else "")
+                    }
+                    .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
+            }
         }
+        if (newJobs.isEmpty()) ConfirmDialog("Sicherung wiederherstellen?", intro,
+            "Wiederherstellen", { pending = null }) { restore() }
+        else androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Sicherung wiederherstellen?") },
+            text = {
+                Column {
+                    Text(intro)
+                    Text("Die Sicherung enthält automatische Sicherungen, die Ordner hochladen:", Modifier.padding(top = 10.dp), fontWeight = FontWeight.Medium)
+                    newJobs.forEach { Text("• " + com.multiapp.data.RestoreGuard.describe(it), style = MaterialTheme.typography.bodySmall) }
+                    Row(Modifier.fillMaxWidth().clickable { keepJobs = !keepJobs }.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(keepJobs, { keepJobs = it })
+                        Text("Automatisch weiterlaufen lassen (sonst pausiert, „Nur von Hand“)", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { restore() }) { Text("Wiederherstellen") } },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Abbrechen") } },
+        )
     }
 }
 
@@ -157,14 +189,14 @@ fun BackupSection() {
         backupPw = null
         if (u != null) scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { Backup.export(ctx, u, pw) } }
-            toast(ctx, r.fold({ "Gesichert: $it" }, { "Sichern fehlgeschlagen: ${it.message}" }))
+            toast(ctx, r.fold({ "Gesichert: $it" }, { "Sichern fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}" }))
         }
     }
     val name = "Multi-App-Sicherung-${java.time.LocalDate.now()}.zip"
     if (askSavePw) PasswordDialog("Passwort für die Sicherung", confirm = true, onDismiss = { askSavePw = false }) { pw ->
         askSavePw = false; backupPw = pw; save.launch(name)
     }
-    Text("Alle Aufgaben, Notizen (mit Fotos), Listen, Ordner und Einstellungen in einer Datei, z. B. für ein neues Handy. Termine im Handy-Kalender liegen schon in deinem Kalender-Konto, Termine im Multi-App-Kalender sind mit drin.",
+    Text("Alle Aufgaben, Notizen (mit Fotos und früheren Versionen), Listen, Ordner und Einstellungen in einer Datei, z. B. für ein neues Handy. Termine im Handy-Kalender liegen schon in deinem Kalender-Konto, Termine im Multi-App-Kalender sind mit drin. Die Sperre ist nicht dabei: Sie wird auf dem neuen Handy neu eingerichtet.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton(onClick = { if (Store.settings.backupPw) askSavePw = true else save.launch(name) }, modifier = Modifier.weight(1f)) { Text("Jetzt sichern") }
@@ -219,10 +251,11 @@ fun LookSection() {
     val s = Store.settings
     fun set(n: com.multiapp.data.Settings) { Store.settings = n; Store.save() }
     var picker by remember { mutableStateOf(false) }
+    val themeFit = com.multiapp.ui.rememberFitGroup()
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         listOf("System", "Hell", "Dunkel").forEachIndexed { i, l ->
             SegmentedButton(s.themeMode == i, { set(s.copy(themeMode = i)) },
-                SegmentedButtonDefaults.itemShape(i, 3)) { com.multiapp.ui.FitText(l) }
+                SegmentedButtonDefaults.itemShape(i, 3)) { com.multiapp.ui.FitText(l, group = themeFit) }
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -241,9 +274,9 @@ fun LookSection() {
             androidx.compose.foundation.layout.Box(
                 Modifier.weight(1f).aspectRatio(1f).clip(androidx.compose.foundation.shape.CircleShape).background(c)
                     .border(if (on) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape)
-                    .clickable { set(s.copy(accent = i)) },
+                    .choice(name, on) { set(s.copy(accent = i)) },
                 contentAlignment = Alignment.Center,
-            ) { if (on) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Check, name, tint = androidx.compose.ui.graphics.Color.White) }
+            ) { if (on) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Check, null, tint = androidx.compose.ui.graphics.Color.White) }
         }
         // own colour: rainbow ring, opens the picker
         val own = s.accent == com.multiapp.ui.Accents.size
@@ -254,7 +287,7 @@ fun LookSection() {
                     androidx.compose.ui.graphics.Color.Cyan, androidx.compose.ui.graphics.Color.Blue, androidx.compose.ui.graphics.Color.Magenta,
                     androidx.compose.ui.graphics.Color.Red)))
                 .border(if (own) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape)
-                .clickable { picker = true },
+                .choice("Eigene Farbe", own) { picker = true },
             contentAlignment = Alignment.Center,
         ) {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(.5f).clip(androidx.compose.foundation.shape.CircleShape)
@@ -281,7 +314,7 @@ fun ColorPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit
         onDismissRequest = onDismiss,
         title = { Text("Eigene Farbe") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(56.dp).clip(rs(14))
                     .background(androidx.compose.ui.graphics.Color(argb)), contentAlignment = Alignment.Center) {
                     Text("Vorschau", color = androidx.compose.ui.graphics.Color.White)

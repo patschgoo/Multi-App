@@ -198,16 +198,23 @@ object Installers {
                     apks.forEach { e ->
                         s.openWrite(File(e.name).name, 0, e.size).use { out -> z.getInputStream(e).use { it.copyTo(out) }; s.fsync(out) }
                     }
-                    // XAPK may carry OBB data: copy it to Android/obb
+                    // XAPK may carry OBB data: copy it to Android/obb, but only into Android/obb/<folder>/ (a crafted
+                    // name like "Android/obb/../../DCIM/x.jpg" must not overwrite other files); written under a temporary name first
+                    val obbRoot = File(FileOps.root, "Android/obb")
                     z.entries().asSequence().filter { !it.isDirectory && it.name.startsWith("Android/obb/") }.forEach { e ->
-                        val dest = File(FileOps.root, e.name).apply { parentFile?.mkdirs() }
-                        z.getInputStream(e).use { i -> dest.outputStream().use { i.copyTo(it) } }
+                        val dest = File(FileOps.root, e.name)
+                        val pkgDir = dest.canonicalFile.parentFile ?: return@forEach
+                        if (!SafeName.inside(obbRoot, dest) || pkgDir.canonicalPath == obbRoot.canonicalPath) return@forEach
+                        pkgDir.mkdirs()
+                        val part = File(pkgDir, ".${dest.name}.part")
+                        z.getInputStream(e).use { i -> part.outputStream().use { i.copyTo(it) } }
+                        if (!part.renameTo(dest.canonicalFile)) { dest.canonicalFile.delete(); part.renameTo(dest.canonicalFile) }
                     }
                 }
                 val intent = Intent(ctx, UpdateReceiver::class.java).setAction("install-bundle")
                 s.commit(PendingIntent.getBroadcast(ctx, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)).intentSender)
             }
             null
-        }.getOrElse { "Installation fehlgeschlagen: ${it.message}" }
+        }.getOrElse { "Installation fehlgeschlagen: ${ErrorText.of(it)}" }
     }
 }

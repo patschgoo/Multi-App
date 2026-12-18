@@ -1,5 +1,11 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.choice
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,7 +71,7 @@ fun CountryPicker(title: String, allowNone: Boolean = false, onDismiss: () -> Un
         text = {
             Column {
                 OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text("Land suchen") }, singleLine = true)
-                Text("Länder mit „online“ werden einmal pro Jahr aus dem Internet geladen (date.nager.at), alle anderen funktionieren offline.",
+                Text("Länder mit „online“ haben keine eingebauten Regeln: ihre Feiertage kommen einmal pro Jahr aus dem Internet (date.nager.at), wenn du das erlaubst. Alle anderen funktionieren offline.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
                 LazyColumn(Modifier.heightIn(max = 380.dp)) {
                     if (allowNone && q.isBlank()) item {
@@ -87,6 +93,7 @@ fun CountryPicker(title: String, allowNone: Boolean = false, onDismiss: () -> Un
 }
 
 private val PERIOD_COLORS = listOf(0xFFE0A100, 0xFF2E9E5B, 0xFF3E8BFF, 0xFF8E6CEF, 0xFFE5484D, 0xFF00A2C7).map { it.toInt() }
+private val PERIOD_COLOR_NAMES = listOf("Gelb", "Grün", "Blau", "Lila", "Rot", "Türkis")
 
 /** Country, region, kinds of days and more countries. Also a step of the first-start setup. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -120,13 +127,25 @@ fun HolidayPrefs() {
         }
         InputChip(false, { dlg = "extra" }, label = { Text("Land hinzufügen") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(16.dp)) })
     }
+    // a country without offline rules: ask once whether its holidays may be loaded from the internet
+    var askOnline by remember { mutableStateOf<String?>(null) }
+    fun picked(cc: String) { if (cc.isNotEmpty() && cc !in Holidays.OFFLINE && !Store.prefs.holOnline) askOnline = cc }
     when (dlg) {
         "country" -> CountryPicker("Feiertage für", allowNone = true, onDismiss = { dlg = "" }) { cc ->
-            dlg = ""; setPrefs(p.copy(holCountry = cc, holRegion = ""))
+            dlg = ""; setPrefs(p.copy(holCountry = cc, holRegion = "")); picked(cc)
         }
         "extra" -> CountryPicker("Weiteres Land", onDismiss = { dlg = "" }) { cc ->
-            dlg = ""; if (cc.isNotEmpty() && cc !in p.holExtra) setPrefs(p.copy(holExtra = p.holExtra + cc))
+            dlg = ""; if (cc.isNotEmpty() && cc !in p.holExtra) { setPrefs(p.copy(holExtra = p.holExtra + cc)); picked(cc) }
         }
+    }
+    askOnline?.let { cc ->
+        AlertDialog(
+            onDismissRequest = { askOnline = null },
+            title = { Text("Feiertage aus dem Internet laden?") },
+            text = { Text("Für ${Holidays.countryName(cc)} hat Multi-App keine eingebauten Regeln. Die Feiertage kommen dann einmal pro Jahr von date.nager.at. Das schaltet „Feiertage für weitere Länder laden“ unter Online-Funktionen ein.") },
+            confirmButton = { TextButton(onClick = { askOnline = null; setPrefs(Store.prefs.copy(holOnline = true)) }) { Text("Laden") } },
+            dismissButton = { TextButton(onClick = { askOnline = null }) { Text("Nicht laden") } },
+        )
     }
 }
 
@@ -137,6 +156,24 @@ fun CalendarPrefs() {
     val p = Store.prefs
     var dlg by remember { mutableStateOf("") }
     var periodEdit by remember { mutableStateOf<Pair<Int, Period>?>(null) }
+
+    // Which calendar: the choice from the Einrichtung, kept as a setting
+    var permTick by remember { mutableStateOf(0) }
+    val calPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permTick++; Store.calVersion++ }
+    fun setMode(m: Int) {
+        setPrefs(Store.prefs.copy(calMode = m))
+        Store.settings = Store.settings.copy(lastCal = if (m == 0) null else com.multiapp.data.LocalCal.ID); Store.save()
+        if (m != 1 && !CalendarRepo.canRead(ctx)) calPerm.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
+        Store.calVersion++
+    }
+    androidx.compose.runtime.key(permTick) {
+        val mode = CalendarRepo.mode(ctx)
+        Text("Termine", fontWeight = FontWeight.Medium)
+        PrefChoice("Welche Termine", null, listOf("Handy-Kalender", "Nur in Multi-App (offline)", "Beides"), mode) { setMode(it) }
+        if (mode == 1 || !CalendarRepo.canRead(ctx))
+            TextButton(onClick = { setMode(if (mode == 1) 2 else mode) }) { Text("Handy-Kalender verbinden") }
+    }
+    HorizontalDivider(Modifier.padding(vertical = 10.dp))
 
     Text("Feiertage und besondere Tage", fontWeight = FontWeight.Medium)
     HolidayPrefs()
@@ -222,14 +259,15 @@ private fun PeriodDialog(p: Period, existing: Boolean, onDismiss: () -> Unit, on
         onDismissRequest = onDismiss,
         title = { Text(if (existing) "Zeitraum ändern" else "Neuer Zeitraum") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                 PrefValue("Von", from.deLong()) { pick = "from" }
                 PrefValue("Bis", to.deLong()) { pick = "to" }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PERIOD_COLORS.forEach { c ->
+                    PERIOD_COLORS.forEachIndexed { i, c ->
                         Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(Color(c))
-                            .border(if (c == color) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape).clickable { color = c },
+                            .border(if (c == color) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                            .choice(PERIOD_COLOR_NAMES.getOrElse(i) { "Farbe ${i + 1}" }, c == color) { color = c },
                             contentAlignment = Alignment.Center) { if (c == color) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = Color.White) }
                     }
                 }

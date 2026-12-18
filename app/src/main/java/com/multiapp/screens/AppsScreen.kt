@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,11 +22,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
@@ -38,7 +40,8 @@ import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -137,15 +140,28 @@ fun AppsScreen(nav: Nav) {
                 navigationIcon = { IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Rounded.Close, "Auswahl aufheben") } },
                 title = { Text("${selected.size} ausgewählt") },
                 actions = { IconButton(onClick = { selected = list.map { it.pkg }.toSet() }) { Icon(Icons.Rounded.SelectAll, "Alle auswählen") } },
-            ) else ModuleTopBar("Apps sichern", nav)
+            ) else ModuleTopBar("Apps sichern", nav, actions = {
+                // Sort order as a menu, so the filter row above the list fits on one line
+                var sortMenu by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sortieren") }
+                    DropdownMenu(sortMenu, { sortMenu = false }) {
+                        listOf("Name (A–Z)", "Größe", "Zuletzt aktualisiert", "Zuletzt installiert").forEachIndexed { i, l ->
+                            DropdownMenuItem(text = { Text(l) }, onClick = { sort = i; sortMenu = false },
+                                trailingIcon = { if (sort == i) Icon(Icons.Rounded.Check, "Ausgewählt") })
+                        }
+                    }
+                }
+            })
         },
         bottomBar = {
             if (selected.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceAround) {
-                    Bar(Icons.Rounded.Unarchive, "APK sichern") { export(sel); selected = emptySet() }
-                    Bar(Icons.Rounded.Share, "Teilen") { share(sel); selected = emptySet() }
-                    Bar(Icons.Rounded.Info, "App-Info", enabled = sel.size == 1) { ApkOps.appInfo(ctx, sel.first().pkg) }
-                    Bar(Icons.Rounded.Delete, "Deinstall.", enabled = sel.none { it.system }) { sel.forEach { ApkOps.uninstall(ctx, it.pkg) }; selected = emptySet() }
+                val fit = com.multiapp.ui.rememberFitGroup()
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp, vertical = 8.dp)) {
+                    Bar(Icons.Rounded.Unarchive, "APK sichern", fit) { export(sel); selected = emptySet() }
+                    Bar(Icons.Rounded.Share, "Teilen", fit) { share(sel); selected = emptySet() }
+                    Bar(Icons.Rounded.Info, "App-Info", fit, enabled = sel.size == 1) { ApkOps.appInfo(ctx, sel.first().pkg) }
+                    Bar(Icons.Rounded.Delete, "Deinstallieren", fit, enabled = sel.none { it.system }) { sel.forEach { ApkOps.uninstall(ctx, it.pkg) }; selected = emptySet() }
                 }
             }
         },
@@ -154,12 +170,7 @@ fun AppsScreen(nav: Nav) {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
                 placeholder = { Text("Apps oder Pakete suchen") }, singleLine = true, shape = rs(28),
                 leadingIcon = { Icon(Icons.Rounded.Search, null) })
-            LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { FilterChip(!system, { system = false }, label = { Text("Benutzer") }) }
-                item { FilterChip(system, { system = true }, label = { Text("System") }) }
-                val sorts = listOf("Name", "Größe", "Aktualisiert", "Installiert")
-                items(sorts.size) { i -> FilterChip(sort == i, { sort = i }, label = { Text(if (i == 0) "A–Z" else sorts[i]) }) }
-            }
+            ChoiceRow(listOf("Benutzer", "System"), if (system) 1 else 0, Modifier.padding(horizontal = 14.dp)) { system = it == 1 }
             if (apps == null || busy) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             Text("${list.size} Apps · Tippen für Details, lange drücken zum Auswählen", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
@@ -246,13 +257,13 @@ private fun AppIcon(pkg: String, size: Int) {
 }
 
 @Composable
-private fun Bar(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+private fun RowScope.Bar(icon: ImageVector, label: String, fit: com.multiapp.ui.FitGroup, enabled: Boolean = true, onClick: () -> Unit) {
     Column(
-        Modifier.clip(rs(12)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp),
+        Modifier.weight(1f).clip(rs(12)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val c = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
         Icon(icon, null, tint = c)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = c, fontWeight = FontWeight.Medium)
+        com.multiapp.ui.FitText(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium, color = c, fontWeight = FontWeight.Medium, group = fit)
     }
 }

@@ -43,8 +43,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.multiapp.data.AppLock
+import com.multiapp.data.Birthdays
 import com.multiapp.data.CalendarRepo
 import com.multiapp.data.FileOps
+import com.multiapp.data.LocalCal
 import com.multiapp.data.Store
 import com.multiapp.ui.IconTile
 import com.multiapp.ui.Mod
@@ -54,6 +56,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.foundation.layout.statusBarsPadding
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -68,15 +71,18 @@ fun SearchScreen(nav: Nav, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BackHandler { onClose() }
-    val hits by produceState(emptyList<Hit>(), q) {
+    // The hits together with the words they were found for, so "Nichts gefunden" only shows once the search is done
+    val found by produceState<Pair<String, List<Hit>>>("" to emptyList(), q) {
         val s = q.trim()
-        if (s.length < 2) { value = emptyList(); return@produceState }
+        if (s.length < 2) { value = s to emptyList(); return@produceState }
         delay(250) // wait until typing pauses
-        value = search(ctx, nav, s, onClose)
+        value = s to search(ctx, nav, s, onClose)
     }
+    val hits = found.second
+    val searching = q.trim().length >= 2 && found.first != q.trim()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = 1f)) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(top = 36.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }
                 TextField(q, { q = it }, Modifier.weight(1f).focusRequester(focus), singleLine = true,
                     placeholder = { Text("Notizen, Aufgaben, Termine, Dateien") },
@@ -85,7 +91,8 @@ fun SearchScreen(nav: Nav, onClose: () -> Unit) {
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
                 if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Rounded.Close, "Leeren") }
             }
-            if (q.trim().length >= 2 && hits.isEmpty()) Text("Nichts gefunden", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (searching) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            else if (q.trim().length >= 2 && hits.isEmpty()) Text("Nichts gefunden", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
                 hits.groupBy { it.mod }.forEach { (mod, list) ->
                     item(key = "h" + mod.name) {
@@ -126,9 +133,26 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
         .sortedBy { it.done }.take(20).forEach { t ->
             out += Hit(Mod.AUFGABEN, t.title, (if (t.done) "Erledigt · " else "") + t.list) { go(Mod.AUFGABEN, "open:${t.id}") }
         }
+    // Offline calendar (Multi-App, nur auf diesem Handy): next date of each matching event, else the last one
+    val now0 = System.currentTimeMillis(); val year0 = 365L * 86_400_000L
+    val dayFmt = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.GERMANY).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+    val timeFmt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.GERMANY)
+    Store.localEvents.filter { e -> e.title.lowercase().contains(l) || e.location.lowercase().contains(l) || e.description.lowercase().contains(l) }
+        .take(20).forEach { e ->
+            val occ = LocalCal.occurrences(e, now0 - year0, now0 + year0)
+            val b = occ.firstOrNull { it + (e.end - e.begin) > now0 } ?: occ.lastOrNull() ?: e.begin
+            val sub = (if (e.allDay) dayFmt.format(Date(b)) else timeFmt.format(Date(b))) + (e.location.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+            out += Hit(Mod.KALENDER, e.title.ifBlank { "Termin" }, sub) { go(Mod.KALENDER, "event:${e.id}:$b") }
+        }
     // Events and files need the content resolver
     withContext(Dispatchers.IO) {
-        if (CalendarRepo.canRead(ctx)) runCatching {
+        // Birthdays from the contacts (when shown in the calendar)
+        Birthdays.search(ctx, q).take(10).forEach { (name, d) ->
+            out += Hit(Mod.KALENDER, "🎂 $name", "Geburtstag · " + d.format(java.time.format.DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMAN))) {
+                go(Mod.KALENDER, "day:${d.toEpochDay()}")
+            }
+        }
+        if (CalendarRepo.canRead(ctx) && !CalendarRepo.offlineOnly(ctx)) runCatching {
             val now = System.currentTimeMillis(); val year = 365L * 86_400_000L
             val uri = CalendarContract.Instances.CONTENT_SEARCH_URI.buildUpon().also {
                 ContentUris.appendId(it, now - year); ContentUris.appendId(it, now + year); it.appendPath(q)

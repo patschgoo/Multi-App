@@ -1,15 +1,23 @@
 package com.multiapp.ui
 
+import android.app.Activity
+import android.content.ContextWrapper
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -25,6 +33,9 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.WindowCompat
+import com.multiapp.data.ColorMath
+import com.multiapp.data.Look
 import com.multiapp.data.Store
 
 private val Light = lightColorScheme(
@@ -82,18 +93,22 @@ private fun tone(c: Color, l: Float, satMul: Float = 1f): Color {
     val h = hsl(c); h[2] = l; h[1] = (h[1] * satMul).coerceIn(0f, 1f); return Color(ColorUtils.HSLToColor(h))
 }
 
-/** Light/dark schemes tinted by [seed]; the neutral surfaces get a faint hint of the accent. */
+/**
+ * Light/dark schemes tinted by [seed]; the neutral surfaces get a faint hint of the accent.
+ * The accent is made deeper (light) or its text darker (dark) until text on buttons reaches 4.5 : 1.
+ */
 private fun schemeFor(seed: Color, dark: Boolean, black: Boolean): ColorScheme {
     if (!dark) return Light.copy(
-        primary = tone(seed, .45f), onPrimary = Color.White,
+        primary = Color(ColorMath.readableTone(seed.toArgb(), .45f, Color.White.toArgb())), onPrimary = Color.White,
         primaryContainer = tone(seed, .91f), onPrimaryContainer = tone(seed, .12f),
         secondaryContainer = tone(seed, .91f, .6f), onSecondaryContainer = tone(seed, .12f),
         background = tone(seed, .985f, .5f), surface = tone(seed, .985f, .5f),
         surfaceContainerLow = tone(seed, .965f, .35f), surfaceContainer = tone(seed, .95f, .35f),
         surfaceContainerHigh = tone(seed, .93f, .3f), surfaceContainerHighest = tone(seed, .91f, .3f),
     )
+    val darkPrimary = tone(seed, .82f)
     val base = Dark.copy(
-        primary = tone(seed, .82f), onPrimary = tone(seed, .2f),
+        primary = darkPrimary, onPrimary = Color(ColorMath.readableTone(seed.toArgb(), .2f, darkPrimary.toArgb())),
         primaryContainer = tone(seed, .36f), onPrimaryContainer = tone(seed, .92f),
         secondaryContainer = tone(seed, .3f, .45f), onSecondaryContainer = tone(seed, .92f),
         background = tone(seed, .075f, .15f), surface = tone(seed, .075f, .15f),
@@ -107,6 +122,27 @@ private fun schemeFor(seed: Color, dark: Boolean, black: Boolean): ColorScheme {
     )
 }
 
+/**
+ * Colours for the home-screen widgets when they follow the app (Einstellungen › Widgets › App-Farben):
+ * background, accent and button colour, by the same rules as the app's colour scheme.
+ */
+fun appWidgetColors(ctx: android.content.Context, dark: Boolean): IntArray {
+    val s = Store.settings
+    val l = Store.look
+    val dyn = l.dynamic && Build.VERSION.SDK_INT >= 31
+    if (!dyn && s.accent == 0 && l.colorStyle == 0) return if (dark)
+        intArrayOf(if (s.black) 0xFF111114.toInt() else 0xFF1E1F25.toInt(), 0xFFB8C4FF.toInt(), 0xFF2C3A75.toInt())
+    else intArrayOf(0xFFF4F3FB.toInt(), 0xFF3755C3.toInt(), 0xFFDDE1FF.toInt())
+    val base = when {
+        Build.VERSION.SDK_INT >= 31 && dyn -> ctx.getColor(android.R.color.system_accent1_500)
+        s.accent == Accents.size -> s.customAccent
+        else -> Accents.getOrElse(s.accent) { Accents[0] }.second.toArgb()
+    }
+    val seed = withSat(Color(base), StyleSat[l.colorStyle.coerceIn(0, 3)]).toArgb()
+    return if (dark) intArrayOf(if (s.black) 0xFF111114.toInt() else ColorMath.tone(seed, .125f, .12f), ColorMath.tone(seed, .82f), ColorMath.tone(seed, .3f, .45f))
+    else intArrayOf(ColorMath.tone(seed, .965f, .35f), ColorMath.readableTone(seed, .45f, Color.White.toArgb()), ColorMath.tone(seed, .91f))
+}
+
 /** Rounded shape that follows the corner setting (Einstellungen › Aussehen › Ecken). [dp] is the size at the default. */
 fun rs(dp: Int) = RoundedCornerShape((dp * Store.look.corners / 20f).dp)
 
@@ -115,13 +151,17 @@ private val StyleSat = floatArrayOf(1f, .55f, .18f, 0f)
 
 private fun withSat(c: Color, mul: Float): Color { val h = hsl(c); h[1] = (h[1] * mul).coerceIn(0f, 1f); return Color(ColorUtils.HSLToColor(h)) }
 
+/** Whether the app is dark: Einstellungen › Hell/Dunkel, or the phone's setting for "System". */
+@Composable
+fun isAppDark(): Boolean = when (Store.settings.themeMode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+
 /** The look as it is set: accent (or wallpaper), colour style, dark tone, true black, see-through. */
 @Composable
 fun currentScheme(): ColorScheme {
     val s = Store.settings
     val l = Store.look
     val ctx = LocalContext.current
-    val dark = when (s.themeMode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+    val dark = isAppDark()
     val dyn = l.dynamic && Build.VERSION.SDK_INT >= 31
     val accent = if (s.accent == Accents.size) Color(s.customAccent) else Accents.getOrElse(s.accent) { Accents[0] }.second
     var scheme = when {
@@ -142,16 +182,21 @@ fun currentScheme(): ColorScheme {
             surfaceContainer = up(.07f), surfaceContainerHigh = up(.11f), surfaceContainerHighest = up(.15f))
     }
     if (l.seeThrough) {
-        val a = (1f - l.seeAmount).coerceIn(.1f, .9f)
+        val a = seeAlpha()
         val c = (a + .25f).coerceAtMost(.95f)
+        // The page background is painted once, by MultiTheme; screens and bars on top of it stay clear,
+        // so the % in Einstellungen is what you see
         scheme = scheme.copy(
-            background = scheme.background.copy(alpha = a), surface = scheme.surface.copy(alpha = a),
+            background = scheme.background.copy(alpha = 0f), surface = scheme.surface.copy(alpha = 0f),
             surfaceContainerLowest = scheme.surfaceContainerLowest.copy(alpha = c), surfaceContainerLow = scheme.surfaceContainerLow.copy(alpha = c),
         )
         // surfaceContainer and above stay solid: menus, dialogs and sheets must never let the app behind them show through
     }
     return scheme
 }
+
+/** How solid the page is with "Durchsichtig" on (1 − Wie viel durchscheint). */
+private fun seeAlpha() = (1f - Store.look.seeAmount).coerceIn(1f - Look.SEE_MAX, .9f)
 
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private val Rund = FontFamily(
@@ -184,9 +229,29 @@ fun MultiTheme(content: @Composable () -> Unit) {
         extraSmall = RoundedCornerShape((4 * f).dp), small = RoundedCornerShape((8 * f).dp), medium = RoundedCornerShape((12 * f).dp),
         large = RoundedCornerShape((16 * f).dp), extraLarge = RoundedCornerShape((28 * f).dp),
     )
+    // Clock, battery and navigation icons follow the app's Hell/Dunkel choice, not the phone's
+    val view = LocalView.current
+    val dark = isAppDark()
+    if (!view.isInEditMode) SideEffect {
+        var c = view.context
+        while (c is ContextWrapper && c !is Activity) c = c.baseContext
+        (c as? Activity)?.window?.let { w ->
+            WindowCompat.getInsetsController(w, view).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
+        }
+    }
     val d = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * l.textScale.coerceIn(.8f, 1.4f))) {
-        MaterialTheme(colorScheme = currentScheme(), shapes = shapes, typography = typography(fontFamily(l.font)), content = content)
+    // In-app Textgröße on top of the phone's font size, but together never above 2× (or the phone's own size if larger).
+    // At 100 % the phone's density is kept as it is (with Android's own scaling for large text).
+    val ts = l.textScale.coerceIn(.8f, 1.4f)
+    val density = if (ts == 1f) d else Density(d.density, (d.fontScale * ts).coerceAtMost(maxOf(2f, d.fontScale)))
+    CompositionLocalProvider(LocalDensity provides density) {
+        val scheme = currentScheme()
+        MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography(fontFamily(l.font))) {
+            // "Durchsichtig": the one page layer over the wallpaper (the scheme's background itself is clear then)
+            Box(Modifier.fillMaxSize().then(if (l.seeThrough) Modifier.background(scheme.background.copy(alpha = seeAlpha())) else Modifier)) {
+                content()
+            }
+        }
     }
 }
 

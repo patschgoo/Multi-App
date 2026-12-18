@@ -15,11 +15,15 @@ import java.util.concurrent.Executors
  * "WLAN-Übertragung": open http://<phone>:8080 in any browser on the same Wi-Fi, enter the code
  * shown on the phone, then browse, download and drop files to upload. Only while switched on.
  */
-class WebServer(private val root: File, val pin: String, val port: Int = 8080) {
+class WebServer(private val root: File, val pin: String, val port: Int = 8080, private val onLocked: () -> Unit = {}) {
     private var server: ServerSocket? = null
     private val pool = Executors.newCachedThreadPool()
     private val tokens = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-    private var fails = 0
+    /** Wrong codes from all devices; after 10 the transfer takes no code any more until it is switched on again. */
+    private val fails = java.util.concurrent.atomic.AtomicInteger(0)
+    val locked get() = fails.get() >= MAX_FAILS
+
+    companion object { const val MAX_FAILS = 10 }
 
     fun start() {
         val s = ServerSocket()
@@ -29,6 +33,8 @@ class WebServer(private val root: File, val pin: String, val port: Int = 8080) {
         pool.execute {
             while (!s.isClosed) {
                 val c = runCatching { s.accept() }.getOrNull() ?: break
+                // Only devices in the local network (Wi-Fi, hotspot)
+                if (!LocalNet.isLocal(c.inetAddress)) { runCatching { c.close() }; continue }
                 pool.execute { runCatching { c.soTimeout = 60_000; handle(c) }; runCatching { c.close() } }
             }
         }
@@ -53,9 +59,11 @@ class WebServer(private val root: File, val pin: String, val port: Int = 8080) {
         val req = readLine(inp) ?: return
         val (method, target) = req.split(' ').let { (it.getOrNull(0) ?: "") to (it.getOrNull(1) ?: "/") }
         val headers = mutableMapOf<String, String>()
+        var count = 0
         while (true) {
             val h = readLine(inp) ?: break
             if (h.isEmpty()) break
+            if (++count > 100) return
             headers[h.substringBefore(':').trim().lowercase()] = h.substringAfter(':').trim()
         }
         val path = target.substringBefore('?')
@@ -70,11 +78,17 @@ class WebServer(private val root: File, val pin: String, val port: Int = 8080) {
             while (got < buf.size) { val n = inp.read(buf, got, buf.size - got); if (n < 0) break; got += n }
             val body = String(buf, 0, got)
             val code = body.substringAfter("pin=", "").take(6)
-            if (fails < 10 && code == pin) {
+            if (locked) { send(out, 200, "text/html; charset=utf-8", page(login = true, lockedOut = true).toByteArray()); return }
+            if (code == pin) {
                 val t = ByteArray(18).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
                 tokens += t
                 send(out, 303, "text/plain", "".toByteArray(), "Location: /\r\nSet-Cookie: mt=$t; HttpOnly; SameSite=Strict; Path=/\r\n")
-            } else { fails++; Thread.sleep(1000); send(out, 200, "text/html; charset=utf-8", page(login = true, wrong = true).toByteArray()) }
+            } else {
+                val now = fails.incrementAndGet()
+                if (now == MAX_FAILS) onLocked()
+                Thread.sleep(1000)
+                send(out, 200, "text/html; charset=utf-8", page(login = true, wrong = true, lockedOut = now >= MAX_FAILS).toByteArray())
+            }
             return
         }
         if (!ok) { send(out, 200, "text/html; charset=utf-8", page(login = true).toByteArray()); return }
@@ -127,7 +141,7 @@ class WebServer(private val root: File, val pin: String, val port: Int = 8080) {
         out.write(body); out.flush()
     }
 
-    private fun page(login: Boolean, wrong: Boolean = false): String = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
+    private fun page(login: Boolean, wrong: Boolean = false, lockedOut: Boolean = false): String = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Multi-App · WLAN-Übertragung</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f3fb,#121318);--card:light-dark(#fff,#1b1c22);--ink:light-dark(#1a1b21,#e3e2e9);--mu:light-dark(#5b5d66,#a6a8b4);--pr:light-dark(#3755c3,#b8c4ff)}
@@ -143,7 +157,7 @@ button,input{font:inherit;border-radius:12px;border:1px solid var(--mu);padding:
 form{display:flex;gap:8px;margin-top:16px}input{letter-spacing:.3em;width:10em;text-align:center}.err{color:#d33}
 progress{width:100%;height:8px}
 </style></head><body><header><h1>Multi-App</h1><p>${if (login) "Gib den Code ein, der auf deinem Handy angezeigt wird." else "Dateien auf deinem Handy. Zum Hochladen Dateien hierher ziehen."}</p></header><main>
-${if (login) """<form method="post" action="/login"><input name="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" autofocus><button>Verbinden</button></form>${if (wrong) "<p class=err>Falscher Code.</p>" else ""}"""
+${if (login) """<form method="post" action="/login"><input name="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" autofocus><button>Verbinden</button></form>${if (lockedOut) "<p class=err>Zu viele falsche Codes. Schalte die WLAN-Übertragung auf dem Handy aus und wieder ein, dann gibt es einen neuen Code.</p>" else if (wrong) "<p class=err>Falscher Code.</p>" else ""}"""
 else """<div id="crumb"></div><div id="drop">Dateien hierher ziehen oder <label style="color:var(--pr);cursor:pointer">auswählen<input type="file" multiple hidden id="pick"></label> · <a href="#" id="mk" style="color:var(--pr)">Neuer Ordner</a><div id="prog"></div></div><div class="card" id="list"></div>
 <script>{
 let cur='/';const L=document.getElementById('list'),C=document.getElementById('crumb'),D=document.getElementById('drop'),P=document.getElementById('prog');

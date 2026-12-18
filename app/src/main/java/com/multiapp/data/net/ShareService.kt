@@ -9,6 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
 import androidx.compose.runtime.getValue
@@ -17,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import com.multiapp.data.FileOps
 import java.io.File
-import java.net.Inet4Address
 import java.security.SecureRandom
 
 /**
@@ -39,15 +42,39 @@ class ShareService : Service() {
         var error by mutableStateOf<String?>(null)
         /** limit both servers to the Download folder */
         var downloadsOnly by mutableStateOf(false)
+        /** Too many wrong passwords / codes: no more logins until switched off and on again. */
+        var ftpLocked by mutableStateOf(false)
+        var webLocked by mutableStateOf(false)
 
         private var ftp: FtpServer? = null
         private var web: WebServer? = null
 
+        /**
+         * The phone's address in a Wi-Fi network, or in its own hotspot; null on mobile data only.
+         * Never the address of the mobile network, so the servers are only offered locally.
+         */
         fun wifiIp(ctx: Context): String? {
-            val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return null
-            val lp = cm.getLinkProperties(cm.activeNetwork) ?: return null
-            return lp.linkAddresses.map { it.address }.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress
+            val cm = ctx.getSystemService(ConnectivityManager::class.java)
+            if (cm != null) {
+                for (n in cm.allNetworks) {
+                    val caps = cm.getNetworkCapabilities(n) ?: continue
+                    if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) continue
+                    cm.getLinkProperties(n)?.linkAddresses?.map { it.address }?.firstOrNull { LocalNet.isLocalV4(it) }?.let { return it.hostAddress }
+                }
+            }
+            // Hotspot (tethering): its interface is not a "network" of the phone itself
+            return runCatching {
+                java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+                    .filter { i -> i.isUp && !i.isLoopback && HOTSPOT.any { i.name.startsWith(it) } }
+                    .flatMap { i -> i.inetAddresses.toList() }
+                    .firstOrNull { LocalNet.isLocalV4(it) }?.hostAddress
+            }.getOrNull()
         }
+
+        private val HOTSPOT = listOf("ap", "swlan", "softap", "wlan", "wigig", "bt-pan", "rndis", "usb", "eth")
+
+        /** Text for the address, never "null". */
+        fun address(scheme: String, port: Int): String = ip?.let { "$scheme://$it:$port" } ?: "Kein WLAN – Adresse erscheint, sobald verbunden"
 
         fun set(ctx: Context, ftpWanted: Boolean, webWanted: Boolean) {
             val i = Intent(ctx, ShareService::class.java).putExtra("ftp", ftpWanted).putExtra("web", webWanted)
@@ -68,15 +95,25 @@ class ShareService : Service() {
         startForeground(7, note(), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
         val root = if (downloadsOnly) File(FileOps.root, "Download") else FileOps.root
         error = null
-        try {
-            if (wantFtp && ftp == null) { ftpPass = code(8, "abcdefghjkmnpqrstuvwxyz23456789"); ftp = FtpServer(root, "multiapp", ftpPass).also { it.start() } }
-            if (!wantFtp) { ftp?.stop(); ftp = null }
-            if (wantWeb && web == null) { webPin = code(6, "0123456789"); web = WebServer(root, webPin).also { it.start() } }
-            if (!wantWeb) { web?.stop(); web = null }
+        // Only in a Wi-Fi network or the phone's own hotspot, never over mobile data
+        val starting = (wantFtp && ftp == null) || (wantWeb && web == null)
+        if (starting && ip == null) error = "Nur im WLAN oder mit eingeschaltetem Hotspot möglich."
+        else try {
+            if (wantFtp && ftp == null) {
+                ftpPass = code(8, "abcdefghjkmnpqrstuvwxyz23456789"); ftpLocked = false
+                ftp = FtpServer(root, "multiapp", ftpPass) { ftpLocked = true; refresh() }.also { it.start() }
+            }
+            if (wantWeb && web == null) {
+                webPin = code(6, "0123456789"); webLocked = false
+                web = WebServer(root, webPin) { webLocked = true; refresh() }.also { it.start() }
+            }
         } catch (e: Exception) {
-            error = "Start fehlgeschlagen: ${e.message}"
+            error = "Start fehlgeschlagen: ${com.multiapp.data.ErrorText.of(e)}"
         }
+        if (!wantFtp) { ftp?.stop(); ftp = null }
+        if (!wantWeb) { web?.stop(); web = null }
         ftpOn = ftp != null; webOn = web != null
+        watchNetwork()
         if (!ftpOn && !webOn) { stopSelf(); return START_NOT_STICKY }
         getSystemService(NotificationManager::class.java).notify(7, note())
         return START_NOT_STICKY
@@ -86,11 +123,11 @@ class ShareService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("share", "Dateiübertragung", NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 1, Intent(this, ShareService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
-        val open = PendingIntent.getActivity(this, 2, Intent(this, com.multiapp.MainActivity::class.java).putExtra("open", "DATEIEN").putExtra("action", "net"),
+        val open = PendingIntent.getActivity(this, 2, com.multiapp.data.OwnIntents.sign(this, Intent(this, com.multiapp.MainActivity::class.java).putExtra("open", "DATEIEN").putExtra("action", "net")),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val lines = listOfNotNull(
-            ftp?.let { "PC: ftp://$ip:${it.port}" },
-            web?.let { "Browser: http://$ip:${it.port}" },
+        val lines = if (ip == null && (ftp != null || web != null)) listOf("Kein WLAN – Adresse erscheint, sobald verbunden") else listOfNotNull(
+            ftp?.let { if (ftpLocked) "PC: zu viele falsche Passwörter – neu einschalten" else "PC: ftp://$ip:${it.port}" },
+            web?.let { if (webLocked) "Browser: zu viele falsche Codes – neu einschalten" else "Browser: http://$ip:${it.port}" },
         )
         return NotificationCompat.Builder(this, "share")
             .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
@@ -101,7 +138,28 @@ class ShareService : Service() {
             .build()
     }
 
+    private var netCb: ConnectivityManager.NetworkCallback? = null
+
+    private fun refresh() { runCatching { getSystemService(NotificationManager::class.java).notify(7, note()) } }
+
+    /** Keeps the shown address right when Wi-Fi comes, goes or changes (the servers keep running). */
+    private fun watchNetwork() {
+        if (netCb != null) return
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            fun update() { ip = wifiIp(this@ShareService); if (ftp != null || web != null) refresh() }
+            override fun onAvailable(network: Network) = update()
+            override fun onLost(network: Network) = update()
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = update()
+        }
+        val req = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
+        runCatching { cm.registerNetworkCallback(req, cb); netCb = cb }
+    }
+
     override fun onDestroy() {
+        netCb?.let { cb -> runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
+        netCb = null
         ftp?.stop(); ftp = null; web?.stop(); web = null
         ftpOn = false; webOn = false
         super.onDestroy()

@@ -137,10 +137,12 @@ private const val ALL = "Alle"
 @Composable
 fun NotesScreen(nav: Nav) {
     val ctx = LocalContext.current
-    var folder by remember { mutableStateOf(ALL) }
-    var openId by remember { mutableStateOf<Long?>(null) }
+    // kept when the phone is rotated or the screen is recreated (a locked note must be unlocked again)
+    var folder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ALL) }
+    var openId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     var unlockFor by remember { mutableStateOf<Note?>(null) }
-    var unlocked by remember { mutableStateOf(setOf<Long>()) }
+    // a locked note open before a rotation or restart must be unlocked again (checked once, when the screen is rebuilt)
+    remember { openId?.let { id -> if (Store.notes.firstOrNull { it.id == id }?.locked == true) openId = null }; 0 }
     var search by remember { mutableStateOf<String?>(null) }
     var newFolder by remember { mutableStateOf(false) }
     var folderMenu by remember { mutableStateOf<String?>(null) }
@@ -184,8 +186,9 @@ fun NotesScreen(nav: Nav) {
             else { val f = Importers.folderName(tree); toast(ctx, "${Importers.addNotes(docs, f)} Notizen importiert"); folder = f }
         }
     }
-    LaunchedEffect(Unit) {
-        when (val a = nav.take()) {
+    // keyed on the action, so a reminder, widget or tile used while Notizen is already open works too
+    LaunchedEffect(nav.pending) {
+        when (val a = nav.takeFor(Mod.NOTIZEN) ?: return@LaunchedEffect) {
             "new" -> create(false)
             "newcheck" -> create(true)
             "photo" -> runCatching { camera.launch(null) }.onFailure { toast(ctx, "Keine Kamera-App gefunden") }
@@ -204,7 +207,10 @@ fun NotesScreen(nav: Nav) {
 
     openId?.let { id ->
         val n = Store.notes.firstOrNull { it.id == id }
-        if (n != null) { NoteEditor(n, nav, onTrashed = { undoFor = it }) { openId = null }; return }
+        val epoch = NoteVault.epoch
+        // The app lock locked again and the note's key was forgotten: close it (its text was saved before).
+        if (n != null && n.locked && n.cipher != null && !NoteVault.isOpen(n.id)) LaunchedEffect(epoch) { openId = null }
+        else if (n != null) { NoteEditor(n, nav, onTrashed = { undoFor = it }) { openId = null }; return }
     }
 
     val q = search?.trim()?.lowercase().orEmpty()
@@ -303,7 +309,7 @@ fun NotesScreen(nav: Nav) {
                 modifier = Modifier.weight(1f),
             ) {
                 items(list, key = { it.id }) { n ->
-                    NoteCard(n) { if (n.locked && n.id !in unlocked) unlockFor = n else openId = n.id }
+                    NoteCard(n) { if (n.locked && !NoteVault.isOpen(n.id)) unlockFor = n else openId = n.id }
                 }
             }
         }
@@ -311,7 +317,12 @@ fun NotesScreen(nav: Nav) {
 
     unlockFor?.let { n ->
         PasswordDialog("„${n.displayTitle}“ entsperren", confirm = false, onDismiss = { unlockFor = null }) { pw ->
-            if (NoteVault.unlock(n, pw)) { unlocked = unlocked + n.id; openId = n.id; unlockFor = null } else toast(ctx, "Falsches Passwort")
+            unlockFor = null
+            // The key is derived off the main thread (slow on purpose); older notes get encrypted right away.
+            scope.launch {
+                val ok = withContext(Dispatchers.Default) { NoteVault.unlock(n, pw) }
+                if (ok) { NoteVault.encryptOld(n.id); openId = n.id } else { toast(ctx, "Falsches Passwort"); unlockFor = n }
+            }
         }
     }
     if (newFolder) NameDialog("Neuer Ordner", "") { name ->
@@ -413,6 +424,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
     var confirmDel by remember { mutableStateOf(false) }
     var remPick by remember { mutableStateOf("") }
     var remDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
+    val askNotif = com.multiapp.ui.rememberNotificationAsk()
     var versions by remember { mutableStateOf(false) }
     // Undo/redo while editing: snapshots of (title, body, items), taken after a short pause in typing.
     val undo = remember(n.id) { mutableStateListOf<Triple<String, String, List<Step>>>() }
@@ -491,11 +503,14 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         bottomBar = {
             // the note's tools, labelled and spread across the width (easy to reach with the thumb)
             CompositionLocalProvider(LocalContentColor provides fg) {
+                // all tool names shrink together when they do not fit
+                val toolFit = com.multiapp.ui.rememberFitGroup()
                 Row(Modifier.fillMaxWidth().background(fg.copy(alpha = .06f)).navigationBarsPadding().imePadding().padding(vertical = 4.dp)) {
                     @Composable fun androidx.compose.foundation.layout.RowScope.Tool(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
-                        Column(Modifier.weight(1f).clip(rs(12)).clickable(onClick = onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(icon, label, tint = if (active) MaterialTheme.colorScheme.primary else fg)
-                            Text(label, style = MaterialTheme.typography.labelSmall, color = if (active) MaterialTheme.colorScheme.primary else fg.copy(alpha = .8f), maxLines = 1)
+                        Column(Modifier.weight(1f).clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 2.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(icon, null, tint = if (active) MaterialTheme.colorScheme.primary else fg)
+                            com.multiapp.ui.FitText(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelSmall,
+                                color = if (active) MaterialTheme.colorScheme.primary else fg.copy(alpha = .8f), group = toolFit)
                         }
                     }
                     Tool(Icons.Rounded.Palette, "Farbe", palette) { palette = !palette }
@@ -536,8 +551,9 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             if (n.checklist) {
                 items.forEachIndexed { i, s ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
-                        IconButton(onClick = { items = items.toMutableList().also { it[i] = s.copy(done = !s.done) }; save() }) {
-                            Icon(if (s.done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, null, tint = fg)
+                        androidx.compose.material3.IconToggleButton(checked = s.done,
+                            onCheckedChange = { items = items.toMutableList().also { it[i] = s.copy(done = !s.done) }; save() }) {
+                            Icon(if (s.done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, "Erledigt", tint = fg)
                         }
                         TextField(
                             s.title, { v -> items = items.toMutableList().also { it[i] = s.copy(title = v) } }, Modifier.weight(1f),
@@ -564,8 +580,13 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         if (n.locked) ConfirmDialog("Sperre entfernen?", "Die Notiz ist dann ohne Passwort lesbar.", "Entfernen", { lockDlg = false }) {
             NoteVault.forget(n.id); put(current().copy(passHash = null, cipher = null))
         } else PasswordDialog("Passwort festlegen", confirm = true, onDismiss = { lockDlg = false }) { pw ->
-            NoteVault.remember(n.id, pw); put(current().copy(passHash = NoteVault.MARK, pinned = false)); lockDlg = false
-            toast(ctx, "Notiz gesperrt")
+            lockDlg = false
+            // Not tied to this screen: the lock is applied even if the note is closed meanwhile.
+            kotlinx.coroutines.MainScope().launch {
+                withContext(Dispatchers.Default) { NoteVault.remember(n.id, pw) }
+                put(current().copy(passHash = NoteVault.MARK, pinned = false))
+                toast(ctx, "Notiz gesperrt")
+            }
         }
     }
     saveTpl?.let { name ->
@@ -581,7 +602,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         onDismissRequest = { folderDlg = false },
         title = { Text("Ordner wählen") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 (listOf<String?>(null) + Store.folders).forEach { f ->
                     Text(f ?: "Kein Ordner", Modifier.fillMaxWidth().clickable { put(current().copy(folder = f)); folderDlg = false }.padding(vertical = 12.dp),
                         fontWeight = if (f == n.folder) FontWeight.Bold else FontWeight.Normal)
@@ -596,6 +617,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             val at = (remDate ?: java.time.LocalDate.now()).atTime(time).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
             Store.setNoteReminder(n, at)
             toast(ctx, "Erinnerung gesetzt")
+            askNotif()
             remPick = ""; remDate = null
         }
     }
@@ -722,7 +744,7 @@ private fun NotesTrash(onClose: () -> Unit) {
     }) { pad ->
         androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
             item {
-                Text("Gelöschte Notizen bleiben hier 30 Tage und werden dann endgültig entfernt.",
+                Text("Wird nach 30 Tagen endgültig gelöscht",
                     Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
             }

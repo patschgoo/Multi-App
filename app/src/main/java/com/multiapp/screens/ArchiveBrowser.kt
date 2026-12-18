@@ -96,7 +96,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
             when (e) {
                 is NeedsPassword -> askPw = true
                 is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = true }
-                else -> error = e.message ?: "Archiv kann nicht gelesen werden"
+                else -> error = com.multiapp.data.ErrorText.of(e).takeIf { it != com.multiapp.data.ErrorText.UNKNOWN } ?: "Archiv kann nicht gelesen werden"
             }
         }
     }
@@ -153,7 +153,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
                     when (e) {
                         is NeedsPassword -> askPw = true
                         is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = true }
-                        else -> toast(ctx, "Fehler: " + (e.message ?: e.javaClass.simpleName))
+                        else -> toast(ctx, "Fehler: " + com.multiapp.data.ErrorText.of(e))
                     }
                 }
         }
@@ -171,7 +171,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
                 when (ex) {
                     is NeedsPassword -> askPw = true
                     is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = true }
-                    else -> toast(ctx, "Fehler: " + (ex.message ?: ex.javaClass.simpleName))
+                    else -> toast(ctx, "Fehler: " + com.multiapp.data.ErrorText.of(ex))
                 }
             }
         }

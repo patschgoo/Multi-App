@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,16 +45,45 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.multiapp.data.AppLock
+import com.multiapp.data.LockHash
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** Full-screen lock shown over the app (or over Notizen). */
+/** Full-screen lock shown instead of the app (or instead of Notizen). */
 @Composable
 fun LockScreen(title: String = "Multi-App ist gesperrt") {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var pw by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
-    val bio = AppLock.method == AppLock.Method.BIOMETRIC
-    fun promptNow() { (ctx as? FragmentActivity)?.let { AppLock.prompt(it) {} } }
+    var busy by remember { mutableStateOf(false) }
+    // Fingerprint chosen, but the phone has none left: use the password instead when there is one
+    var usePw by remember { mutableStateOf(false) }
+    val bio = AppLock.method == AppLock.Method.BIOMETRIC && !usePw
+    fun noDeviceLock() { if (AppLock.hasPassword()) usePw = true else AppLock.switchOffNoDeviceLock(ctx) }
+    fun promptNow() {
+        if (!AppLock.biometricAvailable(ctx)) { noDeviceLock(); return }
+        (ctx as? FragmentActivity)?.let { AppLock.prompt(it, onError = { if (!AppLock.biometricAvailable(ctx)) noDeviceLock() }) {} }
+    }
     LaunchedEffect(Unit) { if (bio) promptNow() }
+    // Seconds left after too many wrong passwords (counts down on its own)
+    var waitS by remember { mutableStateOf(0L) }
+    LaunchedEffect(AppLock.waitUntil) {
+        while (true) {
+            waitS = (AppLock.waitLeft() + 999) / 1000
+            if (waitS <= 0) break
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    fun tryPw() {
+        if (busy || waitS > 0 || pw.isEmpty()) return
+        busy = true
+        scope.launch {
+            if (AppLock.check(pw)) AppLock.locked = false else { wrong = true; pw = "" }
+            busy = false
+        }
+    }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = 1f)) {
         Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(Icons.Rounded.Lock, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
@@ -64,11 +96,20 @@ fun LockScreen(title: String = "Multi-App ist gesperrt") {
                 }
             } else {
                 OutlinedTextField(pw, { pw = it; wrong = false }, Modifier.widthIn(max = 320.dp).fillMaxWidth(), label = { Text("Passwort") },
-                    singleLine = true, isError = wrong, supportingText = { if (wrong) Text("Falsches Passwort") },
+                    singleLine = true, isError = wrong, enabled = waitS <= 0,
+                    supportingText = {
+                        when {
+                            waitS > 0 -> Text("Zu viele Fehlversuche. Bitte noch $waitS s warten.")
+                            wrong -> Text("Falsches Passwort")
+                        }
+                    },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { if (AppLock.check(pw)) AppLock.locked = false else wrong = true }))
-                Button(onClick = { if (AppLock.check(pw)) AppLock.locked = false else wrong = true }, Modifier.padding(top = 8.dp)) { Text("Entsperren") }
+                    keyboardActions = KeyboardActions(onDone = { tryPw() }))
+                Button(onClick = { tryPw() }, Modifier.padding(top = 8.dp), enabled = !busy && waitS <= 0) { Text("Entsperren") }
+                TextButton(onClick = { (ctx as? FragmentActivity)?.let { AppLock.recover(it) } }, Modifier.padding(top = 4.dp)) {
+                    Text("Passwort vergessen?")
+                }
             }
         }
     }
@@ -83,6 +124,8 @@ fun LockSetupDialog(firstStart: Boolean, onDismiss: () -> Unit) {
     var method by remember { mutableStateOf(if (bioOk) AppLock.method else AppLock.Method.PASSWORD) }
     var pw by remember { mutableStateOf("") }
     var pw2 by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    val co = rememberCoroutineScope()
     val needPw = method == AppLock.Method.PASSWORD && (pw.isNotEmpty() || !AppLock.hasPassword())
     val ok = !needPw || (pw.length >= 4 && pw == pw2)
     AlertDialog(
@@ -90,7 +133,7 @@ fun LockSetupDialog(firstStart: Boolean, onDismiss: () -> Unit) {
         icon = { Icon(Icons.Rounded.Lock, null) },
         title = { Text(if (firstStart) "App mit Sperre schützen?" else "Sperre einrichten") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (firstStart) Text("Du kannst das jederzeit in den Einstellungen ändern.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
                 Text("Was schützen", style = MaterialTheme.typography.titleSmall)
@@ -119,9 +162,14 @@ fun LockSetupDialog(firstStart: Boolean, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = ok, onClick = {
-                AppLock.configure(ctx, scope, method, pw.takeIf { method == AppLock.Method.PASSWORD && it.isNotEmpty() })
-                onDismiss()
+            TextButton(enabled = ok && !saving, onClick = {
+                saving = true
+                val newPw = pw.takeIf { method == AppLock.Method.PASSWORD && it.isNotEmpty() }
+                co.launch {
+                    val h = newPw?.let { withContext(Dispatchers.Default) { LockHash.make(it) } }
+                    AppLock.configureHashed(ctx, scope, method, h)
+                    onDismiss()
+                }
             }) { Text("Einrichten") }
         },
         dismissButton = {
@@ -137,12 +185,13 @@ fun LockSection() {
     var setup by remember { mutableStateOf(false) }
     var verifyFor by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pw by remember { mutableStateOf("") }
+    val co = rememberCoroutineScope()
     val on = AppLock.scope != AppLock.Scope.OFF
     /** Changing an active lock needs the fingerprint or password first. */
     fun guarded(action: () -> Unit) {
         when {
             !on -> action()
-            AppLock.method == AppLock.Method.BIOMETRIC -> (ctx as? FragmentActivity)?.let { AppLock.prompt(it, action) } ?: action()
+            AppLock.method == AppLock.Method.BIOMETRIC -> (ctx as? FragmentActivity)?.let { AppLock.prompt(it, onOk = action) } ?: action()
             else -> { pw = ""; verifyFor = action }
         }
     }
@@ -163,7 +212,11 @@ fun LockSection() {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (AppLock.check(pw)) { verifyFor = null; action() } else android.widget.Toast.makeText(ctx, "Falsches Passwort", android.widget.Toast.LENGTH_SHORT).show()
+                    val left = AppLock.waitLeft()
+                    if (left > 0) android.widget.Toast.makeText(ctx, "Zu viele Fehlversuche. Bitte noch ${(left + 999) / 1000} s warten.", android.widget.Toast.LENGTH_SHORT).show()
+                    else co.launch {
+                        if (AppLock.check(pw)) { verifyFor = null; action() } else android.widget.Toast.makeText(ctx, "Falsches Passwort", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }) { Text("OK") }
             },
             dismissButton = { TextButton(onClick = { verifyFor = null }) { Text("Abbrechen") } },

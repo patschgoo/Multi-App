@@ -101,14 +101,14 @@ private val groups: List<SetGroup> = listOf(
         summary = { "Heute-Karte ${onOff(Store.settings.showCard)} · ${com.multiapp.ui.Mod.entries.size - Store.settings.hiddenTiles.size} Kacheln" },
         content = { Section("Startseite") { CustomizeContent(scroll = false) } }),
     SetGroup("cal", "Kalender und Feiertage", Icons.Rounded.CalendarMonth, Color(0xFF3755C3), "kalender",
-        listOf("Feiertage", "Land", "Region", "Kalenderwoche", "KW", "Wochenstart", "Schulferien", "Zeiträume", "Erinnerung für Termine", "Wochenenden", "Termine im Monat"),
+        listOf("Handy-Kalender verbinden", "Nur in Multi-App", "Feiertage", "Land", "Region", "Kalenderwoche", "KW", "Wochenstart", "Schulferien", "Zeiträume", "Erinnerung für Termine", "Wochenenden", "Termine im Monat"),
         summary = {
             val p = Store.prefs
             listOf(p.holRegion.ifBlank { p.holCountry }.ifBlank { "Keine Feiertage" }, "KW ${onOff(p.showKw)}").joinToString(" · ")
         },
         content = { Section("Kalender") { CalendarPrefs() } }),
     SetGroup("tasks", "Aufgaben und Notizen", Icons.Rounded.TaskAlt, Color(0xFF2E7D5B), "aufgaben",
-        listOf("Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Papierkorb für Notizen", "Versionen", "Notizen-Ansicht", "Vorschau", "Sortierung"),
+        listOf("Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Erledigte Aufgaben löschen", "Papierkorb für Notizen", "Versionen", "Notizen-Ansicht", "Vorschau", "Sortierung"),
         summary = { "Datum im Titel ${onOff(Store.prefs.dateParse != 0)} · Versionen ${onOff(Store.prefs.noteVersions)}" },
         content = { Section("Aufgaben") { TasksPrefs() }; Section("Notizen") { NotesPrefs() } }),
     SetGroup("files", "Dateien", Icons.Rounded.Folder, Color(0xFFD9622B), "dateien",
@@ -132,13 +132,13 @@ private val groups: List<SetGroup> = listOf(
         summary = { "Sperre: ${AppLock.scope.label}" },
         content = { Section("Sperre") { LockSection() }; Section("Berechtigungen") { PermissionsContent() } }),
     SetGroup("backup", "Sicherung", Icons.Rounded.Backup, Color(0xFF00838F), "sicherung",
-        listOf("Sichern", "Wiederherstellen", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive", "Dropbox", "OneDrive", "Nextcloud", "SD-Karte"),
+        listOf("Sichern", "Wiederherstellen", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive", "Dropbox", "OneDrive", "Nextcloud", "SD-Karte", "Frühere Stände"),
         summary = { val n = Store.backupJobs.size; if (n == 0) "Keine automatische Sicherung" else "$n ${if (n == 1) "Auftrag" else "Aufträge"}" },
-        content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() } }),
+        content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() }; Section("Frühere Stände") { SafetyCopiesSection() } }),
     SetGroup("online", "Online-Funktionen", Icons.Rounded.CloudOff, Color(0xFF5D5E67), "einstellungen",
-        listOf("Automatische Updates", "Währungskurse", "Schulferien", "Internet"),
+        listOf("Automatische Updates", "Währungskurse", "Schulferien", "Feiertage", "Internet"),
         summary = {
-            val n = listOf(Updater.auto, Store.settings.ratesAuto, Store.prefs.schoolHol).count { it }
+            val n = listOf(Updater.auto, Store.settings.ratesAuto, Store.prefs.schoolHol, Store.prefs.holOnline).count { it }
             if (n == 0) "Alles aus" else "$n an"
         },
         content = { Section("Online-Funktionen") { OnlineContent() } }),
@@ -164,9 +164,6 @@ private val groups: List<SetGroup> = listOf(
 
 /** Opens a settings group from elsewhere (e.g. a "Zur Einstellung" button in the help). */
 object SettingsNav { var page by mutableStateOf<String?>(null) }
-
-/** Help-search jump targets: which settings group a help chapter or tip belongs to. */
-fun settingsGroupTitle(key: String): String? = groups.firstOrNull { it.key == key }?.title
 
 /** The one-line state of a settings group, as shown on the overview (also used by the setup's end page). */
 @Composable
@@ -246,6 +243,7 @@ private fun QuickSwitches() {
         Triple(Icons.Rounded.SystemUpdate, "Updates", Updater.auto) to { Updater.setAuto(ctx, !Updater.auto) },
         Triple(Icons.Rounded.Backup, "Sichern", Store.backupJobs.isNotEmpty()) to { SettingsNav.page = "backup" },
     )
+    val tileFit = com.multiapp.ui.rememberFitGroup()
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         tiles.forEach { (t, click) ->
             val (icon, label, on) = t
@@ -255,7 +253,7 @@ private fun QuickSwitches() {
                     Icon(icon, null, tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                     com.multiapp.ui.FitText(label, style = MaterialTheme.typography.labelMedium,
                         color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp))
+                        modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp), group = tileFit)
                 }
             }
         }
@@ -275,12 +273,14 @@ private fun BackupStatusCard() {
         else -> "Alles gesichert" to "Zuletzt ${com.multiapp.ui.relDay(com.multiapp.ui.millisToDate(last.lastRun))} ${com.multiapp.ui.millisToTime(last.lastRun).let { "%02d:%02d".format(it.hour, it.minute) }} · ${last.name}"
     }
     val ok = jobs.isNotEmpty() && !failed && last != null
-    val bg = when { failed -> MaterialTheme.colorScheme.errorContainer; ok -> Color(0xFF1F3326); else -> MaterialTheme.colorScheme.surfaceContainerHigh }
-    val fg = when { failed -> MaterialTheme.colorScheme.onErrorContainer; ok -> Color(0xFFD6F5DF); else -> MaterialTheme.colorScheme.onSurface }
+    // "Alles gesichert" in green, light or dark with the app's Hell/Dunkel
+    val dark = com.multiapp.ui.isAppDark()
+    val bg = when { failed -> MaterialTheme.colorScheme.errorContainer; ok -> if (dark) Color(0xFF1F3326) else Color(0xFFE3F4E8); else -> MaterialTheme.colorScheme.surfaceContainerHigh }
+    val fg = when { failed -> MaterialTheme.colorScheme.onErrorContainer; ok -> if (dark) Color(0xFFD6F5DF) else Color(0xFF0F3A1E); else -> MaterialTheme.colorScheme.onSurface }
     Surface(shape = rs(20), color = bg, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(when { failed -> Icons.Rounded.ErrorOutline; ok -> Icons.Rounded.CheckCircle; else -> Icons.Rounded.CloudQueue }, null,
-                Modifier.size(30.dp), tint = if (ok) Color(0xFF8FD6A6) else fg)
+                Modifier.size(30.dp), tint = if (ok) (if (dark) Color(0xFF8FD6A6) else Color(0xFF2E7D32)) else fg)
             Column(Modifier.padding(start = 12.dp)) {
                 Text(title, fontWeight = FontWeight.Medium, color = fg, style = MaterialTheme.typography.titleMedium)
                 Text(sub, color = fg.copy(alpha = .85f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)

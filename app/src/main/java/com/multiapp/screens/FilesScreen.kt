@@ -176,6 +176,8 @@ fun FilesScreen(nav: Nav) {
     var pack by remember { mutableStateOf<List<File>?>(null) }
     var confirmTrash by remember { mutableStateOf(false) }
     var emptyTrash by remember { mutableStateOf(false) }
+    var forever by remember { mutableStateOf<com.multiapp.data.TrashItem?>(null) }
+    var trashBusy by remember { mutableStateOf(false) }
 
     // re-check the all-files permission when coming back from Settings
     val owner = LocalLifecycleOwner.current
@@ -215,7 +217,7 @@ fun FilesScreen(nav: Nav) {
     var pending by remember { mutableStateOf<List<File>>(emptyList()) }
     LaunchedEffect(CopyJob.finished) { if (CopyJob.finished > 0) refresh++ }
     LaunchedEffect(nav.pending) {
-        nav.take()?.let { a ->
+        nav.takeFor(com.multiapp.ui.Mod.DATEIEN)?.let { a ->
             if (a.startsWith("dir:")) view = FView.Dir(File(a.removePrefix("dir:")))
             if (a == "scan") scanning = true
             if (a == "net") view = FView.Net
@@ -408,10 +410,11 @@ fun FilesScreen(nav: Nav) {
                     Breadcrumb(v.dir, vr?.root ?: FileOps.root, vr?.name ?: "Speicher") { view = if (it == null) FView.Home else FView.Dir(it) }
                     val st = Store.settings
                     // null while loading, so "Leerer Ordner" only shows for folders that really are empty
-                    val loaded by produceState<List<File>?>(null, v.dir, refresh, access, st.showHidden) {
-                        value = withContext(Dispatchers.IO) { FileOps.list(v.dir, st.showHidden) }
+                    // listed and sorted off the main thread (sorting by size looks into every sub-folder)
+                    val loaded by produceState<List<File>?>(null, v.dir, refresh, access, st.showHidden, st.fileSort, st.fileDesc) {
+                        value = withContext(Dispatchers.IO) { FileOps.sorted(FileOps.list(v.dir, st.showHidden), st.fileSort, st.fileDesc) }
                     }
-                    val files = remember(loaded, st.fileSort, st.fileDesc) { FileOps.sorted(loaded ?: emptyList(), st.fileSort, st.fileDesc) }
+                    val files = loaded ?: emptyList()
                     if (loaded?.isEmpty() == true) com.multiapp.ui.EmptyState(Icons.Rounded.FolderOpen, Mod.DATEIEN.color, "Leerer Ordner", "Hier liegt noch nichts. Füge Dateien über „Hier einfügen“ ein.")
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
                     if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected.toggle(it) })
@@ -451,21 +454,32 @@ fun FilesScreen(nav: Nav) {
                     else FileList(shown, selected, showPath = true, onClick = click, onLong = { selected = selected.toggle(it) })
                 }
                 FView.Trash -> {
+                    // Papierkorb folders on every storage (internal, SD card, USB stick) are read in the background
+                    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { com.multiapp.data.FileTrash.refresh(ctx) } } }
+                    val trashItems = com.multiapp.data.FileTrash.items
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${Store.trash.size} Elemente · nach ${FileOps.TRASH_DAYS} Tagen automatisch gelöscht", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { emptyTrash = true }, enabled = Store.trash.isNotEmpty()) { Text("Papierkorb leeren") }
+                        Text(if (trashBusy) "Bitte warten …" else "${trashItems.size} Elemente · wird nach ${FileOps.TRASH_DAYS} Tagen endgültig gelöscht", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { emptyTrash = true }, enabled = trashItems.isNotEmpty() && !trashBusy) { Text("Papierkorb leeren") }
                     }
                     LazyColumn {
-                        items(Store.trash.toList(), key = { it.first }) { (name, orig) ->
+                        items(trashItems.toList(), key = { it.key }) { item ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                val (ic, col) = kindIcon(FileOps.kind(File(name)))
+                                val (ic, col) = kindIcon(FileOps.kind(File(item.name)))
                                 IconTile(ic, col, 38.dp)
                                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                    Text(File(orig).name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(File(orig).parent ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                    Text(if (item.orig.isNotEmpty()) File(item.orig).name else item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(if (item.orig.isNotEmpty()) File(item.orig).parent ?: "" else "Herkunft unbekannt · wird in Download wiederhergestellt",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 }
-                                IconButton(onClick = { if (!FileOps.restore(ctx, name)) toast(ctx, "Wiederherstellen fehlgeschlagen") }) { Icon(Icons.Rounded.Restore, "Wiederherstellen") }
-                                IconButton(onClick = { FileOps.deleteForever(ctx, name) }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
+                                IconButton(enabled = !trashBusy, onClick = {
+                                    trashBusy = true
+                                    scope.launch {
+                                        val ok = withContext(Dispatchers.IO) { runCatching { com.multiapp.data.FileTrash.restore(ctx, item) }.getOrDefault(false) }
+                                        trashBusy = false
+                                        if (!ok) toast(ctx, "Wiederherstellen fehlgeschlagen")
+                                    }
+                                }) { Icon(Icons.Rounded.Restore, "Wiederherstellen") }
+                                IconButton(enabled = !trashBusy, onClick = { forever = item }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
                             }
                         }
                     }
@@ -504,7 +518,7 @@ fun FilesScreen(nav: Nav) {
             val dest = ArchiveOps.uniqueFile(dir, "$name.${fmt.ext}")
             scope.launch {
                 val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.packFiles(files, dest, pw, fmt) } }
-                toast(ctx, r.fold({ "${dest.name} erstellt" }, { "Packen fehlgeschlagen: ${it.message}" })); refresh++
+                toast(ctx, r.fold({ "${dest.name} erstellt" }, { "Packen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}" })); refresh++
             }
         }
     }
@@ -518,9 +532,24 @@ fun FilesScreen(nav: Nav) {
             refresh++
         }
     }
-    if (emptyTrash) ConfirmDialog("Papierkorb leeren?", "${Store.trash.size} Elemente werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
+    if (emptyTrash) ConfirmDialog("Papierkorb leeren?", "${com.multiapp.data.FileTrash.items.size} Elemente werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
         onDismiss = { emptyTrash = false }) {
-        Store.trash.toList().forEach { FileOps.deleteForever(ctx, it.first) }
+        val all = com.multiapp.data.FileTrash.items.toList()
+        trashBusy = true
+        scope.launch {
+            withContext(Dispatchers.IO) { all.forEach { runCatching { com.multiapp.data.FileTrash.deleteForever(ctx, it) } } }
+            trashBusy = false
+        }
+    }
+    forever?.let { item ->
+        ConfirmDialog("Endgültig löschen?", "„${if (item.orig.isNotEmpty()) File(item.orig).name else item.name}“ wird endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
+            onDismiss = { forever = null }) {
+            trashBusy = true
+            scope.launch {
+                withContext(Dispatchers.IO) { runCatching { com.multiapp.data.FileTrash.deleteForever(ctx, item) } }
+                trashBusy = false
+            }
+        }
     }
 }
 
@@ -682,7 +711,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                             val name = c?.title ?: if (trash) "Papierkorb" else "Downloads"
                             val sub = when {
                                 c != null -> counts[c]?.toString() ?: ""
-                                trash -> Store.trash.size.toString()
+                                trash -> com.multiapp.data.FileTrash.items.size.toString()
                                 else -> ""
                             }
                             Column(Modifier.weight(1f).clip(rs(14)).clickable {
@@ -753,8 +782,12 @@ private fun StorageAnalysis(refresh: Int, onFile: (File) -> Unit, onChanged: () 
     val dups by produceState<List<List<File>>?>(null, refresh, tab) {
         if (tab == 1 && value == null) value = withContext(Dispatchers.IO) { FileOps.duplicates(ctx) }
     }
+    val scope = rememberCoroutineScope()
     fun trash(f: File) {
-        if (FileOps.moveToTrash(ctx, f)) { gone = gone + f.absolutePath; onChanged() } else toast(ctx, "Konnte nicht verschoben werden")
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { FileOps.moveToTrash(ctx, f) }.getOrDefault(false) }
+            if (ok) { gone = gone + f.absolutePath; onChanged() } else toast(ctx, "Konnte nicht verschoben werden")
+        }
     }
     Column {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -893,6 +926,7 @@ fun pinFolderShortcut(ctx: android.content.Context, dir: File) {
     if (sm == null || !sm.isRequestPinShortcutSupported) { toast(ctx, "Dein Startbildschirm unterstützt keine Verknüpfungen"); return }
     val intent = Intent(ctx, com.multiapp.MainActivity::class.java).setAction(Intent.ACTION_VIEW)
         .putExtra("open", "DATEIEN").putExtra("action", "dir:${dir.absolutePath}").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    com.multiapp.data.OwnIntents.sign(ctx, intent)
     val info = android.content.pm.ShortcutInfo.Builder(ctx, "dir:" + dir.absolutePath.hashCode())
         .setShortLabel(com.multiapp.data.Widgets.bookmarkName(dir.absolutePath).take(20))
         .setLongLabel(dir.absolutePath.take(60))

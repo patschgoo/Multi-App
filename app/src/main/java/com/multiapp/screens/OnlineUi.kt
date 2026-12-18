@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -60,12 +59,8 @@ fun OnlineContent() {
     OnlineRow("Automatische Updates", "Neue Funktionen und Fehlerbehebungen kommen von selbst. Fragt bei GitHub nach und installiert still.",
         Updater.auto, true) { Updater.setAuto(ctx, it) }
     if (Updater.auto) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(12, 24, 168).forEach { h ->
-                FilterChip(Updater.every == h, { Updater.setAuto(ctx, true, hours = h) }, modifier = Modifier.weight(1f),
-                    label = { com.multiapp.ui.FitText(Updater.everyLabel(h), Modifier.fillMaxWidth()) })
-            }
-        }
+        val hours = listOf(12, 24, 168)
+        ChoiceRow(hours.map { Updater.everyLabel(it) }, hours.indexOf(Updater.every)) { Updater.setAuto(ctx, true, hours = hours[it]) }
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Nur im WLAN", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Switch(Updater.wifi, { Updater.setAuto(ctx, true, wifi = it) })
@@ -77,8 +72,9 @@ fun OnlineContent() {
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
     OnlineRow("Schulferien im Kalender", "Lädt die Ferien für dein Land und deine Region von openholidaysapi.org, einmal pro Jahr.",
         Store.prefs.schoolHol, false) { setPrefs(Store.prefs.copy(schoolHol = it)) }
-    Text("Feiertage werden offline berechnet. Nur Länder ohne eingebaute Regeln (in der Länderliste mit „online“ markiert) lädt die App von date.nager.at, wenn du so ein Land wählst.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    OnlineRow("Feiertage für weitere Länder laden", "Feiertage werden offline berechnet. Nur für Länder ohne eingebaute Regeln (in der Länderliste mit „online“ markiert) kommen sie von date.nager.at, einmal pro Jahr.",
+        Store.prefs.holOnline, true) { setPrefs(Store.prefs.copy(holOnline = it)) }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
     Text("Cloud-Sicherung (Google Drive, Dropbox, OneDrive, Nextcloud, eigener Server) richtest du unter Sicherung ein. Sie ist aus, bis du einen Auftrag anlegst.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))

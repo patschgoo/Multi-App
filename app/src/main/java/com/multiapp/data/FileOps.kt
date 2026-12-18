@@ -55,106 +55,67 @@ object FileOps {
         .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
 
     /** Folders first, then by [by]: 0 Name, 1 Datum, 2 Größe, 3 Typ. */
+    /** Sorts a folder listing. Reads from the disk: call off the main thread. */
     fun sorted(files: List<File>, by: Int, desc: Boolean): List<File> {
+        // Each value is read once per file (every read is a disk access), not again for every comparison.
+        val isDir = files.associateWith { it.isDirectory }
+        val num: Map<File, Long> = when (by) {
+            1 -> files.associateWith { it.lastModified() }
+            2 -> files.associateWith { if (isDir[it] == true) (it.list()?.size ?: 0).toLong() else it.length() }
+            else -> emptyMap()
+        }
         val c: Comparator<File> = when (by) {
-            1 -> compareBy { it.lastModified() }
-            2 -> compareBy { if (it.isDirectory) (it.list()?.size ?: 0).toLong() else it.length() }
+            1, 2 -> compareBy { num[it] ?: 0L }
             3 -> compareBy<File> { it.extension.lowercase() }.thenBy { it.name.lowercase() }
             else -> compareBy { it.name.lowercase() }
         }
-        return files.sortedWith(compareBy<File> { !it.isDirectory }.then(if (desc) c.reversed() else c))
-    }
-
-    /**
-     * Hidden folder on the storage itself, so the trash survives reinstalling the app and moving
-     * into it is an instant rename. Items older than [TRASH_DAYS] days are removed by [purgeTrash].
-     */
-    fun trashDir(ctx: Context): File {
-        val dir = File(root, ".Papierkorb-MultiApp")
-        if (!dir.exists()) {
-            dir.mkdirs()
-            runCatching { File(dir, ".nomedia").createNewFile() }
-            // move items from the old place inside the app folder
-            File(ctx.getExternalFilesDir(null), "Papierkorb").listFiles()?.forEach { old ->
-                val d = File(dir, old.name)
-                if (!old.renameTo(d)) { copyRec(old, d); old.deleteRecursively() }
-            }
-        }
-        return dir
+        return files.sortedWith(compareBy<File> { isDir[it] != true }.then(if (desc) c.reversed() else c))
     }
 
     const val TRASH_DAYS = 30
 
-    fun moveToTrash(ctx: Context, f: File): Boolean {
-        val dest = ArchiveOps.uniqueFile(trashDir(ctx), f.name)
-        val ok = f.renameTo(dest) || (copyRec(f, dest) && f.deleteRecursively())
-        if (ok) { Store.trash.add(dest.name to f.absolutePath); Store.trashTime[dest.name] = System.currentTimeMillis(); Store.save() }
-        return ok
-    }
+    /** Moves [f] into the Papierkorb on its own storage (see [FileTrash]). Call off the main thread. */
+    fun moveToTrash(ctx: Context, f: File): Boolean = FileTrash.moveToTrash(ctx, f)
 
-    /** Deletes trash items older than [TRASH_DAYS] days. Runs in the background at app start. */
+    /** Deletes Papierkorb items older than [TRASH_DAYS] days and old temporary copies. Runs in the background at app start. */
     fun purgeTrash(ctx: Context) {
-        if (!hasAccess() || Store.trash.isEmpty()) return
-        val limit = System.currentTimeMillis() - TRASH_DAYS * 86_400_000L
-        val now = System.currentTimeMillis()
-        val old = Store.trash.filter { (n, _) -> (Store.trashTime[n] ?: now.also { Store.trashTime[n] = it }) < limit }
-        if (old.isEmpty()) return
-        val dir = trashDir(ctx)
-        old.forEach { (n, _) -> File(dir, n).deleteRecursively(); Store.trashTime.remove(n) }
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            Store.trash.removeAll { p -> old.any { it.first == p.first } }
-            Store.save()
+        if (hasAccess()) runCatching { FileTrash.refresh(ctx, purge = true) }
+        runCatching { cleanCache(ctx) }
+        runCatching { cleanNoteLeftovers(ctx) }
+    }
+
+    /**
+     * Note photos and earlier versions that belong to no note any more (neither in Notizen nor in Zuletzt gelöscht).
+     * Photos younger than a day are left alone, so a note that is being created right now keeps its picture.
+     */
+    fun cleanNoteLeftovers(ctx: Context) {
+        val (ids, images) = java.util.concurrent.FutureTask(java.util.concurrent.Callable {
+            val all = Store.notes.toList() + Store.noteTrash.map { it.first }
+            all.map { it.id }.toSet() to all.mapNotNull { n -> n.image?.let { File(it).name } }.toSet()
+        }).also { android.os.Handler(android.os.Looper.getMainLooper()).post(it) }.get(10, java.util.concurrent.TimeUnit.SECONDS)
+        // Nothing loaded (new install or unreadable save file): don't guess, keep everything
+        if (ids.isEmpty()) return
+        val limit = System.currentTimeMillis() - 86_400_000L
+        File(ctx.filesDir, "images").listFiles()?.forEach { f -> if (f.isFile && f.name !in images && f.lastModified() < limit) f.delete() }
+        NoteVersions.retainOnly(ctx, ids)
+    }
+
+    /**
+     * Temporary copies (files opened from archives, picked archives, shared app bundles) are removed after a day,
+     * so they don't pile up in the app's storage.
+     */
+    fun cleanCache(ctx: Context, maxAgeMs: Long = 86_400_000L) {
+        val limit = System.currentTimeMillis() - maxAgeMs
+        listOf("archive-view", "picked", "share").forEach { sub ->
+            File(ctx.cacheDir, sub).listFiles()?.forEach { f ->
+                if (f.lastModified() < limit) runCatching { f.deleteRecursively() }
+            }
         }
-    }
-
-    fun restore(ctx: Context, name: String): Boolean {
-        val orig = Store.trash.firstOrNull { it.first == name }?.second ?: return false
-        val src = File(trashDir(ctx), name)
-        val dest = ArchiveOps.uniqueFile(File(orig).parentFile ?: root, File(orig).name)
-        dest.parentFile?.mkdirs()
-        val ok = src.renameTo(dest) || (copyRec(src, dest) && src.deleteRecursively())
-        if (ok) { Store.trash.removeAll { it.first == name }; Store.trashTime.remove(name); Store.save() }
-        return ok
-    }
-
-    fun deleteForever(ctx: Context, name: String) {
-        File(trashDir(ctx), name).deleteRecursively()
-        Store.trash.removeAll { it.first == name }
-        Store.trashTime.remove(name)
-        Store.save()
     }
 
     fun copyRec(src: File, dest: File): Boolean = runCatching { src.copyRecursively(dest, overwrite = false); true }.getOrDefault(false)
 
-    fun paste(files: List<File>, dir: File, move: Boolean): Int {
-        var n = 0
-        files.forEach { f ->
-            if (dir.canonicalPath.startsWith(f.canonicalPath)) return@forEach // no copy into itself
-            val dest = ArchiveOps.uniqueFile(dir, f.name)
-            val ok = if (move) f.renameTo(dest) || (copyRec(f, dest) && f.deleteRecursively()) else copyRec(f, dest)
-            if (ok) n++
-        }
-        return n
-    }
-
     fun folderSize(f: File): Long = if (f.isFile) f.length() else f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-
-    /** Files of one kind across the whole storage via MediaStore, newest first. */
-    fun byKind(ctx: Context, k: Kind, limit: Int = 500): List<File> {
-        val uri = MediaStore.Files.getContentUri("external")
-        @Suppress("DEPRECATION") val data = MediaStore.Files.FileColumns.DATA
-        val (sel, args) = when (k) {
-            Kind.IMAGE -> "${MediaStore.Files.FileColumns.MEDIA_TYPE}=?" to arrayOf("${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}")
-            Kind.VIDEO -> "${MediaStore.Files.FileColumns.MEDIA_TYPE}=?" to arrayOf("${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO}")
-            Kind.AUDIO -> "${MediaStore.Files.FileColumns.MEDIA_TYPE}=?" to arrayOf("${MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO}")
-            Kind.DOC -> listOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "csv", "epub")
-                .joinToString(" OR ") { "$data LIKE ?" } to listOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "csv", "epub").map { "%.$it" }.toTypedArray()
-            Kind.ARCHIVE -> ARCHIVE_SCAN.joinToString(" OR ") { "$data LIKE ?" } to ARCHIVE_SCAN.map { "%.$it" }.toTypedArray()
-            Kind.APK -> "$data LIKE ?" to arrayOf("%.apk")
-            Kind.OTHER -> null to null
-        }
-        return query(ctx, uri, data, sel, args, limit)
-    }
 
     fun recent(ctx: Context, limit: Int = 8): List<File> = query(ctx, MediaStore.Files.getContentUri("external"),
         MediaStore.Files.FileColumns.DATA,

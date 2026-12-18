@@ -87,7 +87,7 @@ Tap a topic to open it. The tiles above jump to their topic.
 
 The app opens on one screen that never scrolls: the Heute card on top, then a tile for every area.
 
-- Heute card with today's events, tasks, a pinned note and countdowns. Each part can be switched on or off, or the whole card hidden.
+- Heute card with today's events, tasks, a pinned note and countdowns. Each part can be switched on or off, or the whole card hidden. It takes at most 40 % of the height; on busy days "+ N weitere" opens the whole day.
 - Tiles for every module. You can reorder and hide them, and they always fit on one screen without scrolling.
 - Global search across tasks, notes, events and file names.
 - QR and barcode scanner: open links, join Wi-Fi, save contacts and events, or keep any code as a note.
@@ -133,7 +133,7 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 - "Plane deinen Tag" suggests tasks for Mein Tag, with an optional morning notification.
 - Repeats: daily, weekly, monthly, yearly, every N days/weeks/months, chosen weekdays, with an end date or counted from completion.
 - Tasks can be imported from text or the share menu.
-- Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 7 days under ⋮ › Zuletzt gelöscht.
+- Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 7 days under ⋮ › Papierkorb. Optionally, done tasks move there by themselves after 90 days.
 
 </details>
 
@@ -170,15 +170,16 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **File types across all storages:** Bilder, Videos, Audio, Dokumente, Installierbar (APK/APKS/XAPK/APKM with install status), Archive, E-Books, Screenshots, Neu and Groß, each with one row of filters.
 - **View:** sort by name, date, size or type, hidden files, and a grid with thumbnails.
 - **Built-in viewers:** image viewer, text editor and music player.
-- **Copy and move** in the background with progress, pause and cancel. Conflicts can be skipped, replaced, kept as both, or replaced only if newer.
+- **Copy and move** in the background with progress, pause and cancel. Conflicts can be skipped, replaced, kept as both, or replaced only if newer; folders are merged. Replaced files go to the Papierkorb, and cancelling leaves everything as it was.
 - **Organize:** bookmarks (also on SD and network), folder shortcuts on the home screen, and properties with folder size and checksums.
-- **Clean-up:** trash in `/.Papierkorb-MultiApp` (emptied after 30 days, survives reinstalling) and a storage analysis for big and duplicate files.
+- **Clean-up:** a Papierkorb (`.Papierkorb-MultiApp`) on each storage, internal, SD card or USB stick (emptied after 30 days, survives reinstalling) and a storage analysis for big and duplicate files.
 - **Document scanner:** live page outline, auto capture, crop with magnifier, clean-up presets, on-device text recognition, searchable PDFs with a suggested name. Edge detection and clean-up come from [Docs+](https://github.com/patschgoo/docs-).
 - **Netzwerk:**
   - Browse and transfer files on a Raspberry Pi or Linux (SFTP), Windows/NAS shares (SMB), FTP and Nextcloud (WebDAV).
   - "Zugriff vom PC" turns the phone into an FTP drive.
   - "WLAN-Übertragung" lets any browser on the same Wi-Fi upload and download with a 6-digit code.
-  - Both run only while switched on.
+  - Both run only while switched on, only on Wi-Fi or with the hotspot on, and only for devices in the same network.
+  - SFTP shows the server's fingerprint on the first connection, before the password is sent.
 
 </details>
 
@@ -231,13 +232,15 @@ Keep a copy of the apps on your phone.
 
 Your tasks, notes, events and settings in one file, by hand or automatically.
 
-- **One file:** tasks, notes with photos, offline events, templates and settings in one ZIP, optionally password-protected (AES-256). Restore from any file, including from Google Drive.
+- **One file:** tasks, notes with photos and earlier versions, offline events, templates and settings in one ZIP, optionally password-protected (AES-256). The lock is not included. Restore from any file, including from Google Drive.
+- **Daily safety copies:** the app keeps the last 7 days on the phone (Einstellungen › Sicherung › Frühere Stände). If the data file is ever damaged, the app offers the last good state at start instead of starting empty.
+- **No Google cloud backup:** app data stays out of Android's Google backup; a direct phone-to-phone transfer still takes it along.
 - **Backup jobs** for app data and chosen folders. Targets:
   - Google Drive, Dropbox or OneDrive (one ZIP via their apps)
   - a folder (SD card, USB stick, Nextcloud app; mirrored)
   - a server (SFTP/SMB/FTP/WebDAV; mirrored)
 
-  Jobs run by hand, daily or weekly, optionally only on Wi-Fi. Mirroring never deletes anything at the target.
+  Jobs run by hand, daily or weekly, optionally only on Wi-Fi. Mirroring never deletes anything at the target. A new backup is built and checked before it replaces the old one.
 
 </details>
 
@@ -249,7 +252,7 @@ Your tasks, notes, events and settings in one file, by hand or automatically.
 Make it yours, from the colours to the app icon.
 
 - System, light or dark theme, true black, 8 accent colours or your own colour.
-- Wallpaper colours (Android 12+) with a colour style (vivid, pastel, neutral, mono), a see-through mode that shows the phone wallpaper, and an optional gradient.
+- Wallpaper colours (Android 12+) with a colour style (vivid, pastel, neutral, mono), a see-through mode that shows the phone wallpaper (up to 70 %), and an optional gradient.
 - Corner roundness, font (system, rounded, serif, mono) and text size.
 - Designs: ready-made presets, save your own and share or load them as a code.
 - App icon: 12 ready-made icons, or build your own from 5 shapes (Kacheln, Blüte, Symbole, Stapel, Monogramm), 6 backgrounds (incl. Neon and Transparent) and 8 colours. The themed icon (Android 13+) shows the Symbole outline. Calendar month view (dots, bars or titles, weekend tint, dim past days) and notes view (tiles, list or large, preview length, colours, sorting).
@@ -268,7 +271,7 @@ Find any setting in seconds, and get help right where you are.
 
 - **Settings** are grouped into 12 pages (Aussehen und Designs, Startseite, Kalender und Feiertage, Aufgaben und Notizen, Dateien, Rechner, Bedienung, Widgets und Schnelleinstellungen, Sperre und Berechtigungen, Sicherung, Online-Funktionen, Hilfe und Über). Each row shows the current state. A search at the top finds any setting, and four quick switches (Dunkel, Sperre, Updates, Sichern) sit above the groups.
 - First-start setup: choose "Schnell" (look, calendar, lock) or "Ausführlich" (also holidays, permissions, online features and start page), with "Schritt 3 von 8" and the step name at the top. It ends on an "Alles bereit" page with what you set and three tips. It can be run again from Einstellungen › Hilfe und Über.
-- **In-app help** (Einstellungen › Hilfe und Über, or "Hilfe zu …" in every area's ⋮ menu and the area switcher): a "Neu in Version" card, topics with icons, search that shows matching tips with the words highlighted and a button that jumps to the setting, and numbered steps with "Hinführen".
+- **In-app help** (Einstellungen › Hilfe und Über, or "Hilfe zu …" in every area's ⋮ menu and the round "?" in the area switcher): a "Neu in Version" card, topics with icons, search that shows matching tips with the words highlighted and a button that jumps to the setting, and numbered steps with "Hinführen".
 - Empty screens show a symbol and a short hint instead of a blank page.
 
 </details>
@@ -280,8 +283,8 @@ Find any setting in seconds, and get help right where you are.
 
 Small things that make daily use quicker and safer.
 
-- Optional lock for the whole app or only notes, with fingerprint or password.
-- Widgets: Heute, Mein Tag, Schnelle Notiz and Lesezeichen, with opacity, light/dark colours and text size. Quick settings tiles: new note, new task, calculator, scanner and QR code.
+- Optional lock for the whole app or only notes, with fingerprint or password. While locked, widgets, the Heute card, reminders and the recent-apps preview show no content. "Passwort vergessen?" unlocks with the phone's own screen lock.
+- Widgets: Heute, Mein Tag, Schnelle Notiz and Lesezeichen, with opacity, colours like the app (theme and accent) or the classic blue, light/dark and text size. Quick settings tiles: new note, new task, calculator, scanner and QR code.
 
 </details>
 
@@ -294,6 +297,7 @@ Everything works without internet. There is no account, no tracking and no ads. 
 | Automatic updates (recommended) | GitHub releases of this repository |
 | Currency rates (recommended) | European Central Bank |
 | School holidays | public school-holiday data |
+| Holidays for countries without built-in rules | public holiday data (Nager.Date) |
 | Backup jobs and network connections | only the targets you set up |
 
 ## Install
@@ -317,8 +321,9 @@ Open Einstellungen › Hilfe und Über and tap **Nach Updates suchen**. With aut
 <br>
 
 The "Build APK" workflow builds a release APK and runs the unit tests on every push and pull
-request. Every push to `main` publishes a GitHub release `v1.0.<run number>` (versionCode = run
-number) with the squash commit message as release notes. The release is signed with the
+request. Every push to `main` publishes a GitHub pre-release `v1.0.<run number>` ("Vorabversion", versionCode = run
+number) with the squash commit message as release notes. The app's updater ignores pre-releases. After a check on the phone,
+the "Release freigeben" workflow (or "Set as the latest release" on the release page) makes it the latest release. The release is signed with the
 release key from two repository secrets:
 
 - `KEYSTORE_BASE64`: the PKCS12 keystore (alias `multiapp`), base64-encoded

@@ -211,7 +211,7 @@ object ArchiveOps {
                 archive.extract(null, test, cb)
             } catch (e: SevenZipException) {
                 if (encrypted && cb.badPassword) throw WrongPassword()
-                throw IllegalStateException(e.message ?: "Fehler beim Entpacken")
+                throw IllegalStateException("Fehler beim Entpacken", e)
             } finally {
                 cb.closeCurrent()
             }
@@ -401,7 +401,7 @@ object ArchiveOps {
                         if (encrypted && password.isNullOrEmpty()) throw NeedsPassword()
                         val cb = Extract(archive, file, dest, password, idx.size, strip)
                         try { archive.extract(idx, false, cb) }
-                        catch (e: SevenZipException) { if (encrypted && cb.badPassword) throw WrongPassword(); throw IllegalStateException(e.message ?: "Fehler beim Entpacken") }
+                        catch (e: SevenZipException) { if (encrypted && cb.badPassword) throw WrongPassword(); throw IllegalStateException("Fehler beim Entpacken", e) }
                         finally { cb.closeCurrent() }
                         if (cb.badPassword) throw WrongPassword()
                         if (cb.errors > 0) throw IllegalStateException("${cb.errors} Dateien sind beschädigt")
@@ -500,7 +500,8 @@ object ArchiveOps {
         if (format != PackFormat.ZIP) {
             val dir = File(ctx.cacheDir, "pack").apply { deleteRecursively(); mkdirs() }
             val copies = uris.mapIndexed { i, u ->
-                val f = uniqueFile(dir, displayName(ctx, u) ?: "datei_$i")
+                // The name comes from the other app: only its last part, never "..", so the copy stays in the folder
+                val f = uniqueFile(dir, SafeName.of(displayName(ctx, u), "datei_$i"))
                 ctx.contentResolver.openInputStream(u)?.use { ins -> f.outputStream().use { ins.copyTo(it) } }
                 f
             }
@@ -512,7 +513,7 @@ object ArchiveOps {
             ZipOutputStream(FileOutputStream(dest), password?.takeIf { it.isNotEmpty() }?.toCharArray()).use { zos ->
                 val used = mutableSetOf<String>()
                 uris.forEachIndexed { i, u ->
-                    var name = displayName(ctx, u) ?: "datei_$i"
+                    var name = SafeName.of(displayName(ctx, u), "datei_$i")
                     var k = 2
                     while (!used.add(name)) { name = "${name.substringBeforeLast('.')}_$k.${name.substringAfterLast('.')}"; k++ }
                     ArchiveJob.detail = name
@@ -547,9 +548,11 @@ object ArchiveOps {
 
     /** Copies a picked document into the cache so it can be opened as a file. */
     fun cacheCopy(ctx: Context, u: Uri): File {
-        val name = displayName(ctx, u) ?: "archiv.zip"
+        // The name comes from the other app (document provider): only its last part, so it can't point at the app's own files
+        val name = SafeName.of(displayName(ctx, u), "archiv.zip")
         val dir = File(ctx.cacheDir, "picked").apply { mkdirs() }
         val f = File(dir, name)
+        if (!SafeName.inside(dir, f)) error("Ungültiger Dateiname")
         ctx.contentResolver.openInputStream(u)?.use { ins -> f.outputStream().use { ins.copyTo(it) } }
         return f
     }

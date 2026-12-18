@@ -42,9 +42,12 @@ interface Remote : AutoCloseable {
     fun delete(f: RFile)
 
     companion object {
-        /** Connects; for SFTP the returned conf may carry the newly seen host key to save. */
-        fun open(c: ServerConf, pw: String): Pair<Remote, ServerConf> = when (c.proto) {
-            Proto.SFTP -> SftpRemote.connect(c, pw)
+        /**
+         * Connects; for SFTP the returned conf may carry the newly seen host key to save. An SFTP server without a
+         * saved key throws [NewHostKey] (before the password is sent) unless [acceptNew] (scheduled backups learn the key).
+         */
+        fun open(c: ServerConf, pw: String, acceptNew: Boolean = false): Pair<Remote, ServerConf> = when (c.proto) {
+            Proto.SFTP -> SftpRemote.connect(c, pw, acceptNew)
             Proto.FTP -> FtpRemote(c, pw) to c
             Proto.SMB -> SmbRemote(c, pw) to c
             Proto.WEBDAV -> DavRemote(c, pw) to c
@@ -75,19 +78,29 @@ class SftpRemote private constructor(private val session: com.jcraft.jsch.Sessio
     override val home: String = start.ifBlank { runCatching { ch.pwd() }.getOrDefault("/") }
 
     companion object {
-        fun connect(c: ServerConf, pw: String): Pair<Remote, ServerConf> {
+        fun connect(c: ServerConf, pw: String, acceptNew: Boolean = false): Pair<Remote, ServerConf> {
             val jsch = JSch()
+            // Trust on first use, checked during the handshake, i.e. before the password is sent:
+            // a known server must show the saved key, an unknown one is first shown to the person.
+            val keys = PinnedKey(jsch, c.hostKey, acceptNew)
+            jsch.hostKeyRepository = keys
             val s = jsch.getSession(c.user, c.host, c.port)
             s.setPassword(pw)
-            // Trust on first use: remember the server's key and refuse if it changes later.
-            s.setConfig("StrictHostKeyChecking", "no")
+            s.setConfig("StrictHostKeyChecking", "yes")
             s.setConfig("PreferredAuthentications", "password,keyboard-interactive")
-            s.connect(15000)
-            val fp = s.hostKey.getFingerPrint(jsch)
-            if (c.hostKey != null && c.hostKey != fp) {
-                s.disconnect()
-                error("Der Schlüssel des Servers hat sich geändert. Wenn das Gerät neu aufgesetzt wurde, Verbindung löschen und neu anlegen.")
+            try {
+                s.connect(15000)
+            } catch (e: com.jcraft.jsch.JSchException) {
+                runCatching { s.disconnect() }
+                val seen = keys.seen
+                when {
+                    seen != null && c.hostKey == null && !acceptNew -> throw NewHostKey(seen)
+                    seen != null && c.hostKey != null && seen != c.hostKey ->
+                        error("Der Schlüssel des Servers hat sich geändert. Wenn das Gerät neu aufgesetzt wurde, Verbindung löschen und neu anlegen.")
+                    else -> throw e
+                }
             }
+            val fp = keys.seen ?: s.hostKey.getFingerPrint(jsch)
             val ch = s.openChannel("sftp") as ChannelSftp
             ch.connect(15000)
             return SftpRemote(s, ch, c.start) to c.copy(hostKey = fp)
@@ -114,6 +127,30 @@ class SftpRemote private constructor(private val session: com.jcraft.jsch.Sessio
     override fun mkdir(path: String) = ch.mkdir(path)
     override fun delete(f: RFile) { if (f.dir) ch.rmdir(f.path) else ch.rm(f.path) }
     override fun close() { runCatching { ch.disconnect() }; runCatching { session.disconnect() } }
+}
+
+/** First connection to an SFTP server: [fingerprint] must be confirmed before the password is sent. */
+class NewHostKey(val fingerprint: String) : Exception("Neuer Server – Fingerabdruck prüfen")
+
+/** Accepts only the saved key of the server (or, with [acceptNew], a server without one); remembers the key it saw. */
+private class PinnedKey(private val jsch: JSch, private val pinned: String?, private val acceptNew: Boolean) : com.jcraft.jsch.HostKeyRepository {
+    @Volatile var seen: String? = null
+
+    override fun check(host: String?, key: ByteArray?): Int {
+        val fp = runCatching { com.jcraft.jsch.HostKey(host, key).getFingerPrint(jsch) }.getOrNull() ?: return com.jcraft.jsch.HostKeyRepository.CHANGED
+        seen = fp
+        return when {
+            pinned == null -> if (acceptNew) com.jcraft.jsch.HostKeyRepository.OK else com.jcraft.jsch.HostKeyRepository.NOT_INCLUDED
+            pinned == fp -> com.jcraft.jsch.HostKeyRepository.OK
+            else -> com.jcraft.jsch.HostKeyRepository.CHANGED
+        }
+    }
+    override fun add(hostkey: com.jcraft.jsch.HostKey?, ui: com.jcraft.jsch.UserInfo?) {}
+    override fun remove(host: String?, type: String?) {}
+    override fun remove(host: String?, type: String?, key: ByteArray?) {}
+    override fun getKnownHostsRepositoryID(): String = "multiapp"
+    override fun getHostKey(): Array<com.jcraft.jsch.HostKey> = emptyArray()
+    override fun getHostKey(host: String?, type: String?): Array<com.jcraft.jsch.HostKey> = emptyArray()
 }
 
 // ---------------- FTP ----------------

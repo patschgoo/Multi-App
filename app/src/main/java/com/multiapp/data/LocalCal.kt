@@ -21,16 +21,19 @@ data class LocalEvent(
     val color: Int? = null,
     /** minutes before (all-day: before midnight of the day), empty = none */
     val reminders: List<Int> = emptyList(),
+    /** UID of an imported .ics event, so a second import updates it */
+    val uid: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().put("id", id).put("t", title).put("l", location).put("d", description).put("b", begin).put("e", end)
         .put("a", allDay).put("r", rrule ?: JSONObject.NULL).put("c", color ?: JSONObject.NULL).put("m", reminders.firstOrNull() ?: JSONObject.NULL)
-        .put("ms", org.json.JSONArray(reminders))
+        .put("ms", org.json.JSONArray(reminders)).apply { if (uid != null) put("u", uid) }
 
     companion object {
         fun from(o: JSONObject) = LocalEvent(
             o.getLong("id"), o.optString("t"), o.optString("l"), o.optString("d"), o.getLong("b"), o.getLong("e"), o.optBoolean("a"),
             if (o.isNull("r")) null else o.optString("r"), if (o.isNull("c")) null else o.optInt("c"),
             o.optJSONArray("ms")?.let { a -> (0 until a.length()).map { a.getInt(it) } } ?: (if (o.isNull("m")) emptyList() else listOf(o.optInt("m"))),
+            if (o.has("u")) o.optString("u") else null,
         )
     }
 }
@@ -42,6 +45,34 @@ object LocalCal {
     val COLOR = 0xFF3F8F3A.toInt()
 
     fun find(id: Long) = Store.localEvents.firstOrNull { it.id == id }
+
+    const val UNSUPPORTED = "Diese Wiederholung kann der Offline-Kalender nicht"
+
+    /**
+     * The rule in the form the offline calendar repeats (one of the dialog's choices), or null if it can't
+     * do it (interval, count, end date, other weekdays …). Parts that only repeat the start date
+     * ("FREQ=WEEKLY;BYDAY=TU" for a Tuesday, INTERVAL=1, WKST) are accepted.
+     */
+    fun normalizeRule(rule: String, begin: Long, allDay: Boolean): String? {
+        val parts = rule.trim().removePrefix("RRULE:").split(';').filter { it.isNotBlank() }
+            .associate { it.substringBefore('=').trim().uppercase() to it.substringAfter('=', "").trim().uppercase() }
+        val freq = parts["FREQ"] ?: return null
+        val d = Instant.ofEpochMilli(begin).atZone(if (allDay) ZoneOffset.UTC else ZoneId.systemDefault()).toLocalDate()
+        val dayCode = listOf("MO", "TU", "WE", "TH", "FR", "SA", "SU")[d.dayOfWeek.value - 1]
+        for ((k, v) in parts) when (k) {
+            "FREQ", "WKST" -> {}
+            "INTERVAL" -> if (v != "1") return null
+            "BYDAY", "BYMONTHDAY", "BYMONTH" -> {}
+            else -> return null
+        }
+        val byDay = parts["BYDAY"]?.split(',')?.map { it.trim() }?.toSet()
+        if (byDay != null && byDay == setOf("MO", "TU", "WE", "TH", "FR") && (freq == "WEEKLY" || freq == "DAILY") &&
+            parts["BYMONTHDAY"] == null && parts["BYMONTH"] == null) return "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"
+        if (byDay != null && !(freq == "WEEKLY" && byDay == setOf(dayCode))) return null
+        if (parts["BYMONTHDAY"] != null && !((freq == "MONTHLY" || freq == "YEARLY") && parts["BYMONTHDAY"] == d.dayOfMonth.toString())) return null
+        if (parts["BYMONTH"] != null && !(freq == "YEARLY" && parts["BYMONTH"] == d.monthValue.toString())) return null
+        return when (freq) { "DAILY", "WEEKLY", "MONTHLY", "YEARLY" -> "FREQ=$freq"; else -> null }
+    }
 
     private fun zone(e: LocalEvent): ZoneId = if (e.allDay) ZoneOffset.UTC else ZoneId.systemDefault()
 
@@ -62,6 +93,7 @@ object LocalCal {
         }
         // jump close to [from] instead of walking from an old start date
         val approxDays = when {
+            workdays -> 1.0   // stepped day by day, so jump by days (else series begun long ago vanish)
             rule.startsWith("FREQ=WEEKLY") -> 7.0; rule.startsWith("FREQ=MONTHLY") -> 31.0; rule.startsWith("FREQ=YEARLY") -> 366.0; else -> 1.0
         }
         var k = maxOf(0L, ((from - dur - e.begin) / (approxDays * 86_400_000L)).toLong() - 1)
@@ -102,10 +134,19 @@ object LocalCal {
         val now = System.currentTimeMillis()
         // the earliest alarm still ahead over all reminders of the event; the next one is set when it fires
         val next = e.reminders.mapNotNull { m ->
-            occurrences(e, now, now + 400L * 86_400_000L + m * 60_000L).map { it - m * 60_000L }.firstOrNull { it > now }
+            occurrences(e, now - 86_400_000L, now + 400L * 86_400_000L + m * 60_000L).map { alarmAt(e, it, m) }.firstOrNull { it > now }
         }.minOrNull()
         Reminders.scheduleEvent(ctx, e, next)
     }
+
+    /**
+     * When the reminder [minutes] before an occurrence starting at [occurrence] rings. All-day events are stored at
+     * UTC midnight; their reminders count from local midnight of that day ("Am Vortag um 18:00" rings at 18:00 here).
+     */
+    fun alarmAt(e: LocalEvent, occurrence: Long, minutes: Int): Long =
+        if (!e.allDay) occurrence - minutes * 60_000L
+        else Instant.ofEpochMilli(occurrence).atZone(ZoneOffset.UTC).toLocalDate().atStartOfDay(ZoneId.systemDefault())
+            .minusMinutes(minutes.toLong()).toInstant().toEpochMilli()
 
     fun rescheduleAll(ctx: Context) = Store.localEvents.forEach { scheduleNext(ctx, it) }
 }

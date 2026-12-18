@@ -96,20 +96,42 @@ object Holidays {
         if (cc in OFFLINE) rules(cc, region, year).map { Holiday(it.first, it.second, "legal", cc) }
         else cachedPublic(cc, region, year)
 
+    private val friSat = setOf(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY)
+    private val satSun = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
+
+    /** Days of the weekend in a country (most: Saturday + Sunday; much of the Middle East: Friday + Saturday). */
+    fun weekend(cc: String): Set<DayOfWeek> = when (cc.uppercase()) {
+        "SA", "IL", "EG", "QA", "KW", "BH", "OM", "JO", "IQ", "DZ", "LY", "SD", "YE", "SY", "BD" -> friSat
+        "IR" -> setOf(DayOfWeek.FRIDAY)
+        "NP" -> setOf(DayOfWeek.SATURDAY)
+        else -> satSun
+    }
+
+    /** Most days the workday tools may walk (about 100 years), so big numbers can't freeze the app. */
+    const val MAX_WORKDAYS = 36_500
+
     fun isWorkday(d: LocalDate, cc: String, region: String): Boolean =
-        d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY && legal(cc, region, d.year).none { it.date == d }
+        d.dayOfWeek !in weekend(cc) && legal(cc, region, d.year).none { it.date == d }
 
     fun workdays(a: LocalDate, b: LocalDate, cc: String, region: String): Int {
         val (from, to) = if (a <= b) a to b else b to a
         val off = (from.year..to.year).flatMap { legal(cc, region, it) }.map { it.date }.toSet()
+        val we = weekend(cc)
         var n = 0; var d = from
-        while (d <= to) { if (d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY && d !in off) n++; d = d.plusDays(1) }
+        while (d <= to) { if (d.dayOfWeek !in we && d !in off) n++; d = d.plusDays(1) }
         return n
     }
 
+    /** Holidays are looked up once per year (not per day); [days] is capped at ±[MAX_WORKDAYS]. */
     fun addWorkdays(start: LocalDate, days: Int, cc: String, region: String): LocalDate {
-        var d = start; var left = kotlin.math.abs(days); val step = if (days < 0) -1L else 1L
-        while (left > 0) { d = d.plusDays(step); if (isWorkday(d, cc, region)) left-- }
+        val we = weekend(cc)
+        val offByYear = HashMap<Int, Set<LocalDate>>()
+        var d = start; var left = kotlin.math.abs(days).coerceAtMost(MAX_WORKDAYS); val step = if (days < 0) -1L else 1L
+        while (left > 0) {
+            d = d.plusDays(step)
+            val off = offByYear.getOrPut(d.year) { legal(cc, region, d.year).map { it.date }.toSet() }
+            if (d.dayOfWeek !in we && d !in off) left--
+        }
         return d
     }
 
@@ -446,7 +468,9 @@ object Holidays {
     /** Downloads what the user switched on and is missing for [years]. Never runs when nothing online is switched on. */
     fun ensure(ctx: Context, scope: CoroutineScope, years: IntRange, p: Prefs = Store.prefs) {
         val jobs = mutableListOf<Pair<String, String>>()
-        val countries = (listOf(p.holCountry).filter { "legal" in p.holKinds } + p.holExtra).filter { it.isNotEmpty() && it !in OFFLINE }.distinct()
+        // countries without offline rules only when "Feiertage für weitere Länder laden" is on (Online-Funktionen)
+        val countries = if (!p.holOnline) emptyList()
+            else (listOf(p.holCountry).filter { "legal" in p.holKinds } + p.holExtra).filter { it.isNotEmpty() && it !in OFFLINE }.distinct()
         for (y in years) {
             countries.forEach { cc -> jobs += "pub-$cc-$y.json" to "https://date.nager.at/api/v3/PublicHolidays/$y/$cc" }
             if (p.schoolHol && p.holCountry.isNotEmpty()) {
@@ -471,6 +495,4 @@ object Holidays {
             if (got) launch(Dispatchers.Main) { version++ }
         }
     }
-
-    fun clearCache() { cacheDir().listFiles()?.forEach { it.delete() }; version++ }
 }

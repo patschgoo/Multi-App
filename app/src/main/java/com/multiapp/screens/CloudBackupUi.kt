@@ -30,7 +30,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,12 +98,14 @@ fun CloudBackupSection() {
                 FilledTonalButton(enabled = !busy, modifier = Modifier.padding(top = 6.dp), onClick = {
                     scope.launch {
                         val r = CloudBackup.runAndRecord(ctx, job)
-                        toast(ctx, r.fold({ "Gesichert: $it" }, { "Sichern fehlgeschlagen: ${it.message}" }))
+                        toast(ctx, r.fold({ "Gesichert: $it" }, { "Sichern fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}" }))
                     }
                 }) {
                     if (busy) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
                     Text(if (busy) "Sichert …" else "Jetzt sichern")
                 }
+                if (!job.lastOk && job.lastResult == CloudBackup.PW_LOST)
+                    TextButton(onClick = { editing = job }) { Text("Passwort eingeben") }
             }
         }
     }
@@ -155,6 +156,8 @@ private fun JobDialog(initial: BackupJob?, onDismiss: () -> Unit, onSave: (Backu
     var schedule by remember { mutableStateOf(initial?.schedule ?: 0) }
     var wifi by remember { mutableStateOf(initial?.wifiOnly ?: true) }
     var pw by remember { mutableStateOf(initial?.pw?.takeIf { it.isNotEmpty() }?.let { Secret.open(it) } ?: "") }
+    // A password was set but can't be opened on this phone (e.g. restored from another one): it must be typed again.
+    val pwLost = remember { initial != null && initial.pw.isNotEmpty() && pw.isEmpty() }
     var picking by remember { mutableStateOf(false) }
     val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u ->
@@ -222,12 +225,7 @@ private fun JobDialog(initial: BackupJob?, onDismiss: () -> Unit, onSave: (Backu
                 }
 
                 Text("Wann", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0 to "Von Hand", 1 to "Täglich", 2 to "Wöchentlich").forEach { (v, l) ->
-                        FilterChip(schedule == v, { schedule = v }, modifier = Modifier.weight(1f),
-                            label = { com.multiapp.ui.FitText(l, Modifier.fillMaxWidth()) })
-                    }
-                }
+                ChoiceRow(listOf("Von Hand", "Täglich", "Wöchentlich"), schedule) { schedule = it }
                 if (schedule > 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Nur im WLAN", Modifier.weight(1f)); Switch(wifi, { wifi = it })
                 }
@@ -237,6 +235,8 @@ private fun JobDialog(initial: BackupJob?, onDismiss: () -> Unit, onSave: (Backu
                         visualTransformation = PasswordVisualTransformation())
                     Text("Verschlüsselt die App-Daten (AES-256). Es wird sicher auf diesem Handy gespeichert, damit automatische Läufe ohne Nachfrage gehen.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (pwLost && pw.isEmpty()) Text("Passwort der Sicherung neu eingeben: Das gespeicherte Passwort lässt sich auf diesem Handy nicht öffnen. Bis dahin wird nicht gesichert.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
         },
@@ -247,7 +247,8 @@ private fun JobDialog(initial: BackupJob?, onDismiss: () -> Unit, onSave: (Backu
                     uri = if (target == BackupJob.Target.SERVER) "" else uri,
                     where = if (target == BackupJob.Target.SERVER) Store.servers.firstOrNull { it.id == serverId }?.let { "${it.name}${if (path.isNotBlank()) " · " + path.trim() else ""}" } ?: "" else where,
                     serverId = serverId, path = path.trim(), schedule = schedule, wifiOnly = wifi,
-                    pw = if (pw.isEmpty()) "" else Secret.seal(pw),
+                    // keep the unreadable password until a new one is typed: never fall back to an unprotected backup
+                    pw = if (pw.isEmpty()) (if (pwLost && appData) initial?.pw ?: "" else "") else Secret.seal(pw),
                     lastRun = initial?.lastRun ?: 0, lastOk = initial?.lastOk ?: true, lastResult = initial?.lastResult ?: "",
                 ))
             }) { Text("Speichern") }

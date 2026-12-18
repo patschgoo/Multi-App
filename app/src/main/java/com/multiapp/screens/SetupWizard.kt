@@ -78,7 +78,7 @@ fun SetupWizard(onDone: () -> Unit) {
         Step(Icons.Rounded.Restore, "Willkommen bei Multi-App", "Kalender, Aufgaben, Notizen, Dateien, Archive und Rechner in einer App. Alles lässt sich später in den Einstellungen ändern.", quick = true) {
             Text("Wie möchtest du starten?", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))
-            ModeCard("Schnell (3 Fragen)", "Aussehen, Kalender, Sperre. Der Rest bleibt auf den Standardwerten.", quick) { quick = true }
+            ModeCard("Schnell (4 Schritte)", "Aussehen, Kalender, Sperre. Der Rest bleibt auf den Standardwerten.", quick) { quick = true }
             ModeCard("Ausführlich (8 Schritte)", "Auch Feiertage, Berechtigungen, Online-Funktionen und Startseite.", !quick) { quick = false }
             Spacer(Modifier.height(14.dp))
             Text("Schon eine Sicherung vom alten Handy, aus Google Drive oder von der SD-Karte?", style = MaterialTheme.typography.bodyMedium)
@@ -88,7 +88,7 @@ fun SetupWizard(onDone: () -> Unit) {
         },
         Step(Icons.Rounded.Palette, "Aussehen", "Hell, dunkel und deine Farbe.", quick = true) { LookSection() },
         Step(Icons.Rounded.CalendarMonth, "Kalender", "Wo sollen deine Termine liegen?", quick = true) { CalendarChoice() },
-        Step(Icons.Rounded.Celebration, "Feiertage", "Land und Region für Feiertage, und welche besonderen Tage der Kalender zeigt. Wird offline berechnet, nur Länder mit „online“ werden geladen.") { HolidayPrefs() },
+        Step(Icons.Rounded.Celebration, "Feiertage", "Land und Region für Feiertage, und welche besonderen Tage der Kalender zeigt. Wird offline berechnet, Länder mit „online“ nur, wenn du es erlaubst.") { HolidayPrefs() },
         Step(Icons.Rounded.VerifiedUser, "Berechtigungen", "Nur was du nutzen willst. Ohne Berechtigung bleibt der Teil einfach leer.") { PermissionsContent() },
         Step(Icons.Rounded.Public, "Online-Funktionen", "Alles ist aus, bis du es einschaltest. Die empfohlenen lohnen sich.") { OnlineContent() },
         Step(Icons.Rounded.Lock, "Sperre", "Die ganze App oder nur die Notizen mit Fingerabdruck oder Passwort schützen.", quick = true) { LockSection() },
@@ -135,12 +135,34 @@ fun SetupWizard(onDone: () -> Unit) {
                 }
                 Spacer(Modifier.height(16.dp))
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (i > 0) TextButton(onClick = { finished = true }) { Text("Rest überspringen") }
-                Spacer(Modifier.weight(1f))
-                if (i > 0) TextButton(onClick = { i-- }) { Text("Zurück") }
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = { if (last) finished = true else i++ }) { Text("Weiter") }
+            // "Rest überspringen" left of "Zurück" and "Weiter"; on its own line above them when the row is too narrow
+            androidx.compose.ui.layout.Layout(
+                content = {
+                    Box { if (i > 0) TextButton(onClick = { finished = true }) { Text("Rest überspringen", maxLines = 1) } }
+                    Box { if (i > 0) TextButton(onClick = { i-- }) { Text("Zurück", maxLines = 1) } }
+                    Box { Button(onClick = { if (last) finished = true else i++ }) { Text("Weiter", maxLines = 1) } }
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            ) { ms, c ->
+                val loose = c.copy(minWidth = 0, minHeight = 0)
+                val skip = ms[0].measure(loose); val back = ms[1].measure(loose); val next = ms[2].measure(loose)
+                val w = c.maxWidth
+                val gap = 8.dp.roundToPx()
+                val row = maxOf(back.height, next.height)
+                if (skip.width + back.width + next.width + 2 * gap <= w) {
+                    val h = maxOf(row, skip.height)
+                    layout(w, h) {
+                        skip.place(0, (h - skip.height) / 2)
+                        next.place(w - next.width, (h - next.height) / 2)
+                        back.place(w - next.width - gap - back.width, (h - back.height) / 2)
+                    }
+                } else {
+                    layout(w, skip.height + row) {
+                        skip.place((w - skip.width) / 2, 0)
+                        next.place(w - next.width, skip.height + (row - next.height) / 2)
+                        back.place(w - next.width - gap - back.width, skip.height + (row - back.height) / 2)
+                    }
+                }
             }
         }
     }
@@ -169,11 +191,7 @@ private fun DonePage() {
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
     }
     val ctx = LocalContext.current
-    val cal = when {
-        Store.settings.lastCal == LocalCal.ID && CalendarRepo.canRead(ctx) -> "Beides"
-        Store.settings.lastCal == LocalCal.ID -> "Nur in Multi-App"
-        else -> "Handy-Kalender"
-    }
+    val cal = listOf("Handy-Kalender", "Nur in Multi-App", "Beides")[CalendarRepo.mode(ctx)]
     Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 6.dp)) {
             listOf(
@@ -212,16 +230,12 @@ private fun DonePage() {
 @Composable
 private fun CalendarChoice() {
     val ctx = LocalContext.current
-    var mode by remember {
-        mutableStateOf(when {
-            Store.settings.lastCal == LocalCal.ID && CalendarRepo.canRead(ctx) -> 2
-            Store.settings.lastCal == LocalCal.ID -> 1
-            else -> 0
-        })
-    }
+    var mode by remember { mutableStateOf(CalendarRepo.mode(ctx)) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Store.calVersion++ }
     fun pick(m: Int) {
         mode = m
+        // The choice is kept as a setting, so "Nur in Multi-App" stays offline even if calendar access exists
+        Store.prefs = Store.prefs.copy(calMode = m)
         Store.settings = Store.settings.copy(lastCal = if (m == 0) null else LocalCal.ID); Store.save()
         if (m != 1 && !CalendarRepo.canRead(ctx)) perm.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
         Store.calVersion++

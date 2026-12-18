@@ -28,11 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.multiapp.data.CalendarRepo
 import com.multiapp.data.IcsEvent
 import com.multiapp.data.Importers
+import com.multiapp.data.LocalCal
 import com.multiapp.data.Store
 import com.multiapp.data.Task
-import com.multiapp.data.WritableCal
 import com.multiapp.ui.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,10 +45,14 @@ import java.util.TimeZone
 
 /** Shows what an .ics file holds and imports it into a calendar you pick. */
 @Composable
-fun IcsImportDialog(events: List<IcsEvent>, onDismiss: () -> Unit) {
+fun IcsImportDialog(events: List<IcsEvent>, onOfflineImported: () -> Unit = {}, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val cals by produceState<List<WritableCal>?>(null) { value = withContext(Dispatchers.IO) { Importers.writableCalendars(ctx) } }
+    // phone calendars and the offline calendar (Multi-App, nur auf diesem Handy)
+    val cals by produceState<List<CalendarRepo.Cal>?>(null) {
+        value = withContext(Dispatchers.IO) { CalendarRepo.writableCalendars(ctx).filter { it.id == LocalCal.ID || CalendarRepo.canWrite(ctx) } }
+    }
+    val preferred = cals?.let { l -> l.firstOrNull { it.id == Store.prefs.evCalendar }?.id ?: l.firstOrNull()?.id }
     var chosen by remember { mutableStateOf<Long?>(null) }
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
@@ -66,7 +71,7 @@ fun IcsImportDialog(events: List<IcsEvent>, onDismiss: () -> Unit) {
                     cals == null -> Text("Lade Kalender …")
                     cals!!.isEmpty() -> Text("Kein beschreibbarer Kalender gefunden. Erlaube den Kalender-Zugriff und richte ein Konto ein.", color = MaterialTheme.colorScheme.error)
                     else -> cals!!.forEach { c ->
-                        val sel = (chosen ?: cals!!.first().id) == c.id
+                        val sel = (chosen ?: preferred) == c.id
                         Row(Modifier.fillMaxWidth().selectable(sel) { chosen = c.id }, verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(sel, { chosen = c.id })
                             Column {
@@ -80,11 +85,17 @@ fun IcsImportDialog(events: List<IcsEvent>, onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(enabled = !busy && !cals.isNullOrEmpty(), onClick = {
-                val cal = chosen ?: cals!!.first().id
+                val cal = chosen ?: preferred ?: return@TextButton
                 busy = true
                 scope.launch {
-                    val n = withContext(Dispatchers.IO) { Importers.insertEvents(ctx, cal, events) }
-                    toast(ctx, "$n Termine importiert")
+                    val r = if (cal == LocalCal.ID) Importers.insertEvents(ctx, cal, events)   // offline calendar: main thread (Store lists)
+                        else withContext(Dispatchers.IO) { Importers.insertEvents(ctx, cal, events) }
+                    toast(ctx, buildList {
+                        add(if (r.added == 1) "1 Termin importiert" else "${r.added} Termine importiert")
+                        if (r.updated > 0) add("${r.updated} aktualisiert")
+                        if (r.refused > 0) add("${r.refused} nicht übernommen: ${LocalCal.UNSUPPORTED}")
+                    }.joinToString(", "))
+                    if (cal == LocalCal.ID && r.added + r.updated > 0) onOfflineImported()   // their reminders need notifications
                     onDismiss()
                 }
             }) { Text("Importieren") }

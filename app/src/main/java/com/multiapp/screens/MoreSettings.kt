@@ -74,14 +74,20 @@ fun TasksPrefs() {
     val ctx = LocalContext.current
     val p = Store.prefs
     var pickTime by remember { mutableStateOf(false) }
+    val askNotif = com.multiapp.ui.rememberNotificationAsk()
     PrefChoice("Datum im Titel erkennen", "„Zahnarzt morgen 9 Uhr !“ → Datum, Erinnerung, Wichtig; „#Liste“ wählt die Liste",
         listOf("Aus", "Automatisch", "Nur vorschlagen"), p.dateParse) { setPrefs(p.copy(dateParse = it)) }
     PrefSwitch("Morgens „Plane deinen Tag“", "Benachrichtigung mit Aufgaben von gestern, überfälligen und heute fälligen", p.planNotif) {
         setPrefs(p.copy(planNotif = it)); Reminders.schedulePlan(ctx)
+        if (it) askNotif()
     }
     if (p.planNotif) PrefValue("Uhrzeit", LocalTime.of(p.planTime / 60, p.planTime % 60).de()) { pickTime = true }
     if (pickTime) TimePick(LocalTime.of(p.planTime / 60, p.planTime % 60), { pickTime = false }) { t ->
         setPrefs(Store.prefs.copy(planTime = t.hour * 60 + t.minute)); Reminders.schedulePlan(ctx)
+    }
+    PrefSwitch("Erledigte Aufgaben nach 90 Tagen löschen", "Sie kommen zuerst in den Papierkorb der Aufgaben und lassen sich dort noch 7 Tage zurückholen", p.purgeDone) {
+        setPrefs(p.copy(purgeDone = it))
+        if (it) Store.purgeOldDone().let { n -> if (n > 0) com.multiapp.ui.toast(ctx, "$n erledigte Aufgaben in den Papierkorb verschoben") }
     }
 }
 

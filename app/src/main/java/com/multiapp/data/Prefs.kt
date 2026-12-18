@@ -41,6 +41,8 @@ data class Prefs(
     /** 1 = Monday … 7 = Sunday */
     val weekStart: Int = 1,
     val schoolHol: Boolean = false,
+    /** download public holidays of countries without offline rules (date.nager.at); off until switched on (D-03) */
+    val holOnline: Boolean = false,
     val ownPeriodsOn: Boolean = true,
     val periods: List<Period> = emptyList(),
     /** default reminders for new events, minutes before start */
@@ -50,6 +52,8 @@ data class Prefs(
     val evDuration: Int = 60,
     /** calendar id for new events, -1 = first writable */
     val evCalendar: Long = -1,
+    /** Which events: 0 phone calendar, 1 only Multi-App (offline), 2 both; -1 = not chosen yet (see CalendarRepo.mode) */
+    val calMode: Int = -1,
 
     // ---- calculator ----
     val vatCountry: String = Locale.getDefault().country.ifBlank { "DE" },
@@ -59,6 +63,10 @@ data class Prefs(
     val bookmarks: List<String> = emptyList(),
     /** open pictures, text and music inside the app */
     val ownViewers: Boolean = true,
+
+    // ---- tasks ----
+    /** Done tasks older than 90 days go to the task Papierkorb by themselves (off by default) */
+    val purgeDone: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -66,12 +74,13 @@ data class Prefs(
         .put("holCountry", holCountry).put("holRegion", holRegion)
         .put("holKinds", JSONArray(holKinds.toList())).put("holHidden", JSONArray(holHidden.toList()))
         .put("holExtra", JSONArray(holExtra)).put("showKw", showKw).put("weekStart", weekStart)
-        .put("schoolHol", schoolHol).put("ownPeriodsOn", ownPeriodsOn)
+        .put("schoolHol", schoolHol).put("holOnline", holOnline).put("ownPeriodsOn", ownPeriodsOn)
         .put("periods", JSONArray(periods.map { JSONObject().put("n", it.name).put("f", it.from).put("t", it.to).put("c", it.color) }))
-        .put("evRem", JSONArray(evReminders)).put("allDayRem", allDayRem).put("evDur", evDuration).put("evCal", evCalendar)
+        .put("evRem", JSONArray(evReminders)).put("allDayRem", allDayRem).put("evDur", evDuration).put("evCal", evCalendar).put("calMode", calMode)
         .put("vatCountry", vatCountry)
         .put("formulas", JSONArray(formulas.map { JSONObject().put("n", it.name).put("e", it.expr) }))
         .put("bookmarks", JSONArray(bookmarks)).put("ownViewers", ownViewers)
+        .put("purgeDone", purgeDone)
 
     companion object {
         fun from(o: JSONObject?): Prefs {
@@ -92,6 +101,7 @@ data class Prefs(
                 showKw = o.optBoolean("showKw", d.showKw),
                 weekStart = o.optInt("weekStart", d.weekStart),
                 schoolHol = o.optBoolean("schoolHol", d.schoolHol),
+                holOnline = o.optBoolean("holOnline", d.holOnline),
                 ownPeriodsOn = o.optBoolean("ownPeriodsOn", d.ownPeriodsOn),
                 periods = o.optJSONArray("periods")?.let { a ->
                     (0 until a.length()).map { a.getJSONObject(it) }.map { Period(it.optString("n"), it.optLong("f"), it.optLong("t"), it.optInt("c", 0xFF6D5E0F.toInt())) }
@@ -100,12 +110,14 @@ data class Prefs(
                 allDayRem = o.optInt("allDayRem", d.allDayRem),
                 evDuration = o.optInt("evDur", d.evDuration),
                 evCalendar = o.optLong("evCal", d.evCalendar),
+                calMode = o.optInt("calMode", d.calMode),
                 vatCountry = o.optString("vatCountry", d.vatCountry),
                 formulas = o.optJSONArray("formulas")?.let { a ->
                     (0 until a.length()).map { a.getJSONObject(it) }.map { Formula(it.optString("n"), it.optString("e")) }
                 } ?: d.formulas,
                 bookmarks = strs("bookmarks") ?: d.bookmarks,
                 ownViewers = o.optBoolean("ownViewers", d.ownViewers),
+                purgeDone = o.optBoolean("purgeDone", d.purgeDone),
             )
         }
     }

@@ -44,6 +44,13 @@ jobs:
           gradle :app:testReleaseUnitTest :app:assembleRelease --stacktrace 2>&1 | tee build.log
           mv app/build/outputs/apk/release/app-release.apk "Multi-App-1.0.${VERSION_CODE}.apk"
 
+      - name: Lint (report only)
+        continue-on-error: true
+        run: |
+          gradle :app:lintRelease 2>&1 | tail -20
+          f=app/build/reports/lint-results-release.txt
+          [ -f "$f" ] && grep -E "Error:|Warning:" "$f" | head -30 | while IFS= read -r l; do echo "::warning::$l"; done || true
+
       - name: Show build errors
         if: failure()
         run: |
@@ -60,5 +67,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           git log -1 --format=%B | sed '/^Co-Authored-By:/d;/^Claude-Session:/d' > notes.md
+          # Every build from main starts as a "Vorabversion" (pre-release): the app's updater ignores it until it is
+          # promoted with the "Release freigeben" workflow after a check on the phone.
           gh release create "v1.0.${VERSION_CODE}" "Multi-App-1.0.${VERSION_CODE}.apk" \
-            --title "Multi-App 1.0.${VERSION_CODE}" --notes-file notes.md --target "$GITHUB_SHA" --latest
+            --title "Multi-App 1.0.${VERSION_CODE} (Vorabversion)" --notes-file notes.md --target "$GITHUB_SHA" --prerelease

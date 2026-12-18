@@ -4,6 +4,12 @@ import com.multiapp.ui.rs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -73,9 +79,10 @@ fun CalculatorScreen(nav: Nav) {
     var expr by remember { mutableStateOf("") }
     Scaffold(topBar = { ModuleTopBar("Rechner", nav) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            val tabFit = com.multiapp.ui.rememberFitGroup()
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 listOf("Rechner", "Umrechner", "Werkzeuge", "Verlauf").forEachIndexed { i, l ->
-                    SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, 4), label = { com.multiapp.ui.FitText(l, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)) }, icon = {})
+                    SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, 4), label = { com.multiapp.ui.FitText(l, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), group = tabFit) }, icon = {})
                 }
             }
             when (tab) {
@@ -126,7 +133,11 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
             }
         }
     }
-    Column(Modifier.fillMaxSize()) {
+    // Tape at the top, display and keys at the bottom. When the height is short (large text, scientific rows),
+    // the tape goes first, then the key rows share what is left, so the bottom row ("0 , ⌫ =") always shows.
+    val ratio = if (sci) 1.6f else 1.35f
+    val navBottom = WindowInsets.navigationBars.getBottom(LocalDensity.current)
+    Layout(content = {
         // paper tape: the last three calculations
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp), horizontalAlignment = Alignment.End) {
             Store.calcHistory.takeLast(3).forEach { h ->
@@ -135,7 +146,7 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                     style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Spacer(Modifier.weight(1f))
+        Column(Modifier.fillMaxWidth()) {
         Text(Calc.show(expr.ifEmpty { "0" }), Modifier.fillMaxWidth().padding(horizontal = 24.dp), textAlign = TextAlign.End,
             fontSize = if (expr.length > 14) 30.sp else 42.sp, maxLines = 2)
         Text(if (preview != null && preview != expr) Calc.show(preview) else " ", Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
@@ -166,19 +177,39 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                 }
             }
         }
+        }
         val keys = listOf("AC", "( )", "%", "÷", "7", "8", "9", "×", "4", "5", "6", "−", "1", "2", "3", "+", "0", ",", "⌫", "=")
-        Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(bottom = 12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             keys.chunked(4).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { k -> Key(k, Modifier.weight(1f), if (sci) 1.6f else 1.35f) { press(k) } }
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { k -> Key(k, Modifier.weight(1f).fillMaxHeight()) { press(k) } }
                 }
             }
+        }
+    }, modifier = Modifier.fillMaxSize()) { ms, c ->
+        val w = c.maxWidth
+        val loose = Constraints(maxWidth = w)
+        val tape = ms[0].measure(loose)
+        val mid = ms[1].measure(loose)
+        val gap = 8.dp.toPx()
+        val keyW = (w - 24.dp.toPx() - 3 * gap) / 4f
+        // Height the keys would have in their usual shape
+        val natural = (5 * keyW / ratio + 4 * gap + 12.dp.toPx() + navBottom).toInt()
+        val h = if (c.hasBoundedHeight) c.maxHeight else tape.height + mid.height + natural
+        val withTape = tape.height + mid.height + natural <= h
+        val floor = minOf(h, natural, (5 * 32.dp.toPx() + 4 * gap + 12.dp.toPx() + navBottom).toInt())
+        val padH = if (withTape) natural else (h - mid.height).coerceIn(floor, natural)
+        val pad = ms[2].measure(Constraints.fixed(w, padH))
+        layout(w, h) {
+            if (withTape) tape.place(0, 0)
+            mid.place(0, h - padH - mid.height)
+            pad.place(0, h - padH)
         }
     }
 }
 
 @Composable
-private fun Key(k: String, mod: Modifier, ratio: Float = 1.35f, onClick: () -> Unit) {
+private fun Key(k: String, mod: Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val (bg, fg) = when {
         k == "=" -> cs.primary to cs.onPrimary
@@ -188,7 +219,7 @@ private fun Key(k: String, mod: Modifier, ratio: Float = 1.35f, onClick: () -> U
     val style = Store.look.keyStyle
     val shape = if (style == 1) com.multiapp.ui.rs(12) else RoundedCornerShape(50)
     val b = if (style == 2 && k != "=") androidx.compose.ui.graphics.Color.Transparent else bg
-    Box(mod.aspectRatio(ratio).clip(shape).background(b).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(mod.clip(shape).background(b).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(Calc.show(k), fontSize = 24.sp, color = if (style == 2 && k != "=" && b != bg && fg == cs.onPrimaryContainer) cs.primary else fg)
     }
 }
@@ -244,7 +275,7 @@ private fun Converter() {
             ConvUnit("$code · ${Units.currencyNames[code] ?: code}", code, { it / rate }, { it * rate })
         }
     } else cats[cat].units
-    val value = input.replace(".", "").replace(',', '.').toDoubleOrNull() ?: 0.0
+    val value = com.multiapp.data.Money.parse(input) ?: 0.0
     val base = units.getOrNull(fromIdx)?.toBase?.invoke(value) ?: 0.0
 
     Column(Modifier.fillMaxSize()) {
