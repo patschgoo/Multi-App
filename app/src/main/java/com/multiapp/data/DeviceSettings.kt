@@ -5,13 +5,14 @@ import org.json.JSONObject
 
 /**
  * Settings Android keeps outside data.json that travel with the Sicherung: automatic updates, birthdays in the
- * calendar, and whether the Einrichtung was done. The app lock (password, fingerprint) is left out on purpose.
+ * calendar, whether the Einrichtung was done, and the voice settings. The app lock (password, fingerprint) is left out on purpose.
  */
 object DeviceSettings {
     fun json(ctx: Context): String = JSONObject()
         .put("update", JSONObject().put("auto", Updater.autoEnabled(ctx)).put("hours", Updater.hours(ctx)).put("wifi", Updater.wifiOnly(ctx)))
         .put("birthdays", JSONObject().put("on", Birthdays.enabled(ctx)))
         .put("setup", JSONObject().put("done", Setup.isDone(ctx)))
+        .put("voice", Voice.apply { load(ctx) }.toJson())
         .toString()
 
     /** Applies the settings of a Sicherung (main thread). Missing parts stay as they are. */
@@ -22,5 +23,6 @@ object DeviceSettings {
         }
         runCatching { o.optJSONObject("birthdays")?.let { Birthdays.setEnabled(ctx, it.optBoolean("on", true)) } }
         runCatching { o.optJSONObject("setup")?.let { if (it.optBoolean("done")) Setup.markDone(ctx) } }
+        runCatching { o.optJSONObject("voice")?.let { Voice.fromJson(it); Voice.save(ctx) } }
     }
 }
