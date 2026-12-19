@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.MoreVert
@@ -247,6 +248,10 @@ fun GalleryScreen(nav: Nav) {
     }
 
     BackHandler(enabled = sel.isNotEmpty() || view != null) { if (sel.isNotEmpty()) sel = emptySet() else view = null }
+    // Search by file or album name over all photos and videos
+    var find by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = find != null && sel.isEmpty()) { find = null }
+    val found = remember(find, visible) { find?.trim()?.takeIf { it.isNotEmpty() }?.let { q -> visible.filter { it.name.contains(q, true) || it.bucket.contains(q, true) } } }
 
     val title = when {
         view == "trash" -> "Papierkorb"
@@ -310,8 +315,9 @@ fun GalleryScreen(nav: Nav) {
                 },
             ) else TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = { if (view != null) view = null else nav.home() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
+                navigationIcon = { IconButton(onClick = { if (find != null) find = null else if (view != null) view = null else nav.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 actions = {
+                    if (find == null && view == null && allowed) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                     if (inTrash && trash.orEmpty().isNotEmpty()) TextButton(onClick = {
                         confirm = "Papierkorb leeren? Alle ${trash.orEmpty().size} Elemente werden endgültig gelöscht." to {
                             runner.run("empty", { Gallery.deleteForever(ctx, trash.orEmpty()) }) { d -> if (d.ok > 0) reload(); report(d, "Papierkorb wurde geleert") }
@@ -343,7 +349,17 @@ fun GalleryScreen(nav: Nav) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            find?.let { q ->
+                OutlinedTextField(q, { find = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), singleLine = true,
+                    placeholder = { Text("Name oder Album suchen") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    trailingIcon = { IconButton(onClick = { find = null }) { Icon(Icons.Rounded.Close, "Suche schließen") } })
+            }
             when {
+                found != null && allowed && all != null -> {
+                    if (found.isEmpty()) Text("Nichts gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else MediaGrid(found, prefs.galCols, headers = true, sel, badge = { null },
+                        onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }) { i -> viewer = found to i }
+                }
                 !allowed -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Zugriff auf Fotos und Videos", "Erlaube Multi-App den Zugriff, um deine Fotos und Videos ansehen zu können. Alles bleibt auf dem Handy.")
                     Button(onClick = {
@@ -712,7 +728,7 @@ fun GalleryPicker(videos: Boolean?, multiple: Boolean, onCancel: () -> Unit, onP
     LaunchedEffect(allowed) { if (allowed) all = withContext(Dispatchers.IO) { Gallery.load(ctx) }.filter { videos == null || it.video == videos } }
     val shown = remember(all, album) { all.orEmpty().filter { album == null || it.bucketId == album } }
     val albums = remember(all) { Gallery.albums(all.orEmpty()) }
-    BackHandler { if (album != null) album = null else onCancel() }
+    BackHandler { onCancel() }
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(if (sel.isEmpty()) (if (multiple) "Elemente auswählen" else "Element auswählen") else "${sel.size} ausgewählt") },

@@ -154,8 +154,8 @@ fun HelpScreen(nav: Nav, onClose: () -> Unit) {
     fun go(target: String) {
         Help.topic = null; onClose()
         when {
-            target.startsWith("set:") -> { SettingsNav.page = target.removePrefix("set:"); nav.open(Mod.EINSTELLUNGEN) }
-            target.startsWith("mod:") -> runCatching { Mod.valueOf(target.removePrefix("mod:")) }.getOrNull()?.let { nav.open(it) }
+            target.startsWith("set:") -> { SettingsNav.page = target.removePrefix("set:"); nav.jump(Mod.EINSTELLUNGEN) }
+            target.startsWith("mod:") -> runCatching { Mod.valueOf(target.removePrefix("mod:")) }.getOrNull()?.let { nav.jump(it) }
         }
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = 1f)) {

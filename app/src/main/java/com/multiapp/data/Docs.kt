@@ -152,6 +152,8 @@ object Docs {
         Regex("-----BEGIN [A-Z ]*PRIVATE KEY-----"),
         Regex("(?im)^\\s*(password|passwort|passwd|pwd|kennwort|pin|secret|token|api[_-]?key)\\s*[:=]\\s*\\S+"),
         Regex("\\b[A-Z]{2}\\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\\b"),
+        // ACCOUNT_KEY: …, SITE_KEY = …, client_secret: … followed by a long random value (also on the next line)
+        Regex("(?i)\\b[a-z0-9]*[_-]?(key|secret|token)\\s*[:=]\\s*[A-Za-z0-9_+/=.-]{16,}"),
     )
 
     /** Why a file looks sensitive, or null. Name and type always; the text of small text files too. Nothing leaves the phone. */
@@ -164,6 +166,7 @@ object Docs {
             if (SENS_TEXT[0].containsMatchIn(t)) return "privater Schlüssel"
             if (SENS_TEXT[1].containsMatchIn(t)) return "Passwort im Text"
             if (SENS_TEXT[2].containsMatchIn(t)) return "IBAN im Text"
+            if (SENS_TEXT[3].containsMatchIn(t)) return "Schlüssel im Text"
         }
         return null
     }

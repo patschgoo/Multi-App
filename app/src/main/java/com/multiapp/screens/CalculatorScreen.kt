@@ -76,7 +76,9 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalculatorScreen(nav: Nav) {
-    var tab by remember { mutableIntStateOf(0) }
+    // Opens on the first tab, or on the one used last when "Letzten Reiter merken" is on
+    var tab by remember { mutableIntStateOf(com.multiapp.data.Store.prefs.let { if (it.lastTabs) it.calcTab else 0 }) }
+    LaunchedEffect(tab) { val p = com.multiapp.data.Store.prefs; if (p.lastTabs && p.calcTab != tab) setPrefs(p.copy(calcTab = tab)) }
     var expr by remember { mutableStateOf("") }
     Scaffold(topBar = {
         ModuleTopBar("Rechner", nav) {

@@ -99,6 +99,7 @@ fun AppsScreen(nav: Nav) {
     var sort by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf(setOf<String>()) }
+    androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty()) { selected = emptySet() }
     var detail by remember { mutableStateOf<AppItem?>(null) }
     var busy by remember { mutableStateOf(false) }
 

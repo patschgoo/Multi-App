@@ -90,6 +90,8 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Zurück verhält sich überall gleich: aus Audio, E-Books und Dokumente zurück zu Dateien, Suchfeld und Auswahl schließen zuerst, Sprünge (Heute, Suche, Kalender-Einstellungen) führen zurück, woher du kamst",
+        "„Zuletzt geöffnet“ in Dokumente (auch im Raster) und oben in Bilder, Videos, Archive, Installierbar …; Suche in Galerie, Aufgaben, Tresor und Dateien; Fotos aus Dateien im Galerie-Betrachter",
         "QR-Scanner: 12 Rahmen-Designs zur Wahl (Palette oben), Hinweis direkt unter dem Rahmen, Knöpfe nicht mehr unter der Navigationsleiste",
         "Galerie: wählen, ob Fotos oder Alben zuerst kommen (Galerie-Einstellungen). Startseite: neue Standard-Reihenfolge, auf Wunsch nach Nutzung sortiert",
         "Lesen: Comics (Seiten, Manga, Webtoon mit Auto-Scroll), EPUB, FB2, PDF mit Suche, DjVu, Lesezeichen und „Weiterlesen“ auf der Heute-Karte",
@@ -142,6 +144,7 @@ object Help {
             "Countdown" to "Reisen und Urlaub zählen auf der Heute-Karte herunter. Andere Termine im Termin über „Countdown“ markieren.",
         )),
         HelpTopic("aufgaben", "Aufgaben", "Mein Tag, Listen, Erinnerungen und Wiederholungen", listOf(
+            "Suchen" to "Oben {search} tippen: findet Wörter in Titel und Notiz über alle Listen. Zurück schließt die Suche.",
             "Listen" to "Oben die vier Kacheln Mein Tag, Wichtig, Geplant und Alle mit der Zahl offener Aufgaben, darunter deine eigenen Listen. Aufgaben haben Schritte, Fälligkeit, Erinnerung und Notizen.",
             "Löschen und Papierkorb" to "Der Papierkorb in einer Aufgabe löscht sofort, unten erscheint „Rückgängig“. Gelöschte Aufgaben bleiben 7 Tage unter {more} › Papierkorb. {more} › „Erledigte aufräumen“ legt alle erledigten Aufgaben der Liste auf einmal dorthin. Auf Wunsch kommen sie nach 90 Tagen von selbst dorthin (Einstellungen › Aufgaben und Notizen).",
             "Datum im Titel" to "„Zahnarzt morgen 9 Uhr“ setzt Datum und Uhrzeit, „!“ macht die Aufgabe wichtig, „#Einkauf“ legt sie in die Liste Einkauf. Abschaltbar.",
@@ -182,6 +185,10 @@ object Help {
             "Speicheranalyse" to "Große und doppelte Dateien finden und aufräumen. Ist der Speicher zu 90 % voll, warnt die Dateien-Kachel auf der Startseite.",
             "Auswahl" to "Lange tippen wählt aus. Oben {more}: „Auswahl umkehren“, „Mit Werkzeugen bearbeiten“ (PDF oder Bild) und „In den Tresor“.",
             "APKs installieren" to "APK, APKS, XAPK und APKM direkt installieren. Die Liste zeigt, ob eine Datei neuer als die installierte App ist.",
+            "Zuletzt geöffnet" to "Oben in jedem Typ (Bilder, Videos, Archive …) stehen die Dateien, die du zuletzt in der App geöffnet hast; Videos mit rotem Balken, wie weit du geschaut hast. Auch über Suche, Heute-Karte oder „Öffnen mit“ geöffnete Dateien zählen.",
+            "Suchen" to "In Ordnern und Typen oben {search} tippen und einen Namen eingeben. Zurück schließt die Suche.",
+            "Zurück" to "Zurück (Geste oder Pfeil) geht eine Ebene hoch: aus einem Typ wie Audio oder Dokumente zur Dateien-Startseite, aus Downloads, Meine Scans oder einem Lesezeichen dorthin, woher du kamst. Wer lieber direkt zur Startseite will: Einstellungen › Bedienung › „Zurück aus Dateien-Bereichen zur Startseite“.",
+            "Fotos" to "Ein Foto öffnet im Galerie-Betrachter: wischen durch den Ordner, Bearbeiten, Favorit, Teilen und Löschen.",
         )),
         HelpTopic("lesen", "Lesen und Betrachter", "Comics, E-Books, PDF und alle anderen Formate", listOf(
             "Comics" to "CBZ, CBR, CB7 und CBT. Drei Arten: Seiten (wischen), Manga (von rechts nach links) und Webtoon (senkrecht scrollen, mit Auto-Scroll und Tempo). Die Art wird pro Datei oder für die ganze Serie (Ordner) gemerkt, ebenso die letzte Seite.",
@@ -219,7 +226,7 @@ object Help {
             "Offline" to "Alles bleibt auf dem Handy (audio.json in der App).",
         )),
         HelpTopic("dokumente", "Dokumente", "Übersicht, Projekte, Suche im Inhalt, Favoriten und Tags", listOf(
-            "Wo" to "Dateien › Dokumente zeigt eine Übersicht: Zuletzt geöffnet, Nach Typ, Favoriten, Projekte (Ordner mit mehreren Dokumenten) und Alle Dokumente. Oben zwischen Übersicht, Liste und Raster wechseln. {more} › „Als Dateiliste“ zeigt die einfache Liste, der Chip „Übersicht“ dort führt zurück.",
+            "Wo" to "Dateien › Dokumente zeigt eine Übersicht: Zuletzt geöffnet, Nach Typ, Favoriten, Projekte (Ordner mit mehreren Dokumenten) und Alle Dokumente. Oben zwischen Übersicht, Liste und Raster wechseln; „Zuletzt geöffnet“ steht in allen drei oben. Ein gewählter Filter bleibt, Zurück verlässt Dokumente. {more} › „Als Dateiliste“ zeigt die einfache Liste, der Chip „Übersicht“ dort führt zurück.",
             "Filter" to "Ein Chip „Filter“ (Regler-Symbol) öffnet Auswahl (Favoriten, Zuletzt geöffnet, Sensibel, Tags), Typ (PDF, Word, Tabellen, Folien, Text), Speicher und Größe. Daneben stehen die Typen mit Anzahl in derselben Zeile, antippen zeigt nur diesen Typ. Aktive Filter stehen als Chips darunter.",
             "Namen" to "Lange Nummern am Anfang und Unterstriche verschwinden aus der Anzeige, „Kein Titel“-Texte heißen nach ihrer ersten Zeile, Export-Ordner wie „2026-12-18 211606“ heißen „Export vom 18.12.2026, 21:16“. Die Dateien selbst bleiben unverändert.",
             "Favoriten und Tags" to "Stern antippen merkt ein Dokument. Lange tippen › „Tags“ vergibt eigene farbige Schlagworte.",
@@ -253,6 +260,7 @@ object Help {
             "Aus Dateien" to "In Dateien eine PDF oder ein Bild lange antippen, dann {more} › „Mit Werkzeugen bearbeiten“.",
         )),
         HelpTopic("tresor", "Tresor", "Verschlüsselte Fotos und Dateien", listOf(
+            "Suchen" to "Im offenen Tresor oben {search} tippen und einen Namen eingeben.",
             "Einrichten" to "Beim ersten Öffnen ein Tresor-Passwort festlegen. Wer es vergisst, kommt nicht mehr an die Dateien; es gibt keine Hintertür.",
             "Hineinlegen" to "„Hinzufügen“ oder in Dateien lange tippen › {more} › „In den Tresor“. Danach fragt die App, ob die Originale gelöscht werden sollen, damit sie nicht mehr in der Galerie stehen.",
             "Verschlüsselung" to "AES-256, auch Dateinamen und Vorschaubilder. Ohne Passwort kann niemand die Dateien öffnen, auch nicht über einen PC.",
@@ -292,6 +300,7 @@ object Help {
             "Details" to "App-Info öffnen und App deinstallieren („Deinstallieren“).",
         )),
         HelpTopic("galerie", "Galerie", "Fotos, Alben, Videos, Bearbeiten und Papierkorb", listOf(
+            "Suchen" to "Oben {search} tippen: findet Fotos und Videos nach Dateiname oder Album.",
             "Fotos" to "Alle Fotos und Videos nach Tagen, neueste oben. Filter in einer Zeile: Alle, Fotos, Videos, Favoriten, Screenshots. Über {more} größere oder kleinere Vorschau.",
             "Alben" to "Jeder Ordner mit Fotos, die Kamera zuerst; SD-Karte und USB-Stick sind markiert. Sortieren nach Datum, Name, Größe oder Anzahl. Oben Favoriten, Große Dateien und Papierkorb.",
             "Ordner ausblenden" to "{more} › Ordneroptionen: Haken weg, und der Ordner erscheint nicht mehr in Fotos und Alben. Lange auf ein Album tippen geht auch.",
@@ -339,7 +348,7 @@ object Help {
             "Ecken und Schrift" to "Ecken von eckig bis rund, Schrift (System, Rund, Serif, Mono) und Textgröße von 80 bis 140 %.",
             "Designs" to "Fertige Designs mit einem Tipp anwenden, das aktuelle Aussehen als eigenes Design speichern und als Code teilen oder einen Code einfügen.",
             "App-Symbol" to "Einstellungen › Aussehen und Designs › App-Symbol: eines der 12 fertigen Symbole antippen, oder unter „Eigenes Symbol zusammenstellen“ Form (Kacheln, Blüte, Symbole, Stapel, Monogramm), Hintergrund (Farbe, Dunkel, Hell, Verlauf, Neon, Transparent) und Farbe wählen. Danach muss das Symbol auf dem Startbildschirm eventuell neu abgelegt werden.",
-            "Bedienung" to "Animationen (aus, schnell, normal, verspielt), Vibration und ihre Stärke, Wischen zwischen Bereichen und Konfetti, wenn eine Liste erledigt ist.",
+            "Bedienung" to "Animationen (aus, schnell, normal, verspielt), Vibration und ihre Stärke, Wischen zwischen Bereichen und Konfetti, wenn eine Liste erledigt ist. „Zurück aus Dateien-Bereichen zur Startseite“ und „Letzten Reiter merken“ (Uhr und Rechner öffnen auf dem zuletzt benutzten Reiter).",
             "Sperre" to "Die ganze App oder nur die Notizen mit Fingerabdruck oder Passwort schützen. Nach 30 Sekunden im Hintergrund wird wieder gesperrt. Gesperrt zeigen Widgets, Heute-Karte, Erinnerungen und die Vorschau der letzten Apps keinen Inhalt. „Passwort vergessen?“ entsperrt mit der Displaysperre des Handys.",
             "Widgets" to "Heute, Mein Tag, Schnelle Notiz und Lesezeichen für den Startbildschirm. Einstellungen › Widgets und Schnelleinstellungen: Deckkraft (ab Android 12), Farben „Wie die App“ (Design und Akzentfarbe) oder „Klassisch blau“, hell oder dunkel, und Textgröße.",
             "Schnelleinstellungen" to "Kacheln für neue Notiz, neue Aufgabe, Rechner, Scanner und QR-Code im Wischmenü von oben, dazu „Sprechen“, wenn es unter Sprache und Vorlesen eingeschaltet ist.",

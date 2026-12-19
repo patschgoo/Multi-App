@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CallSplit
@@ -122,7 +123,7 @@ import java.io.File
 
 /** The optional "Bibliothek" start tile. */
 @Composable
-fun LibraryScreen(nav: Nav) = LibraryBody("Bibliothek", onBack = { nav.home() }, onFiles = null)
+fun LibraryScreen(nav: Nav) = LibraryBody("Bibliothek", onBack = { nav.back() }, onFiles = null, nav = nav)
 
 private const val ALL = "Alle"
 private const val COMICS = "Comics"
@@ -135,14 +136,15 @@ private const val FAVS = "Favoriten"
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?) {
+fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.Nav? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         Reading.load(ctx)
         withContext(Dispatchers.IO) { runCatching { Library.scan(ctx) } }
     }
-    var chip by remember { mutableStateOf(ALL) }
+    var chip by remember { mutableStateOf(LibChip.last) }
+    LaunchedEffect(chip) { LibChip.last = chip }
     var shelfOpen by remember { mutableStateOf<String?>(null) }
     var seriesKey by remember { mutableStateOf<String?>(null) }
     var search by remember { mutableStateOf<String?>(null) }
@@ -156,18 +158,19 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?) {
     val vols = remember { runCatching { Volumes.all(ctx) }.getOrDefault(emptyList()) }
 
     fun open(f: File) {
+        com.multiapp.data.Opened.add(ctx, f)
         val k = Viewers.kind(f)
         if (k != null) viewer = k to f else if (!com.multiapp.data.FileOps.open(ctx, f)) toast(ctx, "Keine App zum Öffnen gefunden")
     }
 
     viewer?.let { (k, f) -> ViewerHost(f, k, onClose = { viewer = null }); return }
 
-    BackHandler(enabled = seriesKey != null || shelfOpen != null || search != null || chip != ALL) {
+    // Back closes a series, the search or an open shelf; a chosen chip stays (back then leaves, like the arrow)
+    BackHandler(enabled = seriesKey != null || shelfOpen != null || search != null) {
         when {
             seriesKey != null -> seriesKey = null
             search != null -> search = null
-            shelfOpen != null -> shelfOpen = null
-            else -> chip = ALL
+            else -> shelfOpen = null
         }
     }
 
@@ -248,9 +251,11 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?) {
                                 scope.launch { withContext(Dispatchers.IO) { runCatching { Library.scan(ctx) } } }
                             })
                             if (onFiles != null) DropdownMenuItem(text = { Text("Als Dateiliste") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) }, onClick = { menu = false; onFiles() })
-                            HelpMenuItem(Mod.BIBLIOTHEK) { menu = false }
+                            HelpMenuItem(if (onFiles != null) Mod.DATEIEN else Mod.BIBLIOTHEK) { menu = false }
                         }
                     }
+                    // the area switcher, as in every other area
+                    nav?.let { n -> IconButton(onClick = { n.showSwitcher = true }) { Icon(Icons.Rounded.Apps, "Modul wechseln") } }
                 },
             )
         },
@@ -662,3 +667,6 @@ private fun ShelvesDialog(s: Library.Series, onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
 }
 
+
+/** The chip chosen last in the library; kept while the app runs, so leaving and coming back keeps the filter. */
+private object LibChip { var last: String = ALL }

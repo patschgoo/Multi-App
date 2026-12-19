@@ -55,6 +55,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -114,7 +115,7 @@ private val groups: List<SetGroup> = listOf(
         summary = { "Datum im Titel ${onOff(Store.prefs.dateParse != 0)} · Versionen ${onOff(Store.prefs.noteVersions)}" },
         content = { Section("Aufgaben") { TasksPrefs() }; Section("Notizen") { NotesPrefs() } }),
     SetGroup("files", "Dateien", Icons.Rounded.Folder, Color(0xFFD9622B), "dateien",
-        listOf("Versteckte Dateien", "Raster", "Sortieren", "Papierkorb", "Kopieren"),
+        listOf("Versteckte Dateien", "Raster", "Sortieren", "Papierkorb", "Kopieren", "Passwörter", "Schlüssel", "Sensible Dateien", "Vorschau"),
         summary = { "${if (Store.settings.fileGrid) "Raster" else "Liste"} · versteckte Dateien ${onOff(Store.settings.showHidden)}" },
         content = { Section("Dateien") { FilesPrefs() } }),
     SetGroup("library", "Bibliothek", Icons.Rounded.AutoStories, Color(0xFF8E5BD0), "bibliothek",
@@ -126,7 +127,7 @@ private val groups: List<SetGroup> = listOf(
         summary = { "Tasten, Ton und Nachkommastellen" },
         content = { Section("Rechner") { CalcPrefs() } }),
     SetGroup("feel", "Bedienung", Icons.Rounded.TouchApp, Color(0xFFC2185B), "einstellungen",
-        listOf("Animationen", "Vibration", "Wischen zwischen Bereichen", "Konfetti"),
+        listOf("Animationen", "Vibration", "Wischen zwischen Bereichen", "Konfetti", "Zurück", "Zurück-Geste", "Reiter", "Tabs"),
         summary = { "Animationen, Vibration und Wischen" },
         content = { Section("Bedienung") { FeelSection() } }),
     SetGroup("voice", "Sprache und Vorlesen", Icons.Rounded.RecordVoiceOver, Color(0xFF7B1FA2), "sprache",
@@ -184,10 +185,16 @@ internal fun settingsSummary(key: String): String = groups.firstOrNull { it.key 
 fun SettingsScreen(nav: Nav) {
     var q by rememberSaveable { mutableStateOf("") }
     val page = groups.firstOrNull { it.key == SettingsNav.page }
+    // A page opened straight from another area (Kalender › Kalender-Einstellungen, a help link): back returns there
+    val direct = remember { if (nav.from != null) SettingsNav.page else null }
     if (page != null) {
-        BackHandler { SettingsNav.page = null }
+        val up: () -> Unit = {
+            SettingsNav.page = null
+            if (direct != null && page.key == direct && nav.from != null) nav.back()
+        }
+        BackHandler { up() }
         Scaffold(topBar = {
-            ModuleTopBar(page.title, nav, onBack = { SettingsNav.page = null }) {
+            ModuleTopBar(page.title, nav, onBack = up) {
                 IconButton(onClick = { Help.open(page.help) }) { Icon(Icons.AutoMirrored.Rounded.HelpOutline, "Hilfe") }
             }
         }) { pad ->

@@ -185,6 +185,9 @@ fun NotesScreen(nav: Nav) {
     var foreign by remember { mutableStateOf(false) }
     if (foreign) ForeignImportDialog(onDismiss = { foreign = false })
     var fabOpen by remember { mutableStateOf(false) }
+    BackHandler(enabled = fabOpen) { fabOpen = false }
+    // a note opened from elsewhere (Heute card, Kalender, Suche): closing it returns there
+    var leaveOnClose by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Foto-Notiz: the camera app saves the full photo into a temp file, which becomes the note's photo
     var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
@@ -233,6 +236,7 @@ fun NotesScreen(nav: Nav) {
                 val n = Note(title = "", body = text, folder = folder.takeIf { it != ALL })
                 Store.upsertNote(n); openId = n.id
             } else if (a?.startsWith("open:") == true) a.removePrefix("open:").toLongOrNull()?.let { id ->
+                leaveOnClose = true
                 val n = Store.notes.firstOrNull { it.id == id }
                 if (n?.locked == true) unlockFor = n else openId = id
             }
@@ -244,7 +248,7 @@ fun NotesScreen(nav: Nav) {
         val epoch = NoteVault.epoch
         // The app lock locked again and the note's key was forgotten: close it (its text was saved before).
         if (n != null && n.locked && n.cipher != null && !NoteVault.isOpen(n.id)) LaunchedEffect(epoch) { openId = null }
-        else if (n != null) { NoteEditor(n, nav, onTrashed = { undoFor = it }) { openId = null }; return }
+        else if (n != null) { NoteEditor(n, nav, onTrashed = { undoFor = it }) { openId = null; if (leaveOnClose) { leaveOnClose = false; nav.back() } }; return }
     }
 
     val q = search?.trim()?.lowercase().orEmpty()

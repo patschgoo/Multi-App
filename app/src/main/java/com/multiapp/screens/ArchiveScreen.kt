@@ -140,7 +140,7 @@ fun ArchiveScreen(nav: Nav) {
                     }
                     BigBtn(Icons.Rounded.FactCheck, "Testen", false, Modifier.weight(1f)) { pickTest.launch(arrayOf("*/*")) }
                 }
-                Text("Packen als ZIP oder 7z (auch mit Passwort, AES-256) oder TAR. Entpacken: ${ArchiveOps.FORMATS_TEXT}, auch mit Passwort und geteilte Archive (.part1.rar, .7z.001). Tipp: In Dateien öffnet ein Tipp auf ein Archiv es direkt hier.",
+                Text("Packen als ZIP oder 7z (auch mit Passwort, AES-256) oder TAR. Entpacken: ${ArchiveOps.FORMATS_TEXT}, auch mit Passwort und geteilte Archive (.part1.rar, .7z.001). Tipp: In Dateien zeigt ein Tipp auf ein Archiv gleich seinen Inhalt.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
             }
             if (ArchiveJob.running) item {
@@ -158,7 +158,7 @@ fun ArchiveScreen(nav: Nav) {
             lastResult?.let { d ->
                 item {
                     Surface(shape = rs(16), color = MaterialTheme.colorScheme.secondaryContainer,
-                        onClick = { nav.open(Mod.DATEIEN, "dir:${d.absolutePath}") }) {
+                        onClick = { nav.jump(Mod.DATEIEN, "dir:${d.absolutePath}") }) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Check, null)
                             Text("Fertig: ${d.name} in Dateien öffnen", Modifier.padding(start = 10.dp))

@@ -369,6 +369,11 @@ fun FeelSection() {
     if (l.haptics) ChoiceRow(listOf("Leicht", "Mittel", "Stark"), l.hapticStrength) { setLook(l.copy(hapticStrength = it)) }
     PrefSwitch("Wischen zwischen Bereichen", "Nach links oder rechts zum nächsten Bereich der Startseite", l.swipeModules) { setLook(l.copy(swipeModules = it)) }
     PrefSwitch("Konfetti", "Wenn alle Aufgaben einer Liste erledigt sind", l.confetti) { setLook(l.copy(confetti = it)) }
+    val p = Store.prefs
+    PrefSwitch("Zurück aus Dateien-Bereichen zur Startseite", "Audio, Dokumente, E-Books … gehen mit Zurück direkt zur Startseite statt zu Dateien", p.catBackStart) {
+        setPrefs(p.copy(catBackStart = it))
+    }
+    PrefSwitch("Letzten Reiter merken", "Uhr und Rechner öffnen auf dem Reiter, den du zuletzt benutzt hast", p.lastTabs) { setPrefs(p.copy(lastTabs = it)) }
 }
 
 /** Einstellungen › Rechner: keys, vibration, sound, decimal separator and places. */

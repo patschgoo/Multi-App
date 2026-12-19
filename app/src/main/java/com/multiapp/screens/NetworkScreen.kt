@@ -332,10 +332,12 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         files = withContext(dispatcher) { runCatching { r.list(p).sortedWith(compareBy({ !it.dir }, { it.name.lowercase() })) } }
             .onFailure { err = com.multiapp.data.ErrorText.of(it) }.getOrNull() ?: emptyList()
     }
-    BackHandler {
+    // Arrow and back gesture both go one folder up; at the server's top folder both leave
+    fun up() {
         val p = path
         if (p != null && p != "/" && p.trimEnd('/') != remote?.home?.trimEnd('/')) path = Remote.parent(p) else onClose()
     }
+    BackHandler { up() }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         val r = remote ?: return@rememberLauncherForActivityResult
@@ -376,7 +378,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
 
     androidx.compose.material3.Scaffold(
         topBar = {
-            com.multiapp.ui.ModuleTopBar(conf.name, nav, onBack = onClose) {
+            com.multiapp.ui.ModuleTopBar(conf.name, nav, onBack = { up() }) {
                 if (remote != null) {
                     IconButton(onClick = { newDir = true }) { Icon(Icons.Rounded.CreateNewFolder, "Neuer Ordner") }
                     IconButton(onClick = { pick.launch(arrayOf("*/*")) }) { Icon(Icons.Rounded.Upload, "Hochladen") }

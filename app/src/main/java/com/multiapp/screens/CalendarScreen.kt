@@ -230,7 +230,7 @@ fun CalendarScreen(nav: Nav) {
                             }
                         })
                     }
-                    DropdownMenuItem(text = { Text("Kalender-Einstellungen") }, onClick = { importMenu = false; SettingsNav.page = "cal"; nav.open(Mod.EINSTELLUNGEN) })
+                    DropdownMenuItem(text = { Text("Kalender-Einstellungen") }, onClick = { importMenu = false; SettingsNav.page = "cal"; nav.jump(Mod.EINSTELLUNGEN) })
                     HelpMenuItem(Mod.KALENDER) { importMenu = false }
                 }
             }
@@ -339,7 +339,7 @@ fun CalendarScreen(nav: Nav) {
                     items(dayTasks, key = { "t${it.id}" }) { t ->
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             RoundCheck(t.done) { Store.upsertTask(t.copy(done = !t.done, doneAt = System.currentTimeMillis())) }
-                            Text(t.title, Modifier.weight(1f).clickable { nav.open(Mod.AUFGABEN, "open:${t.id}") })
+                            Text(t.title, Modifier.weight(1f).clickable { nav.jump(Mod.AUFGABEN, "open:${t.id}") })
                         }
                     }
                     item { Spacer(Modifier.height(88.dp)) }
@@ -376,7 +376,7 @@ fun CalendarScreen(nav: Nav) {
                         val n = t.toNote(null).copy(title = "Packliste: " + e.title.trim())
                         Store.upsertNote(n)
                         evMenu = null
-                        nav.open(Mod.NOTIZEN, "open:${n.id}")
+                        nav.jump(Mod.NOTIZEN, "open:${n.id}")
                     }) { Text("Packliste für diese Reise anlegen") }
                     // a copy to change: same title, place, notes and times, saved as a new event
                     TextButton(onClick = {
@@ -850,7 +850,7 @@ private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, Li
             items(ts, key = { "t${it.id}" }) { t ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     RoundCheck(t.done) { Store.upsertTask(t.copy(done = !t.done, doneAt = System.currentTimeMillis())) }
-                    Text(t.title, Modifier.weight(1f).clickable { nav.open(Mod.AUFGABEN, "open:${t.id}") })
+                    Text(t.title, Modifier.weight(1f).clickable { nav.jump(Mod.AUFGABEN, "open:${t.id}") })
                 }
             }
         }

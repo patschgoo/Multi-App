@@ -38,6 +38,8 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -108,6 +110,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -169,6 +172,14 @@ fun FilesScreen(nav: Nav) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var view by remember { mutableStateOf<FView>(FView.Home) }
+    // A folder opened by a shortcut (Downloads, Meine Scans, a bookmark, a jump from another area): back from it returns to
+    // where it was opened from instead of climbing the folders. Second = the view to return to, null = leave Dateien.
+    var entry by remember { mutableStateOf<Pair<File, FView?>?>(null) }
+    // A file opened from another area (Heute › Weiterlesen, Suche): closing it leaves Dateien again
+    var leaveOnClose by remember { mutableStateOf(false) }
+    // The scanner was opened from another area (Werkzeuge › Scannen)
+    var scanFromOutside by remember { mutableStateOf(false) }
+    fun enter(dir: File, back: FView?) { entry = dir to back; view = FView.Dir(dir) }
     var selected by remember { mutableStateOf(setOf<File>()) }
     var clip by remember { mutableStateOf<Pair<List<File>, Boolean>?>(null) } // files, move
     var refresh by remember { mutableIntStateOf(0) }
@@ -214,24 +225,38 @@ fun FilesScreen(nav: Nav) {
     var remoteConf by remember { mutableStateOf<com.multiapp.data.net.ServerConf?>(null) }
     var browse by remember { mutableStateOf<File?>(null) }
     var viewer by remember { mutableStateOf<Pair<com.multiapp.screens.viewers.VK, File>?>(null) }
+    // Photos open in the same viewer as in Galerie (swipe through the folder, edit, favourite)
+    var galView by remember { mutableStateOf<Pair<List<com.multiapp.data.Media>, Int>?>(null) }
+    var galEdit by remember { mutableStateOf<com.multiapp.data.Media?>(null) }
     var props by remember { mutableStateOf<File?>(null) }
     var conflicts by remember { mutableStateOf<Triple<List<File>, File, Boolean>?>(null) }
     var pending by remember { mutableStateOf<List<File>>(emptyList()) }
     LaunchedEffect(CopyJob.finished) { if (CopyJob.finished > 0) refresh++ }
     LaunchedEffect(nav.pending) {
         nav.takeFor(com.multiapp.ui.Mod.DATEIEN)?.let { a ->
-            if (a.startsWith("dir:")) view = FView.Dir(File(a.removePrefix("dir:")))
-            if (a == "scan") scanning = true
+            if (a.startsWith("dir:")) enter(File(a.removePrefix("dir:")), null)
+            if (a == "scan") { scanning = true; scanFromOutside = true }
             if (a == "net") view = FView.Net
             if (a.startsWith("open:")) File(a.removePrefix("open:")).takeIf { it.isFile }?.let { f ->
-                view = FView.Dir(f.parentFile ?: FileOps.root)
-                com.multiapp.screens.viewers.Viewers.kind(f)?.let { k -> viewer = k to f }
+                enter(f.parentFile ?: FileOps.root, null)
+                com.multiapp.screens.viewers.Viewers.kind(f)?.let { k -> com.multiapp.data.Opened.add(ctx, f); viewer = k to f; leaveOnClose = true }
             }
         }
     }
     remoteConf?.let { c -> RemoteBrowser(c, nav) { remoteConf = null }; return }
+    galView?.let { (l, i) ->
+        GalleryViewer(l, i, onEdit = { galEdit = it }, onTrash = { m ->
+            if (FileOps.moveToTrash(ctx, File(m.path))) {
+                refresh++
+                val rest = l - m
+                galView = if (rest.isEmpty()) null else rest to l.indexOf(m).coerceAtMost(rest.lastIndex)
+            } else toast(ctx, "Konnte nicht in den Papierkorb")
+        }) { galView = null }
+        galEdit?.let { m -> PhotoEditor(m, m.uri) { saved -> galEdit = null; if (saved != null) { galView = null; refresh++ } } }
+        return
+    }
     viewer?.let { (kind, f) ->
-        com.multiapp.screens.viewers.ViewerHost(f, kind, onClose = { ch -> viewer = null; if (ch) refresh++ },
+        com.multiapp.screens.viewers.ViewerHost(f, kind, onClose = { ch -> viewer = null; if (ch) refresh++; if (leaveOnClose) { leaveOnClose = false; entry = null; nav.back() } },
             onBrowse = { a -> viewer = null; browse = a })
         return
     }
@@ -239,27 +264,31 @@ fun FilesScreen(nav: Nav) {
         ArchiveBrowser(f, onClose = { browse = null }) { dir -> browse = null; refresh++; view = FView.Dir(dir) }
         return
     }
+    // Back from a category (also Audio and E-Books, which are drawn below before the other back handler) goes to the Dateien start page
+    fun catBack() { view = FView.Home; if (Store.prefs.catBackStart) nav.back() }
+    BackHandler(enabled = view is FView.Cat) { catBack() }
     // Audio is the music library (albums, artists, playlists, player) unless the person switched to the plain file list
     (view as? FView.Cat)?.takeIf { it.cat == Cat.AUDIO }?.let {
         com.multiapp.data.AudioLib.load(ctx)
         if (!com.multiapp.data.AudioLib.user.asFiles) {
-            AudioBody(onBack = { view = FView.Home }, onFiles = { com.multiapp.data.AudioLib.change(ctx) { u -> u.copy(asFiles = true) } })
+            AudioBody(onBack = { catBack() }, onFiles = { com.multiapp.data.AudioLib.change(ctx) { u -> u.copy(asFiles = true) } }, nav = nav)
             return
         }
     }
     if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
     // E-Books is the library (covers, series, shelves) unless the person switched to the plain file list
     (view as? FView.Cat)?.takeIf { it.cat == Cat.EBOOKS && !com.multiapp.data.Library.user.asFiles }?.let {
-        LibraryBody("E-Books", onBack = { view = FView.Home }, onFiles = {
+        LibraryBody("E-Books", onBack = { catBack() }, onFiles = {
             com.multiapp.data.Library.changeUser(ctx, com.multiapp.data.Library.user.copy(asFiles = true))
-        })
+        }, nav = nav)
         return
     }
     if (scanning) {
-        ScanScreen(onClose = { scanning = false }) { f ->
+        ScanScreen(onClose = { scanning = false; if (scanFromOutside) { scanFromOutside = false; nav.back() } }) { f ->
             scanning = false
             refresh++
-            if (f != null) view = FView.Dir(f.parentFile ?: FileOps.root)
+            if (f != null) enter(f.parentFile ?: FileOps.root, if (scanFromOutside) null else FView.Home)
+            scanFromOutside = false
         }
         return
     }
@@ -267,25 +296,47 @@ fun FilesScreen(nav: Nav) {
     fun up() {
         when (val v = view) {
             is FView.Dir -> {
+                val e = entry
+                if (e != null && e.first == v.dir) {
+                    entry = null
+                    if (e.second == null) nav.back() else view = e.second!!
+                    return
+                }
                 val p = v.dir.parentFile
                 val r = volRoot(v.dir)?.root ?: FileOps.root
                 view = if (v.dir == r || p == null || !p.absolutePath.startsWith(r.absolutePath)) FView.Home else FView.Dir(p)
             }
-            FView.Home -> nav.home()
+            FView.Home -> nav.back()
+            is FView.Cat -> catBack()
             else -> view = FView.Home
         }
     }
     BackHandler(enabled = selected.isNotEmpty() || view != FView.Home) {
         if (selected.isNotEmpty()) selected = emptySet() else up()
     }
+    // Search by name inside a folder or category (closed again by back or when leaving it)
+    var find by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(view) { find = null }
+    BackHandler(enabled = find != null && selected.isEmpty()) { find = null }
+    fun found(l: List<File>): List<File> = find?.trim()?.takeIf { it.isNotEmpty() }?.let { q -> l.filter { it.name.contains(q, true) } } ?: l
 
     fun openFile(f: File) {
         val k = if (f.isDirectory) null else com.multiapp.screens.viewers.Viewers.kind(f)
+        // every opened file counts for "Zuletzt geöffnet" (documents also for the Dokumente overview)
+        if (f.isFile) com.multiapp.data.Opened.add(ctx, f)
         when {
             f.isDirectory -> view = FView.Dir(f)
+            // a photo: the Galerie viewer with the other photos of its folder; pictures the phone doesn't index use the simple viewer
+            k == com.multiapp.screens.viewers.VK.IMAGE -> scope.launch {
+                val l = withContext(Dispatchers.IO) {
+                    runCatching { com.multiapp.data.Gallery.load(ctx).filter { !it.video && File(it.path).parent == f.parent } }.getOrDefault(emptyList())
+                }
+                val i = l.indexOfFirst { it.path == f.absolutePath }
+                if (i >= 0) galView = l to i else viewer = k to f
+            }
             k == com.multiapp.screens.viewers.VK.AUDIO -> Music.play(ctx, f)
             k == com.multiapp.screens.viewers.VK.PLAYLIST -> com.multiapp.screens.viewers.Playlists.play(ctx, f)
-            k != null -> { if (com.multiapp.data.Docs.isDoc(f)) com.multiapp.data.Docs.opened(ctx, f); viewer = k to f }
+            k != null -> viewer = k to f
             ArchiveOps.isArchive(f) || f.extension.lowercase() == "apk" -> browse = f
             // nothing on the phone opens it: show its bytes and checksums instead
             !FileOps.open(ctx, f) -> viewer = com.multiapp.screens.viewers.VK.HEX to f
@@ -296,8 +347,8 @@ fun FilesScreen(nav: Nav) {
     (view as? FView.Cat)?.takeIf { it.cat == Cat.DOCS }?.let {
         com.multiapp.data.Docs.load(ctx)
         if (!com.multiapp.data.Docs.user.asFiles) {
-            DocsBody(nav, onBack = { view = FView.Home }, onOpen = { openFile(it) },
-                onFiles = { com.multiapp.data.Docs.change(ctx) { u -> u.copy(asFiles = true) } }, onDir = { view = FView.Dir(it) })
+            DocsBody(nav, onBack = { catBack() }, onOpen = { openFile(it) },
+                onFiles = { com.multiapp.data.Docs.change(ctx) { u -> u.copy(asFiles = true) } }, onDir = { enter(it, FView.Cat(Cat.DOCS)) })
             return
         }
     }
@@ -335,13 +386,13 @@ fun FilesScreen(nav: Nav) {
                                     if (ext == "pdf" || ext in listOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp"))
                                         DropdownMenuItem(text = { Text("Mit Werkzeugen bearbeiten") }, onClick = {
                                             selMenu = false; selected = emptySet()
-                                            nav.open(Mod.WERKZEUGE, (if (ext == "pdf") "pdf:" else "bild:") + one!!.absolutePath)
+                                            nav.jump(Mod.WERKZEUGE, (if (ext == "pdf") "pdf:" else "bild:") + one!!.absolutePath)
                                         })
                                     if (selected.all { it.isFile }) DropdownMenuItem(text = { Text("In den Tresor") }, onClick = {
                                         selMenu = false
                                         val paths = selected.joinToString("\n") { it.absolutePath }
                                         selected = emptySet()
-                                        nav.open(Mod.TRESOR, "add:$paths")
+                                        nav.jump(Mod.TRESOR, "add:$paths")
                                     })
                                     if (v is FView.Dir) DropdownMenuItem(text = { Text("Auswahl umkehren") }, onClick = {
                                         selMenu = false
@@ -352,9 +403,11 @@ fun FilesScreen(nav: Nav) {
                         }
                     },
                 )
-            } else ModuleTopBar(title, nav, onBack = { up() }) {
+            } else ModuleTopBar(title, nav, onBack = { if (find != null) find = null else up() }) {
                 val st = Store.settings
-                if (view is FView.Dir || view is FView.Cat) {
+                if ((view is FView.Dir || view is FView.Cat) && find == null) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
+                // Installierbar is always a list with install status: no grid button there
+                if (view is FView.Dir || (view is FView.Cat && (view as FView.Cat).cat != Cat.INSTALL)) {
                     IconButton(onClick = { Store.settings = st.copy(fileGrid = !st.fileGrid); Store.save() }) {
                         Icon(if (st.fileGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (st.fileGrid) "Liste" else "Raster")
                     }
@@ -455,10 +508,15 @@ fun FilesScreen(nav: Nav) {
                     LinearProgressIndicator(progress = { ArchiveJob.progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                 }
             }
+            find?.let { q ->
+                OutlinedTextField(q, { find = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), singleLine = true,
+                    placeholder = { Text("Name suchen") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    trailingIcon = { IconButton(onClick = { find = null }) { Icon(Icons.Rounded.Close, "Suche schließen") } })
+            }
             when (val v = view) {
-                FView.Home -> FilesHome(refresh, access, vols, onDir = { view = FView.Dir(it) }, onCat = { c -> view = FView.Cat(c) }, onNet = { view = FView.Net },
+                FView.Home -> FilesHome(refresh, access, vols, onDir = { enter(it, FView.Home) }, onCat = { c -> view = FView.Cat(c) }, onNet = { view = FView.Net },
                     onTrash = { view = FView.Trash }, onFile = { openFile(it) }, onAnalysis = { view = FView.Analysis },
-                    onScan = { scanning = true }, onScans = { view = FView.Dir(com.multiapp.data.scan.Pipeline.scansDir.apply { mkdirs() }) },
+                    onScan = { scanning = true }, onScans = { enter(com.multiapp.data.scan.Pipeline.scansDir.apply { mkdirs() }, FView.Home) },
                     onServer = { remoteConf = it })
                 FView.Net -> NetworkHome { remoteConf = it }
                 FView.Analysis -> StorageAnalysis(refresh, onFile = { openFile(it) }) { refresh++ }
@@ -471,7 +529,7 @@ fun FilesScreen(nav: Nav) {
                     val loaded by produceState<List<File>?>(null, v.dir, refresh, access, st.showHidden, st.fileSort, st.fileDesc) {
                         value = withContext(Dispatchers.IO) { FileOps.sorted(FileOps.list(v.dir, st.showHidden), st.fileSort, st.fileDesc) }
                     }
-                    val files = loaded ?: emptyList()
+                    val files = found(loaded ?: emptyList())
                     if (loaded?.isEmpty() == true) com.multiapp.ui.EmptyState(Icons.Rounded.FolderOpen, Mod.DATEIEN.color, "Leerer Ordner", "Hier liegt noch nichts. Füge Dateien über „Hier einfügen“ ein.")
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
                     if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected.toggle(it) })
@@ -493,17 +551,16 @@ fun FilesScreen(nav: Nav) {
                         add(FilterSection("Größe", listOf("Alle", "Leer", "Unter 1 MB", "Über 10 MB", "Über 100 MB"), size) { size = it })
                     }
                     FilterBar(sections) {
-                        if (c == Cat.EBOOKS) item {
-                            FilterChip(false, { com.multiapp.data.Library.changeUser(ctx, com.multiapp.data.Library.user.copy(asFiles = false)) },
-                                label = { Text("Bibliothek") }, leadingIcon = { Icon(Icons.Rounded.AutoStories, null, Modifier.size(18.dp)) })
+                        // the way back to the overview: same name and symbol in E-Books, Dokumente and Audio
+                        val toOverview: (() -> Unit)? = when (c) {
+                            Cat.EBOOKS -> { { com.multiapp.data.Library.changeUser(ctx, com.multiapp.data.Library.user.copy(asFiles = false)) } }
+                            Cat.DOCS -> { { com.multiapp.data.Docs.change(ctx) { u -> u.copy(asFiles = false) } } }
+                            Cat.AUDIO -> { { com.multiapp.data.AudioLib.change(ctx) { u -> u.copy(asFiles = false) } } }
+                            else -> null
                         }
-                        if (c == Cat.DOCS) item {
-                            FilterChip(false, { com.multiapp.data.Docs.change(ctx) { u -> u.copy(asFiles = false) } },
-                                label = { Text("Übersicht") }, leadingIcon = { Icon(Icons.Rounded.Description, null, Modifier.size(18.dp)) })
-                        }
-                        if (c == Cat.AUDIO) item {
-                            FilterChip(false, { com.multiapp.data.AudioLib.change(ctx) { u -> u.copy(asFiles = false) } },
-                                label = { Text("Musik-Bibliothek") }, leadingIcon = { Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp)) })
+                        if (toOverview != null) item {
+                            FilterChip(false, toOverview, label = { Text("Übersicht") },
+                                leadingIcon = { Icon(Icons.Rounded.Dashboard, null, Modifier.size(18.dp)) })
                         }
                     }
                     val shown = (all ?: emptyList()).filter { f ->
@@ -523,12 +580,20 @@ fun FilesScreen(nav: Nav) {
                             else -> true
                         }
                         okStorage && okType && okSize
-                    }
+                    }.let { found(it) }
                     when {
                         all == null -> Text("Suche Dateien …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         shown.isEmpty() -> Text("Keine Dateien gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
+                    // "Zuletzt geöffnet" on top, as in Audio, Bibliothek and Dokumente (not while filtering or selecting)
+                    LaunchedEffect(Unit) { com.multiapp.data.Opened.load(ctx) }
+                    val opened = remember(all, com.multiapp.data.Opened.all) { com.multiapp.data.Opened.recentOf(all.orEmpty()) }
+                    if (opened.isNotEmpty() && storage == "Alle" && type == "Alle" && size == "Alle" && selected.isEmpty() && find == null) {
+                        RecentFiles(opened, onOpen = { openFile(it) })
+                        Text("Alle ${c.title} · ${shown.size}", Modifier.padding(start = 20.dp, top = 4.dp, bottom = 2.dp),
+                            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    }
                     if (c == Cat.INSTALL) InstallerList(shown, infos, selected, onClick = click, onLong = { selected = selected.toggle(it) }) { f ->
                         Installers.install(ctx, f)?.let { toast(ctx, it) }
                     }
@@ -919,6 +984,33 @@ private fun AnalysisRow(f: File, sub: String, onOpen: () -> Unit, onTrash: () ->
     }
 }
 
+
+/** "Zuletzt geöffnet" row of a category: previews (videos with how far they were watched), name and when. */
+@Composable
+private fun RecentFiles(files: List<File>, onOpen: (File) -> Unit) {
+    Column {
+        Text("Zuletzt geöffnet", Modifier.padding(start = 20.dp, top = 4.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary)
+        androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(files, key = { it.absolutePath }) { f ->
+                Column(Modifier.width(96.dp).clip(rs(10)).clickable { onOpen(f) }) {
+                    Box(Modifier.size(96.dp, 72.dp).clip(rs(10)).background(MaterialTheme.colorScheme.surfaceContainerLowest), contentAlignment = Alignment.Center) {
+                        val media = FileOps.kind(f).let { it == Kind.IMAGE || it == Kind.VIDEO } || com.multiapp.data.formats.Covers.supports(f)
+                        if (media) Thumb(f, 40.dp, fill = true) else Thumb(f, 40.dp)
+                        // how far a video was watched
+                        com.multiapp.data.Reading.get(f)?.takeIf { it.kind == "video" && it.total > 0 && it.pos > 0 }?.let { r ->
+                            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(r.pos.toFloat() / r.total).height(4.dp).background(Color(0xFFFF3B30)))
+                        }
+                    }
+                    Text(f.nameWithoutExtension, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(android.text.format.DateUtils.getRelativeTimeSpanString(com.multiapp.data.Opened.time(f), System.currentTimeMillis(),
+                        android.text.format.DateUtils.MINUTE_IN_MILLIS).toString(), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+            }
+        }
+    }
+}
 
 private val thumbCache = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(200)
 

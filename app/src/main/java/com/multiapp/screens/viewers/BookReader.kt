@@ -203,6 +203,8 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
     val pending = remember { arrayOf<Any?>(saved?.frac ?: 0f) }
     Immersive((!chrome && search == null) || slideMode == 2)
     BackHandler(enabled = slideMode == 2) { slideMode = 0; web?.evaluateJavascript("maMode('one')", null) }
+    // Back closes the search bar first
+    BackHandler(enabled = search != null) { search = null }
     val main = remember { Handler(Looper.getMainLooper()) }
 
     fun load(i: Int, at: Any? = 0f) {

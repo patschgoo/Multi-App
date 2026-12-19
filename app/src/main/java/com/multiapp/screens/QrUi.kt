@@ -107,10 +107,10 @@ fun QrResultDialog(b: Barcode, nav: Nav) {
                         open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(raw))))
                     }
                 }
-                Action("Als Notiz speichern") { done(); nav.open(Mod.NOTIZEN, "text:" + (if (b.valueType == Barcode.TYPE_WIFI) text else raw)) }
+                Action("Als Notiz speichern") { done(); nav.jump(Mod.NOTIZEN, "text:" + (if (b.valueType == Barcode.TYPE_WIFI) text else raw)) }
                 Action("Als Termin") {
                     EventDraft.pending = QrScanner.eventDraft(b) ?: BookingParser.parse(raw)
-                    done(); nav.open(Mod.KALENDER, "draft")
+                    done(); nav.jump(Mod.KALENDER, "draft")
                 }
                 Action("Kopieren") { copy(ctx, raw); toast(ctx, "Kopiert"); done() }
             }

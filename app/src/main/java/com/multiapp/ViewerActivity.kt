@@ -61,6 +61,8 @@ class ViewerActivity : androidx.fragment.app.FragmentActivity() {
             ?: run { finish(); return }
         file = null; kind = null; progress = 0f
         Thread {
+            // A file that really lies on the phone also counts for "Zuletzt geöffnet" (the shown copy is in the cache)
+            runCatching { realFile(u)?.let { rf -> runOnUiThread { com.multiapp.data.Opened.add(this, rf) } } }
             val r = runCatching { copy(u, i?.type) }
             runOnUiThread {
                 val f = r.getOrNull()
@@ -73,6 +75,22 @@ class ViewerActivity : androidx.fragment.app.FragmentActivity() {
                 file = f; kind = k
             }
         }.start()
+    }
+
+    /** The file on shared storage that [u] stands for, if the sending app tells (file:// or the media DATA column), else null. */
+    private fun realFile(u: Uri): File? {
+        val path = when (u.scheme) {
+            "file" -> u.path
+            "content" -> runCatching {
+                @Suppress("DEPRECATION")
+                contentResolver.query(u, arrayOf(android.provider.MediaStore.MediaColumns.DATA), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull()
+            else -> null
+        } ?: return null
+        val f = File(path)
+        val p = runCatching { f.canonicalPath }.getOrNull() ?: return null
+        val own = listOfNotNull(applicationInfo.dataDir, filesDir.parent).map { File(it).canonicalPath }
+        return f.takeIf { own.none { o -> p.startsWith(o) } && p.startsWith("/storage/") && it.isFile && it.canRead() }
     }
 
     /** Copies what [u] points to into cache/opened (never reads the app's own private files). */
