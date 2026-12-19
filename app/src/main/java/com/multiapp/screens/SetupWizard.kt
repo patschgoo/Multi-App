@@ -78,7 +78,7 @@ fun SetupWizard(onDone: () -> Unit) {
         Step(Icons.Rounded.Restore, "Willkommen bei Multi-App", "Kalender, Aufgaben, Notizen, Dateien, Archive und Rechner in einer App. Alles lässt sich später in den Einstellungen ändern.", quick = true) {
             Text("Wie möchtest du starten?", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))
-            ModeCard("Schnell (4 Schritte)", "Aussehen, Kalender, Sperre. Der Rest bleibt auf den Standardwerten.", quick) { quick = true }
+            ModeCard("Schnell (5 Schritte)", "Aussehen, Kalender, Sperre, Startseite. Der Rest bleibt auf den Standardwerten.", quick) { quick = true }
             ModeCard("Ausführlich (8 Schritte)", "Auch Feiertage, Berechtigungen, Online-Funktionen und Startseite.", !quick) { quick = false }
             Spacer(Modifier.height(14.dp))
             Text("Vom alten Handy umgezogen? Wähle die Umzug-Datei („Multi-App-Umzug-….zip“) oder eine Sicherung aus Google Drive oder von der SD-Karte.", style = MaterialTheme.typography.bodyMedium)
@@ -89,15 +89,17 @@ fun SetupWizard(onDone: () -> Unit) {
         },
         Step(Icons.Rounded.Palette, "Aussehen", "Hell, dunkel und deine Farbe.", quick = true) {
             LookSection()
-            // Asked here in the quick setup; the detailed setup asks it on the Startseite step
-            if (quick) { Spacer(Modifier.height(12.dp)); TilesByUseSwitch() }
         },
         Step(Icons.Rounded.CalendarMonth, "Kalender", "Wo sollen deine Termine liegen?", quick = true) { CalendarChoice() },
         Step(Icons.Rounded.Celebration, "Feiertage", "Land und Region für Feiertage, und welche besonderen Tage der Kalender zeigt. Wird offline berechnet, Länder mit „online“ nur, wenn du es erlaubst.") { HolidayPrefs() },
         Step(Icons.Rounded.VerifiedUser, "Berechtigungen", "Nur was du nutzen willst. Ohne Berechtigung bleibt der Teil einfach leer.") { PermissionsContent() },
         Step(Icons.Rounded.Public, "Online-Funktionen", "Alles ist aus, bis du es einschaltest. Die empfohlenen lohnen sich.") { OnlineContent() },
         Step(Icons.Rounded.Lock, "Sperre", "Die ganze App oder nur die Notizen mit Fingerabdruck oder Passwort schützen.", quick = true) { LockSection() },
-        Step(Icons.Rounded.Dashboard, "Startseite", "Was auf der Startseite zu sehen ist.") { CustomizeContent(scroll = false) },
+        // All tiles are on at first; here you take away what you don't need (also in the quick setup)
+        Step(Icons.Rounded.Dashboard, "Startseite", if (quick) "Alle Kacheln sind an. Nimm weg, was du nicht brauchst; die Pfeile ändern die Reihenfolge."
+            else "Was auf der Startseite zu sehen ist.", quick = true) {
+            if (quick) { TilesPickList(); Spacer(Modifier.height(8.dp)); TilesByUseSwitch() } else CustomizeContent(scroll = false)
+        },
     )
     val steps = if (quick) all.filter { it.quick } else all
     if (i > steps.lastIndex) i = steps.lastIndex
