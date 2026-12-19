@@ -91,6 +91,10 @@ object Help {
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
         "Dateien-Übersicht anordnen wie die Startseite: lange drücken, Kacheln ziehen, Bereiche und jede SD-Karte aus- und einblenden, Kacheln pro Reihe, Scannen und Netzwerk als Karten, Kacheln oder oben in der Leiste",
+        "Archive-Kachel zeigt dieselbe Ansicht wie Dateien › Archive: alle Archive, „Zuletzt geöffnet“ mit Typ und was du zuletzt gemacht hast, oben Packen, Entpacken … und Testen … für Dateien von woanders",
+        "Archive testen: im Inhalt mit dem Prüf-Symbol oder im ⋮ jeder Zeile, „Alle testen“ im ⋮ oben; jede Zeile zeigt danach geprüft, beschädigt oder Passwort",
+        "Archiv-Zeilen mit kleinem Entpacken-Knopf und ⋮ (Inhalt ansehen, Entpacken nach …, Testen, Teilen, In den Tresor); beim Auswählen Entpacken und Testen in der unteren Leiste, „In den Tresor“ als Schloss oben statt Menü über den Filtern",
+        "Startseite: alle 14 Kacheln von Anfang an (auch Bibliothek und Musik), die Einrichtung fragt, welche du willst",
         "Suchfeld als breites Feld unter der Leiste (Dokumente, Musik, Bibliothek, Galerie, Dateien, Aufgaben, Tresor); Titel passen immer in eine Zeile",
         "Zurück schließt erst die Suche, dann die Filter (z. B. Sensibel) und verlässt erst danach die Ansicht, mit Geste und Pfeil",
         "Sensible Dateien besser erkannt (Base64-Schlüssel, einzelne Passwörter, Namen wie Zugang oder Login) und von Hand markierbar",
@@ -129,7 +133,7 @@ object Help {
     val topics = listOf(
         HelpTopic("start", "Startseite", "Heute-Karte, Kacheln, Suche und das Plus", listOf(
             "Heute-Karte" to "Zeigt Termine, Aufgaben für heute, eine angeheftete Notiz und Countdowns. Sie nimmt höchstens 40 % der Höhe ein; an vollen Tagen zeigt „+ N weitere“ den ganzen Tag. Mit dem Auge {eye} ausblenden, unter Einstellungen › Startseite wieder einblenden und einzelne Teile wählen.",
-            "Kacheln" to "Tippen öffnet den Bereich. Reihenfolge ändern und Kacheln ausblenden: Regler-Symbol {tune} oben rechts oder Einstellungen › Startseite. „Standard-Reihenfolge“ stellt die Kacheln wieder so: Aufgaben, Notizen, Kalender, Uhr, Rechner, Dateien, Tresor, Galerie, Archive, Werkzeuge, Apps sichern, Einstellungen. „Nach Nutzung sortieren“ (aus, bis du es einschaltest) stellt die meistgenutzten Bereiche der letzten 4 Wochen nach oben. Alles passt auf einen Bildschirm: Werden die Kacheln bei vielen Bereichen zu niedrig, rückt die Startseite sie von selbst in eine Spalte mehr.",
+            "Kacheln" to "Tippen öffnet den Bereich. Reihenfolge ändern und Kacheln ausblenden: Regler-Symbol {tune} oben rechts oder Einstellungen › Startseite. „Standard-Reihenfolge“ stellt die Kacheln wieder so: Aufgaben, Notizen, Kalender, Uhr, Rechner, Dateien, Tresor, Galerie, Bibliothek, Musik, Archive, Werkzeuge, Apps sichern, Einstellungen. Neu eingerichtet sind alle Kacheln an; die Einrichtung fragt, welche du willst. „Nach Nutzung sortieren“ (aus, bis du es einschaltest) stellt die meistgenutzten Bereiche der letzten 4 Wochen nach oben. Alles passt auf einen Bildschirm: Werden die Kacheln bei vielen Bereichen zu niedrig, rückt die Startseite sie von selbst in eine Spalte mehr.",
             "Plus-Knopf" to "Neuer Termin, neue Aufgabe, Notiz, Checkliste oder Foto-Notiz direkt von der Startseite.",
             "Suche" to "Lupe {search} oben: sucht gleichzeitig in Aufgaben, Notizen, Terminen und Dateinamen.",
             "QR-Code" to "QR- und Barcodes mit dem eigenen Scanner lesen (auch aus einem Bild, mit Taschenlampe und Verlauf): Links öffnen, WLAN verbinden, Kontakte und Termine speichern oder als Notiz behalten.",
@@ -196,7 +200,7 @@ object Help {
             "Speicheranalyse" to "Große und doppelte Dateien finden und aufräumen. Ist der Speicher zu 90 % voll, warnt die Dateien-Kachel auf der Startseite.",
             "Auswahl" to "Lange tippen wählt aus. Oben {more}: „Auswahl umkehren“, „Mit Werkzeugen bearbeiten“ (PDF oder Bild) und „In den Tresor“.",
             "APKs installieren" to "Installierbar zeigt APK, APKS, XAPK und APKM mit dem echten App-Symbol und Namen, dazu „Update“, „Installiert“ oder „Nicht installiert“ und den passenden Knopf: Aktualisieren, Öffnen oder Installieren.",
-            "Archive" to "Jedes Archiv mit Typ (ZIP, RAR, 7z …), Anzahl der Dateien und Ordner und einem Schloss, wenn es ein Passwort hat. „Entpacken“ packt in einen Ordner daneben aus; bei Passwort wird danach gefragt. Chips oben: ZIP, RAR, 7z, Mit Passwort.",
+            "Archive" to "Dieselbe Ansicht wie die Archive-Kachel: jedes Archiv mit Typ (ZIP, RAR, 7z …), Anzahl der Dateien und Ordner, einem Schloss, wenn es ein Passwort hat, und nach einem Test geprüft, beschädigt oder Passwort. Der kleine Knopf packt in einen Ordner daneben aus, {more} an der Zeile hat Inhalt ansehen, Entpacken nach …, Testen, Teilen und In den Tresor. Chips oben: ZIP, RAR, 7z, Mit Passwort.",
             "Screenshots" to "Hochformat-Vorschauen nach Tagen, mit dem Namen der App darunter (aus dem Dateinamen) und dem Filter „App“. In Einstellungen › Dateien gibt es „Alte Screenshots aufräumen“ (aus): eine Karte wählt alle älter als 7 Tage, 1 Monat … aus.",
             "Neu, Groß, Downloads" to "Neu ist nach Heute, Gestern, Diese Woche geordnet. Groß zeigt Größen-Balken mit Häkchen, um mehrere auf einmal in den Papierkorb zu legen (oder als Blöcke nach Art, Einstellungen › Dateien). Downloads zeigt den Download-Ordner nach Tagen, mit Chips für Apps, PDF, Bilder, Bücher und einer Karte für schon installierte Installer; oben das Ordner-Symbol öffnet den Ordner selbst.",
             "Als Dateiliste" to "Jede eigene Ansicht (Installierbar, Archive, Screenshots, Neu, Groß, Downloads, Papierkorb) lässt sich über {more} › „Als Dateiliste“ gegen die einfache Liste tauschen. Der Chip „Übersicht“ dort führt zurück.",
@@ -219,7 +223,7 @@ object Help {
             "Aus anderen Apps öffnen" to "Multi-App erscheint bei „Öffnen mit“ für diese Formate, z. B. aus dem Browser-Download oder einem Mail-Anhang.",
         )),
         HelpTopic("bibliothek", "Bibliothek", "Bücher und Comics nach Serien, mit Titelbildern und Fortschritt", listOf(
-            "Wo" to "Dateien › E-Books zeigt alle Bücher und Comics als Bibliothek. Eine eigene Kachel „Bibliothek“ kannst du auf der Startseite einblenden ({tune} › Kacheln). {more} › „Als Dateiliste“ zeigt wieder die einfache Liste, der Chip „Bibliothek“ dort führt zurück.",
+            "Wo" to "Dateien › E-Books zeigt alle Bücher und Comics als Bibliothek. Dazu gibt es die Kachel „Bibliothek“ auf der Startseite (ausblenden über {tune} › Kacheln). {more} › „Als Dateiliste“ zeigt wieder die einfache Liste, der Chip „Bibliothek“ dort führt zurück.",
             "Regale" to "Oben Weiterlesen, darunter Neue Kapitel (nur Serien, die du angefangen hast), Favoriten, deine eigenen Regale, Comics, Bücher und Fertig gelesen. Jede Reihe scrollt zur Seite; „Alle ›“ zeigt sie als Raster.",
             "Filter" to "Chips in einer Zeile: Alle, Comics, Bücher, Favoriten und deine Regale; „+ Regal“ legt ein neues an. Sortieren (zuletzt gelesen, neu hinzugefügt, Name) und Speicher (Intern, SD-Karte, USB) unter dem Sortieren-Symbol oben.",
             "Serien" to "Die Serie kommt aus der Datei selbst (ComicInfo.xml in CBZ/CBR, Reihe in EPUB und FB2), sonst aus dem Ordner, sonst aus dem Dateinamen. Kapitel werden nach ihrer Nummer sortiert, auch wenn der Name „www.seite.com_Chapter 87_f05a2b.cbz“ heißt.",
@@ -232,7 +236,7 @@ object Help {
             "Offline" to "Alles wird nur auf dem Handy gelesen; nichts wird heruntergeladen, außer du nutzt „Online suchen“ oder schaltest die automatische Online-Suche für Titelbilder ein. Serien, Regale und Titelbilder stehen in der App (library.json).",
         )),
         HelpTopic("musik", "Musik und Hörbücher", "Dateien › Audio als Musik-Bibliothek mit großem Player", listOf(
-            "Kachel" to "Die Kachel Musik ist zuerst ausgeblendet (wie Bibliothek) und lässt sich auf der Startseite einblenden. Sie zeigt den laufenden Titel und hat Abspielen/Pause direkt auf der Kachel.",
+            "Kachel" to "Die Kachel Musik ist neu eingerichtet an (ausblenden über {tune} › Kacheln). Sie zeigt den laufenden Titel und hat Abspielen/Pause direkt auf der Kachel.",
             "Wo" to "Dateien › Audio zeigt deine Musik als Bibliothek: Start mit Regalen (Weiterhören, Zuletzt gespielt, Hörbücher und Podcasts, Neu hinzugefügt, Meistgespielt) und Reiter für Titel, Alben, Künstler, Ordner und Playlists. {more} › „Als Dateiliste“ zeigt die einfache Liste, der Chip „Musik-Bibliothek“ dort führt zurück.",
             "Klingeltöne" to "Klingel-, Benachrichtigungs- und Wecktöne sind ausgeblendet. {more} › „Klingel- und Systemtöne zeigen“ blendet sie ein, oder Filter › Art › Töne.",
             "Alben" to "Titel stehen in der Reihenfolge der Titelnummer. Haben die Dateien Tags, bietet die Albumseite an, die Dateien danach umzubenennen („04 - Titel.mp3“), mit Vorschau vorher.",
@@ -291,10 +295,11 @@ object Help {
             "Neues Handy" to "Der Tresor ist nicht in der normalen Sicherung. {more} › „Tresor sichern …“ speichert ihn verschlüsselt als ZIP; auf dem neuen Handy mit „Tresor wiederherstellen …“ und demselben Passwort öffnen.",
         )),
         HelpTopic("archive", "Archive", "Packen, entpacken und hineinschauen", listOf(
-            "Entpacken" to "RAR4/RAR5, 7z, ZIP, TAR, GZ, BZ2, XZ, ISO, CAB und mehr, mit Passwort und geteilten Archiven.",
-            "Hineinschauen" to "Ein Archiv in Dateien antippen: durch Ordner gehen, einzelne Dateien öffnen oder nur ausgewählte entpacken.",
-            "Packen" to "Als ZIP, 7z (AES-256 mit Passwort) oder TAR, mit wählbarer Kompression: Speichern, Schnell, Normal oder Beste.",
-            "Testen" to "Prüft, ob ein Archiv beschädigt ist.",
+            "Eine Ansicht" to "Die Kachel Archive zeigt dasselbe wie Dateien › Archive: alle Archive auf dem Handy, oben „Zuletzt geöffnet“ mit Typ und was du zuletzt gemacht hast (Inhalt angesehen, Entpackt, Getestet).",
+            "Entpacken" to "RAR4/RAR5, 7z, ZIP, TAR, GZ, BZ2, XZ, ISO, CAB und mehr, mit Passwort und geteilten Archiven. Der kleine Knopf an der Zeile packt in einen Ordner daneben aus, {more} › „Entpacken nach …“ in einen Ordner deiner Wahl. Mehrere auswählen und unten „Entpacken“.",
+            "Hineinschauen" to "Ein Archiv antippen: durch Ordner gehen, einzelne Dateien öffnen oder nur ausgewählte entpacken.",
+            "Packen" to "Oben „Packen“ für Dateien aus anderen Apps, oder Dateien auswählen und „Packen“. Als ZIP, 7z (AES-256 mit Passwort) oder TAR, mit wählbarer Kompression: Speichern, Schnell, Normal oder Beste.",
+            "Testen" to "Prüft, ob ein Archiv beschädigt ist: im Inhalt mit dem Prüf-Symbol, an der Zeile über {more} › Testen, mehrere auswählen und unten „Testen“, oder {more} oben › „Alle testen“ (läuft im Hintergrund weiter). Danach steht an der Zeile geprüft, beschädigt oder Passwort. „Testen …“ oben prüft ein Archiv aus einer anderen App.",
         )),
         HelpTopic("rechner", "Rechner", "Rechnen, Umrechnen und Werkzeuge", listOf(
             "Rechner" to "Grundrechenarten, Klammern, Prozent und wissenschaftliche Funktionen (sin, cos, tan, ln, log, Wurzel, Potenz, DEG/RAD). Die letzten drei Rechnungen stehen über der Anzeige.",

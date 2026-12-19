@@ -103,7 +103,7 @@ Tap a topic to open it. The tiles above jump to their topic.
 The app opens on one screen that never scrolls: the Heute card on top, then a tile for every area.
 
 - Heute card with today's events, tasks, a pinned note and countdowns. Each part can be switched on or off, or the whole card hidden. It takes at most 40 % of the height; on busy days "+ N weitere" opens the whole day.
-- Tiles for every module. You can reorder and hide them (or switch on „Nach Nutzung sortieren“, off by default and asked in the setup), and they always fit on one screen without scrolling; with many tiles the page moves to one more column by itself.
+- Tiles for every module, all 14 shown on a new install (the setup asks which you want). You can reorder and hide them (or switch on „Nach Nutzung sortieren“, off by default and asked in the setup), and they always fit on one screen without scrolling; with many tiles the page moves to one more column by itself.
 - Global search across tasks, notes, events and file names.
 - QR and barcode scanner inside the app (camera, torch, from a picture, history; offline): open links, join Wi-Fi, save contacts and events, or keep any code as a note.
 - + menu: new event, task, note, checklist or photo note.
@@ -237,9 +237,11 @@ Read comics and books and open almost any file, all offline.
 
 Open almost any archive and look inside before you extract.
 
-- Extract RAR4/RAR5, 7z, ZIP, TAR, GZ, BZ2, XZ, ISO, CAB and more (7-Zip), with passwords and split volumes.
+- The Archive tile and Files › Archive are the same view: every archive on the phone with its type, file count and a lock for passwords, and „Zuletzt geöffnet“ cards that say what you did last (looked inside, extracted, tested).
+- Extract RAR4/RAR5, 7z, ZIP, TAR, GZ, BZ2, XZ, ISO, CAB and more (7-Zip), with passwords and split volumes: next to the archive, into a folder you choose, or several at once.
 - Tap an archive to look inside, open single files or extract only some.
-- Pack as ZIP, 7z (AES-256) or TAR with a chosen compression (store, fast, normal, best), and test archives.
+- Test archives for damage: one, the selected ones, or „Alle testen“ in the background. Each row then shows geprüft, beschädigt or Passwort.
+- Pack as ZIP, 7z (AES-256) or TAR with a chosen compression (store, fast, normal, best). Packen, Entpacken … and Testen … on top also work for files from other apps.
 
 </details>
 

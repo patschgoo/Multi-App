@@ -81,7 +81,8 @@ data class Note(
     val displayTitle get() = if (locked && title.isBlank()) "Gesperrte Notiz" else title.ifBlank { (if (checklist) items.firstOrNull()?.title else body.lineSequence().firstOrNull()) ?: "" }.ifBlank { "Ohne Titel" }
 }
 
-data class ArchiveEntry(val name: String, val info: String, val kind: String, val time: Long = System.currentTimeMillis())
+/** One thing done with an archive: [kind] extract / test / pack; [path] of the archive (empty in old entries); [result] of a test: ok, bad or pw. */
+data class ArchiveEntry(val name: String, val info: String, val kind: String, val time: Long = System.currentTimeMillis(), val path: String = "", val result: String = "")
 
 data class Settings(
     val showCard: Boolean = true,
@@ -90,7 +91,7 @@ data class Settings(
     val cardNote: Boolean = true,
     val tileOrder: List<String> = emptyList(),
     /** BIBLIOTHEK and MUSIK start hidden: they are optional (also in Dateien › E-Books and Audio) */
-    val hiddenTiles: Set<String> = setOf("BIBLIOTHEK", "MUSIK"),
+    val hiddenTiles: Set<String> = emptySet(),
     /** sort start page tiles by how often they were opened in the last 4 weeks (off by default) */
     val tilesByUse: Boolean = false,
     /** opens per area: area name -> epoch days of the opens in the last 28 days */
@@ -237,7 +238,7 @@ object Store {
         }
         strs("calc") { calcHistory.add(it) }
         objs("archives") {
-            archives.add(ArchiveEntry(it.getString("name"), it.optString("info"), it.optString("kind"), it.optLong("time")))
+            archives.add(ArchiveEntry(it.getString("name"), it.optString("info"), it.optString("kind"), it.optLong("time"), it.optString("path"), it.optString("result")))
         }
         objs("localEvents") { localEvents.add(LocalEvent.from(it)) }
         objs("backupJobs") { backupJobs.add(BackupJob.from(it)) }
@@ -346,8 +347,8 @@ object Store {
         o.put("folders", JSONArray(folders.toList()))
         o.put("templates", JSONArray(templates.map { JSONObject().put("n", it.name).put("c", it.checklist).put("b", it.body).put("i", JSONArray(it.items)) }))
         o.put("calc", JSONArray(calcHistory.takeLast(200)))
-        o.put("archives", JSONArray(archives.takeLast(50).map {
-            JSONObject().put("name", it.name).put("info", it.info).put("kind", it.kind).put("time", it.time)
+        o.put("archives", JSONArray(archives.takeLast(150).map {
+            JSONObject().put("name", it.name).put("info", it.info).put("kind", it.kind).put("time", it.time).put("path", it.path).put("result", it.result)
         }))
         o.put("servers", JSONArray(servers.map { it.toJson() }))
         o.put("localEvents", JSONArray(localEvents.map { it.toJson() }))
@@ -524,6 +525,11 @@ object Store {
 
     fun addCalc(entry: String) { calcHistory.add(entry); save() }
     fun addArchive(e: ArchiveEntry) { archives.add(e); save() }
+    /** The last thing done with the archive at [path] (unpacked, tested …), or null. */
+    fun lastArchive(path: String): ArchiveEntry? = archives.lastOrNull { it.path == path }
+    /** The last test result of the archive at [path] (ok, bad, pw), only if the file didn't change since. */
+    fun archiveTest(f: java.io.File): String? = archives.lastOrNull { it.path == f.absolutePath && it.kind == "test" }
+        ?.takeIf { it.time >= f.lastModified() }?.result?.ifEmpty { "ok" }
 
     fun hash(pw: String): String =
         MessageDigest.getInstance("SHA-256").digest(("multiapp:" + pw).toByteArray()).joinToString("") { "%02x".format(it) }

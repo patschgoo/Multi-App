@@ -121,12 +121,13 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 
-/** Order when the person has not moved any tile (the person's own pick, 2026-12-18). */
+/** Order when the person has not moved any tile (the person's own pick, 2026-12-19): all 14, shown at first. */
 val DEFAULT_TILES = listOf(
     Mod.AUFGABEN, Mod.NOTIZEN,
     Mod.KALENDER, Mod.UHR,
     Mod.RECHNER, Mod.DATEIEN,
     Mod.TRESOR, Mod.GALERIE,
+    Mod.BIBLIOTHEK, Mod.MUSIK,
     Mod.ARCHIVE, Mod.WERKZEUGE,
     Mod.APPS, Mod.EINSTELLUNGEN,
 )
@@ -166,6 +167,8 @@ fun manualTiles(s: Settings): List<Mod> {
 @Composable
 fun HomeScreen(nav: Nav) {
     val ctx = LocalContext.current
+    // the Archive tile names the archive opened last
+    LaunchedEffect(Unit) { com.multiapp.data.Opened.load(ctx) }
     val today = LocalDate.now()
     var customize by remember { mutableStateOf(false) }
     var editTile by remember { mutableStateOf<Mod?>(null) }
@@ -393,6 +396,12 @@ private fun Tile(m: Mod, info: String, modifier: Modifier, cols: Int, onLong: ()
                     }
                 }
             }
+            // Archive tile: a thin progress bar while unpacking, packing or testing
+            if (m == Mod.ARCHIVE && (com.multiapp.data.ArchiveJob.running || ArchiveTestAll.running)) {
+                val p = if (ArchiveTestAll.running && ArchiveTestAll.total > 0) ArchiveTestAll.done.toFloat() / ArchiveTestAll.total else com.multiapp.data.ArchiveJob.progress
+                androidx.compose.material3.LinearProgressIndicator(progress = { p }, color = tint,
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).height(3.dp))
+            }
             // Musik tile: play/pause right on the tile while something is loaded
             if (m == Mod.MUSIK && com.multiapp.data.Music.current != null) {
                 IconButton(onClick = { com.multiapp.data.Music.toggle() }, modifier = Modifier.align(if (cols != 3 && (h < 104.dp || cols == 1 || size == 0)) Alignment.CenterEnd else Alignment.TopEnd).padding(2.dp)) {
@@ -427,7 +436,7 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
         else "${fmtSize(used)} von ${fmtSize(st.totalBytes)} belegt"
     }.getOrDefault("Speicher durchsuchen")
     Mod.RECHNER -> Store.calcHistory.lastOrNull()?.substringAfterLast("= ")?.let { "Letzte: $it" } ?: "Rechnen & Umrechnen"
-    Mod.ARCHIVE -> Store.archives.lastOrNull()?.name ?: "RAR, 7z, ZIP entpacken"
+    Mod.ARCHIVE -> archiveTileText()
     Mod.APPS -> "Apps als APK sichern"
     Mod.WERKZEUGE -> "PDF, Bilder, Scanner, QR"
     Mod.TRESOR -> if (com.multiapp.data.Safe.open) "Offen · ${com.multiapp.data.Safe.items.size} Dateien" else "Verschlüsselte Fotos und Dateien"
@@ -711,6 +720,29 @@ fun CustomizeContent(scroll: Boolean = true) {
         }
     }
     editTile?.let { m -> TileEditDialog(m) { editTile = null } }
+}
+
+/** The tile list of the setup: all ticked at first, untick what you don't need, arrows change the order (picked 7C). */
+@Composable
+fun TilesPickList() {
+    val s = Store.settings
+    fun set(n: com.multiapp.data.Settings) { Store.settings = n; Store.save() }
+    val order = manualTiles(s)
+    order.forEachIndexed { i, m ->
+        val on = m.name !in s.hiddenTiles
+        Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { set(s.copy(hiddenTiles = if (on) s.hiddenTiles + m.name else s.hiddenTiles - m.name)) },
+            verticalAlignment = Alignment.CenterVertically) {
+            ModIcon(m, 28.dp)
+            Text(m.title, Modifier.weight(1f).padding(start = 10.dp), color = if (on) Color.Unspecified else MaterialTheme.colorScheme.outline)
+            androidx.compose.material3.Checkbox(on, { v -> set(s.copy(hiddenTiles = if (v) s.hiddenTiles - m.name else s.hiddenTiles + m.name)) })
+            IconButton(enabled = i > 0, onClick = {
+                val o = order.map { it.name }.toMutableList(); o.add(i - 1, o.removeAt(i)); set(s.copy(tileOrder = o))
+            }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "${m.title} nach oben") }
+            IconButton(enabled = i < order.lastIndex, onClick = {
+                val o = order.map { it.name }.toMutableList(); o.add(i + 1, o.removeAt(i)); set(s.copy(tileOrder = o))
+            }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "${m.title} nach unten") }
+        }
+    }
 }
 
 /** "Nach Nutzung sortieren": off by default; also asked in the setup. */
