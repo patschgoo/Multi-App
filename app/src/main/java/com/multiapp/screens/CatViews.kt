@@ -68,7 +68,6 @@ import com.multiapp.data.ArchiveOps
 import com.multiapp.data.FileOps
 import com.multiapp.data.Installers
 import com.multiapp.data.Kind
-import com.multiapp.data.ShotApps
 import com.multiapp.data.TrashItem
 import com.multiapp.ui.IconTile
 import com.multiapp.ui.fmtSize
@@ -296,10 +295,11 @@ fun ArchiveRows(files: List<File>, sums: Map<String, ArchiveOps.Summary?>, selec
 
 // ------------------------------------------------------------------------------------------------ Screenshots
 
-/** Phone-shaped previews, 3 per row, by day; with [apps] the app name under each one. */
+/** Phone-shaped previews, 3 per row, by day; with [icon] the app's icon in the corner, with [note] a line under each (where a search word was found). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ShotGrid(files: List<File>, apps: Boolean, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit, top: (@Composable () -> Unit)? = null) {
+fun ShotGrid(files: List<File>, icon: ((File) -> com.multiapp.data.ShotIndex.App?)?, note: ((File) -> String?)?, selected: Set<File>,
+             onClick: (File) -> Unit, onLong: (File) -> Unit, top: (@Composable () -> Unit)? = null) {
     val groups = remember(files) { files.groupBy { dayName(it.lastModified()) } }
     LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -314,9 +314,12 @@ fun ShotGrid(files: List<File>, apps: Boolean, selected: Set<File>, onClick: (Fi
                         .combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })) {
                         Box(Modifier.fillMaxSize().padding(if (sel) 6.dp else 0.dp)) { Thumb(f, 48.dp, fill = true) }
                         if (sel) Icon(Icons.Rounded.CheckCircle, "Ausgewählt", Modifier.align(Alignment.TopStart).padding(4.dp).size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                        icon?.invoke(f)?.let { a -> Box(Modifier.align(Alignment.BottomEnd).padding(5.dp)) { ShotAppIcon(a, 22.dp) } }
                     }
-                    if (apps) Text(ShotApps.of(f.name) ?: " ", Modifier.fillMaxWidth().padding(top = 3.dp), style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    note?.invoke(f)?.let { t ->
+                        Text(t, Modifier.fillMaxWidth().padding(top = 3.dp), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

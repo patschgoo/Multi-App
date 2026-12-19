@@ -296,20 +296,3 @@ object Installers {
         }.getOrElse { "Installation fehlgeschlagen: ${ErrorText.of(it)}" }
     }
 }
-
-/** Which app a screenshot was taken in, read from its file name (Samsung, Xiaomi, OnePlus … add it; Pixel does not). Pure. */
-object ShotApps {
-    private val RX = Regex("""(?i)^screenshot[_-]\d{8}[-_]\d{6,9}[_-](.+)$""")
-    private val KNOWN = mapOf("com.whatsapp" to "WhatsApp", "com.android.chrome" to "Chrome", "org.telegram.messenger" to "Telegram",
-        "com.instagram.android" to "Instagram", "com.google.android.youtube" to "YouTube", "com.multiapp" to "Multi-App",
-        "com.android.settings" to "Einstellungen", "com.sec.android.app.launcher" to "Startbildschirm", "com.google.android.apps.maps" to "Maps")
-
-    fun of(name: String): String? {
-        val m = RX.find(name.substringBeforeLast('.')) ?: return null
-        var app = m.groupValues[1].trim().replace('_', ' ')
-        KNOWN[app.lowercase()]?.let { return it }
-        // a package name: the last meaningful part, capitalised
-        if (app.count { it == '.' } >= 1 && !app.contains(' ')) app = app.split('.').last { it.isNotBlank() }.replaceFirstChar { it.uppercase() }
-        return app.ifBlank { null }
-    }
-}

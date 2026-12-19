@@ -123,8 +123,30 @@ fun FilesPrefs() {
     PrefSwitch("Papierkorb als Raster", "Vorschauen mit den restlichen Tagen. Aus: Liste nach Löschdatum", p.trashGrid) {
         setPrefs(p.copy(trashGrid = it))
     }
-    PrefSwitch("Screenshots nach App filtern", "App-Name unter jeder Vorschau und im Filter (aus dem Dateinamen)", p.shotApps) {
+    PrefSwitch("Screenshots nach App filtern", "Eine Reihe App-Chips über den Screenshots, in Dateien und in der Galerie", p.shotApps) {
         setPrefs(p.copy(shotApps = it))
+    }
+    if (p.shotApps) {
+        val ctx = LocalContext.current
+        PrefSwitch("App-Symbol auf jeder Vorschau", "Kleines Symbol der App in der Ecke jedes Screenshots", p.shotIcon) { setPrefs(p.copy(shotIcon = it)) }
+        // read again when coming back from Android's settings
+        var allowed by remember { mutableStateOf(com.multiapp.data.ShotIndex.usageAllowed(ctx)) }
+        val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+        androidx.compose.runtime.DisposableEffect(owner) {
+            val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) allowed = com.multiapp.data.ShotIndex.usageAllowed(ctx) }
+            owner.lifecycle.addObserver(obs)
+            onDispose { owner.lifecycle.removeObserver(obs) }
+        }
+        PrefSwitch("Geöffnete App merken",
+            "Für Handys, die keine App in den Namen schreiben: welche App bei der Aufnahme offen war. Braucht „Nutzungszugriff“, bleibt auf dem Handy, wirkt für neue Screenshots und die letzten Tage." +
+                if (p.shotSeen && !allowed) " Noch nicht erlaubt: tippen zum Erlauben." else "", p.shotSeen) {
+            setPrefs(p.copy(shotSeen = it))
+            if (it && !allowed) com.multiapp.data.ShotIndex.usageSettings(ctx)
+        }
+        if (p.shotSeen && !allowed) PrefValue("Nutzungszugriff erlauben", "Öffnen") { com.multiapp.data.ShotIndex.usageSettings(ctx) }
+    }
+    PrefSwitch("Text in Screenshots lesen", "Für die Suche nach Wörtern im Bild und den Filter „Inhalt“. Liest auf dem Handy, ohne Internet, nach und nach und beim Laden", p.shotRead) {
+        setPrefs(p.copy(shotRead = it))
     }
     PrefSwitch("Alte Screenshots aufräumen", "Karte oben in Screenshots, um alte zu prüfen und zu löschen", p.shotClean) {
         setPrefs(p.copy(shotClean = it))
