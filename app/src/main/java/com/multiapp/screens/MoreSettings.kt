@@ -113,4 +113,7 @@ fun FilesPrefs() {
         setPrefs(p.copy(ownViewers = it))
     }
     if (p.bookmarks.isNotEmpty()) PrefValue("Lesezeichen", "${p.bookmarks.size} · alle entfernen") { setPrefs(p.copy(bookmarks = emptyList())) }
+    PrefSwitch("Passwort- und Schlüsseldateien normal zeigen", "Aus: Dateien, die nach Passwörtern oder Schlüsseln aussehen, zeigen ein Schloss statt ihres Textes", p.showSensitive) {
+        setPrefs(p.copy(showSensitive = it))
+    }
 }

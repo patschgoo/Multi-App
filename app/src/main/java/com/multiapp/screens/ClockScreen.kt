@@ -158,7 +158,9 @@ private fun rememberNow(ms: Long): Long {
 fun ClockScreen(nav: Nav) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { Clock.load(ctx) }
-    var tab by remember { mutableIntStateOf(0) }
+    // Opens on the first tab, or on the one used last when "Letzten Reiter merken" is on
+    var tab by remember { mutableIntStateOf(com.multiapp.data.Store.prefs.let { if (it.lastTabs) it.clockTab else 0 }) }
+    LaunchedEffect(tab) { val p = com.multiapp.data.Store.prefs; if (p.lastTabs && p.clockTab != tab) setPrefs(p.copy(clockTab = tab)) }
     var newAlarm by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<Alarm?>(null) }
     var newTimer by remember { mutableStateOf(false) }

@@ -65,9 +65,9 @@ private data class Hit(val mod: Mod, val title: String, val sub: String, val ope
 
 /** One search over notes, tasks, events and files, opened from the start page. */
 @Composable
-fun SearchScreen(nav: Nav, onClose: () -> Unit) {
+fun SearchScreen(nav: Nav, start: String = "", onClose: () -> Unit) {
     val ctx = LocalContext.current
-    var q by remember { mutableStateOf("") }
+    var q by remember { mutableStateOf(start) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BackHandler { onClose() }
@@ -118,7 +118,7 @@ fun SearchScreen(nav: Nav, onClose: () -> Unit) {
 private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit): List<Hit> {
     val l = q.lowercase()
     val out = mutableListOf<Hit>()
-    fun go(m: Mod, a: String) { close(); nav.open(m, a) }
+    fun go(m: Mod, a: String) { close(); nav.fromSearch(m, a, q) }
     // Notes (locked notes only by title; none while the notes lock is active)
     if (!(AppLock.scope == AppLock.Scope.NOTES && AppLock.locked)) {
         Store.notes.filter { n ->

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -116,7 +117,7 @@ private sealed class APage {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AudioBody(onBack: () -> Unit, onFiles: () -> Unit) {
+fun AudioBody(onBack: () -> Unit, onFiles: () -> Unit, nav: com.multiapp.ui.Nav? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { AudioLib.load(ctx); withContext(Dispatchers.IO) { AudioLib.scan(ctx) } }
@@ -197,6 +198,8 @@ fun AudioBody(onBack: () -> Unit, onFiles: () -> Unit) {
                             HelpMenuItem(Mod.DATEIEN) { menu = false }
                         }
                     }
+                    // the area switcher, as in every other area
+                    nav?.let { n -> IconButton(onClick = { n.showSwitcher = true }) { Icon(Icons.Rounded.Apps, "Modul wechseln") } }
                 },
             )
         },

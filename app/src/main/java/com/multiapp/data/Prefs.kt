@@ -95,6 +95,16 @@ data class Prefs(
     val bookPics: Boolean = false,
     /** chapter pictures: 0 best picture cut out, 1 first real page */
     val chapterPic: Int = 0,
+
+    // ---- behaviour (consistency pass) ----
+    /** back from a Dateien category (Audio, Dokumente …) goes straight to the start page instead of the Dateien start */
+    val catBackStart: Boolean = false,
+    /** Uhr and Rechner open on the tab used last (Audio and Galerie have their own choice) */
+    val lastTabs: Boolean = false,
+    val clockTab: Int = 0,
+    val calcTab: Int = 0,
+    /** show files that look like passwords or keys normally (text preview) instead of a lock */
+    val showSensitive: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -114,6 +124,7 @@ data class Prefs(
         .put("galCols", galCols).put("galSort", galSort)
         .put("galStart", galStart).put("galLastTab", galLastTab).put("qrDesign", qrDesign)
         .put("coverWeb", coverWeb).put("coverWebOk", coverWebOk).put("bookPics", bookPics).put("chapterPic", chapterPic)
+        .put("catBackStart", catBackStart).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("showSensitive", showSensitive)
 
     companion object {
         fun from(o: JSONObject?): Prefs {
@@ -163,6 +174,11 @@ data class Prefs(
                 coverWebOk = o.optBoolean("coverWebOk", d.coverWebOk),
                 bookPics = o.optBoolean("bookPics", d.bookPics),
                 chapterPic = o.optInt("chapterPic", d.chapterPic).coerceIn(0, 1),
+                catBackStart = o.optBoolean("catBackStart", d.catBackStart),
+                lastTabs = o.optBoolean("lastTabs", d.lastTabs),
+                clockTab = o.optInt("clockTab", d.clockTab).coerceIn(0, 4),
+                calcTab = o.optInt("calcTab", d.calcTab).coerceIn(0, 3),
+                showSensitive = o.optBoolean("showSensitive", d.showSensitive),
             )
         }
     }

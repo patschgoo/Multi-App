@@ -40,15 +40,20 @@ fun ToolsScreen(nav: Nav) {
     var part by rememberSaveable { mutableStateOf<String?>(null) }
     // a file handed over from Dateien: "pdf:<path>", "bild:<path>"
     var handover by remember { mutableStateOf<String?>(null) }
+    var handedFrom by remember { mutableStateOf<Mod?>(null) }
     LaunchedEffect(nav.pending) {
         val a = nav.takeFor(Mod.WERKZEUGE) ?: return@LaunchedEffect
         val k = a.substringBefore(':')
-        ToolPart.entries.firstOrNull { it.key == k && (it == ToolPart.PDF || it == ToolPart.BILD) }?.let { part = it.key }
+        ToolPart.entries.firstOrNull { it.key == k && (it == ToolPart.PDF || it == ToolPart.BILD) }?.let { part = it.key; handedFrom = nav.from }
         handover = a.substringAfter(':', "").ifEmpty { null }
     }
     val cur = ToolPart.entries.firstOrNull { it.key == part }
-    BackHandler(enabled = cur != null) { part = null }
-    val back = { part = null }
+    // A file handed over from Dateien: back from that tool returns to Dateien
+    val back: () -> Unit = {
+        part = null
+        if (handedFrom != null && nav.from == handedFrom) { handedFrom = null; nav.back() } else handedFrom = null
+    }
+    BackHandler(enabled = cur != null) { back() }
     when (cur) {
         ToolPart.PDF -> PdfTools(nav, handover, { handover = null }, back)
         ToolPart.BILD -> ImageTools(nav, handover, { handover = null }, back)
@@ -60,7 +65,7 @@ fun ToolsScreen(nav: Nav) {
                         row.forEach { p ->
                             Surface(onClick = {
                                 when (p) {
-                                    ToolPart.SCAN -> nav.open(Mod.DATEIEN, "scan")
+                                    ToolPart.SCAN -> nav.jump(Mod.DATEIEN, "scan")
                                     ToolPart.QR -> com.multiapp.data.QrScanner.scanning = true
                                     else -> part = p.key
                                 }
@@ -90,7 +95,7 @@ private fun partInfo(p: ToolPart): String = p.info
 fun SafeScreen(nav: Nav) {
     var handover by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(nav.pending) { nav.takeFor(Mod.TRESOR)?.let { handover = it } }
-    SafeTools(nav, handover, { handover = null }) { nav.home() }
+    SafeTools(nav, handover, { handover = null }) { nav.back() }
 }
 
 /** Top bar of a Werkzeuge area: back goes to the Werkzeuge overview. */

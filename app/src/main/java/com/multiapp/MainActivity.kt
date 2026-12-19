@@ -80,7 +80,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             MultiTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val n = remember { nav }
-                    BackHandler(enabled = n.current != null) { n.home() }
+                    BackHandler(enabled = n.current != null) { n.back() }
                     // Show the phone's wallpaper behind the app when "Durchsichtig" is on
                     val see = com.multiapp.data.Store.look.seeThrough
                     val darkWin = com.multiapp.ui.isAppDark()

@@ -44,6 +44,7 @@ import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.TaskAlt
@@ -147,23 +148,29 @@ fun TasksScreen(nav: Nav) {
         justDeleted = null
     }
     // keyed on the action, so a reminder or widget tapped while Aufgaben is already open works too
+    // a task opened from elsewhere (Kalender, Suche, a reminder): closing it returns there
+    var leaveOnClose by remember { mutableStateOf(false) }
     LaunchedEffect(nav.pending) {
         val a = nav.takeFor(Mod.AUFGABEN) ?: return@LaunchedEffect
         if (a == "new") adding = true
         if (a?.startsWith("import:") == true) importText = a.removePrefix("import:")
-        if (a?.startsWith("open:") == true) openId = a.removePrefix("open:").toLongOrNull()
+        if (a?.startsWith("open:") == true) { openId = a.removePrefix("open:").toLongOrNull(); leaveOnClose = true }
         if (a == "plan") { filter = F_MYDAY; suggest = true }
         if (a == "habits") filter = F_HABITS
     }
 
     openId?.let { id ->
         val t = Store.tasks.firstOrNull { it.id == id }
-        if (t != null) { TaskDetail(t, nav, onDeleted = { justDeleted = it }) { openId = null }; return }
+        if (t != null) { TaskDetail(t, nav, onDeleted = { justDeleted = it }) { openId = null; if (leaveOnClose) { leaveOnClose = false; nav.back() } }; return }
     }
 
     val today = LocalDate.now().toEpochDay()
+    // Search: words in the title or note, across all lists
+    var find by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = find != null) { find = null }
+    val words = find?.trim().orEmpty()
     val matches: (Task) -> Boolean = { t ->
-        when (filter) {
+        if (words.isNotEmpty()) t.title.contains(words, true) || t.note.contains(words, true) else when (filter) {
             F_MYDAY -> t.inMyDay || (t.due != null && t.due <= today)
             F_IMPORTANT -> t.important
             F_PLANNED -> t.due != null
@@ -187,7 +194,8 @@ fun TasksScreen(nav: Nav) {
 
     Scaffold(
         topBar = {
-            ModuleTopBar("Aufgaben", nav) {
+            ModuleTopBar("Aufgaben", nav, onBack = { if (find != null) find = null else nav.back() }) {
+                if (find == null) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                 if (filter == F_MYDAY) IconButton(onClick = { suggest = true }) {
                     Icon(Icons.Rounded.Lightbulb, "Vorschläge")
                 }
@@ -232,6 +240,11 @@ fun TasksScreen(nav: Nav) {
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            find?.let { q ->
+                OutlinedTextField(q, { find = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), singleLine = true,
+                    placeholder = { Text("In allen Listen suchen") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    trailingIcon = { IconButton(onClick = { find = null }) { Icon(Icons.Rounded.Close, "Suche schließen") } })
+            }
             // the four smart lists as equal tiles with their counts, own lists in one chip row below
             val openCount: (String) -> Int = { f ->
                 Store.tasks.count { t -> !t.done && when (f) {

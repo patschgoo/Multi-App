@@ -269,7 +269,7 @@ private fun QrHistory(nav: Nav, onClose: () -> Unit, onLeave: () -> Unit) {
                                     menu = false
                                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, e.raw), "Teilen")) }
                                 })
-                                DropdownMenuItem(text = { Text("Als Notiz speichern") }, onClick = { menu = false; onLeave(); nav.open(Mod.NOTIZEN, "text:" + e.raw) })
+                                DropdownMenuItem(text = { Text("Als Notiz speichern") }, onClick = { menu = false; onLeave(); nav.jump(Mod.NOTIZEN, "text:" + e.raw) })
                                 DropdownMenuItem(text = { Text("Aus dem Verlauf löschen") }, onClick = { menu = false; QrScanner.forget(ctx, e) })
                             }
                         }

@@ -307,7 +307,12 @@ fun HomeScreen(nav: Nav) {
 
     if (customize) CustomizeDialog { customize = false }
     editTile?.let { m -> TileEditDialog(m) { editTile = null } }
-    if (searching) SearchScreen(nav) { searching = false }
+    // Back from a module that a search hit opened shows that search again
+    var searchWords by remember { mutableStateOf("") }
+    LaunchedEffect(nav.searchAgain) { nav.searchAgain?.let { searchWords = it; searching = true; nav.searchAgain = null } }
+    if (searching) SearchScreen(nav, searchWords) { searching = false; searchWords = "" }
+    // Back closes the open + menu first
+    androidx.activity.compose.BackHandler(enabled = fabOpen) { fabOpen = false }
     // „Sprechen“ from the + menu or the quick-settings tile
     if (speakSheet || (SpeakRequest.open && com.multiapp.data.Voice.speakTile))
         SpeakAddSheet(nav) { speakSheet = false; SpeakRequest.open = false }

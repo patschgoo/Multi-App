@@ -286,7 +286,7 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
             } else toast(ctx, "Speichern fehlgeschlagen")
         }
     }
-    BackHandler { if (dirty) ask = true else onClose(false) }
+    BackHandler { if (search != null) search = null else if (dirty) ask = true else onClose(false) }
     val q = search.orEmpty()
     val hits = remember(value.text, q) {
         if (q.isBlank()) emptyList() else Regex(Regex.escape(q), RegexOption.IGNORE_CASE).findAll(value.text).map { it.range }.toList()

@@ -155,7 +155,16 @@ fun ScanScreen(onClose: () -> Unit, onSaved: (File?) -> Unit) {
         onDispose { if (!keepFiles) dir.listFiles()?.forEach { it.delete() } }
     }
 
-    fun close() { onClose() }
+    // The X never throws scanned pages away without asking
+    var askDiscard by remember { mutableStateOf(false) }
+    fun close() { if (pages.isNotEmpty()) askDiscard = true else onClose() }
+    if (askDiscard) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { askDiscard = false },
+        title = { Text("${pages.size} ${if (pages.size == 1) "Seite" else "Seiten"} verwerfen?") },
+        text = { Text("Die gescannten Seiten sind noch nicht gespeichert.") },
+        confirmButton = { TextButton(onClick = { askDiscard = false; onClose() }) { Text("Verwerfen") } },
+        dismissButton = { TextButton(onClick = { askDiscard = false }) { Text("Weiter scannen") } },
+    )
 
     when {
         stage == "crop" && cropIndex in pages.indices -> {

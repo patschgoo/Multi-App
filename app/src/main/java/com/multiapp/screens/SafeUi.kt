@@ -80,6 +80,9 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     var exists by remember { mutableStateOf(Safe.exists(ctx)) }
     var busy by remember { mutableStateOf<String?>(null) }
     val selected = remember { mutableStateListOf<Long>() }
+    // search by file name (only while the Tresor is open)
+    var find by remember { mutableStateOf<String?>(null) }
+    androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty() || find != null) { if (selected.isNotEmpty()) selected.clear() else find = null }
     var viewing by remember { mutableStateOf<Safe.Item?>(null) }
     var askDeleteOriginals by remember { mutableStateOf<List<Pair<Uri?, File?>>>(emptyList()) }
     var menu by remember { mutableStateOf(false) }
@@ -166,8 +169,9 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     }
 
     Scaffold(topBar = {
-        ToolBar(if (selected.isNotEmpty()) "${selected.size} gewählt" else "Tresor", nav, onBack = { if (selected.isNotEmpty()) selected.clear() else onBack() }) {
+        ToolBar(if (selected.isNotEmpty()) "${selected.size} gewählt" else "Tresor", nav, onBack = { if (selected.isNotEmpty()) selected.clear() else if (find != null) find = null else onBack() }) {
             if (Safe.open) {
+                if (selected.isEmpty() && find == null && Safe.items.isNotEmpty()) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                 if (selected.isNotEmpty()) {
                     IconButton(onClick = { exportTo.launch(null) }) { Icon(Icons.Rounded.Output, "Herausholen") }
                     IconButton(onClick = { dialog = "delete" }) { Icon(Icons.Rounded.Delete, "Löschen") }
@@ -235,11 +239,16 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                         textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 }
                 else -> Column {
+                    find?.let { q ->
+                        OutlinedTextField(q, { find = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), singleLine = true,
+                            placeholder = { Text("Name suchen") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                            trailingIcon = { IconButton(onClick = { find = null }) { Icon(Icons.Rounded.Close, "Suche schließen") } })
+                    }
                     Text("${Safe.items.size} Dateien · ${fmtSize(Safe.totalSize())} · verschlüsselt", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
                     LazyVerticalGrid(GridCells.Adaptive(108.dp), contentPadding = PaddingValues(10.dp, 4.dp, 10.dp, 88.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(Safe.items.sortedByDescending { it.added }, key = { it.id }) { it2 ->
+                        items(Safe.items.filter { i -> find.isNullOrBlank() || i.name.contains(find!!.trim(), true) }.sortedByDescending { it.added }, key = { it.id }) { it2 ->
                             val sel = it2.id in selected
                             val thumb by produceState<Bitmap?>(null, it2.id, Safe.version) {
                                 value = if (it2.hasThumb) withContext(Dispatchers.IO) { Safe.thumb(ctx, it2.id) } else null

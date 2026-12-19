@@ -141,6 +141,8 @@ class Nav {
     var pending by mutableStateOf<String?>(null)
 
     fun open(m: Mod, action: String? = null) {
+        from = null
+        searchBack = null
         pending = action
         current = m
         showSwitcher = false
@@ -149,6 +151,36 @@ class Nav {
     fun home() {
         current = null
         showSwitcher = false
+    }
+
+    /** The module that jumped into the open one (e.g. Kalender › Kalender-Einstellungen); back returns there. Null = start page. */
+    var from by mutableStateOf<Mod?>(null)
+    /** Words of the search whose hit opened this module; back shows that search again. */
+    var searchBack by mutableStateOf<String?>(null)
+    /** Set by [back] for the start page: open the search again with these words. */
+    var searchAgain by mutableStateOf<String?>(null)
+
+    /** Opens [m] from inside another module: back (gesture or arrow) at its top level returns to where it came from. */
+    fun jump(m: Mod, action: String? = null) {
+        val f = current
+        open(m, action)
+        from = f?.takeIf { it != m }
+    }
+
+    /** Opens [m] for a search hit: back returns to the search with the same words. */
+    fun fromSearch(m: Mod, action: String?, words: String) {
+        open(m, action)
+        searchBack = words
+    }
+
+    /** One level up from a module's top level: where it was opened from, else the start page. */
+    fun back() {
+        val f = from
+        val s = searchBack
+        from = null
+        searchBack = null
+        if (f != null && f != current) { pending = null; showSwitcher = false; current = f }
+        else { home(); if (s != null) searchAgain = s }
     }
 
     fun take(): String? = pending.also { pending = null }
@@ -199,7 +231,7 @@ fun ModuleTopBar(
     TopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
-            IconButton(onClick = onBack ?: { nav.home() }) {
+            IconButton(onClick = onBack ?: { nav.back() }) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück")
             }
         },

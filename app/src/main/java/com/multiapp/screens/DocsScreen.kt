@@ -20,12 +20,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.Label
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -133,7 +135,7 @@ private fun zipThumb(ctx: android.content.Context, f: File): Bitmap? {
 
 private data class DocInfo(val f: File, val name: String, val empty: Boolean, val sensitive: String?) {
     /** looks like passwords or keys and the person didn't say otherwise: no text preview anywhere */
-    val hide: Boolean get() = sensitive != null && f.absolutePath !in Docs.user.notSensitive
+    val hide: Boolean get() = sensitive != null && f.absolutePath !in Docs.user.notSensitive && !com.multiapp.data.Store.prefs.showSensitive
 }
 
 /**
@@ -165,15 +167,17 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     var storage by remember { mutableStateOf("Alle") }
     var type by remember { mutableStateOf("Alle") }
     var size by remember { mutableStateOf("Alle") }
-    var sel by remember { mutableStateOf(SEL_ALL) }
+    var sel by remember { mutableStateOf(DocsSel.last) }
+    LaunchedEffect(sel) { DocsSel.last = sel }
     var search by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var tagFor by remember { mutableStateOf<File?>(null) }
     var cleanAsk by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = search != null || showAll || sel != SEL_ALL) {
-        when { search != null -> search = null; showAll -> showAll = false; else -> sel = SEL_ALL }
+    // Back closes the search or "Alle Dokumente"; a chosen filter stays (back then leaves, like the arrow)
+    BackHandler(enabled = search != null || showAll) {
+        if (search != null) search = null else showAll = false
     }
 
     fun open(f: File) { Docs.opened(ctx, f); onOpen(f) }
@@ -241,6 +245,8 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                             HelpMenuItem(Mod.DATEIEN) { menu = false }
                         }
                     }
+                    // the area switcher, as in every other area
+                    IconButton(onClick = { nav.showSwitcher = true }) { Icon(Icons.Rounded.Apps, "Modul wechseln") }
                 },
             )
         },
@@ -305,7 +311,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                     val head: LazyListScope.() -> Unit = {
                         if (u.sensitiveHint && sensitive.isNotEmpty() && sel != SEL_SENS) item("sens") {
                             SensitiveBanner(sensitive.size, onShow = { sel = SEL_SENS }, onSafe = {
-                                nav.open(Mod.TRESOR, "add:" + sensitive.joinToString("\n") { it.f.absolutePath })
+                                nav.jump(Mod.TRESOR, "add:" + sensitive.joinToString("\n") { it.f.absolutePath })
                             }, onNever = { Docs.change(ctx) { it.copy(notSensitive = it.notSensitive + sensitive.map { s -> s.f.absolutePath }) } })
                         }
                         val empties = all.count { it.empty }
@@ -323,10 +329,12 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                         }
                     }
                     when {
-                        u.view == 2 || (showAll && u.allGrid) -> DocGrid(shown, head, ::open)
+                        u.view == 2 || (showAll && u.allGrid) -> DocGrid(shown, head, ::open,
+                            recent = if (!filtered && !showAll) recentOf(all, u) else emptyList(), u = u, onAll = { sel = SEL_RECENT })
                         u.view == 0 && !filtered && !showAll -> Overview(all, u, head, rowFn, onType = { type = it.label }, onSel = { sel = it }, onAll = { showAll = true },
                             onOpen = ::open, onDir = onDir)
-                        else -> DocList(shown, u, head, rowFn, recentOnTop = u.view == 1 && !filtered && !showAll, all = all, onOpen = ::open)
+                        else -> DocList(shown, u, head, rowFn, recentOnTop = u.view == 1 && !filtered && !showAll, all = all, onOpen = ::open,
+                            onAll = { sel = SEL_RECENT })
                     }
                 }
             }
@@ -407,7 +415,7 @@ private fun DocRow(d: DocInfo, u: Docs.User, onOpen: () -> Unit, onTags: () -> U
             DropdownMenuItem(text = { Text("Tags …") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Label, null) }, onClick = { m = false; onTags() })
             DropdownMenuItem(text = { Text("Teilen") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { m = false; FileOps.share(ctx, listOf(f)) })
             DropdownMenuItem(text = { Text("Im Ordner zeigen") }, leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, onClick = { m = false; f.parentFile?.let(onDir) })
-            DropdownMenuItem(text = { Text("In den Tresor") }, leadingIcon = { Icon(Icons.Rounded.Lock, null) }, onClick = { m = false; nav.open(Mod.TRESOR, "add:" + f.absolutePath) })
+            DropdownMenuItem(text = { Text("In den Tresor") }, leadingIcon = { Icon(Icons.Rounded.Lock, null) }, onClick = { m = false; nav.jump(Mod.TRESOR, "add:" + f.absolutePath) })
             if (sens) DropdownMenuItem(text = { Text("Nicht sensibel") }, leadingIcon = { Icon(Icons.Rounded.DoNotDisturbOn, null) },
                 onClick = { m = false; Docs.change(ctx) { it.copy(notSensitive = it.notSensitive + f.absolutePath) } })
             DropdownMenuItem(text = { Text("In den Papierkorb") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = {
@@ -423,15 +431,14 @@ fun tagColor(t: String): Color = TAG_COLORS[(t.lowercase().hashCode() and 0x7fff
 
 @Composable
 private fun DocList(list: List<DocInfo>, u: Docs.User, head: LazyListScope.() -> Unit, row: @Composable (DocInfo) -> Unit, recentOnTop: Boolean, all: List<DocInfo>,
-                    onOpen: (File) -> Unit) {
+                    onOpen: (File) -> Unit, onAll: () -> Unit = {}) {
     val ctx = LocalContext.current
     LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
         head()
         if (recentOnTop) {
-            val rec = all.filter { it.f.absolutePath in u.recent }.sortedByDescending { u.recent[it.f.absolutePath] ?: 0L }.take(3)
+            val rec = recentOf(all, u)
             if (rec.isNotEmpty()) {
-                item("rh") { Header("Zuletzt geöffnet") }
-                items(rec, key = { "r:" + it.f.absolutePath }) { row(it) }
+                item("r") { RecentStrip(rec, u, onAll = onAll, onOpen = onOpen) }
                 item("ah") { Header("Alle · ${list.size}") }
             }
         }
@@ -469,11 +476,24 @@ private fun Header(t: String, end: String? = null, onEnd: (() -> Unit)? = null) 
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DocGrid(list: List<DocInfo>, head: LazyListScope.() -> Unit, onOpen: (File) -> Unit) {
+private fun DocGrid(list: List<DocInfo>, head: LazyListScope.() -> Unit, onOpen: (File) -> Unit, recent: List<DocInfo> = emptyList(), u: Docs.User? = null,
+                    onAll: () -> Unit = {}) {
     Column {
         LazyColumn(Modifier.heightIn(max = 400.dp)) { head() }
         LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 110.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // "Zuletzt geöffnet" above the grid, as in the overview
+            if (recent.isNotEmpty() && u != null) item(key = "recent", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                // full width: undo the grid's side padding so the row lines up with the overview
+                Column(Modifier.layout { m, c ->
+                    val extra = 28.dp.roundToPx()
+                    val pl = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+                    layout(c.maxWidth, pl.height) { pl.place(-extra / 2, 0) }
+                }) {
+                    RecentStrip(recent, u, onAll, onOpen)
+                    Header("Alle Dokumente · ${list.size}")
+                }
+            }
             items(list.size, key = { list[it].f.absolutePath }) { i ->
                 val d = list[i]
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -489,12 +509,32 @@ private fun DocGrid(list: List<DocInfo>, head: LazyListScope.() -> Unit, onOpen:
     }
 }
 
+/** "Zuletzt geöffnet": the same row of first pages in the overview, the list and the grid. */
+@Composable
+private fun RecentStrip(recent: List<DocInfo>, u: Docs.User, onAll: () -> Unit, onOpen: (File) -> Unit) {
+    Column {
+        Header("Zuletzt geöffnet", "Alle", onEnd = onAll)
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(recent, key = { it.f.absolutePath }) { d ->
+                Column(Modifier.width(84.dp).clip(rs(8)).clickable { onOpen(d.f) }) {
+                    DocPage(d.f, 84.dp, 106.dp, hidden = d.hide)
+                    Text(d.name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(relTime(u.recent[d.f.absolutePath] ?: 0L), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+private fun recentOf(all: List<DocInfo>, u: Docs.User): List<DocInfo> =
+    all.filter { it.f.absolutePath in u.recent }.sortedByDescending { u.recent[it.f.absolutePath] ?: 0L }.take(12)
+
 @Composable
 private fun Overview(all: List<DocInfo>, u: Docs.User, head: LazyListScope.() -> Unit, row: @Composable (DocInfo) -> Unit, onType: (Docs.Type) -> Unit,
                      onSel: (String) -> Unit, onAll: () -> Unit, onOpen: (File) -> Unit, onDir: (File) -> Unit) {
     val ctx = LocalContext.current
     val shownAll = if (u.showEmpty) all else all.filter { !it.empty }
-    val recent = remember(all, u.recent) { all.filter { it.f.absolutePath in u.recent }.sortedByDescending { u.recent[it.f.absolutePath] ?: 0L }.take(12) }
+    val recent = remember(all, u.recent) { recentOf(all, u) }
     val favs = remember(all, u.fav) { all.filter { it.f.absolutePath in u.fav } }
     val projects = remember(all) {
         all.groupBy { it.f.parentFile }.filter { (d, l) -> d != null && l.size >= 2 && d.name !in setOf("Download", "Documents", "0") }
@@ -502,20 +542,7 @@ private fun Overview(all: List<DocInfo>, u: Docs.User, head: LazyListScope.() ->
     }
     LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
         head()
-        if (recent.isNotEmpty()) {
-            item("rh") { Header("Zuletzt geöffnet", "Alle", onEnd = { onSel(SEL_RECENT) }) }
-            item("r") {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(recent, key = { it.f.absolutePath }) { d ->
-                        Column(Modifier.width(84.dp).clip(rs(8)).clickable { onOpen(d.f) }) {
-                            DocPage(d.f, 84.dp, 106.dp, hidden = d.hide)
-                            Text(d.name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(relTime(u.recent[d.f.absolutePath] ?: 0L), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        }
+        if (recent.isNotEmpty()) item("r") { RecentStrip(recent, u, onAll = { onSel(SEL_RECENT) }, onOpen = onOpen) }
         if (favs.isNotEmpty()) {
             item("fh") { Header("Favoriten", if (favs.size > 5) "Alle ${favs.size}" else null, onEnd = { onSel(SEL_FAV) }) }
             items(favs.take(5), key = { "f:" + it.f.absolutePath }) { row(it) }
@@ -638,3 +665,6 @@ private fun TagDialog(f: File, onDismiss: () -> Unit) {
         confirmButton = { TextButton(onClick = { Docs.setTags(ctx, f, (chosen + listOfNotNull(new.trim().takeIf { it.isNotBlank() })).toList()); onDismiss() }) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
 }
+
+/** The selection chosen last in Dokumente; kept while the app runs. */
+private object DocsSel { var last: String = SEL_ALL }

@@ -141,7 +141,7 @@ fun SheetViewer(file: File, o: Open, onClose: () -> Unit) {
         r.size > 1 && r[0].count { it.isNotBlank() } >= maxOf(1, r[0].size / 2) && r[0].none { isNumberCell(it) }
     }
     val headerRow = headerSet ?: guess
-    ViewerScaffold(file.name, cur?.let { "${it.rows.size} Zeilen · ${it.cols} Spalten" + if (it.rows.size >= Sheets.MAX_ROWS) " (gekürzt)" else "" }, onClose, actions = {
+    ViewerScaffold(file.name, cur?.let { "${it.rows.size} Zeilen · ${it.cols} Spalten" + if (it.rows.size >= Sheets.MAX_ROWS) " (gekürzt)" else "" }, { if (q != null) q = null else onClose() }, actions = {
         IconButton(onClick = { q = if (q == null) "" else null }) { Icon(Icons.Rounded.Search, "Suchen") }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
