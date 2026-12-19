@@ -385,33 +385,10 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
 
 // ------------------------------------------------------------------------------------------------ music
 
-/** Small player bar shown at the bottom of Dateien while music plays. */
+/** Small player shown at the bottom of Dateien while music plays. */
 @Composable
-fun MusicBar() {
-    val f = Music.current ?: return
-    var pos by remember { mutableStateOf(0 to 0) }
-    LaunchedEffect(f, Music.playing) { while (true) { pos = Music.position(); delay(500) } }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text(f.nameWithoutExtension, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                    Text("${mmss(pos.first)} / ${mmss(pos.second)} · ${Music.index + 1} von ${Music.queue.size}", fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                IconButton(onClick = { Music.prev() }) { Icon(Icons.Rounded.SkipPrevious, "Zurück") }
-                IconButton(onClick = { Music.toggle() }) { Icon(if (Music.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (Music.playing) "Pause" else "Abspielen") }
-                IconButton(onClick = { Music.next() }) { Icon(Icons.Rounded.SkipNext, "Weiter") }
-                IconButton(onClick = { Music.stop() }) { Icon(Icons.Rounded.Close, "Stopp") }
-            }
-            if (pos.second > 0) Slider(pos.first.toFloat(), { Music.seek(it.toInt()); pos = it.toInt() to pos.second }, valueRange = 0f..pos.second.toFloat(),
-                modifier = Modifier.height(24.dp))
-        }
-    }
-}
+fun MusicBar() = MiniPlayer()
 
-private fun mmss(ms: Int) = "%d:%02d".format(ms / 60000, (ms / 1000) % 60)
 
 // ------------------------------------------------------------------------------------------------ copy conflicts
 

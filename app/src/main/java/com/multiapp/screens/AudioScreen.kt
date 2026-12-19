@@ -1,0 +1,982 @@
+package com.multiapp.screens
+
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.multiapp.data.AudioLib
+import com.multiapp.data.Music
+import com.multiapp.data.Volumes
+import com.multiapp.ui.EmptyState
+import com.multiapp.ui.FitText
+import com.multiapp.ui.Mod
+import com.multiapp.ui.rememberFitGroup
+import com.multiapp.ui.rs
+import com.multiapp.ui.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+private val TILE = listOf(0xFF5E3FC4, 0xFF1F6E7A, 0xFF2F6B3A, 0xFF8A3A4A, 0xFF8A6A2A, 0xFFC2185B, 0xFF3755C3, 0xFFD9622B, 0xFF00796B, 0xFF6B4FBB)
+    .map { Color(it) }
+private val TABS = listOf("Start", "Titel", "Alben", "Künstler", "Ordner", "Playlists")
+
+fun tileColor(key: String): Color = TILE[AudioLib.tileColour(key) % TILE.size]
+
+fun mmss(ms: Long): String {
+    val s = ms / 1000
+    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+}
+
+fun minutesText(ms: Long): String {
+    val m = (ms / 60000).toInt()
+    return if (m >= 60) "${m / 60} Std. ${m % 60} Min." else "$m Min."
+}
+
+/** Album picture: own, embedded or from the folder; otherwise a coloured tile with the first letter. */
+@Composable
+fun AudioArt(key: String, title: String, first: File?, folder: File?, size: Dp, corner: Int = 12, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val v = AudioLib.coverVersion
+    val bmp by produceState<Bitmap?>(null, key, v, AudioLib.user.covers[key]) {
+        value = withContext(Dispatchers.IO) { runCatching { AudioLib.coverFor(ctx, key, first, folder) }.getOrNull() }
+    }
+    val b = bmp
+    val m = modifier.size(size).clip(rs(corner))
+    if (b != null) Image(b.asImageBitmap(), null, m, contentScale = ContentScale.Crop)
+    else {
+        val c = tileColor(key)
+        Box(m.background(Brush.linearGradient(listOf(c, c.copy(alpha = .55f)))), contentAlignment = Alignment.Center) {
+            Text(title.trim().firstOrNull()?.uppercase() ?: "♪", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * .42f).sp)
+        }
+    }
+}
+
+@Composable
+private fun AlbumArt(a: AudioLib.Album, size: Dp, corner: Int = 12) = AudioArt(a.key, a.title, a.tracks.firstOrNull()?.file, a.folder, size, corner)
+
+@Composable
+fun TrackArt(f: File, size: Dp, corner: Int = 10) {
+    val t = AudioLib.trackOrGuess(f)
+    AudioArt(t.albumKey, t.album, f, f.parentFile, size, corner)
+}
+
+private sealed class APage {
+    data class Album(val key: String) : APage()
+    data class Folder(val dir: File) : APage()
+    data class Artist(val name: String) : APage()
+    data class List(val name: String) : APage()
+}
+
+/**
+ * Dateien › Audio as a music library: shelves on Start, then Titel, Alben, Künstler, Ordner and Playlists.
+ * Audiobooks and podcasts remember where you stopped; ringtones and notification sounds stay out unless switched on.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AudioBody(onBack: () -> Unit, onFiles: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { AudioLib.load(ctx); withContext(Dispatchers.IO) { AudioLib.scan(ctx) } }
+    val u = AudioLib.user
+    val vols = remember { runCatching { Volumes.all(ctx) }.getOrDefault(emptyList()) }
+    var page by remember { mutableStateOf<APage?>(null) }
+    var search by remember { mutableStateOf<String?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    var bookDialog by remember { mutableStateOf(false) }
+    var importDialog by remember { mutableStateOf(false) }
+    var newList by remember { mutableStateOf<List<String>?>(null) }
+    var addTo by remember { mutableStateOf<List<String>?>(null) }
+
+    if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
+
+    BackHandler(enabled = page != null || search != null) { if (page != null) page = null else search = null }
+
+    val all = AudioLib.tracks
+    val base = remember(all, u.showTones, u.storage, u.type, u.folderKind, u.bookMode, u.longMin) {
+        all.filter { t ->
+            (!t.tone || u.showTones) && (u.storage == "Alle" || storageName(t.file, vols) == u.storage) && when (u.type) {
+                "Musik" -> !t.tone && AudioLib.kind(t) == AudioLib.Kind.MUSIC
+                "Hörbücher" -> !t.tone && AudioLib.kind(t) != AudioLib.Kind.MUSIC
+                "Töne" -> t.tone
+                else -> true
+            }
+        }
+    }
+    val albums = remember(base) { AudioLib.albums(base) }
+
+    fun playAll(list: List<File>, i: Int = 0, shuffled: Boolean = false) = Music.playQueue(ctx, list, i, shuffled)
+    val actions = TrackActions(
+        onNext = { Music.playNext(ctx, listOf(it)); toast(ctx, "Wird als Nächstes gespielt") },
+        onQueue = { Music.enqueue(ctx, listOf(it)); toast(ctx, "Zur Warteschlange hinzugefügt") },
+        onPlaylist = { addTo = listOf(it.absolutePath) },
+        onAlbum = { f -> AudioLib.track(f)?.let { page = APage.Album(it.albumKey) } },
+    )
+
+    page?.let { p ->
+        when (p) {
+            is APage.Album -> albums.firstOrNull { it.key == p.key }?.let { a -> AlbumPage(a, onBack = { page = null }, actions = actions, onSaveList = { newList = it }) }
+                ?: run { page = null }
+            is APage.Folder -> AlbumPage(AudioLib.folderAlbum(p.dir, base), onBack = { page = null }, actions = actions, onSaveList = { newList = it })
+            is APage.Artist -> ArtistPage(p.name, base, onBack = { page = null }, onAlbum = { page = APage.Album(it.key) }, actions = actions)
+            is APage.List -> PlaylistPage(p.name, base, onBack = { page = null }, actions = actions)
+        }
+        addTo?.let { paths -> AddToPlaylistDialog(paths, onDismiss = { addTo = null }, onNew = { addTo = null; newList = paths }) }
+        newList?.let { paths -> NameDialog("Neue Playlist", "") { n -> newList = null; if (!n.isNullOrBlank()) { AudioLib.addPlaylist(ctx, n, paths); toast(ctx, "Playlist „${n.trim()}“ gespeichert") } } }
+        return
+    }
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                navigationIcon = { IconButton(onClick = { if (search != null) search = null else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
+                title = {
+                    if (search != null) OutlinedTextField(search!!, { search = it }, singleLine = true, placeholder = { Text("Titel, Künstler, Album") }, modifier = Modifier.fillMaxWidth())
+                    else Text("Audio")
+                },
+                actions = {
+                    if (search == null) IconButton(onClick = { search = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem(text = { Text("Klingel- und Systemtöne zeigen") }, leadingIcon = { Icon(Icons.Rounded.Notifications, null) },
+                                trailingIcon = { Switch(u.showTones, null) },
+                                onClick = { AudioLib.change(ctx) { it.copy(showTones = !it.showTones, type = if (it.type == "Töne") "Alle" else it.type) } })
+                            DropdownMenuItem(text = { Text("Hörbücher und Podcasts erkennen …") }, leadingIcon = { Icon(Icons.Rounded.AutoStories, null) },
+                                onClick = { menu = false; bookDialog = true })
+                            DropdownMenuItem(text = { Text("Playlist importieren (.m3u)") }, leadingIcon = { Icon(Icons.Rounded.FileOpen, null) },
+                                onClick = { menu = false; importDialog = true })
+                            DropdownMenuItem(text = { Text("Neu einlesen") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = {
+                                menu = false; scope.launch { withContext(Dispatchers.IO) { AudioLib.scan(ctx) } }
+                            })
+                            DropdownMenuItem(text = { Text("Als Dateiliste") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) }, onClick = { menu = false; onFiles() })
+                            HelpMenuItem(Mod.DATEIEN) { menu = false }
+                        }
+                    }
+                },
+            )
+        },
+        bottomBar = { if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            val q = search
+            if (q != null) {
+                val hits = remember(q, base) { if (q.isBlank()) emptyList() else base.filter { it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true) } }
+                TrackList(hits, actions, onPlay = { i -> playAll(hits.map { it.file }, i) })
+                return@Column
+            }
+            val types = listOf("Alle", "Musik", "Hörbücher") + if (u.showTones) listOf("Töne") else emptyList()
+            FilterBar(listOf(
+                FilterSection("Speicher", storageOptions(vols), u.storage) { v -> AudioLib.change(ctx) { it.copy(storage = v) } },
+                FilterSection("Art", types, u.type) { v -> AudioLib.change(ctx) { it.copy(type = v) } },
+            ))
+            val fit = rememberFitGroup()
+            TabRow(u.tab.coerceIn(0, TABS.lastIndex), containerColor = Color.Transparent) {
+                TABS.forEachIndexed { i, t ->
+                    Tab(u.tab == i, { AudioLib.change(ctx) { it.copy(tab = i) } }, text = { FitText(t, group = fit, style = MaterialTheme.typography.labelLarge) })
+                }
+            }
+            when {
+                all.isEmpty() && AudioLib.scanning -> Text("Suche Musik …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                all.isEmpty() -> EmptyState(Icons.Rounded.MusicNote, Color(0xFF9C5FC9), "Keine Musik gefunden",
+                    "MP3, M4A, FLAC, OGG und andere Audiodateien auf dem Handy erscheinen hier nach Alben, Künstlern und Ordnern sortiert.")
+                else -> when (u.tab) {
+                    0 -> StartTab(base, albums, onAlbum = { page = APage.Album(it.key) }, onFolder = { page = APage.Folder(it) }, onPlay = { l, i -> playAll(l, i) })
+                    1 -> {
+                        val sorted = remember(base) { base.sortedBy { it.title.lowercase() } }
+                        TrackList(sorted, actions, onPlay = { i -> playAll(sorted.map { it.file }, i) })
+                    }
+                    2 -> AlbumGrid(albums) { page = APage.Album(it.key) }
+                    3 -> ArtistList(base) { page = APage.Artist(it) }
+                    4 -> FolderList(base) { page = APage.Folder(it) }
+                    else -> PlaylistsTab(base, onOpen = { page = APage.List(it) }, onNew = { newList = emptyList() }, onImport = { importDialog = true })
+                }
+            }
+        }
+    }
+
+    if (bookDialog) BookModeDialog { bookDialog = false }
+    if (importDialog) ImportM3uDialog { importDialog = false }
+    addTo?.let { paths -> AddToPlaylistDialog(paths, onDismiss = { addTo = null }, onNew = { addTo = null; newList = paths }) }
+    newList?.let { paths -> NameDialog("Neue Playlist", "") { n -> newList = null; if (!n.isNullOrBlank()) { AudioLib.addPlaylist(ctx, n, paths); toast(ctx, "Playlist „${n.trim()}“ gespeichert") } } }
+}
+
+private class TrackActions(val onNext: (File) -> Unit, val onQueue: (File) -> Unit, val onPlaylist: (File) -> Unit, val onAlbum: ((File) -> Unit)?)
+
+// ------------------------------------------------------------------------------------------------ Start
+
+@Composable
+private fun StartTab(base: List<AudioLib.Track>, albums: List<AudioLib.Album>, onAlbum: (AudioLib.Album) -> Unit, onFolder: (File) -> Unit,
+                     onPlay: (List<File>, Int) -> Unit) {
+    val u = AudioLib.user
+    val books = remember(base, u.folderKind, u.bookMode) { base.filter { !it.tone && AudioLib.kind(it) != AudioLib.Kind.MUSIC } }
+    val cont = remember(books, u.pos, u.last) {
+        books.filter { (u.pos[it.path] ?: 0L) > 0 && it.path !in u.done }.maxByOrNull { u.last[it.path] ?: 0L }
+    }
+    val recent = remember(albums, u.last) {
+        albums.map { a -> a to (a.tracks.maxOfOrNull { u.last[it.path] ?: 0L } ?: 0L) }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
+    }
+    val newest = remember(albums) { albums.sortedByDescending { it.added } }
+    val bookAlbums = remember(books) {
+        books.groupBy { it.file.parentFile }.mapNotNull { (d, _) -> d?.let { AudioLib.folderAlbum(it, books) } }.sortedByDescending { a -> a.tracks.maxOfOrNull { u.last[it.path] ?: 0L } ?: 0L }
+    }
+    val most = remember(albums, u.plays) {
+        albums.map { a -> a to a.tracks.sumOf { u.plays[it.path] ?: 0 } }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
+    }
+    LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
+        cont?.let { t ->
+            item("cont") {
+                val folder = t.file.parentFile
+                Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .92f),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).clickable {
+                        folder?.let { d -> val a = AudioLib.folderAlbum(d, base); onPlay(a.tracks.map { it.file }, a.tracks.indexOfFirst { it.path == t.path }.coerceAtLeast(0)) }
+                    }) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TrackArt(t.file, 64.dp, 8)
+                        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                            Text("Weiterhören", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                            Text(t.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val pos = u.pos[t.path] ?: 0L
+                            Text("bei ${mmss(pos)} · noch ${minutesText((t.duration - pos).coerceAtLeast(0))}", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            LinearProgressIndicator(progress = { AudioLib.progress(t) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                        }
+                        Icon(Icons.Rounded.PlayCircle, "Weiterhören", Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+        if (recent.isNotEmpty()) item("recent") { AlbumShelf("Zuletzt gespielt", recent, onAlbum) }
+        if (bookAlbums.isNotEmpty()) item("books") {
+            AlbumShelf("Hörbücher und Podcasts", bookAlbums, { a -> a.folder?.let(onFolder) ?: onAlbum(a) }, sub = { a ->
+                val d = a.tracks.count { it.path in u.done }
+                if (d == a.tracks.size) "Gehört" else "$d von ${a.tracks.size} gehört"
+            })
+        }
+        if (newest.isNotEmpty()) item("new") { AlbumShelf("Neu hinzugefügt", newest, onAlbum) }
+        if (most.isNotEmpty()) item("most") { AlbumShelf("Meistgespielt", most, onAlbum) }
+        if (recent.isEmpty() && most.isEmpty()) item("all") {
+            Text("Alle Alben", Modifier.padding(start = 18.dp, top = 10.dp, bottom = 4.dp), style = MaterialTheme.typography.titleMedium)
+        }
+        if (recent.isEmpty() && most.isEmpty()) items(albums.chunked(2), key = { "r:" + it.first().key }) { row ->
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { a -> AlbumCard(a, Modifier.weight(1f), onAlbum) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumShelf(title: String, list: List<AudioLib.Album>, onAlbum: (AudioLib.Album) -> Unit, sub: ((AudioLib.Album) -> String)? = null) {
+    Column(Modifier.padding(vertical = 6.dp)) {
+        Text(title, Modifier.padding(start = 18.dp, top = 6.dp, bottom = 6.dp), style = MaterialTheme.typography.titleMedium)
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(list.take(30), key = { it.key }) { a ->
+                Column(Modifier.width(112.dp).clip(rs(12)).clickable { onAlbum(a) }) {
+                    AlbumArt(a, 112.dp)
+                    Text(a.title, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(sub?.invoke(a) ?: a.artist.ifBlank { "${a.tracks.size} Titel" }, style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumCard(a: AudioLib.Album, modifier: Modifier, onAlbum: (AudioLib.Album) -> Unit) {
+    BoxWithConstraints(modifier) {
+        Column(Modifier.fillMaxWidth().clip(rs(12)).clickable { onAlbum(a) }) {
+            AlbumArt(a, maxWidth)
+            Text(a.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOf(a.artist, "${a.tracks.size} Titel").filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun AlbumGrid(albums: List<AudioLib.Album>, onAlbum: (AudioLib.Album) -> Unit) {
+    LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 110.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        items(albums.size, key = { albums[it].key }) { i -> AlbumCard(albums[i], Modifier.fillMaxWidth(), onAlbum) }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ lists
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = null, art: Boolean = true, onClick: () -> Unit,
+                     extra: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null) {
+    val ctx = LocalContext.current
+    var m by remember { mutableStateOf(false) }
+    val now = Music.current?.absolutePath == t.path
+    val book = AudioLib.kind(t) != AudioLib.Kind.MUSIC
+    val prog = if (book) AudioLib.progress(t) else 0f
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { m = true }).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (number != null) Text(if (number > 0) "$number" else "–", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium)
+        else if (art) TrackArt(t.file, 44.dp, 8)
+        Column(Modifier.weight(1f).padding(start = if (number != null) 4.dp else 14.dp)) {
+            Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (now) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                fontWeight = if (now) FontWeight.Medium else FontWeight.Normal)
+            val sub = when {
+                book && t.path in AudioLib.user.done -> "Gehört"
+                book && prog > 0f -> "weiter bei ${mmss(AudioLib.position(t))} von ${mmss(t.duration)}"
+                number != null -> t.artist
+                else -> listOf(t.artist, t.album).filter { it.isNotBlank() }.joinToString(" · ")
+            }
+            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (book && prog > 0f && prog < 1f) LinearProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxWidth(.7f).padding(top = 4.dp))
+        }
+        if (t.path in AudioLib.user.fav) Icon(Icons.Rounded.Favorite, "Favorit", Modifier.size(16.dp), tint = Color(0xFFE05D8C))
+        if (book && t.path in AudioLib.user.done) Icon(Icons.Rounded.CheckCircle, "Gehört", Modifier.padding(start = 6.dp).size(20.dp), tint = Color(0xFF6FCF97))
+        else if (t.duration > 0) Text(mmss(t.duration), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box {
+            IconButton(onClick = { m = true }) { Icon(Icons.Rounded.MoreVert, "Mehr", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            DropdownMenu(m, { m = false }) {
+                DropdownMenuItem(text = { Text("Als Nächstes abspielen") }, leadingIcon = { Icon(Icons.Rounded.SkipNext, null) }, onClick = { m = false; actions.onNext(t.file) })
+                DropdownMenuItem(text = { Text("Zur Warteschlange") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null) }, onClick = { m = false; actions.onQueue(t.file) })
+                DropdownMenuItem(text = { Text("Zu einer Playlist …") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null) }, onClick = { m = false; actions.onPlaylist(t.file) })
+                val fav = t.path in AudioLib.user.fav
+                DropdownMenuItem(text = { Text(if (fav) "Kein Favorit mehr" else "Favorit") }, leadingIcon = { Icon(if (fav) Icons.Rounded.FavoriteBorder else Icons.Rounded.Favorite, null) },
+                    onClick = { m = false; AudioLib.toggleFav(ctx, t.file) })
+                if (book) {
+                    val done = t.path in AudioLib.user.done
+                    DropdownMenuItem(text = { Text(if (done) "Als ungehört markieren" else "Als gehört markieren") }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) },
+                        onClick = { m = false; AudioLib.setDone(ctx, t, !done) })
+                }
+                actions.onAlbum?.let { go -> DropdownMenuItem(text = { Text("Zum Album") }, leadingIcon = { Icon(Icons.Rounded.Album, null) }, onClick = { m = false; go(t.file) }) }
+                extra?.invoke(this) { m = false }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackList(list: List<AudioLib.Track>, actions: TrackActions, onPlay: (Int) -> Unit) {
+    if (list.isEmpty()) { Text("Nichts gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
+        itemsIndexed(list, key = { _, t -> t.path }) { i, t -> TrackRow(t, actions, onClick = { onPlay(i) }) }
+    }
+}
+
+@Composable
+private fun ArtistList(base: List<AudioLib.Track>, onOpen: (String) -> Unit) {
+    val artists = remember(base) {
+        base.filter { !it.tone }.groupBy { it.artist.ifBlank { "Unbekannter Künstler" } }.map { (k, l) -> Triple(k, l.size, l.map { it.albumKey }.distinct().size) }
+            .sortedBy { it.first.lowercase() }
+    }
+    LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
+        items(artists, key = { it.first }) { (name, n, albums) ->
+            ListItem(headlineContent = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = { Text("$albums ${if (albums == 1) "Album" else "Alben"} · $n Titel") },
+                leadingContent = {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(tileColor(name)), contentAlignment = Alignment.Center) {
+                        Text(name.first().uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickable { onOpen(name) })
+        }
+    }
+}
+
+@Composable
+private fun FolderList(base: List<AudioLib.Track>, onOpen: (File) -> Unit) {
+    val dirs = remember(base) { base.groupBy { it.file.parentFile }.mapNotNull { (d, l) -> d?.let { it to l } }.sortedBy { it.first.name.lowercase() } }
+    LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
+        items(dirs, key = { it.first.absolutePath }) { (d, l) ->
+            val k = AudioLib.kind(l.first())
+            ListItem(headlineContent = { Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = { Text("${l.size} ${if (l.first().tone) "Töne" else "Titel"} · ${minutesText(l.sumOf { it.duration })}" + if (k != AudioLib.Kind.MUSIC) " · ${k.label}" else "") },
+                leadingContent = { AudioArt("dir|${d.absolutePath}", d.name, l.first().file, d, 44.dp, 10) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickable { onOpen(d) })
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ album / folder page
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActions, onSaveList: (List<String>) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    var coverSheet by remember { mutableStateOf(false) }
+    var rename by remember { mutableStateOf<List<Pair<File, File>>?>(null) }
+    BackHandler(onBack = onBack)
+    val tracks = a.tracks
+    val book = tracks.isNotEmpty() && tracks.all { AudioLib.kind(it) != AudioLib.Kind.MUSIC }
+    val files = tracks.map { it.file }
+    val resume = if (book) tracks.indexOfFirst { it.path !in AudioLib.user.done }.takeIf { it >= 0 } else null
+    if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
+    Scaffold(
+        containerColor = Color.Transparent,
+        topBar = {
+            TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
+                title = {},
+                actions = {
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem(text = { Text("Cover ändern") }, leadingIcon = { Icon(Icons.Rounded.Image, null) }, onClick = { menu = false; coverSheet = true })
+                            val plan = remember(a) { AudioLib.renamePlan(a) }
+                            if (plan.isNotEmpty() && tracks.any { it.tagged }) DropdownMenuItem(text = { Text("Dateien nach Tags umbenennen …") }, leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) },
+                                onClick = { menu = false; rename = plan })
+                            DropdownMenuItem(text = { Text("Als Playlist speichern") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null) }, onClick = { menu = false; onSaveList(files.map { it.absolutePath }) })
+                            DropdownMenuItem(text = { Text("Alles zur Warteschlange") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null) }, onClick = { menu = false; Music.enqueue(ctx, files) })
+                            a.folder?.let { d ->
+                                HorizontalDivider()
+                                val cur = AudioLib.user.folderKind[d.absolutePath]
+                                listOf("book" to "Als Hörbuch behandeln", "podcast" to "Als Podcast behandeln", "music" to "Als Musik behandeln").forEach { (k, l) ->
+                                    DropdownMenuItem(text = { Text(l) }, trailingIcon = { if (cur == k) Icon(Icons.Rounded.Check, null) }, onClick = {
+                                        menu = false; AudioLib.change(ctx) { u -> if (cur == k) u.copy(folderKind = u.folderKind - d.absolutePath) else u.copy(folderKind = u.folderKind + (d.absolutePath to k)) }
+                                    })
+                                }
+                            }
+                        }
+                    }
+                })
+        },
+        bottomBar = { if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
+    ) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
+            item("head") {
+                Row(Modifier.padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
+                    AlbumArt(a, 128.dp, 14)
+                    Column(Modifier.padding(start = 16.dp)) {
+                        Text(a.title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        if (a.artist.isNotBlank()) Text(a.artist, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${tracks.size} Titel · ${minutesText(a.duration)}" + if (book) " · ${tracks.count { it.path in AudioLib.user.done }} gehört" else "",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Row(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { Music.playQueue(ctx, files, resume ?: 0) }) {
+                        Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp))
+                        Text(if (resume != null && resume > 0 || (resume == 0 && AudioLib.position(tracks[0]) > 0)) "Weiterhören" else "Abspielen")
+                    }
+                    if (!book) OutlinedButton(onClick = { Music.playQueue(ctx, files, (files.indices).random(), shuffled = true) }) {
+                        Icon(Icons.Rounded.Shuffle, null); Spacer(Modifier.width(6.dp)); Text("Zufällig")
+                    }
+                }
+            }
+            itemsIndexed(tracks, key = { _, t -> t.path }) { i, t ->
+                TrackRow(t, actions.let { TrackActions(it.onNext, it.onQueue, it.onPlaylist, null) }, number = t.track.takeIf { !book } ?: (i + 1), onClick = { Music.playQueue(ctx, files, i) })
+            }
+        }
+    }
+    if (coverSheet) CoverSheet(a) { coverSheet = false }
+    rename?.let { plan ->
+        AlertDialog(onDismissRequest = { rename = null },
+            title = { Text("Dateien nach Tags umbenennen?") },
+            text = {
+                Column {
+                    Text("${plan.size} Dateien bekommen Namen aus ihren Tags. Andere Apps sehen die neuen Namen.")
+                    plan.take(4).forEach { (o, n) -> Text("„${o.name}“ → „${n.name}“", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall) }
+                    if (plan.size > 4) Text("und ${plan.size - 4} weitere", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    rename = null
+                    scope.launch {
+                        val n = withContext(Dispatchers.IO) { AudioLib.rename(ctx, plan) }
+                        toast(ctx, "$n Dateien umbenannt")
+                    }
+                }) { Text("Umbenennen") }
+            },
+            dismissButton = { TextButton(onClick = { rename = null }) { Text("Abbrechen") } })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ArtistPage(name: String, base: List<AudioLib.Track>, onBack: () -> Unit, onAlbum: (AudioLib.Album) -> Unit, actions: TrackActions) {
+    val ctx = LocalContext.current
+    BackHandler(onBack = onBack)
+    if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
+    val tracks = remember(base, name) { base.filter { !it.tone && it.artist.ifBlank { "Unbekannter Künstler" } == name }.sortedBy { it.title.lowercase() } }
+    val albums = remember(tracks) { AudioLib.albums(tracks) }
+    Scaffold(
+        containerColor = Color.Transparent,
+        topBar = {
+            TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
+                title = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                actions = {
+                    IconButton(onClick = { Music.playQueue(ctx, tracks.map { it.file }, 0, shuffled = true) }) { Icon(Icons.Rounded.Shuffle, "Zufällig abspielen") }
+                })
+        },
+        bottomBar = { if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
+    ) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
+            item("albums") { AlbumShelf("Alben", albums, onAlbum) }
+            item("t") { Text("Titel", Modifier.padding(start = 18.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium) }
+            itemsIndexed(tracks, key = { _, t -> t.path }) { i, t -> TrackRow(t, actions, onClick = { Music.playQueue(ctx, tracks.map { it.file }, i) }) }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ playlists
+
+private const val FAV = "Favoriten"
+private const val AUTO_NEW = "Zuletzt hinzugefügt"
+private const val AUTO_MOST = "Meistgespielt"
+private const val AUTO_OLD = "Lange nicht gehört"
+
+private fun playlistTracks(name: String, base: List<AudioLib.Track>): List<AudioLib.Track> {
+    val u = AudioLib.user
+    val music = base.filter { !it.tone }
+    val now = System.currentTimeMillis()
+    return when (name) {
+        AUTO_NEW -> music.filter { now - it.added < 30L * 86_400_000 }.sortedByDescending { it.added }
+        AUTO_MOST -> music.filter { (u.plays[it.path] ?: 0) > 0 }.sortedByDescending { u.plays[it.path] ?: 0 }.take(50)
+        AUTO_OLD -> music.filter { (u.last[it.path] ?: 0L) in 1 until now - 60L * 86_400_000 }.sortedBy { u.last[it.path] ?: 0L }.take(100)
+        FAV -> music.filter { it.path in u.fav }
+        else -> {
+            val by = base.associateBy { it.path }
+            u.playlists.firstOrNull { it.name == name }?.paths?.mapNotNull { p -> by[p] ?: File(p).takeIf { it.isFile }?.let { AudioLib.trackOrGuess(it) } } ?: emptyList()
+        }
+    }
+}
+
+@Composable
+private fun PlaylistsTab(base: List<AudioLib.Track>, onOpen: (String) -> Unit, onNew: () -> Unit, onImport: () -> Unit) {
+    val u = AudioLib.user
+    LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
+        item { Text("Automatisch", Modifier.padding(start = 18.dp, top = 10.dp, bottom = 2.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
+        listOf(Triple(AUTO_NEW, Icons.Rounded.NewReleases, Color(0xFF3755C3)), Triple(AUTO_MOST, Icons.AutoMirrored.Rounded.TrendingUp, Color(0xFFD9622B)),
+            Triple(AUTO_OLD, Icons.Rounded.History, Color(0xFF5F6368))).forEach { (n, ic, c) ->
+            item(n) { PlRow(n, ic, c, "${playlistTracks(n, base).size} Titel") { onOpen(n) } }
+        }
+        item { Text("Eigene", Modifier.padding(start = 18.dp, top = 14.dp, bottom = 2.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
+        item(FAV) { PlRow(FAV, Icons.Rounded.Favorite, Color(0xFFC2185B), "${u.fav.size} Titel") { onOpen(FAV) } }
+        items(u.playlists, key = { "pl:" + it.name }) { p -> PlRow(p.name, Icons.AutoMirrored.Rounded.QueueMusic, Color(0xFF5E3FC4), "${p.paths.size} Titel") { onOpen(p.name) } }
+        item {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = onNew, Modifier.weight(1f)) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(6.dp)); Text("Neue Playlist") }
+                OutlinedButton(onClick = onImport, Modifier.weight(1f)) { Icon(Icons.Rounded.FileOpen, null); Spacer(Modifier.width(6.dp)); Text("Importieren") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlRow(name: String, icon: ImageVector, color: Color, sub: String, onClick: () -> Unit) {
+    ListItem(headlineContent = { Text(name) }, supportingContent = { Text(sub) },
+        leadingContent = { Box(Modifier.size(52.dp).clip(rs(12)).background(color), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White) } },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent), modifier = Modifier.clickable(onClick = onClick))
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlaylistPage(name: String, base: List<AudioLib.Track>, onBack: () -> Unit, actions: TrackActions) {
+    val ctx = LocalContext.current
+    BackHandler(onBack = onBack)
+    var menu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
+    val own = AudioLib.user.playlists.any { it.name == name }
+    val tracks = playlistTracks(name, base)
+    val files = tracks.map { it.file }
+    Scaffold(
+        containerColor = Color.Transparent,
+        topBar = {
+            TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
+                title = { Column { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${tracks.size} Titel · ${minutesText(tracks.sumOf { it.duration })}", style = MaterialTheme.typography.bodySmall) } },
+                actions = {
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem(text = { Text("Als .m3u exportieren") }, leadingIcon = { Icon(Icons.Rounded.IosShare, null) }, onClick = {
+                                menu = false
+                                runCatching { AudioLib.writeM3u(name, files.map { it.absolutePath }) }
+                                    .onSuccess { toast(ctx, "Gespeichert: Music/Playlists/${it.name}") }.onFailure { toast(ctx, "Export fehlgeschlagen") }
+                            })
+                            if (own) {
+                                DropdownMenuItem(text = { Text("Umbenennen") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; renaming = true })
+                                DropdownMenuItem(text = { Text("Playlist löschen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { menu = false; deleting = true })
+                            }
+                        }
+                    }
+                })
+        },
+        bottomBar = { if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
+    ) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
+            item {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { Music.playQueue(ctx, files, 0) }, enabled = files.isNotEmpty()) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Abspielen") }
+                    OutlinedButton(onClick = { Music.playQueue(ctx, files, files.indices.random(), shuffled = true) }, enabled = files.isNotEmpty()) {
+                        Icon(Icons.Rounded.Shuffle, null); Spacer(Modifier.width(6.dp)); Text("Zufällig")
+                    }
+                }
+            }
+            if (tracks.isEmpty()) item { Text(if (name == FAV) "Tippe bei einem Titel auf ⋮ › Favorit." else "Noch keine Titel. Bei einem Titel ⋮ › „Zu einer Playlist …“.",
+                Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            itemsIndexed(tracks, key = { i, t -> "$i:${t.path}" }) { i, t ->
+                TrackRow(t, actions, onClick = { Music.playQueue(ctx, files, i) }, extra = if (own) { close ->
+                    HorizontalDivider()
+                    if (i > 0) DropdownMenuItem(text = { Text("Nach oben") }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null) }, onClick = { close(); AudioLib.movePl(ctx, name, i, i - 1) })
+                    if (i < tracks.lastIndex) DropdownMenuItem(text = { Text("Nach unten") }, leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null) }, onClick = { close(); AudioLib.movePl(ctx, name, i, i + 1) })
+                    DropdownMenuItem(text = { Text("Aus Playlist entfernen") }, leadingIcon = { Icon(Icons.Rounded.RemoveCircleOutline, null) }, onClick = { close(); AudioLib.removeFrom(ctx, name, t.path) })
+                } else null)
+            }
+        }
+    }
+    if (renaming) NameDialog("Playlist umbenennen", name) { n -> renaming = false; if (!n.isNullOrBlank() && n != name) { AudioLib.renamePlaylist(ctx, name, n); onBack() } }
+    if (deleting) com.multiapp.ui.ConfirmDialog("Playlist löschen?", "„$name“ wird gelöscht. Die Musikdateien bleiben, wo sie sind.", onDismiss = { deleting = false }) {
+        deleting = false; AudioLib.removePlaylist(ctx, name); onBack()
+    }
+}
+
+@Composable
+private fun AddToPlaylistDialog(paths: List<String>, onDismiss: () -> Unit, onNew: () -> Unit) {
+    val ctx = LocalContext.current
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Zu einer Playlist") },
+        text = {
+            Column {
+                ListItem(headlineContent = { Text("Neue Playlist …") }, leadingContent = { Icon(Icons.Rounded.Add, null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent), modifier = Modifier.clickable(onClick = onNew))
+                AudioLib.user.playlists.forEach { p ->
+                    ListItem(headlineContent = { Text(p.name) }, supportingContent = { Text("${p.paths.size} Titel") },
+                        leadingContent = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { AudioLib.addTo(ctx, p.name, paths); toast(ctx, "Zu „${p.name}“ hinzugefügt"); onDismiss() })
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
+}
+
+/** Lists .m3u/.m3u8/.pls files found on the phone; the chosen one becomes an own playlist. */
+@Composable
+private fun ImportM3uDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val found by produceState<List<File>?>(null) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                @Suppress("DEPRECATION") val data = android.provider.MediaStore.Files.FileColumns.DATA
+                val out = mutableListOf<File>()
+                ctx.contentResolver.query(android.provider.MediaStore.Files.getContentUri("external"), arrayOf(data),
+                    "$data LIKE ? OR $data LIKE ? OR $data LIKE ?", arrayOf("%.m3u", "%.m3u8", "%.pls"), null)?.use { c ->
+                    while (c.moveToNext()) c.getString(0)?.let { File(it) }?.takeIf { it.isFile }?.let { out += it }
+                }
+                out.sortedBy { it.name.lowercase() }
+            }.getOrDefault(emptyList())
+        }
+    }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Playlist importieren") },
+        text = {
+            val l = found
+            when {
+                l == null -> Text("Suche Playlists …")
+                l.isEmpty() -> Text("Keine .m3u-, .m3u8- oder .pls-Dateien auf dem Handy gefunden.")
+                else -> LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(l, key = { it.absolutePath }) { f ->
+                        ListItem(headlineContent = { Text(f.nameWithoutExtension) }, supportingContent = { Text(f.parentFile?.name ?: "") },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable {
+                                val paths = AudioLib.readM3u(f)
+                                if (paths.isEmpty()) toast(ctx, "Keine der Dateien aus der Playlist ist auf dem Handy")
+                                else { AudioLib.addPlaylist(ctx, f.nameWithoutExtension, paths); toast(ctx, "„${f.nameWithoutExtension}“: ${paths.size} Titel übernommen") }
+                                onDismiss()
+                            })
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } })
+}
+
+// ------------------------------------------------------------------------------------------------ settings and covers
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BookModeDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val u = AudioLib.user
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Hörbücher und Podcasts") },
+        text = {
+            Column {
+                Text("Bei Hörbüchern und Podcasts merkt sich die App die Stelle, zeigt Fortschritt und Häkchen und bietet −30 s / +30 s.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                listOf(
+                    "Automatisch" to "Ordner wie Hörbücher, Audiobooks oder Podcasts, .m4b-Dateien und lange Dateien",
+                    "Jede lange Datei" to "Alles ab der Länge unten",
+                    "Nur von Hand" to "Ordner selbst markieren: Ordner öffnen › ⋮ › Als Hörbuch behandeln",
+                ).forEachIndexed { i, (t, s) ->
+                    Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { AudioLib.change(ctx) { it.copy(bookMode = i) } }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(u.bookMode == i, null)
+                        Column(Modifier.padding(start = 8.dp)) { Text(t); Text(s, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
+                Text("Lang heißt ab", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(10, 20, 30, 45, 60).forEach { m -> FilterChip(u.longMin == m, { AudioLib.change(ctx) { it.copy(longMin = m) } }, label = { Text("$m Min.") }) }
+                }
+                Text("Ein Ordner, den du von Hand markierst, gilt immer.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } })
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CoverSheet(a: AudioLib.Album, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) AudioLib.copyCover(ctx, a.key, uri)?.let { AudioLib.setCover(ctx, a.key, it); onDismiss() } ?: toast(ctx, "Bild konnte nicht übernommen werden")
+    }
+    val doc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) AudioLib.copyCover(ctx, a.key, uri)?.let { AudioLib.setCover(ctx, a.key, it); onDismiss() } ?: toast(ctx, "Bild konnte nicht übernommen werden")
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AlbumArt(a, 56.dp, 8)
+                Column(Modifier.padding(start = 14.dp)) { Text(a.title, style = MaterialTheme.typography.titleMedium); Text("Cover ändern", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            ListItem(headlineContent = { Text("Bild aus der Galerie wählen") }, leadingContent = { Icon(Icons.Rounded.PhotoLibrary, null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent), modifier = Modifier.clickable { pick.launch("image/*") })
+            ListItem(headlineContent = { Text("Bild aus Dateien wählen") }, leadingContent = { Icon(Icons.Rounded.FolderOpen, null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent), modifier = Modifier.clickable { doc.launch(arrayOf("image/*")) })
+            Text("Farbe", Modifier.padding(top = 8.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TILE.forEachIndexed { i, c ->
+                    Box(Modifier.size(28.dp).clip(CircleShape).background(c).clickable { AudioLib.setCover(ctx, a.key, "c:$i") }, contentAlignment = Alignment.Center) {
+                        if (AudioLib.user.covers[a.key] == "c:$i") Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = Color.White)
+                    }
+                }
+            }
+            ListItem(headlineContent = { Text("Zurück auf automatisch") }, leadingContent = { Icon(Icons.Rounded.RestartAlt, null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent), modifier = Modifier.clickable { AudioLib.setCover(ctx, a.key, null); onDismiss() })
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ players
+
+/** Small player at the bottom: cover, title, artist, prev/play/next and a thin progress line. Tap opens the big player. */
+@Composable
+fun MiniPlayer() {
+    val f = Music.current ?: return
+    var pos by remember { mutableStateOf(0 to 0) }
+    LaunchedEffect(f, Music.playing) { while (true) { pos = Music.position(); delay(500) } }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = rs(16), tonalElevation = 3.dp,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clickable { Music.fullOpen = true }) {
+        Column {
+            Row(Modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TrackArt(f, 44.dp, 8)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(Music.titleOf(f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                    Text(Music.artistOf(f).ifBlank { "${Music.index + 1} von ${Music.queue.size}" }, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = { Music.prev() }) { Icon(Icons.Rounded.SkipPrevious, "Zurück") }
+                IconButton(onClick = { Music.toggle() }) {
+                    Icon(if (Music.playing) Icons.Rounded.PauseCircle else Icons.Rounded.PlayCircle, if (Music.playing) "Pause" else "Abspielen",
+                        Modifier.size(38.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+                IconButton(onClick = { Music.next() }) { Icon(Icons.Rounded.SkipNext, "Weiter") }
+            }
+            if (pos.second > 0) LinearProgressIndicator(progress = { pos.first.toFloat() / pos.second }, modifier = Modifier.fillMaxWidth().height(3.dp))
+        }
+    }
+}
+
+/** The big player: cover, seek bar, shuffle/repeat, favourite, and Schlaf-Timer, Tempo, Klang and Warteschlange. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FullPlayer() {
+    val ctx = LocalContext.current
+    val f = Music.current ?: run { Music.fullOpen = false; return }
+    BackHandler { Music.fullOpen = false }
+    var pos by remember { mutableStateOf(0 to 0) }
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(f, Music.playing) { while (true) { pos = Music.position(); delay(400) } }
+    var sleepDlg by remember { mutableStateOf(false) }
+    var speedDlg by remember { mutableStateOf(false) }
+    var eqDlg by remember { mutableStateOf(false) }
+    var queueSheet by remember { mutableStateOf(false) }
+    val t = AudioLib.trackOrGuess(f)
+    val book = AudioLib.isBook(f)
+    val c = tileColor(t.albumKey)
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.copy(alpha = .75f), MaterialTheme.colorScheme.surface)))
+        .background(MaterialTheme.colorScheme.surface.copy(alpha = .35f))) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
+            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { Music.fullOpen = false }) { Icon(Icons.Rounded.KeyboardArrowDown, "Zuklappen", Modifier.size(30.dp)) }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (book) "Hörbuch" else "Aus Album", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(t.album, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = { Music.stop() }) { Icon(Icons.Rounded.Close, "Stopp") }
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val s = minOf(maxWidth, maxHeight)
+                TrackArt(f, s, 20)
+            }
+            Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(t.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (t.artist.isNotBlank()) Text(t.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+                val fav = t.path in AudioLib.user.fav
+                IconButton(onClick = { AudioLib.toggleFav(ctx, f) }) {
+                    Icon(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (fav) "Kein Favorit mehr" else "Favorit",
+                        tint = if (fav) Color(0xFFE05D8C) else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            val dur = pos.second.coerceAtLeast(1)
+            Slider(dragging ?: pos.first.toFloat(), { dragging = it }, valueRange = 0f..dur.toFloat(),
+                onValueChangeFinished = { dragging?.let { Music.seek(it.toInt()) }; dragging = null }, modifier = Modifier.padding(top = 8.dp))
+            Row {
+                Text(mmss((dragging ?: pos.first.toFloat()).toLong()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                Text("−" + mmss((pos.second - pos.first).toLong().coerceAtLeast(0)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                if (book) IconButton(onClick = { Music.seekBy(-30_000) }) { Icon(Icons.Rounded.Replay30, "30 Sekunden zurück", Modifier.size(30.dp)) }
+                else IconButton(onClick = { Music.toggleShuffle() }) {
+                    Icon(Icons.Rounded.Shuffle, if (Music.shuffle) "Zufall aus" else "Zufall an", tint = if (Music.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { Music.prev() }, Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipPrevious, "Zurück", Modifier.size(40.dp)) }
+                FilledIconButton(onClick = { Music.toggle() }, Modifier.size(76.dp)) {
+                    Icon(if (Music.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (Music.playing) "Pause" else "Abspielen", Modifier.size(40.dp))
+                }
+                IconButton(onClick = { Music.next() }, Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipNext, "Weiter", Modifier.size(40.dp)) }
+                if (book) IconButton(onClick = { Music.seekBy(30_000) }) { Icon(Icons.Rounded.Forward30, "30 Sekunden vor", Modifier.size(30.dp)) }
+                else IconButton(onClick = { Music.cycleRepeat() }) {
+                    Icon(if (Music.repeat == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, when (Music.repeat) { 0 -> "Wiederholen aus"; 1 -> "Alle wiederholen"; else -> "Titel wiederholen" },
+                        tint = if (Music.repeat > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .7f), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    val sleepLabel = when { Music.sleepAt == -1L -> "Titelende"; Music.sleepAt > 0 -> "${((Music.sleepAt - System.currentTimeMillis()) / 60000 + 1).coerceAtLeast(1)} Min."; else -> "Schlaf-Timer" }
+                    PlayerExtra(Icons.Rounded.Bedtime, sleepLabel, Music.sleepAt != 0L) { sleepDlg = true }
+                    PlayerExtra(Icons.Rounded.Speed, "%.2f×".format(Music.speed).replace(".", ",").replace(",00×", ",0×"), Music.speed != 1f) { speedDlg = true }
+                    PlayerExtra(Icons.Rounded.Equalizer, "Klang", AudioLib.user.eq >= 0) { eqDlg = true }
+                    PlayerExtra(Icons.AutoMirrored.Rounded.QueueMusic, "Warteschlange", false) { queueSheet = true }
+                }
+            }
+        }
+    }
+    if (sleepDlg) ChoiceDialog("Schlaf-Timer", listOf("Aus", "15 Minuten", "30 Minuten", "45 Minuten", "60 Minuten", "Am Ende des Titels"),
+        when { Music.sleepAt == 0L -> 0; Music.sleepAt == -1L -> 5; else -> -1 }, onDismiss = { sleepDlg = false }) { i ->
+        Music.sleep(when (i) { 0 -> 0; 5 -> -1; else -> i * 15 }); sleepDlg = false
+    }
+    if (speedDlg) {
+        val speeds = listOf(0.5f, 0.75f, 0.9f, 1f, 1.1f, 1.25f, 1.5f, 1.75f, 2f)
+        ChoiceDialog("Tempo" + if (book) " (Hörbücher)" else "", speeds.map { "%.2f×".format(it).replace(".", ",") }, speeds.indexOf(Music.speed),
+            onDismiss = { speedDlg = false }) { i -> Music.changeSpeed(speeds[i]); speedDlg = false }
+    }
+    if (eqDlg) {
+        val presets = remember { Music.eqPresets() }
+        if (presets.isEmpty()) { LaunchedEffect(Unit) { toast(ctx, "Dieses Handy bietet keinen Equalizer an"); eqDlg = false } }
+        else ChoiceDialog("Klang", listOf("Aus") + presets, AudioLib.user.eq + 1, onDismiss = { eqDlg = false }) { i -> Music.setEq(i - 1); eqDlg = false }
+    }
+    if (queueSheet) QueueSheet { queueSheet = false }
+}
+
+@Composable
+private fun PlayerExtra(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+    Column(Modifier.clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp).widthIn(min = 64.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ChoiceDialog(title: String, options: List<String>, selected: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                itemsIndexed(options) { i, o ->
+                    Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { onPick(i) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(i == selected, null); Text(o, Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } })
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QueueSheet(onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text("Warteschlange · ${Music.queue.size} Titel", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.titleMedium)
+        LazyColumn(Modifier.heightIn(max = 520.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            itemsIndexed(Music.queue, key = { i, f -> "$i:${f.absolutePath}" }) { i, f ->
+                val now = i == Music.index
+                Row(Modifier.fillMaxWidth().clickable { Music.jumpTo(i) }
+                    .then(if (now) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f)) else Modifier)
+                    .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TrackArt(f, 40.dp, 8)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(Music.titleOf(f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (now) FontWeight.Medium else FontWeight.Normal)
+                        Text(Music.artistOf(f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                    IconButton(onClick = { Music.move(i, i - 1) }, enabled = i > 0) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
+                    IconButton(onClick = { Music.move(i, i + 1) }, enabled = i < Music.queue.lastIndex) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
+                    IconButton(onClick = { Music.removeAt(i) }) { Icon(Icons.Rounded.Close, "Entfernen") }
+                }
+            }
+        }
+    }
+}

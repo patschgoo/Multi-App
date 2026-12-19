@@ -239,6 +239,15 @@ fun FilesScreen(nav: Nav) {
         ArchiveBrowser(f, onClose = { browse = null }) { dir -> browse = null; refresh++; view = FView.Dir(dir) }
         return
     }
+    // Audio is the music library (albums, artists, playlists, player) unless the person switched to the plain file list
+    (view as? FView.Cat)?.takeIf { it.cat == Cat.AUDIO }?.let {
+        com.multiapp.data.AudioLib.load(ctx)
+        if (!com.multiapp.data.AudioLib.user.asFiles) {
+            AudioBody(onBack = { view = FView.Home }, onFiles = { com.multiapp.data.AudioLib.change(ctx) { u -> u.copy(asFiles = true) } })
+            return
+        }
+    }
+    if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
     // E-Books is the library (covers, series, shelves) unless the person switched to the plain file list
     (view as? FView.Cat)?.takeIf { it.cat == Cat.EBOOKS && !com.multiapp.data.Library.user.asFiles }?.let {
         LibraryBody("E-Books", onBack = { view = FView.Home }, onFiles = {
@@ -396,7 +405,7 @@ fun FilesScreen(nav: Nav) {
                     }
                 }
             } else if (Music.current != null) {
-                Box(Modifier.navigationBarsPadding()) { MusicBar() }
+                Box(Modifier.navigationBarsPadding()) { MiniPlayer() }
             }
         },
         floatingActionButton = {
@@ -460,29 +469,46 @@ fun FilesScreen(nav: Nav) {
                 }
                 is FView.Cat -> {
                     val c = v.cat
-                    var chip by remember(c) { mutableStateOf("Alle") }
                     val all by produceState<List<File>?>(null, c, refresh, access) { value = withContext(Dispatchers.IO) { CatQuery.files(ctx, c) } }
                     val infos = remember(c) { androidx.compose.runtime.mutableStateMapOf<String, ApkInfo?>() }
                     if (c == Cat.INSTALL) LaunchedEffect(all) {
                         withContext(Dispatchers.IO) { all?.forEach { f -> if (f.absolutePath !in infos) { val i = Installers.info(ctx, f); withContext(Dispatchers.Main) { infos[f.absolutePath] = i } } } }
                     }
-                    val chips = CatQuery.chips(c, vols)
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    var storage by remember(c) { mutableStateOf("Alle") }
+                    var type by remember(c) { mutableStateOf("Alle") }
+                    var size by remember(c) { mutableStateOf("Alle") }
+                    val sections = buildList {
+                        add(FilterSection("Speicher", storageOptions(vols), storage) { storage = it })
+                        CatQuery.types(c).takeIf { it.isNotEmpty() }?.let { add(FilterSection(if (c == Cat.INSTALL) "Status" else "Typ", listOf("Alle") + it, type) { v -> type = v }) }
+                        add(FilterSection("Größe", listOf("Alle", "Leer", "Unter 1 MB", "Über 10 MB", "Über 100 MB"), size) { size = it })
+                    }
+                    FilterBar(sections) {
                         if (c == Cat.EBOOKS) item {
                             FilterChip(false, { com.multiapp.data.Library.changeUser(ctx, com.multiapp.data.Library.user.copy(asFiles = false)) },
                                 label = { Text("Bibliothek") }, leadingIcon = { Icon(Icons.Rounded.AutoStories, null, Modifier.size(18.dp)) })
                         }
-                        items(chips) { ch -> FilterChip(chip == ch, { chip = ch }, label = { Text(ch) }) }
+                        if (c == Cat.AUDIO) item {
+                            FilterChip(false, { com.multiapp.data.AudioLib.change(ctx) { u -> u.copy(asFiles = false) } },
+                                label = { Text("Musik-Bibliothek") }, leadingIcon = { Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp)) })
+                        }
                     }
                     val shown = (all ?: emptyList()).filter { f ->
-                        when (chip) {
+                        val okStorage = storage == "Alle" || storageName(f, vols) == storage
+                        val okType = when (type) {
                             "Alle" -> true
-                            "Intern" -> volRoot(f)?.removable != true
                             "Nicht installiert" -> infos[f.absolutePath]?.status == ApkInfo.Status.NOT_INSTALLED
                             "Updates" -> infos[f.absolutePath]?.status == ApkInfo.Status.NEWER
-                            in vols.map { it.name } -> volRoot(f)?.name == chip
-                            else -> CatQuery.matchesType(chip, f)
+                            else -> CatQuery.matchesType(type, f)
                         }
+                        val len = f.length()
+                        val okSize = when (size) {
+                            "Leer" -> len == 0L
+                            "Unter 1 MB" -> len < 1_000_000L
+                            "Über 10 MB" -> len > 10_000_000L
+                            "Über 100 MB" -> len > 100_000_000L
+                            else -> true
+                        }
+                        okStorage && okType && okSize
                     }
                     when {
                         all == null -> Text("Suche Dateien …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
