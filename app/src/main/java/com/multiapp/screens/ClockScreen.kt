@@ -402,8 +402,8 @@ private fun DayRow(days: Set<Int>, color: Color, onChange: (Set<Int>) -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(title: String, sub: String? = null, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { onChange(!on) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun SwitchRow(title: String, sub: String? = null, on: Boolean, pad: androidx.compose.ui.unit.Dp = 8.dp, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { onChange(!on) }.padding(vertical = pad), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -424,16 +424,18 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = { save() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(a.time, fontSize = 64.sp, fontWeight = FontWeight.Light, modifier = Modifier.clip(rs(12)).clickable { pickTime = true }.padding(horizontal = 6.dp))
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(a.time, fontSize = 52.sp, lineHeight = 56.sp, fontWeight = FontWeight.Light, modifier = Modifier.clip(rs(12)).clickable { pickTime = true }.padding(horizontal = 6.dp))
             OutlinedTextField(a.label, { a = a.copy(label = it.take(80)) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Text("Wiederholen", style = MaterialTheme.typography.titleSmall)
+            Text("Wiederholen", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
             DayRow(a.days, color) { a = a.copy(days = it, date = null) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                FilterChip(a.days == setOf(1, 2, 3, 4, 5), { a = a.copy(days = setOf(1, 2, 3, 4, 5), date = null) }, { Text("Werktags") })
-                FilterChip(a.days.size == 7, { a = a.copy(days = (1..7).toSet(), date = null) }, { Text("Täglich") })
-                FilterChip(a.days == setOf(6, 7), { a = a.copy(days = setOf(6, 7), date = null) }, { Text("Wochenende") })
-                FilterChip(a.date != null, { pickDate = true }, { Text(if (a.date != null) Clock.daysLabel(a) else "Datum …") })
+            // the four chips share the width, so none is cut off at the edge
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val cm = Modifier.weight(1f)
+                FilterChip(a.days == setOf(1, 2, 3, 4, 5), { a = a.copy(days = setOf(1, 2, 3, 4, 5), date = null) }, { com.multiapp.ui.FitText("Werktags") }, modifier = cm)
+                FilterChip(a.days.size == 7, { a = a.copy(days = (1..7).toSet(), date = null) }, { com.multiapp.ui.FitText("Täglich") }, modifier = cm)
+                FilterChip(a.days == setOf(6, 7), { a = a.copy(days = setOf(6, 7), date = null) }, { com.multiapp.ui.FitText("Wochenende") }, modifier = cm)
+                FilterChip(a.date != null, { pickDate = true }, { com.multiapp.ui.FitText(if (a.date != null) Clock.daysLabel(a) else "Datum …") }, modifier = cm)
             }
             Text(when {
                 a.date != null -> "Klingelt einmal an diesem Tag."
@@ -441,16 +443,16 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
                 else -> "Klingelt " + Clock.daysLabel(a.copy(on = true)) + "."
             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider()
-            Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { tones() }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { tones() }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Weckton", style = MaterialTheme.typography.bodyLarge)
                     Text(soundName(ctx, a.sound), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(onClick = { file() }) { Text("Eigene Datei") }
             }
-            SwitchRow("Vibrieren", on = a.vibrate) { a = a.copy(vibrate = it) }
-            SwitchRow("Langsam lauter", "Wird in der ersten Minute lauter", a.rise) { a = a.copy(rise = it) }
-            SwitchRow("Nicht an Feiertagen", "Land und Region aus Einstellungen › Kalender und Feiertage", a.noHolidays) { a = a.copy(noHolidays = it) }
+            SwitchRow("Vibrieren", on = a.vibrate, pad = 0.dp) { a = a.copy(vibrate = it) }
+            SwitchRow("Langsam lauter", "Wird in der ersten Minute lauter", a.rise, pad = 0.dp) { a = a.copy(rise = it) }
+            SwitchRow("Nicht an Feiertagen", "Land und Region aus Einstellungen › Kalender und Feiertage", a.noHolidays, pad = 0.dp) { a = a.copy(noHolidays = it) }
             HorizontalDivider()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val next = Clock.next(a.copy(on = true))
@@ -460,8 +462,8 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
                     }
                 OutlinedButton(onClick = { del = true }, modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.Delete, null); Spacer(Modifier.width(6.dp)); Text("Löschen") }
             }
-            Button(onClick = { save() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Speichern") }
-            Spacer(Modifier.height(12.dp))
+            Button(onClick = { save() }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Speichern") }
+            Spacer(Modifier.height(4.dp))
         }
     }
     if (pickTime) TimePick(LocalTime.of(a.hour, a.minute), onDismiss = { pickTime = false }) { t -> a = a.copy(hour = t.hour, minute = t.minute) }
