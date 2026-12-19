@@ -328,8 +328,9 @@ private fun AlbumShelf(title: String, list: List<AudioLib.Album>, onAlbum: (Audi
 @Composable
 private fun AlbumCard(a: AudioLib.Album, modifier: Modifier, onAlbum: (AudioLib.Album) -> Unit) {
     BoxWithConstraints(modifier) {
+        val w = this.maxWidth
         Column(Modifier.fillMaxWidth().clip(rs(12)).clickable { onAlbum(a) }) {
-            AlbumArt(a, maxWidth)
+            AlbumArt(a, w)
             Text(a.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOf(a.artist, "${a.tracks.size} Titel").filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -866,7 +867,7 @@ fun FullPlayer() {
                 IconButton(onClick = { Music.stop() }) { Icon(Icons.Rounded.Close, "Stopp") }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val s = minOf(maxWidth, maxHeight)
+                val s = minOf(this.maxWidth, this.maxHeight)
                 TrackArt(f, s, 20)
             }
             Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
