@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
@@ -441,7 +442,7 @@ fun GalleryScreen(
                         val vids = remember(visible) { visible.filter { it.video } }
                         // the video row is part of the grid, so it scrolls with it
                         val head: (@Composable () -> Unit)? = if (onlyVideo == null && filter == 0 && prefs.galVideoRow && vids.isNotEmpty()) { { Column { VideoRow(vids) { i -> viewer = vids to i } } } } else null
-                        Box(Modifier.fillMaxSize().androidx.compose.ui.input.nestedscroll.nestedScroll(hide.connection)) {
+                        Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
                         if (shown.isEmpty()) EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Noch nichts hier", if (filter == 0 && onlyVideo == null) "Nimm ein Foto auf. Fotos und Videos werden hier angezeigt." else "Für diesen Filter gibt es nichts.")
                         else MediaGrid(shown, prefs.galCols, headers = true, sel, badge = { null },
                             onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }, head = head) { i -> viewer = shown to i }

@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.multiapp.ui.rs
 import android.content.Intent
 import android.net.Uri
@@ -571,7 +572,7 @@ fun FilesScreen(nav: Nav) {
                     val files = found(loaded ?: emptyList())
                     if (loaded?.isEmpty() == true) com.multiapp.ui.EmptyState(Icons.Rounded.FolderOpen, Mod.DATEIEN.color, "Leerer Ordner", "Hier liegt noch nichts. Füge Dateien über „Hier einfügen“ ein.")
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
-                    Box(Modifier.fillMaxSize().androidx.compose.ui.input.nestedscroll.nestedScroll(hide.connection)) {
+                    Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
                         if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected.toggle(it) })
                         else FileList(files, selected, onClick = click, onLong = { selected = selected.toggle(it) })
                     }
@@ -668,7 +669,7 @@ fun FilesScreen(nav: Nav) {
                                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    Box(Modifier.fillMaxSize().androidx.compose.ui.input.nestedscroll.nestedScroll(hide.connection)) {
+                    Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
                     val long = { f: File -> selected = selected.toggle(f) }
                     val now = System.currentTimeMillis()
                     if (own) when (c) {

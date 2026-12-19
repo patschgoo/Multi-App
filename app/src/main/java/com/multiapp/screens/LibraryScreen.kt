@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
@@ -277,7 +278,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
             }
             val q = search
             if (q != null) com.multiapp.ui.SearchField(q, { search = it }, "Titel oder Kapitel suchen", onClose = { search = null })
-            Box(Modifier.fillMaxSize().androidx.compose.ui.input.nestedscroll.nestedScroll(hide.connection)) {
+            Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
             when {
                 all.isEmpty() && Library.scanning -> Text("Suche Bücher und Comics …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 all.isEmpty() -> EmptyState(Icons.Rounded.AutoStories, Mod.BIBLIOTHEK.color, "Noch keine Bücher oder Comics",

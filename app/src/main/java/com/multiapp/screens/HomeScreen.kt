@@ -365,7 +365,6 @@ private fun Tile(m: Mod, info: String, modifier: Modifier, cols: Int, onLong: ()
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val h = maxHeight
-            }
             if (cols == 3) {
                 // Three columns: symbol above a short name
                 Column(Modifier.fillMaxSize().padding(6.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {

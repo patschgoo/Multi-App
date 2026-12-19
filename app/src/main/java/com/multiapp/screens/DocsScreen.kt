@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -275,10 +276,10 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
             )
             // the filter rows slide away while scrolling down and come back as soon as you scroll up
             val hide = com.multiapp.ui.rememberHideOnScroll()
+            var sheet by remember { mutableStateOf(false) }
             com.multiapp.ui.ScrollAway(hide) {
             // one row: a small filter button, then each type with its count (tap = only that type)
             val counts = remember(all) { all.groupingBy { Docs.type(it.f) }.eachCount() }
-            var sheet by remember { mutableStateOf(false) }
             val others = sections.filter { it.active && it.title != "Typ" }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = rs(8), color = if (others.isNotEmpty()) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
@@ -311,7 +312,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
             }
             }
             if (sheet) FilterSheet(sections) { sheet = false }
-            Box(Modifier.fillMaxSize().androidx.compose.ui.input.nestedscroll.nestedScroll(hide.connection)) {
+            Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
             when {
                 infos == null -> Text("Suche Dokumente …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 all.isEmpty() -> EmptyState(Icons.Rounded.Description, Color(0xFF4B9E4F), "Keine Dokumente gefunden",
