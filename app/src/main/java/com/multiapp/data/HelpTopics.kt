@@ -90,6 +90,8 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Startseite: Kachel lange drücken und ziehen verschiebt sie; still halten, bis der Ring voll ist, öffnet Symbol und Farbe",
+        "Dateien-Übersicht anordnen wie die Startseite: lange drücken, Kacheln ziehen, Bereiche und jede SD-Karte aus- und einblenden, Kacheln pro Reihe, Scannen und Netzwerk als Karten, Kacheln oder oben in der Leiste",
         "Archive-Kachel zeigt dieselbe Ansicht wie Dateien › Archive: alle Archive, „Zuletzt geöffnet“ mit Typ und was du zuletzt gemacht hast, oben Packen, Entpacken … und Testen … für Dateien von woanders",
         "Archive testen: im Inhalt mit dem Prüf-Symbol oder im ⋮ jeder Zeile, „Alle testen“ im ⋮ oben; jede Zeile zeigt danach geprüft, beschädigt oder Passwort",
         "Archiv-Zeilen mit kleinem Entpacken-Knopf und ⋮ (Inhalt ansehen, Entpacken nach …, Testen, Teilen, In den Tresor); beim Auswählen Entpacken und Testen in der unteren Leiste, „In den Tresor“ als Schloss oben statt Menü über den Filtern",
@@ -138,7 +140,8 @@ object Help {
             "QR-Code" to "QR- und Barcodes mit dem eigenen Scanner lesen (auch aus einem Bild, mit Taschenlampe und Verlauf): Links öffnen, WLAN verbinden, Kontakte und Termine speichern oder als Notiz behalten.",
             "Zwischen Bereichen wechseln" to "In jedem Bereich oben das Raster-Symbol {apps}: alle Bereiche als Liste, dazu das runde Fragezeichen für die Hilfe zu dem Bereich, in dem du gerade bist. Mit „Wischen zwischen Bereichen“ (Einstellungen › Bedienung) auch durch Wischen nach links oder rechts.",
             "Anordnung" to "Regler-Symbol {tune} oben rechts: 2 Spalten, 3 Spalten oder Liste, Kachelgröße, neutrale oder getönte Kacheln.",
-            "Eigene Kachel" to "Kachel lange drücken (oder im Regler-Menü auf ihr Symbol tippen): eigene Farbe und eigenes Symbol. „Zurücksetzen“ stellt das Original wieder her.",
+            "Kachel verschieben" to "Kachel lange drücken: sie hebt sich an. Jetzt ziehen und auf einer anderen Kachel loslassen. Ist „Nach Nutzung sortieren“ an, schaltet das Verschieben es aus (mit „Rückgängig“).",
+            "Eigene Kachel" to "Kachel lange drücken und still halten, bis der Ring voll ist (oder im Regler-Menü auf ihr Symbol tippen): eigene Farbe und eigenes Symbol. „Zurücksetzen“ stellt das Original wieder her.",
             "Heute-Karte gestalten" to "Im Regler-Menü: ausführlich, kompakt oder aus, Reihenfolge der Teile (Countdown, Termine, Aufgaben, Notiz) und eine Begrüßung mit deinem Namen.",
         )),
         HelpTopic("kalender", "Kalender", "Monat, Woche, Liste, Feiertage und der Offline-Kalender", listOf(
@@ -190,6 +193,7 @@ object Help {
             "Speicher" to "Interner Speicher, jede SD-Karte und jeder USB-Stick mit Namen und freiem Platz. Sticks erscheinen und verschwinden beim Ein- und Ausstecken. „Auswerfen“ öffnet die Speicher-Einstellungen von Android.",
             "Typen" to "Bilder, Videos, Audio, Dokumente, Installierbar (APK, APKS, XAPK, APKM), Archive, E-Books, Screenshots, Neu und Groß, über alle Speicher. Ein Chip „Filter“ für Speicher, Typ und Größe, aktive Filter daneben. Audio und Dokumente haben eigene Ansichten, siehe Hilfe › Musik und Dokumente.",
             "Ansicht" to "Sortieren nach Name, Datum, Größe oder Typ, versteckte Dateien zeigen, Raster mit Vorschaubildern.",
+            "Übersicht anpassen" to "Etwas auf der Dateien-Übersicht lange drücken: Kacheln halten und ziehen zum Verschieben, antippen zum Ausblenden, Bereiche (Speicher, jede SD-Karte und jeder USB-Stick, Kacheln, Scannen und Netzwerk, Zuletzt) mit Auge und Pfeilen. {tune} oben öffnet „Dateien anpassen“, das es auch unter Einstellungen › Dateien gibt: 3, 4 oder 5 Kacheln pro Reihe, Anzahl unter den Kacheln, alle Speicher in einer Karte, wie viele Dateien „Zuletzt“ zeigt, und Scannen und Netzwerk als Karten, als Kacheln oder oben in der Leiste. „Standard“ stellt alles zurück.",
             "Kopieren und Verschieben" to "Läuft im Hintergrund mit Fortschritt, Pause und Abbrechen. Bei gleichen Namen: Dateien überspringen, ersetzen, beide behalten oder nur wenn neuer; Ordner werden zusammengeführt. Ersetzte Dateien kommen in den Papierkorb, und ein Abbruch lässt alles, wie es war.",
             "Betrachter" to "Fast jede Datei öffnet in der App: Bilder (auch HEIC, AVIF, SVG, RAW, bewegte GIF/WebP), Videos mit Untertiteln, Musik und Playlists, Texte, Tabellen, Office-Dateien, E-Mails und mehr. Siehe Hilfe › Lesen und Betrachter.",
             "Lesezeichen" to "Ordner merken, auch auf SD-Karte und im Netzwerk. Ordner als Verknüpfung auf den Startbildschirm legen, Lesezeichen-Widget.",

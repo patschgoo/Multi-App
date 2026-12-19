@@ -107,7 +107,7 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 - Global search across tasks, notes, events and file names.
 - QR and barcode scanner inside the app (camera, torch, from a picture, history; offline): open links, join Wi-Fi, save contacts and events, or keep any code as a note.
 - + menu: new event, task, note, checklist or photo note.
-- Layout: 2 columns, 3 columns or a list, tile size, neutral or tinted tiles. Long-press a tile for its own colour and symbol.
+- Layout: 2 columns, 3 columns or a list, tile size, neutral or tinted tiles. Long-press a tile and drag it to move it; hold it still until the ring fills for its own colour and symbol.
 - Heute card: detailed, compact or off, with the order of its parts and an optional greeting with your name.
 
 </details>
@@ -192,6 +192,7 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **Documents** (Files › Dokumente): an overview with recent files, types, favourites, project folders and all documents (or list/grid), tidy names, own tags, a full-text search inside PDF, Word, sheets, slides and text (indexed on the phone only), a lock badge and "In den Tresor" for files that look like passwords or keys (checked offline, nothing is sent), and empty files greyed out with an optional clean-up.
 - **View:** sort by name, date, size or type, hidden files, and a grid with thumbnails. Invert a selection, and send a PDF or picture to the Werkzeuge or any files into the Tresor.
 - **Storage warning:** at 90 % full the Dateien tile says so.
+- **Arrange the overview** like the start page: long-press it to drag tiles and hide or move parts (storage, each SD card or USB stick, tiles, Scannen and Netzwerk, Zuletzt). "Dateien anpassen" (also in Einstellungen › Dateien) sets 3, 4 or 5 tiles per row, counts on or off, all storages in one compact card, how many recent files show, and Scannen and Netzwerk as cards, tiles or top-bar icons.
 - **Built-in viewers:** almost every file opens inside the app, see [Reader and viewers](#user-content-reader).
 - **Copy and move** in the background with progress, pause and cancel. Conflicts can be skipped, replaced, kept as both, or replaced only if newer; folders are merged. Replaced files go to the Papierkorb, and cancelling leaves everything as it was.
 - **Organize:** bookmarks (also on SD and network), folder shortcuts on the home screen, and properties with folder size and checksums.

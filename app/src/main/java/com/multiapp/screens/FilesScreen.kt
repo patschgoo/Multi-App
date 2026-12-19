@@ -155,6 +155,18 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.zIndex
 
 private sealed class FView {
     data object Home : FView()
@@ -163,6 +175,8 @@ private sealed class FView {
     data object Trash : FView()
     data object Analysis : FView()
     data object Net : FView()
+    /** all recently changed files ("Zuletzt" › Alle) */
+    data object Recent : FView()
 }
 
 /** Categories with their own view (unless switched to the plain list); Bilder/Videos/Audio/Dokumente/E-Books are handled before. */
@@ -366,6 +380,12 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     var clearCatFilters by remember { mutableStateOf<(() -> Unit)?>(null) }
     LaunchedEffect(view) { clearCatFilters = null }
     BackHandler(enabled = find != null && selected.isEmpty()) { find = null }
+    // long-press on the overview: arrange its parts and tiles right there
+    var arrange by remember { mutableStateOf(false) }
+    var layoutDlg by remember { mutableStateOf(false) }
+    LaunchedEffect(view) { if (view != FView.Home) arrange = false }
+    BackHandler(enabled = arrange && selected.isEmpty()) { arrange = false }
+    if (layoutDlg) FilesLayoutDialog { layoutDlg = false }
     fun found(l: List<File>): List<File> = find?.trim()?.takeIf { it.isNotEmpty() }?.let { q -> l.filter { it.name.contains(q, true) } } ?: l
 
     fun openFile(f: File) {
@@ -408,6 +428,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
         FView.Trash -> "Papierkorb"
         FView.Analysis -> "Speicheranalyse"
         FView.Net -> "Netzwerk"
+        FView.Recent -> "Zuletzt"
     }
 
     Scaffold(
@@ -455,9 +476,23 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         }
                     },
                 )
+            } else if (arrange && view == FView.Home) {
+                TopAppBar(
+                    navigationIcon = { IconButton(onClick = { arrange = false }) { Icon(Icons.Rounded.Close, "Anordnen beenden") } },
+                    title = { com.multiapp.ui.TitleText("Anordnen") },
+                    actions = {
+                        IconButton(onClick = { layoutDlg = true }) { Icon(Icons.Rounded.Tune, "Weitere Einstellungen") }
+                        TextButton(onClick = { arrange = false }) { Text("Fertig") }
+                    },
+                )
             } else ModuleTopBar(title, nav, onBack = { val c = clearCatFilters; if (find != null) find = null else if (c != null) c() else up() }) {
                 val st = Store.settings
-                if ((view is FView.Dir || view is FView.Cat) && find == null) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
+                // Scannen and Netzwerk as icons in the top bar (Dateien anpassen › „Oben in der Leiste“)
+                if (view == FView.Home && Store.prefs.filesTools == 2) {
+                    if (FilesLayout.SCAN !in Store.prefs.filesHidden) IconButton(onClick = { scanning = true }) { Icon(Icons.Rounded.DocumentScanner, "Scannen") }
+                    if (FilesLayout.NET !in Store.prefs.filesHidden) IconButton(onClick = { view = FView.Net }) { Icon(Icons.Rounded.Lan, "Netzwerk") }
+                }
+                if ((view is FView.Dir || view is FView.Cat || view == FView.Recent) && find == null) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                 // the own views (Installierbar, Archive, Screenshots …) have their own layout: no grid button there
                 val catV = (view as? FView.Cat)?.cat
                 if (catV == Cat.DOWNLOADS && find == null) IconButton(onClick = { enter(ArchiveOps.downloads, view) }) { Icon(Icons.Rounded.FolderOpen, "Als Ordner öffnen") }
@@ -624,7 +659,12 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 FView.Home -> FilesHome(refresh, access, vols, onDir = { enter(it, FView.Home) }, onCat = { c -> view = FView.Cat(c) }, onNet = { view = FView.Net },
                     onTrash = { view = FView.Trash }, onFile = { openFile(it) }, onAnalysis = { view = FView.Analysis },
                     onScan = { scanning = true }, onScans = { enter(com.multiapp.data.scan.Pipeline.scansDir.apply { mkdirs() }, FView.Home) },
-                    onServer = { remoteConf = it })
+                    onServer = { remoteConf = it }, arrange = arrange, onArrange = { arrange = true }, onRecentAll = { view = FView.Recent })
+                FView.Recent -> {
+                    val list by produceState(emptyList<File>(), refresh, access) { value = withContext(Dispatchers.IO) { FileOps.recent(ctx, 200) } }
+                    FileList(found(list), selected, showPath = true, onClick = { if (selected.isNotEmpty()) selected = selected.toggle(it) else openFile(it) },
+                        onLong = { selected = selected.toggle(it) })
+                }
                 FView.Net -> NetworkHome { remoteConf = it }
                 FView.Analysis -> StorageAnalysis(refresh, onFile = { openFile(it) }) { refresh++ }
                 is FView.Dir -> {
@@ -1007,161 +1047,299 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
     }
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: (File) -> Unit, onCat: (Cat) -> Unit, onNet: () -> Unit, onTrash: () -> Unit, onFile: (File) -> Unit, onAnalysis: () -> Unit,
-                      onScan: () -> Unit, onScans: () -> Unit, onServer: (com.multiapp.data.net.ServerConf) -> Unit = {}) {
+                      onScan: () -> Unit, onScans: () -> Unit, onServer: (com.multiapp.data.net.ServerConf) -> Unit = {},
+                      arrange: Boolean = false, onArrange: () -> Unit = {}, onRecentAll: () -> Unit = {}) {
     val ctx = LocalContext.current
+    val p = Store.prefs
     val usage by produceState(emptyMap<Kind, Long>(), refresh, access) { value = withContext(Dispatchers.IO) { FileOps.usage(ctx) } }
-    val recent by produceState(emptyList<File>(), refresh, access) { value = withContext(Dispatchers.IO) { FileOps.recent(ctx) } }
+    val recent by produceState(emptyList<File>(), refresh, access, p.filesRecent) { value = withContext(Dispatchers.IO) { FileOps.recent(ctx, p.filesRecent) } }
     val st = remember(refresh) { runCatching { StatFs(FileOps.root.path) }.getOrNull() }
     val total = st?.totalBytes ?: 1L
     val used = total - (st?.availableBytes ?: 0L)
+    val removable = vols.filter { it.removable }
+    val parts = FilesLayout.parts(p, vols)
+    // in arrange mode a tap does not open anything; a long press anywhere starts arranging
+    val longPress: (() -> Unit)? = if (arrange) null else onArrange
+    fun go(f: () -> Unit) { if (!arrange) f() }
+    fun shown(k: String) = arrange || k !in p.filesHidden
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-        val bms = Store.prefs.bookmarks
-        if (bms.isNotEmpty()) item {
-            Text("Lesezeichen", Modifier.padding(start = 20.dp, top = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(bms) { b ->
-                    if (b.startsWith("net:")) {
-                        val conf = Store.servers.firstOrNull { it.id.toString() == b.removePrefix("net:") }
-                        if (conf != null) androidx.compose.material3.AssistChip({ onServer(conf) }, label = { Text(conf.name) },
-                            leadingIcon = { Icon(Icons.Rounded.Lan, null, Modifier.size(18.dp)) })
-                    } else {
-                        val f = File(b)
-                        androidx.compose.material3.AssistChip({ if (f.isDirectory) onDir(f) else toast(ctx, "Ordner nicht gefunden (SD-Karte entfernt?)") },
-                            label = { Text(com.multiapp.data.Widgets.bookmarkName(b)) },
-                            leadingIcon = { Icon(if (vols.any { it.removable && b.startsWith(it.root.absolutePath) }) Icons.Rounded.SdCard else Icons.Rounded.Star, null, Modifier.size(18.dp)) })
+    @Composable
+    fun ArrangeBar(k: String) {
+        val i = parts.indexOf(k)
+        val hid = k in p.filesHidden
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(FilesLayout.partIcon(k, vols), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(FilesLayout.partName(k, vols) + if (hid) " (ausgeblendet)" else "", Modifier.weight(1f).padding(start = 8.dp),
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton(onClick = { FilesLayout.toggle(k) }, modifier = Modifier.size(36.dp)) {
+                Icon(if (hid) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hid) "Einblenden" else "Ausblenden")
+            }
+            IconButton(enabled = i > 0, onClick = { FilesLayout.movePart(vols, i, i - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
+            IconButton(enabled = i < parts.lastIndex, onClick = { FilesLayout.movePart(vols, i, i + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
+        }
+    }
+
+    @Composable
+    fun InternalCard() {
+        Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(rs(18))
+                .combinedClickable(onLongClick = longPress) { go { onDir(FileOps.root) } }) {
+            Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 2.dp)) {
+                Row(Modifier.padding(end = 8.dp)) {
+                    Text("Interner Speicher", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                    Text("${fmtSize(used)} / ${fmtSize(total)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                val kinds = listOf(Kind.IMAGE, Kind.VIDEO, Kind.AUDIO, Kind.DOC, Kind.APK, Kind.ARCHIVE).map { it to (usage[it] ?: 0L) }
+                val other = (used - kinds.sumOf { it.second }).coerceAtLeast(0)
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp).height(10.dp).clip(rs(5)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                    kinds.forEach { (k, b) -> if (b > 0) Box(Modifier.weight(b.toFloat() / total).fillMaxHeight().background(kindIcon(k).second)) }
+                    if (other > 0) Box(Modifier.weight(other.toFloat() / total).fillMaxHeight().background(Color(0xFF9E9E9E)))
+                    val free = (total - used).coerceAtLeast(1)
+                    Box(Modifier.weight(free.toFloat() / total))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${fmtSize((total - used).coerceAtLeast(0))} frei", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { go(onAnalysis) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                        Icon(Icons.Rounded.Insights, null, Modifier.size(18.dp)); Text(" Analysieren")
                     }
                 }
             }
         }
-        item {
-            Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clickable { onDir(FileOps.root) }) {
-                Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 2.dp)) {
-                    Row(Modifier.padding(end = 8.dp)) {
-                        Text("Interner Speicher", Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                        Text("${fmtSize(used)} / ${fmtSize(total)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    @Composable
+    fun VolumeCard(v: Volume) {
+        val tot = maxOf(1L, v.total)
+        val usedV = tot - v.free
+        Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(rs(18))
+                .combinedClickable(onLongClick = longPress) { go { onDir(v.root) } }) {
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (v.usb) Icons.Rounded.Usb else Icons.Rounded.SdCard, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                        Text(v.name, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text("${fmtSize(v.free)} frei von ${fmtSize(tot)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    val parts = listOf(Kind.IMAGE, Kind.VIDEO, Kind.AUDIO, Kind.DOC, Kind.APK, Kind.ARCHIVE).map { it to (usage[it] ?: 0L) }
-                    val other = (used - parts.sumOf { it.second }).coerceAtLeast(0)
-                    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp).height(10.dp).clip(rs(5)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                        parts.forEach { (k, b) -> if (b > 0) Box(Modifier.weight(b.toFloat() / total).fillMaxHeight().background(kindIcon(k).second)) }
-                        if (other > 0) Box(Modifier.weight(other.toFloat() / total).fillMaxHeight().background(Color(0xFF9E9E9E)))
-                        val free = (total - used).coerceAtLeast(1)
-                        Box(Modifier.weight(free.toFloat() / total))
+                    // Android lets only its own settings unmount a volume: open them there.
+                    TextButton(onClick = { go { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) } } }) {
+                        Icon(Icons.Rounded.Eject, null, Modifier.size(18.dp)); Text(" Auswerfen")
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${fmtSize((total - used).coerceAtLeast(0))} frei", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = onAnalysis, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            Icon(Icons.Rounded.Insights, null, Modifier.size(18.dp)); Text(" Analysieren")
+                }
+                Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(10.dp).clip(rs(5)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                    Box(Modifier.fillMaxWidth(usedV.toFloat() / tot).fillMaxHeight().background(if (v.usb) Color(0xFFFFB68A) else Color(0xFF8FD6A6)))
+                }
+            }
+        }
+    }
+
+    /** "Speicher kompakt": every storage that is not hidden in one card, a bar each. */
+    @Composable
+    fun CompactStorage() {
+        val showInt = shown(FilesLayout.INT) && FilesLayout.INT !in p.filesHidden
+        val vs = removable.filter { FilesLayout.vol(it) !in p.filesHidden }
+        if (!showInt && vs.isEmpty()) return
+        Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 2.dp)) {
+                @Composable
+                fun Line(icon: ImageVector, name: String, free: Long, tot: Long, color: Color, root: File) {
+                    Row(Modifier.fillMaxWidth().clip(rs(8)).combinedClickable(onLongClick = longPress) { go { onDir(root) } }.padding(vertical = 6.dp, horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(name, Modifier.width(96.dp).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Box(Modifier.weight(1f).height(8.dp).clip(rs(4)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                            Box(Modifier.fillMaxWidth(((tot - free).toFloat() / maxOf(1L, tot)).coerceIn(0f, 1f)).fillMaxHeight().background(color))
                         }
+                        Text("${fmtSize(free)} frei", Modifier.width(86.dp).padding(start = 8.dp), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                     }
+                }
+                if (showInt) Line(Icons.Rounded.PhoneAndroid, "Intern", (total - used).coerceAtLeast(0), total, Color(0xFF4CAF50), FileOps.root)
+                vs.forEach { v -> Line(if (v.usb) Icons.Rounded.Usb else Icons.Rounded.SdCard, v.name, v.free, v.total, if (v.usb) Color(0xFFFFB68A) else Color(0xFF8FD6A6), v.root) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { go(onAnalysis) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                        Icon(Icons.Rounded.Insights, null, Modifier.size(18.dp)); Text(" Analysieren")
+                    }
+                    if (vs.isNotEmpty()) TextButton(onClick = { go { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) } } },
+                        contentPadding = PaddingValues(horizontal = 8.dp)) { Icon(Icons.Rounded.Eject, null, Modifier.size(18.dp)); Text(" Auswerfen") }
                 }
             }
         }
-        // SD card and USB stick, when present
-        items(vols.filter { it.removable }, key = { it.root.absolutePath }) { v ->
-            val tot = maxOf(1L, v.total)
-            val usedV = tot - v.free
-            Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clickable { onDir(v.root) }) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (v.usb) Icons.Rounded.Usb else Icons.Rounded.SdCard, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                            Text(v.name, fontWeight = FontWeight.Medium, maxLines = 1)
-                            Text("${fmtSize(v.free)} frei von ${fmtSize(tot)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    @Composable
+    fun Tiles() {
+        // every type across internal storage and SD card, with how many files each has
+        val counts by produceState(emptyMap<Cat, Int>(), refresh, access) {
+            value = withContext(Dispatchers.IO) { Cat.entries.associateWith { CatQuery.count(ctx, it) } }
+        }
+        val keys = FilesLayout.tiles(p).filter { shown(it) }
+        val per = p.filesPerRow
+        val size = when (per) { 3 -> 52.dp; 5 -> 40.dp; else -> 46.dp }
+        // dragging a tile (arrange mode): where each tile is, which one moves and how far
+        val bounds = remember { mutableMapOf<String, androidx.compose.ui.geometry.Rect>() }
+        var drag by remember { mutableStateOf<String?>(null) }
+        var off by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        fun target(): String? {
+            val b = bounds[drag ?: return null] ?: return null
+            val c = b.center + off
+            return bounds.entries.firstOrNull { it.key != drag && it.key in keys && it.value.contains(c) }?.key
+        }
+        val over = if (drag != null) target() else null
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            keys.chunked(per).forEach { row ->
+                Row(Modifier.fillMaxWidth().zIndex(if (drag in row) 1f else 0f)) {
+                    row.forEach { k ->
+                        val info = FilesLayout.info(k) ?: return@forEach
+                        val hid = k in p.filesHidden
+                        val moving = drag == k
+                        val sub = when (k) {
+                            FilesLayout.TRASH -> com.multiapp.data.FileTrash.items.size.toString()
+                            FilesLayout.SCAN -> "Meine Scans"
+                            FilesLayout.NET -> "${Store.servers.size} Server"
+                            else -> runCatching { Cat.valueOf(k) }.getOrNull()?.let { counts[it]?.toString() } ?: ""
                         }
-                        // Android lets only its own settings unmount a volume: open them there.
-                        TextButton(onClick = {
-                            runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }
-                        }) { Icon(Icons.Rounded.Eject, null, Modifier.size(18.dp)); Text(" Auswerfen") }
-                    }
-                    Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(10.dp).clip(rs(5)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                        Box(Modifier.fillMaxWidth(usedV.toFloat() / tot).fillMaxHeight().background(if (v.usb) Color(0xFFFFB68A) else Color(0xFF8FD6A6)))
-                    }
-                }
-            }
-        }
-        item {
-            // every type across internal storage and SD card, with how many files each has
-            val counts by produceState(emptyMap<Cat, Int>(), refresh, access) {
-                value = withContext(Dispatchers.IO) { Cat.entries.associateWith { CatQuery.count(ctx, it) } }
-            }
-            val places: List<Triple<Cat?, ImageVector, Color>> = listOf(
-                Triple(Cat.DOWNLOADS, Icons.Rounded.Download, Color(0xFF3D8BD9)), Triple(Cat.IMAGES, Icons.Rounded.Image, Color(0xFFE8823A)),
-                Triple(Cat.VIDEOS, Icons.Rounded.Movie, Color(0xFFE04F5F)), Triple(Cat.AUDIO, Icons.Rounded.MusicNote, Color(0xFF9C5FC9)),
-                Triple(Cat.DOCS, Icons.Rounded.Description, Color(0xFF4B9E4F)), Triple(Cat.INSTALL, Icons.Rounded.InstallMobile, Color(0xFF3F8F3A)),
-                Triple(Cat.ARCHIVES, Icons.Rounded.FolderZip, Mod.ARCHIVE.color), Triple(Cat.EBOOKS, Icons.AutoMirrored.Rounded.MenuBook, Color(0xFFA1887F)),
-                Triple(Cat.SCREENSHOTS, Icons.Rounded.Screenshot, Color(0xFF26A69A)), Triple(Cat.NEW, Icons.Rounded.FiberNew, Color(0xFF5C6BC0)),
-                Triple(Cat.LARGE, Icons.Rounded.DataUsage, Color(0xFFEF6C00)), Triple(null, Icons.Rounded.Delete, Color(0xFF757780)),
-            )
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                places.chunked(4).forEachIndexed { ri, row ->
-                    Row(Modifier.fillMaxWidth()) {
-                        row.forEachIndexed { ci, (c, ic, col) ->
-                            val trash = ri == 2 && ci == 3
-                            val name = c?.title ?: if (trash) "Papierkorb" else "Downloads"
-                            val sub = when {
-                                c != null -> counts[c]?.toString() ?: ""
-                                trash -> com.multiapp.data.FileTrash.items.size.toString()
-                                else -> ""
+                        Column(Modifier.weight(1f)
+                            .onGloballyPositioned { bounds[k] = it.boundsInRoot() }
+                            .zIndex(if (moving) 1f else 0f)
+                            .graphicsLayer {
+                                if (moving) { translationX = off.x; translationY = off.y; scaleX = 1.12f; scaleY = 1.12f }
+                                alpha = if (hid) .4f else 1f
                             }
-                            Column(Modifier.weight(1f).clip(rs(14)).clickable {
-                                when {
-                                    c != null -> onCat(c)
-                                    trash -> onTrash()
-                                    else -> onDir(ArchiveOps.downloads)
+                            .then(if (arrange) Modifier.pointerInput(k) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { drag = k; off = androidx.compose.ui.geometry.Offset.Zero },
+                                    onDragEnd = {
+                                        val t = target()
+                                        if (t != null) { val all = FilesLayout.tiles(Store.prefs); FilesLayout.moveTile(all.indexOf(k), all.indexOf(t)) }
+                                        drag = null; off = androidx.compose.ui.geometry.Offset.Zero
+                                    },
+                                    onDragCancel = { drag = null; off = androidx.compose.ui.geometry.Offset.Zero },
+                                ) { ch, amount -> ch.consume(); off += amount }
+                            } else Modifier)
+                            .clip(rs(14))
+                            .then(if (over == k) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, rs(14)) else Modifier)
+                            .combinedClickable(onLongClick = longPress) {
+                                if (arrange) FilesLayout.toggle(k) else when (k) {
+                                    FilesLayout.TRASH -> onTrash()
+                                    FilesLayout.SCAN -> onScan()
+                                    FilesLayout.NET -> onNet()
+                                    else -> runCatching { Cat.valueOf(k) }.getOrNull()?.let(onCat)
                                 }
                             }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                IconTile(ic, col, 46.dp)
-                                Text(name, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 5.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(sub.ifEmpty { " " }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Box {
+                                IconTile(info.icon, info.color, size)
+                                if (arrange) Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).size(22.dp).clip(CircleShape)
+                                    .background(if (hid) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                                    Icon(if (hid) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hid) "Einblenden" else "Ausblenden",
+                                        Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                                }
+                            }
+                            com.multiapp.ui.FitText(info.title, Modifier.fillMaxWidth().padding(top = 5.dp, start = 2.dp, end = 2.dp), style = MaterialTheme.typography.labelMedium,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            if (p.filesCounts) Text(sub.ifEmpty { " " }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                    repeat(per - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun Tools() {
+        val showScan = shown(FilesLayout.SCAN)
+        val showNet = shown(FilesLayout.NET)
+        if (!showScan && !showNet) return
+        // Scannen and Netzwerk side by side; one alone fills the row
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val netOn = com.multiapp.data.net.ShareService.ftpOn || com.multiapp.data.net.ShareService.webOn
+            if (showScan) Surface(shape = rs(18), color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.weight(1f).graphicsLayer { alpha = if (FilesLayout.SCAN in p.filesHidden) .4f else 1f }) {
+                Row(Modifier.combinedClickable(onLongClick = longPress) { if (arrange) FilesLayout.toggle(FilesLayout.SCAN) else onScan() }
+                    .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.DocumentScanner, null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text("Scannen", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text("Meine Scans", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = .8f),
+                            modifier = Modifier.clip(rs(6)).clickable { go(onScans) })
+                    }
+                    if (arrange) Icon(if (FilesLayout.SCAN in p.filesHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, null, Modifier.padding(end = 8.dp).size(20.dp))
+                }
+            }
+            if (showNet) Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                modifier = Modifier.weight(1f).graphicsLayer { alpha = if (FilesLayout.NET in p.filesHidden) .4f else 1f }) {
+                Row(Modifier.combinedClickable(onLongClick = longPress) { if (arrange) FilesLayout.toggle(FilesLayout.NET) else onNet() }
+                    .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Lan, null, Modifier.size(26.dp), tint = Color(0xFF3D8BD9))
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text("Netzwerk", fontWeight = FontWeight.Medium)
+                        Text(if (netOn) "Übertragung an" else "${Store.servers.size} Server · PC",
+                            style = MaterialTheme.typography.bodySmall, color = if (netOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                    if (arrange) Icon(if (FilesLayout.NET in p.filesHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, null, Modifier.padding(end = 8.dp).size(20.dp))
+                }
+            }
+        }
+    }
+
+    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+        if (arrange) item {
+            Text("Kachel halten und ziehen zum Verschieben, antippen zum Ausblenden. Bereiche mit den Pfeilen verschieben.",
+                Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        parts.forEach { k ->
+            if (!shown(k) && !(k == FilesLayout.INT && p.filesCompact)) return@forEach
+            val bms = Store.prefs.bookmarks
+            if (k == FilesLayout.BM && bms.isEmpty()) return@forEach
+            if (k == FilesLayout.RECENT && recent.isEmpty() && !arrange) return@forEach
+            item(key = k) {
+                Column(Modifier.graphicsLayer { alpha = if (k in p.filesHidden) .45f else 1f }) {
+                    if (arrange) ArrangeBar(k)
+                    when {
+                        k == FilesLayout.BM -> Column {
+                          if (!arrange) Text("Lesezeichen", Modifier.padding(start = 20.dp, top = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                          LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(bms) { b ->
+                                if (b.startsWith("net:")) {
+                                    val conf = Store.servers.firstOrNull { it.id.toString() == b.removePrefix("net:") }
+                                    if (conf != null) androidx.compose.material3.AssistChip({ go { onServer(conf) } }, label = { Text(conf.name) },
+                                        leadingIcon = { Icon(Icons.Rounded.Lan, null, Modifier.size(18.dp)) })
+                                } else {
+                                    val f = File(b)
+                                    androidx.compose.material3.AssistChip({ go { if (f.isDirectory) onDir(f) else toast(ctx, "Ordner nicht gefunden (SD-Karte entfernt?)") } },
+                                        label = { Text(com.multiapp.data.Widgets.bookmarkName(b)) },
+                                        leadingIcon = { Icon(if (vols.any { it.removable && b.startsWith(it.root.absolutePath) }) Icons.Rounded.SdCard else Icons.Rounded.Star, null, Modifier.size(18.dp)) })
+                                }
+                            }
+                          }
+                        }
+                        k == FilesLayout.INT -> if (p.filesCompact) CompactStorage() else InternalCard()
+                        k.startsWith("VOL:") -> if (!p.filesCompact) removable.firstOrNull { FilesLayout.vol(it) == k }?.let { VolumeCard(it) }
+                        k == FilesLayout.CATS -> Tiles()
+                        k == FilesLayout.TOOLS -> Tools()
+                        k == FilesLayout.RECENT -> {
+                            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (!arrange) Text("Zuletzt", Modifier.weight(1f), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                                else Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { go(onRecentAll) }) { Text("Alle") }
+                            }
+                            recent.forEach { f ->
+                                Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = longPress) { go { onFile(f) } }.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    val (ic, c) = kindIcon(FileOps.kind(f))
+                                    IconTile(ic, c, 36.dp)
+                                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                        Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${fmtSize(f.length())} · ${f.parentFile?.name}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
                         }
-                    }
-                }
-            }
-        }
-        item {
-            // Scannen and Netzwerk side by side
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val netOn = com.multiapp.data.net.ShareService.ftpOn || com.multiapp.data.net.ShareService.webOn
-                Surface(shape = rs(18), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.weight(1f)) {
-                    Row(Modifier.clickable(onClick = onScan).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.DocumentScanner, null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text("Scannen", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                            Text("Meine Scans", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = .8f),
-                                modifier = Modifier.clip(rs(6)).clickable(onClick = onScans))
-                        }
-                    }
-                }
-                Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.weight(1f)) {
-                    Row(Modifier.clickable(onClick = onNet).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Lan, null, Modifier.size(26.dp), tint = Color(0xFF3D8BD9))
-                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text("Netzwerk", fontWeight = FontWeight.Medium)
-                            Text(if (netOn) "Übertragung an" else "${Store.servers.size} ${if (Store.servers.size == 1) "Server" else "Server"} · PC",
-                                style = MaterialTheme.typography.bodySmall, color = if (netOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                        }
-                    }
-                }
-            }
-        }
-        if (recent.isNotEmpty()) {
-            item { Text("Zuletzt", Modifier.padding(start = 20.dp, top = 8.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium) }
-            items(recent, key = { it.absolutePath }) { f ->
-                Row(Modifier.fillMaxWidth().clickable { onFile(f) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val (ic, c) = kindIcon(FileOps.kind(f))
-                    IconTile(ic, c, 36.dp)
-                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${fmtSize(f.length())} · ${f.parentFile?.name}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

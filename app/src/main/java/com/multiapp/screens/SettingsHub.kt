@@ -115,7 +115,7 @@ private val groups: List<SetGroup> = listOf(
         summary = { "Datum im Titel ${onOff(Store.prefs.dateParse != 0)} · Versionen ${onOff(Store.prefs.noteVersions)}" },
         content = { Section("Aufgaben") { TasksPrefs() }; Section("Notizen") { NotesPrefs() } }),
     SetGroup("files", "Dateien", Icons.Rounded.Folder, Color(0xFFD9622B), "dateien",
-        listOf("Versteckte Dateien", "Raster", "Sortieren", "Papierkorb", "Kopieren", "Passwörter", "Schlüssel", "Sensible Dateien", "Vorschau", "Groß", "Blöcke", "Papierkorb als Raster", "Screenshots", "Aufräumen",
+        listOf("Übersicht anpassen", "Anordnen", "Ausblenden", "Kacheln pro Reihe", "Speicher kompakt", "Zuletzt", "Versteckte Dateien", "Raster", "Sortieren", "Papierkorb", "Kopieren", "Passwörter", "Schlüssel", "Sensible Dateien", "Vorschau", "Groß", "Blöcke", "Papierkorb als Raster", "Screenshots", "Aufräumen",
             "Scanner", "Scannen", "Seitengröße", "Papier", "A4", "Letter", "Start-Filter", "Startmodus", "Buch", "Ausweis", "Whiteboard", "Speicherort"),
         summary = { "${if (Store.settings.fileGrid) "Raster" else "Liste"} · versteckte Dateien ${onOff(Store.settings.showHidden)}" },
         content = { Section("Dateien") { FilesPrefs() }; Section("Scanner") { ScannerPrefs() } }),

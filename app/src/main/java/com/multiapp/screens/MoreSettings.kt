@@ -109,6 +109,7 @@ fun NotesPrefs() {
 @Composable
 fun FilesPrefs() {
     val p = Store.prefs
+    FilesLayoutPref()
     PrefSwitch("Eigene Betrachter verwenden", "Bilder, Textdateien und Musik direkt in der App öffnen (aus = mit anderen Apps)", p.ownViewers) {
         setPrefs(p.copy(ownViewers = it))
     }

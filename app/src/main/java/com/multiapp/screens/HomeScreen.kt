@@ -6,6 +6,16 @@ import com.multiapp.ui.tint
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.zIndex
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -143,6 +153,9 @@ fun recordTileUse(m: Mod) {
     Store.save()
 }
 
+/** How long a lifted start tile has to be held still before Symbol und Farbe opens. */
+private const val RING_MS = 1000L
+
 fun orderedTiles(s: Settings): List<Mod> {
     val base = manualTiles(s)
     if (!s.tilesByUse) return base
@@ -261,10 +274,82 @@ fun HomeScreen(nav: Nav) {
                     else -> chosen
                 }
                 val gap = if (cols == 1) 8.dp else 10.dp
+                // Long-press: the tile lifts and a ring fills for 1 s. Drag before it is full = move the tile; let it fill = Symbol und Farbe.
+                val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                val bounds = remember { mutableMapOf<Mod, androidx.compose.ui.geometry.Rect>() }
+                var lifted by remember { mutableStateOf<Mod?>(null) }
+                var dragging by remember { mutableStateOf(false) }
+                var off by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+                val ring = remember { androidx.compose.animation.core.Animatable(0f) }
+                LaunchedEffect(lifted, dragging) {
+                    ring.snapTo(0f)
+                    if (lifted != null && !dragging) ring.animateTo(1f, androidx.compose.animation.core.tween(RING_MS.toInt(), easing = androidx.compose.animation.core.LinearEasing))
+                }
+                fun dropTarget(m: Mod): Mod? {
+                    val c = (bounds[m] ?: return null).center + off
+                    return bounds.entries.firstOrNull { it.key != m && it.key in tiles && it.value.contains(c) }?.key
+                }
+                val over = lifted?.takeIf { dragging }?.let { dropTarget(it) }
+                fun drop(m: Mod) {
+                    val t = dropTarget(m) ?: return
+                    val before = Store.settings
+                    val o = orderedTiles(before).map { it.name }.toMutableList()
+                    val from = o.indexOf(m.name); val to = o.indexOf(t.name)
+                    if (from < 0 || to < 0) return
+                    o.add(to, o.removeAt(from))
+                    Store.settings = before.copy(tileOrder = o, tilesByUse = false); Store.save()
+                    // the app sorted the tiles itself: moving one by hand turns that off, with a way back
+                    if (before.tilesByUse) scope.launch {
+                        val r = snackbar.showSnackbar("„Nach Nutzung sortieren“ ist jetzt aus", actionLabel = "Rückgängig", duration = SnackbarDuration.Long)
+                        if (r == SnackbarResult.ActionPerformed) { Store.settings = before; Store.save() }
+                    }
+                }
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
                     tiles.chunked(cols).forEach { row ->
-                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                            row.forEach { m -> Tile(m, tileInfo(m, events), Modifier.weight(1f).fillMaxHeight(), cols, onLong = { editTile = m }) { nav.open(m) } }
+                        Row(Modifier.weight(1f).fillMaxWidth().zIndex(if (lifted in row) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            row.forEach { m ->
+                                val up = lifted == m
+                                val gesture = Modifier
+                                    .onGloballyPositioned { bounds[m] = it.boundsInRoot() }
+                                    .zIndex(if (up) 1f else 0f)
+                                    .graphicsLayer {
+                                        if (up) { translationX = off.x; translationY = off.y; scaleX = 1.06f; scaleY = 1.06f }
+                                    }
+                                    .then(if (over == m) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, rs(20)) else Modifier)
+                                Tile(m, tileInfo(m, events), Modifier.weight(1f).fillMaxHeight().then(gesture), cols,
+                                    ring = if (up && !dragging) ring.value else null, lifted = up,
+                                    press = Modifier.pointerInput(m) {
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            val lp = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                                            lp.consume()
+                                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                            lifted = m; dragging = false; off = androidx.compose.ui.geometry.Offset.Zero
+                                            val start = System.currentTimeMillis()
+                                            var total = androidx.compose.ui.geometry.Offset.Zero
+                                            var edit = false
+                                            while (true) {
+                                                val left = RING_MS - (System.currentTimeMillis() - start)
+                                                if (!dragging && left <= 0) { edit = true; break }
+                                                val ev = if (dragging) awaitPointerEvent() else withTimeoutOrNull(left) { awaitPointerEvent() } ?: continue
+                                                val ch = ev.changes.firstOrNull { it.id == lp.id } ?: ev.changes.first()
+                                                if (!ch.pressed) { ch.consume(); break }
+                                                val d = ch.positionChange()
+                                                ch.consume()
+                                                total += d
+                                                if (!dragging && total.getDistance() > viewConfiguration.touchSlop) dragging = true
+                                                if (dragging) off += d
+                                            }
+                                            if (edit) {
+                                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                                editTile = m
+                                                // swallow the rest of this touch so letting go does not open the area
+                                                do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
+                                            } else if (dragging) drop(m)
+                                            lifted = null; dragging = false; off = androidx.compose.ui.geometry.Offset.Zero
+                                        }
+                                    }) { nav.open(m) }
+                            }
                             repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
@@ -353,7 +438,7 @@ private fun greeting(): String {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Tile(m: Mod, info: String, modifier: Modifier, cols: Int, onLong: () -> Unit, onClick: () -> Unit) {
+private fun Tile(m: Mod, info: String, modifier: Modifier, cols: Int, ring: Float? = null, lifted: Boolean = false, press: Modifier = Modifier, onClick: () -> Unit) {
     val look = Store.look
     val tint = m.tint()
     val base = MaterialTheme.colorScheme.surfaceContainerLowest
@@ -363,8 +448,9 @@ private fun Tile(m: Mod, info: String, modifier: Modifier, cols: Int, onLong: ()
         shape = rs(20),
         color = bg,
         // A shadow under a see-through tile shows as a dark inner rectangle
-        shadowElevation = if (look.seeThrough) 0.dp else 1.dp,
-        modifier = modifier.clip(rs(20)).combinedClickable(onLongClick = onLong, onClick = onClick),
+        shadowElevation = if (lifted) 8.dp else if (look.seeThrough) 0.dp else 1.dp,
+        // press (long-press: move or Symbol und Farbe) sits inside the click, so it sees the touch first and can stop the tap
+        modifier = modifier.clip(rs(20)).combinedClickable(onClick = onClick).then(press),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val h = maxHeight
@@ -395,6 +481,11 @@ private fun Tile(m: Mod, info: String, modifier: Modifier, cols: Int, onLong: ()
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
+            }
+            // long-press ring: full = Symbol und Farbe
+            if (ring != null) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(progress = { ring }, modifier = Modifier.fillMaxSize(), strokeWidth = 3.dp, color = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Rounded.Palette, "Symbol und Farbe", Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
             }
             // Archive tile: a thin progress bar while unpacking, packing or testing
             if (m == Mod.ARCHIVE && (com.multiapp.data.ArchiveJob.running || ArchiveTestAll.running)) {
@@ -665,7 +756,7 @@ fun CustomizeContent(scroll: Boolean = true) {
         ChoiceRow(listOf("Klein", "Mittel", "Groß"), l.tileSize) { setLook(l.copy(tileSize = it)) }
         Label("Kachelfarben")
         ChoiceRow(listOf("Neutral", "Getönt"), l.tileStyle) { setLook(l.copy(tileStyle = it)) }
-        Text("Symbol antippen oder Kachel lange drücken: eigene Farbe und eigenes Symbol.", style = MaterialTheme.typography.bodySmall,
+        Text("Kachel halten und ziehen: verschieben. Still halten, bis der Ring voll ist (oder hier aufs Symbol tippen): eigene Farbe und eigenes Symbol.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Label("Heute-Karte", 14)
