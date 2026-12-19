@@ -32,6 +32,8 @@ object Docs {
         val notSensitive: Set<String> = emptySet(),
         val sensitiveHint: Boolean = true,
         val collapsed: Set<String> = emptySet(),
+        /** plain file list instead of the Dokumente overview */
+        val asFiles: Boolean = false,
     )
 
     var user by mutableStateOf(User())
@@ -53,7 +55,7 @@ object Docs {
             tags = o.optJSONObject("tags")?.let { j -> j.keys().asSequence().associateWith { k -> j.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList() } } ?: emptyMap(),
             view = o.optInt("view"), allGrid = o.optBoolean("allGrid"), groupFolders = o.optBoolean("groupFolders"), listThumbs = o.optBoolean("listThumbs"),
             showEmpty = o.optBoolean("showEmpty", true), emptyCard = o.optBoolean("emptyCard"), notSensitive = set("notSensitive"),
-            sensitiveHint = o.optBoolean("sensitiveHint", true), collapsed = set("collapsed"),
+            sensitiveHint = o.optBoolean("sensitiveHint", true), collapsed = set("collapsed"), asFiles = o.optBoolean("asFiles"),
         )
     }
 
@@ -65,7 +67,7 @@ object Docs {
         o.put("tags", JSONObject().apply { u.tags.forEach { (k, v) -> put(k, JSONArray(v)) } })
         o.put("view", u.view); o.put("allGrid", u.allGrid); o.put("groupFolders", u.groupFolders); o.put("listThumbs", u.listThumbs)
         o.put("showEmpty", u.showEmpty); o.put("emptyCard", u.emptyCard); o.put("notSensitive", JSONArray(u.notSensitive.toList()))
-        o.put("sensitiveHint", u.sensitiveHint); o.put("collapsed", JSONArray(u.collapsed.toList()))
+        o.put("sensitiveHint", u.sensitiveHint); o.put("collapsed", JSONArray(u.collapsed.toList())); o.put("asFiles", u.asFiles)
         val text = o.toString()
         io.execute { runCatching { val t = File(f.parentFile, f.name + ".tmp"); t.writeText(text); t.renameTo(f) } }
     }
@@ -91,6 +93,9 @@ object Docs {
         PDF("PDF", "PDF", 0xFFD93025), WORD("Word", "W", 0xFF2B579A), SHEET("Tabellen", "X", 0xFF217346),
         SLIDES("Folien", "P", 0xFFD24726), TEXT("Text", "TXT", 0xFF6D6F78)
     }
+
+    private val EXTS = setOf("pdf", "doc", "docx", "odt", "rtf", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp", "txt", "md", "log")
+    fun isDoc(f: File) = f.extension.lowercase() in EXTS
 
     fun type(f: File): Type = when (f.extension.lowercase()) {
         "pdf" -> Type.PDF

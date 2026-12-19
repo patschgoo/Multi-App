@@ -285,10 +285,20 @@ fun FilesScreen(nav: Nav) {
             f.isDirectory -> view = FView.Dir(f)
             k == com.multiapp.screens.viewers.VK.AUDIO -> Music.play(ctx, f)
             k == com.multiapp.screens.viewers.VK.PLAYLIST -> com.multiapp.screens.viewers.Playlists.play(ctx, f)
-            k != null -> viewer = k to f
+            k != null -> { if (com.multiapp.data.Docs.isDoc(f)) com.multiapp.data.Docs.opened(ctx, f); viewer = k to f }
             ArchiveOps.isArchive(f) || f.extension.lowercase() == "apk" -> browse = f
             // nothing on the phone opens it: show its bytes and checksums instead
             !FileOps.open(ctx, f) -> viewer = com.multiapp.screens.viewers.VK.HEX to f
+        }
+    }
+
+    // Dokumente is the overview (recent, projects, search inside files) unless the person switched to the plain file list
+    (view as? FView.Cat)?.takeIf { it.cat == Cat.DOCS }?.let {
+        com.multiapp.data.Docs.load(ctx)
+        if (!com.multiapp.data.Docs.user.asFiles) {
+            DocsBody(nav, onBack = { view = FView.Home }, onOpen = { openFile(it) },
+                onFiles = { com.multiapp.data.Docs.change(ctx) { u -> u.copy(asFiles = true) } }, onDir = { view = FView.Dir(it) })
+            return
         }
     }
 
@@ -486,6 +496,10 @@ fun FilesScreen(nav: Nav) {
                         if (c == Cat.EBOOKS) item {
                             FilterChip(false, { com.multiapp.data.Library.changeUser(ctx, com.multiapp.data.Library.user.copy(asFiles = false)) },
                                 label = { Text("Bibliothek") }, leadingIcon = { Icon(Icons.Rounded.AutoStories, null, Modifier.size(18.dp)) })
+                        }
+                        if (c == Cat.DOCS) item {
+                            FilterChip(false, { com.multiapp.data.Docs.change(ctx) { u -> u.copy(asFiles = false) } },
+                                label = { Text("Übersicht") }, leadingIcon = { Icon(Icons.Rounded.Description, null, Modifier.size(18.dp)) })
                         }
                         if (c == Cat.AUDIO) item {
                             FilterChip(false, { com.multiapp.data.AudioLib.change(ctx) { u -> u.copy(asFiles = false) } },
