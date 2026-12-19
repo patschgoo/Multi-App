@@ -85,6 +85,16 @@ data class Prefs(
     val galLastTab: Int = 0,
     /** look of the QR scanner frame, see QR_DESIGNS */
     val qrDesign: Int = 1,
+
+    // ---- library covers ----
+    /** look for covers online by itself (AniList, MangaDex, Open Library), Wi-Fi only; off until switched on */
+    val coverWeb: Boolean = false,
+    /** the person agreed once that "Online suchen" may send a title */
+    val coverWebOk: Boolean = false,
+    /** books without a cover: use the first picture inside the book instead of a designed cover */
+    val bookPics: Boolean = false,
+    /** chapter pictures: 0 best picture cut out, 1 first real page */
+    val chapterPic: Int = 0,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -103,6 +113,7 @@ data class Prefs(
         .put("galFav", JSONArray(galFav.toList())).put("galHidden", JSONArray(galHidden.toList()))
         .put("galCols", galCols).put("galSort", galSort)
         .put("galStart", galStart).put("galLastTab", galLastTab).put("qrDesign", qrDesign)
+        .put("coverWeb", coverWeb).put("coverWebOk", coverWebOk).put("bookPics", bookPics).put("chapterPic", chapterPic)
 
     companion object {
         fun from(o: JSONObject?): Prefs {
@@ -148,6 +159,10 @@ data class Prefs(
                 galStart = o.optInt("galStart", d.galStart).coerceIn(0, 2),
                 galLastTab = o.optInt("galLastTab", d.galLastTab).coerceIn(0, 1),
                 qrDesign = o.optInt("qrDesign", d.qrDesign),
+                coverWeb = o.optBoolean("coverWeb", d.coverWeb),
+                coverWebOk = o.optBoolean("coverWebOk", d.coverWebOk),
+                bookPics = o.optBoolean("bookPics", d.bookPics),
+                chapterPic = o.optInt("chapterPic", d.chapterPic).coerceIn(0, 1),
             )
         }
     }

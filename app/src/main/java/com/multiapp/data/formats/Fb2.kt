@@ -105,6 +105,7 @@ object Fb2 {
         val cover = coverId?.let { images["img/$it"] }
         return object : HtmlBook(title, author, "", null, images, parts) {
             override fun cover(): ByteArray? = cover ?: super.cover()
+            override fun listedCover(): ByteArray? = cover
         }
     }
 }

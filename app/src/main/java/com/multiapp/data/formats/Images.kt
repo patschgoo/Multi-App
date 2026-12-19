@@ -130,6 +130,8 @@ object Covers {
     fun supports(f: File): Boolean = f.extension.lowercase().let { it in BOOKS || it in IMGS } || f.name.lowercase().endsWith(".fb2.zip")
 
     fun load(ctx: Context, f: File, px: Int = 256): Bitmap? {
+        // comics: note pages skipped, the best picture cut out (own cache)
+        if (f.extension.lowercase() in Comic.EXT) return com.multiapp.data.CoverFinder.chapter(ctx, f, px)
         val key = MessageDigest.getInstance("SHA-1").digest("${f.absolutePath}:${f.length()}:${f.lastModified()}:$px".toByteArray()).take(10).joinToString("") { "%02x".format(it) }
         val dir = File(ctx.cacheDir, "covers").apply { mkdirs() }
         val cached = File(dir, "$key.webp")

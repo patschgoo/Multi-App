@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -116,6 +117,10 @@ private val groups: List<SetGroup> = listOf(
         listOf("Versteckte Dateien", "Raster", "Sortieren", "Papierkorb", "Kopieren"),
         summary = { "${if (Store.settings.fileGrid) "Raster" else "Liste"} · versteckte Dateien ${onOff(Store.settings.showHidden)}" },
         content = { Section("Dateien") { FilesPrefs() } }),
+    SetGroup("library", "Bibliothek", Icons.Rounded.AutoStories, Color(0xFF8E5BD0), "bibliothek",
+        listOf("Titelbilder", "Cover", "Comics", "Manga", "Webtoons", "Bücher", "Bilder der Kapitel", "Bild aus dem Buch", "Online suchen", "AniList", "MangaDex", "Open Library"),
+        summary = { val p = Store.prefs; listOf(if (p.chapterPic == 0) "Bestes Bild" else "Erste echte Seite", "online ${onOff(p.coverWeb)}").joinToString(" · ") },
+        content = { Section("Titelbilder") { LibraryPrefs() } }),
     SetGroup("calc", "Rechner", Icons.Rounded.Calculate, Color(0xFF00796B), "rechner",
         listOf("Tastenform", "Tastenton", "Vibration", "Dezimalzeichen", "Nachkommastellen"),
         summary = { "Tasten, Ton und Nachkommastellen" },
@@ -141,9 +146,9 @@ private val groups: List<SetGroup> = listOf(
         content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() }; Section("Frühere Stände") { SafetyCopiesSection() }
             Section("Aus anderer App übernehmen") { ForeignImportSection() } }),
     SetGroup("online", "Online-Funktionen", Icons.Rounded.CloudOff, Color(0xFF5D5E67), "einstellungen",
-        listOf("Automatische Updates", "Währungskurse", "Schulferien", "Feiertage", "Internet"),
+        listOf("Automatische Updates", "Währungskurse", "Schulferien", "Feiertage", "Titelbilder", "Internet"),
         summary = {
-            val n = listOf(Updater.auto, Store.settings.ratesAuto, Store.prefs.schoolHol, Store.prefs.holOnline).count { it }
+            val n = listOf(Updater.auto, Store.settings.ratesAuto, Store.prefs.schoolHol, Store.prefs.holOnline, Store.prefs.coverWeb).count { it }
             if (n == 0) "Alles aus" else "$n an"
         },
         content = { Section("Online-Funktionen") { OnlineContent() } }),

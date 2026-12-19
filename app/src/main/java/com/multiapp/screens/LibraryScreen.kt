@@ -377,27 +377,6 @@ private fun SeriesCard(s: Library.Series, st: Library.Stats?, width: Dp?, onOpen
 
 private val coverCache = android.util.LruCache<String, ImageBitmap>(160)
 
-/** The series' own cover, else the first page of its first chapter (or the book's cover). */
-@Composable
-fun SeriesCover(s: Library.Series, modifier: Modifier) {
-    val ctx = LocalContext.current
-    val own = Library.user.cover[s.key]
-    val first = s.items.firstOrNull()?.file
-    val key = "${s.key}|$own|${first?.absolutePath}|${Library.coverVersion}"
-    val bmp by produceState(coverCache.get(key), key) {
-        if (value == null) value = withContext(Dispatchers.IO) {
-            runCatching {
-                (own?.let { BitmapFactory.decodeFile(it) } ?: first?.let { Covers.load(ctx, it, 384) })?.asImageBitmap()
-            }.getOrNull()?.also { coverCache.put(key, it) }
-        }
-    }
-    val b = bmp
-    if (b != null) Image(b, null, modifier, contentScale = ContentScale.Crop)
-    else Box(modifier.background(Brush.verticalGradient(listOf(Mod.BIBLIOTHEK.color.copy(alpha = .85f), Color(0xFF2A2340)))), contentAlignment = Alignment.BottomStart) {
-        Icon(if (s.comic) Icons.Rounded.AutoStories else Icons.AutoMirrored.Rounded.MenuBook, null, Modifier.align(Alignment.Center).size(36.dp), tint = Color.White.copy(alpha = .7f))
-        Text(s.title, Modifier.padding(8.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-    }
-}
 
 // ---------------------------------------------------------------------------------------------- series page
 
@@ -548,8 +527,9 @@ private fun ChapterRow(it: Library.Item, st: com.multiapp.data.ReadState?, isNew
 private fun ChapterTile(it: Library.Item, st: com.multiapp.data.ReadState?, isNew: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
     val ctx = LocalContext.current
     val done = st?.finished == true
-    val bmp by produceState<ImageBitmap?>(coverCache.get("ch:" + it.file.absolutePath), it.file) {
-        if (value == null) value = withContext(Dispatchers.IO) { runCatching { Covers.load(ctx, it.file, 256)?.asImageBitmap() }.getOrNull()?.also { b -> coverCache.put("ch:" + it.file.absolutePath, b) } }
+    val ck = "ch:${it.file.absolutePath}:${com.multiapp.data.Store.prefs.chapterPic}:${com.multiapp.data.CoverFinder.version}"
+    val bmp by produceState<ImageBitmap?>(coverCache.get(ck), ck) {
+        if (value == null) value = withContext(Dispatchers.IO) { runCatching { Covers.load(ctx, it.file, 256)?.asImageBitmap() }.getOrNull()?.also { b -> coverCache.put(ck, b) } }
     }
     Column(Modifier.clip(rs(8)).combinedClickable(onClick = onClick, onLongClick = onLong)) {
         Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(rs(8)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
@@ -682,73 +662,3 @@ private fun ShelvesDialog(s: Library.Series, onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
 }
 
-/** Cover: automatic, any page of any chapter, or an own picture. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CoverSheet(s: Library.Series, onDismiss: () -> Unit) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val comics = s.items.filter { it.meta.comic }
-    var chapter by remember { mutableStateOf(comics.firstOrNull()) }
-    var pickChapter by remember { mutableStateOf(false) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) scope.launch {
-            val bmp = withContext(Dispatchers.IO) {
-                runCatching {
-                    val tmp = File(ctx.cacheDir, "cover-pick")
-                    ctx.contentResolver.openInputStream(uri)?.use { i -> tmp.outputStream().use { i.copyTo(it) } }
-                    Images.decode(tmp, 900).also { tmp.delete() }
-                }.getOrNull()
-            }
-            if (bmp != null) { Library.setCover(ctx, s, bmp); toast(ctx, "Titelbild geändert"); onDismiss() } else toast(ctx, "Bild konnte nicht gelesen werden")
-        }
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
-        Column(Modifier.padding(bottom = 28.dp)) {
-            Text("Titelbild ändern", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
-            chapter?.let { ch ->
-                Row(Modifier.fillMaxWidth().clickable { pickChapter = true }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Seite aus ", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(ch.name, Modifier.weight(1f), color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("ändern", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                }
-                val comic by produceState<Comic?>(null, ch.file) { value = withContext(Dispatchers.IO) { runCatching { Comic.open(ctx, ch.file) }.getOrNull() } }
-                val c = comic
-                if (c == null) Text("Seiten werden geladen …", Modifier.padding(horizontal = 20.dp, vertical = 30.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(c.pages.size.coerceAtMost(200)) { i ->
-                        val thumb by produceState<ImageBitmap?>(null, c, i) { value = withContext(Dispatchers.IO) { runCatching { Images.decode(c.page(i), 240)?.asImageBitmap() }.getOrNull() } }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(78.dp).clickable {
-                            scope.launch {
-                                val bmp = withContext(Dispatchers.IO) { runCatching { Images.decode(c.page(i), 900) }.getOrNull() }
-                                if (bmp != null) { Library.setCover(ctx, s, bmp); toast(ctx, "Titelbild geändert"); onDismiss() }
-                            }
-                        }) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(rs(8)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-                                thumb?.let { b -> Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                            }
-                            Text("Seite ${i + 1}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth().clickable { pick.launch("image/*") }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.PhotoLibrary, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Column(Modifier.padding(start = 16.dp)) { Text("Eigenes Bild wählen"); Text("aus Galerie oder Dateien", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            if (s.key in Library.user.cover) Row(Modifier.fillMaxWidth().clickable { Library.autoCover(ctx, s); onDismiss() }.padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.RestartAlt, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Zurück auf automatisch", Modifier.padding(start = 16.dp))
-            }
-        }
-    }
-    if (pickChapter) AlertDialog(onDismissRequest = { pickChapter = false }, title = { Text("Kapitel wählen") },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                items(comics, key = { it.file.absolutePath }) { it ->
-                    Text(it.name, Modifier.fillMaxWidth().clickable { chapter = it; pickChapter = false }.padding(vertical = 10.dp))
-                }
-            }
-        }, confirmButton = { TextButton(onClick = { pickChapter = false }) { Text("Abbrechen") } })
-}

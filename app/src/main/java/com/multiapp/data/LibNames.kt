@@ -107,4 +107,16 @@ object LibNames {
         } ?: ""
         return Info(series, number, title, null, author)
     }
+
+    /** Letters and digits only, for comparing titles. */
+    fun norm(s: String): String = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+
+    /** Whether a title found online is the same series (equal after tidying, or nearly all words shared). */
+    fun sameTitle(want: String, found: String): Boolean {
+        val a = norm(want); val b = norm(found)
+        if (a.isEmpty() || b.isEmpty()) return false
+        if (a == b) return true
+        val wa = a.split(' ').toSet(); val wb = b.split(' ').toSet()
+        return wa.intersect(wb).size.toDouble() / wa.union(wb).size >= 0.8
+    }
 }
