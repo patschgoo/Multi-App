@@ -118,13 +118,21 @@ object CatQuery {
         }
     }
 
+    /** Type filters inside a category (shown in the filter sheet). */
+    fun types(c: Cat): List<String> = when (c) {
+        Cat.INSTALL -> listOf("Nicht installiert", "Updates")
+        Cat.DOCS -> listOf("PDF", "Word", "Tabellen", "Folien", "Text")
+        Cat.EBOOKS -> listOf("Bücher", "Comics")
+        else -> emptyList()
+    }
+
     fun matchesType(chip: String, f: File): Boolean {
         val e = f.extension.lowercase()
         return when (chip) {
             "PDF" -> e == "pdf"
             "Word" -> e in listOf("doc", "docx", "odt", "rtf")
-            "Excel" -> e in listOf("xls", "xlsx", "ods", "csv")
-            "PowerPoint" -> e in listOf("ppt", "pptx", "odp")
+            "Excel", "Tabellen" -> e in listOf("xls", "xlsx", "ods", "csv")
+            "PowerPoint", "Folien" -> e in listOf("ppt", "pptx", "odp")
             "Text" -> e in listOf("txt", "md")
             "Bücher" -> e in listOf("epub", "mobi", "azw", "azw3", "fb2", "fbz", "djvu", "djv")
             "Comics" -> e in listOf("cbz", "cbr", "cb7", "cbt")

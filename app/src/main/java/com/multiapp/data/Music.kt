@@ -27,7 +27,10 @@ import androidx.core.content.ContextCompat
 import com.multiapp.MainActivity
 import java.io.File
 
-/** Simple music player for audio files in Dateien: the folder is the playlist; keeps playing in the background. */
+/**
+ * The music player for Dateien › Audio: a queue (album, playlist or folder), shuffle and repeat, speed, sleep timer,
+ * an optional equalizer preset, and for audiobooks and podcasts the place where you stopped. Keeps playing in the background.
+ */
 object Music {
     var queue by mutableStateOf<List<File>>(emptyList())
         private set
@@ -36,8 +39,24 @@ object Music {
     var playing by mutableStateOf(false)
         private set
     val current: File? get() = queue.getOrNull(index)
+    /** the big player is open */
+    var fullOpen by mutableStateOf(false)
+    var shuffle by mutableStateOf(false)
+        private set
+    /** 0 off, 1 whole queue, 2 this title */
+    var repeat by mutableIntStateOf(0)
+        private set
+    var speed by mutableStateOf(1f)
+        private set
+    /** sleep timer: end time in ms, or -1 = at the end of this title, 0 = off */
+    var sleepAt by mutableStateOf(0L)
+        private set
+    /** queue order before shuffling, to go back */
+    private var plain: List<File> = emptyList()
     private var mp: MediaPlayer? = null
+    private var eq: android.media.audiofx.Equalizer? = null
     private lateinit var app: Context
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
     // ---- playing nicely with the phone: calls, navigation prompts, headphones, lock screen and headset buttons ----
     private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
@@ -96,81 +115,229 @@ object Music {
         isActive = true
     }.also { session = it }
 
+    /** Title and artist from the tags (file name if there are none). */
+    fun titleOf(f: File?): String = f?.let { AudioLib.trackOrGuess(it).title } ?: "Musik"
+    fun artistOf(f: File?): String = f?.let { t -> AudioLib.trackOrGuess(t).let { tr -> listOf(tr.artist, tr.album).filter { it.isNotBlank() }.joinToString(" · ") } }.orEmpty()
+
     private fun updateSession() {
         val s = session ?: return
         val (pos, dur) = position()
+        val t = current?.let { AudioLib.trackOrGuess(it) }
         s.setMetadata(MediaMetadataCompat.Builder()
-            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, current?.nameWithoutExtension ?: "Musik")
-            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, current?.parentFile?.name ?: "")
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, t?.title ?: "Musik")
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, t?.artist ?: "")
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, t?.album ?: "")
             .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, dur.toLong()).build())
         s.setPlaybackState(PlaybackStateCompat.Builder()
             .setActions(PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or
                 PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_STOP or
                 PlaybackStateCompat.ACTION_SEEK_TO)
-            .setState(if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED, pos.toLong(), 1f).build())
+            .setState(if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED, pos.toLong(), if (playing) speed else 0f).build())
+    }
+
+    /** audiobooks and podcasts: remember the place every few seconds; sleep timer */
+    private val tick = object : Runnable {
+        override fun run() {
+            savePlace()
+            if (sleepAt > 0 && System.currentTimeMillis() >= sleepAt) { sleepAt = 0; pause() }
+            if (playing) handler.postDelayed(this, 5000)
+        }
+    }
+
+    private fun savePlace() {
+        val f = current ?: return
+        val m = mp ?: return
+        if (!AudioLib.isBook(f)) return
+        val p = runCatching { m.currentPosition }.getOrNull() ?: return
+        if (p > 3000) AudioLib.savePosition(f, p.toLong())
     }
 
     private fun pause() {
         val m = mp ?: return
-        runCatching { m.pause() }; playing = false; setNoisy(false); refresh()
+        savePlace()
+        runCatching { m.pause() }; playing = false; setNoisy(false); handler.removeCallbacks(tick); refresh()
     }
 
     private fun resume() {
         val m = mp ?: return
         if (!requestFocus()) return
-        runCatching { m.start() }; playing = true; setNoisy(true); refresh()
+        runCatching { m.start() }; playing = true; setNoisy(true); handler.removeCallbacks(tick); handler.postDelayed(tick, 5000); refresh()
     }
 
     fun play(ctx: Context, file: File) {
         app = ctx.applicationContext
-        val list = file.parentFile?.listFiles()?.filter { it.isFile && FileOps.kind(it) == Kind.AUDIO }?.sortedBy { it.name.lowercase() } ?: listOf(file)
-        queue = list
-        index = list.indexOf(file).coerceAtLeast(0)
-        start()
+        AudioLib.load(ctx)
+        val list = file.parentFile?.listFiles()?.filter { it.isFile && FileOps.kind(it) == Kind.AUDIO }?.let { l ->
+            val tracks = l.map { AudioLib.trackOrGuess(it) }
+            tracks.sortedWith(compareBy<AudioLib.Track>({ it.disc }, { if (it.track == 0) Int.MAX_VALUE else it.track }, { it.file.name.lowercase() })).map { it.file }
+        } ?: listOf(file)
+        playQueue(ctx, list, list.indexOf(file).coerceAtLeast(0))
     }
 
-    /** Plays exactly these files in this order (a playlist). */
-    fun playQueue(ctx: Context, files: List<File>, start: Int) {
+    /** Plays exactly these files in this order (an album, a playlist). */
+    fun playQueue(ctx: Context, files: List<File>, start: Int, shuffled: Boolean = false) {
         if (files.isEmpty()) return
         app = ctx.applicationContext
-        queue = files
-        index = start.coerceIn(0, files.lastIndex)
+        AudioLib.load(ctx)
+        plain = files
+        shuffle = shuffled
+        if (shuffled) {
+            val first = files[start.coerceIn(0, files.lastIndex)]
+            queue = listOf(first) + (files - first).shuffled()
+            index = 0
+        } else {
+            queue = files
+            index = start.coerceIn(0, files.lastIndex)
+        }
         start()
     }
 
     private fun start() {
         val f = current ?: return stop()
+        savePlaceOf(mp)
         mp?.release()
+        runCatching { eq?.release() }; eq = null
         val focused = requestFocus()
+        val book = AudioLib.isBook(f)
+        val from = if (book && f.absolutePath !in AudioLib.user.done) AudioLib.user.pos[f.absolutePath]?.toInt() ?: 0 else 0
+        speed = if (book) AudioLib.user.bookSpeed else AudioLib.user.speed
         mp = runCatching {
             MediaPlayer().apply {
                 setAudioAttributes(attrs)
                 setDataSource(f.absolutePath)
-                setOnCompletionListener { next() }
-                prepare(); if (focused) start()
+                setOnCompletionListener { completed() }
+                prepare()
+                if (from > 0 && from < duration - 2000) seekTo(from)
+                if (focused) { start(); applySpeed(this) }
             }
         }.getOrNull()
         playing = mp != null && focused
         if (mp == null) { com.multiapp.ui.toast(app, "Kann ${f.name} nicht abspielen"); return }
+        applyEq()
+        AudioLib.played(f)
         setNoisy(playing)
+        handler.removeCallbacks(tick); if (playing) handler.postDelayed(tick, 5000)
         ensureSession(); updateSession()
         runCatching { app.startForegroundService(Intent(app, MusicService::class.java)) }
+    }
+
+    private fun savePlaceOf(m: MediaPlayer?) { if (m != null) runCatching { savePlace() } }
+
+    private fun completed() {
+        current?.let { if (AudioLib.isBook(it)) AudioLib.finished(it) }
+        if (sleepAt == -1L) { sleepAt = 0; runCatching { mp?.seekTo(0) }; pause(); return }
+        when {
+            repeat == 2 -> start()
+            index < queue.lastIndex -> { index++; start() }
+            repeat == 1 && queue.isNotEmpty() -> { index = 0; start() }
+            else -> { playing = false; refresh() }
+        }
+    }
+
+    private fun applySpeed(m: MediaPlayer) {
+        if (speed == 1f && runCatching { m.playbackParams.speed }.getOrDefault(1f) == 1f) return
+        runCatching { m.playbackParams = m.playbackParams.setSpeed(speed) }
     }
 
     fun toggle() {
         val m = mp ?: return
         resumeOnGain = false
-        if (m.isPlaying) pause() else resume()
+        if (m.isPlaying) pause() else { resume(); applySpeed(m) }
     }
 
-    fun next() { if (index < queue.lastIndex) { index++; start() } else stop() }
-    fun prev() { val m = mp; if (m != null && m.currentPosition > 3000) { m.seekTo(0); return }; if (index > 0) { index--; start() } }
+    fun next() {
+        savePlace()
+        when {
+            index < queue.lastIndex -> { index++; start() }
+            repeat == 1 && queue.isNotEmpty() -> { index = 0; start() }
+            else -> stop()
+        }
+    }
+    fun prev() {
+        val m = mp
+        if (m != null && m.currentPosition > 3000 && !(current?.let { AudioLib.isBook(it) } ?: false)) { m.seekTo(0); return }
+        savePlace()
+        if (index > 0) { index--; start() } else m?.seekTo(0)
+    }
 
     fun position(): Pair<Int, Int> = mp?.let { runCatching { it.currentPosition to it.duration }.getOrNull() } ?: (0 to 0)
-    fun seek(ms: Int) { mp?.seekTo(ms); updateSession() }
+    fun seek(ms: Int) { mp?.seekTo(ms); savePlace(); updateSession() }
+    fun seekBy(ms: Int) { val (p, d) = position(); seek((p + ms).coerceIn(0, (d - 500).coerceAtLeast(0))) }
+    fun jumpTo(i: Int) { if (i in queue.indices) { savePlace(); index = i; start() } }
+
+    fun toggleShuffle() {
+        val cur = current ?: return
+        if (!shuffle) {
+            plain = queue
+            queue = listOf(cur) + (queue - cur).shuffled(); index = 0; shuffle = true
+        } else {
+            val base = plain.ifEmpty { queue }
+            queue = base; index = base.indexOf(cur).coerceAtLeast(0); shuffle = false
+        }
+    }
+    fun cycleRepeat() { repeat = (repeat + 1) % 3 }
+
+    fun changeSpeed(v: Float) {
+        speed = v
+        val book = current?.let { AudioLib.isBook(it) } ?: false
+        AudioLib.changeQuiet { u -> if (book) u.copy(bookSpeed = v) else u.copy(speed = v) }
+        mp?.let { m -> runCatching { val was = m.isPlaying; m.playbackParams = m.playbackParams.setSpeed(v); if (!was) m.pause() } }
+        updateSession()
+    }
+
+    /** minutes > 0: stop after that long; -1: at the end of this title; 0: off */
+    fun sleep(minutes: Int) { sleepAt = when { minutes > 0 -> System.currentTimeMillis() + minutes * 60_000L; minutes < 0 -> -1L; else -> 0L } }
+
+    /** Equalizer presets the phone offers (empty if none). */
+    fun eqPresets(): List<String> = runCatching {
+        val e = eq ?: android.media.audiofx.Equalizer(0, mp?.audioSessionId ?: return emptyList())
+        val l = (0 until e.numberOfPresets).map { e.getPresetName(it.toShort()) }
+        if (eq == null) e.release()
+        l
+    }.getOrDefault(emptyList())
+
+    fun setEq(preset: Int) {
+        AudioLib.changeQuiet { it.copy(eq = preset) }
+        applyEq()
+    }
+
+    private fun applyEq() {
+        val m = mp ?: return
+        val p = AudioLib.user.eq
+        if (p < 0) { runCatching { eq?.enabled = false; eq?.release() }; eq = null; return }
+        runCatching {
+            val e = eq ?: android.media.audiofx.Equalizer(0, m.audioSessionId).also { eq = it }
+            if (p < e.numberOfPresets) { e.usePreset(p.toShort()); e.enabled = true }
+        }
+    }
+
+    // ---- the queue ("Warteschlange")
+    fun playNext(ctx: Context, files: List<File>) {
+        if (current == null) { playQueue(ctx, files, 0); return }
+        queue = queue.toMutableList().apply { addAll(index + 1, files) }
+    }
+    fun enqueue(ctx: Context, files: List<File>) {
+        if (current == null) { playQueue(ctx, files, 0); return }
+        queue = queue + files
+    }
+    fun removeAt(i: Int) {
+        if (i !in queue.indices) return
+        if (i == index) { if (queue.size == 1) { stop(); return }; queue = queue.toMutableList().apply { removeAt(i) }; if (index > queue.lastIndex) index = queue.lastIndex; start(); return }
+        queue = queue.toMutableList().apply { removeAt(i) }
+        if (i < index) index--
+    }
+    fun move(from: Int, to: Int) {
+        if (from !in queue.indices || to !in queue.indices || from == to) return
+        val cur = current
+        queue = queue.toMutableList().apply { add(to, removeAt(from)) }
+        index = queue.indexOf(cur).coerceAtLeast(0)
+    }
 
     fun stop() {
-        mp?.release(); mp = null; playing = false; queue = emptyList(); index = 0; resumeOnGain = false
+        savePlace()
+        mp?.release(); mp = null; playing = false; queue = emptyList(); index = 0; resumeOnGain = false; fullOpen = false; sleepAt = 0
+        runCatching { eq?.release() }; eq = null
+        handler.removeCallbacks(tick)
         if (::app.isInitialized) {
             setNoisy(false); abandonFocus()
             session?.let { runCatching { it.isActive = false; it.release() } }; session = null
@@ -213,8 +380,8 @@ class MusicService : Service() {
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, CH)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(Music.current?.nameWithoutExtension ?: "Musik")
-            .setContentText("${Music.index + 1} von ${Music.queue.size} · ${Music.current?.parentFile?.name ?: ""}")
+            .setContentTitle(Music.titleOf(Music.current))
+            .setContentText(Music.artistOf(Music.current).ifBlank { "${Music.index + 1} von ${Music.queue.size}" })
             .setOngoing(Music.playing).setOnlyAlertOnce(true).setContentIntent(open).setSilent(true)
             .addAction(android.R.drawable.ic_media_previous, "Zurück", pi("prev", 1))
             .addAction(if (Music.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, if (Music.playing) "Pause" else "Abspielen", pi("toggle", 2))

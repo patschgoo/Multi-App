@@ -187,6 +187,9 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **Overview order:** a slim storage bar with "Analysieren", then the file types, then Scannen and Netzwerk side by side, then recent files.
 - **Storage:** internal storage, every SD card and every USB stick or card reader (OTG, hubs), each with its name and free space. They appear and disappear live, and "Auswerfen" opens Android's storage settings.
 - **File types across all storages:** Bilder, Videos, Audio, Dokumente, Installierbar (APK/APKS/XAPK/APKM with install status), Archive, E-Books, Screenshots, Neu and Groß, each with one row of filters.
+- **Filter:** one "Filter" chip per type opens storage, kind and size; active filters show as chips next to it.
+- **Music library** (Files › Audio): shelves (Weiterhören, Zuletzt gespielt, Hörbücher und Podcasts, Neu, Meistgespielt) and tabs for tracks, albums, artists, folders and playlists. Ringtones are hidden, albums play in track order (with an offer to rename files from their tags), covers come from the files or the folder, or pick your own. A big player with shuffle, repeat, sleep timer, speed, equalizer and an editable queue. Audiobooks and podcasts are detected (your choice how), remember their place and skip ±30 s. Automatic and own playlists, M3U import and export.
+- **Documents** (Files › Dokumente): an overview with recent files, types, favourites, project folders and all documents (or list/grid), tidy names, own tags, a full-text search inside PDF, Word, sheets, slides and text (indexed on the phone only), a lock badge and "In den Tresor" for files that look like passwords or keys (checked offline, nothing is sent), and empty files greyed out with an optional clean-up.
 - **View:** sort by name, date, size or type, hidden files, and a grid with thumbnails. Invert a selection, and send a PDF or picture to the Werkzeuge or any files into the Tresor.
 - **Storage warning:** at 90 % full the Dateien tile says so.
 - **Built-in viewers:** almost every file opens inside the app, see [Reader and viewers](#user-content-reader).
@@ -219,7 +222,7 @@ Read comics and books and open almost any file, all offline.
 - **Images:** HEIC, AVIF, SVG, RAW previews and animated GIF/WebP.
 - **Video:** MP4, MKV, WebM and more with SRT, VTT and ASS/SSA subtitles; it remembers where you stopped.
 - **Audio:** FLAC, OGG, Opus and MIDI, and M3U/PLS playlists.
-- **Documents (read-only):** Word, Excel/CSV with filter, PowerPoint/ODP with notes, HTML/MHT without internet, JSON/XML/logs with highlighting, SQLite browser with your own queries.
+- **Documents (read-only):** text in a reading view (pen to edit), Word as A4 pages or reflowed ("Seite | Lesen"), slides one by one with a strip, all at once or as a full-screen show, spreadsheets with frozen top row and first column, right-aligned numbers, sheet tabs at the bottom and a card view, plus an info card with pages, words, reading time and where you stopped. Also PowerPoint/ODP notes, HTML/MHT without internet, JSON/XML/logs with highlighting, SQLite browser with your own queries.
 - **More:** e-mails (EML/MSG) with attachments, contacts (VCF) to import, font previews, GPX/KML tracks with a height profile (no map), PKPASS tickets with barcode, torrent info, certificates, 3D models (STL/OBJ/GLB), APK details with permissions.
 - **Unknown files** open as hex with a type guess and MD5/SHA-1/SHA-256 checksums.
 - Multi-App shows up in "Open with" for these types from other apps.

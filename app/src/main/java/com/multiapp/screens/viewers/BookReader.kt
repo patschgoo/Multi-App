@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -58,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -159,9 +161,35 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
     KeepScreenOn()
 
     val saved = remember { Reading.get(file) }
+    val ext = file.extension.lowercase()
+    val isWord = ext in setOf("docx", "odt", "rtf")
+    val isSlides = ext in setOf("pptx", "odp")
+    val isText = ext in setOf("txt", "md", "markdown")
+    val isDoc = isWord || isSlides || isText
+    var pageView by remember { mutableStateOf(isWord && com.multiapp.data.Docs.run { load(ctx); user.wordPage }) }
+    /** 0 one slide, 1 all slides, 2 full-screen show */
+    var slideMode by remember { mutableIntStateOf(if (isSlides) 0 else 1) }
+    var slideIdx by remember { mutableIntStateOf(-1) }
+    var slideCount by remember { mutableIntStateOf(0) }
+    val slideTitles = remember { mutableStateListOf<String>() }
+    var pageNo by remember { mutableStateOf(0 to 0) }
+    var words by remember { mutableStateOf<Int?>(null) }
+    var info by remember { mutableStateOf(isDoc) }
+    // read by the WebView's own thread when a chapter is served
+    val pageRef = remember { booleanArrayOf(pageView) }
+    val shownTitle = remember(book) {
+        if (isDoc && (book.title.isBlank() || book.title == file.nameWithoutExtension))
+            com.multiapp.data.Docs.tidyName(file.name, if (isText) runCatching { com.multiapp.data.Docs.firstLine(file) }.getOrNull() else null)
+        else book.title
+    }
+    LaunchedEffect(book) {
+        if (isDoc) words = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { book.chapters.sumOf { c -> wordCount(String(book.resource(c.path) ?: ByteArray(0), Charsets.UTF_8)) } }.getOrNull()
+        }
+    }
     var chapter by remember { mutableIntStateOf((saved?.pos ?: 0).coerceIn(0, book.chapters.lastIndex)) }
     var frac by remember { mutableFloatStateOf(saved?.frac ?: 0f) }
-    var chrome by remember { mutableStateOf(saved == null) }
+    var chrome by remember { mutableStateOf(saved == null || isDoc) }
     var toc by remember { mutableStateOf(false) }
     var looks by remember { mutableStateOf(false) }
     var marksSheet by remember { mutableStateOf(false) }
@@ -173,7 +201,8 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
     var web by remember { mutableStateOf<WebView?>(null) }
     // where to go once a chapter has loaded: an anchor or a part of the page
     val pending = remember { arrayOf<Any?>(saved?.frac ?: 0f) }
-    Immersive(!chrome && search == null)
+    Immersive((!chrome && search == null) || slideMode == 2)
+    BackHandler(enabled = slideMode == 2) { slideMode = 0; web?.evaluateJavascript("maMode('one')", null) }
     val main = remember { Handler(Looper.getMainLooper()) }
 
     fun load(i: Int, at: Any? = 0f) {
@@ -195,13 +224,28 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
                 settings.textZoom = prefs.fontSize
-                settings.builtInZoomControls = false
+                settings.builtInZoomControls = pageView
+                settings.displayZoomControls = false
                 isVerticalScrollBarEnabled = true
                 addJavascriptInterface(object {
-                    @JavascriptInterface fun pos(f: Float) { main.post { frac = f.coerceIn(0f, 1f) } }
+                    @JavascriptInterface fun pos(f: Float) { main.post { if (!isSlides || slideMode == 1) frac = f.coerceIn(0f, 1f) } }
+                    @JavascriptInterface fun page(k: Int, n: Int) { main.post { pageNo = k to n } }
+                    @JavascriptInterface fun slides(json: String) {
+                        main.post {
+                            val a = runCatching { org.json.JSONArray(json) }.getOrNull() ?: return@post
+                            slideTitles.clear(); for (i in 0 until a.length()) slideTitles += a.optString(i)
+                            slideCount = a.length()
+                            if (slideIdx < 0) slideIdx = if (slideCount > 1) (frac * (slideCount - 1) + .5f).toInt() else 0
+                        }
+                    }
+                    @JavascriptInterface fun slide(i: Int, n: Int) {
+                        main.post { slideIdx = i; slideCount = n; if (slideMode != 1) frac = if (n > 1) i.toFloat() / (n - 1) else 0f }
+                    }
                     @JavascriptInterface fun tap(x: Float) {
                         main.post {
                             when {
+                                isSlides && slideMode != 1 && x < .3f -> evaluateJavascript("maSlide(${slideIdx - 1})", null)
+                                isSlides && slideMode != 1 && (x > .7f || slideMode == 2) -> evaluateJavascript("maSlide(${slideIdx + 1})", null)
                                 Reading.prefs.tapZones && x < .25f -> evaluateJavascript("maPage(-1)", null)
                                 Reading.prefs.tapZones && x > .75f -> evaluateJavascript("maPage(1)", null)
                                 else -> chrome = !chrome
@@ -225,7 +269,14 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                         if (idx >= 0) {
                             val p = Reading.prefs
                             val next = book.chapters.getOrNull(idx + 1)?.title
-                            val inject = "<style id=\"ma-style\">${css(p, day)}</style><script>//<![CDATA[\n${script(next)}\n//]]></script>"
+                            val (pbg, pfg, _) = THEMES[p.theme.coerceIn(0, 2)]
+                            val desk = when (p.theme) { 1 -> "#B3A88F"; 2 -> "#000000"; else -> if (day) "#8A8D93" else "#000000" }
+                            val extra = when {
+                                isWord && pageRef[0] -> "<style>${pageCss(hex(pbg), hex(pfg), desk)}</style><script>//<![CDATA[\n$PAGE_JS\n//]]></script>"
+                                isSlides -> "<style>${slideCss(desk)}</style><script>//<![CDATA[\n$SLIDE_JS\n//]]></script>"
+                                else -> ""
+                            }
+                            val inject = "<style id=\"ma-style\">${css(p, day)}</style><script>//<![CDATA[\n${script(next)}\n//]]></script>$extra"
                             var s = String(bytes, Charsets.UTF_8)
                             val head = Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(s)
                             s = if (head != null) s.substring(0, head.range.last + 1) + inject + s.substring(head.range.last + 1)
@@ -252,6 +303,11 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                     }
 
                     override fun onPageFinished(view: WebView, url: String) {
+                        if (isSlides) {
+                            val m = when (slideMode) { 0 -> "one"; 2 -> "show"; else -> "all" }
+                            view.evaluateJavascript("maMode('$m')", null)
+                            if (slideMode != 1) { view.evaluateJavascript("maSlide(${slideIdx.coerceAtLeast(0)})", null); pending[0] = null; return }
+                        }
                         fun go() {
                             when (val at = pending[0]) {
                                 is String -> view.evaluateJavascript("maAnchor(${org.json.JSONObject.quote(at)})", null)
@@ -266,7 +322,7 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                 web = this
                 loadUrl("https://book.local/" + book.chapters[chapter].path)
             }
-        }, update = { w -> w.settings.textZoom = prefs.fontSize }, modifier = Modifier.fillMaxSize().then(if (chrome) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier))
+        }, update = { w -> w.settings.textZoom = prefs.fontSize; w.settings.builtInZoomControls = pageView; w.settings.displayZoomControls = false }, modifier = Modifier.fillMaxSize().then(if (chrome) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier))
 
         // reapply colours and fonts without losing the place
         LaunchedEffect(prefs.theme, prefs.serif, prefs.lineHeight, prefs.margin, day) {
@@ -274,16 +330,23 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
             web?.setBackgroundColor(bg.toInt())
         }
 
-        if (chrome || search != null) {
+        if ((chrome || search != null) && slideMode != 2) {
             val onBar = Color(fg)
             Surface(color = Color(bg).copy(alpha = .96f), shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.statusBarsPadding()) {
                     Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück", tint = onBar) }
                         Column(Modifier.weight(1f)) {
-                            Text(book.title, color = onBar, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                            Text(book.chapters[chapter].title, color = onBar.copy(alpha = .7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(shownTitle, color = onBar, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                            val sub = when {
+                                isWord && pageView && pageNo.second > 0 -> "Seite ${pageNo.first} von ${pageNo.second}"
+                                isSlides && slideMode != 1 && slideCount > 0 -> "Folie ${slideIdx + 1} von $slideCount"
+                                book.chapters.size == 1 -> file.name
+                                else -> book.chapters[chapter].title
+                            }
+                            Text(sub, color = onBar.copy(alpha = .7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        if (isText) IconButton(onClick = { o.switchTo(VK.TEXT) }) { Icon(Icons.Rounded.Edit, "Bearbeiten", tint = onBar) }
                         IconButton(onClick = { search = if (search == null) "" else null; if (search == null) web?.clearMatches() }) { Icon(Icons.Rounded.Search, "Im Kapitel suchen", tint = onBar) }
                         IconButton(onClick = {
                             val added = Reading.toggleMark(file, "book", ReadMark(chapter, frac, "${book.chapters[chapter].title} · ${(frac * 100).toInt()} %"))
@@ -299,6 +362,44 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                             }
                         }
                     }
+                    if (isWord || isSlides) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (isWord) {
+                            listOf("Seite" to true, "Lesen" to false).forEach { (l, v) ->
+                                FilterChip(pageView == v, {
+                                    if (pageView != v) {
+                                        pageView = v; pageRef[0] = v; pageNo = 0 to 0
+                                        com.multiapp.data.Docs.change(ctx) { u -> u.copy(wordPage = v) }
+                                        pending[0] = frac; web?.reload()
+                                    }
+                                }, { Text(l) }, Modifier.weight(1f))
+                            }
+                        } else {
+                            listOf("Folie", "Alle", "Vorführen").forEachIndexed { i, l ->
+                                FilterChip(slideMode == i, {
+                                    slideMode = i
+                                    if (i == 2) chrome = false
+                                    web?.evaluateJavascript("maMode('${listOf("one", "all", "show")[i]}')", null)
+                                }, { Text(l) }, Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    if (info && isDoc && search == null) DocInfoCard(
+                        title = shownTitle,
+                        facts = listOfNotNull(
+                            if (isWord && pageView && pageNo.second > 0) "${pageNo.second} ${if (pageNo.second == 1) "Seite" else "Seiten"}" else null,
+                            if (isSlides && slideCount > 0) "$slideCount Folien" else null,
+                            words?.let { "%,d Wörter".format(java.util.Locale.GERMAN, it) },
+                            words?.let { "etwa ${readingMinutes(it)} Min. Lesezeit" },
+                            com.multiapp.ui.fmtSize(file.length()),
+                        ),
+                        last = saved?.takeIf { it.pos > 0 || it.frac > .02f }?.let { s ->
+                            val overall = ((s.pos + s.frac) / book.chapters.size.coerceAtLeast(1) * 100).toInt().coerceIn(0, 100)
+                            "Zuletzt bei $overall % · " + android.text.format.DateUtils.getRelativeTimeSpanString(s.time, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS)
+                        },
+                        fg = onBar,
+                        onStart = { info = false; if (isSlides && slideMode != 1) web?.evaluateJavascript("maSlide(0)", null) else load(0, 0f) },
+                        onClose = { info = false },
+                    )
                     search?.let { q ->
                         Row(Modifier.padding(horizontal = 8.dp).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(q, { v ->
@@ -315,9 +416,11 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                 }
             }
         }
-        if (chrome) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+        if (isSlides && slideMode == 0 && slideCount > 1) SlideStrip(slideTitles, slideIdx, Color(bg), Color(fg), chrome) { i -> web?.evaluateJavascript("maSlide($i)", null) }
+        if (chrome && slideMode != 2) {
             val onBar = Color(fg)
-            Surface(color = Color(bg).copy(alpha = .96f), shadowElevation = 4.dp, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            Surface(color = Color(bg).copy(alpha = .96f), shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp)) {
                     val overall = ((chapter + frac) / book.chapters.size).coerceIn(0f, 1f)
                     LinearProgressIndicator(progress = { overall }, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp))
@@ -330,6 +433,7 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                     }
                 }
             }
+        }
         }
     }
 
