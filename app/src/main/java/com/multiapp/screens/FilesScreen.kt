@@ -156,6 +156,17 @@ private sealed class FView {
     data object Net : FView()
 }
 
+/** Categories with their own view (unless switched to the plain list); Bilder/Videos/Audio/Dokumente/E-Books are handled before. */
+private val OWN_VIEWS = setOf(Cat.INSTALL, Cat.ARCHIVES, Cat.SCREENSHOTS, Cat.NEW, Cat.LARGE, Cat.DOWNLOADS)
+private fun ownView(c: Cat) = c in OWN_VIEWS && c.name !in Store.prefs.catAsFiles
+/** chips shown in the one filter row of an own view, in place of the type group of the filter sheet */
+private val QUICK_CHIPS = mapOf(
+    Cat.INSTALL to listOf("Alle", "Updates", "Nicht installiert"),
+    Cat.ARCHIVES to listOf("Alle", "ZIP", "RAR", "7z", "Mit Passwort"),
+    Cat.DOWNLOADS to listOf("Alle", "Apps", "PDF", "Bilder", "Bücher"),
+)
+fun ageText(days: Int) = when (days) { 7 -> "7 Tage"; 14 -> "14 Tage"; 30 -> "30 Tage"; 90 -> "3 Monate"; 180 -> "6 Monate"; 365 -> "1 Jahr"; else -> "$days Tage" }
+
 fun kindIcon(k: Kind): Pair<ImageVector, Color> = when (k) {
     Kind.IMAGE -> Icons.Rounded.Image to Color(0xFFE8823A)
     Kind.VIDEO -> Icons.Rounded.Movie to Color(0xFFE04F5F)
@@ -283,6 +294,15 @@ fun FilesScreen(nav: Nav) {
         }, nav = nav)
         return
     }
+    // Bilder and Videos are the Galerie view (timeline, albums, viewer, editor) unless the person switched to the plain file list
+    (view as? FView.Cat)?.takeIf { (it.cat == Cat.IMAGES || it.cat == Cat.VIDEOS) && it.cat.name !in Store.prefs.catAsFiles }?.let { v ->
+        androidx.compose.runtime.key(v.cat) {
+            GalleryScreen(nav, start = if (v.cat == Cat.IMAGES) 1 else 2, embedTitle = v.cat.title, onBack = { catBack() }, onFiles = {
+                Store.prefs = Store.prefs.copy(catAsFiles = Store.prefs.catAsFiles + v.cat.name); Store.save()
+            })
+        }
+        return
+    }
     if (scanning) {
         ScanScreen(onClose = { scanning = false; if (scanFromOutside) { scanFromOutside = false; nav.back() } }) { f ->
             scanning = false
@@ -406,8 +426,10 @@ fun FilesScreen(nav: Nav) {
             } else ModuleTopBar(title, nav, onBack = { if (find != null) find = null else up() }) {
                 val st = Store.settings
                 if ((view is FView.Dir || view is FView.Cat) && find == null) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
-                // Installierbar is always a list with install status: no grid button there
-                if (view is FView.Dir || (view is FView.Cat && (view as FView.Cat).cat != Cat.INSTALL)) {
+                // the own views (Installierbar, Archive, Screenshots …) have their own layout: no grid button there
+                val catV = (view as? FView.Cat)?.cat
+                if (catV == Cat.DOWNLOADS && find == null) IconButton(onClick = { enter(ArchiveOps.downloads, view) }) { Icon(Icons.Rounded.FolderOpen, "Als Ordner öffnen") }
+                if (view is FView.Dir || (catV != null && catV != Cat.INSTALL && !ownView(catV))) {
                     IconButton(onClick = { Store.settings = st.copy(fileGrid = !st.fileGrid); Store.save() }) {
                         Icon(if (st.fileGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (st.fileGrid) "Liste" else "Raster")
                     }
@@ -419,6 +441,20 @@ fun FilesScreen(nav: Nav) {
                         setPrefs(p.copy(bookmarks = if (marked) p.bookmarks - d.dir.absolutePath else p.bookmarks + d.dir.absolutePath))
                         toast(ctx, if (marked) "Lesezeichen entfernt" else "Als Lesezeichen gemerkt")
                     }) { Icon(if (marked) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (marked) "Lesezeichen entfernen" else "Lesezeichen") }
+                }
+                if (catV != null || view == FView.Trash) Box {
+                    var catMenu by remember { mutableStateOf(false) }
+                    IconButton(onClick = { catMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                    DropdownMenu(catMenu, { catMenu = false }) {
+                        val key = catV?.name ?: "TRASH"
+                        val own = if (catV != null) ownView(catV) else key !in Store.prefs.catAsFiles
+                        if (own) DropdownMenuItem(text = { Text("Als Dateiliste") }, onClick = {
+                            catMenu = false; Store.prefs = Store.prefs.copy(catAsFiles = Store.prefs.catAsFiles + key); Store.save()
+                        }) else if (catV == null || catV in OWN_VIEWS) DropdownMenuItem(text = { Text("Übersicht") }, onClick = {
+                            catMenu = false; Store.prefs = Store.prefs.copy(catAsFiles = Store.prefs.catAsFiles - key); Store.save()
+                        })
+                        HelpMenuItem(Mod.DATEIEN) { catMenu = false }
+                    }
                 }
                 if (view is FView.Dir) Box {
                     IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sortieren") }
@@ -539,26 +575,47 @@ fun FilesScreen(nav: Nav) {
                     val c = v.cat
                     val all by produceState<List<File>?>(null, c, refresh, access) { value = withContext(Dispatchers.IO) { CatQuery.files(ctx, c) } }
                     val infos = remember(c) { androidx.compose.runtime.mutableStateMapOf<String, ApkInfo?>() }
-                    if (c == Cat.INSTALL) LaunchedEffect(all) {
-                        withContext(Dispatchers.IO) { all?.forEach { f -> if (f.absolutePath !in infos) { val i = Installers.info(ctx, f); withContext(Dispatchers.Main) { infos[f.absolutePath] = i } } } }
+                    if (c == Cat.INSTALL || c == Cat.DOWNLOADS) LaunchedEffect(all) {
+                        withContext(Dispatchers.IO) {
+                            all?.forEach { f ->
+                                if (f.extension.lowercase() in Cat.INSTALL_EXT && f.absolutePath !in infos) { val i = Installers.info(ctx, f); withContext(Dispatchers.Main) { infos[f.absolutePath] = i } }
+                            }
+                        }
                     }
+                    // Archive: how many files, and whether a password is needed (read in the background, list only)
+                    val sums = remember(c) { androidx.compose.runtime.mutableStateMapOf<String, ArchiveOps.Summary?>() }
+                    if (c == Cat.ARCHIVES) LaunchedEffect(all) {
+                        withContext(Dispatchers.IO) { all?.forEach { f -> if (f.absolutePath !in sums) { val r = ArchiveOps.summary(f); withContext(Dispatchers.Main) { sums[f.absolutePath] = r } } } }
+                    }
+                    val own = ownView(c)
+                    val quick = own && c in QUICK_CHIPS
+                    var app by remember(c) { mutableStateOf("Alle") }
+                    var block by remember(c) { mutableStateOf<com.multiapp.data.Kind?>(null) }
                     var storage by remember(c) { mutableStateOf("Alle") }
                     var type by remember(c) { mutableStateOf("Alle") }
                     var size by remember(c) { mutableStateOf("Alle") }
                     val sections = buildList {
                         add(FilterSection("Speicher", storageOptions(vols), storage) { storage = it })
-                        CatQuery.types(c).takeIf { it.isNotEmpty() }?.let { add(FilterSection(if (c == Cat.INSTALL) "Status" else "Typ", listOf("Alle") + it, type) { v -> type = v }) }
+                        if (!quick) CatQuery.types(c).takeIf { it.isNotEmpty() }?.let { add(FilterSection(if (c == Cat.INSTALL) "Status" else "Typ", listOf("Alle") + it, type) { v -> type = v }) }
+                        // Screenshots: by app, read from the file name (all shown at start)
+                        if (c == Cat.SCREENSHOTS && Store.prefs.shotApps) {
+                            val apps = (all ?: emptyList()).mapNotNull { com.multiapp.data.ShotApps.of(it.name) }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+                            if (apps.isNotEmpty()) add(FilterSection("App", listOf("Alle") + apps, app) { app = it })
+                        }
                         add(FilterSection("Größe", listOf("Alle", "Leer", "Unter 1 MB", "Über 10 MB", "Über 100 MB"), size) { size = it })
                     }
                     FilterBar(sections) {
+                        // quick chips of the own views: Updates / Nicht installiert, ZIP / RAR / 7z / Mit Passwort, Apps / PDF / Bilder / Bücher
+                        if (quick) QUICK_CHIPS[c]!!.let { l -> items(l.size) { i -> FilterChip(type == l[i], { type = l[i] }, label = { Text(l[i]) }) } }
                         // the way back to the overview: same name and symbol in E-Books, Dokumente and Audio
                         val toOverview: (() -> Unit)? = when (c) {
                             Cat.EBOOKS -> { { com.multiapp.data.Library.changeUser(ctx, com.multiapp.data.Library.user.copy(asFiles = false)) } }
                             Cat.DOCS -> { { com.multiapp.data.Docs.change(ctx) { u -> u.copy(asFiles = false) } } }
                             Cat.AUDIO -> { { com.multiapp.data.AudioLib.change(ctx) { u -> u.copy(asFiles = false) } } }
+                            Cat.IMAGES, Cat.VIDEOS, in OWN_VIEWS -> { { Store.prefs = Store.prefs.copy(catAsFiles = Store.prefs.catAsFiles - c.name); Store.save() } }
                             else -> null
                         }
-                        if (toOverview != null) item {
+                        if (toOverview != null && !own) item {
                             FilterChip(false, toOverview, label = { Text("Übersicht") },
                                 leadingIcon = { Icon(Icons.Rounded.Dashboard, null, Modifier.size(18.dp)) })
                         }
@@ -569,6 +626,7 @@ fun FilesScreen(nav: Nav) {
                             "Alle" -> true
                             "Nicht installiert" -> infos[f.absolutePath]?.status == ApkInfo.Status.NOT_INSTALLED
                             "Updates" -> infos[f.absolutePath]?.status == ApkInfo.Status.NEWER
+                            "Mit Passwort" -> sums[f.absolutePath]?.locked == true
                             else -> CatQuery.matchesType(type, f)
                         }
                         val len = f.length()
@@ -579,7 +637,8 @@ fun FilesScreen(nav: Nav) {
                             "Über 100 MB" -> len > 100_000_000L
                             else -> true
                         }
-                        okStorage && okType && okSize
+                        val okApp = app == "Alle" || com.multiapp.data.ShotApps.of(f.name) == app
+                        okStorage && okType && okSize && okApp
                     }.let { found(it) }
                     when {
                         all == null -> Text("Suche Dateien …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -589,12 +648,53 @@ fun FilesScreen(nav: Nav) {
                     // "Zuletzt geöffnet" on top, as in Audio, Bibliothek and Dokumente (not while filtering or selecting)
                     LaunchedEffect(Unit) { com.multiapp.data.Opened.load(ctx) }
                     val opened = remember(all, com.multiapp.data.Opened.all) { com.multiapp.data.Opened.recentOf(all.orEmpty()) }
-                    if (opened.isNotEmpty() && storage == "Alle" && type == "Alle" && size == "Alle" && selected.isEmpty() && find == null) {
+                    if (opened.isNotEmpty() && storage == "Alle" && type == "Alle" && size == "Alle" && app == "Alle" && selected.isEmpty() && find == null && !(own && c == Cat.LARGE)) {
                         RecentFiles(opened, onOpen = { openFile(it) })
                         Text("Alle ${c.title} · ${shown.size}", Modifier.padding(start = 20.dp, top = 4.dp, bottom = 2.dp),
                             style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     }
-                    if (c == Cat.INSTALL) InstallerList(shown, infos, selected, onClick = click, onLong = { selected = selected.toggle(it) }) { f ->
+                    val long = { f: File -> selected = selected.toggle(f) }
+                    val now = System.currentTimeMillis()
+                    if (own) when (c) {
+                        Cat.INSTALL -> InstallerCards(shown, infos, selected, click, long, onInstall = { f -> Installers.install(ctx, f)?.let { toast(ctx, it) } }) { pkg ->
+                            if (!Installers.launch(ctx, pkg)) toast(ctx, "Diese App hat keinen Startbildschirm")
+                        }
+                        Cat.ARCHIVES -> ArchiveRows(shown, sums, selected, click, long) { f ->
+                            if (sums[f.absolutePath]?.locked == true) browse = f // asks for the password
+                            else scope.launch {
+                                toast(ctx, "Entpacke ${f.name} …")
+                                val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.extract(f, null) } }
+                                r.onSuccess { d -> refresh++; toast(ctx, "Entpackt nach ${d.name}"); enter(d, view) }
+                                    .onFailure { e -> if (e is com.multiapp.data.NeedsPassword || e is com.multiapp.data.WrongPassword) browse = f else toast(ctx, "Entpacken fehlgeschlagen: ${com.multiapp.data.ErrorText.of(e)}") }
+                            }
+                        }
+                        Cat.SCREENSHOTS -> {
+                            val p = Store.prefs
+                            val old = remember(shown, p.shotOldDays) { shown.filter { it.lastModified() < now - p.shotOldDays * 86_400_000L } }
+                            ShotGrid(shown, p.shotApps, selected, click, long, top = if (p.shotClean && old.isNotEmpty() && selected.isEmpty()) { {
+                                CleanCard("${old.size} Screenshots älter als ${ageText(p.shotOldDays)}", "${fmtSize(old.sumOf { it.length() })} · ansehen und aufräumen", "Prüfen") { selected = old.toSet() }
+                            } } else null)
+                        }
+                        Cat.NEW -> DayList(shown, { dayBucket(it.lastModified(), "Diese Woche") }, selected, click, long,
+                            sub = { f -> "${fmtSize(f.length())} · ${f.parentFile?.name ?: ""}" })
+                        Cat.DOWNLOADS -> {
+                            val stale = shown.filter { f -> infos[f.absolutePath]?.status.let { it == ApkInfo.Status.SAME || it == ApkInfo.Status.OLDER } }
+                            DayList(shown, { dayBucket(it.lastModified(), "Älter") }, selected, click, long,
+                                sub = { f -> fmtSize(f.length()) + (f.parentFile?.takeIf { it != ArchiveOps.downloads }?.let { " · ${it.name}" } ?: "") }) {
+                                if (stale.isNotEmpty() && selected.isEmpty()) item(key = "clean") {
+                                    CleanCard("${stale.size} alte Installer", "schon installiert · ${fmtSize(stale.sumOf { it.length() })}", "Aufräumen") { selected = stale.toSet() }
+                                }
+                            }
+                        }
+                        Cat.LARGE -> {
+                            if (Store.prefs.largeBlocks) {
+                                val l = block?.let { k -> shown.filter { FileOps.kind(it) == k } } ?: shown
+                                SizeBars(l, selected, click, long) { SizeBlocks(shown, block) { block = it } }
+                            } else SizeBars(shown, selected, click, long)
+                        }
+                        else -> {}
+                    }
+                    else if (c == Cat.INSTALL) InstallerList(shown, infos, selected, onClick = click, onLong = { selected = selected.toggle(it) }) { f ->
                         Installers.install(ctx, f)?.let { toast(ctx, it) }
                     }
                     else if (Store.settings.fileGrid) FileGrid(shown, selected, onClick = click, onLong = { selected = selected.toggle(it) })
@@ -604,6 +704,22 @@ fun FilesScreen(nav: Nav) {
                     // Papierkorb folders on every storage (internal, SD card, USB stick) are read in the background
                     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { com.multiapp.data.FileTrash.refresh(ctx) } } }
                     val trashItems = com.multiapp.data.FileTrash.items
+                    fun restore(items: List<com.multiapp.data.TrashItem>) {
+                        trashBusy = true
+                        scope.launch {
+                            val failed = withContext(Dispatchers.IO) { items.count { !runCatching { com.multiapp.data.FileTrash.restore(ctx, it) }.getOrDefault(false) } }
+                            trashBusy = false
+                            if (failed > 0) toast(ctx, if (items.size == 1) "Wiederherstellen fehlgeschlagen" else "$failed konnten nicht wiederhergestellt werden")
+                            else if (items.size > 1) toast(ctx, "${items.size} Elemente wiederhergestellt")
+                        }
+                    }
+                    if ("TRASH" !in Store.prefs.catAsFiles) {
+                        TrashByDay(trashItems.toList(), trashBusy, Store.prefs.trashGrid, onRestore = { restore(listOf(it)) }, onDelete = { forever = it },
+                            onRestoreAll = { restore(trashItems.toList()) }, onEmpty = { emptyTrash = true })
+                        return@Column
+                    }
+                    androidx.compose.material3.FilterChip(false, { Store.prefs = Store.prefs.copy(catAsFiles = Store.prefs.catAsFiles - "TRASH"); Store.save() },
+                        label = { Text("Übersicht") }, leadingIcon = { Icon(Icons.Rounded.Dashboard, null, Modifier.size(18.dp)) }, modifier = Modifier.padding(horizontal = 12.dp))
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (trashBusy) "Bitte warten …" else "${trashItems.size} Elemente · wird nach ${FileOps.TRASH_DAYS} Tagen endgültig gelöscht", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { emptyTrash = true }, enabled = trashItems.isNotEmpty() && !trashBusy) { Text("Papierkorb leeren") }
@@ -845,7 +961,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                 value = withContext(Dispatchers.IO) { Cat.entries.associateWith { CatQuery.count(ctx, it) } }
             }
             val places: List<Triple<Cat?, ImageVector, Color>> = listOf(
-                Triple(null, Icons.Rounded.Download, Color(0xFF3D8BD9)), Triple(Cat.IMAGES, Icons.Rounded.Image, Color(0xFFE8823A)),
+                Triple(Cat.DOWNLOADS, Icons.Rounded.Download, Color(0xFF3D8BD9)), Triple(Cat.IMAGES, Icons.Rounded.Image, Color(0xFFE8823A)),
                 Triple(Cat.VIDEOS, Icons.Rounded.Movie, Color(0xFFE04F5F)), Triple(Cat.AUDIO, Icons.Rounded.MusicNote, Color(0xFF9C5FC9)),
                 Triple(Cat.DOCS, Icons.Rounded.Description, Color(0xFF4B9E4F)), Triple(Cat.INSTALL, Icons.Rounded.InstallMobile, Color(0xFF3F8F3A)),
                 Triple(Cat.ARCHIVES, Icons.Rounded.FolderZip, Mod.ARCHIVE.color), Triple(Cat.EBOOKS, Icons.AutoMirrored.Rounded.MenuBook, Color(0xFFA1887F)),
@@ -1016,7 +1132,7 @@ private val thumbCache = android.util.LruCache<String, androidx.compose.ui.graph
 
 /** Picture/video preview, or the file type icon. */
 @Composable
-private fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false) {
+fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false) {
     val k = FileOps.kind(f)
     val key = f.absolutePath + f.lastModified()
     val ctx = androidx.compose.ui.platform.LocalContext.current

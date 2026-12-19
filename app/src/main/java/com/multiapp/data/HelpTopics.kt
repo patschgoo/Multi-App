@@ -90,6 +90,8 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Dateien schöner: Bilder und Videos als Galerie (jeweils nur ihre Art), Installierbar mit App-Symbolen, Archive mit Typ und Entpacken, Screenshots als Hochformat-Vorschauen nach App, Neu und Downloads nach Tagen, Groß mit Balken, Papierkorb mit restlichen Tagen; überall „Als Dateiliste“",
+        "Galerie: Videos mit ▶ und Länge; auf Wunsch Videos als Reihe oben (Galerie-Einstellungen)",
         "Zurück verhält sich überall gleich: aus Audio, E-Books und Dokumente zurück zu Dateien, Suchfeld und Auswahl schließen zuerst, Sprünge (Heute, Suche, Kalender-Einstellungen) führen zurück, woher du kamst",
         "„Zuletzt geöffnet“ in Dokumente (auch im Raster) und oben in Bilder, Videos, Archive, Installierbar …; Suche in Galerie, Aufgaben, Tresor und Dateien; Fotos aus Dateien im Galerie-Betrachter",
         "QR-Scanner: 12 Rahmen-Designs zur Wahl (Palette oben), Hinweis direkt unter dem Rahmen, Knöpfe nicht mehr unter der Navigationsleiste",
@@ -181,14 +183,19 @@ object Help {
             "Betrachter" to "Fast jede Datei öffnet in der App: Bilder (auch HEIC, AVIF, SVG, RAW, bewegte GIF/WebP), Videos mit Untertiteln, Musik und Playlists, Texte, Tabellen, Office-Dateien, E-Mails und mehr. Siehe Hilfe › Lesen und Betrachter.",
             "Lesezeichen" to "Ordner merken, auch auf SD-Karte und im Netzwerk. Ordner als Verknüpfung auf den Startbildschirm legen, Lesezeichen-Widget.",
             "Eigenschaften" to "Größe, Ordnergröße, Datum und Prüfsummen (MD5, SHA-256).",
-            "Papierkorb" to "Gelöschte Dateien landen im Ordner .Papierkorb-MultiApp auf demselben Speicher (intern, SD-Karte oder USB-Stick) und werden nach 30 Tagen gelöscht. Er übersteht eine Neuinstallation. „Endgültig löschen“ fragt vorher.",
+            "Papierkorb" to "Gelöschte Dateien landen im Ordner .Papierkorb-MultiApp auf demselben Speicher (intern, SD-Karte oder USB-Stick) und werden nach 30 Tagen gelöscht. Er übersteht eine Neuinstallation. Die Liste ist nach Löschdatum geordnet und zeigt bei jeder Datei, wie viele Tage sie noch bleibt (rot unter „Bald weg“). Unten „Alle wiederherstellen“ und „Leeren“; eine Datei antippen für „Endgültig löschen“, das vorher fragt. Als Raster: Einstellungen › Dateien.",
             "Speicheranalyse" to "Große und doppelte Dateien finden und aufräumen. Ist der Speicher zu 90 % voll, warnt die Dateien-Kachel auf der Startseite.",
             "Auswahl" to "Lange tippen wählt aus. Oben {more}: „Auswahl umkehren“, „Mit Werkzeugen bearbeiten“ (PDF oder Bild) und „In den Tresor“.",
-            "APKs installieren" to "APK, APKS, XAPK und APKM direkt installieren. Die Liste zeigt, ob eine Datei neuer als die installierte App ist.",
+            "APKs installieren" to "Installierbar zeigt APK, APKS, XAPK und APKM mit dem echten App-Symbol und Namen, dazu „Update“, „Installiert“ oder „Nicht installiert“ und den passenden Knopf: Aktualisieren, Öffnen oder Installieren.",
+            "Archive" to "Jedes Archiv mit Typ (ZIP, RAR, 7z …), Anzahl der Dateien und Ordner und einem Schloss, wenn es ein Passwort hat. „Entpacken“ packt in einen Ordner daneben aus; bei Passwort wird danach gefragt. Chips oben: ZIP, RAR, 7z, Mit Passwort.",
+            "Screenshots" to "Hochformat-Vorschauen nach Tagen, mit dem Namen der App darunter (aus dem Dateinamen) und dem Filter „App“. In Einstellungen › Dateien gibt es „Alte Screenshots aufräumen“ (aus): eine Karte wählt alle älter als 7 Tage, 1 Monat … aus.",
+            "Neu, Groß, Downloads" to "Neu ist nach Heute, Gestern, Diese Woche geordnet. Groß zeigt Größen-Balken mit Häkchen, um mehrere auf einmal in den Papierkorb zu legen (oder als Blöcke nach Art, Einstellungen › Dateien). Downloads zeigt den Download-Ordner nach Tagen, mit Chips für Apps, PDF, Bilder, Bücher und einer Karte für schon installierte Installer; oben das Ordner-Symbol öffnet den Ordner selbst.",
+            "Als Dateiliste" to "Jede eigene Ansicht (Installierbar, Archive, Screenshots, Neu, Groß, Downloads, Papierkorb) lässt sich über {more} › „Als Dateiliste“ gegen die einfache Liste tauschen. Der Chip „Übersicht“ dort führt zurück.",
             "Zuletzt geöffnet" to "Oben in jedem Typ (Bilder, Videos, Archive …) stehen die Dateien, die du zuletzt in der App geöffnet hast; Videos mit rotem Balken, wie weit du geschaut hast. Auch über Suche, Heute-Karte oder „Öffnen mit“ geöffnete Dateien zählen.",
             "Suchen" to "In Ordnern und Typen oben {search} tippen und einen Namen eingeben. Zurück schließt die Suche.",
             "Zurück" to "Zurück (Geste oder Pfeil) geht eine Ebene hoch: aus einem Typ wie Audio oder Dokumente zur Dateien-Startseite, aus Downloads, Meine Scans oder einem Lesezeichen dorthin, woher du kamst. Wer lieber direkt zur Startseite will: Einstellungen › Bedienung › „Zurück aus Dateien-Bereichen zur Startseite“.",
             "Fotos" to "Ein Foto öffnet im Galerie-Betrachter: wischen durch den Ordner, Bearbeiten, Favorit, Teilen und Löschen.",
+            "Bilder und Videos" to "Dateien › Bilder und Videos zeigen die Galerie-Ansicht mit Tagen, Alben, Suche und Editor. Bilder zeigt nur Bilder (Chips Kamera, Screenshots, WhatsApp, Download, Favoriten), Videos nur Videos (Kamera, Bildschirm, WhatsApp …). Die Galerie-Kachel zeigt beides. {more} › „Als Dateiliste“ zeigt die einfache Liste, der Chip „Übersicht“ dort führt zurück.",
         )),
         HelpTopic("lesen", "Lesen und Betrachter", "Comics, E-Books, PDF und alle anderen Formate", listOf(
             "Comics" to "CBZ, CBR, CB7 und CBT. Drei Arten: Seiten (wischen), Manga (von rechts nach links) und Webtoon (senkrecht scrollen, mit Auto-Scroll und Tempo). Die Art wird pro Datei oder für die ganze Serie (Ordner) gemerkt, ebenso die letzte Seite.",
