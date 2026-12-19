@@ -8,6 +8,8 @@
     <cache-path name="picked" path="picked/" />
     <cache-path name="share" path="share/" />
     <cache-path name="scan" path="scan/" />
+    <!-- Scanner: JPG, Word, text … built for "Speichern und teilen" -->
+    <cache-path name="exports" path="exports/" />
     <!-- Files opened from other apps (copied here) and mail attachments, handed on with "In anderer App öffnen" -->
     <cache-path name="opened" path="opened/" />
     <cache-path name="mailatt" path="mail-att/" />

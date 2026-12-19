@@ -90,6 +90,8 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Scanner wie Docs+: Scan | Text mit Zeile antippen zum Kopieren und korrigierbarem Text, „Verbessern“ (Schatten, Falten, Finger, Helligkeit, Kontrast, Schärfe), Modi Buch, Ausweis und Whiteboard, speichern als PDF, JPG, PNG, Word oder Text, drucken, „Scan bearbeiten“ im PDF und Scanner-Einstellungen",
+        "Texterkennung und QR-Codes schicken keine Statistik mehr an Google",
         "Zurück verhält sich überall gleich: aus Audio, E-Books und Dokumente zurück zu Dateien, Suchfeld und Auswahl schließen zuerst, Sprünge (Heute, Suche, Kalender-Einstellungen) führen zurück, woher du kamst",
         "„Zuletzt geöffnet“ in Dokumente (auch im Raster) und oben in Bilder, Videos, Archive, Installierbar …; Suche in Galerie, Aufgaben, Tresor und Dateien; Fotos aus Dateien im Galerie-Betrachter",
         "QR-Scanner: 12 Rahmen-Designs zur Wahl (Palette oben), Hinweis direkt unter dem Rahmen, Knöpfe nicht mehr unter der Navigationsleiste",
@@ -241,10 +243,14 @@ object Help {
             "WLAN-Übertragung" to "Eine Adresse im Browser eines PCs öffnen, den Code eingeben und Dateien hinein ziehen oder herunterladen.",
             "Sicherheit" to "Beides läuft nur, solange du es einschaltest (Benachrichtigung mit „Stoppen“) und höchstens 30 Minuten ohne Nutzung, nur im WLAN oder mit eingeschaltetem Hotspot und nur für Geräte im selben Netz. Nach 10 falschen Codes ist Schluss, bis du es neu startest.",
         )),
-        HelpTopic("scanner", "Scanner", "Dokumente scannen und Text erkennen", listOf(
-            "Scannen" to "Werkzeuge › Dokument scannen oder Dateien › Dokument scannen: die Seite wird erkannt und automatisch aufgenommen. Zuschneiden mit Lupe, Verbesserung (Auto, Graustufen, Schwarzweiß, Farbe+).",
-            "PDF" to "Gespeichert als durchsuchbares PDF in Dokumente/Scans, mit Namensvorschlag wie „Rechnung Telekom 2026-12“.",
-            "Text" to "Den Text einer Seite erkennen (auf dem Handy, ohne Internet), kopieren oder als Notiz speichern.",
+        HelpTopic("scanner", "Scanner", "Dokumente scannen, verbessern, Text erkennen, speichern und teilen", listOf(
+            "Scannen" to "Werkzeuge › Dokument scannen oder Dateien › Dokument scannen: die Seite wird erkannt und automatisch aufgenommen (Auto / Manuell oben). Zuschneiden mit Lupe unter „Ränder“.",
+            "Modi" to "Über dem Auslöser: Dokument, Buch (ein Foto vom offenen Buch wird zu zwei Seiten), Ausweis (Vorder- und Rückseite in echter Größe auf einem Blatt) und Whiteboard (kräftige Farben, gleichmäßiges Licht).",
+            "Aussehen" to "Original, Auto, Graustufen, Schwarzweiß oder Farbe+ für alle Seiten. „Verbessern“ pro Seite: Magisch säubern, Schatten entfernen, Falten glätten, Finger entfernen, Helligkeit, Kontrast und Schärfe, auf Wunsch „Auf alle Seiten“.",
+            "Text" to "Reiter „Scan“: eine Zeile antippen kopiert genau diese Zeile (Betrag, IBAN, Rechnungsnummer). Reiter „Text“: den erkannten Text korrigieren, alles kopieren, als Notiz speichern oder vorlesen. Korrekturen landen auch im durchsuchbaren PDF, in Word und Text. Alles läuft auf dem Handy, ohne Internet.",
+            "Speichern und teilen" to "„Weiter“: Format (PDF, JPG, PNG, Word, Text), durchsuchbar, Qualität (Klein, Mittel, Hoch), dann Speichern (Dokumente/Scans oder dein Ordner), Teilen, Drucken, Als Notiz, Ordner wählen …, E-Mail, Text kopieren oder In Galerie (Bilder/Scans). Seitengröße: A4, Letter, Legal, A5 oder wie gescannt.",
+            "Scan bearbeiten" to "Als PDF in Dokumente/Scans gespeicherte Scans bleiben bearbeitbar: im PDF unten „Scan bearbeiten“ (oder {more}) öffnet alle Seiten wieder, zum Nachschneiden, Drehen, Verbessern oder für weitere Seiten. Gespeichert wird über das alte PDF. Die Fotos dafür bleiben in der App und verschwinden 31 Tage nach dem Löschen des PDFs.",
+            "Einstellungen" to "Einstellungen › Dateien › Scanner: automatisch auslösen, Start-Filter, Seitengröße, Format, Startmodus und Speicherort, jeweils auch „Wie zuletzt“.",
         )),
         HelpTopic("werkzeuge", "Werkzeuge", "PDF, Bilder, Dokument-Scanner und QR-Code", listOf(
             "PDF zusammenfügen" to "Mehrere PDFs wählen, Reihenfolge mit den Pfeilen ändern, zu einer PDF zusammenfügen.",

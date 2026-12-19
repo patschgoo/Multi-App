@@ -33,8 +33,56 @@ data class Pt(val x: Float, val y: Float)
 
 enum class Preset(val label: String) { ORIGINAL("Original"), AUTO("Auto"), GRAY("Graustufen"), BW("Schwarzweiß"), COLOR("Farbe+") }
 
-/** One photographed page: the original photo on disk plus how to cut and turn it. */
-data class ScanPage(val id: Long, val original: File, val corners: List<Pt>?, val rotation: Int = 0)
+/** Paper the pages are placed on. FIT = the page's own size ("Wie gescannt"). */
+enum class PaperSize(val label: String, val widthMm: Float, val heightMm: Float) {
+    A4("A4", 210f, 297f), LETTER("Letter", 215.9f, 279.4f), LEGAL("Legal", 215.9f, 355.6f), A5("A5", 148f, 210f), FIT("Wie gescannt", 0f, 0f);
+    companion object {
+        /** Letter in the USA, Canada, Mexico and a few more; A4 everywhere else. */
+        fun forCountry(c: String) = if (c.uppercase() in setOf("US", "CA", "MX", "PH", "CL", "CO", "VE", "GT", "PR", "DO", "CR", "PA", "SV", "NI", "HN")) LETTER else A4
+    }
+}
+
+/** What the camera is set up for. Book splits an open book into two pages, ID card puts front and back on one page. */
+enum class ScanMode(val label: String) { DOC("Dokument"), BOOK("Buch"), ID("Ausweis"), BOARD("Whiteboard") }
+
+/** How one page is cleaned up (the "Verbessern" sheet). */
+data class Enhance(
+    val preset: Preset = Preset.AUTO,
+    /** paper white, writing darker */
+    val magic: Boolean = true,
+    val shadows: Boolean = true,
+    val wrinkles: Boolean = false,
+    val fingers: Boolean = false,
+    /** -50..50 */
+    val brightness: Int = 0,
+    /** -50..50 */
+    val contrast: Int = 0,
+    /** 0..100 */
+    val sharpness: Int = 0,
+) {
+    /** The same look with another preset; Original switches the paper fixes off, the others on. */
+    fun withPreset(p: Preset) = copy(preset = p, magic = p != Preset.ORIGINAL, shadows = p != Preset.ORIGINAL)
+    fun toJson(): org.json.JSONObject = org.json.JSONObject().put("p", preset.name).put("m", magic).put("s", shadows).put("w", wrinkles)
+        .put("f", fingers).put("b", brightness).put("c", contrast).put("sh", sharpness)
+    companion object {
+        fun of(p: Preset) = Enhance().withPreset(p)
+        fun from(o: org.json.JSONObject?): Enhance = if (o == null) Enhance() else Enhance(
+            preset = runCatching { Preset.valueOf(o.optString("p")) }.getOrDefault(Preset.AUTO),
+            magic = o.optBoolean("m", true), shadows = o.optBoolean("s", true), wrinkles = o.optBoolean("w"), fingers = o.optBoolean("f"),
+            brightness = o.optInt("b").coerceIn(-50, 50), contrast = o.optInt("c").coerceIn(-50, 50), sharpness = o.optInt("sh").coerceIn(0, 100),
+        )
+    }
+}
+
+/**
+ * One photographed page: the original photo on disk plus how to cut, turn and clean it.
+ * [text] is the recognised text after the person corrected it (null = as recognised).
+ * [card] marks an ID card side: two card sides share one sheet in the PDF.
+ */
+data class ScanPage(
+    val id: Long, val original: File, val corners: List<Pt>?, val rotation: Int = 0,
+    val enhance: Enhance = Enhance(), val text: String? = null, val card: Boolean = false,
+)
 
 object Pipeline {
     @Volatile private var cvReady = false
@@ -55,7 +103,7 @@ object Pipeline {
     }
 
     /** Cut out, flattened, turned and cleaned up. */
-    fun render(page: ScanPage, preset: Preset, maxSide: Int): Bitmap {
+    fun render(page: ScanPage, maxSide: Int): Bitmap {
         ensureCv()
         val bmp = decode(page.original, maxSide)
         val rgba = Mat()
@@ -71,7 +119,7 @@ object Pipeline {
             180 -> Mat().also { Core.rotate(m, it, Core.ROTATE_180); m.release(); m = it }
             270 -> Mat().also { Core.rotate(m, it, Core.ROTATE_90_COUNTERCLOCKWISE); m.release(); m = it }
         }
-        val out = enhance(m, preset)
+        val out = enhance(m, page.enhance)
         m.release()
         val res = Bitmap.createBitmap(out.cols(), out.rows(), Bitmap.Config.ARGB_8888)
         Utils.matToBitmap(out, res)
@@ -79,14 +127,14 @@ object Pipeline {
         return res
     }
 
-    /** Applies a clean-up preset to an RGB image and returns a new RGB image. */
-    fun enhance(src: Mat, p: Preset): Mat {
+    /** Applies the clean-up to an RGB image and returns a new RGB image. */
+    fun enhance(src: Mat, e: Enhance): Mat {
         var m = src.clone()
-        if (p != Preset.ORIGINAL) {
-            val r = flattenLight(m); m.release(); m = r
-            val w = whitenPaper(m); m.release(); m = w
-        }
-        when (p) {
+        if (e.fingers) removeFingers(m)
+        if (e.shadows || e.magic) { val r = flattenLight(m); m.release(); m = r }
+        if (e.magic) { val w = whitenPaper(m); m.release(); m = w }
+        if (e.wrinkles) { val f = Mat(); Imgproc.bilateralFilter(m, f, 7, 40.0, 40.0); m.release(); m = f }
+        when (e.preset) {
             Preset.ORIGINAL, Preset.AUTO -> Unit
             Preset.GRAY -> {
                 val g = Mat()
@@ -114,7 +162,50 @@ object Pipeline {
                 ch.forEach { it.release() }; hsv.release()
             }
         }
+        if (e.brightness != 0 || e.contrast != 0) {
+            val a = 1.0 + e.contrast / 100.0
+            val b = e.brightness * 2.0 + (1 - a) * 128
+            m.convertTo(m, -1, a, b)
+        }
+        if (e.sharpness > 0) {
+            val blur = Mat()
+            Imgproc.GaussianBlur(m, blur, Size(0.0, 0.0), 2.5)
+            val amt = e.sharpness / 60.0
+            Core.addWeighted(m, 1 + amt, blur, -amt, 0.0, m)
+            blur.release()
+        }
         return m
+    }
+
+    /** Paints skin-coloured blobs that touch the image border white (fingers holding the page). From Docs+. */
+    private fun removeFingers(m: Mat) {
+        val ycc = Mat()
+        Imgproc.cvtColor(m, ycc, Imgproc.COLOR_RGB2YCrCb)
+        val mask = Mat()
+        Core.inRange(ycc, Scalar(40.0, 138.0, 77.0), Scalar(255.0, 178.0, 127.0), mask)
+        ycc.release()
+        Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_OPEN, Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, Size(7.0, 7.0)))
+        val labels = Mat(); val stats = Mat(); val cents = Mat()
+        val n = Imgproc.connectedComponentsWithStats(mask, labels, stats, cents)
+        val w = m.cols(); val h = m.rows()
+        val keep = Mat.zeros(mask.size(), CvType.CV_8UC1)
+        for (i in 1 until n) {
+            val x = stats.get(i, Imgproc.CC_STAT_LEFT)[0].toInt()
+            val y = stats.get(i, Imgproc.CC_STAT_TOP)[0].toInt()
+            val bw = stats.get(i, Imgproc.CC_STAT_WIDTH)[0].toInt()
+            val bh = stats.get(i, Imgproc.CC_STAT_HEIGHT)[0].toInt()
+            val area = stats.get(i, Imgproc.CC_STAT_AREA)[0]
+            val touches = x <= 2 || y <= 2 || x + bw >= w - 2 || y + bh >= h - 2
+            if (touches && area > w * h * 0.002 && area < w * h * 0.15) {
+                val one = Mat()
+                Core.compare(labels, Scalar(i.toDouble()), one, Core.CMP_EQ)
+                Core.bitwise_or(keep, one, keep)
+                one.release()
+            }
+        }
+        Imgproc.dilate(keep, keep, Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, Size(15.0, 15.0)))
+        m.setTo(Scalar(255.0, 255.0, 255.0), keep)
+        listOf(mask, labels, stats, cents, keep).forEach { it.release() }
     }
 
     /**
@@ -213,13 +304,13 @@ object Pipeline {
 
     private const val MM = 72f / 25.4f
 
-    /** Page size in PDF points and where the image goes. A4 keeps a 10 mm margin. */
-    private fun place(w: Int, h: Int, a4: Boolean): Triple<Float, Float, RectF> {
-        if (!a4) {
+    /** Page size in PDF points and where the image goes. Paper sizes keep a 10 mm margin; FIT is the page's own shape. */
+    fun place(w: Int, h: Int, paper: PaperSize): Triple<Float, Float, RectF> {
+        if (paper == PaperSize.FIT) {
             val s = 842f / max(w, h)
             return Triple(w * s, h * s, RectF(0f, 0f, w * s, h * s))
         }
-        var pw = 210f * MM; var ph = 297f * MM
+        var pw = paper.widthMm * MM; var ph = paper.heightMm * MM
         if (w > h) { val t = pw; pw = ph; ph = t }
         val margin = 10f * MM
         val s = min((pw - 2 * margin) / w, (ph - 2 * margin) / h)
@@ -228,35 +319,75 @@ object Pipeline {
         return Triple(pw, ph, RectF(x, y, x + dw, y + dh))
     }
 
-    /** [searchable]: recognised text is put invisibly under the picture, so the PDF can be searched and copied. */
-    fun writePdf(pages: List<ScanPage>, preset: Preset, a4: Boolean, out: java.io.OutputStream, searchable: Boolean = true) {
+    /** Groups pages into PDF sheets: two ID card sides that follow each other share one sheet. */
+    fun sheets(pages: List<ScanPage>): List<List<ScanPage>> {
+        val out = mutableListOf<List<ScanPage>>()
+        var i = 0
+        while (i < pages.size) {
+            val p = pages[i]
+            if (p.card && i + 1 < pages.size && pages[i + 1].card) { out += listOf(p, pages[i + 1]); i += 2 } else { out += listOf(p); i++ }
+        }
+        return out
+    }
+
+    /** Text lines for the invisible layer: the corrected text replaces the recognised lines one by one when the count still fits. */
+    private fun textLines(p: ScanPage, ocr: Ocr.Page?): List<Ocr.Line> {
+        val lines = ocr?.lines ?: return emptyList()
+        val t = p.text ?: return lines
+        val own = t.lines().filter { it.isNotBlank() }
+        return if (own.size == lines.size) lines.mapIndexed { i, l -> l.copy(text = own[i]) } else lines
+    }
+
+    /**
+     * [searchable]: recognised text is put invisibly under the picture, so the PDF can be searched and copied.
+     * [longSide] and [jpeg] set the quality (Klein, Mittel, Hoch).
+     */
+    fun writePdf(pages: List<ScanPage>, paper: PaperSize, out: java.io.OutputStream, searchable: Boolean = true, longSide: Int = 2200, jpeg: Int = 82) {
         val pdf = PdfDocument()
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
         val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; alpha = 1 }
-        pages.forEachIndexed { i, p ->
-            val b = render(p, preset, 2200)
-            val ocr = if (searchable) runCatching { Ocr.read(b) }.getOrNull() else null
-            val bw = b.width.toFloat()
-            // A JPEG round trip keeps the PDF small (PdfDocument stores what it is given).
-            val bos = java.io.ByteArrayOutputStream()
-            b.compress(Bitmap.CompressFormat.JPEG, 82, bos)
-            b.recycle()
-            val j = BitmapFactory.decodeByteArray(bos.toByteArray(), 0, bos.size())
-            val (pw, ph, dest) = place(j.width, j.height, a4)
-            val page = pdf.startPage(PdfDocument.PageInfo.Builder(pw.toInt(), ph.toInt(), i + 1).create())
-            page.canvas.drawColor(Color.WHITE)
-            ocr?.lines?.forEach { l ->
-                val k = dest.width() / bw
-                val r = android.graphics.RectF(dest.left + l.box.left * k, dest.top + l.box.top * k, dest.left + l.box.right * k, dest.top + l.box.bottom * k)
-                ink.textSize = r.height() * 0.85f
-                ink.textScaleX = 1f
-                val w = ink.measureText(l.text)
-                if (w > 0) ink.textScaleX = r.width() / w
-                page.canvas.drawText(l.text, r.left, r.bottom - r.height() * 0.15f, ink)
+        sheets(pages).forEachIndexed { i, sheet ->
+            // A sheet with ID card sides: real card size (85.6 × 54 mm), front on top, back below, on A4 or the chosen paper
+            val cards = sheet.first().card
+            val sheetPaper = if (cards && paper == PaperSize.FIT) PaperSize.A4 else paper
+            val pw: Float; val ph: Float
+            if (cards) { pw = sheetPaper.widthMm * MM; ph = sheetPaper.heightMm * MM } else { pw = 0f; ph = 0f }
+            var pageDoc: PdfDocument.Page? = null
+            sheet.forEachIndexed { k, p ->
+                val b = render(p, longSide)
+                val ocr = if (searchable) runCatching { Ocr.read(b) }.getOrNull() else null
+                val bw = b.width.toFloat()
+                // A JPEG round trip keeps the PDF small (PdfDocument stores what it is given).
+                val bos = java.io.ByteArrayOutputStream()
+                b.compress(Bitmap.CompressFormat.JPEG, jpeg, bos)
+                b.recycle()
+                val j = BitmapFactory.decodeByteArray(bos.toByteArray(), 0, bos.size())
+                val dest: RectF
+                if (cards) {
+                    if (pageDoc == null) pageDoc = pdf.startPage(PdfDocument.PageInfo.Builder(pw.toInt(), ph.toInt(), i + 1).create()).also { it.canvas.drawColor(Color.WHITE) }
+                    var cw = 85.6f * MM; var ch = 54f * MM
+                    if (j.height > j.width) { val t = cw; cw = ch; ch = t }
+                    val cy = if (k == 0) ph * 0.28f else ph * 0.68f
+                    dest = RectF((pw - cw) / 2, cy - ch / 2, (pw + cw) / 2, cy + ch / 2)
+                } else {
+                    val (w, h, d) = place(j.width, j.height, paper)
+                    pageDoc = pdf.startPage(PdfDocument.PageInfo.Builder(w.toInt(), h.toInt(), i + 1).create()).also { it.canvas.drawColor(Color.WHITE) }
+                    dest = d
+                }
+                val c = pageDoc!!.canvas
+                textLines(p, ocr).forEach { l ->
+                    val kk = dest.width() / bw
+                    val r = RectF(dest.left + l.box.left * kk, dest.top + l.box.top * kk, dest.left + l.box.right * kk, dest.top + l.box.bottom * kk)
+                    ink.textSize = r.height() * 0.85f
+                    ink.textScaleX = 1f
+                    val w = ink.measureText(l.text)
+                    if (w > 0) ink.textScaleX = r.width() / w
+                    c.drawText(l.text, r.left, r.bottom - r.height() * 0.15f, ink)
+                }
+                c.drawBitmap(j, null, dest, paint)
+                j.recycle()
             }
-            page.canvas.drawBitmap(j, null, dest, paint)
-            pdf.finishPage(page)
-            j.recycle()
+            pageDoc?.let { pdf.finishPage(it) }
         }
         pdf.writeTo(out)
         pdf.close()
@@ -267,19 +398,32 @@ object Pipeline {
     /** Folder the scans go to: Dokumente/Scans. */
     val scansDir: File get() = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "Scans")
 
+    /** A free name in [dir]: "Name.pdf", else "Name (2).pdf" … */
+    fun freeFile(dir: File, base: String, ext: String): File {
+        var f = File(dir, "$base.$ext")
+        var n = 2
+        while (f.exists()) f = File(dir, "$base ($n).$ext").also { n++ }
+        return f
+    }
+
     /**
-     * Saves the PDF in Dokumente/Scans. With "all files" access it is a plain file,
-     * otherwise it goes through MediaStore (works without any permission).
+     * Saves the PDF in Dokumente/Scans (or [target], which is overwritten: editing a scan saves over it).
+     * With "all files" access it is a plain file, otherwise it goes through MediaStore (works without any permission).
      * Returns the file, or null when it was saved through MediaStore only.
      */
-    fun savePdf(ctx: Context, name: String, pages: List<ScanPage>, preset: Preset, a4: Boolean, hasAccess: Boolean, searchable: Boolean = true): File? {
+    fun savePdf(ctx: Context, name: String, pages: List<ScanPage>, paper: PaperSize, hasAccess: Boolean, searchable: Boolean = true,
+                target: File? = null, longSide: Int = 2200, jpeg: Int = 82): File? {
         val base = safeName(name)
+        if (target != null && (hasAccess || target.canWrite())) {
+            val tmp = File(target.parentFile, ".${target.name}.tmp")
+            FileOutputStream(tmp).use { writePdf(pages, paper, it, searchable, longSide, jpeg) }
+            if (!tmp.renameTo(target)) { tmp.copyTo(target, overwrite = true); tmp.delete() }
+            android.media.MediaScannerConnection.scanFile(ctx, arrayOf(target.path), arrayOf("application/pdf"), null)
+            return target
+        }
         if (hasAccess) {
-            val dir = scansDir.apply { mkdirs() }
-            var f = File(dir, "$base.pdf")
-            var n = 2
-            while (f.exists()) f = File(dir, "$base ($n).pdf").also { n++ }
-            FileOutputStream(f).use { writePdf(pages, preset, a4, it, searchable) }
+            val f = freeFile(scansDir.apply { mkdirs() }, base, "pdf")
+            FileOutputStream(f).use { writePdf(pages, paper, it, searchable, longSide, jpeg) }
             android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.path), arrayOf("application/pdf"), null)
             return f
         }
@@ -289,7 +433,7 @@ object Pipeline {
             put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOCUMENTS + "/Scans")
         }
         val uri = ctx.contentResolver.insert(MediaStore.Files.getContentUri("external"), v) ?: error("Speichern nicht möglich")
-        ctx.contentResolver.openOutputStream(uri)!!.use { writePdf(pages, preset, a4, it, searchable) }
+        ctx.contentResolver.openOutputStream(uri)!!.use { writePdf(pages, paper, it, searchable, longSide, jpeg) }
         return null
     }
 }

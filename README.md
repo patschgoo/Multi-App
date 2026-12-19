@@ -196,7 +196,7 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **Copy and move** in the background with progress, pause and cancel. Conflicts can be skipped, replaced, kept as both, or replaced only if newer; folders are merged. Replaced files go to the Papierkorb, and cancelling leaves everything as it was.
 - **Organize:** bookmarks (also on SD and network), folder shortcuts on the home screen, and properties with folder size and checksums.
 - **Clean-up:** a Papierkorb (`.Papierkorb-MultiApp`) on each storage, internal, SD card or USB stick (emptied after 30 days, survives reinstalling) and a storage analysis for big and duplicate files.
-- **Document scanner:** live page outline, auto capture, crop with magnifier, clean-up presets, on-device text recognition, searchable PDFs with a suggested name. Edge detection and clean-up come from [Docs+](https://github.com/patschgoo/docs-).
+- **Document scanner:** live page outline, auto capture, modes for documents, books (two pages per photo), ID cards (front and back on one sheet) and whiteboards, crop with magnifier, clean-up presets plus "Verbessern" (shadows, wrinkles, fingers, brightness, contrast, sharpness). Scan and Text tabs: tap a line to copy it, or correct the recognised text (on the phone). Save or share as searchable PDF, JPG, PNG, Word or text, in A4, Letter, Legal, A5 or the scan's own size, print, or save to Galerie or any folder. Scans saved as PDF stay editable ("Scan bearbeiten" in the PDF viewer). Defaults in Einstellungen › Dateien › Scanner. Edge detection and clean-up come from [Docs+](https://github.com/patschgoo/docs-).
 - **Netzwerk:**
   - Browse and transfer files on a Raspberry Pi or Linux (SFTP), Windows/NAS shares (SMB), FTP and Nextcloud (WebDAV).
   - "Zugriff vom PC" turns the phone into an FTP drive. It and the browser transfer switch themselves off after 30 minutes without use.
@@ -449,6 +449,8 @@ Everything works without internet. There is no account, no tracking and no ads. 
 | Holidays for countries without built-in rules | public holiday data (Nager.Date) |
 | Backup jobs and network connections | only the targets you set up |
 
+Text and QR recognition (ML Kit) always runs on the phone. The usage statistics Google's library would send are removed from the app, and every build checks that they stay removed.
+
 ## Install
 
 Multi-App is only available here on GitHub, not on Google Play. The app can update itself from this page.
@@ -483,7 +485,7 @@ release must use the same key, or Android refuses the update.
 To build locally, run `gradle :app:assembleRelease` with the Android SDK installed.
 
 Built with Kotlin 2.0 and Jetpack Compose (Material 3). Libraries: 7-Zip-JBinding, zip4j,
-Commons Compress, OpenCV, CameraX, ML Kit text recognition, Google code scanner, JSch, smbj,
+Commons Compress, OpenCV, CameraX, ML Kit text and barcode recognition (without its usage statistics), ZXing, JSch, smbj,
 Commons Net, OkHttp and WorkManager.
 
 </details>

@@ -142,6 +142,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     val lockShown = AppLock.blocks(notes = n.current == Mod.NOTIZEN)
                     // own QR scanner (camera inside Multi-App), over every screen
                     if (!lockShown && com.multiapp.data.QrScanner.scanning) com.multiapp.screens.QrScanScreen(n)
+                    // "Scan bearbeiten" from the PDF viewer: the scanner with the saved pages, over every screen
+                    com.multiapp.screens.ScanEdit.id?.let { sid ->
+                        if (!lockShown) com.multiapp.screens.ScanScreen(onClose = { com.multiapp.screens.ScanEdit.id = null }, editId = sid) { f ->
+                            com.multiapp.screens.ScanEdit.id = null
+                            f?.let { n.jump(Mod.DATEIEN, "open:" + it.path) }
+                        }
+                    }
                     if (!lockShown) com.multiapp.data.QrScanner.result?.let { com.multiapp.screens.QrResultDialog(it, n) }
                     if (lockShown)
                         LockScreen(if (AppLock.scope == AppLock.Scope.NOTES) "Notizen sind gesperrt" else "Multi-App ist gesperrt")

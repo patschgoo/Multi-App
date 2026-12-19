@@ -44,6 +44,15 @@ jobs:
           gradle :app:testReleaseUnitTest :app:assembleRelease --stacktrace 2>&1 | tee build.log
           mv app/build/outputs/apk/release/app-release.apk "Multi-App-1.0.${VERSION_CODE}.apk"
 
+      - name: Check that nothing reports to Google
+        run: |
+          # ML Kit's statistics need this service; the manifest removes it (offline by default)
+          aapt=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+          if "$aapt" dump xmltree --file AndroidManifest.xml Multi-App-*.apk | grep -q TransportBackendDiscovery; then
+            echo "::error::TransportBackendDiscovery is in the APK: ML Kit could send usage statistics"; exit 1
+          fi
+          echo "OK: no statistics backend in the APK"
+
       - name: Lint (report only)
         continue-on-error: true
         run: |
