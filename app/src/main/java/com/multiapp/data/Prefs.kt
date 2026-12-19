@@ -120,6 +120,20 @@ data class Prefs(
     /** Dateien › Screenshots: card to clean up screenshots older than [shotOldDays] days */
     val shotClean: Boolean = false,
     val shotOldDays: Int = 30,
+    /** Dateien overview: own order of the parts ("BM", "INT", "VOL:<path>", "CATS", "TOOLS", "RECENT"); empty = standard */
+    val filesParts: List<String> = emptyList(),
+    /** Dateien overview: own order of the tiles (Cat names, "TRASH", "SCAN", "NET"); empty = standard */
+    val filesTiles: List<String> = emptyList(),
+    /** Dateien overview: hidden parts and tiles (same keys as above) */
+    val filesHidden: Set<String> = emptySet(),
+    val filesPerRow: Int = 4,
+    /** Scannen and Netzwerk: 0 two cards, 1 tiles among the categories, 2 icons in the top bar */
+    val filesTools: Int = 0,
+    /** how many files "Zuletzt" lists */
+    val filesRecent: Int = 5,
+    val filesCounts: Boolean = true,
+    /** internal storage, SD cards and USB sticks in one card */
+    val filesCompact: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -143,6 +157,8 @@ data class Prefs(
         .put("scan", scan.toJson())
         .put("catAsFiles", JSONArray(catAsFiles.toList())).put("galVideoRow", galVideoRow).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
         .put("shotApps", shotApps).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
+        .put("filesParts", JSONArray(filesParts)).put("filesTiles", JSONArray(filesTiles)).put("filesHidden", JSONArray(filesHidden.toList()))
+        .put("filesPerRow", filesPerRow).put("filesTools", filesTools).put("filesRecent", filesRecent).put("filesCounts", filesCounts).put("filesCompact", filesCompact)
 
     companion object {
         fun from(o: JSONObject?): Prefs {
@@ -205,6 +221,14 @@ data class Prefs(
                 shotApps = o.optBoolean("shotApps", d.shotApps),
                 shotClean = o.optBoolean("shotClean", d.shotClean),
                 shotOldDays = o.optInt("shotOldDays", d.shotOldDays).coerceIn(1, 3650),
+                filesParts = strs("filesParts") ?: d.filesParts,
+                filesTiles = strs("filesTiles") ?: d.filesTiles,
+                filesHidden = strs("filesHidden")?.toSet() ?: d.filesHidden,
+                filesPerRow = o.optInt("filesPerRow", d.filesPerRow).coerceIn(3, 5),
+                filesTools = o.optInt("filesTools", d.filesTools).coerceIn(0, 2),
+                filesRecent = o.optInt("filesRecent", d.filesRecent).coerceIn(0, 20),
+                filesCounts = o.optBoolean("filesCounts", d.filesCounts),
+                filesCompact = o.optBoolean("filesCompact", d.filesCompact),
             )
         }
     }
