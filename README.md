@@ -186,7 +186,7 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 
 - **Overview order:** a slim storage bar with "Analysieren", then the file types, then Scannen and Netzwerk side by side, then recent files.
 - **Storage:** internal storage, every SD card and every USB stick or card reader (OTG, hubs), each with its name and free space. They appear and disappear live, and "Auswerfen" opens Android's storage settings.
-- **File types across all storages:** Bilder, Videos, Audio, Dokumente, Installierbar (APK/APKS/XAPK/APKM with install status), Archive, E-Books, Screenshots, Neu and Groß, each with one row of filters.
+- **File types across all storages:** Bilder, Videos, Audio, Dokumente, Installierbar (APK/APKS/XAPK/APKM with install status), Archive, E-Books, Screenshots, Neu and Groß, each with one row of filters. Screenshots get app chips with icons (the app is read from the file name on every phone brand, can be set by hand, or, opt-in, taken from which app was open) and a search for the words in the picture plus an „Inhalt“ filter (Chat, Webseite, Karte, QR-Code, Beleg, Fotos), all read on the phone.
 - **Filter:** one "Filter" chip per type opens storage, kind and size; active filters show as chips next to it.
 - **Music library** (Files › Audio): shelves (Weiterhören, Zuletzt gespielt, Hörbücher und Podcasts, Neu, Meistgespielt) and tabs for tracks, albums, artists, folders and playlists. Ringtones are hidden, albums play in track order (with an offer to rename files from their tags), covers come from the files or the folder, or pick your own. A big player with shuffle, repeat, sleep timer, speed, equalizer and an editable queue. Audiobooks and podcasts are detected (your choice how), remember their place and skip ±30 s. Automatic and own playlists, M3U import and export.
 - **Documents** (Files › Dokumente): an overview with recent files, types, favourites, project folders and all documents (or list/grid), tidy names, own tags, a full-text search inside PDF, Word, sheets, slides and text (indexed on the phone only), a lock badge and "In den Tresor" for files that look like passwords or keys (checked offline, nothing is sent), and empty files greyed out with an optional clean-up.
@@ -326,7 +326,7 @@ A private safe for photos and files.
 
 All photos and videos on the phone, offline, like Google Gallery.
 
-- **Fotos:** a timeline by day (Heute, Gestern, dates), filters in one row: Alle, Fotos, Videos, Favoriten, Screenshots. Bigger or smaller previews.
+- **Fotos:** a timeline by day (Heute, Gestern, dates), filters in one row: Alle, Fotos, Videos, Favoriten, Screenshots (which turns the row into app chips: WhatsApp, Instagram …). Bigger or smaller previews.
 - **Alben:** every folder with photos (camera first, SD card and USB marked), sorted by date, name, size or count. Hide folders you don't want to see. Shortcuts to Favoriten, Große Dateien and Papierkorb.
 - **Viewing:** swipe, pinch or double-tap to zoom, moving GIFs, slideshow, star as favourite, info with date, size, resolution, camera data and the place (opens your map app).
 - **Videos** play right there with position, pause and sound on/off; cut the start and end off as a new video (no re-encoding).

@@ -103,6 +103,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.multiapp.data.Album
 import com.multiapp.data.Gallery
+import com.multiapp.data.ShotIndex
 import com.multiapp.data.Media
 import com.multiapp.data.Store
 import com.multiapp.ui.EmptyState
@@ -250,7 +251,7 @@ fun GalleryScreen(
     val base = remember(all) { all.orEmpty().let { l -> if (onlyVideo == null) l else l.filter { it.video == onlyVideo } } }
     val visible = remember(base, prefs.galHidden) { base.filter { it.folder !in prefs.galHidden } }
     val albums = remember(visible, prefs.galSort) { Gallery.albums(visible, prefs.galSort) }
-    val shown: List<Media> = remember(view, visible, base, filter, trash, prefs.galFav, prefs.galVideoRow) {
+    val shownAll: List<Media> = remember(view, visible, base, filter, trash, prefs.galFav, prefs.galVideoRow) {
         when {
             view == "trash" -> trash.orEmpty()
             view == "fav" -> base.filter { Gallery.isFav(it) }
@@ -268,6 +269,16 @@ fun GalleryScreen(
             }
         }
     }
+    // Screenshots chip: the row turns into app chips (WhatsApp, Instagram …), the „← Screenshots“ chip leads back
+    val shotMode = tab == 0 && view == null && chips.getOrNull(filter) == "Screenshots" && prefs.shotApps
+    var shotApp by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(filter, view, tab) { shotApp = null }
+    LaunchedEffect(shotMode) { if (shotMode) withContext(Dispatchers.IO) { ShotIndex.prepare(ctx) } }
+    val shotApps = remember(shownAll, shotMode, ShotIndex.ready, ShotIndex.manual, ShotIndex.seen) {
+        if (shotMode) shownAll.associate { it.id to ShotIndex.appOf(it.path, it.name) } else emptyMap()
+    }
+    val shotCounts = remember(shotApps) { shotAppCounts(shotApps.values) }
+    val shown = remember(shownAll, shotApp, shotApps) { if (shotApp == null) shownAll else shownAll.filter { shotApps[it.id]?.label == shotApp } }
     val selected = remember(sel, shown) { shown.filter { it.id in sel } }
     val inTrash = view == "trash"
 
@@ -287,6 +298,7 @@ fun GalleryScreen(
     // then the chip (Fotos, Videos, Kamera …), then out — the same in every area
     val chipOn = filter != 0 && view == null && tab == 0
     BackHandler(enabled = chipOn && find == null && sel.isEmpty()) { filter = 0 }
+    BackHandler(enabled = shotApp != null && find == null && sel.isEmpty()) { shotApp = null }
     val found = remember(find, visible) { find?.trim()?.takeIf { it.isNotEmpty() }?.let { q -> visible.filter { it.name.contains(q, true) || it.bucket.contains(q, true) } } }
 
     val title = when {
@@ -435,7 +447,11 @@ fun GalleryScreen(
                         // the chip row slides away while scrolling down and comes back as soon as you scroll up
                         val hide = com.multiapp.ui.rememberHideOnScroll()
                         com.multiapp.ui.ScrollAway(hide) {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (shotMode && shotCounts.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item(key = "back") { ShotBackChip { filter = 0; shotApp = null; sel = emptySet() } }
+                                shotAppChips(shotCounts, shotApp) { shotApp = it; sel = emptySet() }
+                            } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 chips.forEachIndexed { i, f -> FilterChip(filter == i, { filter = i; sel = emptySet() }, { Text(f, maxLines = 1) }) }
                             }
                         }

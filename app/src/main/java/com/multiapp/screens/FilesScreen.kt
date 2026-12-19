@@ -125,6 +125,7 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.FiberNew
 import androidx.compose.material.icons.rounded.DataUsage
+import com.multiapp.data.ShotIndex
 import com.multiapp.data.Store
 import com.multiapp.ui.ConfirmDialog
 import com.multiapp.ui.IconTile
@@ -338,6 +339,16 @@ fun FilesScreen(nav: Nav) {
     // Search by name inside a folder or category (closed again by back or when leaving it)
     var find by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(view) { find = null }
+    // Screenshots › selection › „App festlegen“
+    var setShotApp by remember { mutableStateOf(false) }
+    var shotKnown by remember { mutableStateOf(emptyList<ShotIndex.App>()) }
+    if (setShotApp) {
+        val files = selected.filter { it.isFile }
+        ShotAppDialog(files.size, shotKnown, ShotIndex.hasManual(files), onPick = { a ->
+            ShotIndex.setApp(files, a); setShotApp = false; selected = emptySet()
+            toast(ctx, if (a == null) "Zurückgesetzt" else "App: ${a.label}")
+        }) { setShotApp = false }
+    }
     // set while a category has a filter on: back (gesture and arrow) clears the filters before leaving
     var clearCatFilters by remember { mutableStateOf<(() -> Unit)?>(null) }
     LaunchedEffect(view) { clearCatFilters = null }
@@ -417,6 +428,9 @@ fun FilesScreen(nav: Nav) {
                                         val paths = selected.joinToString("\n") { it.absolutePath }
                                         selected = emptySet()
                                         nav.jump(Mod.TRESOR, "add:$paths")
+                                    })
+                                    if ((v as? FView.Cat)?.cat == Cat.SCREENSHOTS && Store.prefs.shotApps) DropdownMenuItem(text = { Text("App festlegen") }, onClick = {
+                                        selMenu = false; setShotApp = true
                                     })
                                     if (v is FView.Dir) DropdownMenuItem(text = { Text("Auswahl umkehren") }, onClick = {
                                         selMenu = false
@@ -549,7 +563,7 @@ fun FilesScreen(nav: Nav) {
                 }
             }
             find?.let { q ->
-                com.multiapp.ui.SearchField(q, { find = it }, "Name suchen", onClose = { find = null })
+                com.multiapp.ui.SearchField(q, { find = it }, if ((view as? FView.Cat)?.cat == Cat.SCREENSHOTS && Store.prefs.shotRead) "Name oder Text im Bild" else "Name suchen", onClose = { find = null })
             }
             when (val v = view) {
                 FView.Home -> FilesHome(refresh, access, vols, onDir = { enter(it, FView.Home) }, onCat = { c -> view = FView.Cat(c) }, onNet = { view = FView.Net },
@@ -599,24 +613,43 @@ fun FilesScreen(nav: Nav) {
                     var type by remember(c) { mutableStateOf("Alle") }
                     var size by remember(c) { mutableStateOf("Alle") }
                     var app by remember(c) { mutableStateOf("Alle") }
+                    var inhalt by remember(c) { mutableStateOf("Alle") }
+                    // Screenshots: the app of each one (name, set by hand, or the app that was open) and the text read in it
+                    val shots = c == Cat.SCREENSHOTS
+                    if (shots) {
+                        LaunchedEffect(all) {
+                            val l = all ?: return@LaunchedEffect
+                            withContext(Dispatchers.IO) {
+                                ShotIndex.prepare(ctx)
+                                ShotIndex.learnOpen(ctx, l)
+                            }
+                            ShotIndex.schedule(ctx)
+                            withContext(Dispatchers.IO) { ShotIndex.readTexts(ctx, l) }
+                        }
+                    }
+                    val appOf = remember(all, ShotIndex.ready, ShotIndex.manual, ShotIndex.seen) {
+                        if (shots) (all ?: emptyList()).associateWith { ShotIndex.appOf(it) } else emptyMap()
+                    }
+                    val appCounts = remember(appOf) { shotAppCounts(appOf.values) }
+                    if (shots) LaunchedEffect(appCounts) { shotKnown = appCounts.map { it.first } }
                     var block by remember(c) { mutableStateOf<com.multiapp.data.Kind?>(null) }
-                    val catFiltered = storage != "Alle" || type != "Alle" || size != "Alle" || app != "Alle" || block != null
-                    val clear = { storage = "Alle"; type = "Alle"; size = "Alle"; app = "Alle"; block = null }
+                    val catFiltered = storage != "Alle" || type != "Alle" || size != "Alle" || app != "Alle" || inhalt != "Alle" || block != null
+                    val clear = { storage = "Alle"; type = "Alle"; size = "Alle"; app = "Alle"; inhalt = "Alle"; block = null }
                     LaunchedEffect(catFiltered) { clearCatFilters = if (catFiltered) clear else null }
                     BackHandler(enabled = catFiltered && find == null && selected.isEmpty()) { clear() }
                     val sections = buildList {
                         add(FilterSection("Speicher", storageOptions(vols), storage) { storage = it })
                         if (!quick) CatQuery.types(c).takeIf { it.isNotEmpty() }?.let { add(FilterSection(if (c == Cat.INSTALL) "Status" else "Typ", listOf("Alle") + it, type) { v -> type = v }) }
-                        // Screenshots: by app, read from the file name (all shown at start)
-                        if (c == Cat.SCREENSHOTS && Store.prefs.shotApps) {
-                            val apps = (all ?: emptyList()).mapNotNull { com.multiapp.data.ShotApps.of(it.name) }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
-                            if (apps.isNotEmpty()) add(FilterSection("App", listOf("Alle") + apps, app) { app = it })
-                        }
+                        // Screenshots: what they show, guessed from the text read in them (the apps are chips in the row)
+                        if (shots && Store.prefs.shotRead) add(FilterSection("Inhalt", listOf("Alle") + com.multiapp.data.ShotApps.KINDS, inhalt) { inhalt = it })
                         add(FilterSection("Größe", listOf("Alle", "Leer", "Unter 1 MB", "Über 10 MB", "Über 100 MB"), size) { size = it })
                     }
                     // the filter row slides away while scrolling down and comes back as soon as you scroll up
                     val hide = com.multiapp.ui.rememberHideOnScroll()
-                    com.multiapp.ui.ScrollAway(hide) { FilterBar(sections) {
+                    com.multiapp.ui.ScrollAway(hide) { FilterBar(sections, tail = {
+                        // Screenshots: one chip per app, with its icon and how many, in the same row
+                        if (shots && Store.prefs.shotApps && appCounts.isNotEmpty()) shotAppChips(appCounts, app.takeIf { it != "Alle" }) { app = it ?: "Alle" }
+                    }) {
                         // quick chips of the own views: Updates / Nicht installiert, ZIP / RAR / 7z / Mit Passwort, Apps / PDF / Bilder / Bücher
                         if (quick) QUICK_CHIPS[c]!!.let { l -> items(l.size) { i -> FilterChip(type == l[i], { type = l[i] }, label = { Text(l[i]) }) } }
                         // the way back to the overview: same name and symbol in E-Books, Dokumente and Audio
@@ -649,9 +682,14 @@ fun FilesScreen(nav: Nav) {
                             "Über 100 MB" -> len > 100_000_000L
                             else -> true
                         }
-                        val okApp = app == "Alle" || com.multiapp.data.ShotApps.of(f.name) == app
-                        okStorage && okType && okSize && okApp
-                    }.let { found(it) }
+                        val okApp = app == "Alle" || appOf[f]?.label == app
+                        val okInhalt = inhalt == "Alle" || ShotIndex.textOf(f)?.kinds?.contains(inhalt) == true
+                        okStorage && okType && okSize && okApp && okInhalt
+                    }.let { l ->
+                        // Screenshots: the search also finds the words in the picture
+                        val q = find?.trim()
+                        if (shots && !q.isNullOrEmpty()) l.filter { it.name.contains(q, true) || ShotIndex.textOf(it)?.text?.contains(q, true) == true } else found(l)
+                    }
                     when {
                         all == null -> Text("Suche Dateien …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         shown.isEmpty() -> Text("Keine Dateien gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -660,7 +698,7 @@ fun FilesScreen(nav: Nav) {
                     // "Zuletzt geöffnet" on top, as in Audio, Bibliothek and Dokumente (not while filtering or selecting)
                     LaunchedEffect(Unit) { com.multiapp.data.Opened.load(ctx) }
                     val opened = remember(all, com.multiapp.data.Opened.all) { com.multiapp.data.Opened.recentOf(all.orEmpty()) }
-                    val withRecent = opened.isNotEmpty() && storage == "Alle" && type == "Alle" && size == "Alle" && app == "Alle" && selected.isEmpty() && find == null
+                    val withRecent = opened.isNotEmpty() && !catFiltered && selected.isEmpty() && find == null
                     // part of the list, so it scrolls away with it
                     val head: @Composable () -> Unit = {
                         if (withRecent) Column {
@@ -688,9 +726,15 @@ fun FilesScreen(nav: Nav) {
                         Cat.SCREENSHOTS -> {
                             val p = Store.prefs
                             val old = remember(shown, p.shotOldDays) { shown.filter { it.lastModified() < now - p.shotOldDays * 86_400_000L } }
-                            ShotGrid(shown, p.shotApps, selected, click, long, top = {
+                            val q = find?.trim()?.takeIf { it.length >= 2 }
+                            ShotGrid(shown, icon = if (p.shotApps && p.shotIcon) { f -> appOf[f] } else null,
+                                note = if (q != null) { f -> ShotIndex.snippet(f, q) } else null, selected = selected, onClick = click, onLong = long, top = {
                                 Column {
                                     head()
+                                    ShotIndex.reading?.takeIf { q != null || inhalt != "Alle" }?.let { r ->
+                                        Text("Text in Screenshots wird gelesen (auf dem Handy) · $r", Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                     if (p.shotClean && old.isNotEmpty() && selected.isEmpty())
                                         CleanCard("${old.size} Screenshots älter als ${ageText(p.shotOldDays)}", "${fmtSize(old.sumOf { it.length() })} · ansehen und aufräumen", "Prüfen") { selected = old.toSet() }
                                 }

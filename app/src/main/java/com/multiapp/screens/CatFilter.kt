@@ -44,7 +44,7 @@ class FilterSection(val title: String, val options: List<String>, val selected: 
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun FilterBar(sections: List<FilterSection>, modifier: Modifier = Modifier, lead: LazyListScope.() -> Unit = {}) {
+fun FilterBar(sections: List<FilterSection>, modifier: Modifier = Modifier, tail: LazyListScope.() -> Unit = {}, lead: LazyListScope.() -> Unit = {}) {
     var open by remember { mutableStateOf(false) }
     val active = sections.filter { it.active }
     LazyRow(modifier, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -58,6 +58,7 @@ fun FilterBar(sections: List<FilterSection>, modifier: Modifier = Modifier, lead
             InputChip(true, { s.onSelect(s.options.first()) }, label = { Text(s.selected) },
                 trailingIcon = { Icon(Icons.Rounded.Close, "Filter ${s.title} entfernen", Modifier.size(16.dp)) })
         }
+        tail()
     }
     if (open) FilterSheet(sections) { open = false }
 }
