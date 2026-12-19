@@ -122,23 +122,32 @@ fun TableGrid(rows: List<List<String>>, header: List<String>? = null, modifier: 
     }
 }
 
-/** Excel, OpenDocument and CSV tables: every sheet, read-only, with a search that filters rows. */
+/** Excel, OpenDocument and CSV tables: every sheet (tabs at the bottom), frozen top row and first column, or each row as a card. */
 @Composable
 fun SheetViewer(file: File, o: Open, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val res = loadResult(file) { Sheets.open(file) }
     var sheet by remember { mutableIntStateOf(0) }
     var q by remember { mutableStateOf<String?>(null) }
-    var headerRow by remember { mutableStateOf(false) }
+    var headerSet by remember { mutableStateOf<Boolean?>(null) }
+    var freeze by remember { mutableStateOf(true) }
+    var cards by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val sheets = res?.getOrNull()
     val cur = sheets?.getOrNull(sheet)
+    // a first row of words above rows with numbers is most likely the column titles
+    val guess = remember(cur) {
+        val r = cur?.rows ?: emptyList()
+        r.size > 1 && r[0].count { it.isNotBlank() } >= maxOf(1, r[0].size / 2) && r[0].none { isNumberCell(it) }
+    }
+    val headerRow = headerSet ?: guess
     ViewerScaffold(file.name, cur?.let { "${it.rows.size} Zeilen · ${it.cols} Spalten" + if (it.rows.size >= Sheets.MAX_ROWS) " (gekürzt)" else "" }, onClose, actions = {
         IconButton(onClick = { q = if (q == null) "" else null }) { Icon(Icons.Rounded.Search, "Suchen") }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
             DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem(text = { Text(if (headerRow) "Erste Zeile ist normale Zeile" else "Erste Zeile als Überschrift") }, onClick = { menu = false; headerRow = !headerRow })
+                DropdownMenuItem(text = { Text(if (headerRow) "Erste Zeile ist normale Zeile" else "Erste Zeile als Überschrift") }, onClick = { menu = false; headerSet = !headerRow })
+                DropdownMenuItem(text = { Text(if (freeze) "Erste Spalte mitscrollen" else "Erste Spalte festhalten") }, onClick = { menu = false; freeze = !freeze })
                 if (file.extension.lowercase() in setOf("csv", "tsv")) DropdownMenuItem(text = { Text("Als Text bearbeiten") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                     onClick = { menu = false; o.switchTo(VK.TEXT) })
                 DropdownMenuItem(text = { Text("Teilen") }, onClick = { menu = false; FileOps.share(ctx, listOf(file)) })
@@ -150,8 +159,9 @@ fun SheetViewer(file: File, o: Open, onClose: () -> Unit) {
             res == null -> Loading(m)
             sheets == null -> OpenError(file, errText(res.exceptionOrNull()!!), o, m)
             else -> Column(m) {
-                if (sheets.size > 1) LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(sheets) { i, s -> FilterChip(sheet == i, { sheet = i }, { Text(s.name) }) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(!cards, { cards = false }, { Text("Tabelle") }, Modifier.weight(1f))
+                    FilterChip(cards, { cards = true }, { Text("Karten") }, Modifier.weight(1f))
                 }
                 q?.let { s -> OutlinedTextField(s, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), singleLine = true,
                     placeholder = { Text("Zeilen mit … zeigen") }) }
@@ -159,8 +169,17 @@ fun SheetViewer(file: File, o: Open, onClose: () -> Unit) {
                 val header = if (headerRow) rows0.firstOrNull() else null
                 val body = if (headerRow) rows0.drop(1) else rows0
                 val filtered = remember(body, q) { val t = q.orEmpty().trim(); if (t.isEmpty()) body else body.filter { r -> r.any { it.contains(t, true) } } }
-                if (rows0.isEmpty()) Text("Diese Tabelle ist leer.", Modifier.padding(20.dp))
-                else TableGrid(filtered, header, Modifier.fillMaxSize())
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (rows0.isEmpty()) Text("Diese Tabelle ist leer.", Modifier.padding(20.dp))
+                    else if (cards) SheetCards(filtered, header, Modifier.fillMaxSize())
+                    else SheetGrid(filtered, header, freeze, Modifier.fillMaxSize())
+                }
+                // sheet tabs at the bottom, like in a spreadsheet app
+                if (sheets.size > 1) Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        itemsIndexed(sheets) { i, s -> FilterChip(sheet == i, { sheet = i }, { Text(s.name) }) }
+                    }
+                }
             }
         }
     }

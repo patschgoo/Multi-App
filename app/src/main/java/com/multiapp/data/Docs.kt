@@ -34,6 +34,8 @@ object Docs {
         val collapsed: Set<String> = emptySet(),
         /** plain file list instead of the Dokumente overview */
         val asFiles: Boolean = false,
+        /** Word documents open as A4 pages (else as reflowed reading view) */
+        val wordPage: Boolean = true,
     )
 
     var user by mutableStateOf(User())
@@ -55,7 +57,7 @@ object Docs {
             tags = o.optJSONObject("tags")?.let { j -> j.keys().asSequence().associateWith { k -> j.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList() } } ?: emptyMap(),
             view = o.optInt("view"), allGrid = o.optBoolean("allGrid"), groupFolders = o.optBoolean("groupFolders"), listThumbs = o.optBoolean("listThumbs"),
             showEmpty = o.optBoolean("showEmpty", true), emptyCard = o.optBoolean("emptyCard"), notSensitive = set("notSensitive"),
-            sensitiveHint = o.optBoolean("sensitiveHint", true), collapsed = set("collapsed"), asFiles = o.optBoolean("asFiles"),
+            sensitiveHint = o.optBoolean("sensitiveHint", true), collapsed = set("collapsed"), asFiles = o.optBoolean("asFiles"), wordPage = o.optBoolean("wordPage", true),
         )
     }
 
@@ -67,7 +69,7 @@ object Docs {
         o.put("tags", JSONObject().apply { u.tags.forEach { (k, v) -> put(k, JSONArray(v)) } })
         o.put("view", u.view); o.put("allGrid", u.allGrid); o.put("groupFolders", u.groupFolders); o.put("listThumbs", u.listThumbs)
         o.put("showEmpty", u.showEmpty); o.put("emptyCard", u.emptyCard); o.put("notSensitive", JSONArray(u.notSensitive.toList()))
-        o.put("sensitiveHint", u.sensitiveHint); o.put("collapsed", JSONArray(u.collapsed.toList())); o.put("asFiles", u.asFiles)
+        o.put("sensitiveHint", u.sensitiveHint); o.put("collapsed", JSONArray(u.collapsed.toList())); o.put("asFiles", u.asFiles); o.put("wordPage", u.wordPage)
         val text = o.toString()
         io.execute { runCatching { val t = File(f.parentFile, f.name + ".tmp"); t.writeText(text); t.renameTo(f) } }
     }
