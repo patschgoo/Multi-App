@@ -89,7 +89,8 @@ data class Settings(
     val cardTasks: Boolean = true,
     val cardNote: Boolean = true,
     val tileOrder: List<String> = emptyList(),
-    val hiddenTiles: Set<String> = emptySet(),
+    /** BIBLIOTHEK starts hidden: it is optional (the library is also in Dateien › E-Books) */
+    val hiddenTiles: Set<String> = setOf("BIBLIOTHEK"),
     /** sort start page tiles by how often they were opened in the last 4 weeks (off by default) */
     val tilesByUse: Boolean = false,
     /** opens per area: area name -> epoch days of the opens in the last 28 days */
@@ -254,7 +255,7 @@ object Store {
                     showCard = s.optBoolean("showCard", true), cardEvents = s.optBoolean("cardEvents", true), cardTasks = s.optBoolean("cardTasks", true),
                     cardNote = s.optBoolean("cardNote", true),
                     tileOrder = s.optJSONArray("tileOrder")?.toStrList() ?: emptyList(),
-                    hiddenTiles = s.optJSONArray("hidden")?.toStrList()?.toSet() ?: emptySet(),
+                    hiddenTiles = (s.optJSONArray("hidden")?.toStrList()?.toSet() ?: emptySet()) + (if (s.has("hidden2")) emptySet() else setOf("BIBLIOTHEK")),
                     tilesByUse = s.optBoolean("tilesByUse", false),
                     tileUse = s.optJSONObject("tileUse")?.let { u -> u.keys().asSequence().associateWith { k -> u.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optInt(it) } } ?: emptyList() } } ?: emptyMap(),
                     cardCountdown = s.optBoolean("cardCd", true),
@@ -356,7 +357,7 @@ object Store {
         val s = settings
         o.put("settings", JSONObject().put("showCard", s.showCard).put("cardEvents", s.cardEvents)
             .put("cardTasks", s.cardTasks).put("cardNote", s.cardNote)
-            .put("tileOrder", JSONArray(s.tileOrder)).put("hidden", JSONArray(s.hiddenTiles.toList()))
+            .put("tileOrder", JSONArray(s.tileOrder)).put("hidden", JSONArray(s.hiddenTiles.toList())).put("hidden2", true)
             .put("tilesByUse", s.tilesByUse).put("tileUse", JSONObject().also { o2 -> s.tileUse.forEach { (k, v) -> o2.put(k, JSONArray(v)) } })
             .put("cardCd", s.cardCountdown).put("cdIds", JSONArray(s.countdownIds.map { it.toString() }))
             .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("customAccent", s.customAccent).put("backupPw", s.backupPw).put("calView", s.calView)

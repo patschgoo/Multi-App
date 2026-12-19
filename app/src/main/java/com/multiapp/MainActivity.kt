@@ -55,6 +55,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         super.onCreate(savedInstanceState)
         Store.load(this)
         com.multiapp.data.Reading.load(this)
+        com.multiapp.data.Library.load(this)
         com.multiapp.data.Clock.load(this)
         // alarms and running timers are set again at every start (cheap; covers anything Android dropped)
         runCatching { com.multiapp.data.ClockAlarms.rescheduleAll(this) }
@@ -128,6 +129,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             Mod.TRESOR -> com.multiapp.screens.SafeScreen(n)
                             Mod.GALERIE -> com.multiapp.screens.GalleryScreen(n)
                             Mod.EINSTELLUNGEN -> SettingsScreen(n)
+                            Mod.BIBLIOTHEK -> com.multiapp.screens.LibraryScreen(n)
                         }
                     }
                     }

@@ -19,7 +19,7 @@ object Help {
 
     /** Help chapter for each area of the app, for "Hilfe zu …" in its menu. */
     val forModule = mapOf("KALENDER" to "kalender", "AUFGABEN" to "aufgaben", "NOTIZEN" to "notizen", "DATEIEN" to "dateien",
-        "RECHNER" to "rechner", "UHR" to "uhr", "ARCHIVE" to "archive", "APPS" to "apps", "WERKZEUGE" to "werkzeuge", "TRESOR" to "tresor", "GALERIE" to "galerie", "EINSTELLUNGEN" to "einstellungen")
+        "RECHNER" to "rechner", "UHR" to "uhr", "ARCHIVE" to "archive", "APPS" to "apps", "WERKZEUGE" to "werkzeuge", "TRESOR" to "tresor", "GALERIE" to "galerie", "BIBLIOTHEK" to "bibliothek", "EINSTELLUNGEN" to "einstellungen")
 
     /** Small symbols that tips show inline, written as {name} in the text. */
     val symbolWords = mapOf("add" to "Plus", "apps" to "Raster", "search" to "Lupe", "eye" to "Auge", "tune" to "Regler", "more" to "Mehr", "palette" to "Palette")
@@ -194,6 +194,17 @@ object Help {
             "Weitere Formate" to "E-Mails (EML, MSG) mit Anhängen, Kontakte (VCF) importieren, Schriften (TTF, OTF) als Vorschau, GPX/KML-Strecken mit Höhenprofil (ohne Karte), Tickets (PKPASS) mit Barcode, Torrent-Infos, Zertifikate, 3D-Modelle (STL, OBJ, GLB) zum Drehen, APK-Infos mit Berechtigungen.",
             "Unbekannte Dateien" to "Öffnen als Hex-Ansicht mit Typ-Erkennung und Prüfsummen (MD5, SHA-1, SHA-256) zum Vergleichen.",
             "Aus anderen Apps öffnen" to "Multi-App erscheint bei „Öffnen mit“ für diese Formate, z. B. aus dem Browser-Download oder einem Mail-Anhang.",
+        )),
+        HelpTopic("bibliothek", "Bibliothek", "Bücher und Comics nach Serien, mit Titelbildern und Fortschritt", listOf(
+            "Wo" to "Dateien › E-Books zeigt alle Bücher und Comics als Bibliothek. Eine eigene Kachel „Bibliothek“ kannst du auf der Startseite einblenden ({tune} › Kacheln). {more} › „Als Dateiliste“ zeigt wieder die einfache Liste, der Chip „Bibliothek“ dort führt zurück.",
+            "Regale" to "Oben Weiterlesen, darunter Neue Kapitel (nur Serien, die du angefangen hast), Favoriten, deine eigenen Regale, Comics, Bücher und Fertig gelesen. Jede Reihe scrollt zur Seite; „Alle ›“ zeigt sie als Raster.",
+            "Filter" to "Chips in einer Zeile: Alle, Comics, Bücher, Favoriten und deine Regale; „+ Regal“ legt ein neues an. Sortieren (zuletzt gelesen, neu hinzugefügt, Name) und Speicher (Intern, SD-Karte, USB) unter dem Sortieren-Symbol oben.",
+            "Serien" to "Die Serie kommt aus der Datei selbst (ComicInfo.xml in CBZ/CBR, Reihe in EPUB und FB2), sonst aus dem Ordner, sonst aus dem Dateinamen. Kapitel werden nach ihrer Nummer sortiert, auch wenn der Name „www.seite.com_Chapter 87_f05a2b.cbz“ heißt.",
+            "Serie bearbeiten" to "Lange auf eine Serie tippen (oder {more} auf der Serienseite): umbenennen, mit einer anderen Serie zusammenführen, Kapitel herausnehmen, Titelbild ändern, in ein Regal legen, Favorit. „Änderungen zurücksetzen“ macht alles rückgängig. Deine Dateien werden dabei nicht umbenannt.",
+            "Titelbild" to "Automatisch die erste Seite des ersten Kapitels (bei EPUB das eingebaute Bild). Ändern: eine beliebige Seite aus einem beliebigen Kapitel oder ein eigenes Bild.",
+            "Serienseite" to "Großer Knopf „Weiterlesen · Kapitel 88“, darunter alle Kapitel mit Häkchen für Gelesenes, Fortschritt beim angefangenen und „neu“ bei ungelesenen. Oben rechts in der Liste zwischen Liste und Raster mit Vorschaubildern wechseln. Lange auf ein Kapitel tippen: als gelesen markieren, bis hier gelesen, aus der Serie nehmen.",
+            "Kapitelende" to "Im Seiten- und Manga-Modus kommt nach der letzten Seite eine Karte „Kapitel 87 fertig“ mit dem nächsten Kapitel; weiter wischen öffnet es. Im Webtoon-Modus geht es ohne Pause weiter, mit einem kleinen Hinweis zwischen den Kapiteln.",
+            "Offline" to "Alles wird nur auf dem Handy gelesen; nichts wird heruntergeladen. Serien, Regale und Titelbilder stehen in der App (library.json).",
         )),
         HelpTopic("netzwerk", "Netzwerk und PC", "Server, Zugriff vom PC und WLAN-Übertragung", listOf(
             "Server" to "Dateien › Netzwerk: Raspberry Pi oder Linux (SFTP), Windows- und NAS-Freigaben (SMB), FTP und Nextcloud (WebDAV). Durchsuchen, herunter- und hochladen. Passwörter werden verschlüsselt gespeichert. Bei der ersten SFTP-Verbindung zeigt die App den Fingerabdruck des Servers; das Passwort geht erst danach raus.",

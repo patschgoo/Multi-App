@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.EditNote
@@ -128,6 +129,7 @@ enum class Mod(val title: String, val icon: ImageVector, val color: Color) {
     WERKZEUGE("Werkzeuge", Icons.Rounded.Handyman, Color(0xFFC2185B)),
     TRESOR("Tresor", Icons.Rounded.Lock, Color(0xFF5E35B1)),
     GALERIE("Galerie", Icons.Rounded.PhotoLibrary, Color(0xFF00838F)),
+    BIBLIOTHEK("Bibliothek", Icons.Rounded.AutoStories, Color(0xFF8E5BD8)),
     EINSTELLUNGEN("Einstellungen", Icons.Rounded.Settings, Color(0xFF5D5E67)),
 }
 

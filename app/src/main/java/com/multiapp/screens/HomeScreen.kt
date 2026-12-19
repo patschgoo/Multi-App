@@ -152,7 +152,7 @@ fun orderedTiles(s: Settings): List<Mod> {
 
 /** The order without "Nach Nutzung": the person's own or the default. */
 fun manualTiles(s: Settings): List<Mod> {
-    if (s.tileOrder.isEmpty()) return DEFAULT_TILES + Mod.entries.filter { it !in DEFAULT_TILES }
+    if (s.tileOrder.isEmpty()) return DEFAULT_TILES.dropLast(1) + Mod.entries.filter { it !in DEFAULT_TILES } + Mod.EINSTELLUNGEN
     val known = s.tileOrder.mapNotNull { n -> Mod.entries.firstOrNull { it.name == n } }
     val added = Mod.entries.filter { it !in known }
     // areas added by an update come before Einstellungen, when that is the last tile
@@ -431,6 +431,7 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
         }
     }
     Mod.EINSTELLUNGEN -> "Aussehen, Sperre, Sicherung"
+    Mod.BIBLIOTHEK -> com.multiapp.data.Library.tileText()
 }
 
 /** Names of the tile symbols for TalkBack. */

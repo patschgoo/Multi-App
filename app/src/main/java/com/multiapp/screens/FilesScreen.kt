@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -236,6 +237,13 @@ fun FilesScreen(nav: Nav) {
     }
     browse?.let { f ->
         ArchiveBrowser(f, onClose = { browse = null }) { dir -> browse = null; refresh++; view = FView.Dir(dir) }
+        return
+    }
+    // E-Books is the library (covers, series, shelves) unless the person switched to the plain file list
+    (view as? FView.Cat)?.takeIf { it.cat == Cat.EBOOKS && !com.multiapp.data.Library.user.asFiles }?.let {
+        LibraryBody("E-Books", onBack = { view = FView.Home }, onFiles = {
+            com.multiapp.data.Library.changeUser(ctx, com.multiapp.data.Library.user.copy(asFiles = true))
+        })
         return
     }
     if (scanning) {
@@ -460,6 +468,10 @@ fun FilesScreen(nav: Nav) {
                     }
                     val chips = CatQuery.chips(c, vols)
                     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (c == Cat.EBOOKS) item {
+                            FilterChip(false, { com.multiapp.data.Library.changeUser(ctx, com.multiapp.data.Library.user.copy(asFiles = false)) },
+                                label = { Text("Bibliothek") }, leadingIcon = { Icon(Icons.Rounded.AutoStories, null, Modifier.size(18.dp)) })
+                        }
                         items(chips) { ch -> FilterChip(chip == ch, { chip = ch }, label = { Text(ch) }) }
                     }
                     val shown = (all ?: emptyList()).filter { f ->
