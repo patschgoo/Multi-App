@@ -90,6 +90,7 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Dateien › Bilder und Videos zeigen die Galerie-Ansicht (Fotos, Alben, Editor); „Als Dateiliste“ schaltet zurück",
         "Zurück verhält sich überall gleich: aus Audio, E-Books und Dokumente zurück zu Dateien, Suchfeld und Auswahl schließen zuerst, Sprünge (Heute, Suche, Kalender-Einstellungen) führen zurück, woher du kamst",
         "„Zuletzt geöffnet“ in Dokumente (auch im Raster) und oben in Bilder, Videos, Archive, Installierbar …; Suche in Galerie, Aufgaben, Tresor und Dateien; Fotos aus Dateien im Galerie-Betrachter",
         "QR-Scanner: 12 Rahmen-Designs zur Wahl (Palette oben), Hinweis direkt unter dem Rahmen, Knöpfe nicht mehr unter der Navigationsleiste",
@@ -189,6 +190,7 @@ object Help {
             "Suchen" to "In Ordnern und Typen oben {search} tippen und einen Namen eingeben. Zurück schließt die Suche.",
             "Zurück" to "Zurück (Geste oder Pfeil) geht eine Ebene hoch: aus einem Typ wie Audio oder Dokumente zur Dateien-Startseite, aus Downloads, Meine Scans oder einem Lesezeichen dorthin, woher du kamst. Wer lieber direkt zur Startseite will: Einstellungen › Bedienung › „Zurück aus Dateien-Bereichen zur Startseite“.",
             "Fotos" to "Ein Foto öffnet im Galerie-Betrachter: wischen durch den Ordner, Bearbeiten, Favorit, Teilen und Löschen.",
+            "Bilder und Videos" to "Dateien › Bilder und Videos zeigen die Galerie-Ansicht mit Fotos nach Tagen, Alben, Suche und Editor (Bilder startet mit dem Filter Fotos, Videos mit Videos). {more} › „Als Dateiliste“ zeigt die einfache Liste, der Chip „Übersicht“ dort führt zurück.",
         )),
         HelpTopic("lesen", "Lesen und Betrachter", "Comics, E-Books, PDF und alle anderen Formate", listOf(
             "Comics" to "CBZ, CBR, CB7 und CBT. Drei Arten: Seiten (wischen), Manga (von rechts nach links) und Webtoon (senkrecht scrollen, mit Auto-Scroll und Tempo). Die Art wird pro Datei oder für die ganze Serie (Ordner) gemerkt, ebenso die letzte Seite.",

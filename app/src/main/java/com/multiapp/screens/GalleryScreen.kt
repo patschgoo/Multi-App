@@ -169,7 +169,16 @@ private val FILTERS = listOf("Alle", "Fotos", "Videos", "Favoriten", "Screenshot
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GalleryScreen(nav: Nav) {
+fun GalleryScreen(
+    nav: Nav,
+    /** filter chip to start on (1 = Fotos, 2 = Videos) when shown inside Dateien */
+    start: Int = 0,
+    /** set when shown inside Dateien › Bilder / Videos */
+    embedTitle: String? = null,
+    onBack: (() -> Unit)? = null,
+    onFiles: (() -> Unit)? = null,
+) {
+    val embedded = embedTitle != null
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val runner = rememberGalleryRunner()
@@ -178,8 +187,8 @@ fun GalleryScreen(nav: Nav) {
     var all by remember { mutableStateOf(Gallery.cache.takeIf { it.isNotEmpty() }) }
     var trash by remember { mutableStateOf<List<Media>?>(null) }
     var tick by remember { mutableIntStateOf(0) }
-    var tab by remember { mutableIntStateOf(Store.prefs.let { if (it.galStart == 2) it.galLastTab else it.galStart }) }
-    var filter by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(if (embedded) 0 else Store.prefs.let { if (it.galStart == 2) it.galLastTab else it.galStart }) }
+    var filter by remember { mutableIntStateOf(start) }
     /** null = tabs; "album:<id>", "fav", "large", "trash" */
     var view by remember { mutableStateOf<String?>(null) }
     var viewer by remember { mutableStateOf<Pair<List<Media>, Int>?>(null) }
@@ -196,7 +205,7 @@ fun GalleryScreen(nav: Nav) {
 
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed = Gallery.hasPermission(ctx); tick++ }
     LaunchedEffect(Unit) {
-        val a = nav.takeFor(Mod.GALERIE)
+        val a = if (embedded) null else nav.takeFor(Mod.GALERIE)
         if (a == "trash") view = "trash"
         if (!allowed) perm.launch(Gallery.permissions())
     }
@@ -258,7 +267,7 @@ fun GalleryScreen(nav: Nav) {
         view == "fav" -> "Favoriten"
         view == "large" -> "Große Dateien"
         view?.startsWith("album:") == true -> shown.firstOrNull()?.bucket ?: "Album"
-        else -> Mod.GALERIE.title
+        else -> embedTitle ?: Mod.GALERIE.title
     }
 
     Scaffold(
@@ -315,7 +324,7 @@ fun GalleryScreen(nav: Nav) {
                 },
             ) else TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = { if (find != null) find = null else if (view != null) view = null else nav.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
+                navigationIcon = { IconButton(onClick = { if (find != null) find = null else if (view != null) view = null else (onBack ?: { nav.back() })() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 actions = {
                     if (find == null && view == null && allowed) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                     if (inTrash && trash.orEmpty().isNotEmpty()) TextButton(onClick = {
@@ -340,7 +349,8 @@ fun GalleryScreen(nav: Nav) {
                             if (tab == 1 && view == null) DropdownMenuItem(text = { Text("Alben sortieren") }, onClick = { menu = false; sortDialog = true })
                             DropdownMenuItem(text = { Text("Ordneroptionen") }, onClick = { menu = false; foldersDialog = true })
                             DropdownMenuItem(text = { Text("Galerie-Einstellungen") }, onClick = { menu = false; settingsDialog = true })
-                            HelpMenuItem(Mod.GALERIE) { menu = false }
+                            if (onFiles != null && view == null) DropdownMenuItem(text = { Text("Als Dateiliste") }, onClick = { menu = false; onFiles() })
+                            HelpMenuItem(if (embedded) Mod.DATEIEN else Mod.GALERIE) { menu = false }
                         }
                     }
                     IconButton(onClick = { nav.showSwitcher = true }) { Icon(androidx.compose.material.icons.Icons.Rounded.Apps, "Modul wechseln") }
@@ -393,8 +403,8 @@ fun GalleryScreen(nav: Nav) {
                 }
                 else -> {
                     TabRow(tab) {
-                        Tab(tab == 0, { tab = 0; sel = emptySet(); rememberTab(0) }, text = { Text("Fotos") })
-                        Tab(tab == 1, { tab = 1; sel = emptySet(); rememberTab(1) }, text = { Text("Alben") })
+                        Tab(tab == 0, { tab = 0; sel = emptySet(); if (!embedded) rememberTab(0) }, text = { Text("Fotos") })
+                        Tab(tab == 1, { tab = 1; sel = emptySet(); if (!embedded) rememberTab(1) }, text = { Text("Alben") })
                     }
                     if (tab == 0) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

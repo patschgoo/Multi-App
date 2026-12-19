@@ -283,6 +283,15 @@ fun FilesScreen(nav: Nav) {
         }, nav = nav)
         return
     }
+    // Bilder and Videos are the Galerie view (timeline, albums, viewer, editor) unless the person switched to the plain file list
+    (view as? FView.Cat)?.takeIf { (it.cat == Cat.IMAGES || it.cat == Cat.VIDEOS) && it.cat.name !in Store.prefs.mediaAsFiles }?.let { v ->
+        androidx.compose.runtime.key(v.cat) {
+            GalleryScreen(nav, start = if (v.cat == Cat.IMAGES) 1 else 2, embedTitle = v.cat.title, onBack = { catBack() }, onFiles = {
+                Store.prefs = Store.prefs.copy(mediaAsFiles = Store.prefs.mediaAsFiles + v.cat.name); Store.save()
+            })
+        }
+        return
+    }
     if (scanning) {
         ScanScreen(onClose = { scanning = false; if (scanFromOutside) { scanFromOutside = false; nav.back() } }) { f ->
             scanning = false
@@ -556,6 +565,7 @@ fun FilesScreen(nav: Nav) {
                             Cat.EBOOKS -> { { com.multiapp.data.Library.changeUser(ctx, com.multiapp.data.Library.user.copy(asFiles = false)) } }
                             Cat.DOCS -> { { com.multiapp.data.Docs.change(ctx) { u -> u.copy(asFiles = false) } } }
                             Cat.AUDIO -> { { com.multiapp.data.AudioLib.change(ctx) { u -> u.copy(asFiles = false) } } }
+                            Cat.IMAGES, Cat.VIDEOS -> { { Store.prefs = Store.prefs.copy(mediaAsFiles = Store.prefs.mediaAsFiles - c.name); Store.save() } }
                             else -> null
                         }
                         if (toOverview != null) item {

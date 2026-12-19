@@ -105,6 +105,8 @@ data class Prefs(
     val calcTab: Int = 0,
     /** show files that look like passwords or keys normally (text preview) instead of a lock */
     val showSensitive: Boolean = false,
+    /** Dateien categories shown as the plain file list instead of the Galerie view ("IMAGES", "VIDEOS") */
+    val mediaAsFiles: Set<String> = emptySet(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -125,6 +127,7 @@ data class Prefs(
         .put("galStart", galStart).put("galLastTab", galLastTab).put("qrDesign", qrDesign)
         .put("coverWeb", coverWeb).put("coverWebOk", coverWebOk).put("bookPics", bookPics).put("chapterPic", chapterPic)
         .put("catBackStart", catBackStart).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("showSensitive", showSensitive)
+        .put("mediaAsFiles", JSONArray(mediaAsFiles.toList()))
 
     companion object {
         fun from(o: JSONObject?): Prefs {
@@ -179,6 +182,7 @@ data class Prefs(
                 clockTab = o.optInt("clockTab", d.clockTab).coerceIn(0, 4),
                 calcTab = o.optInt("calcTab", d.calcTab).coerceIn(0, 3),
                 showSensitive = o.optBoolean("showSensitive", d.showSensitive),
+                mediaAsFiles = o.optJSONArray("mediaAsFiles")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: d.mediaAsFiles,
             )
         }
     }
