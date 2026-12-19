@@ -46,8 +46,8 @@ class Comic private constructor(val file: File, private val dir: File, val pages
         /** Opens the comic; [progress] gets 0…1 while a RAR/7z/TAR is unpacked. Blocking. */
         fun open(ctx: Context, f: File, progress: (Float) -> Unit = {}): Comic {
             val dir = cacheDir(ctx, f).apply { mkdirs(); setLastModified(System.currentTimeMillis()) }
-            // keep the 3 comics opened last
-            File(ctx.cacheDir, "comics").listFiles()?.sortedByDescending { it.lastModified() }?.drop(3)?.forEach { it.deleteRecursively() }
+            // keep the 5 comics opened last (the webtoon strip holds up to 3 chapters at once)
+            File(ctx.cacheDir, "comics").listFiles()?.sortedByDescending { it.lastModified() }?.drop(5)?.forEach { it.deleteRecursively() }
             val zipLike = runCatching { RandomAccessFile(f, "r").use { r -> r.readInt() == 0x504B0304 } }.getOrDefault(false)
             if (zipLike) {
                 val z = net.lingala.zip4j.ZipFile(f)
@@ -107,6 +107,7 @@ class Comic private constructor(val file: File, private val dir: File, val pages
         val z = zip ?: error("Seite fehlt")
         synchronized(this) {
             val h = z.getFileHeader(pages[i]) ?: error("Seite fehlt")
+            dir.mkdirs()
             val tmp = File(f.path + ".part")
             z.getInputStream(h).use { ins -> tmp.outputStream().use { ins.copyTo(it) } }
             tmp.renameTo(f)

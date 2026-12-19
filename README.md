@@ -214,6 +214,8 @@ Read comics and books and open almost any file, all offline.
 - **Books:** EPUB, FB2/FBZ, TXT, Markdown, DOCX, ODT and RTF in reading mode with chapters, font size, serif or sans, line height, margins, day/sepia/night and search in the chapter.
 - **PDF and DjVu:** pinch zoom, go to page, text search and night mode.
 - **Bookmarks** in every reader, "x % gelesen" in Files, covers in the E-Books list, and an optional "Weiterlesen" part on the Heute card.
+- **Library** (Files › E-Books, or the optional "Bibliothek" tile): covers, shelves that scroll sideways (Weiterlesen, Neue Kapitel, Favoriten, your own shelves, Comics, Bücher, Fertig gelesen), one row of chips and a storage filter. Series come from the files themselves (ComicInfo.xml, EPUB series, FB2 sequence), else the folder or the file name, with chapters sorted by number and named "Kapitel 87" instead of the raw file name. Each series has a page with "Weiterlesen", read ticks, "neu" badges and a list or grid view; rename, merge, take chapters out, pick any page or an own picture as cover.
+- **Chapter end:** a "Kapitel 87 fertig" card with the next chapter in page and manga mode; seamless into the next chapter in webtoon mode.
 - **Images:** HEIC, AVIF, SVG, RAW previews and animated GIF/WebP.
 - **Video:** MP4, MKV, WebM and more with SRT, VTT and ASS/SSA subtitles; it remembers where you stopped.
 - **Audio:** FLAC, OGG, Opus and MIDI, and M3U/PLS playlists.
