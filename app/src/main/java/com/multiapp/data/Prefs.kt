@@ -115,8 +115,14 @@ data class Prefs(
     val largeBlocks: Boolean = false,
     /** Dateien › Papierkorb as a grid of previews instead of the list by day */
     val trashGrid: Boolean = false,
-    /** Dateien › Screenshots: filter by app (in the filter sheet, app name under each preview) */
+    /** Screenshots (Dateien and Galerie): one row of app chips */
     val shotApps: Boolean = true,
+    /** Screenshots: small app icon in the corner of each preview */
+    val shotIcon: Boolean = false,
+    /** Screenshots without an app in the name: remember the app that was open (needs usage access) */
+    val shotSeen: Boolean = false,
+    /** Screenshots: read the text in them on the phone (search, „Inhalt“ filter) */
+    val shotRead: Boolean = true,
     /** Dateien › Screenshots: card to clean up screenshots older than [shotOldDays] days */
     val shotClean: Boolean = false,
     val shotOldDays: Int = 30,
@@ -142,7 +148,7 @@ data class Prefs(
         .put("catBackStart", catBackStart).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("showSensitive", showSensitive)
         .put("scan", scan.toJson())
         .put("catAsFiles", JSONArray(catAsFiles.toList())).put("galVideoRow", galVideoRow).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
-        .put("shotApps", shotApps).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
+        .put("shotApps", shotApps).put("shotIcon", shotIcon).put("shotSeen", shotSeen).put("shotRead", shotRead).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
 
     companion object {
         fun from(o: JSONObject?): Prefs {
@@ -203,6 +209,9 @@ data class Prefs(
                 largeBlocks = o.optBoolean("largeBlocks", d.largeBlocks),
                 trashGrid = o.optBoolean("trashGrid", d.trashGrid),
                 shotApps = o.optBoolean("shotApps", d.shotApps),
+                shotIcon = o.optBoolean("shotIcon", d.shotIcon),
+                shotSeen = o.optBoolean("shotSeen", d.shotSeen),
+                shotRead = o.optBoolean("shotRead", d.shotRead),
                 shotClean = o.optBoolean("shotClean", d.shotClean),
                 shotOldDays = o.optInt("shotOldDays", d.shotOldDays).coerceIn(1, 3650),
             )
