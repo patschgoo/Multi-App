@@ -107,6 +107,19 @@ data class Prefs(
     val showSensitive: Boolean = false,
     /** scanner settings (Einstellungen › Dateien › Scanner) */
     val scan: com.multiapp.data.scan.ScanSet = com.multiapp.data.scan.ScanSet(),
+    /** Dateien categories shown as the plain file list instead of their own view (Cat names, "TRASH" for the Papierkorb) */
+    val catAsFiles: Set<String> = emptySet(),
+    /** Galerie: videos as a row of wide previews above the photos (under „Alle“) */
+    val galVideoRow: Boolean = false,
+    /** Dateien › Groß as blocks by kind instead of size bars */
+    val largeBlocks: Boolean = false,
+    /** Dateien › Papierkorb as a grid of previews instead of the list by day */
+    val trashGrid: Boolean = false,
+    /** Dateien › Screenshots: filter by app (in the filter sheet, app name under each preview) */
+    val shotApps: Boolean = true,
+    /** Dateien › Screenshots: card to clean up screenshots older than [shotOldDays] days */
+    val shotClean: Boolean = false,
+    val shotOldDays: Int = 30,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -128,6 +141,8 @@ data class Prefs(
         .put("coverWeb", coverWeb).put("coverWebOk", coverWebOk).put("bookPics", bookPics).put("chapterPic", chapterPic)
         .put("catBackStart", catBackStart).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("showSensitive", showSensitive)
         .put("scan", scan.toJson())
+        .put("catAsFiles", JSONArray(catAsFiles.toList())).put("galVideoRow", galVideoRow).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
+        .put("shotApps", shotApps).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
 
     companion object {
         fun from(o: JSONObject?): Prefs {
@@ -183,6 +198,13 @@ data class Prefs(
                 calcTab = o.optInt("calcTab", d.calcTab).coerceIn(0, 3),
                 showSensitive = o.optBoolean("showSensitive", d.showSensitive),
                 scan = com.multiapp.data.scan.ScanSet.from(o.optJSONObject("scan")),
+                catAsFiles = o.optJSONArray("catAsFiles")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: d.catAsFiles,
+                galVideoRow = o.optBoolean("galVideoRow", d.galVideoRow),
+                largeBlocks = o.optBoolean("largeBlocks", d.largeBlocks),
+                trashGrid = o.optBoolean("trashGrid", d.trashGrid),
+                shotApps = o.optBoolean("shotApps", d.shotApps),
+                shotClean = o.optBoolean("shotClean", d.shotClean),
+                shotOldDays = o.optInt("shotOldDays", d.shotOldDays).coerceIn(1, 3650),
             )
         }
     }

@@ -49,7 +49,9 @@ object Volumes {
 /** File categories on the Dateien start page; each is one MediaStore query over all storages. */
 enum class Cat(val title: String) {
     IMAGES("Bilder"), VIDEOS("Videos"), AUDIO("Audio"), DOCS("Dokumente"), INSTALL("Installierbar"), ARCHIVES("Archive"),
-    EBOOKS("E-Books"), SCREENSHOTS("Screenshots"), NEW("Neu"), LARGE("Groß");
+    EBOOKS("E-Books"), SCREENSHOTS("Screenshots"), NEW("Neu"), LARGE("Groß"),
+    /** the Download folder (and its sub-folders), newest first; not a MediaStore query */
+    DOWNLOADS("Downloads");
 
     companion object {
         val DOC_EXT = listOf("pdf", "doc", "docx", "odt", "rtf", "txt", "md", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp")
@@ -78,10 +80,18 @@ object CatQuery {
         Cat.NEW -> "(${MediaStore.Files.FileColumns.DATE_ADDED} >= ? AND ${MediaStore.Files.FileColumns.MIME_TYPE} IS NOT NULL)" to
             listOf("${System.currentTimeMillis() / 1000 - 7 * 86400}")
         Cat.LARGE -> "${MediaStore.Files.FileColumns.SIZE} >= ?" to listOf("${Cat.LARGE_BYTES}")
+        Cat.DOWNLOADS -> "0" to emptyList()
     }
+
+    /** Files in Download and up to two folders below, newest first (hidden files left out). */
+    private fun downloads(limit: Int): List<File> =
+        ArchiveOps.downloads.walkTopDown().maxDepth(3).onEnter { !it.name.startsWith(".") }
+            .filter { it.isFile && !it.name.startsWith(".") }.take(5000).toList()
+            .sortedByDescending { it.lastModified() }.take(limit)
 
     /** Files of a category, newest first (largest first for [Cat.LARGE]). App-private folders are left out. */
     fun files(ctx: Context, c: Cat, limit: Int = 2000): List<File> {
+        if (c == Cat.DOWNLOADS) return runCatching { downloads(limit) }.getOrDefault(emptyList())
         val (sel, args) = where(c)
         val order = if (c == Cat.LARGE) "${MediaStore.Files.FileColumns.SIZE} DESC" else "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
         val out = mutableListOf<File>()
@@ -99,6 +109,7 @@ object CatQuery {
     }
 
     fun count(ctx: Context, c: Cat): Int {
+        if (c == Cat.DOWNLOADS) return runCatching { downloads(5000).size }.getOrDefault(0)
         val (sel, args) = where(c)
         return runCatching {
             ctx.contentResolver.query(MediaStore.Files.getContentUri("external"), arrayOf(MediaStore.Files.FileColumns._ID),
@@ -114,6 +125,7 @@ object CatQuery {
             Cat.INSTALL -> v + listOf("Nicht installiert", "Updates")
             Cat.DOCS -> v + listOf("PDF", "Word", "Excel", "PowerPoint", "Text")
             Cat.EBOOKS -> v + listOf("Bücher", "Comics")
+            Cat.DOWNLOADS -> v + listOf("Apps", "PDF", "Bilder", "Bücher")
             else -> v
         }
     }
@@ -123,6 +135,8 @@ object CatQuery {
         Cat.INSTALL -> listOf("Nicht installiert", "Updates")
         Cat.DOCS -> listOf("PDF", "Word", "Tabellen", "Folien", "Text")
         Cat.EBOOKS -> listOf("Bücher", "Comics")
+        Cat.ARCHIVES -> listOf("ZIP", "RAR", "7z", "TAR", "Andere")
+        Cat.DOWNLOADS -> listOf("Apps", "PDF", "Bilder", "Videos", "Musik", "Bücher", "Archive")
         else -> emptyList()
     }
 
@@ -136,6 +150,16 @@ object CatQuery {
             "Text" -> e in listOf("txt", "md")
             "Bücher" -> e in listOf("epub", "mobi", "azw", "azw3", "fb2", "fbz", "djvu", "djv")
             "Comics" -> e in listOf("cbz", "cbr", "cb7", "cbt")
+            "Apps" -> e in Cat.INSTALL_EXT
+            "Bilder" -> FileOps.kind(f) == Kind.IMAGE
+            "Videos" -> FileOps.kind(f) == Kind.VIDEO
+            "Musik" -> FileOps.kind(f) == Kind.AUDIO
+            "Archive" -> e in Cat.ARCHIVE_EXT
+            "ZIP" -> e == "zip"
+            "RAR" -> e == "rar"
+            "7z" -> e == "7z"
+            "TAR" -> e in listOf("tar", "gz", "tgz", "bz2", "xz") || f.name.lowercase().contains(".tar.")
+            "Andere" -> e !in listOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz")
             else -> true
         }
     }
@@ -191,6 +215,49 @@ object Installers {
         }
     }
 
+    private val icons = android.util.LruCache<String, android.graphics.Bitmap>(120)
+
+    /** The app's own icon from the installer file (APK, or base.apk / icon.png inside a bundle). Blocking. */
+    fun icon(ctx: Context, f: File): android.graphics.Bitmap? {
+        val key = f.absolutePath + ":" + f.lastModified()
+        icons.get(key)?.let { return it }
+        val pm = ctx.packageManager
+        fun fromApk(apk: File): android.graphics.Bitmap? {
+            val pi = pm.getPackageArchiveInfo(apk.path, 0) ?: return null
+            val ai = pi.applicationInfo ?: return null
+            ai.sourceDir = apk.path; ai.publicSourceDir = apk.path
+            return androidx.core.graphics.drawable.DrawableCompat.wrap(ai.loadIcon(pm)).let {
+                val px = 144
+                val b = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+                val c = android.graphics.Canvas(b)
+                it.setBounds(0, 0, px, px); it.draw(c); b
+            }
+        }
+        val b = runCatching {
+            when (f.extension.lowercase()) {
+                "apk" -> fromApk(f)
+                else -> ZipFile(f).use { z ->
+                    z.getEntry("icon.png")?.let { e -> z.getInputStream(e).use { android.graphics.BitmapFactory.decodeStream(it) } }
+                        ?: run {
+                            val base = z.getEntry("base.apk") ?: z.entries().asSequence().firstOrNull { it.name.endsWith(".apk") && !it.name.contains("split", true) }
+                                ?: return@run null
+                            val tmp = File(ctx.cacheDir, "apkicon.apk")
+                            z.getInputStream(base).use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                            fromApk(tmp).also { tmp.delete() }
+                        }
+                }
+            }
+        }.getOrNull() ?: return null
+        icons.put(key, b)
+        return b
+    }
+
+    /** Opens the installed app, if it has a start screen. */
+    fun launch(ctx: Context, pkg: String): Boolean {
+        val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        return runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
+    }
+
     /** .apk: Android's installer. .apks/.xapk/.apkm: all split APKs inside go into one install session. */
     fun install(ctx: Context, f: File): String? {
         if (!ctx.packageManager.canRequestPackageInstalls()) {
@@ -227,5 +294,22 @@ object Installers {
             }
             null
         }.getOrElse { "Installation fehlgeschlagen: ${ErrorText.of(it)}" }
+    }
+}
+
+/** Which app a screenshot was taken in, read from its file name (Samsung, Xiaomi, OnePlus … add it; Pixel does not). Pure. */
+object ShotApps {
+    private val RX = Regex("""(?i)^screenshot[_-]\d{8}[-_]\d{6,9}[_-](.+)$""")
+    private val KNOWN = mapOf("com.whatsapp" to "WhatsApp", "com.android.chrome" to "Chrome", "org.telegram.messenger" to "Telegram",
+        "com.instagram.android" to "Instagram", "com.google.android.youtube" to "YouTube", "com.multiapp" to "Multi-App",
+        "com.android.settings" to "Einstellungen", "com.sec.android.app.launcher" to "Startbildschirm", "com.google.android.apps.maps" to "Maps")
+
+    fun of(name: String): String? {
+        val m = RX.find(name.substringBeforeLast('.')) ?: return null
+        var app = m.groupValues[1].trim().replace('_', ' ')
+        KNOWN[app.lowercase()]?.let { return it }
+        // a package name: the last meaningful part, capitalised
+        if (app.count { it == '.' } >= 1 && !app.contains(' ')) app = app.split('.').last { it.isNotBlank() }.replaceFirstChar { it.uppercase() }
+        return app.ifBlank { null }
     }
 }

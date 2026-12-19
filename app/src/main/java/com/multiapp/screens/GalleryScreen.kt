@@ -166,10 +166,38 @@ fun rememberGalleryRunner(): GalleryRunner {
 // ------------------------------------------------------------------------------------------------ screen
 
 private val FILTERS = listOf("Alle", "Fotos", "Videos", "Favoriten", "Screenshots")
+/** Chips inside Dateien › Bilder / Videos, where only one kind is shown */
+private val PHOTO_CHIPS = listOf("Alle", "Kamera", "Screenshots", "WhatsApp", "Download", "Favoriten")
+private val VIDEO_CHIPS = listOf("Alle", "Kamera", "Bildschirm", "WhatsApp", "Download", "Favoriten")
+
+private fun chipMatch(chip: String, m: Media): Boolean {
+    val p = m.relPath
+    return when (chip) {
+        "Kamera" -> p.startsWith("DCIM/Camera", true) || m.bucket.equals("Camera", true)
+        "Screenshots" -> Gallery.isScreenshot(m)
+        "Bildschirm" -> p.contains("Screen", true) || m.bucket.contains("Screen", true) || m.name.startsWith("Screen", true)
+        "WhatsApp" -> p.contains("WhatsApp", true)
+        "Download" -> p.startsWith("Download", true)
+        "Favoriten" -> Gallery.isFav(m)
+        else -> true
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GalleryScreen(nav: Nav) {
+fun GalleryScreen(
+    nav: Nav,
+    /** filter chip to start on (1 = Fotos, 2 = Videos) when shown inside Dateien */
+    start: Int = 0,
+    /** set when shown inside Dateien › Bilder / Videos */
+    embedTitle: String? = null,
+    onBack: (() -> Unit)? = null,
+    onFiles: (() -> Unit)? = null,
+) {
+    val embedded = embedTitle != null
+    /** inside Dateien: Bilder shows only pictures, Videos only videos (also in albums and search) */
+    val onlyVideo: Boolean? = if (embedded) start == 2 else null
+    val chips = when (onlyVideo) { null -> FILTERS; true -> VIDEO_CHIPS; false -> PHOTO_CHIPS }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val runner = rememberGalleryRunner()
@@ -178,8 +206,8 @@ fun GalleryScreen(nav: Nav) {
     var all by remember { mutableStateOf(Gallery.cache.takeIf { it.isNotEmpty() }) }
     var trash by remember { mutableStateOf<List<Media>?>(null) }
     var tick by remember { mutableIntStateOf(0) }
-    var tab by remember { mutableIntStateOf(Store.prefs.let { if (it.galStart == 2) it.galLastTab else it.galStart }) }
-    var filter by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(if (embedded) 0 else Store.prefs.let { if (it.galStart == 2) it.galLastTab else it.galStart }) }
+    var filter by remember { mutableIntStateOf(if (embedded) 0 else start) }
     /** null = tabs; "album:<id>", "fav", "large", "trash" */
     var view by remember { mutableStateOf<String?>(null) }
     var viewer by remember { mutableStateOf<Pair<List<Media>, Int>?>(null) }
@@ -196,7 +224,7 @@ fun GalleryScreen(nav: Nav) {
 
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed = Gallery.hasPermission(ctx); tick++ }
     LaunchedEffect(Unit) {
-        val a = nav.takeFor(Mod.GALERIE)
+        val a = if (embedded) null else nav.takeFor(Mod.GALERIE)
         if (a == "trash") view = "trash"
         if (!allowed) perm.launch(Gallery.permissions())
     }
@@ -218,14 +246,18 @@ fun GalleryScreen(nav: Nav) {
     }
     fun reload() { tick++ }
 
-    val visible = remember(all, prefs.galHidden) { all.orEmpty().filter { it.folder !in prefs.galHidden } }
+    val base = remember(all) { all.orEmpty().let { l -> if (onlyVideo == null) l else l.filter { it.video == onlyVideo } } }
+    val visible = remember(base, prefs.galHidden) { base.filter { it.folder !in prefs.galHidden } }
     val albums = remember(visible, prefs.galSort) { Gallery.albums(visible, prefs.galSort) }
-    val shown: List<Media> = remember(view, visible, all, filter, trash, prefs.galFav) {
+    val shown: List<Media> = remember(view, visible, base, filter, trash, prefs.galFav, prefs.galVideoRow) {
         when {
             view == "trash" -> trash.orEmpty()
-            view == "fav" -> all.orEmpty().filter { Gallery.isFav(it) }
-            view == "large" -> all.orEmpty().sortedByDescending { it.size }.take(300)
-            view?.startsWith("album:") == true -> view!!.removePrefix("album:").toLongOrNull().let { id -> all.orEmpty().filter { it.bucketId == id } }
+            view == "fav" -> base.filter { Gallery.isFav(it) }
+            view == "large" -> base.sortedByDescending { it.size }.take(300)
+            view?.startsWith("album:") == true -> view!!.removePrefix("album:").toLongOrNull().let { id -> base.filter { it.bucketId == id } }
+            onlyVideo != null -> visible.filter { chipMatch(chips[filter], it) }
+            // Galerie-Einstellungen › „Videos als Reihe oben“: under „Alle“ the grid shows the photos, the videos are a row above
+            filter == 0 && prefs.galVideoRow -> visible.filter { !it.video }
             else -> when (filter) {
                 1 -> visible.filter { !it.video }
                 2 -> visible.filter { it.video }
@@ -258,7 +290,7 @@ fun GalleryScreen(nav: Nav) {
         view == "fav" -> "Favoriten"
         view == "large" -> "Große Dateien"
         view?.startsWith("album:") == true -> shown.firstOrNull()?.bucket ?: "Album"
-        else -> Mod.GALERIE.title
+        else -> embedTitle ?: Mod.GALERIE.title
     }
 
     Scaffold(
@@ -315,7 +347,7 @@ fun GalleryScreen(nav: Nav) {
                 },
             ) else TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = { if (find != null) find = null else if (view != null) view = null else nav.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
+                navigationIcon = { IconButton(onClick = { if (find != null) find = null else if (view != null) view = null else (onBack ?: { nav.back() })() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 actions = {
                     if (find == null && view == null && allowed) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                     if (inTrash && trash.orEmpty().isNotEmpty()) TextButton(onClick = {
@@ -340,7 +372,8 @@ fun GalleryScreen(nav: Nav) {
                             if (tab == 1 && view == null) DropdownMenuItem(text = { Text("Alben sortieren") }, onClick = { menu = false; sortDialog = true })
                             DropdownMenuItem(text = { Text("Ordneroptionen") }, onClick = { menu = false; foldersDialog = true })
                             DropdownMenuItem(text = { Text("Galerie-Einstellungen") }, onClick = { menu = false; settingsDialog = true })
-                            HelpMenuItem(Mod.GALERIE) { menu = false }
+                            if (onFiles != null && view == null) DropdownMenuItem(text = { Text("Als Dateiliste") }, onClick = { menu = false; onFiles() })
+                            HelpMenuItem(if (embedded) Mod.DATEIEN else Mod.GALERIE) { menu = false }
                         }
                     }
                     IconButton(onClick = { nav.showSwitcher = true }) { Icon(androidx.compose.material.icons.Icons.Rounded.Apps, "Modul wechseln") }
@@ -393,17 +426,21 @@ fun GalleryScreen(nav: Nav) {
                 }
                 else -> {
                     TabRow(tab) {
-                        Tab(tab == 0, { tab = 0; sel = emptySet(); rememberTab(0) }, text = { Text("Fotos") })
-                        Tab(tab == 1, { tab = 1; sel = emptySet(); rememberTab(1) }, text = { Text("Alben") })
+                        Tab(tab == 0, { tab = 0; sel = emptySet(); if (!embedded) rememberTab(0) }, text = { Text("Fotos") })
+                        Tab(tab == 1, { tab = 1; sel = emptySet(); if (!embedded) rememberTab(1) }, text = { Text("Alben") })
                     }
                     if (tab == 0) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FILTERS.forEachIndexed { i, f -> FilterChip(filter == i, { filter = i; sel = emptySet() }, { Text(f, maxLines = 1) }) }
+                            chips.forEachIndexed { i, f -> FilterChip(filter == i, { filter = i; sel = emptySet() }, { Text(f, maxLines = 1) }) }
                         }
-                        if (shown.isEmpty()) EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Noch nichts hier", if (filter == 0) "Nimm ein Foto auf. Fotos und Videos werden hier angezeigt." else "Für diesen Filter gibt es nichts.")
+                        if (onlyVideo == null && filter == 0 && prefs.galVideoRow) {
+                            val vids = remember(visible) { visible.filter { it.video } }
+                            if (vids.isNotEmpty()) VideoRow(vids) { i -> viewer = vids to i }
+                        }
+                        if (shown.isEmpty()) EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Noch nichts hier", if (filter == 0 && onlyVideo == null) "Nimm ein Foto auf. Fotos und Videos werden hier angezeigt." else "Für diesen Filter gibt es nichts.")
                         else MediaGrid(shown, prefs.galCols, headers = true, sel, badge = { null },
                             onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }) { i -> viewer = shown to i }
-                    } else AlbumsTab(albums, all.orEmpty(), onOpen = { view = it }, onHide = { Gallery.setHidden(it.folder, true) },
+                    } else AlbumsTab(albums, base, onOpen = { view = it }, onHide = { Gallery.setHidden(it.folder, true) },
                         onTrash = { a -> confirm = "Alle ${a.count} Elemente von „${a.name}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(a.items) } })
                 }
             }
@@ -531,8 +568,8 @@ fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badg
         bmp?.let { Image(it.asImageBitmap(), m.name, Modifier.fillMaxSize().padding(pad).clip(rs(if (selected == true) 10 else corner)), contentScale = ContentScale.Crop) }
         if (m.video) Row(Modifier.align(Alignment.TopEnd).padding(4.dp).clip(rs(6)).background(Color.Black.copy(alpha = .45f)).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(Gallery.duration(m.duration), color = Color.White, fontSize = 11.sp)
-            Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(14.dp))
+            Icon(Icons.Rounded.PlayArrow, "Video", tint = Color.White, modifier = Modifier.size(16.dp))
+            Text(Gallery.duration(m.duration), color = Color.White, fontSize = 12.sp)
         }
         if (m.id >= 0 && Gallery.isFav(m)) Icon(Icons.Rounded.Star, "Favorit", tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).size(16.dp))
         badge?.let {
@@ -682,6 +719,15 @@ fun GallerySettingsDialog(onDismiss: () -> Unit) {
                             { Text(t, maxLines = 1) }, modifier = Modifier.weight(1f))
                     }
                 }
+                Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { Store.prefs = Store.prefs.copy(galVideoRow = !Store.prefs.galVideoRow); Store.save() }
+                    .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Videos als Reihe oben", style = MaterialTheme.typography.titleSmall)
+                        Text("Unter „Alle“ stehen die Videos in einer Reihe mit großen Vorschauen, darunter die Fotos nach Tagen.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    androidx.compose.material3.Switch(Store.prefs.galVideoRow, { Store.prefs = Store.prefs.copy(galVideoRow = it); Store.save() })
+                }
+                Spacer(Modifier.height(8.dp))
                 Text("Als Standard-Galerie", style = MaterialTheme.typography.titleSmall)
                 Text("Öffne die Kamera, tippe auf das kleine Vorschaubild und wähle „Multi-App Galerie“ und dann „Immer“. " +
                     "Fotos und Videos aus anderen Apps öffnen sich dann auch hier. Ob das geht, entscheidet die Kamera-App: " +
@@ -750,6 +796,20 @@ fun GalleryPicker(videos: Boolean?, multiple: Boolean, onCancel: () -> Unit, onP
                     },
                 ) { i -> if (multiple && sel.isNotEmpty()) { val id = shown[i].id; sel = if (id in sel) sel - id else sel + id } else onPick(listOf(shown[i])) }
             }
+        }
+    }
+}
+
+/** Galerie-Einstellungen › „Videos als Reihe oben“: wide previews with length, newest first. */
+@Composable
+private fun VideoRow(vids: List<Media>, onOpen: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Videos", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text("${vids.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(vids.size.coerceAtMost(60), key = { vids[it].id }) { i ->
+            Thumb(vids[i], 384, Modifier.width(168.dp).height(96.dp).clickable { onOpen(i) }, corner = 12)
         }
     }
 }
