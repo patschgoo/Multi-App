@@ -220,7 +220,7 @@ object Help {
         )),
         HelpTopic("dokumente", "Dokumente", "Übersicht, Projekte, Suche im Inhalt, Favoriten und Tags", listOf(
             "Wo" to "Dateien › Dokumente zeigt eine Übersicht: Zuletzt geöffnet, Nach Typ, Favoriten, Projekte (Ordner mit mehreren Dokumenten) und Alle Dokumente. Oben zwischen Übersicht, Liste und Raster wechseln. {more} › „Als Dateiliste“ zeigt die einfache Liste, der Chip „Übersicht“ dort führt zurück.",
-            "Filter" to "Ein Chip „Filter“ öffnet Auswahl (Favoriten, Zuletzt geöffnet, Sensibel, Tags), Typ (PDF, Word, Tabellen, Folien, Text), Speicher und Größe. Aktive Filter stehen als Chips daneben. Gilt für alle Typen in Dateien.",
+            "Filter" to "Ein Chip „Filter“ (Regler-Symbol) öffnet Auswahl (Favoriten, Zuletzt geöffnet, Sensibel, Tags), Typ (PDF, Word, Tabellen, Folien, Text), Speicher und Größe. Daneben stehen die Typen mit Anzahl in derselben Zeile, antippen zeigt nur diesen Typ. Aktive Filter stehen als Chips darunter.",
             "Namen" to "Lange Nummern am Anfang und Unterstriche verschwinden aus der Anzeige, „Kein Titel“-Texte heißen nach ihrer ersten Zeile, Export-Ordner wie „2026-12-18 211606“ heißen „Export vom 18.12.2026, 21:16“. Die Dateien selbst bleiben unverändert.",
             "Favoriten und Tags" to "Stern antippen merkt ein Dokument. Lange tippen › „Tags“ vergibt eigene farbige Schlagworte.",
             "Suche im Inhalt" to "Die Suche findet Wörter auch im Text von PDF, Word, Tabellen, Folien und Textdateien, mit Seite oder Zeile. Das Suchverzeichnis liegt nur in der App und wird beim Laden aufgefrischt; {more} › „Suchverzeichnis neu aufbauen“.",

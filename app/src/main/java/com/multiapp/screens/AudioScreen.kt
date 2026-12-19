@@ -60,6 +60,8 @@ import java.io.File
 private val TILE = listOf(0xFF5E3FC4, 0xFF1F6E7A, 0xFF2F6B3A, 0xFF8A3A4A, 0xFF8A6A2A, 0xFFC2185B, 0xFF3755C3, 0xFFD9622B, 0xFF00796B, 0xFF6B4FBB)
     .map { Color(it) }
 private val TABS = listOf("Start", "Titel", "Alben", "Künstler", "Ordner", "Playlists")
+private val TAB_ICONS = listOf(Icons.Rounded.Home, Icons.Rounded.MusicNote, Icons.Rounded.Album, Icons.Rounded.Person, Icons.Rounded.Folder,
+    Icons.AutoMirrored.Rounded.QueueMusic)
 
 fun tileColor(key: String): Color = TILE[AudioLib.tileColour(key) % TILE.size]
 
@@ -214,9 +216,10 @@ fun AudioBody(onBack: () -> Unit, onFiles: () -> Unit) {
             ))
             TabRow(u.tab.coerceIn(0, TABS.lastIndex), containerColor = Color.Transparent) {
                 TABS.forEachIndexed { i, t ->
-                    // own padding: the standard tab keeps 16 dp on each side, which left six labels tiny on a phone
-                    Tab(u.tab == i, { AudioLib.change(ctx) { it.copy(tab = i) } }, Modifier.height(48.dp)) {
-                        FitText(t, Modifier.padding(horizontal = 2.dp), style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
+                    // a symbol above a small label: six tabs fit a phone and stay easy to hit
+                    Tab(u.tab == i, { AudioLib.change(ctx) { it.copy(tab = i) } }, Modifier.height(60.dp)) {
+                        Icon(TAB_ICONS[i], null, Modifier.size(24.dp))
+                        FitText(t, Modifier.padding(horizontal = 2.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp))
                     }
                 }
             }

@@ -256,12 +256,46 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
             val q = search
             if (q != null) { DocSearch(q, all, ::open); return@Column }
             val tags = Docs.allTags()
-            FilterBar(listOf(
+            val sections = listOf(
                 FilterSection("Auswahl", listOf(SEL_ALL, SEL_FAV, SEL_RECENT) + (if (sensitive.isNotEmpty()) listOf(SEL_SENS) else emptyList()) + tags, sel) { sel = it },
                 FilterSection("Typ", listOf("Alle") + Docs.Type.entries.map { it.label }, type) { type = it },
                 FilterSection("Speicher", storageOptions(vols), storage) { storage = it },
                 FilterSection("Größe", listOf("Alle", "Leer", "Unter 1 MB", "Über 10 MB"), size) { size = it },
-            ))
+            )
+            // one row: a small filter button, then each type with its count (tap = only that type)
+            val counts = remember(all) { all.groupingBy { Docs.type(it.f) }.eachCount() }
+            var sheet by remember { mutableStateOf(false) }
+            val others = sections.filter { it.active && it.title != "Typ" }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = rs(8), color = if (others.isNotEmpty()) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                    border = if (others.isNotEmpty()) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.height(34.dp).clip(rs(8)).clickable { sheet = true }) {
+                    Row(Modifier.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Tune, "Filter", Modifier.size(18.dp))
+                        if (others.isNotEmpty()) Text("${others.size}", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                Docs.Type.entries.filter { (counts[it] ?: 0) > 0 }.forEach { t ->
+                    val on = type == t.label
+                    Surface(shape = rs(8), color = if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                        border = if (on) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.weight(1f).height(34.dp).clip(rs(8)).clickable { type = if (on) "Alle" else t.label }) {
+                        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                            Box(Modifier.size(20.dp).clip(rs(5)).background(typeColor(t)), contentAlignment = Alignment.Center) {
+                                Text(t.short, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (t.short.length > 2) 6.5.sp else 9.sp, maxLines = 1)
+                            }
+                            Text("${counts[t] ?: 0}", Modifier.padding(start = 5.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            if (others.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(others, key = { it.title }) { f ->
+                    InputChip(true, { f.onSelect(f.options.first()) }, label = { Text(f.selected) },
+                        trailingIcon = { Icon(Icons.Rounded.Close, "Filter ${f.title} entfernen", Modifier.size(16.dp)) })
+                }
+            }
+            if (sheet) FilterSheet(sections) { sheet = false }
             when {
                 infos == null -> Text("Suche Dokumente …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 all.isEmpty() -> EmptyState(Icons.Rounded.Description, Color(0xFF4B9E4F), "Keine Dokumente gefunden",
@@ -462,29 +496,12 @@ private fun Overview(all: List<DocInfo>, u: Docs.User, head: LazyListScope.() ->
     val shownAll = if (u.showEmpty) all else all.filter { !it.empty }
     val recent = remember(all, u.recent) { all.filter { it.f.absolutePath in u.recent }.sortedByDescending { u.recent[it.f.absolutePath] ?: 0L }.take(12) }
     val favs = remember(all, u.fav) { all.filter { it.f.absolutePath in u.fav } }
-    val counts = remember(all) { all.groupingBy { Docs.type(it.f) }.eachCount() }
     val projects = remember(all) {
         all.groupBy { it.f.parentFile }.filter { (d, l) -> d != null && l.size >= 2 && d.name !in setOf("Download", "Documents", "0") }
             .map { (d, l) -> d!! to l.sortedByDescending { it.f.lastModified() } }.sortedByDescending { p -> p.second.maxOf { it.f.lastModified() } }.take(12)
     }
     LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
         head()
-        // types first, as one slim row: symbol and count, only types that exist
-        item("t") {
-            val present = Docs.Type.entries.filter { (counts[it] ?: 0) > 0 }
-            if (present.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                present.forEach { t ->
-                    Surface(shape = rs(10), color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .85f), modifier = Modifier.weight(1f).clip(rs(10)).clickable { onType(t) }) {
-                        Row(Modifier.padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                            Box(Modifier.size(22.dp).clip(rs(6)).background(typeColor(t)), contentAlignment = Alignment.Center) {
-                                Text(t.short, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (t.short.length > 2) 7.sp else 10.sp)
-                            }
-                            Text("${counts[t] ?: 0}", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                        }
-                    }
-                }
-            }
-        }
         if (recent.isNotEmpty()) {
             item("rh") { Header("Zuletzt geöffnet", "Alle", onEnd = { onSel(SEL_RECENT) }) }
             item("r") {
