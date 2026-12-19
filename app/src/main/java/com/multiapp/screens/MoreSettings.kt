@@ -116,4 +116,20 @@ fun FilesPrefs() {
     PrefSwitch("Passwort- und Schlüsseldateien normal zeigen", "Aus: Dateien, die nach Passwörtern oder Schlüsseln aussehen, zeigen ein Schloss statt ihres Textes", p.showSensitive) {
         setPrefs(p.copy(showSensitive = it))
     }
+    PrefSwitch("Groß als Blöcke nach Art", "Archive, Videos, Musik, Installer: je größer der Block, desto mehr Platz. Aus: Liste mit Größen-Balken", p.largeBlocks) {
+        setPrefs(p.copy(largeBlocks = it))
+    }
+    PrefSwitch("Papierkorb als Raster", "Vorschauen mit den restlichen Tagen. Aus: Liste nach Löschdatum", p.trashGrid) {
+        setPrefs(p.copy(trashGrid = it))
+    }
+    PrefSwitch("Screenshots nach App filtern", "App-Name unter jeder Vorschau und im Filter (aus dem Dateinamen)", p.shotApps) {
+        setPrefs(p.copy(shotApps = it))
+    }
+    PrefSwitch("Alte Screenshots aufräumen", "Karte oben in Screenshots, um alte zu prüfen und zu löschen", p.shotClean) {
+        setPrefs(p.copy(shotClean = it))
+    }
+    if (p.shotClean) {
+        val days = listOf(7, 14, 30, 90, 180, 365)
+        PrefChoice("Alt heißt älter als", null, days.map { ageText(it) }, days.indexOf(p.shotOldDays).coerceAtLeast(0)) { setPrefs(p.copy(shotOldDays = days[it])) }
+    }
 }

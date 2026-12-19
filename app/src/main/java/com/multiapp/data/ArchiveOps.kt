@@ -313,6 +313,50 @@ object ArchiveOps {
     /** One entry of an archive. [path] uses "/" and never starts with one. */
     data class Entry(val index: Int, val path: String, val isDir: Boolean, val size: Long, val time: Long?)
 
+    /** What Dateien › Archive shows per file: how many files and folders, and whether a password is needed. */
+    data class Summary(val files: Int, val dirs: Int, val locked: Boolean)
+
+    private val summaries = java.util.concurrent.ConcurrentHashMap<String, Summary>()
+
+    /** Reads only the list of contents (never unpacks). Packed single streams (gz, xz …) bigger than 200 MB are skipped. Blocking. */
+    fun summary(file: File): Summary? {
+        val key = file.absolutePath + ":" + file.lastModified()
+        summaries[key]?.let { return it }
+        val ext = file.extension.lowercase()
+        val stream = ext in setOf("gz", "tgz", "bz2", "tbz", "tbz2", "xz", "txz", "lzma", "tlz", "z", "taz")
+        if (stream && file.length() > 200L * 1024 * 1024) return null
+        val r = runCatching {
+            if (ext in ZIPLIKE) {
+                val z = ZipFile(file)
+                val h = z.fileHeaders
+                Summary(h.count { !it.isDirectory }, h.count { it.isDirectory }, z.isEncrypted)
+            } else if (ext in setOf("xz", "txz", "lzma", "tlz")) Summary(1, 0, false)
+            else {
+                val volumes = Volumes(file, null)
+                val archive: IInArchive = try {
+                    SevenZip.openInArchive(null, volumes.open(file.absolutePath), volumes)
+                } catch (e: SevenZipException) {
+                    volumes.close()
+                    if (volumes.askedPassword) return@runCatching Summary(-1, -1, true)
+                    throw e
+                }
+                try {
+                    var f = 0; var d = 0; var enc = false
+                    for (i in 0 until archive.numberOfItems) {
+                        if (archive.getProperty(i, PropID.IS_FOLDER) == true) d++ else f++
+                        if (!enc && archive.getProperty(i, PropID.ENCRYPTED) == true) enc = true
+                    }
+                    Summary(f, d, enc || volumes.askedPassword)
+                } finally {
+                    runCatching { archive.close() }
+                    volumes.close()
+                }
+            }
+        }.getOrNull() ?: return null
+        summaries[key] = r
+        return r
+    }
+
     /** Lists what is inside. Throws [NeedsPassword] when even the names are encrypted. Blocking. */
     fun list(file: File, password: String?): List<Entry> {
         val ext = file.extension.lowercase()
