@@ -107,7 +107,7 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 - Global search across tasks, notes, events and file names.
 - QR and barcode scanner inside the app (camera, torch, from a picture, history; offline): open links, join Wi-Fi, save contacts and events, or keep any code as a note.
 - + menu: new event, task, note, checklist or photo note.
-- Layout: 2 columns, 3 columns or a list, tile size, neutral or tinted tiles. Long-press a tile for its own colour and symbol.
+- Layout: 2 columns, 3 columns or a list, tile size, neutral or tinted tiles. Long-press a tile and drag it to move it; hold it still until the ring fills for its own colour and symbol.
 - Heute card: detailed, compact or off, with the order of its parts and an optional greeting with your name.
 
 </details>
