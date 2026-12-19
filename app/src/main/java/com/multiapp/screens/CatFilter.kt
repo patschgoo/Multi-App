@@ -59,7 +59,14 @@ fun FilterBar(sections: List<FilterSection>, modifier: Modifier = Modifier, lead
                 trailingIcon = { Icon(Icons.Rounded.Close, "Filter ${s.title} entfernen", Modifier.size(16.dp)) })
         }
     }
-    if (open) ModalBottomSheet(onDismissRequest = { open = false }) {
+    if (open) FilterSheet(sections) { open = false }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun FilterSheet(sections: List<FilterSection>, onDismiss: () -> Unit) {
+    val active = sections.filter { it.active }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Filter", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
