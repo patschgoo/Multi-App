@@ -111,13 +111,20 @@ private sealed class APage {
     data class List(val name: String) : APage()
 }
 
+/** The Musik tile on the start page (optional, hidden at first): the same music library as Dateien › Audio. */
+@Composable
+fun MusicScreen(nav: com.multiapp.ui.Nav) {
+    LaunchedEffect(Unit) { nav.takeFor(Mod.MUSIK) }
+    AudioBody(onBack = { nav.back() }, onFiles = null, nav = nav)
+}
+
 /**
  * Dateien › Audio as a music library: shelves on Start, then Titel, Alben, Künstler, Ordner and Playlists.
  * Audiobooks and podcasts remember where you stopped; ringtones and notification sounds stay out unless switched on.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AudioBody(onBack: () -> Unit, onFiles: () -> Unit, nav: com.multiapp.ui.Nav? = null) {
+fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.Nav? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { AudioLib.load(ctx); withContext(Dispatchers.IO) { AudioLib.scan(ctx) } }
@@ -134,6 +141,10 @@ fun AudioBody(onBack: () -> Unit, onFiles: () -> Unit, nav: com.multiapp.ui.Nav?
     if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
 
     BackHandler(enabled = page != null || search != null) { if (page != null) page = null else search = null }
+    // then the filters (Speicher, Art), then out — the same in every area
+    val filtered = u.storage != "Alle" || u.type != "Alle"
+    fun clearFilters() = AudioLib.change(ctx) { it.copy(storage = "Alle", type = "Alle") }
+    BackHandler(enabled = filtered && page == null && search == null) { clearFilters() }
 
     val all = AudioLib.tracks
     val base = remember(all, u.showTones, u.storage, u.type, u.folderKind, u.bookMode, u.longMin) {
@@ -174,28 +185,25 @@ fun AudioBody(onBack: () -> Unit, onFiles: () -> Unit, nav: com.multiapp.ui.Nav?
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                navigationIcon = { IconButton(onClick = { if (search != null) search = null else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
-                title = {
-                    if (search != null) OutlinedTextField(search!!, { search = it }, singleLine = true, placeholder = { Text("Titel, Künstler, Album") }, modifier = Modifier.fillMaxWidth())
-                    else Text("Audio")
-                },
+                navigationIcon = { IconButton(onClick = { if (search != null) search = null else if (filtered) clearFilters() else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
+                title = { com.multiapp.ui.TitleText(if (onFiles != null) "Audio" else "Musik") },
                 actions = {
                     if (search == null) IconButton(onClick = { search = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem(text = { Text("Klingel- und Systemtöne zeigen") }, leadingIcon = { Icon(Icons.Rounded.Notifications, null) },
-                                trailingIcon = { Switch(u.showTones, null) },
-                                onClick = { AudioLib.change(ctx) { it.copy(showTones = !it.showTones, type = if (it.type == "Töne") "Alle" else it.type) } })
-                            DropdownMenuItem(text = { Text("Hörbücher und Podcasts erkennen …") }, leadingIcon = { Icon(Icons.Rounded.AutoStories, null) },
-                                onClick = { menu = false; bookDialog = true })
+                            // one line each: the menu gets wider instead of breaking the words
+                            com.multiapp.ui.MenuCheck("Klingel- und Systemtöne zeigen", u.showTones) {
+                                AudioLib.change(ctx) { it.copy(showTones = !it.showTones, type = if (it.type == "Töne") "Alle" else it.type) }
+                            }
+                            com.multiapp.ui.MenuLine("Hörbücher und Podcasts erkennen …", Icons.Rounded.AutoStories) { menu = false; bookDialog = true }
                             DropdownMenuItem(text = { Text("Playlist importieren (.m3u)") }, leadingIcon = { Icon(Icons.Rounded.FileOpen, null) },
                                 onClick = { menu = false; importDialog = true })
                             DropdownMenuItem(text = { Text("Neu einlesen") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = {
                                 menu = false; scope.launch { withContext(Dispatchers.IO) { AudioLib.scan(ctx) } }
                             })
-                            DropdownMenuItem(text = { Text("Als Dateiliste") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) }, onClick = { menu = false; onFiles() })
-                            HelpMenuItem(Mod.DATEIEN) { menu = false }
+                            if (onFiles != null) DropdownMenuItem(text = { Text("Als Dateiliste") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) }, onClick = { menu = false; onFiles() })
+                            HelpMenuItem(if (onFiles != null) Mod.DATEIEN else Mod.MUSIK) { menu = false }
                         }
                     }
                     // the area switcher, as in every other area
@@ -208,15 +216,20 @@ fun AudioBody(onBack: () -> Unit, onFiles: () -> Unit, nav: com.multiapp.ui.Nav?
         Column(Modifier.padding(pad).fillMaxSize()) {
             val q = search
             if (q != null) {
+                com.multiapp.ui.SearchField(q, { search = it }, "Titel, Künstler, Album", onClose = { search = null })
                 val hits = remember(q, base) { if (q.isBlank()) emptyList() else base.filter { it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true) } }
                 TrackList(hits, actions, onPlay = { i -> playAll(hits.map { it.file }, i) })
                 return@Column
             }
             val types = listOf("Alle", "Musik", "Hörbücher") + if (u.showTones) listOf("Töne") else emptyList()
-            FilterBar(listOf(
-                FilterSection("Speicher", storageOptions(vols), u.storage) { v -> AudioLib.change(ctx) { it.copy(storage = v) } },
-                FilterSection("Art", types, u.type) { v -> AudioLib.change(ctx) { it.copy(type = v) } },
-            ))
+            // the filter row slides away while scrolling down and comes back as soon as you scroll up
+            val hide = com.multiapp.ui.rememberHideOnScroll()
+            com.multiapp.ui.ScrollAway(hide) {
+                FilterBar(listOf(
+                    FilterSection("Speicher", storageOptions(vols), u.storage) { v -> AudioLib.change(ctx) { it.copy(storage = v) } },
+                    FilterSection("Art", types, u.type) { v -> AudioLib.change(ctx) { it.copy(type = v) } },
+                ))
+            }
             TabRow(u.tab.coerceIn(0, TABS.lastIndex), containerColor = Color.Transparent) {
                 TABS.forEachIndexed { i, t ->
                     // a symbol above a small label: six tabs fit a phone and stay easy to hit
@@ -226,6 +239,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: () -> Unit, nav: com.multiapp.ui.Nav?
                     }
                 }
             }
+            Box(Modifier.fillMaxSize().androidx.compose.ui.input.nestedscroll.nestedScroll(hide.connection)) {
             when {
                 all.isEmpty() && AudioLib.scanning -> Text("Suche Musik …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 all.isEmpty() -> EmptyState(Icons.Rounded.MusicNote, Color(0xFF9C5FC9), "Keine Musik gefunden",
@@ -241,6 +255,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: () -> Unit, nav: com.multiapp.ui.Nav?
                     4 -> FolderList(base) { page = APage.Folder(it) }
                     else -> PlaylistsTab(base, onOpen = { page = APage.List(it) }, onNew = { newList = emptyList() }, onImport = { importDialog = true })
                 }
+            }
             }
         }
     }
@@ -561,7 +576,7 @@ private fun ArtistPage(name: String, base: List<AudioLib.Track>, onBack: () -> U
         topBar = {
             TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
-                title = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { com.multiapp.ui.TitleText(name) },
                 actions = {
                     IconButton(onClick = { Music.playQueue(ctx, tracks.map { it.file }, 0, shuffled = true) }) { Icon(Icons.Rounded.Shuffle, "Zufällig abspielen") }
                 })

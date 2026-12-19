@@ -283,6 +283,9 @@ fun GalleryScreen(
     // Search by file or album name over all photos and videos
     var find by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = find != null && sel.isEmpty()) { find = null }
+    // then the chip (Fotos, Videos, Kamera …), then out — the same in every area
+    val chipOn = filter != 0 && view == null && tab == 0
+    BackHandler(enabled = chipOn && find == null && sel.isEmpty()) { filter = 0 }
     val found = remember(find, visible) { find?.trim()?.takeIf { it.isNotEmpty() }?.let { q -> visible.filter { it.name.contains(q, true) || it.bucket.contains(q, true) } } }
 
     val title = when {
@@ -297,7 +300,7 @@ fun GalleryScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             if (sel.isNotEmpty()) TopAppBar(
-                title = { Text("${sel.size} ausgewählt") },
+                title = { com.multiapp.ui.TitleText("${sel.size} ausgewählt") },
                 navigationIcon = { IconButton(onClick = { sel = emptySet() }) { Icon(Icons.Rounded.Close, "Auswahl aufheben") } },
                 actions = {
                     if (inTrash) {
@@ -346,8 +349,8 @@ fun GalleryScreen(
                     }
                 },
             ) else TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = { if (find != null) find = null else if (view != null) view = null else (onBack ?: { nav.back() })() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
+                title = { com.multiapp.ui.TitleText(title) },
+                navigationIcon = { IconButton(onClick = { if (find != null) find = null else if (view != null) view = null else if (chipOn) filter = 0 else (onBack ?: { nav.back() })() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 actions = {
                     if (find == null && view == null && allowed) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                     if (inTrash && trash.orEmpty().isNotEmpty()) TextButton(onClick = {
@@ -383,9 +386,7 @@ fun GalleryScreen(
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             find?.let { q ->
-                OutlinedTextField(q, { find = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), singleLine = true,
-                    placeholder = { Text("Name oder Album suchen") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    trailingIcon = { IconButton(onClick = { find = null }) { Icon(Icons.Rounded.Close, "Suche schließen") } })
+                com.multiapp.ui.SearchField(q, { find = it }, "Name oder Album suchen", onClose = { find = null })
             }
             when {
                 found != null && allowed && all != null -> {
@@ -430,16 +431,21 @@ fun GalleryScreen(
                         Tab(tab == 1, { tab = 1; sel = emptySet(); if (!embedded) rememberTab(1) }, text = { Text("Alben") })
                     }
                     if (tab == 0) {
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            chips.forEachIndexed { i, f -> FilterChip(filter == i, { filter = i; sel = emptySet() }, { Text(f, maxLines = 1) }) }
+                        // the chip row slides away while scrolling down and comes back as soon as you scroll up
+                        val hide = com.multiapp.ui.rememberHideOnScroll()
+                        com.multiapp.ui.ScrollAway(hide) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                chips.forEachIndexed { i, f -> FilterChip(filter == i, { filter = i; sel = emptySet() }, { Text(f, maxLines = 1) }) }
+                            }
                         }
-                        if (onlyVideo == null && filter == 0 && prefs.galVideoRow) {
-                            val vids = remember(visible) { visible.filter { it.video } }
-                            if (vids.isNotEmpty()) VideoRow(vids) { i -> viewer = vids to i }
-                        }
+                        val vids = remember(visible) { visible.filter { it.video } }
+                        // the video row is part of the grid, so it scrolls with it
+                        val head: (@Composable () -> Unit)? = if (onlyVideo == null && filter == 0 && prefs.galVideoRow && vids.isNotEmpty()) { { Column { VideoRow(vids) { i -> viewer = vids to i } } } } else null
+                        Box(Modifier.fillMaxSize().androidx.compose.ui.input.nestedscroll.nestedScroll(hide.connection)) {
                         if (shown.isEmpty()) EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Noch nichts hier", if (filter == 0 && onlyVideo == null) "Nimm ein Foto auf. Fotos und Videos werden hier angezeigt." else "Für diesen Filter gibt es nichts.")
                         else MediaGrid(shown, prefs.galCols, headers = true, sel, badge = { null },
-                            onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }) { i -> viewer = shown to i }
+                            onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }, head = head) { i -> viewer = shown to i }
+                        }
                     } else AlbumsTab(albums, base, onOpen = { view = it }, onHide = { Gallery.setHidden(it.folder, true) },
                         onTrash = { a -> confirm = "Alle ${a.count} Elemente von „${a.name}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(a.items) } })
                 }
@@ -514,6 +520,7 @@ fun MediaGrid(
     items: List<Media>, cols: Int, headers: Boolean, sel: Set<Long>,
     badge: (Media) -> String?,
     onToggle: (List<Long>, Boolean) -> Unit,
+    head: (@Composable () -> Unit)? = null,
     onOpen: (Int) -> Unit,
 ) {
     val cells = remember(items, headers) {
@@ -532,6 +539,7 @@ fun MediaGrid(
     val px = if (cols <= 3) 384 else 256
     LazyVerticalGrid(GridCells.Fixed(cols), Modifier.fillMaxSize(), contentPadding = PaddingValues(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (head != null) item(key = "head", span = { GridItemSpan(maxLineSpan) }) { head() }
         items(cells, key = { c -> if (c is Cell.Head) "h" + c.day else "m" + (c as Cell.Item).m.id },
             span = { c -> GridItemSpan(if (c is Cell.Head) maxLineSpan else 1) }) { c ->
             when (c) {

@@ -165,12 +165,15 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
 
     viewer?.let { (k, f) -> ViewerHost(f, k, onClose = { viewer = null }); return }
 
-    // Back closes a series, the search or an open shelf; a chosen chip stays (back then leaves, like the arrow)
-    BackHandler(enabled = seriesKey != null || shelfOpen != null || search != null) {
+    // Back closes a series, the search or an open shelf, then the chosen chip and storage, then leaves — the same in every area
+    val filtered = chip != ALL || u.storage != ALL
+    fun clearFilters() { chip = ALL; if (u.storage != ALL) Library.changeUser(ctx, u.copy(storage = ALL)) }
+    BackHandler(enabled = seriesKey != null || shelfOpen != null || search != null || filtered) {
         when {
             seriesKey != null -> seriesKey = null
             search != null -> search = null
-            else -> shelfOpen = null
+            shelfOpen != null -> shelfOpen = null
+            else -> clearFilters()
         }
     }
 
@@ -213,18 +216,13 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
-                    IconButton(onClick = { if (search != null) search = null else if (shelfOpen != null) shelfOpen = null else onBack() }) {
+                    IconButton(onClick = { if (search != null) search = null else if (shelfOpen != null) shelfOpen = null else if (filtered) clearFilters() else onBack() }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück")
                     }
                 },
-                title = {
-                    if (search != null) OutlinedTextField(search!!, { search = it }, singleLine = true, placeholder = { Text("Titel oder Kapitel suchen") },
-                        modifier = Modifier.fillMaxWidth())
-                    else Text(shelfOpen ?: title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
+                title = { com.multiapp.ui.TitleText(shelfOpen ?: title) },
                 actions = {
                     if (search == null) IconButton(onClick = { search = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
-                    else IconButton(onClick = { search = null }) { Icon(Icons.Rounded.Close, "Suche schließen") }
                     Box {
                         IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sortieren und Speicher") }
                         DropdownMenu(sortMenu, { sortMenu = false }) {
@@ -268,7 +266,9 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                     LinearProgressIndicator(progress = { Library.scanDone.toFloat() / Library.scanTotal.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                 }
             }
-            if (search == null && shelfOpen == null) {
+            // the chip row slides away while scrolling down and comes back as soon as you scroll up
+            val hide = com.multiapp.ui.rememberHideOnScroll()
+            if (search == null && shelfOpen == null) com.multiapp.ui.ScrollAway(hide) {
                 val chips = listOf(ALL, COMICS, BOOKS) + (if (u.fav.isNotEmpty()) listOf(FAVS) else emptyList()) + u.shelves.map { it.name }
                 LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(chips) { c -> FilterChip(chip == c, { chip = c }, label = { Text(c) }, leadingIcon = if (c == FAVS) { { Icon(Icons.Rounded.Star, null, Modifier.size(18.dp)) } } else null) }
@@ -276,6 +276,8 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                 }
             }
             val q = search
+            if (q != null) com.multiapp.ui.SearchField(q, { search = it }, "Titel oder Kapitel suchen", onClose = { search = null })
+            Box(Modifier.fillMaxSize().androidx.compose.ui.input.nestedscroll.nestedScroll(hide.connection)) {
             when {
                 all.isEmpty() && Library.scanning -> Text("Suche Bücher und Comics …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 all.isEmpty() -> EmptyState(Icons.Rounded.AutoStories, Mod.BIBLIOTHEK.color, "Noch keine Bücher oder Comics",
@@ -302,6 +304,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                         }
                     }
                 }
+            }
             }
         }
     }

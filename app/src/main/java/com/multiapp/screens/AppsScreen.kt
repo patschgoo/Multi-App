@@ -139,7 +139,7 @@ fun AppsScreen(nav: Nav) {
             if (selected.isNotEmpty()) TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                 navigationIcon = { IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Rounded.Close, "Auswahl aufheben") } },
-                title = { Text("${selected.size} ausgewählt") },
+                title = { com.multiapp.ui.TitleText("${selected.size} ausgewählt") },
                 actions = { IconButton(onClick = { selected = list.map { it.pkg }.toSet() }) { Icon(Icons.Rounded.SelectAll, "Alle auswählen") } },
             ) else ModuleTopBar("Apps sichern", nav, actions = {
                 // Sort order as a menu, so the filter row above the list fits on one line

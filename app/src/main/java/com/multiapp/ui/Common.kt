@@ -107,6 +107,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.focus.focusRequester
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.time.Instant
@@ -130,6 +135,8 @@ enum class Mod(val title: String, val icon: ImageVector, val color: Color) {
     TRESOR("Tresor", Icons.Rounded.Lock, Color(0xFF5E35B1)),
     GALERIE("Galerie", Icons.Rounded.PhotoLibrary, Color(0xFF00838F)),
     BIBLIOTHEK("Bibliothek", Icons.Rounded.AutoStories, Color(0xFF8E5BD8)),
+    /** optional tile (hidden at first): the music library from Dateien › Audio */
+    MUSIK("Musik", Icons.Rounded.LibraryMusic, Color(0xFF9C5FC9)),
     EINSTELLUNGEN("Einstellungen", Icons.Rounded.Settings, Color(0xFF5D5E67)),
 }
 
@@ -229,7 +236,7 @@ fun ModuleTopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     TopAppBar(
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        title = { TitleText(title) },
         navigationIcon = {
             IconButton(onClick = onBack ?: { nav.back() }) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück")
@@ -476,3 +483,67 @@ fun FitText(
         measurePolicy = policy,
     )
 }
+
+/**
+ * The search field, the same in every area: under the top bar, full width, rounded, 🔍 in front and ✕ to close.
+ * It gets the keyboard when it opens.
+ */
+@Composable
+fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    androidx.compose.material3.OutlinedTextField(value, onChange,
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).focusRequester(focus), singleLine = true,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+        trailingIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Suche schließen") } })
+}
+
+/**
+ * Rows above a list (filter row, folder path) that slide away while you scroll down and come back as soon as you
+ * scroll up a little. Put [connection] on the box around the list and wrap the rows in [ScrollAway].
+ */
+class HideOnScroll {
+    var shown by mutableStateOf(true)
+    val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+        override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+            if (available.y < -4f) shown = false else if (available.y > 4f) shown = true
+            return androidx.compose.ui.geometry.Offset.Zero
+        }
+    }
+}
+
+@Composable
+fun rememberHideOnScroll() = remember { HideOnScroll() }
+
+@Composable
+fun ScrollAway(h: HideOnScroll, content: @Composable () -> Unit) {
+    androidx.compose.animation.AnimatedVisibility(h.shown, enter = androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.shrinkVertically()) {
+        Column { content() }
+    }
+}
+
+/** A menu row with a check box whose text stays on one line (the menu gets wider instead of breaking it). */
+@Composable
+fun MenuCheck(text: String, on: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 8.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, maxLines = 1, softWrap = false, style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.weight(1f).width(16.dp))
+        androidx.compose.material3.Checkbox(on, null)
+    }
+}
+
+/** A menu row (symbol and text) whose text stays on one line. */
+@Composable
+fun MenuLine(text: String, icon: ImageVector? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) { Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(12.dp)) }
+        Text(text, maxLines = 1, softWrap = false, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** A top bar title: one line that shrinks to fit instead of breaking a word (with large fonts and several symbols). */
+@Composable
+fun TitleText(text: String, modifier: Modifier = Modifier) =
+    FitText(text, modifier, style = androidx.compose.material3.LocalTextStyle.current, textAlign = androidx.compose.ui.text.style.TextAlign.Start)

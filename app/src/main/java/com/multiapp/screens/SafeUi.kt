@@ -240,9 +240,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                 }
                 else -> Column {
                     find?.let { q ->
-                        OutlinedTextField(q, { find = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), singleLine = true,
-                            placeholder = { Text("Name suchen") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                            trailingIcon = { IconButton(onClick = { find = null }) { Icon(Icons.Rounded.Close, "Suche schließen") } })
+                        com.multiapp.ui.SearchField(q, { find = it }, "Name suchen", onClose = { find = null })
                     }
                     Text("${Safe.items.size} Dateien · ${fmtSize(Safe.totalSize())} · verschlüsselt", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
