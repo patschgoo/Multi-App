@@ -24,6 +24,9 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.FactCheck
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,6 +93,9 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
     var prefix by remember(file) { mutableStateOf("") }
     var selected by remember(file) { mutableStateOf(setOf<String>()) }
     var reload by remember { mutableIntStateOf(0) }
+    // result of „Testen“: true = in Ordnung, false = beschädigt, with the text
+    var tested by remember(file) { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var testing by remember(file) { mutableStateOf(false) }
 
     LaunchedEffect(file, reload) {
         entries = null; error = null
@@ -159,6 +167,21 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
         }
     }
 
+    fun test() {
+        testing = true
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.test(file, password) } }
+            testing = false
+            r.onSuccess { tested = true to it.removePrefix("Getestet · ") }.onFailure { e ->
+                when (e) {
+                    is NeedsPassword -> askPw = true
+                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = true }
+                    else -> tested = false to com.multiapp.data.ErrorText.of(e)
+                }
+            }
+        }
+    }
+
     fun openItem(it: Item) {
         if (it.isDir) { prefix = it.path + "/"; return }
         val e = it.entry ?: return
@@ -200,6 +223,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
                     if (file.extension.lowercase() == "apk" && stack.size == 1) IconButton(onClick = { FileOps.open(ctx, file) }) {
                         Icon(Icons.Rounded.InstallMobile, "Installieren")
                     }
+                    IconButton(enabled = entries != null && !testing, onClick = { test() }) { Icon(Icons.Rounded.FactCheck, "Testen") }
                     TextButton(enabled = entries != null, onClick = { extract(null) }) { Text("Alles entpacken") }
                 },
             )
@@ -210,6 +234,20 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
                 LinearProgressIndicator(progress = { ArchiveJob.progress }, Modifier.fillMaxWidth())
                 Text(ArchiveJob.detail, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            }
+            tested?.let { (ok, text) ->
+                Surface(shape = com.multiapp.ui.rs(16), color = if (ok) Color(0xFF1E5631) else MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Row(Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (ok) Icons.Rounded.Verified else Icons.Rounded.Error, null, tint = if (ok) Color(0xFF8BE0A8) else MaterialTheme.colorScheme.onErrorContainer)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(if (ok) "Archiv ist in Ordnung" else "Archiv ist beschädigt", fontWeight = FontWeight.Medium,
+                                color = if (ok) Color.White else MaterialTheme.colorScheme.onErrorContainer)
+                            Text(text, style = MaterialTheme.typography.bodySmall, color = if (ok) Color(0xFFD5EEDC) else MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                        IconButton(onClick = { tested = null }) { Icon(Icons.Rounded.Close, "Schließen", tint = if (ok) Color.White else MaterialTheme.colorScheme.onErrorContainer) }
+                    }
+                }
             }
             when {
                 error != null -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
