@@ -163,7 +163,11 @@ const val PAGE_JS = """
     kids.forEach(function(n){
       if(n.nodeType==3&&!n.textContent.trim()){return;}
       cur.appendChild(n);
-      if(cur.scrollHeight>H&&cur.childNodes.length>1){cur.removeChild(n);page();cur.appendChild(n);}
+      if(cur.scrollHeight>H&&cur.childNodes.length>1){
+        cur.removeChild(n);
+        var last=cur.lastChild,keep=last&&last.nodeType==1&&/^H[1-6]$/.test(last.tagName)&&cur.childNodes.length>1;
+        if(keep)cur.removeChild(last);
+        page();if(keep)cur.appendChild(last);cur.appendChild(n);}
     });
     var pages=wrap.children,n=pages.length;
     for(var i=0;i<n;i++){var f=document.createElement('div');f.className='ma-no';f.textContent='Seite '+(i+1)+' von '+n;pages[i].appendChild(f);}
