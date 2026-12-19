@@ -115,6 +115,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.multiapp.data.FileOps
 import com.multiapp.data.scan.Detector
+import com.multiapp.data.scan.Enhance
+import com.multiapp.data.scan.PaperSize
+import com.multiapp.data.scan.ScanMode
+import com.multiapp.data.scan.ScanStore
+import com.multiapp.data.Store
 import com.multiapp.data.scan.Pipeline
 import com.multiapp.data.scan.Preset
 import com.multiapp.data.scan.Pt
@@ -137,55 +142,67 @@ import kotlin.math.abs
 private val ScanAccent = Color(0xFFA98BFF)
 
 /**
- * Document scanner (camera with live page outline, auto capture, crop, clean-up, PDF).
- * Detection and clean-up come from Docs+. [onSaved] gets the PDF file (null when saved via MediaStore).
+ * Opens the scanner on a saved scan ("Scan bearbeiten" in the PDF viewer). MainActivity shows it over everything while set.
+ */
+object ScanEdit {
+    var id by mutableStateOf<String?>(null)
+}
+
+/**
+ * Document scanner (camera with live page outline, auto capture, modes, crop, clean-up, text, save and share).
+ * Detection and clean-up come from Docs+. [editId] opens a saved scan to change it.
+ * [onSaved] gets the saved file (null when saved via MediaStore or Android's folder access).
  */
 @Composable
-fun ScanScreen(onClose: () -> Unit, onSaved: (File?) -> Unit) {
+fun ScanScreen(onClose: () -> Unit, editId: String? = null, onSaved: (File?) -> Unit) {
     val ctx = LocalContext.current
-    val pages = remember { mutableStateListOf<ScanPage>() }
-    var stage by remember { mutableStateOf("camera") }
+    val set = Store.prefs.scan
+    val editing = remember(editId) { editId?.let { ScanStore.load(ctx, it) } }
+    val pages = remember { mutableStateListOf<ScanPage>().apply { editing?.let { addAll(it.pages) } } }
+    var stage by remember { mutableStateOf(if (editing != null && editing.pages.isNotEmpty()) "review" else "camera") }
     var cropIndex by remember { mutableIntStateOf(-1) }
-    var preset by remember { mutableStateOf(Preset.AUTO) }
-    var a4 by remember { mutableStateOf(true) }
+    var paper by remember { mutableStateOf(editing?.paper ?: set.startPaper(Store.prefs.holCountry)) }
+    var mode by remember { mutableStateOf(set.startMode()) }
+    val startName = remember { editing?.name ?: ("Scan " + SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.GERMANY).format(Date())) }
     val dir = remember { File(ctx.cacheDir, "scan").apply { mkdirs() } }
-    var keepFiles by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         Pipeline.ensureCv()
-        onDispose { if (!keepFiles) dir.listFiles()?.forEach { it.delete() } }
+        runCatching { ScanStore.purge(ctx) }
+        onDispose { dir.listFiles()?.forEach { it.delete() } }
     }
+    LaunchedEffect(editId) { if (editId != null && editing == null) { toast(ctx, "Die Fotos dieses Scans sind nicht mehr da"); onClose() } }
 
-    // The X never throws scanned pages away without asking
-    var askDiscard by remember { mutableStateOf(false) }
-    fun close() { if (pages.isNotEmpty()) askDiscard = true else onClose() }
-    if (askDiscard) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { askDiscard = false },
-        title = { Text("${pages.size} ${if (pages.size == 1) "Seite" else "Seiten"} verwerfen?") },
-        text = { Text("Die gescannten Seiten sind noch nicht gespeichert.") },
-        confirmButton = { TextButton(onClick = { askDiscard = false; onClose() }) { Text("Verwerfen") } },
-        dismissButton = { TextButton(onClick = { askDiscard = false }) { Text("Weiter scannen") } },
-    )
+    /** New pages get the look of the pages already there, else the start filter from the settings. */
+    fun newEnhance(m: ScanMode): Enhance = when {
+        m == ScanMode.BOARD -> Enhance.of(Preset.COLOR)
+        else -> pages.lastOrNull { !it.card }?.enhance ?: Enhance.of(set.startPreset())
+    }
 
     when {
         stage == "crop" && cropIndex in pages.indices -> {
             BackHandler { stage = "review" }
-            CropView(pages[cropIndex], onBack = { stage = "review" }) { c -> pages[cropIndex] = pages[cropIndex].copy(corners = c); stage = "review" }
+            CropView(pages[cropIndex], onBack = { stage = "review" }) { c -> pages[cropIndex] = pages[cropIndex].copy(corners = c, text = null); stage = "review" }
         }
         stage == "review" && pages.isNotEmpty() -> {
-            BackHandler { stage = "camera" }
-            ReviewView(pages, preset, a4, onPreset = { preset = it }, onA4 = { a4 = it },
-                onAddMore = { stage = "camera" }, onCrop = { cropIndex = it; stage = "crop" }, onClose = { close() },
+            BackHandler { if (editing != null) onClose() else stage = "camera" }
+            ReviewView(pages, paper, onPaper = { paper = it }, startName = startName, editing = editing,
+                onAddMore = { stage = "camera" }, onCrop = { cropIndex = it; stage = "crop" }, onClose = onClose,
                 onSaved = { f -> onSaved(f) })
         }
         else -> {
-            BackHandler { if (pages.isNotEmpty()) stage = "review" else close() }
-            CameraView(dir, pages.size, onClose = { close() }, onDone = { stage = "review" }) { pages.add(it) }
+            BackHandler { if (pages.isNotEmpty()) stage = "review" else onClose() }
+            CameraView(dir, pages.size, pages.count { it.card }, mode, set.auto,
+                onMode = { m -> mode = m; val p = Store.prefs; setPrefs(p.copy(scan = p.scan.copy(lastMode = m.name))) },
+                newEnhance = { newEnhance(it) }, onClose = onClose, onDone = { stage = "review" }) { pages.addAll(it) }
         }
     }
 }
 
 @Composable
-private fun CameraView(dir: File, count: Int, onClose: () -> Unit, onDone: () -> Unit, onPage: (ScanPage) -> Unit) {
+private fun CameraView(
+    dir: File, count: Int, cards: Int, mode: ScanMode, autoStart: Boolean, onMode: (ScanMode) -> Unit, newEnhance: (ScanMode) -> Enhance,
+    onClose: () -> Unit, onDone: () -> Unit, onPages: (List<ScanPage>) -> Unit,
+) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -193,7 +210,7 @@ private fun CameraView(dir: File, count: Int, onClose: () -> Unit, onDone: () ->
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) askPermission.launch(Manifest.permission.CAMERA) }
 
-    var auto by remember { mutableStateOf(true) }
+    var auto by remember { mutableStateOf(autoStart) }
     var torch by remember { mutableStateOf(false) }
     var quad by remember { mutableStateOf<List<Pt>?>(null) }
     var frameAspect by remember { mutableFloatStateOf(3f / 4f) }
@@ -214,9 +231,16 @@ private fun CameraView(dir: File, count: Int, onClose: () -> Unit, onDone: () ->
             val small = Pipeline.decode(f, 1600)
             val full = runCatching { Detector.detect(small) }.getOrNull()
             small.recycle()
-            ScanPage(id, f, pickCorners(full, hint))
+            val c = pickCorners(full, hint)
+            val e = newEnhance(mode)
+            when {
+                // an open book: left and right page from one photo
+                mode == ScanMode.BOOK && c != null -> splitBook(c).let { (l, r) -> listOf(ScanPage(id, f, l, enhance = e), ScanPage(id + 1, f, r, enhance = e)) }
+                mode == ScanMode.ID -> listOf(ScanPage(id, f, c, enhance = e, card = true))
+                else -> listOf(ScanPage(id, f, c, enhance = e))
+            }
         }
-        onPage(page)
+        onPages(page)
     }
 
     fun shoot() {
@@ -303,6 +327,8 @@ private fun CameraView(dir: File, count: Int, onClose: () -> Unit, onDone: () ->
                     drawPath(path, ScanAccent.copy(alpha = .18f))
                     drawPath(path, ScanAccent, style = Stroke(4.dp.toPx()))
                     pts.forEach { drawCircle(Color.White, 8.dp.toPx(), it); drawCircle(ScanAccent, 8.dp.toPx(), it, style = Stroke(3.dp.toPx())) }
+                    if (mode == ScanMode.BOOK) drawLine(ScanAccent, (pts[0] + pts[1]) / 2f, (pts[3] + pts[2]) / 2f, 2.5.dp.toPx(),
+                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(18f, 12f)))
                 }
                 if (flash) drawRect(Color.White.copy(alpha = .6f))
             }
@@ -335,7 +361,10 @@ private fun CameraView(dir: File, count: Int, onClose: () -> Unit, onDone: () ->
         val status = when {
             !granted -> null
             busy -> "Aufnahme…"
-            quad == null -> "Suche nach einer Seite…"
+            quad == null -> when (mode) { ScanMode.ID -> "Suche nach dem Ausweis…"; ScanMode.BOOK -> "Suche nach dem Buch…"; ScanMode.BOARD -> "Suche nach dem Whiteboard…"; else -> "Suche nach einer Seite…" }
+            mode == ScanMode.ID -> if (cards % 2 == 0) "Vorderseite. Danach die Rückseite" else "Jetzt die Rückseite"
+            mode == ScanMode.BOOK && !auto -> "Buch: 2 Seiten. Auslöser tippen"
+            mode == ScanMode.BOOK -> "Buch: 2 Seiten gefunden. Ruhig halten"
             auto && steady > 0f -> "Ruhig halten…"
             auto -> "Seite gefunden. Ruhig halten"
             else -> "Seite gefunden. Auslöser tippen"
@@ -352,160 +381,36 @@ private fun CameraView(dir: File, count: Int, onClose: () -> Unit, onDone: () ->
             Text(status, color = Color.White, fontSize = 14.sp)
         }
 
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .55f)).navigationBarsPadding().height(110.dp)) {
-            if (count > 0) Text("$count ${if (count == 1) "Seite" else "Seiten"}", Modifier.align(Alignment.CenterStart).padding(start = 24.dp), color = Color.White)
-            Box(
-                Modifier.align(Alignment.Center).size(76.dp).border(4.dp, Color.White, CircleShape).padding(8.dp)
-                    .clip(CircleShape).background(if (busy) Color.Gray else Color.White).clickable(enabled = granted && !busy) { shoot() },
-            )
-            if (count > 0) Button(
-                onClick = onDone,
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp),
-            ) { Text("Fertig") }
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            // Dokument, Buch, Ausweis, Whiteboard: what the next photos are
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+                ScanMode.entries.forEach { m ->
+                    Text(m.label, color = if (m == mode) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clip(CircleShape).background(if (m == mode) Color.White else Color.Black.copy(alpha = .45f))
+                            .clickable { onMode(m) }.padding(horizontal = 12.dp, vertical = 7.dp))
+                }
+            }
+            Box(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .55f)).navigationBarsPadding().height(110.dp)) {
+                if (count > 0) Text("$count ${if (count == 1) "Seite" else "Seiten"}", Modifier.align(Alignment.CenterStart).padding(start = 24.dp), color = Color.White)
+                Box(
+                    Modifier.align(Alignment.Center).size(76.dp).border(4.dp, Color.White, CircleShape).padding(8.dp)
+                        .clip(CircleShape).background(if (busy) Color.Gray else Color.White).clickable(enabled = granted && !busy) { shoot() },
+                )
+                if (count > 0) Button(
+                    onClick = onDone,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp),
+                ) { Text("Fertig") }
+            }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ReviewView(
-    pages: MutableList<ScanPage>, preset: Preset, a4: Boolean, onPreset: (Preset) -> Unit, onA4: (Boolean) -> Unit,
-    onAddMore: () -> Unit, onCrop: (Int) -> Unit, onClose: () -> Unit, onSaved: (File?) -> Unit,
-) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var sel by remember { mutableIntStateOf(pages.lastIndex) }
-    if (sel !in pages.indices) sel = pages.lastIndex.coerceAtLeast(0)
-    var name by remember { mutableStateOf("Scan " + SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.GERMANY).format(Date())) }
-    var saving by remember { mutableStateOf(false) }
-    val page = pages.getOrNull(sel)
-    var nameEdited by remember { mutableStateOf(false) }
-    var textOf by remember { mutableStateOf<String?>(null) }
-    var reading by remember { mutableStateOf(false) }
-    // read the first page in the background to suggest a file name like "Rechnung Telekom 2026-12"
-    val firstPage = pages.firstOrNull()
-    val suggestion by produceState<String?>(null, firstPage?.id, firstPage?.rotation, firstPage?.corners) {
-        val p0 = firstPage ?: return@produceState
-        value = withContext(Dispatchers.Default) {
-            runCatching { com.multiapp.data.scan.Ocr.suggestName(com.multiapp.data.scan.Ocr.read(Pipeline.render(p0, Preset.entries.first(), 1800)).text) }.getOrNull()
-        }
-    }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("${pages.size} ${if (pages.size == 1) "Seite" else "Seiten"}") },
-                navigationIcon = { IconButton(onClose) { Icon(Icons.Rounded.Close, "Verwerfen") } },
-                actions = { IconButton(onAddMore) { Icon(Icons.Rounded.AddAPhoto, "Seite hinzufügen") } },
-            )
-        },
-    ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-                if (page != null) {
-                    val img by produceState<ImageBitmap?>(null, page, preset) {
-                        value = withContext(Dispatchers.Default) { runCatching { Pipeline.render(page, preset, 1400).asImageBitmap() }.getOrNull() }
-                    }
-                    val i = img
-                    if (i == null) CircularProgressIndicator()
-                    else Image(i, null, Modifier.fillMaxSize().padding(16.dp), contentScale = ContentScale.Fit)
-                }
-            }
-            LazyRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
-                itemsIndexed(pages, key = { _, p -> p.id }) { i, p ->
-                    val th by produceState<ImageBitmap?>(null, p, preset) {
-                        value = withContext(Dispatchers.Default) { runCatching { Pipeline.render(p, preset, 300).asImageBitmap() }.getOrNull() }
-                    }
-                    Box(Modifier.size(48.dp, 64.dp).clip(rs(6))
-                        .border(if (i == sel) 3.dp else 1.dp, if (i == sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, rs(6))
-                        .background(Color.White).clickable { sel = i }) {
-                        th?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                        Text("${i + 1}", Modifier.align(Alignment.BottomStart).padding(2.dp).background(Color(0x99000000), rs(3)).padding(horizontal = 3.dp),
-                            color = Color.White, fontSize = 10.sp)
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TextButton(onClick = { onCrop(sel) }) { Icon(Icons.Rounded.Crop, null, Modifier.size(18.dp)); Text(" Ränder") }
-                TextButton(onClick = { page?.let { pages[sel] = it.copy(rotation = (it.rotation + 90) % 360) } }) {
-                    Icon(Icons.Rounded.RotateRight, null, Modifier.size(18.dp)); Text(" Drehen")
-                }
-                TextButton(enabled = !reading, onClick = {
-                    val pg = page ?: return@TextButton
-                    reading = true
-                    scope.launch {
-                        val t = withContext(Dispatchers.Default) { runCatching { com.multiapp.data.scan.Ocr.read(Pipeline.render(pg, preset, 2200)).text }.getOrNull() }
-                        reading = false
-                        if (t.isNullOrBlank()) toast(ctx, "Kein Text erkannt") else textOf = t
-                    }
-                }) { Icon(Icons.Rounded.TextFields, null, Modifier.size(18.dp)); Text(if (reading) " Lese …" else " Text") }
-                TextButton(onClick = {
-                    if (page != null) { pages.removeAt(sel); page.original.delete(); if (pages.isEmpty()) onAddMore() }
-                }) { Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)); Text(" Löschen") }
-            }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Preset.entries.forEach { p -> FilterChip(p == preset, { onPreset(p) }, { Text(p.label) }) }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Seite:", style = MaterialTheme.typography.bodyMedium)
-                FilterChip(a4, { onA4(true) }, { Text("A4") })
-                FilterChip(!a4, { onA4(false) }, { Text("Wie gescannt") })
-            }
-            val sug = suggestion
-            if (sug != null && sug != name && !nameEdited) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Vorschlag:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                androidx.compose.material3.SuggestionChip(onClick = { name = sug; nameEdited = true }, label = { Text(sug, maxLines = 1) },
-                    modifier = Modifier.padding(start = 8.dp))
-            }
-            Row(Modifier.fillMaxWidth().padding(12.dp).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(name, { name = it; nameEdited = true }, Modifier.weight(1f), label = { Text("Name") }, singleLine = true)
-                Spacer(Modifier.width(10.dp))
-                Button(enabled = !saving && pages.isNotEmpty(), onClick = {
-                    saving = true
-                    scope.launch {
-                        val r = withContext(Dispatchers.IO) {
-                            runCatching { Pipeline.savePdf(ctx, name, pages.toList(), preset, a4, FileOps.hasAccess()) }
-                        }
-                        saving = false
-                        r.onSuccess { f -> toast(ctx, "Als durchsuchbares PDF gespeichert: Dokumente/Scans"); onSaved(f) }
-                            .onFailure { toast(ctx, "Speichern fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
-                    }
-                }) {
-                    if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("PDF speichern")
-                }
-            }
-        }
-    }
-    textOf?.let { t ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { textOf = null },
-            title = {
-                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Erkannter Text", Modifier.weight(1f))
-                    ReadAloudButton("scan", title = { name.trim().ifBlank { "Erkannter Text" } }) { t }
-                }
-            },
-            text = {
-                androidx.compose.foundation.text.selection.SelectionContainer {
-                    Text(t, Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()))
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val n = com.multiapp.data.Note(title = name.trim(), body = t)
-                    com.multiapp.data.Store.upsertNote(n); toast(ctx, "Als Notiz gespeichert"); textOf = null
-                }) { Text("Als Notiz") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Scan", t)); toast(ctx, "Kopiert"); textOf = null
-                }) { Text("Kopieren") }
-            },
-        )
-    }
+/** Left and right half of an open book (from Docs+). */
+private fun splitBook(c: List<Pt>): Pair<List<Pt>, List<Pt>> {
+    val topMid = Pt((c[0].x + c[1].x) / 2, (c[0].y + c[1].y) / 2)
+    val botMid = Pt((c[3].x + c[2].x) / 2, (c[3].y + c[2].y) / 2)
+    return listOf(c[0], topMid, botMid, c[3]) to listOf(topMid, c[1], c[2], botMid)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

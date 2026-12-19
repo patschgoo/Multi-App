@@ -1,0 +1,65 @@
+package com.multiapp.data.scan
+
+import org.json.JSONObject
+import java.util.Locale
+
+/** What leaves the scanner: file formats of the "Speichern und teilen" sheet. */
+enum class ScanFormat(val label: String, val ext: String, val mime: String) {
+    PDF("PDF", "pdf", "application/pdf"), JPG("JPG", "jpg", "image/jpeg"), PNG("PNG", "png", "image/png"),
+    WORD("Word", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"), TEXT("Text", "txt", "text/plain"),
+}
+
+/**
+ * Scanner settings (Einstellungen › Dateien › Scanner). Every choice can also be "Wie zuletzt" (LAST),
+ * then the value the person used last time is taken. Stored as "scan" inside the prefs JSON.
+ */
+data class ScanSet(
+    val auto: Boolean = true,
+    /** Preset name or LAST */
+    val filter: String = Preset.AUTO.name,
+    /** PaperSize name, LAST, or "" = by country (Letter in the USA/Canada …, A4 elsewhere) */
+    val paper: String = "",
+    /** ScanFormat name or LAST */
+    val format: String = ScanFormat.PDF.name,
+    /** ScanMode name or LAST */
+    val mode: String = ScanMode.DOC.name,
+    val searchable: Boolean = true,
+    /** 0 Klein, 1 Mittel, 2 Hoch */
+    val quality: Int = 1,
+    /** Android folder (tree URI) for "Speichern"; "" = Dokumente/Scans */
+    val dir: String = "",
+    val dirName: String = "",
+    val lastFilter: String = Preset.AUTO.name,
+    val lastPaper: String = "",
+    val lastFormat: String = ScanFormat.PDF.name,
+    val lastMode: String = ScanMode.DOC.name,
+) {
+    private fun pick(v: String, last: String) = if (v == LAST) last else v
+
+    fun startPreset(): Preset = runCatching { Preset.valueOf(pick(filter, lastFilter)) }.getOrDefault(Preset.AUTO)
+    fun startPaper(country: String): PaperSize =
+        runCatching { PaperSize.valueOf(pick(paper, lastPaper)) }.getOrElse { PaperSize.forCountry(country.ifBlank { Locale.getDefault().country }) }
+    fun startFormat(): ScanFormat = runCatching { ScanFormat.valueOf(pick(format, lastFormat)) }.getOrDefault(ScanFormat.PDF)
+    fun startMode(): ScanMode = runCatching { ScanMode.valueOf(pick(mode, lastMode)) }.getOrDefault(ScanMode.DOC)
+
+    fun toJson(): JSONObject = JSONObject().put("auto", auto).put("filter", filter).put("paper", paper).put("format", format).put("mode", mode)
+        .put("searchable", searchable).put("quality", quality).put("dir", dir).put("dirName", dirName)
+        .put("lastFilter", lastFilter).put("lastPaper", lastPaper).put("lastFormat", lastFormat).put("lastMode", lastMode)
+
+    companion object {
+        const val LAST = "LAST"
+        /** Long side in pixels and JPEG quality for Klein, Mittel, Hoch. */
+        val QUALITY = listOf(1400 to 70, 2200 to 82, 3000 to 92)
+        fun from(o: JSONObject?): ScanSet {
+            val d = ScanSet()
+            if (o == null) return d
+            return ScanSet(
+                auto = o.optBoolean("auto", d.auto), filter = o.optString("filter", d.filter), paper = o.optString("paper", d.paper),
+                format = o.optString("format", d.format), mode = o.optString("mode", d.mode), searchable = o.optBoolean("searchable", d.searchable),
+                quality = o.optInt("quality", d.quality).coerceIn(0, 2), dir = o.optString("dir", d.dir), dirName = o.optString("dirName", d.dirName),
+                lastFilter = o.optString("lastFilter", d.lastFilter), lastPaper = o.optString("lastPaper", d.lastPaper),
+                lastFormat = o.optString("lastFormat", d.lastFormat), lastMode = o.optString("lastMode", d.lastMode),
+            )
+        }
+    }
+}

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
@@ -146,6 +147,9 @@ fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
         }
     }
     val marks = remember(Reading.version) { Reading.get(file)?.marks ?: emptyList() }
+    // made with Multi-App's scanner and the page photos are still kept: it can be changed ("Scan bearbeiten")
+    val scanId = remember(file) { runCatching { com.multiapp.data.scan.ScanStore.idFor(ctx, file) }.getOrNull() }
+    fun editScan() { scanId?.let { com.multiapp.screens.ScanEdit.id = it; onClose() } }
     Immersive(!chrome)
 
     Box(Modifier.fillMaxSize().background(if (night) Color(0xFF202020) else Color(0xFF6B6B6B))) {
@@ -205,12 +209,18 @@ fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
                             DropdownMenuItem(text = { Text("Lesezeichen (${marks.size})") }, onClick = { menu = false; marksSheet = true })
                             DropdownMenuItem(text = { Text(if (night) "Nachtmodus aus" else "Nachtmodus") }, leadingIcon = { Icon(Icons.Rounded.DarkMode, null) },
                                 onClick = { menu = false; night = !night })
+                            if (scanId != null) DropdownMenuItem(text = { Text("Scan bearbeiten") }, leadingIcon = { Icon(Icons.Rounded.DocumentScanner, null) },
+                                onClick = { menu = false; editScan() })
                             DropdownMenuItem(text = { Text("Teilen") }, onClick = { menu = false; FileOps.share(ctx, listOf(file)) })
                             DropdownMenuItem(text = { Text("Drucken oder in anderer App öffnen") }, onClick = { menu = false; FileOps.open(ctx, file) })
                         }
                     }
                 }
             }
+            if (scanId != null && chrome) androidx.compose.material3.ExtendedFloatingActionButton(
+                onClick = { editScan() }, icon = { Icon(Icons.Rounded.DocumentScanner, null) }, text = { Text("Scan bearbeiten") },
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = if (doc.count > 1) 72.dp else 16.dp),
+            )
             if (doc.count > 1) Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = .96f), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 Row(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     var drag by remember(page) { mutableFloatStateOf(page.toFloat()) }
