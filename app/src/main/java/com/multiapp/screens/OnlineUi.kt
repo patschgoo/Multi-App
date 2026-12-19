@@ -76,6 +76,9 @@ fun OnlineContent() {
     OnlineRow("Feiertage für weitere Länder laden", "Feiertage werden offline berechnet. Nur für Länder ohne eingebaute Regeln (in der Länderliste mit „online“ markiert) kommen sie von date.nager.at, einmal pro Jahr.",
         Store.prefs.holOnline, true) { setPrefs(Store.prefs.copy(holOnline = it)) }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    OnlineRow("Titelbilder online suchen", "Für Comics, Manga und Bücher ohne echtes Titelbild in den Dateien: AniList, MangaDex, Open Library, nur im WLAN. Gesendet wird nur der Titel.",
+        Store.prefs.coverWeb, false) { setPrefs(Store.prefs.copy(coverWeb = it)); if (!it) com.multiapp.data.OnlineCovers.clear(ctx) }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
     Text("Cloud-Sicherung (Google Drive, Dropbox, OneDrive, Nextcloud, eigener Server) richtest du unter Sicherung ein. Sie ist aus, bis du einen Auftrag anlegst.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
 }

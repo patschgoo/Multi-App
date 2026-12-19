@@ -22,6 +22,8 @@ interface Book : Closeable {
     /** a file of the book by its path (chapter, picture, style sheet), or null */
     fun resource(path: String): ByteArray?
     fun cover(): ByteArray?
+    /** only a picture the book itself names as its cover (no first picture as a stand-in) */
+    fun listedCover(): ByteArray? = null
     /** right-to-left books (Arabic, Hebrew, Japanese EPUBs) */
     val rtl: Boolean get() = false
     override fun close() {}
@@ -129,6 +131,8 @@ class Epub(file: File) : Book {
     }
 
     override fun resource(path: String) = runCatching { bytes(path) }.getOrNull()
+
+    override fun listedCover(): ByteArray? = coverPath?.let { resource(it) }
 
     override fun cover(): ByteArray? = coverPath?.let { resource(it) } ?: run {
         // no cover listed: the first picture of the first chapter
