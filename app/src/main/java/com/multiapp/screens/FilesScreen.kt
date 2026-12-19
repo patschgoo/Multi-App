@@ -108,12 +108,19 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.FlipToBack
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Usb
@@ -181,10 +188,11 @@ fun kindIcon(k: Kind): Pair<ImageVector, Color> = when (k) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FilesScreen(nav: Nav) {
+fun FilesScreen(nav: Nav, start: Cat? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var view by remember { mutableStateOf<FView>(FView.Home) }
+    // [start]: opened as its own area (the Archive start tile shows Dateien › Archive); back from there leaves
+    var view by remember { mutableStateOf<FView>(start?.let { FView.Cat(it) } ?: FView.Home) }
     // A folder opened by a shortcut (Downloads, Meine Scans, a bookmark, a jump from another area): back from it returns to
     // where it was opened from instead of climbing the folders. Second = the view to return to, null = leave Dateien.
     var entry by remember { mutableStateOf<Pair<File, FView?>?>(null) }
@@ -204,6 +212,11 @@ fun FilesScreen(nav: Nav) {
     var emptyTrash by remember { mutableStateOf(false) }
     var forever by remember { mutableStateOf<com.multiapp.data.TrashItem?>(null) }
     var trashBusy by remember { mutableStateOf(false) }
+    // „Entpacken nach …“: the archive waits while a folder is chosen
+    var extractTo by remember { mutableStateOf<File?>(null) }
+    val arch = rememberArchiveActions()
+    // Packen / Entpacken … / Testen … for files from elsewhere; created here so the picker result always arrives
+    val pickers = rememberArchivePickers(arch) { d -> refresh++; enter(d, view) }
 
     // re-check the all-files permission when coming back from Settings
     val owner = LocalLifecycleOwner.current
@@ -278,7 +291,7 @@ fun FilesScreen(nav: Nav) {
         return
     }
     // Back from a category (also Audio and E-Books, which are drawn below before the other back handler) goes to the Dateien start page
-    fun catBack() { view = FView.Home; if (Store.prefs.catBackStart) nav.back() }
+    fun catBack() { if (start != null) { nav.back(); return }; view = FView.Home; if (Store.prefs.catBackStart) nav.back() }
     BackHandler(enabled = view is FView.Cat) { catBack() }
     // Audio is the music library (albums, artists, playlists, player) unless the person switched to the plain file list
     (view as? FView.Cat)?.takeIf { it.cat == Cat.AUDIO }?.let {
@@ -410,32 +423,33 @@ fun FilesScreen(nav: Nav) {
                         if (selected.size == 1) IconButton(onClick = { props = selected.first() }) { Icon(Icons.Rounded.Info, "Eigenschaften") }
                         if (view != FView.Trash) {
                             IconButton(onClick = { FileOps.share(ctx, selected.filter { it.isFile }) }, enabled = selected.any { it.isFile }) { Icon(Icons.Rounded.Share, "Teilen") }
+                            // Werkzeuge (one PDF or picture), Tresor, „Auswahl umkehren“ (folders): a ⋮ menu only for more than one of them,
+                            // a single one is its own icon, so no menu with one line drops over the filter chips
+                            val one = selected.singleOrNull()?.takeIf { it.isFile }
+                            val ext = one?.extension?.lowercase()
+                            val toolsOk = ext == "pdf" || ext in listOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp")
+                            val safeOk = selected.all { it.isFile }
+                            val invertOk = v is FView.Dir
+                            val tools = { selected = emptySet(); nav.jump(Mod.WERKZEUGE, (if (ext == "pdf") "pdf:" else "bild:") + one!!.absolutePath) }
+                            val safe = { val paths = selected.joinToString("\n") { it.absolutePath }; selected = emptySet(); nav.jump(Mod.TRESOR, "add:$paths") }
+                            val invert = { (v as? FView.Dir)?.let { d -> selected = FileOps.list(d.dir, Store.settings.showHidden).toSet() - selected }; Unit }
+                            val shotOk = (v as? FView.Cat)?.cat == Cat.SCREENSHOTS && Store.prefs.shotApps
+                            val n = listOf(toolsOk, safeOk, invertOk, shotOk).count { it }
+                            if (n == 1 && safeOk) IconButton(onClick = safe) { Icon(Icons.Rounded.Lock, "In den Tresor") }
+                            if (n == 1 && toolsOk) IconButton(onClick = tools) { Icon(Icons.Rounded.Build, "Mit Werkzeugen bearbeiten") }
                             IconButton(onClick = { confirmTrash = true }) { Icon(Icons.Rounded.Delete, "In den Papierkorb") }
-                            // Werkzeuge: PDF/Bilder tools, Tresor; and "Auswahl umkehren"
-                            var selMenu by remember { mutableStateOf(false) }
-                            Box {
-                                IconButton(onClick = { selMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
-                                DropdownMenu(selMenu, { selMenu = false }) {
-                                    val one = selected.singleOrNull()?.takeIf { it.isFile }
-                                    val ext = one?.extension?.lowercase()
-                                    if (ext == "pdf" || ext in listOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp"))
-                                        DropdownMenuItem(text = { Text("Mit Werkzeugen bearbeiten") }, onClick = {
-                                            selMenu = false; selected = emptySet()
-                                            nav.jump(Mod.WERKZEUGE, (if (ext == "pdf") "pdf:" else "bild:") + one!!.absolutePath)
-                                        })
-                                    if (selected.all { it.isFile }) DropdownMenuItem(text = { Text("In den Tresor") }, onClick = {
-                                        selMenu = false
-                                        val paths = selected.joinToString("\n") { it.absolutePath }
-                                        selected = emptySet()
-                                        nav.jump(Mod.TRESOR, "add:$paths")
-                                    })
-                                    if ((v as? FView.Cat)?.cat == Cat.SCREENSHOTS && Store.prefs.shotApps) DropdownMenuItem(text = { Text("App festlegen") }, onClick = {
-                                        selMenu = false; setShotApp = true
-                                    })
-                                    if (v is FView.Dir) DropdownMenuItem(text = { Text("Auswahl umkehren") }, onClick = {
-                                        selMenu = false
-                                        selected = FileOps.list(v.dir, Store.settings.showHidden).toSet() - selected
-                                    })
+                            if (n == 1 && shotOk) IconButton(onClick = { setShotApp = true }) { Icon(Icons.Rounded.Apps, "App festlegen") }
+                            if (n == 1 && invertOk) IconButton(onClick = invert) { Icon(Icons.Rounded.FlipToBack, "Auswahl umkehren") }
+                            if (n > 1) {
+                                var selMenu by remember { mutableStateOf(false) }
+                                Box {
+                                    IconButton(onClick = { selMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                                    DropdownMenu(selMenu, { selMenu = false }) {
+                                        if (toolsOk) DropdownMenuItem(text = { Text("Mit Werkzeugen bearbeiten") }, onClick = { selMenu = false; tools() })
+                                        if (safeOk) DropdownMenuItem(text = { Text("In den Tresor") }, onClick = { selMenu = false; safe() })
+                                        if (shotOk) DropdownMenuItem(text = { Text("App festlegen") }, onClick = { selMenu = false; setShotApp = true })
+                                        if (invertOk) DropdownMenuItem(text = { Text("Auswahl umkehren") }, onClick = { selMenu = false; invert() })
+                                    }
                                 }
                             }
                         }
@@ -471,7 +485,12 @@ fun FilesScreen(nav: Nav) {
                         }) else if (catV == null || catV in OWN_VIEWS) DropdownMenuItem(text = { Text("Übersicht") }, onClick = {
                             catMenu = false; Store.prefs = Store.prefs.copy(catAsFiles = Store.prefs.catAsFiles - key); Store.save()
                         })
-                        HelpMenuItem(Mod.DATEIEN) { catMenu = false }
+                        if (catV == Cat.ARCHIVES) DropdownMenuItem(text = { Text(if (ArchiveTestAll.running) "Test läuft …" else "Alle testen") },
+                            enabled = !ArchiveTestAll.running, onClick = {
+                                catMenu = false
+                                scope.launch { ArchiveTestAll.start(withContext(Dispatchers.IO) { CatQuery.files(ctx, Cat.ARCHIVES) }) }
+                            })
+                        HelpMenuItem(if (start == Cat.ARCHIVES) Mod.ARCHIVE else Mod.DATEIEN) { catMenu = false }
                     }
                 }
                 if (view is FView.Dir) Box {
@@ -500,10 +519,46 @@ fun FilesScreen(nav: Nav) {
             if (selected.isNotEmpty() && view != FView.Trash) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
-                        BarBtn(Icons.Rounded.ContentCopy, "Kopieren") { clip = selected.toList() to false; selected = emptySet() }
-                        BarBtn(Icons.Rounded.ContentCut, "Verschieben") { clip = selected.toList() to true; selected = emptySet() }
-                        BarBtn(Icons.Rounded.FolderZip, "Packen") { pack = selected.toList(); selected = emptySet() }
-                        if (selected.size == 1) BarBtn(Icons.Rounded.DriveFileRenameOutline, "Umbenennen") { rename = selected.first(); selected = emptySet() }
+                        // only archives chosen: Entpacken and Testen first, Packen and Umbenennen move into „Mehr“
+                        val archives = selected.all { ArchiveOps.isArchive(it) }
+                        if (archives) {
+                            BarBtn(Icons.Rounded.Unarchive, "Entpacken", Modifier.weight(1f)) {
+                                val l = selected.toList(); selected = emptySet()
+                                l.forEach { f -> arch.extract(f) { d -> refresh++; if (l.size == 1) enter(d, view) } }
+                            }
+                            BarBtn(Icons.Rounded.FactCheck, "Testen", Modifier.weight(1f)) {
+                                val l = selected.toList(); selected = emptySet()
+                                if (l.size == 1) arch.test(l[0]) else ArchiveTestAll.start(l)
+                            }
+                        }
+                        BarBtn(Icons.Rounded.ContentCopy, "Kopieren", Modifier.weight(1f)) { clip = selected.toList() to false; selected = emptySet() }
+                        BarBtn(Icons.Rounded.ContentCut, "Verschieben", Modifier.weight(1f)) { clip = selected.toList() to true; selected = emptySet() }
+                        if (archives) Box(Modifier.weight(1f)) {
+                            var more by remember { mutableStateOf(false) }
+                            BarBtn(Icons.Rounded.MoreHoriz, "Mehr", Modifier.fillMaxWidth()) { more = true }
+                            DropdownMenu(more, { more = false }) {
+                                DropdownMenuItem(text = { Text("Packen") }, leadingIcon = { Icon(Icons.Rounded.FolderZip, null) },
+                                    onClick = { more = false; pack = selected.toList(); selected = emptySet() })
+                                if (selected.size == 1) DropdownMenuItem(text = { Text("Umbenennen") }, leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) },
+                                    onClick = { more = false; rename = selected.first(); selected = emptySet() })
+                            }
+                        } else {
+                            BarBtn(Icons.Rounded.FolderZip, "Packen", Modifier.weight(1f)) { pack = selected.toList(); selected = emptySet() }
+                            if (selected.size == 1) BarBtn(Icons.Rounded.DriveFileRenameOutline, "Umbenennen", Modifier.weight(1f)) { rename = selected.first(); selected = emptySet() }
+                        }
+                    }
+                }
+            } else if (extractTo != null && view is FView.Dir) {
+                val dir = (view as FView.Dir).dir
+                val f = extractTo!!
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${f.name} hierhin entpacken", Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        TextButton(onClick = { extractTo = null }) { Text("Abbrechen") }
+                        Button(enabled = !ArchiveJob.running, onClick = {
+                            extractTo = null
+                            arch.extract(f, into = dir) { d -> refresh++; enter(d, view) }
+                        }) { Icon(Icons.Rounded.Unarchive, null); Spacer(Modifier.width(6.dp)); Text("Hier") }
                     }
                 }
             } else if (clip != null && view is FView.Dir) {
@@ -697,12 +752,17 @@ fun FilesScreen(nav: Nav) {
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
                     // "Zuletzt geöffnet" on top, as in Audio, Bibliothek and Dokumente (not while filtering or selecting)
                     LaunchedEffect(Unit) { com.multiapp.data.Opened.load(ctx) }
-                    val opened = remember(all, com.multiapp.data.Opened.all) { com.multiapp.data.Opened.recentOf(all.orEmpty()) }
+                    val opened = remember(all, com.multiapp.data.Opened.all, Store.archives.size) {
+                        // archives: also the ones unpacked or tested, with what was done (picked 2A)
+                        if (c == Cat.ARCHIVES) recentArchives(all.orEmpty()) else com.multiapp.data.Opened.recentOf(all.orEmpty())
+                    }
                     val withRecent = opened.isNotEmpty() && !catFiltered && selected.isEmpty() && find == null
                     // part of the list, so it scrolls away with it
                     val head: @Composable () -> Unit = {
+                        // Archive: Packen / Entpacken … / Testen … for files from elsewhere, and the „Alle testen“ card
+                        if (c == Cat.ARCHIVES && own && selected.isEmpty()) Column { ArchiveToolRow(pickers); TestAllCard() }
                         if (withRecent) Column {
-                            RecentFiles(opened, onOpen = { openFile(it) })
+                            if (c == Cat.ARCHIVES) RecentArchives(opened, onOpen = { openFile(it) }) else RecentFiles(opened, onOpen = { openFile(it) })
                             Text("Alle ${c.title} · ${shown.size}", Modifier.padding(start = 20.dp, top = 4.dp, bottom = 2.dp),
                                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                         }
@@ -714,14 +774,17 @@ fun FilesScreen(nav: Nav) {
                         Cat.INSTALL -> InstallerCards(shown, infos, selected, click, long, head, onInstall = { f -> Installers.install(ctx, f)?.let { toast(ctx, it) } }) { pkg ->
                             if (!Installers.launch(ctx, pkg)) toast(ctx, "Diese App hat keinen Startbildschirm")
                         }
-                        Cat.ARCHIVES -> ArchiveRows(shown, sums, selected, click, long, head) { f ->
-                            if (sums[f.absolutePath]?.locked == true) browse = f // asks for the password
-                            else scope.launch {
-                                toast(ctx, "Entpacke ${f.name} …")
-                                val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.extract(f, null) } }
-                                r.onSuccess { d -> refresh++; toast(ctx, "Entpackt nach ${d.name}"); enter(d, view) }
-                                    .onFailure { e -> if (e is com.multiapp.data.NeedsPassword || e is com.multiapp.data.WrongPassword) browse = f else toast(ctx, "Entpacken fehlgeschlagen: ${com.multiapp.data.ErrorText.of(e)}") }
+                        Cat.ARCHIVES -> ArchiveRows(shown, sums, selected, click, long, head, onAct = { f, a ->
+                            when (a) {
+                                ArchiveAct.VIEW -> openFile(f)
+                                ArchiveAct.EXTRACT_TO -> { extractTo = f; enter(f.parentFile ?: FileOps.root, view); toast(ctx, "Ordner wählen, dann „Hier“") }
+                                ArchiveAct.TEST -> arch.test(f)
+                                ArchiveAct.SHARE -> FileOps.share(ctx, listOf(f))
+                                ArchiveAct.SAFE -> nav.jump(Mod.TRESOR, "add:${f.absolutePath}")
                             }
+                        }) { f ->
+                            toast(ctx, "Entpacke ${f.name} …")
+                            arch.extract(f) { d -> refresh++; enter(d, view) }
                         }
                         Cat.SCREENSHOTS -> {
                             val p = Store.prefs
@@ -839,6 +902,7 @@ fun FilesScreen(nav: Nav) {
             }
         }
     }
+    ArchiveDialogs(arch)
     pack?.let { files ->
         PackDialog(files.first().nameWithoutExtension.let { if (files.size > 1) (files.first().parentFile?.name ?: it) else it },
             onDismiss = { pack = null }) { name, pw, fmt ->
@@ -885,11 +949,12 @@ fun FilesScreen(nav: Nav) {
 private fun Set<File>.toggle(f: File) = if (f in this) this - f else this + f
 
 @Composable
-private fun BarBtn(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(Modifier.clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp),
+private fun BarBtn(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null)
-        Text(label, style = MaterialTheme.typography.labelMedium)
+        // one line: shrinks a little instead of breaking when five buttons share the bar
+        com.multiapp.ui.FitText(label, style = MaterialTheme.typography.labelMedium)
     }
 }
 

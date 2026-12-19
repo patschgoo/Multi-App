@@ -31,6 +31,10 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -41,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -203,7 +208,7 @@ fun InstallerCards(files: List<File>, infos: Map<String, ApkInfo?>, selected: Se
 
 // ------------------------------------------------------------------------------------------------ Archive
 
-private fun archiveType(f: File): String {
+fun archiveType(f: File): String {
     val n = f.name.lowercase()
     return when {
         Regex("\\.tar\\.(gz|bz2|xz)$").containsMatchIn(n) -> "TAR." + n.substringAfterLast('.').uppercase()
@@ -212,7 +217,7 @@ private fun archiveType(f: File): String {
     }
 }
 
-private fun archiveColor(t: String): Color = when {
+fun archiveColor(t: String): Color = when {
     t == "ZIP" -> Color(0xFF3D8BD9)
     t == "RAR" -> Color(0xFF8D4FBF)
     t == "7z" -> Color(0xFF2E7D5B)
@@ -221,31 +226,69 @@ private fun archiveColor(t: String): Color = when {
     else -> Color(0xFFA1887F)
 }
 
-/** Type badge, how many files and folders, a lock for a password, and „Entpacken“. */
+/** What the ⋮ of an archive row offers. */
+enum class ArchiveAct(val label: String) { VIEW("Inhalt ansehen"), EXTRACT_TO("Entpacken nach …"), TEST("Testen"), SHARE("Teilen"), SAFE("In den Tresor") }
+
+/** Small coloured type badge (ZIP, RAR, 7z …). */
+@Composable
+fun ArchiveBadge(f: File, size: androidx.compose.ui.unit.Dp = 42.dp) {
+    val t = archiveType(f)
+    Box(Modifier.size(size).background(archiveColor(t), rs(10)), contentAlignment = Alignment.Center) {
+        Text(t, color = Color.White, fontWeight = FontWeight.Bold, fontSize = (if (t.length > 4) 8 else 11).sp * (size.value / 42f), maxLines = 1)
+    }
+}
+
+/** The mark a test left on an archive: geprüft, beschädigt or braucht Passwort. */
+@Composable
+fun TestMark(result: String?) {
+    val (icon, text, color) = when (result) {
+        "ok" -> Triple(Icons.Rounded.Verified, "geprüft", Color(0xFF3FAE6A))
+        "bad" -> Triple(Icons.Rounded.Error, "beschädigt", MaterialTheme.colorScheme.error)
+        "pw" -> Triple(Icons.Rounded.Lock, "Passwort", Color(0xFFD9A21B))
+        else -> return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 6.dp)) {
+        Icon(icon, null, Modifier.size(13.dp), tint = color)
+        Text(text, Modifier.padding(start = 2.dp), style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1)
+    }
+}
+
+/** Type badge, how many files and folders, a lock for a password, the test mark, a small unpack button and ⋮. */
 @Composable
 fun ArchiveRows(files: List<File>, sums: Map<String, ArchiveOps.Summary?>, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit,
-                head: @Composable () -> Unit = {}, onExtract: (File) -> Unit) {
+                head: @Composable () -> Unit = {}, onAct: (File, ArchiveAct) -> Unit, onExtract: (File) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
         item(key = "head") { head() }
         items(files, key = { it.absolutePath }) { f ->
-            val t = archiveType(f)
             val s = sums[f.absolutePath]
+            val test = com.multiapp.data.Store.archiveTest(f)
             FileRow(f, selected, onClick, onLong,
-                lead = {
-                    Box(Modifier.size(42.dp).background(archiveColor(t), rs(10)), contentAlignment = Alignment.Center) {
-                        Text(t, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (t.length > 4) 8.sp else 11.sp, maxLines = 1)
-                    }
-                },
+                lead = { ArchiveBadge(f) },
                 sub = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        // with a test mark the counts make room for it
                         val parts = listOfNotNull(fmtSize(f.length()),
-                            s?.takeIf { it.files >= 0 }?.let { "${it.files} ${if (it.files == 1) "Datei" else "Dateien"}" },
-                            s?.takeIf { it.dirs > 0 }?.let { "${it.dirs} ${if (it.dirs == 1) "Ordner" else "Ordner"}" })
+                            s?.takeIf { it.files >= 0 && test == null }?.let { "${it.files} ${if (it.files == 1) "Datei" else "Dateien"}" },
+                            s?.takeIf { it.dirs > 0 && test == null }?.let { "${it.dirs} Ordner" })
                         SubText(parts.joinToString(" · "))
-                        if (s?.locked == true) Icon(Icons.Rounded.Lock, "Mit Passwort", Modifier.padding(start = 4.dp).size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (s?.locked == true && test != "pw") Icon(Icons.Rounded.Lock, "Mit Passwort", Modifier.padding(start = 4.dp).size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TestMark(test)
                     }
                 },
-                end = { OutlinedButton(onClick = { onExtract(f) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Entpacken", maxLines = 1) } })
+                end = {
+                    if (selected.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedIconButton(onClick = { onExtract(f) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Unarchive, "Entpacken", Modifier.size(20.dp)) }
+                        Box {
+                            var menu by remember { mutableStateOf(false) }
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                            DropdownMenu(menu, { menu = false }) {
+                                ArchiveAct.entries.forEach { a ->
+                                    DropdownMenuItem(text = { Text(a.label) }, onClick = { menu = false; onAct(f, a) })
+                                }
+                            }
+                        }
+                    }
+                })
         }
     }
 }

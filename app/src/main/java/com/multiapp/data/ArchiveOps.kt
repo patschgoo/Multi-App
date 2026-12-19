@@ -120,7 +120,7 @@ object ArchiveOps {
                 else -> sevenZip(file, password, dest, test = false)
             }
             unpackInnerTar(dest)
-            Store.addArchive(ArchiveEntry(file.name, "Entpackt nach ${dest.name}", "extract"))
+            Store.addArchive(ArchiveEntry(file.name, "Entpackt nach ${dest.name}", "extract", path = file.absolutePath, result = dest.absolutePath))
             return dest
         } catch (e: Exception) {
             dest.deleteRecursively()
@@ -130,18 +130,25 @@ object ArchiveOps {
         }
     }
 
-    /** Checks every entry by reading it fully (CRC is verified while reading). Returns a summary text. */
+    /** Checks every entry by reading it fully (CRC is verified while reading). Returns a summary text. Records the result (ok, bad, pw). */
     fun test(file: File, password: String?): String {
         ArchiveJob.start("Teste ${file.name}")
+        fun log(info: String, result: String) = Store.addArchive(ArchiveEntry(file.name, info, "test", path = file.absolutePath, result = result))
         try {
             val n = when (file.extension.lowercase()) {
                 in ZIP4J -> zipExtract(file, password, null, test = true)
                 "xz", "txz", "lzma", "tlz" -> { streamOpen(file).use { it.copyTo(NullOut) }; 1 }
                 else -> sevenZip(file, password, null, test = true)
             }
-            val msg = "Getestet · $n Dateien, keine Fehler"
-            Store.addArchive(ArchiveEntry(file.name, msg, "test"))
+            val msg = "Getestet · $n ${if (n == 1) "Datei" else "Dateien"}, keine Fehler"
+            log(msg, "ok")
             return msg
+        } catch (e: NeedsPassword) {
+            log("Braucht ein Passwort", "pw"); throw e
+        } catch (e: WrongPassword) {
+            throw e
+        } catch (e: Exception) {
+            log("Beschädigt: " + ErrorText.of(e), "bad"); throw e
         } finally {
             ArchiveJob.done()
         }
@@ -482,7 +489,7 @@ object ArchiveOps {
                     ArchiveJob.progress = (i + 1f) / files.size
                 }
             } else sevenPack(files, dest, password, format)
-            Store.addArchive(ArchiveEntry(dest.name, "Gepackt · ${files.size} Elemente" + if (!password.isNullOrEmpty()) " · Passwort" else "", "pack"))
+            Store.addArchive(ArchiveEntry(dest.name, "Gepackt · ${files.size} Elemente" + if (!password.isNullOrEmpty()) " · Passwort" else "", "pack", path = dest.absolutePath))
         } catch (e: Exception) {
             dest.delete(); throw e
         } finally {
@@ -568,7 +575,7 @@ object ArchiveOps {
                     ArchiveJob.progress = (i + 1f) / uris.size
                 }
             }
-            Store.addArchive(ArchiveEntry(dest.name, "Gepackt · ${uris.size} Dateien" + if (!password.isNullOrEmpty()) " · Passwort" else "", "pack"))
+            Store.addArchive(ArchiveEntry(dest.name, "Gepackt · ${uris.size} Dateien" + if (!password.isNullOrEmpty()) " · Passwort" else "", "pack", path = dest.absolutePath))
         } catch (e: Exception) {
             dest.delete(); throw e
         } finally {
