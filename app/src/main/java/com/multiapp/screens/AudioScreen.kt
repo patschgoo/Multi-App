@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.height
 import com.multiapp.data.AudioLib
 import com.multiapp.data.Music
 import com.multiapp.data.Volumes
@@ -211,10 +212,12 @@ fun AudioBody(onBack: () -> Unit, onFiles: () -> Unit) {
                 FilterSection("Speicher", storageOptions(vols), u.storage) { v -> AudioLib.change(ctx) { it.copy(storage = v) } },
                 FilterSection("Art", types, u.type) { v -> AudioLib.change(ctx) { it.copy(type = v) } },
             ))
-            val fit = rememberFitGroup()
             TabRow(u.tab.coerceIn(0, TABS.lastIndex), containerColor = Color.Transparent) {
                 TABS.forEachIndexed { i, t ->
-                    Tab(u.tab == i, { AudioLib.change(ctx) { it.copy(tab = i) } }, text = { FitText(t, group = fit, style = MaterialTheme.typography.labelLarge) })
+                    // own padding: the standard tab keeps 16 dp on each side, which left six labels tiny on a phone
+                    Tab(u.tab == i, { AudioLib.change(ctx) { it.copy(tab = i) } }, Modifier.height(48.dp)) {
+                        FitText(t, Modifier.padding(horizontal = 2.dp), style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
+                    }
                 }
             }
             when {

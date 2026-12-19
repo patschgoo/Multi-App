@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.Label
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -80,8 +81,17 @@ fun DocBadge(f: File, size: Dp = 44.dp) {
  * as a white page with their first lines. [badge] shows the type in the corner.
  */
 @Composable
-fun DocPage(f: File, w: Dp, h: Dp, badge: Boolean = true) {
+fun DocPage(f: File, w: Dp, h: Dp, badge: Boolean = true, hidden: Boolean = false) {
     val ctx = LocalContext.current
+    // passwords and keys never show their text as a preview
+    if (hidden) {
+        Box(Modifier.size(w, h).clip(rs(6)).background(Color(0xFF3A3F4B)).border(1.dp, Color(0x22000000), rs(6)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Lock, "Geschützt", tint = Color(0xFFE5D6B0), modifier = Modifier.size((w.value * .32f).coerceIn(14f, 40f).dp))
+            if (badge) Text(Docs.badge(f), Modifier.align(Alignment.BottomStart).padding(4.dp).clip(rs(4)).background(typeColor(Docs.type(f))).padding(horizontal = 4.dp, vertical = 1.dp),
+                color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        }
+        return
+    }
     val bmp by produceState<Bitmap?>(null, f.absolutePath, f.lastModified()) {
         value = withContext(Dispatchers.IO) {
             runCatching {
@@ -121,7 +131,10 @@ private fun zipThumb(ctx: android.content.Context, f: File): Bitmap? {
     }.getOrNull()
 }
 
-private data class DocInfo(val f: File, val name: String, val empty: Boolean, val sensitive: String?)
+private data class DocInfo(val f: File, val name: String, val empty: Boolean, val sensitive: String?) {
+    /** looks like passwords or keys and the person didn't say otherwise: no text preview anywhere */
+    val hide: Boolean get() = sensitive != null && f.absolutePath !in Docs.user.notSensitive
+}
 
 /**
  * Dateien › Dokumente: an overview (Zuletzt geöffnet, types, Favoriten, Projekte, all documents), a list or a grid of first
@@ -332,7 +345,7 @@ private fun DocRow(d: DocInfo, u: Docs.User, onOpen: () -> Unit, onTags: () -> U
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { m = true }).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
         .then(if (d.empty) Modifier.background(Color.Transparent) else Modifier), verticalAlignment = Alignment.CenterVertically) {
         Box {
-            if (u.listThumbs && !d.empty) DocPage(f, 40.dp, 52.dp, badge = false) else DocBadge(f, 44.dp)
+            if (u.listThumbs && !d.empty) DocPage(f, 40.dp, 52.dp, badge = false, hidden = d.hide) else DocBadge(f, 44.dp)
             if (sens) Box(Modifier.align(Alignment.BottomEnd).offset(5.dp, 5.dp).size(20.dp).clip(CircleShape).background(Color(0xFFFFB300)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Key, "Sieht sensibel aus", Modifier.size(12.dp), tint = Color(0xFF3A2A00))
             }
@@ -414,7 +427,7 @@ private fun DocList(list: List<DocInfo>, u: Docs.User, head: LazyListScope.() ->
 
 @Composable
 private fun Header(t: String, end: String? = null, onEnd: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 0.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(t, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         if (end != null && onEnd != null) TextButton(onClick = onEnd) { Text(end) }
     }
@@ -432,7 +445,7 @@ private fun DocGrid(list: List<DocInfo>, head: LazyListScope.() -> Unit, onOpen:
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val w = this.maxWidth
                     Column(Modifier.fillMaxWidth().clip(rs(8)).clickable { onOpen(d.f) }) {
-                        DocPage(d.f, w, w * 1.3f)
+                        DocPage(d.f, w, w * 1.3f, hidden = d.hide)
                         Text(d.name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(if (d.empty) "Leer" else fmtDate(d.f.lastModified()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -456,31 +469,31 @@ private fun Overview(all: List<DocInfo>, u: Docs.User, head: LazyListScope.() ->
     }
     LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
         head()
-        if (recent.isNotEmpty()) {
-            item("rh") { Header("Zuletzt geöffnet", "Alle", onEnd = { onSel(SEL_RECENT) }) }
-            item("r") {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(recent, key = { it.f.absolutePath }) { d ->
-                        Column(Modifier.width(96.dp).clip(rs(8)).clickable { onOpen(d.f) }) {
-                            DocPage(d.f, 96.dp, 124.dp)
-                            Text(d.name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(relTime(u.recent[d.f.absolutePath] ?: 0L), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // types first, as one slim row: symbol and count, only types that exist
+        item("t") {
+            val present = Docs.Type.entries.filter { (counts[it] ?: 0) > 0 }
+            if (present.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                present.forEach { t ->
+                    Surface(shape = rs(10), color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .85f), modifier = Modifier.weight(1f).clip(rs(10)).clickable { onType(t) }) {
+                        Row(Modifier.padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                            Box(Modifier.size(22.dp).clip(rs(6)).background(typeColor(t)), contentAlignment = Alignment.Center) {
+                                Text(t.short, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (t.short.length > 2) 7.sp else 10.sp)
+                            }
+                            Text("${counts[t] ?: 0}", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
                         }
                     }
                 }
             }
         }
-        item("th") { Header("Nach Typ") }
-        item("t") {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Docs.Type.entries.forEach { t ->
-                    Surface(shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .85f), modifier = Modifier.weight(1f).clickable { onType(t) }) {
-                        Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(34.dp).clip(rs(10)).background(typeColor(t)), contentAlignment = Alignment.Center) {
-                                Text(t.short, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (t.short.length > 2) 10.sp else 13.sp)
-                            }
-                            com.multiapp.ui.FitText(t.label, Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp), style = MaterialTheme.typography.labelMedium)
-                            Text("${counts[t] ?: 0}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (recent.isNotEmpty()) {
+            item("rh") { Header("Zuletzt geöffnet", "Alle", onEnd = { onSel(SEL_RECENT) }) }
+            item("r") {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(recent, key = { it.f.absolutePath }) { d ->
+                        Column(Modifier.width(84.dp).clip(rs(8)).clickable { onOpen(d.f) }) {
+                            DocPage(d.f, 84.dp, 106.dp, hidden = d.hide)
+                            Text(d.name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(relTime(u.recent[d.f.absolutePath] ?: 0L), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -495,12 +508,12 @@ private fun Overview(all: List<DocInfo>, u: Docs.User, head: LazyListScope.() ->
             item("p") {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(projects, key = { it.first.absolutePath }) { (d, l) ->
-                        Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .85f), modifier = Modifier.width(168.dp).clickable { onDir(d) }) {
-                            Column(Modifier.padding(10.dp)) {
-                                Box(Modifier.height(70.dp).fillMaxWidth()) {
-                                    l.take(3).forEachIndexed { i, x -> Box(Modifier.offset(x = (i * 30).dp)) { DocPage(x.f, 52.dp, 68.dp, badge = false) } }
+                        Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .85f), modifier = Modifier.width(150.dp).clip(rs(16)).clickable { onDir(d) }) {
+                            Column(Modifier.padding(8.dp)) {
+                                Box(Modifier.height(58.dp).fillMaxWidth()) {
+                                    l.take(3).forEachIndexed { i, x -> Box(Modifier.offset(x = (i * 28).dp)) { DocPage(x.f, 44.dp, 58.dp, badge = false, hidden = x.hide) } }
                                 }
-                                Text(Docs.folderName(d), Modifier.padding(top = 8.dp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(Docs.folderName(d), Modifier.padding(top = 6.dp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("${l.size} Dateien · " + l.map { Docs.type(it.f).label }.distinct().take(2).joinToString(", "), style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             }
@@ -510,7 +523,7 @@ private fun Overview(all: List<DocInfo>, u: Docs.User, head: LazyListScope.() ->
             }
         }
         item("ah") {
-            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Alle Dokumente · ${shownAll.size}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 IconButton(onClick = { Docs.change(ctx) { it.copy(allGrid = !it.allGrid) }; if (!u.allGrid) onAll() }) {
                     Icon(if (u.allGrid) Icons.AutoMirrored.Rounded.List else Icons.Rounded.GridView, if (u.allGrid) "Als Liste" else "Als Raster")
@@ -541,6 +554,7 @@ private fun DocSearch(q: String, all: List<DocInfo>, onOpen: (File) -> Unit) {
     }
     val byName = remember(q, all) { if (q.isBlank()) emptyList() else all.filter { it.name.contains(q, true) || it.f.name.contains(q, true) || (it.f.parentFile?.name ?: "").contains(q, true) } }
     val names = remember(all) { all.associate { it.f.absolutePath to it.name } }
+    val hidden = remember(all, Docs.user.notSensitive) { all.filter { it.hide }.map { it.f.absolutePath }.toSet() }
     Column {
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!inName, { inName = false }, label = { Text("Im Inhalt · ${hits?.map { it.file }?.distinct()?.size ?: "…"}") })
@@ -563,7 +577,9 @@ private fun DocSearch(q: String, all: List<DocInfo>, onOpen: (File) -> Unit) {
                         Column(Modifier.padding(start = 14.dp)) {
                             Text(names[hit.file.absolutePath] ?: Docs.tidyName(hit.file.name), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val hl = MaterialTheme.colorScheme.tertiaryContainer
-                            Text(buildAnnotatedString {
+                            if (hit.file.absolutePath in hidden) Text("Treffer im Inhalt · Vorschau ausgeblendet (Passwörter oder Schlüssel)", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            else Text(buildAnnotatedString {
                                 val s = hit.snippet
                                 val a = hit.start.coerceIn(0, s.length); val b = (hit.start + hit.len).coerceIn(a, s.length)
                                 append(s.substring(0, a))
