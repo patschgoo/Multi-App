@@ -899,7 +899,7 @@ private fun NotesTrash(onClose: () -> Unit) {
     LaunchedEffect(Store.noteTrash.size) { if (Store.noteTrash.isEmpty()) onClose() }
     Scaffold(topBar = {
         androidx.compose.material3.TopAppBar(
-            title = { Text("Papierkorb") },
+            title = { com.multiapp.ui.TitleText("Papierkorb") },
             navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
             actions = { TextButton(onClick = { confirmAll = true }) { Text("Leeren") } },
         )

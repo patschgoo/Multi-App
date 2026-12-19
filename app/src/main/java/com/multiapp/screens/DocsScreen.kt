@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -134,8 +135,10 @@ private fun zipThumb(ctx: android.content.Context, f: File): Bitmap? {
 }
 
 private data class DocInfo(val f: File, val name: String, val empty: Boolean, val sensitive: String?) {
-    /** looks like passwords or keys and the person didn't say otherwise: no text preview anywhere */
-    val hide: Boolean get() = sensitive != null && f.absolutePath !in Docs.user.notSensitive && !com.multiapp.data.Store.prefs.showSensitive
+    /** looks like passwords or keys (or was marked by hand) and the person didn't say otherwise */
+    val sens: Boolean get() = (sensitive != null || f.absolutePath in Docs.user.markedSensitive) && f.absolutePath !in Docs.user.notSensitive
+    /** no text preview anywhere */
+    val hide: Boolean get() = sens && !com.multiapp.data.Store.prefs.showSensitive
 }
 
 /**
@@ -175,7 +178,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     var cleanAsk by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
 
-    // Back closes the search or "Alle Dokumente"; a chosen filter stays (back then leaves, like the arrow)
+    // Back closes the search or "Alle Dokumente" first
     BackHandler(enabled = search != null || showAll) {
         if (search != null) search = null else showAll = false
     }
@@ -183,7 +186,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     fun open(f: File) { Docs.opened(ctx, f); onOpen(f) }
 
     val all = infos ?: emptyList()
-    val shown = remember(all, storage, type, size, sel, u.showEmpty, u.fav, u.tags, u.recent, u.notSensitive) {
+    val shown = remember(all, storage, type, size, sel, u.showEmpty, u.fav, u.tags, u.recent, u.notSensitive, u.markedSensitive) {
         all.filter { d ->
             val f = d.f
             (u.showEmpty || d.empty.not() || size == "Leer") &&
@@ -196,24 +199,24 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                     SEL_ALL -> true
                     SEL_FAV -> f.absolutePath in u.fav
                     SEL_RECENT -> f.absolutePath in u.recent
-                    SEL_SENS -> d.sensitive != null && f.absolutePath !in u.notSensitive
+                    SEL_SENS -> d.sens
                     else -> sel in (u.tags[f.absolutePath] ?: emptyList())
                 }
         }.let { l -> if (sel == SEL_RECENT) l.sortedByDescending { u.recent[it.f.absolutePath] ?: 0L } else l }
     }
-    val sensitive = remember(all, u.notSensitive) { all.filter { it.sensitive != null && it.f.absolutePath !in u.notSensitive } }
+    val sensitive = remember(all, u.notSensitive, u.markedSensitive) { all.filter { it.sens } }
     val filtered = storage != "Alle" || type != "Alle" || size != "Alle" || sel != SEL_ALL
+    // Back (gesture and arrow): first the search, then all filters, then out of Dokumente — the same in every area
+    fun clearFilters() { storage = "Alle"; type = "Alle"; size = "Alle"; sel = SEL_ALL }
+    BackHandler(enabled = filtered && search == null && !showAll) { clearFilters() }
 
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                navigationIcon = { IconButton(onClick = { if (search != null) search = null else if (showAll) showAll = false else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
-                title = {
-                    if (search != null) OutlinedTextField(search!!, { search = it }, singleLine = true, placeholder = { Text("In Dokumenten suchen") }, modifier = Modifier.fillMaxWidth())
-                    else Text(if (showAll) "Alle Dokumente" else "Dokumente")
-                },
+                navigationIcon = { IconButton(onClick = { if (search != null) search = null else if (showAll) showAll = false else if (filtered) clearFilters() else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
+                title = { com.multiapp.ui.TitleText(if (showAll) "Alle Dokumente" else "Dokumente") },
                 actions = {
                     if (search == null) IconButton(onClick = { search = "" }) { Icon(Icons.Rounded.Search, "In Dokumenten suchen") }
                     IconButton(onClick = { Docs.change(ctx) { it.copy(view = (it.view + 1) % 3) } }) {
@@ -228,19 +231,19 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                                 DropdownMenuItem(text = { Text(l) }, leadingIcon = { RadioButton(u.view == i, null) }, onClick = { menu = false; Docs.change(ctx) { it.copy(view = i) } })
                             }
                             HorizontalDivider()
-                            @Composable fun check(t: String, on: Boolean, fn: (Docs.User) -> Docs.User) =
-                                DropdownMenuItem(text = { Text(t) }, trailingIcon = { Checkbox(on, null) }, onClick = { Docs.change(ctx, fn) })
+                            // one line each: the menu gets wider instead of breaking the words
+                            @Composable fun check(t: String, on: Boolean, fn: (Docs.User) -> Docs.User) = com.multiapp.ui.MenuCheck(t, on) { Docs.change(ctx, fn) }
                             check("Nach Ordner gruppieren", u.groupFolders) { it.copy(groupFolders = !it.groupFolders) }
                             check("Erste Seite in der Liste", u.listThumbs) { it.copy(listThumbs = !it.listThumbs) }
                             check("Leere Dateien zeigen", u.showEmpty) { it.copy(showEmpty = !it.showEmpty) }
                             check("Hinweis: leere Dateien aufräumen", u.emptyCard) { it.copy(emptyCard = !it.emptyCard) }
                             check("Hinweis: Passwörter und Schlüssel", u.sensitiveHint) { it.copy(sensitiveHint = !it.sensitiveHint) }
                             HorizontalDivider()
-                            DropdownMenuItem(text = { Text("Leere Dateien aufräumen …") }, leadingIcon = { Icon(Icons.Rounded.DeleteSweep, null) }, onClick = { menu = false; cleanAsk = true })
-                            DropdownMenuItem(text = { Text("Suchverzeichnis neu aufbauen") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = {
+                            com.multiapp.ui.MenuLine("Leere Dateien aufräumen …", Icons.Rounded.DeleteSweep) { menu = false; cleanAsk = true }
+                            com.multiapp.ui.MenuLine("Suchverzeichnis neu aufbauen", Icons.Rounded.Refresh) {
                                 menu = false
                                 scope.launch { withContext(Dispatchers.IO) { DocIndex.clear(ctx); raw?.let { DocIndex.update(ctx, it) } } }
-                            })
+                            }
                             DropdownMenuItem(text = { Text("Als Dateiliste") }, leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, onClick = { menu = false; onFiles() })
                             HelpMenuItem(Mod.DATEIEN) { menu = false }
                         }
@@ -260,7 +263,10 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                 }
             }
             val q = search
-            if (q != null) { DocSearch(q, all, ::open); return@Column }
+            if (q != null) {
+                com.multiapp.ui.SearchField(q, { search = it }, "In Dokumenten suchen", onClose = { search = null })
+                DocSearch(q, all, ::open); return@Column
+            }
             val tags = Docs.allTags()
             val sections = listOf(
                 FilterSection("Auswahl", listOf(SEL_ALL, SEL_FAV, SEL_RECENT) + (if (sensitive.isNotEmpty()) listOf(SEL_SENS) else emptyList()) + tags, sel) { sel = it },
@@ -268,9 +274,12 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                 FilterSection("Speicher", storageOptions(vols), storage) { storage = it },
                 FilterSection("Größe", listOf("Alle", "Leer", "Unter 1 MB", "Über 10 MB"), size) { size = it },
             )
+            // the filter rows slide away while scrolling down and come back as soon as you scroll up
+            val hide = com.multiapp.ui.rememberHideOnScroll()
+            var sheet by remember { mutableStateOf(false) }
+            com.multiapp.ui.ScrollAway(hide) {
             // one row: a small filter button, then each type with its count (tap = only that type)
             val counts = remember(all) { all.groupingBy { Docs.type(it.f) }.eachCount() }
-            var sheet by remember { mutableStateOf(false) }
             val others = sections.filter { it.active && it.title != "Typ" }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = rs(8), color = if (others.isNotEmpty()) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
@@ -301,7 +310,9 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                         trailingIcon = { Icon(Icons.Rounded.Close, "Filter ${f.title} entfernen", Modifier.size(16.dp)) })
                 }
             }
+            }
             if (sheet) FilterSheet(sections) { sheet = false }
+            Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
             when {
                 infos == null -> Text("Suche Dokumente …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 all.isEmpty() -> EmptyState(Icons.Rounded.Description, Color(0xFF4B9E4F), "Keine Dokumente gefunden",
@@ -337,6 +348,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                             onAll = { sel = SEL_RECENT })
                     }
                 }
+            }
             }
         }
     }
@@ -383,7 +395,7 @@ private fun DocRow(d: DocInfo, u: Docs.User, onOpen: () -> Unit, onTags: () -> U
     val ctx = LocalContext.current
     val f = d.f
     var m by remember { mutableStateOf(false) }
-    val sens = d.sensitive != null && f.absolutePath !in u.notSensitive
+    val sens = d.sens
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { m = true }).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
         .then(if (d.empty) Modifier.background(Color.Transparent) else Modifier), verticalAlignment = Alignment.CenterVertically) {
         Box {
@@ -417,7 +429,9 @@ private fun DocRow(d: DocInfo, u: Docs.User, onOpen: () -> Unit, onTags: () -> U
             DropdownMenuItem(text = { Text("Im Ordner zeigen") }, leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, onClick = { m = false; f.parentFile?.let(onDir) })
             DropdownMenuItem(text = { Text("In den Tresor") }, leadingIcon = { Icon(Icons.Rounded.Lock, null) }, onClick = { m = false; nav.jump(Mod.TRESOR, "add:" + f.absolutePath) })
             if (sens) DropdownMenuItem(text = { Text("Nicht sensibel") }, leadingIcon = { Icon(Icons.Rounded.DoNotDisturbOn, null) },
-                onClick = { m = false; Docs.change(ctx) { it.copy(notSensitive = it.notSensitive + f.absolutePath) } })
+                onClick = { m = false; Docs.change(ctx) { it.copy(notSensitive = it.notSensitive + f.absolutePath, markedSensitive = it.markedSensitive - f.absolutePath) } })
+            else DropdownMenuItem(text = { Text("Als sensibel markieren") }, leadingIcon = { Icon(Icons.Rounded.Key, null) },
+                onClick = { m = false; Docs.change(ctx) { it.copy(markedSensitive = it.markedSensitive + f.absolutePath, notSensitive = it.notSensitive - f.absolutePath) } })
             DropdownMenuItem(text = { Text("In den Papierkorb") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = {
                 m = false
                 if (FileOps.moveToTrash(ctx, f)) { toast(ctx, "In den Papierkorb verschoben"); onChanged() } else toast(ctx, "Konnte nicht verschoben werden")
@@ -598,7 +612,7 @@ private fun DocSearch(q: String, all: List<DocInfo>, onOpen: (File) -> Unit) {
     }
     val byName = remember(q, all) { if (q.isBlank()) emptyList() else all.filter { it.name.contains(q, true) || it.f.name.contains(q, true) || (it.f.parentFile?.name ?: "").contains(q, true) } }
     val names = remember(all) { all.associate { it.f.absolutePath to it.name } }
-    val hidden = remember(all, Docs.user.notSensitive) { all.filter { it.hide }.map { it.f.absolutePath }.toSet() }
+    val hidden = remember(all, Docs.user.notSensitive, Docs.user.markedSensitive) { all.filter { it.hide }.map { it.f.absolutePath }.toSet() }
     Column {
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!inName, { inName = false }, label = { Text("Im Inhalt · ${hits?.map { it.file }?.distinct()?.size ?: "…"}") })

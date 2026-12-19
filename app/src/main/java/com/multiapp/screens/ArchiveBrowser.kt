@@ -182,7 +182,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
             if (selected.isNotEmpty()) TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                 navigationIcon = { IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Rounded.Close, "Auswahl aufheben") } },
-                title = { Text("${selected.size} ausgewählt") },
+                title = { com.multiapp.ui.TitleText("${selected.size} ausgewählt") },
                 actions = {
                     IconButton(onClick = { selected = items.map { it.path }.toSet() }) { Icon(Icons.Rounded.SelectAll, "Alle auswählen") }
                     IconButton(onClick = { extract(selected) }) { Icon(Icons.Rounded.Unarchive, "Auswahl entpacken") }

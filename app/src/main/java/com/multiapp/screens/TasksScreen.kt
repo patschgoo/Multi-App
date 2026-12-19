@@ -241,9 +241,7 @@ fun TasksScreen(nav: Nav) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             find?.let { q ->
-                OutlinedTextField(q, { find = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), singleLine = true,
-                    placeholder = { Text("In allen Listen suchen") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    trailingIcon = { IconButton(onClick = { find = null }) { Icon(Icons.Rounded.Close, "Suche schließen") } })
+                com.multiapp.ui.SearchField(q, { find = it }, "In allen Listen suchen", onClose = { find = null })
             }
             // the four smart lists as equal tiles with their counts, own lists in one chip row below
             val openCount: (String) -> Int = { f ->

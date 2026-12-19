@@ -130,6 +130,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             Mod.GALERIE -> com.multiapp.screens.GalleryScreen(n)
                             Mod.EINSTELLUNGEN -> SettingsScreen(n)
                             Mod.BIBLIOTHEK -> com.multiapp.screens.LibraryScreen(n)
+                            Mod.MUSIK -> com.multiapp.screens.MusicScreen(n)
                         }
                     }
                     }

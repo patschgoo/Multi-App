@@ -19,7 +19,7 @@ object Help {
 
     /** Help chapter for each area of the app, for "Hilfe zu …" in its menu. */
     val forModule = mapOf("KALENDER" to "kalender", "AUFGABEN" to "aufgaben", "NOTIZEN" to "notizen", "DATEIEN" to "dateien",
-        "RECHNER" to "rechner", "UHR" to "uhr", "ARCHIVE" to "archive", "APPS" to "apps", "WERKZEUGE" to "werkzeuge", "TRESOR" to "tresor", "GALERIE" to "galerie", "BIBLIOTHEK" to "bibliothek", "EINSTELLUNGEN" to "einstellungen")
+        "RECHNER" to "rechner", "UHR" to "uhr", "ARCHIVE" to "archive", "APPS" to "apps", "WERKZEUGE" to "werkzeuge", "TRESOR" to "tresor", "GALERIE" to "galerie", "BIBLIOTHEK" to "bibliothek", "MUSIK" to "musik", "EINSTELLUNGEN" to "einstellungen")
 
     /** Small symbols that tips show inline, written as {name} in the text. */
     val symbolWords = mapOf("add" to "Plus", "apps" to "Raster", "search" to "Lupe", "eye" to "Auge", "tune" to "Regler", "more" to "Mehr", "palette" to "Palette")
@@ -90,6 +90,11 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Suchfeld als breites Feld unter der Leiste (Dokumente, Musik, Bibliothek, Galerie, Dateien, Aufgaben, Tresor); Titel passen immer in eine Zeile",
+        "Zurück schließt erst die Suche, dann die Filter (z. B. Sensibel) und verlässt erst danach die Ansicht, mit Geste und Pfeil",
+        "Sensible Dateien besser erkannt (Base64-Schlüssel, einzelne Passwörter, Namen wie Zugang oder Login) und von Hand markierbar",
+        "Filterzeile und „Zuletzt geöffnet“ scrollen mit, die Filterzeile kommt beim Hochscrollen zurück; ⋮-Menü in Dokumente einzeilig",
+        "Neue Kachel Musik (ausgeblendet, unter Startseite › Kacheln einblenden): zeigt, was läuft, mit Abspielen/Pause direkt auf der Kachel",
         "Scanner wie Docs+: Scan | Text mit Zeile antippen zum Kopieren und korrigierbarem Text, „Verbessern“ (Schatten, Falten, Finger, Helligkeit, Kontrast, Schärfe), Modi Buch, Ausweis und Whiteboard, speichern als PDF, JPG, PNG, Word oder Text, drucken, „Scan bearbeiten“ im PDF und Scanner-Einstellungen",
         "Texterkennung und QR-Codes schicken keine Statistik mehr an Google",
         "Dateien schöner: Bilder und Videos als Galerie (jeweils nur ihre Art), Installierbar mit App-Symbolen, Archive mit Typ und Entpacken, Screenshots als Hochformat-Vorschauen nach App, Neu und Downloads nach Tagen, Groß mit Balken, Papierkorb mit restlichen Tagen; überall „Als Dateiliste“",
@@ -225,6 +230,7 @@ object Help {
             "Offline" to "Alles wird nur auf dem Handy gelesen; nichts wird heruntergeladen, außer du nutzt „Online suchen“ oder schaltest die automatische Online-Suche für Titelbilder ein. Serien, Regale und Titelbilder stehen in der App (library.json).",
         )),
         HelpTopic("musik", "Musik und Hörbücher", "Dateien › Audio als Musik-Bibliothek mit großem Player", listOf(
+            "Kachel" to "Die Kachel Musik ist zuerst ausgeblendet (wie Bibliothek) und lässt sich auf der Startseite einblenden. Sie zeigt den laufenden Titel und hat Abspielen/Pause direkt auf der Kachel.",
             "Wo" to "Dateien › Audio zeigt deine Musik als Bibliothek: Start mit Regalen (Weiterhören, Zuletzt gespielt, Hörbücher und Podcasts, Neu hinzugefügt, Meistgespielt) und Reiter für Titel, Alben, Künstler, Ordner und Playlists. {more} › „Als Dateiliste“ zeigt die einfache Liste, der Chip „Musik-Bibliothek“ dort führt zurück.",
             "Klingeltöne" to "Klingel-, Benachrichtigungs- und Wecktöne sind ausgeblendet. {more} › „Klingel- und Systemtöne zeigen“ blendet sie ein, oder Filter › Art › Töne.",
             "Alben" to "Titel stehen in der Reihenfolge der Titelnummer. Haben die Dateien Tags, bietet die Albumseite an, die Dateien danach umzubenennen („04 - Titel.mp3“), mit Vorschau vorher.",
@@ -240,7 +246,7 @@ object Help {
             "Namen" to "Lange Nummern am Anfang und Unterstriche verschwinden aus der Anzeige, „Kein Titel“-Texte heißen nach ihrer ersten Zeile, Export-Ordner wie „2026-12-18 211606“ heißen „Export vom 18.12.2026, 21:16“. Die Dateien selbst bleiben unverändert.",
             "Favoriten und Tags" to "Stern antippen merkt ein Dokument. Lange tippen › „Tags“ vergibt eigene farbige Schlagworte.",
             "Suche im Inhalt" to "Die Suche findet Wörter auch im Text von PDF, Word, Tabellen, Folien und Textdateien, mit Seite oder Zeile. Das Suchverzeichnis liegt nur in der App und wird beim Laden aufgefrischt; {more} › „Suchverzeichnis neu aufbauen“.",
-            "Sensible Dateien" to "Dateien mit Passwörtern, Schlüsseln oder Keystores (nach Name und Inhalt, nur auf dem Handy geprüft, nichts wird gesendet) bekommen ein Schloss. Der Hinweis bietet „In den Tresor“ an; „Nicht mehr fragen“ blendet ihn aus.",
+            "Sensible Dateien" to "Dateien mit Passwörtern, Schlüsseln oder Keystores (nach Name und Inhalt, nur auf dem Handy geprüft, nichts wird gesendet) bekommen ein Schloss. Der Hinweis bietet „In den Tresor“ an; „Nicht mehr fragen“ blendet ihn aus. Erkannt werden auch Schlüssel als Base64 (beginnen mit „MII…“) und Dateien, die nur ein Passwort enthalten. Lange drücken › „Als sensibel markieren“ oder „Nicht sensibel“ korrigiert die Prüfung von Hand.",
             "Leere Dateien" to "Werden grau mit „Leer“ gezeigt. {more} › „Leere Dateien zeigen“ blendet sie aus, „Leere Dateien aufräumen …“ legt sie nach Rückfrage in den Papierkorb.",
             "Geöffnete Dokumente" to "Texte öffnen in der Leseansicht (Stift oben = bearbeiten). Word: „Seite“ zeigt A4-Seiten mit Seitenzahlen (zoomen mit zwei Fingern), „Lesen“ fließt wie ein E-Book. Folien: „Folie“ einzeln zum Wischen mit Leiste unten, „Alle“ untereinander, „Vorführen“ im Vollbild (tippen = weiter). Tabellen: feste Kopfzeile und erste Spalte, Zahlen rechtsbündig, Blätter unten, oder „Karten“ je Zeile. Oben eine Infokarte mit Seiten, Wörtern, Lesezeit und „Zuletzt bei …“.",
         )),

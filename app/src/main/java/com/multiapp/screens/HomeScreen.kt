@@ -100,6 +100,8 @@ import com.multiapp.data.Release
 import com.multiapp.data.Store
 import com.multiapp.data.Updater
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -391,6 +393,13 @@ private fun Tile(m: Mod, info: String, modifier: Modifier, cols: Int, onLong: ()
                     }
                 }
             }
+            // Musik tile: play/pause right on the tile while something is loaded
+            if (m == Mod.MUSIK && com.multiapp.data.Music.current != null) {
+                IconButton(onClick = { com.multiapp.data.Music.toggle() }, modifier = Modifier.align(if (cols != 3 && (h < 104.dp || cols == 1 || size == 0)) Alignment.CenterEnd else Alignment.TopEnd).padding(2.dp)) {
+                    Icon(if (com.multiapp.data.Music.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (com.multiapp.data.Music.playing) "Pause" else "Abspielen", tint = tint)
+                }
+            }
         }
     }
 }
@@ -437,6 +446,10 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     }
     Mod.EINSTELLUNGEN -> "Aussehen, Sperre, Sicherung"
     Mod.BIBLIOTHEK -> com.multiapp.data.Library.tileText()
+    Mod.MUSIK -> com.multiapp.data.Music.current?.let { f ->
+        val t = com.multiapp.data.AudioLib.tracks.firstOrNull { it.file == f }
+        (if (com.multiapp.data.Music.playing) "▶ " else "⏸ ") + (t?.let { if (it.artist.isBlank()) it.title else "${it.title} · ${it.artist}" } ?: f.nameWithoutExtension)
+    } ?: com.multiapp.data.AudioLib.tracks.size.let { if (it == 0) "Musik-Bibliothek" else "$it Titel" }
 }
 
 /** Names of the tile symbols for TalkBack. */

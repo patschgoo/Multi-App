@@ -30,6 +30,8 @@ object Docs {
         val showEmpty: Boolean = true,
         val emptyCard: Boolean = false,
         val notSensitive: Set<String> = emptySet(),
+        /** marked by hand as passwords or keys (long press › „Als sensibel markieren“) */
+        val markedSensitive: Set<String> = emptySet(),
         val sensitiveHint: Boolean = true,
         val collapsed: Set<String> = emptySet(),
         /** plain file list instead of the Dokumente overview */
@@ -56,7 +58,7 @@ object Docs {
             fav = set("fav"),
             tags = o.optJSONObject("tags")?.let { j -> j.keys().asSequence().associateWith { k -> j.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList() } } ?: emptyMap(),
             view = o.optInt("view"), allGrid = o.optBoolean("allGrid"), groupFolders = o.optBoolean("groupFolders"), listThumbs = o.optBoolean("listThumbs"),
-            showEmpty = o.optBoolean("showEmpty", true), emptyCard = o.optBoolean("emptyCard"), notSensitive = set("notSensitive"),
+            showEmpty = o.optBoolean("showEmpty", true), emptyCard = o.optBoolean("emptyCard"), notSensitive = set("notSensitive"), markedSensitive = set("markedSensitive"),
             sensitiveHint = o.optBoolean("sensitiveHint", true), collapsed = set("collapsed"), asFiles = o.optBoolean("asFiles"), wordPage = o.optBoolean("wordPage", true),
         )
     }
@@ -68,7 +70,7 @@ object Docs {
         o.put("recent", JSONObject(u.recent)); o.put("fav", JSONArray(u.fav.toList()))
         o.put("tags", JSONObject().apply { u.tags.forEach { (k, v) -> put(k, JSONArray(v)) } })
         o.put("view", u.view); o.put("allGrid", u.allGrid); o.put("groupFolders", u.groupFolders); o.put("listThumbs", u.listThumbs)
-        o.put("showEmpty", u.showEmpty); o.put("emptyCard", u.emptyCard); o.put("notSensitive", JSONArray(u.notSensitive.toList()))
+        o.put("showEmpty", u.showEmpty); o.put("emptyCard", u.emptyCard); o.put("notSensitive", JSONArray(u.notSensitive.toList())); o.put("markedSensitive", JSONArray(u.markedSensitive.toList()))
         o.put("sensitiveHint", u.sensitiveHint); o.put("collapsed", JSONArray(u.collapsed.toList())); o.put("asFiles", u.asFiles); o.put("wordPage", u.wordPage)
         val text = o.toString()
         io.execute { runCatching { val t = File(f.parentFile, f.name + ".tmp"); t.writeText(text); t.renameTo(f) } }
@@ -145,7 +147,7 @@ object Docs {
 
     // ------------------------------------------------------------------ sensitive files (checked on the phone only)
 
-    private val SENS_NAME = Regex("(passw(or)?(d|t)|kennwort|keystore|secret|geheim|token|private[ _-]?key|credentials|zugangsdaten|recovery|seed[ _-]?phrase|backup[ _-]?codes|\\bpins?\\b|\\btans?\\b|\\bpuk\\b|2fa)",
+    private val SENS_NAME = Regex("(passw(or)?(d|t)|kennwort|keystore|secret|geheim|token|private[ _-]?key|credentials|zugangsdaten|recovery|seed[ _-]?phrase|backup[ _-]?codes|\\bpins?\\b|\\btans?\\b|\\bpuk\\b|2fa|\\bkeys?\\b|schlüssel|\\blogins?\\b|zugang|anmeldedaten|cd[ _-]?key|lizenzschlüssel)",
         RegexOption.IGNORE_CASE)
     private val SENS_EXT = setOf("jks", "keystore", "p12", "pfx", "pem", "key", "kdbx", "ppk")
     private val SENS_TEXT = listOf(
@@ -155,6 +157,24 @@ object Docs {
         // ACCOUNT_KEY: …, SITE_KEY = …, client_secret: … followed by a long random value (also on the next line)
         Regex("(?i)\\b[a-z0-9]*[_-]?(key|secret|token)\\s*[:=]\\s*[A-Za-z0-9_+/=.-]{16,}"),
     )
+
+    /** A key or certificate saved as Base64 text (DER starts with "MII…"), at least 200 characters long. */
+    private val BASE64_KEY = Regex("MII[A-Za-z0-9+/]{60,}[A-Za-z0-9+/=\\s]{140,}")
+    private val TOKEN = Regex("^[A-Za-z0-9!@#$%^&*()_+\\-=.,:;?/~|]{10,128}$")
+
+    /**
+     * A small file that holds nothing but one to three random-looking words, like a saved password:
+     * no spaces, at least 14 characters with digits and three kinds of characters, not a web address. Pure.
+     */
+    fun looksLikePasswords(text: String): Boolean {
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty() || lines.size > 3) return false
+        return lines.all { l ->
+            TOKEN.matches(l) && !l.contains("://") && !l.startsWith("www.", true) &&
+                l.length >= 14 && l.any { it.isDigit() } &&
+                listOf(l.any { it.isUpperCase() }, l.any { it.isLowerCase() }, l.any { it.isDigit() }, l.any { !it.isLetterOrDigit() }).count { it } >= 3
+        }
+    }
 
     /** Why a file looks sensitive, or null. Name and type always; the text of small text files too. Nothing leaves the phone. */
     fun sensitiveReason(f: File): String? {
@@ -167,6 +187,8 @@ object Docs {
             if (SENS_TEXT[1].containsMatchIn(t)) return "Passwort im Text"
             if (SENS_TEXT[2].containsMatchIn(t)) return "IBAN im Text"
             if (SENS_TEXT[3].containsMatchIn(t)) return "Schlüssel im Text"
+            if (BASE64_KEY.containsMatchIn(t)) return "Schlüssel als Base64"
+            if (looksLikePasswords(t)) return "sieht aus wie ein Passwort"
         }
         return null
     }

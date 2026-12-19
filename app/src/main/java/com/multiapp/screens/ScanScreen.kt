@@ -429,7 +429,7 @@ private fun CropView(page: ScanPage, onBack: () -> Unit, onDone: (List<Pt>) -> U
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Ränder anpassen") },
+                title = { com.multiapp.ui.TitleText("Ränder anpassen") },
                 navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 actions = {
                     TextButton({ corners = page.corners ?: Pipeline.FULL }) { Text("Zurücksetzen") }

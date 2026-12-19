@@ -167,9 +167,10 @@ fun CleanCard(title: String, sub: String, button: String, onClick: () -> Unit) {
 /** Real app icon and name, a status pill and the fitting button: Aktualisieren, Öffnen, Installieren. */
 @Composable
 fun InstallerCards(files: List<File>, infos: Map<String, ApkInfo?>, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit,
-                   onInstall: (File) -> Unit, onLaunch: (String) -> Unit) {
+                   head: @Composable () -> Unit = {}, onInstall: (File) -> Unit, onLaunch: (String) -> Unit) {
     val ctx = LocalContext.current
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+        item(key = "head") { head() }
         items(files, key = { it.absolutePath }) { f ->
             val info = infos[f.absolutePath]
             FileRow(f, selected, onClick, onLong,
@@ -223,8 +224,10 @@ private fun archiveColor(t: String): Color = when {
 
 /** Type badge, how many files and folders, a lock for a password, and „Entpacken“. */
 @Composable
-fun ArchiveRows(files: List<File>, sums: Map<String, ArchiveOps.Summary?>, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit, onExtract: (File) -> Unit) {
+fun ArchiveRows(files: List<File>, sums: Map<String, ArchiveOps.Summary?>, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit,
+                head: @Composable () -> Unit = {}, onExtract: (File) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+        item(key = "head") { head() }
         items(files, key = { it.absolutePath }) { f ->
             val t = archiveType(f)
             val s = sums[f.absolutePath]
@@ -282,9 +285,10 @@ fun ShotGrid(files: List<File>, apps: Boolean, selected: Set<File>, onClick: (Fi
 /** Files grouped by [group] (in the order they come), with previews. [footer] goes at the end (e.g. a clean-up card). */
 @Composable
 fun DayList(files: List<File>, group: (File) -> String, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit,
-            sub: (File) -> String, footer: (LazyListScope.() -> Unit)? = null) {
+            sub: (File) -> String, head: @Composable () -> Unit = {}, footer: (LazyListScope.() -> Unit)? = null) {
     val groups = remember(files) { files.groupBy(group) }
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+        item(key = "head") { head() }
         groups.forEach { (g, l) ->
             item(key = "h$g") { GroupHead(g, l.size) }
             items(l, key = { it.absolutePath }) { f -> FileRow(f, selected, onClick, onLong, sub = { SubText(sub(f)) }) }
