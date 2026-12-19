@@ -142,13 +142,14 @@ fun DesignedCover(title: String, sub: String, modifier: Modifier) {
             Text(title.trim().take(1).uppercase(), Modifier.align(Alignment.Center), color = Color.White, fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold, fontSize = (maxWidth.value * 0.45f).sp)
         } else {
-            val big = maxWidth.value / 7.5f
-            Column(Modifier.fillMaxSize().padding(horizontal = maxWidth * 0.09f, vertical = maxHeight * 0.1f)) {
+            val mw = maxWidth; val mh = maxHeight
+            val big = mw.value / 7.5f
+            Column(Modifier.fillMaxSize().padding(horizontal = mw * 0.09f, vertical = mh * 0.1f)) {
                 Text(title, color = Color.White, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = big.sp, lineHeight = (big * 1.15f).sp,
                     maxLines = 5, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.weight(1f))
                 if (sub.isNotBlank()) Text(sub, color = accent, fontSize = (big * 0.62f).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Box(Modifier.padding(top = 6.dp).width(maxWidth * 0.22f).height(2.dp).background(accent))
+                Box(Modifier.padding(top = 6.dp).width(mw * 0.22f).height(2.dp).background(accent))
             }
         }
     }

@@ -103,7 +103,8 @@ object CoverFinder {
 
         fun bytes(i: Int): ByteArray? {
             loaded[i]?.let { return it }
-            if (zip != null) return runCatching { zip.getInputStream(zipNames!![i]).use { it.readBytes() } }.getOrNull()
+            val z = zip
+            if (z != null) return runCatching { z.getInputStream(zipNames!![i]).use { it.readBytes() } }.getOrNull()
             preload(listOf(i))
             return loaded[i]
         }
