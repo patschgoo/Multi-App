@@ -258,6 +258,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     var leaveOnClose by remember { mutableStateOf(false) }
     // The scanner was opened from another area (Werkzeuge › Scannen)
     var scanFromOutside by remember { mutableStateOf(false) }
+    var scanToText by remember { mutableStateOf(false) }
     fun enter(dir: File, back: FView?) { entry = dir to back; view = FView.Dir(dir) }
     var selected by remember { mutableStateOf(setOf<File>()) }
     // what the open view shows right now, for „Alle auswählen“ and „Auswahl umkehren“ (not state: read only on tap)
@@ -335,6 +336,10 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
         nav.takeFor(com.multiapp.ui.Mod.DATEIEN)?.let { a ->
             if (a.startsWith("dir:")) enter(File(a.removePrefix("dir:")), null)
             if (a == "scan") { scanning = true; scanFromOutside = true }
+            // shortcuts and widget (p6 item 10): "Scan zu Text" opens on the Text tab, "Letzter Scan" opens the last saved one
+            if (a == "scantext") { scanning = true; scanFromOutside = true; scanToText = true }
+            if (a == "lastscan") com.multiapp.data.scan.ScanShortcuts.openLast(ctx) { f -> enter(f.parentFile ?: FileOps.root, null)
+                com.multiapp.screens.viewers.Viewers.kind(f)?.let { k -> com.multiapp.data.Opened.add(ctx, f); viewer = k to f; leaveOnClose = true } }
             if (a == "net") view = FView.Net
             if (a.startsWith("open:")) File(a.removePrefix("open:")).takeIf { it.isFile }?.let { f ->
                 enter(f.parentFile ?: FileOps.root, null)
@@ -393,8 +398,9 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
         return
     }
     if (scanning) {
-        ScanScreen(onClose = { scanning = false; if (scanFromOutside) { scanFromOutside = false; nav.back() } }) { f ->
+        ScanScreen(onClose = { scanning = false; scanToText = false; if (scanFromOutside) { scanFromOutside = false; nav.back() } }, toText = scanToText) { f ->
             scanning = false
+            scanToText = false
             refresh++
             if (f != null) enter(f.parentFile ?: FileOps.root, if (scanFromOutside) null else FView.Home)
             scanFromOutside = false

@@ -105,6 +105,8 @@ object Backup {
         images.forEach { f ->
             z.putNextEntry(ZipEntry(IMAGES + f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry()
         }
+        // scan pages for "Scan bearbeiten" (p6 item 11)
+        runCatching { com.multiapp.data.scan.ScanStore.toZip(z) }
         z.finish()
         z.flush()
     }
@@ -150,6 +152,8 @@ object Backup {
                 e.name == VERSIONS -> versions = z.readBytes().toString(Charsets.UTF_8)
                 e.name == SETTINGS -> settings = z.readBytes().toString(Charsets.UTF_8)
                 e.name == NESTED && json == null && nested == null -> nested = parse(KeepOpen(z), pw, stage)
+                e.name.startsWith(com.multiapp.data.scan.ScanStore.ZIP) && !e.isDirectory && stage != null ->
+                    com.multiapp.data.scan.ScanStore.fromZip(z, e.name, stage)
                 e.name.startsWith(IMAGES) && !e.isDirectory && imgDir != null -> {
                     val name = File(e.name).name
                     if (name.isNotEmpty() && name != "." && name != "..") FileOutputStream(File(imgDir, name)).use { z.copyTo(it) }
@@ -188,6 +192,7 @@ object Backup {
                 val d = File(dir, f.name)
                 if (!f.renameTo(d)) { f.copyTo(d, overwrite = true); f.delete() }
             }
+            c.images?.parentFile?.let { runCatching { com.multiapp.data.scan.ScanStore.restore(ctx, it) } }
         }
         return withContext(Dispatchers.Main) {
             val bad = Store.restore(c.json)

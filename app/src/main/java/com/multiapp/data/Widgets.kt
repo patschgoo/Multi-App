@@ -47,7 +47,7 @@ object Widgets {
 
     fun updateAll(ctx: Context) {
         val m = AppWidgetManager.getInstance(ctx)
-        listOf(TodayWidget::class.java, TasksWidget::class.java, NoteWidget::class.java, BookmarksWidget::class.java, ClockWidget::class.java).forEach { c ->
+        listOf(TodayWidget::class.java, TasksWidget::class.java, NoteWidget::class.java, BookmarksWidget::class.java, ClockWidget::class.java, com.multiapp.data.scan.ScanWidget::class.java).forEach { c ->
             val ids = m.getAppWidgetIds(ComponentName(ctx, c))
             if (ids.isNotEmpty()) update(ctx, m, c, ids)
         }
@@ -60,6 +60,7 @@ object Widgets {
             TasksWidget::class.java -> tasks(ctx)
             BookmarksWidget::class.java -> bookmarks(ctx)
             ClockWidget::class.java -> ClockWidget.views(ctx)
+            com.multiapp.data.scan.ScanWidget::class.java -> com.multiapp.data.scan.ScanShortcuts.views(ctx)
             else -> note(ctx)
         }
         ids.forEach { runCatching { m.updateAppWidget(it, views) } }
