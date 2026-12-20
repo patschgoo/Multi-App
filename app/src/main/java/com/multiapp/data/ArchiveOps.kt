@@ -499,7 +499,10 @@ object ArchiveOps {
     fun packFiles(files: List<File>, dest: File, password: String?, format: PackFormat = PackFormat.ZIP) {
         ArchiveJob.start("Packe ${dest.name}")
         try {
-            if (format == PackFormat.ZIP) {
+            val split = splitMb.takeIf { format == PackFormat.ZIP && it > 0 }
+            val note = comment.trim().takeIf { format == PackFormat.ZIP && it.isNotEmpty() }
+            if (split != null) zipSplit(files, dest, password, split.toLong() * 1024 * 1024, note)
+            else if (format == PackFormat.ZIP) {
                 val z = ZipFile(dest, password?.takeIf { it.isNotEmpty() }?.toCharArray())
                 val p = params(password)
                 files.forEachIndexed { i, f ->
@@ -508,10 +511,181 @@ object ArchiveOps {
                     if (f.isDirectory) z.addFolder(f, p) else z.addFile(f, p)
                     ArchiveJob.progress = (i + 1f) / files.size
                 }
+                if (note != null) z.setComment(note)
             } else sevenPack(files, dest, password, format)
             Store.addArchive(ArchiveEntry(dest.name, "Gepackt · ${files.size} Elemente" + if (!password.isNullOrEmpty()) " · Passwort" else "", "pack", path = dest.absolutePath))
         } catch (e: Exception) {
-            dest.delete(); if (ArchiveJob.cancelled) throw ArchiveCancelled(); throw e
+            dest.delete(); partsOf(dest).forEach { it.delete() }
+            if (ArchiveJob.cancelled) throw ArchiveCancelled(); throw e
+        } finally {
+            splitMb = 0; comment = ""
+            ArchiveJob.done()
+        }
+    }
+
+    /** Set by the Packen dialog for the next ZIP (picked 9B): part size in MB (0 = one file) and an archive comment. */
+    @Volatile var splitMb = 0
+    @Volatile var comment = ""
+
+    /** The other parts of a split ZIP: Name.z01, Name.z02 … (the last part is the .zip itself). */
+    fun partsOf(zip: File): List<File> {
+        val base = zip.name.substringBeforeLast('.')
+        return zip.parentFile?.listFiles { f -> f.name.matches(Regex(Regex.escape(base) + "\\.z\\d{2,}", RegexOption.IGNORE_CASE)) }?.toList().orEmpty()
+    }
+
+    /** Packs into a ZIP split into parts of [partBytes] (Name.z01, Name.z02 …, Name.zip). Folders keep their paths. */
+    private fun zipSplit(files: List<File>, dest: File, password: String?, partBytes: Long, note: String?) {
+        val items = mutableListOf<Pair<String, File>>()
+        fun walk(f: File, path: String) {
+            if (f.isDirectory) {
+                val kids = f.listFiles()?.sortedBy { it.name }.orEmpty()
+                if (kids.isEmpty()) items += "$path/" to f
+                kids.forEach { walk(it, "$path/${it.name}") }
+            } else items += path to f
+        }
+        files.forEach { walk(it, it.name) }
+        val split = net.lingala.zip4j.io.outputstream.SplitOutputStream(dest, partBytes.coerceAtLeast(65_536L))
+        ZipOutputStream(split, password?.takeIf { it.isNotEmpty() }?.toCharArray()).use { zos ->
+            items.forEachIndexed { i, (path, f) ->
+                ArchiveJob.check()
+                ArchiveJob.detail = f.name
+                val p = params(password).also { it.fileNameInZip = path; it.lastModifiedFileTime = f.lastModified() }
+                if (f.isDirectory) { p.isEncryptFiles = false; p.compressionMethod = net.lingala.zip4j.model.enums.CompressionMethod.STORE }
+                zos.putNextEntry(p)
+                if (f.isFile) FileInputStream(f).use { it.copyTo(zos) }
+                zos.closeEntry()
+                ArchiveJob.progress = (i + 1f) / items.size
+            }
+            if (note != null) zos.setComment(note)
+        }
+    }
+
+    /** ZIP-type archives can be changed in place; 7z by packing it again. Everything else only converts (picked 8A). */
+    fun canEdit(f: File) = f.isFile && f.extension.lowercase().let { it in ZIP4J || it == "7z" }
+
+    /**
+     * Adds [add] (files or folders) into [inside] („“ = top) and/or removes [remove] (with everything below folders).
+     * A copy of the old archive goes into the Papierkorb first. Blocking.
+     */
+    fun edit(ctx: Context, file: File, password: String?, add: List<File>, inside: String, remove: List<Entry>, all: List<Entry>) {
+        ArchiveJob.start(if (add.isNotEmpty()) "Füge zu ${file.name} hinzu" else "Entferne aus ${file.name}")
+        val work = File(ctx.cacheDir, "archive-edit/" + System.nanoTime())
+        try {
+            if (!file.inputStream().use { FileTrash.keepCopy(ctx, it, file.absolutePath) }) throw IllegalStateException("Sicherungskopie im Papierkorb ging nicht")
+            val gone = all.filter { e -> remove.any { r -> e.index == r.index || (r.isDir && e.path.startsWith(r.path + "/")) } }
+            if (file.extension.lowercase() in ZIP4J) {
+                val z = ZipFile(file)
+                password?.takeIf { it.isNotEmpty() }?.let { z.setPassword(it.toCharArray()) }
+                if (gone.isNotEmpty()) {
+                    val headers = z.fileHeaders
+                    val names = gone.mapNotNull { e -> headers.getOrNull(e.index)?.fileName }
+                    z.removeFiles(names)
+                }
+                val p = params(password).also { if (inside.isNotEmpty()) it.rootFolderNameInZip = inside.trim('/') }
+                add.forEachIndexed { i, f ->
+                    ArchiveJob.check(); ArchiveJob.detail = f.name
+                    if (f.isDirectory) z.addFolder(f, p) else z.addFile(f, p)
+                    ArchiveJob.progress = (i + 1f) / add.size.coerceAtLeast(1)
+                }
+            } else {
+                // 7z: unpack all, change, pack again into a new file, then swap
+                val tmp = File(work, "inhalt").apply { mkdirs() }
+                extractAllInto(file, password, tmp)
+                gone.forEach { File(tmp, it.path).deleteRecursively() }
+                val into = if (inside.isEmpty()) tmp else File(tmp, inside.trim('/')).apply { mkdirs() }
+                add.forEach { f -> ArchiveJob.check(); ArchiveJob.detail = f.name; f.copyRecursively(if (f.isDirectory) uniqueDir(into, f.name) else uniqueFile(into, f.name)) }
+                val out = File(work, "neu.7z")
+                ArchiveJob.title = "Packe ${file.name} neu"
+                sevenPack(tmp.listFiles()?.toList().orEmpty(), out, password, PackFormat.SEVEN_Z)
+                ArchiveJob.check()
+                if (!out.renameTo(file)) { out.copyTo(file, overwrite = true) }
+            }
+            Store.addArchive(ArchiveEntry(file.name, buildString {
+                if (add.isNotEmpty()) append("${add.size} hinzugefügt")
+                if (gone.isNotEmpty()) { if (isNotEmpty()) append(" · "); append("${remove.size} entfernt") }
+            }, "pack", path = file.absolutePath))
+        } catch (e: Exception) {
+            if (ArchiveJob.cancelled) throw ArchiveCancelled()
+            throw e
+        } finally {
+            work.deleteRecursively()
+            ArchiveJob.done()
+        }
+    }
+
+    /** Unpacks every entry (keeps the job running; used by edit and convert). */
+    private fun extractAllInto(file: File, password: String?, dest: File) {
+        val ext = file.extension.lowercase()
+        when (ext) {
+            in ZIP4J -> zipExtract(file, password, dest, test = false)
+            "xz", "txz", "lzma", "tlz" -> streamExtract(file, dest)
+            else -> sevenZip(file, password, dest, test = false)
+        }
+    }
+
+    /** Turns any readable archive (also RAR) into a new ZIP or 7z next to it; the original stays. Blocking. Returns the new file. */
+    fun convert(ctx: Context, file: File, password: String?, format: PackFormat, newPassword: String?): File {
+        val dest = uniqueFile(file.parentFile ?: downloads, baseName(file) + "." + format.ext)
+        ArchiveJob.start("Wandle ${file.name} in ${format.label} um")
+        val work = File(ctx.cacheDir, "archive-convert/" + System.nanoTime()).apply { mkdirs() }
+        try {
+            extractAllInto(file, password, work)
+            unpackInnerTar(work)
+            ArchiveJob.check()
+            ArchiveJob.title = "Packe ${dest.name}"; ArchiveJob.progress = 0f
+            val kids = work.listFiles()?.toList().orEmpty()
+            if (format == PackFormat.ZIP) {
+                val z = ZipFile(dest, newPassword?.takeIf { it.isNotEmpty() }?.toCharArray())
+                val p = params(newPassword)
+                kids.forEachIndexed { i, f -> ArchiveJob.check(); ArchiveJob.detail = f.name; if (f.isDirectory) z.addFolder(f, p) else z.addFile(f, p); ArchiveJob.progress = (i + 1f) / kids.size }
+            } else sevenPack(kids, dest, newPassword, format)
+            Store.addArchive(ArchiveEntry(dest.name, "Umgewandelt aus ${file.name}", "pack", path = dest.absolutePath))
+            return dest
+        } catch (e: Exception) {
+            dest.delete()
+            if (ArchiveJob.cancelled) throw ArchiveCancelled()
+            throw e
+        } finally {
+            work.deleteRecursively()
+            ArchiveJob.done()
+        }
+    }
+
+    /**
+     * „Reparieren“ for damaged ZIPs (picked 9B): reads entry by entry from the start and copies every readable file into
+     * „Name (repariert).zip“. Returns the new file and how many entries were rescued. Not possible for RAR.
+     */
+    fun repairZip(file: File, password: String?): Pair<File, Int> {
+        val dest = uniqueFile(file.parentFile ?: downloads, baseName(file) + " (repariert).zip")
+        ArchiveJob.start("Repariere ${file.name}")
+        var saved = 0
+        try {
+            val buf = ByteArray(64 * 1024)
+            ZipOutputStream(FileOutputStream(dest)).use { out ->
+                net.lingala.zip4j.io.inputstream.ZipInputStream(FileInputStream(file), password?.takeIf { it.isNotEmpty() }?.toCharArray()).use { zin ->
+                    while (true) {
+                        ArchiveJob.check()
+                        val h = runCatching { zin.nextEntry }.getOrNull() ?: break
+                        ArchiveJob.detail = h.fileName
+                        val tmp = File.createTempFile("rep", null)
+                        try {
+                            // read the whole entry first: a broken one must not end up half in the new ZIP
+                            val ok = runCatching { tmp.outputStream().use { o -> while (true) { val n = zin.read(buf); if (n < 0) break; o.write(buf, 0, n) } } }.isSuccess
+                            if (!ok) break
+                            val p = ZipParameters().also { it.fileNameInZip = h.fileName; it.lastModifiedFileTime = h.lastModifiedTimeEpoch }
+                            if (h.isDirectory) { p.compressionMethod = net.lingala.zip4j.model.enums.CompressionMethod.STORE; out.putNextEntry(p); out.closeEntry() }
+                            else { out.putNextEntry(p); FileInputStream(tmp).use { it.copyTo(out) }; out.closeEntry(); saved++ }
+                        } finally { tmp.delete() }
+                    }
+                }
+            }
+            if (saved == 0) { dest.delete(); throw IllegalStateException("Keine lesbaren Dateien gefunden") }
+            Store.addArchive(ArchiveEntry(dest.name, "Repariert · $saved Dateien gerettet", "test", path = dest.absolutePath))
+            return dest to saved
+        } catch (e: Exception) {
+            if (ArchiveJob.cancelled) { dest.delete(); throw ArchiveCancelled() }
+            if (saved == 0) dest.delete()
+            throw e
         } finally {
             ArchiveJob.done()
         }
@@ -571,7 +745,7 @@ object ArchiveOps {
 
     /** Packs documents picked with the system picker. */
     fun packUris(ctx: Context, uris: List<Uri>, dest: File, password: String?, format: PackFormat = PackFormat.ZIP) {
-        if (format != PackFormat.ZIP) {
+        if (format != PackFormat.ZIP || splitMb > 0 || comment.isNotBlank()) {
             val dir = File(ctx.cacheDir, "pack").apply { deleteRecursively(); mkdirs() }
             val copies = uris.mapIndexed { i, u ->
                 // The name comes from the other app: only its last part, never "..", so the copy stays in the folder

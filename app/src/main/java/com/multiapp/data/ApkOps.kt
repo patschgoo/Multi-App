@@ -54,9 +54,27 @@ object ApkOps {
 
     fun fileName(a: AppItem, bundle: Boolean) = safe("${a.label}_${a.version}") + if (bundle && a.splits.isNotEmpty()) ".apks" else ".apk"
 
-    /** Writes the APK (or .apks bundle with all split APKs) to Download/Apps apks. Returns the shown path. */
+    /** The folder chosen in Apps ⋮ › „Zielordner wählen“ (picked 11A), or null for Download/Apps apks. */
+    fun ownDir(): File? = Store.prefs.apkDir.takeIf { it.isNotEmpty() }?.let { File(it) }
+
+    /** Where exports go, as shown under „Ziel:“. */
+    fun targetLabel(): String = ownDir()?.let { d ->
+        val root = FileOps.root.absolutePath
+        if (d.absolutePath.startsWith(root)) d.absolutePath.removePrefix(root).trimStart('/').ifEmpty { "Interner Speicher" } else d.absolutePath
+    } ?: "Download/$FOLDER"
+
+    /** Writes the APK (or .apks bundle with all split APKs) to the chosen folder or Download/Apps apks. Returns the shown path. */
     fun export(ctx: Context, a: AppItem, bundle: Boolean): String {
         val name = fileName(a, bundle)
+        ownDir()?.let { dir ->
+            // own folder: written directly (needs „Zugriff auf alle Dateien“, which Dateien asks for anyway)
+            if (dir.isDirectory || dir.mkdirs()) {
+                val f = com.multiapp.data.ArchiveOps.uniqueFile(dir, name)
+                runCatching { f.outputStream().use { write(a, bundle, it) } }.onFailure { f.delete(); throw it }
+                android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.absolutePath), null, null)
+                return targetLabel() + "/" + f.name
+            }
+        }
         val v = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, if (name.endsWith(".apks")) "application/zip" else "application/vnd.android.package-archive")

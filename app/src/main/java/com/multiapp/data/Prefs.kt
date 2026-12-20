@@ -166,6 +166,11 @@ data class Prefs(
     val moveTargets: List<String> = emptyList(),
     /** own front actions of the selection bar per area and kind ("files:vid" -> ["gif", "trim", "move"]) */
     val selBars: Map<String, List<String>> = emptyMap(),
+    /** Apps sichern: own folder for exported APKs (picked 11A); empty = Download/Apps apks */
+    val apkDir: String = "",
+    /** Dateien › Cloud (picked 13A): off until turned on (online is opt-in); folders granted through Android's picker (tree uris) */
+    val cloudOn: Boolean = false,
+    val cloudDirs: List<String> = emptyList(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -198,6 +203,7 @@ data class Prefs(
         .put("filesParts", JSONArray(filesParts)).put("filesTiles", JSONArray(filesTiles)).put("filesHidden", JSONArray(filesHidden.toList()))
         .put("filesPerRow", filesPerRow).put("filesTools", filesTools).put("filesRecent", filesRecent).put("filesCounts", filesCounts).put("filesCompact", filesCompact)
         .put("byUse", JSONArray(byUse.toList())).put("moveTargets", JSONArray(moveTargets))
+        .put("apkDir", apkDir).put("cloudOn", cloudOn).put("cloudDirs", JSONArray(cloudDirs))
         .put("selBars", JSONObject().also { o -> selBars.forEach { (k, v) -> o.put(k, JSONArray(v)) } })
         .put("useCount", JSONObject().also { o -> useCount.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
         .put("usePins", JSONObject().also { o -> usePins.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
@@ -292,6 +298,9 @@ data class Prefs(
                 useCount = intMaps(o.optJSONObject("useCount")),
                 usePins = intMaps(o.optJSONObject("usePins")),
                 moveTargets = strs("moveTargets") ?: d.moveTargets,
+                apkDir = o.optString("apkDir", d.apkDir),
+                cloudOn = o.optBoolean("cloudOn", d.cloudOn),
+                cloudDirs = strs("cloudDirs") ?: d.cloudDirs,
                 selBars = o.optJSONObject("selBars")?.let { a -> a.keys().asSequence().associateWith { k -> a.optJSONArray(k)?.let { j -> (0 until j.length()).map { j.optString(it) } } ?: emptyList() } } ?: d.selBars,
             )
         }

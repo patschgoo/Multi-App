@@ -36,6 +36,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Healing
+import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -271,6 +276,9 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { access = FileOps.hasAccess(); refresh++ }
     var newFolder by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf<File?>(null) }
+    var batchRename by remember { mutableStateOf<List<File>?>(null) }
+    var newMenu by remember { mutableStateOf(false) }
+    var newFile by remember { mutableStateOf(false) }
     /** rename target that already exists: (file, new name) */
     var renameClash by remember { mutableStateOf<Pair<File, String>?>(null) }
     var pack by remember { mutableStateOf<List<File>?>(null) }
@@ -622,6 +630,13 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         add(com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "Entpacken nach …", enabled = sel.size == 1, key = "extractTo") {
                             val f = sel[0]; selected = emptySet(); extractTo = f; enter(f.parentFile ?: FileOps.root, view); toast(ctx, "Ordner wählen, dann „Hier“")
                         })
+                        // picked 8A / 9B: turn into ZIP or 7z (also RAR), rescue a damaged ZIP
+                        add(com.multiapp.ui.SelAction(Icons.Rounded.Transform, "Umwandeln", enabled = sel.size == 1, key = "convert") {
+                            val f = sel[0]; selected = emptySet(); arch.askConvert = f to null
+                        })
+                        add(com.multiapp.ui.SelAction(Icons.Rounded.Healing, "Reparieren", enabled = sel.size == 1 && sel[0].extension.equals("zip", true), key = "repair") {
+                            val f = sel[0]; selected = emptySet(); arch.repair(f) { refresh++ }
+                        })
                     }
                     if (apks) add(com.multiapp.ui.SelAction(Icons.Rounded.InstallMobile, "Installieren", key = "install") {
                         selected = emptySet(); sel.forEach { f -> Installers.install(ctx, f)?.let { toast(ctx, it) } }
@@ -662,7 +677,13 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     selected = emptySet(); if (inFolder) clip = sel to true else moveTo = sel to true
                 }
                 val common = listOf(
-                    com.multiapp.ui.SelAction(Icons.Rounded.DriveFileRenameOutline, "Umbenennen", enabled = sel.size == 1, key = "rename") { rename = sel.first(); selected = emptySet() },
+                    com.multiapp.ui.SelAction(Icons.Rounded.DriveFileRenameOutline, "Umbenennen", key = "rename") {
+                        if (sel.size == 1) rename = sel.first() else batchRename = sel; selected = emptySet()
+                    },
+                    com.multiapp.ui.SelAction(Icons.AutoMirrored.Rounded.OpenInNew, "Öffnen mit …", enabled = sel.size == 1 && sel[0].isFile, key = "openwith") {
+                        val f = sel[0]; selected = emptySet()
+                        if (!FileOps.openWith(ctx, f)) toast(ctx, "Keine App gefunden, die diese Datei öffnet")
+                    },
                     com.multiapp.ui.SelAction(Icons.Rounded.FolderZip, "Packen", key = "pack") { pack = sel; selected = emptySet() },
                     com.multiapp.ui.SelAction(Icons.Rounded.Lock, "In den Tresor", enabled = sel.all { it.isFile }, key = "safe") {
                         selected = emptySet(); nav.jump(Mod.TRESOR, "add:" + sel.joinToString("\n") { it.absolutePath })
@@ -713,8 +734,15 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
             }
         },
         floatingActionButton = {
-            if (view is FView.Dir && selected.isEmpty() && clip == null) FloatingActionButton(onClick = { newFolder = true }) {
-                Icon(Icons.Rounded.CreateNewFolder, "Neuer Ordner")
+            // „+“ offers a new folder or a new empty text file (picked 7A)
+            if (view is FView.Dir && selected.isEmpty() && clip == null) Box {
+                FloatingActionButton(onClick = { newMenu = true }) { Icon(Icons.Rounded.Add, "Neu") }
+                DropdownMenu(newMenu, { newMenu = false }) {
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) }, text = { Text("Neuer Ordner") },
+                        onClick = { newMenu = false; newFolder = true })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.AutoMirrored.Rounded.NoteAdd, null) }, text = { Text("Neue Datei (.txt)") },
+                        onClick = { newMenu = false; newFile = true })
+                }
             }
         },
     ) { pad ->
@@ -993,6 +1021,24 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
             if (File(v.dir, name.trim()).mkdirs()) refresh++ else toast(ctx, "Ordner konnte nicht erstellt werden")
         }
     }
+    if (newFile) NameDialog("Neue Datei", "Neu.txt") { name ->
+        newFile = false
+        val v = view
+        val n = name?.trim().orEmpty().let { if (it.isNotEmpty() && !it.contains('.')) "$it.txt" else it }
+        if (n.isNotEmpty() && v is FView.Dir) when {
+            n.contains('/') -> toast(ctx, "Der Name darf kein „/“ enthalten")
+            File(v.dir, n).exists() -> toast(ctx, "„$n“ gibt es hier schon")
+            else -> if (runCatching { File(v.dir, n).createNewFile() }.getOrDefault(false)) refresh++ else toast(ctx, "Datei konnte nicht erstellt werden")
+        }
+    }
+    batchRename?.let { files ->
+        BatchRenameDialog(files, onDismiss = { batchRename = null }) { done ->
+            refresh++
+            if (done.isNotEmpty()) com.multiapp.ui.Undo.show(if (done.size == 1) "1 Element umbenannt" else "${done.size} Elemente umbenannt") {
+                scope.launch { withContext(Dispatchers.IO) { undoBatchRename(ctx, done) }; refresh++ }
+            }
+        }
+    }
     rename?.let { f ->
         FileNameDialog(f) { name ->
             rename = null
@@ -1034,7 +1080,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
             dismissButton = { TextButton(onClick = { renameClash = null }) { Text("Abbrechen") } },
         )
     }
-    ArchiveDialogs(arch)
+    ArchiveDialogs(arch) { refresh++ }
     pack?.let { files ->
         PackDialog(files.first().nameWithoutExtension.let { if (files.size > 1) (files.first().parentFile?.name ?: it) else it },
             onDismiss = { pack = null }) { name, pw, fmt ->
@@ -1151,6 +1197,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
     val parts = FilesLayout.parts(p, vols)
     // in arrange mode a tap does not open anything; a long press anywhere starts arranging
     val longPress: (() -> Unit)? = if (arrange) null else onArrange
+    var cloudOpen by remember { mutableStateOf<String?>(null) }
     fun go(f: () -> Unit) { if (!arrange) f() }
     fun shown(k: String) = arrange || k !in p.filesHidden
 
@@ -1433,7 +1480,9 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                 }
             }
         }
+        if (p.cloudOn && !arrange) item(key = "cloud") { CloudCard { cloudOpen = it } }
     }
+    cloudOpen?.let { CloudBrowser(it) { cloudOpen = null } }
 }
 
 /** Big files and duplicates. Long-press selects (as in every list); the selection bar puts them into the Papierkorb with „Rückgängig“. */

@@ -240,6 +240,7 @@ fun GalleryScreen(
     var moveTo by remember { mutableStateOf<List<java.io.File>?>(null) }
     var copyTo by remember { mutableStateOf<List<java.io.File>?>(null) }
     var renaming by remember { mutableStateOf<java.io.File?>(null) }
+    var renamingAlbum by remember { mutableStateOf<java.io.File?>(null) }
     var details by remember { mutableStateOf<java.io.File?>(null) }
     var sel by remember { mutableStateOf(setOf<Long>()) }
     var menu by remember { mutableStateOf(false) }
@@ -449,6 +450,7 @@ fun GalleryScreen(
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
                             if (view?.startsWith("album:") == true) shown.firstOrNull()?.let { m ->
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) }, text = { Text("Album umbenennen") }, onClick = { menu = false; renamingAlbum = java.io.File(m.folder) })
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Ordner ausblenden") }, onClick = { menu = false; Gallery.setHidden(m.folder, true); view = null })
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Ordner in den Papierkorb") }, onClick = {
                                     menu = false
@@ -540,6 +542,7 @@ fun GalleryScreen(
                             onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }, head = head) { i -> viewer = shown to i }
                         }
                     } else AlbumsTab(albums, base, onOpen = { view = it }, onHide = { Gallery.setHidden(it.folder, true) },
+                        onRename = { renamingAlbum = java.io.File(it.folder) },
                         onTrash = { a -> confirm = "Alle ${a.count} Elemente von „${a.name}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(a.items) } })
                 }
             }
@@ -561,6 +564,15 @@ fun GalleryScreen(
     moveTo?.let { l -> MoveToSheet(l, true, onDismiss = { moveTo = null }) { reload() } }
     copyTo?.let { l -> MoveToSheet(l, false, onDismiss = { copyTo = null }) { reload() } }
     renaming?.let { f -> RenameFileDialog(f, onDismiss = { renaming = null }) { reload() } }
+    renamingAlbum?.let { d ->
+        FileNameDialog(d, "Album umbenennen") { name ->
+            renamingAlbum = null
+            if (name != null) scope.launch {
+                val err = withContext(Dispatchers.IO) { Gallery.renameAlbum(ctx, d.absolutePath, name) }
+                if (err != null) toast(ctx, err) else { view = null; reload() }
+            }
+        }
+    }
     details?.let { f -> PropertiesSheet(f) { details = null } }
     editing?.let { m ->
         if (m.video) VideoTrimmer(m) { saved -> editing = null; if (saved) { viewer = null; reload() } }
@@ -719,7 +731,7 @@ fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badg
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) -> Unit, onHide: (Album) -> Unit, onTrash: (Album) -> Unit) {
+private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) -> Unit, onHide: (Album) -> Unit, onRename: (Album) -> Unit, onTrash: (Album) -> Unit) {
     val primary = android.os.Environment.getExternalStorageDirectory().path
     LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -741,6 +753,7 @@ private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) ->
                     if (!a.folder.startsWith(primary)) Icon(Icons.Rounded.SdCard, "Ordner ist auf SD-Karte oder USB-Stick", tint = Color.White,
                         modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(20.dp))
                     DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) }, text = { Text("Umbenennen") }, onClick = { menu = false; onRename(a) })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Ausblenden") }, onClick = { menu = false; onHide(a) })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Ordner in den Papierkorb") }, onClick = { menu = false; onTrash(a) })
                     }

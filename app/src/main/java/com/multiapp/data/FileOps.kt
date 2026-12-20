@@ -61,6 +61,13 @@ object FileOps {
         true
     } catch (e: ActivityNotFoundException) { false }
 
+    /** „Öffnen mit …“ (picked 7A): always shows Android's app chooser, also when a default app is set. */
+    fun openWith(ctx: Context, f: File): Boolean = try {
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri(ctx, f), mime(f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        ctx.startActivity(Intent.createChooser(i, "Öffnen mit").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (e: ActivityNotFoundException) { false }
+
     fun share(ctx: Context, files: List<File>) {
         val uris = ArrayList(files.map { uri(ctx, it) })
         val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0]).setType(mime(files[0]))
