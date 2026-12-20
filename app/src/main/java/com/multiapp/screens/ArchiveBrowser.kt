@@ -119,7 +119,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
                     }.getOrNull()
                 }
             }
-            arch.edit(file, password, copies, prefix, emptyList(), all) { copies.firstOrNull()?.parentFile?.deleteRecursively(); reload++ }
+            arch.edit(file, password, copies, prefix, emptyList(), entries.orEmpty()) { copies.firstOrNull()?.parentFile?.deleteRecursively(); reload++ }
         }
     }
 
