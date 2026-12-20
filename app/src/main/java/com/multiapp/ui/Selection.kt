@@ -207,3 +207,10 @@ fun trashWithUndo(ctx: android.content.Context, files: List<java.io.File>, after
 fun TrashAskDialog(count: Int, onDismiss: () -> Unit, onOk: () -> Unit) =
     ConfirmDialog("In den Papierkorb?", if (count == 1) "1 Element wird in den Papierkorb gelegt. Du kannst es dort wiederherstellen."
         else "$count Elemente werden in den Papierkorb gelegt. Du kannst sie dort wiederherstellen.", "Papierkorb", onDismiss, onOk)
+
+/** A picked tile gets smaller with round corners (the Galerie's way), the same in every grid. */
+@Composable
+fun SelShrink(sel: Boolean, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    val pad by androidx.compose.animation.core.animateDpAsState(if (sel) 9.dp else 0.dp, label = "selShrink")
+    Box(modifier.padding(pad).clip(androidx.compose.foundation.shape.RoundedCornerShape(if (sel) 10.dp else 0.dp)), content = content)
+}

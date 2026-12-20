@@ -1468,6 +1468,7 @@ private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> 
                 .combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })) {
                 val media = FileOps.kind(f).let { it == Kind.IMAGE || it == Kind.VIDEO } ||
                     f.extension.lowercase() in setOf("epub", "pdf", "cbz", "cbr", "cb7", "cbt", "fb2", "fbz")
+                com.multiapp.ui.SelShrink(sel, Modifier.fillMaxSize()) {
                 if (f.isDirectory) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IconTile(Icons.Rounded.Folder, Color(0xFFF2B134), 48.dp) }
                 else if (media) Thumb(f, 48.dp, fill = true)
                 else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Thumb(f, 48.dp) }
@@ -1475,7 +1476,7 @@ private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> 
                     .background(if (media) Color.Black.copy(alpha = .45f) else Color.Transparent).padding(horizontal = 6.dp, vertical = 3.dp),
                     style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (media) Color.White else MaterialTheme.colorScheme.onSurface)
-                if (sel) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = .35f)))
+                }
                 if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(6.dp), 22.dp, onDark = true)
             }
         }

@@ -545,7 +545,7 @@ private fun DocGrid(list: List<DocInfo>, head: LazyListScope.() -> Unit, onOpen:
                     val w = this.maxWidth
                     Column(Modifier.fillMaxWidth().clip(rs(8)).combinedClickable(onClick = { onOpen(d.f) }, onLongClick = { onLong(d.f) })) {
                         Box {
-                            DocPage(d.f, w, w * 1.3f, hidden = d.hide)
+                            com.multiapp.ui.SelShrink(d.f in picked) { DocPage(d.f, w, w * 1.3f, hidden = d.hide) }
                             if (picked.isNotEmpty()) com.multiapp.ui.SelCircle(d.f in picked, Modifier.align(Alignment.TopEnd).padding(5.dp), 22.dp, onDark = true)
                         }
                         Text(d.name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)

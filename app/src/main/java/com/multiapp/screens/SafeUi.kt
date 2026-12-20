@@ -256,15 +256,19 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                             val thumb by produceState<Bitmap?>(null, it2.id, Safe.version) {
                                 value = if (it2.hasThumb) withContext(Dispatchers.IO) { Safe.thumb(ctx, it2.id) } else null
                             }
-                            Column(Modifier.clip(rs(12)).border(if (sel) 3.dp else 0.dp, if (sel) SafeViolet else Color.Transparent, rs(12))
+                            Column(Modifier.clip(rs(12))
                                 .combinedClickable(onLongClick = { if (sel) selected.remove(it2.id) else selected.add(it2.id) }) {
                                     if (selected.isNotEmpty()) { if (sel) selected.remove(it2.id) else selected.add(it2.id) }
                                     else viewing = it2
                                 }) {
                                 Box(Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
                                     val t = thumb
-                                    if (t != null) Image(t.asImageBitmap(), it2.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                    else Icon(iconFor(it2.mime), null, Modifier.size(40.dp), tint = SafeViolet)
+                                    com.multiapp.ui.SelShrink(sel, Modifier.fillMaxSize()) {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            if (t != null) Image(t.asImageBitmap(), it2.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                            else Icon(iconFor(it2.mime), null, Modifier.size(40.dp), tint = SafeViolet)
+                                        }
+                                    }
                                     if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(6.dp), size = 22.dp, onDark = true)
                                 }
                                 Text(it2.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(4.dp))

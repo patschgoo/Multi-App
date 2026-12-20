@@ -301,8 +301,8 @@ fun ShotGrid(files: List<File>, icon: ((File) -> com.multiapp.data.ShotIndex.App
                 Column {
                     Box(Modifier.fillMaxWidth().aspectRatio(9f / 19f).background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(12))
                         .combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })) {
-                        Box(Modifier.fillMaxSize().padding(if (sel) 6.dp else 0.dp)) { Thumb(f, 48.dp, fill = true) }
-                        if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopStart).padding(5.dp), 22.dp, onDark = true)
+                        com.multiapp.ui.SelShrink(sel, Modifier.fillMaxSize()) { Thumb(f, 48.dp, fill = true) }
+                        if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(5.dp), 22.dp, onDark = true)
                         icon?.invoke(f)?.let { a -> Box(Modifier.align(Alignment.BottomEnd).padding(5.dp)) { ShotAppIcon(a, 22.dp) } }
                     }
                     note?.invoke(f)?.let { t ->

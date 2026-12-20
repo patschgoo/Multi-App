@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.draw.scale
+
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.FlipToBack
 import androidx.compose.foundation.combinedClickable
@@ -514,7 +516,8 @@ private fun NoteCard(n: Note, selected: Boolean = false, selecting: Boolean = fa
     val big = look.notesView == 2
     Surface(
         shape = rs(16), color = bg, contentColor = fg,
-        modifier = Modifier.fillMaxWidth()
+        // picked: a bit smaller with a frame, like a picked picture in every grid
+        modifier = Modifier.fillMaxWidth().scale(if (selected) .94f else 1f)
             .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f), rs(16))
             .clip(rs(16)).combinedClickable(onClick = onClick, onLongClick = onLong),
     ) {

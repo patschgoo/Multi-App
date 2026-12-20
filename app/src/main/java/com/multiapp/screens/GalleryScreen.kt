@@ -611,20 +611,20 @@ fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badg
     Box(modifier.clip(rs(corner)).background(MaterialTheme.colorScheme.surfaceVariant)) {
         val pad = if (selected == true) 10.dp else 0.dp
         bmp?.let { Image(it.asImageBitmap(), m.name, Modifier.fillMaxSize().padding(pad).clip(rs(if (selected == true) 10 else corner)), contentScale = ContentScale.Crop) }
-        if (m.video) Row(Modifier.align(Alignment.TopEnd).padding(4.dp).clip(rs(6)).background(Color.Black.copy(alpha = .45f)).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.PlayArrow, "Video", tint = Color.White, modifier = Modifier.size(16.dp))
-            Text(Gallery.duration(m.duration), color = Color.White, fontSize = 12.sp)
-        }
         if (m.id >= 0 && Gallery.isFav(m)) Icon(Icons.Rounded.Star, "Favorit", tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).size(16.dp))
-        badge?.let {
-            Text(it, color = Color.White, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(rs(6))
-                .background(Color.Black.copy(alpha = .5f)).padding(horizontal = 4.dp))
+        // bottom right: size or days left, then the video length (top right is the selection circle, like every grid)
+        Column(Modifier.align(Alignment.BottomEnd).padding(4.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            badge?.let {
+                Text(it, color = Color.White, fontSize = 11.sp, modifier = Modifier.clip(rs(6))
+                    .background(Color.Black.copy(alpha = .5f)).padding(horizontal = 4.dp))
+            }
+            if (m.video) Row(Modifier.clip(rs(6)).background(Color.Black.copy(alpha = .45f)).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.PlayArrow, "Video", tint = Color.White, modifier = Modifier.size(16.dp))
+                Text(Gallery.duration(m.duration), color = Color.White, fontSize = 12.sp)
+            }
         }
-        if (selected != null) Icon(if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, if (selected) "Ausgewählt" else "Nicht ausgewählt",
-            tint = if (selected) MaterialTheme.colorScheme.primary else Color.White,
-            modifier = Modifier.align(Alignment.TopStart).padding(4.dp).size(22.dp).clip(CircleShape)
-                .background(if (selected) MaterialTheme.colorScheme.surface else Color.Black.copy(alpha = .25f)))
+        if (selected != null) com.multiapp.ui.SelCircle(selected, Modifier.align(Alignment.TopEnd).padding(5.dp), 22.dp, onDark = true)
     }
 }
 

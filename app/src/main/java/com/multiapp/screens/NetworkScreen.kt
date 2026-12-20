@@ -1,5 +1,9 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.background
+
+import androidx.compose.foundation.combinedClickable
+
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Edit
 import com.multiapp.ui.rs
@@ -104,6 +108,7 @@ private fun protoIcon(p: Proto): Pair<ImageVector, Color> = when (p) {
 }
 
 /** Dateien › Netzwerk: saved servers, "Zugriff vom PC" (FTP server) and "WLAN-Übertragung" (browser). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun NetworkHome(onOpen: (ServerConf) -> Unit) {
     val ctx = LocalContext.current
@@ -124,7 +129,8 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
                     if (Store.servers.isEmpty()) Text("Noch keine Server. Zum Beispiel deinen Raspberry Pi (SFTP), eine Windows-Freigabe oder NAS (SMB), FTP oder Nextcloud (WebDAV).",
                         Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Store.servers.forEach { c ->
-                        Row(Modifier.fillMaxWidth().clickable { onOpen(c) }.padding(start = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // a single server is one thing: long-press opens its menu (no ⋮ on the row)
+                        Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { menuFor = c.id }) { onOpen(c) }.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             val (ic, col) = protoIcon(c.proto)
                             IconTile(ic, col, 40.dp)
                             Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -132,7 +138,6 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
                                 Text(c.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             androidx.compose.foundation.layout.Box {
-                                IconButton(onClick = { menuFor = c.id }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                                 DropdownMenu(menuFor == c.id, { menuFor = null }) {
                                     val bm = "net:${c.id}"
                                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Bookmark, null) }, text = { Text(if (bm in Store.prefs.bookmarks) "Lesezeichen entfernen" else "Als Lesezeichen (Dateien-Start)") }, onClick = {
@@ -280,6 +285,7 @@ private fun ServerDialog(initial: ServerConf?, onDismiss: () -> Unit, onSave: (S
 }
 
 /** Browse one server: folders, download to Download/, upload from the phone, new folder, delete. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Unit) {
     val ctx = LocalContext.current
@@ -293,8 +299,9 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
     var askPw by remember { mutableStateOf(false) }
     var pw by remember { mutableStateOf(Secret.open(conf.pass)) }
     var newDir by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf<RFile?>(null) }
-    var del by remember { mutableStateOf<RFile?>(null) }
+    // long-press selects (like Dateien): Alle auswählen and Löschen on top, Herunterladen below
+    var picked by remember { mutableStateOf(setOf<String>()) }
+    var del by remember { mutableStateOf<List<RFile>?>(null) }
     val io = remember { java.util.concurrent.Executors.newSingleThreadExecutor() }
     val dispatcher = remember { io.asCoroutineDispatcher() }
 
@@ -361,25 +368,41 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         }
     }
 
-    fun download(f: RFile) {
+    /** Downloads one file after the other into Download. */
+    fun download(list: List<RFile>) {
         val r = remote ?: return
         scope.launch {
-            // The name comes from the server: only its last part, so the file always lands in Download
-            val dest = ArchiveOps.uniqueFile(ArchiveOps.downloads, com.multiapp.data.SafeName.of(f.name, "Download"))
-            job = Triple("↓ ${f.name}", 0, f.size)
-            val ok = withContext(dispatcher) {
-                runCatching { dest.outputStream().use { o -> r.download(f.path, o) { d -> job = Triple("↓ ${f.name}", d, f.size) } } }
+            var okCount = 0; var last = ""
+            for (f in list.filter { !it.dir }) {
+                // The name comes from the server: only its last part, so the file always lands in Download
+                val dest = ArchiveOps.uniqueFile(ArchiveOps.downloads, com.multiapp.data.SafeName.of(f.name, "Download"))
+                job = Triple("↓ ${f.name}", 0, f.size)
+                val ok = withContext(dispatcher) {
+                    runCatching { dest.outputStream().use { o -> r.download(f.path, o) { d -> job = Triple("↓ ${f.name}", d, f.size) } } }
+                }
+                job = null
+                ok.onSuccess {
+                    android.media.MediaScannerConnection.scanFile(ctx, arrayOf(dest.path), null, null)
+                    okCount++; last = dest.name
+                }.onFailure { dest.delete(); toast(ctx, "Download fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
             }
-            job = null
-            ok.onSuccess {
-                android.media.MediaScannerConnection.scanFile(ctx, arrayOf(dest.path), null, null)
-                toast(ctx, "In Download gespeichert: ${dest.name}")
-            }.onFailure { dest.delete(); toast(ctx, "Download fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
+            if (okCount == 1) toast(ctx, "In Download gespeichert: $last")
+            else if (okCount > 1) toast(ctx, "$okCount Dateien in Download gespeichert")
         }
     }
+    fun download(f: RFile) = download(listOf(f))
+    androidx.activity.compose.BackHandler(enabled = picked.isNotEmpty()) { picked = emptySet() }
+    LaunchedEffect(path) { picked = emptySet() }
+    val pickedFiles = files.orEmpty().filter { it.path in picked }
 
     androidx.compose.material3.Scaffold(
         topBar = {
+            if (picked.isNotEmpty()) com.multiapp.ui.SelTopBar(
+                picked.size, onClose = { picked = emptySet() },
+                onSelectAll = { picked = files.orEmpty().map { it.path }.toSet() },
+                // deleting on a server is final: it still asks
+                onDelete = { del = pickedFiles },
+            ) else
             com.multiapp.ui.ModuleTopBar(conf.name, nav, onBack = { up() }) {
                 if (remote != null) {
                     IconButton(onClick = { newDir = true }) { Icon(Icons.Rounded.CreateNewFolder, "Neuer Ordner") }
@@ -388,6 +411,9 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
             }
         },
         bottomBar = {
+            if (picked.isNotEmpty() && job == null) com.multiapp.ui.SelBar(listOf(
+                com.multiapp.ui.SelAction(Icons.Rounded.Download, "Herunterladen", enabled = pickedFiles.any { !it.dir }) { download(pickedFiles); picked = emptySet() },
+            ), title = pickedFiles.singleOrNull()?.name ?: "${pickedFiles.size} Einträge")
             job?.let { (label, done, total) ->
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp)) {
@@ -415,7 +441,12 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
                 else -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
                     if (files!!.isEmpty()) item { Text("Leerer Ordner", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     items(files!!, key = { it.path }) { f ->
-                        Row(Modifier.fillMaxWidth().clickable { if (f.dir) path = f.path else download(f) }.padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
+                        val sel = f.path in picked
+                        Row(Modifier.fillMaxWidth().background(if (sel) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                            .combinedClickable(onLongClick = { picked = if (sel) picked - f.path else picked + f.path }) {
+                                if (picked.isNotEmpty()) picked = if (sel) picked - f.path else picked + f.path
+                                else if (f.dir) path = f.path else download(f)
+                            }.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             if (f.dir) IconTile(Icons.Rounded.Folder, Color(0xFFF2B134), 38.dp)
                             else { val (ic, c) = kindIcon(com.multiapp.data.FileOps.kind(File(f.name))); IconTile(ic, c, 38.dp) }
@@ -424,14 +455,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
                                 Text(if (f.dir) "Ordner" else "${fmtSize(f.size)} · ${if (f.time > 0) fmtDate(f.time) else ""}", style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            androidx.compose.foundation.layout.Box {
-                                IconButton(onClick = { menu = f }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
-                                DropdownMenu(menu == f, { menu = null }) {
-                                    if (!f.dir) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Download, null) }, text = { Text("Herunterladen") }, onClick = { menu = null; download(f) })
-                                    if (f.dir) DropdownMenuItem(leadingIcon = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }, text = { Text("Öffnen") }, onClick = { menu = null; path = f.path })
-                                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Löschen") }, onClick = { menu = null; del = f })
-                                }
-                            }
+                            if (picked.isNotEmpty()) com.multiapp.ui.SelCircle(sel)
                         }
                     }
                 }
@@ -452,11 +476,13 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
             tick++
         }
     }
-    del?.let { f -> ConfirmDialog("Auf dem Server löschen?", "„${f.name}“ wird auf ${conf.name} endgültig gelöscht${if (f.dir) " (mit Inhalt, falls der Server das erlaubt)" else ""}.",
+    del?.let { l -> ConfirmDialog("Auf dem Server löschen?",
+        (if (l.size == 1) "„${l[0].name}“ wird" else "${l.size} Einträge werden") + " auf ${conf.name} endgültig gelöscht${if (l.any { it.dir }) " (Ordner mit Inhalt, falls der Server das erlaubt)" else ""}.",
         onDismiss = { del = null }) {
         val r = remote
+        picked = emptySet()
         if (r != null) scope.launch {
-            withContext(dispatcher) { runCatching { r.delete(f) } }.onFailure { toast(ctx, "Löschen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
+            for (f in l) withContext(dispatcher) { runCatching { r.delete(f) } }.onFailure { toast(ctx, "Löschen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
             tick++
         }
     } }
