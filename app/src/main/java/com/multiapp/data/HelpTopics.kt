@@ -358,7 +358,7 @@ object Help {
             "Abkürzungen und Widget" to "App-Symbol gedrückt halten: Scannen, Scan zu Text (öffnet gleich den Text), Letzter Scan und QR-Code. Dazu das Widget „Scanner“ mit Scannen, Text und Letzter.",
             "Umbenennen und Sicherung" to "„Scan bearbeiten“ klappt auch, nachdem das PDF umbenannt oder verschoben wurde: die App erkennt es am Inhalt wieder. Die Scan-Seiten sind in der Sicherung und kommen beim Wiederherstellen zurück.",
         )),
-        HelpTopic("werkzeuge", "Werkzeuge", "PDF, Bilder, Dokument-Scanner und QR-Code", listOf(
+        HelpTopic("werkzeuge", "Werkzeuge", "PDF, Bilder, Videos, Scanner, QR-Code, Text, Messen und Lautstärke", listOf(
             "PDF zusammenfügen" to "Mehrere PDFs wählen, Reihenfolge mit den Pfeilen ändern, zu einer PDF zusammenfügen.",
             "PDF teilen" to "Seitenbereiche wie „1-3, 5, 8-“ (jeder Bereich eine Datei) oder jede Seite als eigene PDF.",
             "Seiten ordnen" to "Alle Seiten als Vorschau. Eine Seite antippen, dann verschieben, drehen oder löschen, und als neue PDF speichern.",
@@ -373,6 +373,11 @@ object Help {
             "Dokument scannen" to "Öffnet den Scanner (siehe „Scanner“).",
             "QR-Code" to "Eigener Scanner in Multi-App: Code in den Rahmen halten, mit Taschenlampe, oder einen Code aus einem Bild der Galerie lesen. Oben {palette} wählt eins von 12 Rahmen-Designs (Ecken ist der Standard; Klassisch, Laser, Neon, Radar, Bunt, Raster, Puls, Pixel, Sucher, Polarlicht, Ziel). Die letzten 100 Scans stehen im Verlauf (nur auf dem Handy). Läuft offline; die Kamera braucht einmal die Erlaubnis.",
             "Aus Dateien" to "In Dateien eine PDF oder ein Bild lange antippen, dann {more} › „Mit Werkzeugen bearbeiten“.",
+            "Text" to "Wörter, Zeichen, Zeilen und Sätze zählen (mit Lesezeit), zwei Texte vergleichen (neu grün, entfernt rot durchgestrichen), Base64 und URL umwandeln, GROSS/klein und ein Passwort-Generator.",
+            "QR erstellen" to "QR-Code für Link, WLAN, Kontakt, Telefon, E-Mail oder Text. „In Bilder speichern“ oder „Teilen“. Andere Handys verbinden sich mit dem WLAN, indem sie den Code mit der Kamera lesen.",
+            "Messen" to "Wasserwaage (flach hinlegen oder auf die Kante stellen, „Hier auf 0 setzen“), Lineal am Bildschirm (cm links, Zoll rechts, an der Stelle tippen), Kompass (magnetisch Nord) und Lupe mit Zoom, Licht und Standbild.",
+            "Lautstärke" to "Misst den Lärm in dB über das Mikrofon, mit Min, Ø, Max und Verlauf. Fragt zuerst nach dem Mikrofon; nichts wird aufgenommen. Die Werte sind ungefähr.",
+            "Anordnen" to "Eine Karte lange drücken: mit dem Auge ausblenden, mit den Pfeilen verschieben. Oder Einstellungen › Werkzeuge › Werkzeuge anpassen.",
             "Bilder und Videos gleich wählen" to "Werkzeuge › Bilder zeigt die neuesten Fotos (Chips Neueste, Kamera, Screenshots, Alben). Antippen wählt (mit Nummer), unten dann Verkleinern, Zuschneiden, Drehen, Standort weg oder Mehr für alle anderen Bild-Werkzeuge. Werkzeuge › Videos zeigt die neuesten Videos: eins antippen, dann Kürzen oder Als GIF; „Fotos für GIF“ zeigt Fotos, zwei oder mehr wählen, dann „GIF aus Fotos“. Ohne Erlaubnis für Fotos kommt Androids Auswahl.",
             "Eigene Auswahl" to "Wo die App nach Fotos oder Videos fragt (Notizen, QR-Code aus Bild, Scanner, Tresor, Titelbilder, Werkzeuge), kommt eine Auswahl wie die Galerie: Chips Alle, Kamera, Screenshots, WhatsApp, Alben, {search} Suche. Antippen wählt mit Nummer (Reihenfolge), nochmal antippen nimmt es weg, halten zeigt das Bild groß (wischen zum nächsten), halten und ziehen wählt alles dazwischen. Oben „Aus Dateien oder Cloud …“. Für andere Dateien (PDF, Archive, Anhänge, Hochladen, Import) kommt eine Auswahl wie Dateien mit Pfad, Speichern und Typ-Chips; „Cloud oder andere App …“ öffnet Androids Auswahl. Ohne Zugriff auf Fotos bzw. alle Dateien kommt gleich Androids Auswahl.",
         )),

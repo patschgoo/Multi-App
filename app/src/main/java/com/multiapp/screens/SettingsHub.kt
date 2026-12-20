@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.automirrored.rounded.Help
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
@@ -127,6 +128,10 @@ private val groups: List<SetGroup> = listOf(
         listOf("Tastenform", "Tastenton", "Vibration", "Dezimalzeichen", "Nachkommastellen"),
         summary = { "Tasten, Ton und Nachkommastellen" },
         content = { Section("Rechner") { CalcPrefs() } }),
+    SetGroup("tools", "Werkzeuge", Icons.Rounded.Handyman, Color(0xFFC2185B), "werkzeuge",
+        listOf("Werkzeuge anpassen", "Karten", "Ausblenden", "Reihenfolge", "PDF", "Bilder", "Videos", "Text", "QR erstellen", "Messen", "Lautstärke"),
+        summary = { val n = Store.prefs.toolsHidden.size; "${ToolPart.entries.size - n} Karten" + if (n > 0) " · $n ausgeblendet" else "" },
+        content = { Section("Werkzeuge") { ToolsLayoutPref(); ByUseSwitch(com.multiapp.data.ByUse.TOOLS, onText = "Meistgenutzte Karten oben.") } }),
     SetGroup("feel", "Bedienung", Icons.Rounded.TouchApp, Color(0xFFC2185B), "einstellungen",
         listOf("Animationen", "Vibration", "Wischen zwischen Bereichen", "Konfetti", "Zurück", "Zurück-Geste", "Reiter", "Tabs",
             "Nach Nutzung sortieren", "Meistgenutzt", "Anheften", "Umrechner", "Werkzeuge", "Vorlagen", "Kacheln", "Plus-Menü"),
