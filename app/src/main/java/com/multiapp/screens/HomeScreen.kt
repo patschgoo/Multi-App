@@ -185,17 +185,18 @@ fun HomeScreen(nav: Nav) {
     val ctx = LocalContext.current
     // the Archive tile names the archive opened last
     LaunchedEffect(Unit) { com.multiapp.data.Opened.load(ctx) }
-    val today = LocalDate.now()
+    // a new day at midnight or on coming back (picked 15A)
+    val today = com.multiapp.ui.rememberToday()
     var customize by remember { mutableStateOf(false) }
     var editTile by remember { mutableStateOf<Mod?>(null) }
     var fabOpen by remember { mutableStateOf(false) }
     var plusEdit by remember { mutableStateOf(false) }
     var speakSheet by remember { mutableStateOf(false) }
     val settings = Store.settings
-    val events by produceState(emptyList<Ev>(), Store.calVersion) {
+    val events by produceState(emptyList<Ev>(), Store.calVersion, today) {
         value = withContext(Dispatchers.IO) { CalendarRepo.events(ctx, today, today.plusDays(1)) }
     }
-    val countdown by produceState(emptyList<com.multiapp.data.Countdown.Item>(), Store.calVersion, settings.countdownIds, settings.cardCountdown) {
+    val countdown by produceState(emptyList<com.multiapp.data.Countdown.Item>(), Store.calVersion, settings.countdownIds, settings.cardCountdown, today) {
         value = if (!settings.cardCountdown) emptyList() else withContext(Dispatchers.IO) {
             runCatching { com.multiapp.data.Countdown.items(ctx, settings.countdownIds) }.getOrDefault(emptyList())
         }
@@ -607,6 +608,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
     val ctx = LocalContext.current
     val onP = MaterialTheme.colorScheme.onPrimary
     val look = Store.look
+    com.multiapp.ui.DayTick.day // read so the card is drawn again on a new day
     val todayTasks = Store.tasks.filter { it.forToday && !it.done }.sortedByDescending { it.important }
     val pinned = if (s.cardNote) Store.notes.filter { it.pinned && !it.locked }.maxByOrNull { it.modified } else null
     val reading = remember(com.multiapp.data.Reading.version) { if (com.multiapp.data.Reading.prefs.onToday) com.multiapp.data.Reading.recent(2) else emptyList() }

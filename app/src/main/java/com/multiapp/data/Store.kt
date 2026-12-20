@@ -38,6 +38,8 @@ data class Task(
     val created: Long = System.currentTimeMillis(),
     /** fields written by a newer app version, kept as they were (JSON object text) */
     val extra: String? = null,
+    /** place in „Eigene Reihenfolge“ (dragged by hand); null = after the ordered ones, by creation */
+    val order: Long? = null,
 ) {
     val dueDate: LocalDate? get() = due?.let { LocalDate.ofEpochDay(it) }
     val inMyDay: Boolean get() = myDay == LocalDate.now().toEpochDay()
@@ -448,6 +450,15 @@ object Store {
     }
 
     // ---------- tasks ----------
+    /** „Eigene Reihenfolge“: the tasks with these ids get their place in this order (one save). */
+    fun setTaskOrder(ids: List<Long>) {
+        ids.forEachIndexed { pos, id ->
+            val i = tasks.indexOfFirst { it.id == id }
+            if (i >= 0 && tasks[i].order != pos.toLong()) tasks[i] = tasks[i].copy(order = pos.toLong())
+        }
+        save()
+    }
+
     fun upsertTask(t: Task) {
         val i = tasks.indexOfFirst { it.id == t.id }
         val wasDone = i >= 0 && tasks[i].done
@@ -567,6 +578,7 @@ object Store {
         .put("imp", t.important).put("myDay", t.myDay ?: JSONObject.NULL).put("due", t.due ?: JSONObject.NULL)
         .put("rem", t.reminder ?: JSONObject.NULL).put("done", t.done).put("doneAt", t.doneAt ?: JSONObject.NULL)
         .put("steps", stepsTo(t.steps)).put("note", t.note).put("created", t.created).put("rep", t.repeat ?: JSONObject.NULL)
+        .put("ord", t.order ?: JSONObject.NULL)
         .withExtra(t.extra)
 
     private fun taskFrom(o: JSONObject) = Task(
@@ -574,7 +586,7 @@ object Store {
         important = o.optBoolean("imp"), myDay = o.optLongOrNull("myDay"), due = o.optLongOrNull("due"),
         reminder = o.optLongOrNull("rem"), done = o.optBoolean("done"), doneAt = o.optLongOrNull("doneAt"),
         steps = stepsFrom(o.optJSONArray("steps")), note = o.optString("note"), created = o.optLong("created"),
-        repeat = o.optStringOrNull("rep"), extra = o.extraKeys(TASK_KEYS),
+        repeat = o.optStringOrNull("rep"), extra = o.extraKeys(TASK_KEYS), order = o.optLongOrNull("ord"),
     )
 
     fun noteTo(n: Note) = JSONObject().put("id", n.id).put("title", n.title).put("body", n.body)
@@ -594,7 +606,7 @@ object Store {
         memo = o.optStringOrNull("memo"),
     )
 
-    private val TASK_KEYS = setOf("id", "title", "list", "imp", "myDay", "due", "rem", "done", "doneAt", "steps", "note", "created", "rep")
+    private val TASK_KEYS = setOf("id", "title", "list", "imp", "myDay", "due", "rem", "done", "doneAt", "steps", "note", "created", "rep", "ord")
     private val NOTE_KEYS = setOf("id", "title", "body", "folder", "color", "pinned", "pass", "check", "items", "image", "photos", "modified", "rem", "enc", "created", "memo")
 
     /** Keys of [this] not in [known] as JSON text (fields of a newer version), or null. */

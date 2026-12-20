@@ -154,6 +154,8 @@ object Calc {
     fun fromPaste(text: String, pointDecimal: Boolean = false): String? {
         var s = text.trim().replace(Regex("[\\s\u00A0\u202F']"), "")
             .replace('*', '×').replace('/', '÷').replace(':', '÷').replace('-', '−').replace('–', '−')
+        // scientific notation from other apps: "1e5", "2.5E-3" (not Euler's e times a number)
+        s = Regex("([0-9][0-9.,]*)[eE]([+−]?[0-9])").replace(s) { m -> m.groupValues[1] + "E" + m.groupValues[2].removePrefix("+") }
         s = Regex("[0-9][0-9.,]*").replace(s) { m -> pastedNumber(m.value, pointDecimal) }
         return s.takeIf { it.isNotEmpty() && it.any { c -> c.isDigit() } && it.all { c -> c.isDigit() || c in "+−×÷^(),%!πe²√∛E" } }
     }

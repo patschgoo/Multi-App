@@ -537,7 +537,9 @@ private fun WorldTab(color: Color) {
         item {
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (Clock.analog) AnalogClock(here.toLocalTime(), color, Modifier.size(200.dp))
-                else Text(here.toLocalTime().toString().take(if (Clock.seconds) 8 else 5), fontSize = 72.sp, fontWeight = FontWeight.Light)
+                // one line always: gets smaller on narrow phones or with big text
+                else com.multiapp.ui.FitText(here.toLocalTime().toString().take(if (Clock.seconds) 8 else 5), Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 72.sp, fontWeight = FontWeight.Light))
                 Text(here.format(fDay), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Clock.upcoming()?.let { (_, t) ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
@@ -714,8 +716,8 @@ private fun TimersTab(color: Color, onAsk: () -> Unit) {
                             if (t.done) Text("0:00", style = MaterialTheme.typography.titleMedium, color = color)
                         }
                         Spacer(Modifier.width(16.dp))
-                        Text(if (t.done) "Fertig" else Clock.fmtDuration(rem + 999), fontSize = 44.sp, fontWeight = FontWeight.Light,
-                            fontFamily = FontFamily.Default, modifier = Modifier.weight(1f))
+                        com.multiapp.ui.FitText(if (t.done) "Fertig" else Clock.fmtDuration(rem + 999), Modifier.weight(1f), textAlign = TextAlign.Start,
+                            style = MaterialTheme.typography.displaySmall.copy(fontSize = 44.sp, fontWeight = FontWeight.Light, fontFamily = FontFamily.Default))
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { ClockAlarms.addMinute(ctx, t) }, modifier = Modifier.weight(1f)) { Text("+1 Min.") }
@@ -772,9 +774,13 @@ private fun TimerKeypad(color: Color, onAsk: () -> Unit, onDone: () -> Unit) {
         onDone()
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.Bottom) {
+        val fit = com.multiapp.ui.rememberFitGroup()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
             listOf(h to "h", m to "m", s to "s").forEach { (v, u) ->
-                Text("%02d".format(v), fontSize = 52.sp, fontWeight = FontWeight.Light, color = if (digits.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                // the three numbers shrink together when the row is too narrow (one line always)
+                com.multiapp.ui.FitText("%02d".format(v), Modifier.weight(1f, fill = false), group = fit,
+                    style = MaterialTheme.typography.displayMedium.copy(fontSize = 52.sp, fontWeight = FontWeight.Light),
+                    color = if (digits.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                 Text(u, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 2.dp, end = 10.dp, bottom = 10.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -830,7 +836,8 @@ private fun StopwatchTab(color: Color, onAsk: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(Clock.fmtDuration(total, tenths = true), fontSize = 64.sp, fontWeight = FontWeight.Light)
+                com.multiapp.ui.FitText(Clock.fmtDuration(total, tenths = true), Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp, fontWeight = FontWeight.Light))
                 if (laps.isNotEmpty()) Text("Runde ${laps.size + 1}: " + Clock.fmtDuration(total - laps.last(), tenths = true),
                     style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
