@@ -106,7 +106,7 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 - Tiles for every module, all 14 shown on a new install (the setup asks which you want). You can reorder and hide them (or switch on „Nach Nutzung sortieren“, off by default and asked in the setup), and they always fit on one screen without scrolling; with many tiles the page moves to one more column by itself.
 - Global search across tasks, notes, events and file names.
 - QR and barcode scanner inside the app (camera, torch, from a picture, history; offline): open links, join Wi-Fi, save contacts and events, or keep any code as a note.
-- + menu: new event, task, note, checklist or photo note.
+- + menu: new event, task, note, checklist or photo note, scan a document or QR code, a timer or an alarm. "Menü anpassen …" (or a long-press on +, or Settings › Start page › Plus-Menü) hides, shows and sorts the entries; "Nach Nutzung sortieren" (off by default) puts the most used next to your thumb.
 - Layout: 2 columns, 3 columns or a list, tile size, neutral or tinted tiles. Long-press a tile and drag it to move it; hold it still until the ring fills for its own colour and symbol.
 - Heute card: detailed, compact or off, with the order of its parts and an optional greeting with your name.
 

@@ -177,7 +177,7 @@ fun manualTiles(s: Settings): List<Mod> {
     return known + added
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(nav: Nav) {
     val ctx = LocalContext.current
@@ -187,6 +187,7 @@ fun HomeScreen(nav: Nav) {
     var customize by remember { mutableStateOf(false) }
     var editTile by remember { mutableStateOf<Mod?>(null) }
     var fabOpen by remember { mutableStateOf(false) }
+    var plusEdit by remember { mutableStateOf(false) }
     var speakSheet by remember { mutableStateOf(false) }
     val settings = Store.settings
     val events by produceState(emptyList<Ev>(), Store.calVersion) {
@@ -369,16 +370,22 @@ fun HomeScreen(nav: Nav) {
         Column(
             Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
             horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (fabOpen) {
+                // one column of slim pills: the entries chosen in Einstellungen › Startseite › Plus-Menü, then „Menü anpassen …“
                 if (com.multiapp.data.Voice.speakAdd)
                     QuickBtn(Icons.Rounded.Mic, "Sprechen", MaterialTheme.colorScheme.primary) { fabOpen = false; speakSheet = true }
-                QuickBtn(Icons.Rounded.Event, "Termin", Mod.KALENDER.color) { fabOpen = false; nav.open(Mod.KALENDER, "new") }
-                QuickBtn(Icons.Rounded.TaskAlt, "Aufgabe", Mod.AUFGABEN.color) { fabOpen = false; nav.open(Mod.AUFGABEN, "new") }
-                QuickBtn(Icons.Rounded.StickyNote2, "Notiz", Mod.NOTIZEN.color) { fabOpen = false; nav.open(Mod.NOTIZEN, "new") }
-                QuickBtn(Icons.Rounded.Checklist, "Checkliste", Mod.NOTIZEN.color) { fabOpen = false; nav.open(Mod.NOTIZEN, "newcheck") }
-                QuickBtn(Icons.Rounded.PhotoCamera, "Foto-Notiz", Mod.NOTIZEN.color) { fabOpen = false; nav.open(Mod.NOTIZEN, "photo") }
+                plusShown(Store.settings).forEach { p ->
+                    QuickBtn(p.icon, p.label, p.mod.color) { fabOpen = false; plusRun(ctx, nav, p.key) }
+                }
+                Surface(onClick = { fabOpen = false; plusEdit = true }, shape = rs(20), color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.height(36.dp)) {
+                    Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                        Text("Menü anpassen …", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
             // „Halten und sprechen“: hold +, speak, let go; the app decides and offers „Rückgängig“
             if (com.multiapp.data.Voice.holdPlus) HoldToSpeakFab(fabOpen, onClick = { fabOpen = !fabOpen }) { spoken ->
@@ -388,15 +395,19 @@ fun HomeScreen(nav: Nav) {
                     val r = snackbar.showSnackbar(done.first, actionLabel = "Rückgängig", duration = SnackbarDuration.Long)
                     if (r == SnackbarResult.ActionPerformed) done.second()
                 }
-            } else FloatingActionButton(
-                onClick = { fabOpen = !fabOpen },
-                containerColor = if (fabOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+            } else Surface(
+                // like a FloatingActionButton, plus: long-press opens „Plus-Menü anpassen“
+                shape = rs(16),
+                color = if (fabOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
                 contentColor = if (fabOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
-            ) { Icon(if (fabOpen) Icons.Rounded.Close else Icons.Rounded.Add, if (fabOpen) "Schließen" else "Hinzufügen") }
+                shadowElevation = 6.dp,
+                modifier = Modifier.size(56.dp).clip(rs(16)).combinedClickable(onClick = { fabOpen = !fabOpen }, onLongClick = { fabOpen = false; plusEdit = true }),
+            ) { Box(contentAlignment = Alignment.Center) { Icon(if (fabOpen) Icons.Rounded.Close else Icons.Rounded.Add, if (fabOpen) "Schließen" else "Hinzufügen") } }
         }
     }
 
     if (customize) CustomizeDialog { customize = false }
+    if (plusEdit) PlusMenuDialog { plusEdit = false }
     editTile?.let { m -> TileEditDialog(m) { editTile = null } }
     // Back from a module that a search hit opened shows that search again
     var searchWords by remember { mutableStateOf("") }
@@ -418,10 +429,10 @@ private fun QuickBtn(icon: ImageVector, label: String, color: Color, onClick: ()
         shape = rs(24),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         shadowElevation = if (Store.look.seeThrough) 0.dp else 3.dp,
-        modifier = Modifier.width(176.dp).height(48.dp),
+        modifier = Modifier.width(200.dp).height(42.dp),
     ) {
-        Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = color)
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(22.dp), tint = color)
             Spacer(Modifier.width(12.dp))
             Text(label, fontWeight = FontWeight.Medium)
         }

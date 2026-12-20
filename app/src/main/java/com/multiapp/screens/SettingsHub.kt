@@ -100,9 +100,9 @@ private val groups: List<SetGroup> = listOf(
         },
         content = { Section("Aussehen") { LookSection() }; Section("Designs") { DesignsSection() }; Section("App-Symbol") { IconSection() } }),
     SetGroup("start", "Startseite", Icons.Rounded.Home, Color(0xFF3755C3), "start",
-        listOf("Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown"),
+        listOf("Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown", "Plus-Menü", "Plus", "Schnell anlegen"),
         summary = { "Heute-Karte ${onOff(Store.settings.showCard)} · ${com.multiapp.ui.Mod.entries.size - Store.settings.hiddenTiles.size} Kacheln" },
-        content = { Section("Startseite") { CustomizeContent(scroll = false) } }),
+        content = { Section("Startseite") { CustomizeContent(scroll = false) }; Section("Plus-Menü") { PlusMenuEditor() } }),
     SetGroup("cal", "Kalender und Feiertage", Icons.Rounded.CalendarMonth, Color(0xFF3755C3), "kalender",
         listOf("Handy-Kalender verbinden", "Nur in Multi-App", "Feiertage", "Land", "Region", "Kalenderwoche", "KW", "Wochenstart", "Schulferien", "Zeiträume", "Erinnerung für Termine", "Wochenenden", "Termine im Monat"),
         summary = {

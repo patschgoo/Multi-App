@@ -90,6 +90,7 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Plus-Menü der Startseite: neu Dokument scannen, QR-Code, Timer und Wecker; schmalere Knöpfe; „Menü anpassen …“ (auch + lange drücken) zum Aus- und Einblenden und Sortieren, auf Wunsch nach Nutzung",
         "Auswahl überall gleich: Kreis rechts an jeder Zeile, oben rechts auf Bildern und Kacheln; gewählte Bilder und Kacheln werden etwas kleiner (Videolänge jetzt unten rechts)",
         "Lange drücken neu: Dateien auf einem Server, QR-Verlauf und Gewohnheiten auswählen; Server-Zeile, Termin, Aufgabe auf der Heute-Karte und Rechnungen im Rechner-Verlauf öffnen ein Menü",
         "Ordner-, Listen- und Regal-Chips lange drücken: Umbenennen oder Löschen",
@@ -149,7 +150,7 @@ object Help {
         HelpTopic("start", "Startseite", "Heute-Karte, Kacheln, Suche und das Plus", listOf(
             "Heute-Karte" to "Zeigt Termine, Aufgaben für heute, eine angeheftete Notiz und Countdowns. Sie nimmt höchstens 40 % der Höhe ein; an vollen Tagen zeigt „+ N weitere“ den ganzen Tag. Mit dem Auge {eye} ausblenden, unter Einstellungen › Startseite wieder einblenden und einzelne Teile wählen.",
             "Kacheln" to "Tippen öffnet den Bereich. Reihenfolge ändern und Kacheln ausblenden: Regler-Symbol {tune} oben rechts oder Einstellungen › Startseite. „Standard-Reihenfolge“ stellt die Kacheln wieder so: Aufgaben, Notizen, Kalender, Uhr, Rechner, Dateien, Tresor, Galerie, Bibliothek, Musik, Archive, Werkzeuge, Apps sichern, Einstellungen. Neu eingerichtet sind alle Kacheln an; die Einrichtung fragt, welche du willst. „Nach Nutzung sortieren“ (aus, bis du es einschaltest) stellt die meistgenutzten Bereiche der letzten 4 Wochen nach oben. Alles passt auf einen Bildschirm: Werden die Kacheln bei vielen Bereichen zu niedrig, rückt die Startseite sie von selbst in eine Spalte mehr.",
-            "Plus-Knopf" to "Neuer Termin, neue Aufgabe, Notiz, Checkliste oder Foto-Notiz direkt von der Startseite.",
+            "Plus-Knopf" to "Neuer Termin, Aufgabe, Notiz, Checkliste, Foto-Notiz, Dokument scannen, QR-Code scannen, Timer und Wecker direkt von der Startseite. „Menü anpassen …“ unten im Menü, + lange drücken oder Einstellungen › Startseite › Plus-Menü: Einträge mit dem Auge aus- und einblenden (auch „Notiz aus Vorlage“), mit den Pfeilen sortieren, und auf Wunsch „Nach Nutzung sortieren“ (aus, bis du es einschaltest): dann steht das Meistgenutzte unten beim Daumen.",
             "Suche" to "Lupe {search} oben: sucht gleichzeitig in Aufgaben, Notizen, Terminen und Dateinamen.",
             "QR-Code" to "QR- und Barcodes mit dem eigenen Scanner lesen (auch aus einem Bild, mit Taschenlampe und Verlauf): Links öffnen, WLAN verbinden, Kontakte und Termine speichern oder als Notiz behalten.",
             "Zwischen Bereichen wechseln" to "In jedem Bereich oben das Raster-Symbol {apps}: alle Bereiche als Liste, dazu das runde Fragezeichen für die Hilfe zu dem Bereich, in dem du gerade bist. Mit „Wischen zwischen Bereichen“ (Einstellungen › Bedienung) auch durch Wischen nach links oder rechts.",
