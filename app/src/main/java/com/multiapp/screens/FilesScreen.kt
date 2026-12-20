@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -180,6 +181,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.sp
+import com.multiapp.data.FilesArrangement
+import com.multiapp.data.TileStyle
+import com.multiapp.ui.StyleSymbol
+import com.multiapp.ui.StyledTile
+import com.multiapp.ui.TileLayout
+import com.multiapp.ui.gap
+import com.multiapp.ui.pagePad
+import com.multiapp.ui.tileBack
+import com.multiapp.ui.tileShape
 
 private sealed class FView {
     data object Home : FView()
@@ -1195,8 +1206,15 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                       arrange: Boolean = false, onArrange: () -> Unit = {}, onRecentAll: () -> Unit = {}) {
     val ctx = LocalContext.current
     val p = Store.prefs
+    // Kachel-Stil: TODAY draws the overview as before; A, B and C draw it as tiles (the arrangement decides tiles per row and recent count)
+    val ts = TileStyle.current
+    val look = ts.files
+    val styled = look != FilesArrangement.TODAY
+    val recentN = if (styled) ts.recentFiles else p.filesRecent
+    // storages in one place (one tile or tiles side by side) as with "Speicher kompakt"
+    val merged = p.filesCompact || styled
     val usage by produceState(emptyMap<Kind, Long>(), refresh, access) { value = withContext(Dispatchers.IO) { FileOps.usage(ctx) } }
-    val recent by produceState(emptyList<File>(), refresh, access, p.filesRecent) { value = withContext(Dispatchers.IO) { FileOps.recent(ctx, p.filesRecent) } }
+    val recent by produceState(emptyList<File>(), refresh, access, recentN) { value = withContext(Dispatchers.IO) { FileOps.recent(ctx, recentN) } }
     val st = remember(refresh) { runCatching { StatFs(FileOps.root.path) }.getOrNull() }
     val total = st?.totalBytes ?: 1L
     val used = total - (st?.availableBytes ?: 0L)
@@ -1320,8 +1338,12 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
             value = withContext(Dispatchers.IO) { Cat.entries.associateWith { CatQuery.count(ctx, it) } }
         }
         val keys = FilesLayout.shownTiles(p).filter { shown(it) }
-        val per = p.filesPerRow
-        val size = when (per) { 3 -> 52.dp; 5 -> 40.dp; else -> 46.dp }
+        // A, B and C: four per row (the arrangement decides); A and B draw each tile in the Kachel-Stil, C keeps the bright symbols, smaller
+        val per = if (styled) 4 else p.filesPerRow
+        val size = if (look == FilesArrangement.C) 44.dp else when (per) { 3 -> 52.dp; 5 -> 40.dp; else -> 46.dp }
+        val boxed = look == FilesArrangement.A || look == FilesArrangement.B
+        val shape = if (boxed) ts.tileShape(if (look == FilesArrangement.A) 16 else 18) else rs(14)
+        val between = if (boxed) ts.gap else 0.dp
         // dragging a tile (arrange mode): where each tile is, which one moves and how far
         val bounds = remember { mutableMapOf<String, androidx.compose.ui.geometry.Rect>() }
         var drag by remember { mutableStateOf<String?>(null) }
@@ -1332,9 +1354,10 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
             return bounds.entries.firstOrNull { it.key != drag && it.key in keys && it.value.contains(c) }?.key
         }
         val over = if (drag != null) target() else null
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+        Column(if (styled) Modifier.padding(horizontal = ts.pagePad, vertical = ts.gap / 2) else Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(between)) {
             keys.chunked(per).forEach { row ->
-                Row(Modifier.fillMaxWidth().zIndex(if (drag in row) 1f else 0f)) {
+                Row(Modifier.fillMaxWidth().zIndex(if (drag in row) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(between)) {
                     row.forEach { k ->
                         val info = FilesLayout.info(k) ?: return@forEach
                         val hid = k in p.filesHidden
@@ -1363,8 +1386,9 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                                     onDragCancel = { drag = null; off = androidx.compose.ui.geometry.Offset.Zero },
                                 ) { ch, amount -> ch.consume(); off += amount }
                             } else Modifier)
-                            .clip(rs(14))
-                            .then(if (over == k) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, rs(14)) else Modifier)
+                            .then(if (boxed) Modifier.tileBack(info.color, shape) else Modifier)
+                            .clip(shape)
+                            .then(if (over == k) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
                             .combinedClickable(onLongClick = longPress) {
                                 if (!arrange) com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.FILES, k)
                                 if (arrange) FilesLayout.toggle(k) else when (k) {
@@ -1373,7 +1397,41 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                                     FilesLayout.NET -> onNet()
                                     else -> runCatching { Cat.valueOf(k) }.getOrNull()?.let(onCat)
                                 }
-                            }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            }.then(when (look) {
+                                FilesArrangement.A -> Modifier.padding(start = 7.dp, end = 8.dp, top = 7.dp, bottom = 6.dp)
+                                FilesArrangement.C -> Modifier.padding(vertical = 5.dp)
+                                else -> Modifier.padding(vertical = 8.dp)
+                            }), horizontalAlignment = if (look == FilesArrangement.A) Alignment.Start else Alignment.CenterHorizontally) {
+                            @Composable
+                            fun Eye() {
+                                Box(Modifier.size(22.dp).clip(CircleShape)
+                                    .background(if (hid) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                                    Icon(if (hid) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hid) "Einblenden" else "Ausblenden",
+                                        Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                                }
+                            }
+                            if (look == FilesArrangement.A) {
+                                // A: symbol left, the count big on the right, the name small below
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    StyleSymbol(info.icon, info.color, 28.dp)
+                                    Spacer(Modifier.weight(1f))
+                                    if (arrange) Eye()
+                                    else if (p.filesCounts && sub.isNotEmpty() && sub.all { it.isDigit() })
+                                        Text(sub, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
+                                com.multiapp.ui.FitText(info.title, Modifier.fillMaxWidth().padding(top = 5.dp), style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Start, fontWeight = FontWeight.Medium)
+                            } else if (look == FilesArrangement.B) {
+                                // B: symbol on top, name and count under it
+                                Box {
+                                    StyleSymbol(info.icon, info.color, 34.dp)
+                                    if (arrange) Box(Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-4).dp)) { Eye() }
+                                }
+                                com.multiapp.ui.FitText(info.title, Modifier.fillMaxWidth().padding(top = 5.dp, start = 3.dp, end = 3.dp),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp), fontWeight = FontWeight.SemiBold,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                if (p.filesCounts) Text(sub.ifEmpty { " " }, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            } else {
                             Box {
                                 IconTile(info.icon, info.color, size)
                                 if (arrange) Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).size(22.dp).clip(CircleShape)
@@ -1385,6 +1443,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                             com.multiapp.ui.FitText(info.title, Modifier.fillMaxWidth().padding(top = 5.dp, start = 2.dp, end = 2.dp), style = MaterialTheme.typography.labelMedium,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             if (p.filesCounts) Text(sub.ifEmpty { " " }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
                         }
                     }
                     repeat(per - row.size) { Spacer(Modifier.weight(1f)) }
@@ -1430,13 +1489,164 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
         }
     }
 
+    // ---------- Kachel-Stil (A, B, C): storages, Scannen/Netzwerk and Zuletzt as tiles ----------
+
+    /** One storage as the styled overview shows it. */
+    class Store1(val key: String, val icon: ImageVector, val color: Color, val name: String, val free: Long, val tot: Long, val root: File, val vol: Volume?)
+
+    fun storages(): List<Store1> {
+        val out = mutableListOf<Store1>()
+        if (shown(FilesLayout.INT) && FilesLayout.INT !in p.filesHidden)
+            out += Store1(FilesLayout.INT, Icons.Rounded.PhoneAndroid, Color(0xFFD9622B), "Interner Speicher", (total - used).coerceAtLeast(0), total, FileOps.root, null)
+        removable.filter { FilesLayout.vol(it) !in p.filesHidden }.forEach { v ->
+            out += Store1(FilesLayout.vol(v), if (v.usb) Icons.Rounded.Usb else Icons.Rounded.SdCard, if (v.usb) Color(0xFFEF6C00) else Color(0xFF3F8F3A),
+                v.name, v.free, maxOf(1L, v.total), v.root, v)
+        }
+        return out
+    }
+
+    /** The usage bar: by kind for the internal storage, one colour for a card or stick. */
+    @Composable
+    fun Bar(s: Store1, h: androidx.compose.ui.unit.Dp) {
+        Row(Modifier.fillMaxWidth().height(h).clip(rs(h.value.toInt() / 2)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+            if (s.vol == null) {
+                val kinds = listOf(Kind.IMAGE, Kind.VIDEO, Kind.AUDIO, Kind.DOC, Kind.APK, Kind.ARCHIVE).map { it to (usage[it] ?: 0L) }
+                val other = (used - kinds.sumOf { it.second }).coerceAtLeast(0)
+                kinds.forEach { (k, b) -> if (b > 0) Box(Modifier.weight(b.toFloat() / total).fillMaxHeight().background(kindIcon(k).second)) }
+                if (other > 0) Box(Modifier.weight(other.toFloat() / total).fillMaxHeight().background(Color(0xFF9E9E9E)))
+                Box(Modifier.weight((total - used).coerceAtLeast(1).toFloat() / total))
+            } else {
+                val u = ((s.tot - s.free).toFloat() / s.tot).coerceIn(0f, 1f)
+                if (u > 0f) Box(Modifier.weight(u).fillMaxHeight().background(if (s.vol.usb) Color(0xFFFFB68A) else Color(0xFF8FD6A6)))
+                if (u < 1f) Box(Modifier.weight(1f - u))
+            }
+        }
+    }
+
+    /** Small coloured button: Analysieren on the internal storage, Auswerfen on a card or stick. */
+    @Composable
+    fun Act(s: Store1) {
+        val c = com.multiapp.ui.liteOf(s.color)
+        Row(Modifier.clip(rs(9)).background(s.color.copy(alpha = .22f))
+            .clickable { go { if (s.vol == null) onAnalysis() else runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) } } }
+            .padding(start = 7.dp, end = 9.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (s.vol == null) Icons.Rounded.Insights else Icons.Rounded.Eject, null, Modifier.size(15.dp), tint = c)
+            Text(if (s.vol == null) " Analysieren" else " Auswerfen", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = c, maxLines = 1)
+        }
+    }
+
+    /** A: each storage its own tile, side by side. */
+    @Composable
+    fun StorageTiles() {
+        val all = storages()
+        if (all.isEmpty()) return
+        Row(Modifier.fillMaxWidth().padding(horizontal = ts.pagePad, vertical = ts.gap / 2), horizontalArrangement = Arrangement.spacedBy(ts.gap)) {
+            all.forEach { s ->
+                StyledTile(s.icon, s.color, s.name, Modifier.weight(1f).height(138.dp), symbolSize = 28.dp, nameSize = 15.sp, nameLines = 1, pad = 10.dp,
+                    markSize = 76.dp, onLongClick = longPress, body = {
+                        Column(Modifier.fillMaxWidth()) {
+                            Box(Modifier.padding(top = 4.dp, bottom = 6.dp)) { Bar(s, 8.dp) }
+                            Text("${fmtSize(s.free)} frei von ${fmtSize(s.tot)}", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) { Act(s) }
+                        }
+                    }) { go { onDir(s.root) } }
+            }
+        }
+    }
+
+    /** B and C: every storage as a line in one tile. */
+    @Composable
+    fun StorageWide() {
+        val all = storages()
+        if (all.isEmpty()) return
+        val shape = ts.tileShape(20)
+        Column(Modifier.fillMaxWidth().padding(horizontal = ts.pagePad, vertical = ts.gap / 2)
+            .tileBack(Color(0xFFD9622B), shape).clip(shape).padding(horizontal = 10.dp, vertical = 9.dp)) {
+            all.forEachIndexed { i, s ->
+                if (i > 0) Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = .07f)))
+                Row(Modifier.fillMaxWidth().clip(rs(10)).combinedClickable(onLongClick = longPress) { go { onDir(s.root) } },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (look == FilesArrangement.C) IconTile(s.icon, s.color, 36.dp) else StyleSymbol(s.icon, s.color, 36.dp)
+                    Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(s.name, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${fmtSize(s.free)} frei von ${fmtSize(s.tot)}", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f).padding(end = 9.dp)) { Bar(s, 8.dp) }
+                            Act(s)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** A, B and C: Scannen and Netzwerk as two tiles. */
+    @Composable
+    fun StyledTools() {
+        val keys = listOf(FilesLayout.SCAN, FilesLayout.NET).filter { shown(it) }
+        if (keys.isEmpty()) return
+        val netOn = com.multiapp.data.net.ShareService.ftpOn || com.multiapp.data.net.ShareService.webOn
+        Row(Modifier.fillMaxWidth().padding(horizontal = ts.pagePad, vertical = ts.gap / 2), horizontalArrangement = Arrangement.spacedBy(ts.gap)) {
+            keys.forEach { k ->
+                val info = FilesLayout.info(k) ?: return@forEach
+                val hid = k in p.filesHidden
+                val sub = if (k == FilesLayout.SCAN) "Meine Scans" else if (netOn) "Übertragung an" else "${Store.servers.size} Server · PC"
+                StyledTile(info.icon, info.color, info.title, Modifier.weight(1f).height(56.dp), layout = TileLayout.SIDE, symbolSize = 32.dp,
+                    nameSize = 15.5.sp, infoSize = 12.5.sp, nameLines = 1, infoLines = 1, pad = 10.dp, corner = 18, fade = if (hid) .4f else 1f,
+                    onLongClick = longPress,
+                    body = {
+                        Text(sub, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = if (k == FilesLayout.NET && netOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = if (k == FilesLayout.SCAN) Modifier.clip(rs(6)).clickable { go(onScans) } else Modifier)
+                    },
+                    overlay = {
+                        if (arrange) Icon(if (hid) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, null,
+                            Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(20.dp))
+                    }) {
+                    if (arrange) FilesLayout.toggle(k) else if (k == FilesLayout.SCAN) onScan() else onNet()
+                }
+            }
+        }
+    }
+
+    /** A, B and C: the recent files as lines in one tile. */
+    @Composable
+    fun StyledRecent() {
+        Column(Modifier.fillMaxWidth().padding(horizontal = ts.pagePad, vertical = ts.gap / 2)) {
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!arrange) Text("Zuletzt", Modifier.weight(1f), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp)
+                else Spacer(Modifier.weight(1f))
+                TextButton(onClick = { go(onRecentAll) }) { Text("Alle") }
+            }
+            if (recent.isNotEmpty()) {
+                val shape = ts.tileShape(20)
+                Column(Modifier.fillMaxWidth().tileBack(MaterialTheme.colorScheme.primary, shape).clip(shape)) {
+                    recent.forEachIndexed { i, f ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = .07f)))
+                        Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = longPress) { go { onFile(f) } }
+                            .padding(start = 9.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val (ic, c) = kindIcon(FileOps.kind(f))
+                            if (look == FilesArrangement.C) IconTile(ic, c, 30.dp) else StyleSymbol(ic, c, 30.dp)
+                            Text(f.name, Modifier.weight(1f).padding(start = 10.dp), fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${fmtSize(f.length())} · ${f.parentFile?.name}", Modifier.padding(start = 8.dp).widthIn(max = 140.dp), fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
         if (arrange) item {
             Text("Kachel halten und ziehen zum Verschieben, antippen zum Ausblenden. Bereiche mit den Pfeilen verschieben.",
                 Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         parts.forEach { k ->
-            if (!shown(k) && !(k == FilesLayout.INT && p.filesCompact)) return@forEach
+            if (!shown(k) && !(k == FilesLayout.INT && merged)) return@forEach
             val bms = Store.prefs.bookmarks
             if (k == FilesLayout.BM && bms.isEmpty()) return@forEach
             if (k == FilesLayout.RECENT && recent.isEmpty() && !arrange) return@forEach
@@ -1461,10 +1671,15 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                             }
                           }
                         }
-                        k == FilesLayout.INT -> if (p.filesCompact) CompactStorage() else InternalCard()
-                        k.startsWith("VOL:") -> if (!p.filesCompact) removable.firstOrNull { FilesLayout.vol(it) == k }?.let { VolumeCard(it) }
+                        k == FilesLayout.INT -> when (look) {
+                            FilesArrangement.A -> StorageTiles()
+                            FilesArrangement.B, FilesArrangement.C -> StorageWide()
+                            else -> if (p.filesCompact) CompactStorage() else InternalCard()
+                        }
+                        k.startsWith("VOL:") -> if (!merged) removable.firstOrNull { FilesLayout.vol(it) == k }?.let { VolumeCard(it) }
                         k == FilesLayout.CATS -> Tiles()
-                        k == FilesLayout.TOOLS -> Tools()
+                        k == FilesLayout.TOOLS -> if (styled) StyledTools() else Tools()
+                        k == FilesLayout.RECENT && styled -> StyledRecent()
                         k == FilesLayout.RECENT -> {
                             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (!arrange) Text("Zuletzt", Modifier.weight(1f), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)

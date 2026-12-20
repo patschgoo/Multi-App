@@ -177,6 +177,8 @@ data class Prefs(
     // p6-w5: Werkzeuge cards, own order and hidden ones (like start tiles and Dateien)
     val toolsOrder: List<String> = emptyList(),
     val toolsHidden: Set<String> = emptySet(),
+    // restyle: Kachel-Stil (preset + single values), see TileStyle
+    val tileStyle: TileStyle = TileStyle(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -215,6 +217,7 @@ data class Prefs(
         .put("useCount", JSONObject().also { o -> useCount.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
         .put("usePins", JSONObject().also { o -> usePins.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
         .put("backupAtt", backupAtt) // p6-w1
+        .put("tileStyle", tileStyle.toJson()) // restyle
 
     companion object {
         private fun intMaps(o: JSONObject?): Map<String, Map<String, Int>> = o?.let { a ->
@@ -313,6 +316,7 @@ data class Prefs(
                 toolsHidden = strs("toolsHidden")?.toSet() ?: d.toolsHidden,
                 selBars = o.optJSONObject("selBars")?.let { a -> a.keys().asSequence().associateWith { k -> a.optJSONArray(k)?.let { j -> (0 until j.length()).map { j.optString(it) } } ?: emptyList() } } ?: d.selBars,
                 backupAtt = o.optBoolean("backupAtt", d.backupAtt), // p6-w1
+                tileStyle = TileStyle.from(o.optJSONObject("tileStyle")), // restyle
             )
         }
     }

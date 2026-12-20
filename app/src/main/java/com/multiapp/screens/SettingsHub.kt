@@ -2,6 +2,9 @@ package com.multiapp.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +80,11 @@ import com.multiapp.ui.IconTile
 import com.multiapp.ui.ModuleTopBar
 import com.multiapp.ui.Nav
 import com.multiapp.ui.rs
+import com.multiapp.ui.ShrinkText
+import com.multiapp.ui.StyleSymbol
+import com.multiapp.ui.gap
+import com.multiapp.ui.tileBack
+import com.multiapp.ui.tileShape
 
 /**
  * One group of settings: an entry on the overview with its current state, and its own page.
@@ -92,14 +100,15 @@ private fun onOff(b: Boolean) = if (b) "an" else "aus"
 private val groups: List<SetGroup> = listOf(
     SetGroup("look", "Aussehen und Designs", Icons.Rounded.Palette, Color(0xFF6A3FB5), "einstellungen",
         listOf("Design", "Hell", "Dunkel", "Tiefschwarz", "Akzentfarbe", "Eigene Farbe", "Farben vom Hintergrundbild", "Farbstil", "Durchsichtig",
-            "Farbverlauf", "Ecken", "Schrift", "Textgröße", "Designs", "Design teilen", "App-Symbol"),
+            "Farbverlauf", "Ecken", "Schrift", "Textgröße", "Designs", "Design teilen", "App-Symbol",
+            "Kachel-Stil", "Kacheln", "Ruhig", "Bunt", "Kompakt", "Klassisch", "Luftig", "Akzent", "Live", "Leicht", "Raster", "Anordnung"),
         summary = {
             val s = Store.settings
             listOf(listOf("System", "Hell", "Dunkel")[s.themeMode.coerceIn(0, 2)],
                 com.multiapp.ui.Accents.getOrNull(s.accent)?.first ?: "Eigene Farbe",
-                if (s.black) "Tiefschwarz" else null).filterNotNull().joinToString(" · ")
+                if (s.black) "Tiefschwarz" else null, "Kacheln: " + com.multiapp.data.TileStyle.current.shownName).filterNotNull().joinToString(" · ")
         },
-        content = { Section("Aussehen") { LookSection() }; Section("Designs") { DesignsSection() }; Section("App-Symbol") { IconSection() } }),
+        content = { Section("Kachel-Stil") { TileStyleSection() }; Section("Aussehen") { LookSection() }; Section("Designs") { DesignsSection() }; Section("App-Symbol") { IconSection() } }),
     SetGroup("start", "Startseite", Icons.Rounded.Home, Color(0xFF3755C3), "start",
         listOf("Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown", "Plus-Menü", "Plus", "Schnell anlegen"),
         summary = { "Heute-Karte ${onOff(Store.settings.showCard)} · ${com.multiapp.ui.Mod.entries.size - Store.settings.hiddenTiles.size} Kacheln" },
@@ -227,6 +236,11 @@ fun SettingsScreen(nav: Nav) {
         }
         return
     }
+    val arr = com.multiapp.data.TileStyle.current.settings
+    if (arr != com.multiapp.data.SettingsArrangement.TODAY) {
+        Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) }) { pad -> TiledOverview(arr, q, { q = it }, Modifier.padding(pad)) }
+        return
+    }
     Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
@@ -244,9 +258,7 @@ fun SettingsScreen(nav: Nav) {
             }
             val t = q.trim()
             if (t.isNotEmpty()) {
-                val hits = groups.flatMap { g ->
-                    (listOf(g.title) + g.terms).filter { it.contains(t, true) }.map { it to g }
-                }.distinctBy { it.first + it.second.key }
+                val hits = searchHits(t)
                 if (hits.isEmpty()) item {
                     Text("Nichts gefunden. In der Hilfe suchen?", Modifier.clickable { Help.open(); Help.query = t }.padding(20.dp),
                         color = MaterialTheme.colorScheme.primary)
@@ -255,6 +267,177 @@ fun SettingsScreen(nav: Nav) {
             } else {
                 item { QuickSwitches() }
                 items(groups, key = { it.key }) { g -> GroupRow(g, g.title, g.summary()) }
+            }
+        }
+    }
+}
+
+/** Search hits for [t] across all groups: the matching word and its group. */
+private fun searchHits(t: String) = groups.flatMap { g ->
+    (listOf(g.title) + g.terms).filter { it.contains(t, true) }.map { it to g }
+}.distinctBy { it.first + it.second.key }
+
+/**
+ * The overview in the Kachel-Stil arrangements: slim search field, the quick switches as one row of chips,
+ * then the groups as tiles (A: 2 per row with their state, "Hilfe und Über" as a slim last row;
+ * B: a light list of slim tiles; C: 3 per row, big symbols with names only).
+ */
+@Composable
+private fun TiledOverview(arr: com.multiapp.data.SettingsArrangement, q: String, setQ: (String) -> Unit, modifier: Modifier) {
+    val st = com.multiapp.data.TileStyle.current
+    val gap = st.gap
+    val side = 8.dp
+    Column(modifier.fillMaxSize()) {
+        SlimSearch(q, setQ, Modifier.padding(horizontal = side, vertical = 4.dp))
+        val t = q.trim()
+        if (t.isNotEmpty()) {
+            val hits = searchHits(t)
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                if (hits.isEmpty()) item {
+                    Text("Nichts gefunden. In der Hilfe suchen?", Modifier.clickable { Help.open(); Help.query = t }.padding(20.dp),
+                        color = MaterialTheme.colorScheme.primary)
+                }
+                items(hits) { (term, g) -> GroupRow(g, term, g.title) }
+            }
+        } else {
+            QuickChips(Modifier.padding(horizontal = side, vertical = 2.dp))
+            Spacer(Modifier.height(6.dp))
+            when (arr) {
+                com.multiapp.data.SettingsArrangement.B -> LazyColumn(
+                    Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(gap * .8f),
+                ) {
+                    items(groups, key = { it.key }) { g -> SlimTile(g, stacked = true, Modifier.height(50.dp)) }
+                }
+                else -> androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val c = arr == com.multiapp.data.SettingsArrangement.C
+                    val cols = if (c) 3 else 2
+                    val main = if (c) groups else groups.filter { it.key != "about" }
+                    val rows = main.chunked(cols)
+                    val slim = 46.dp
+                    // rows share the screen; on small screens they keep a minimum height and the page scrolls
+                    val free = maxHeight - 24.dp - (if (c) 0.dp else slim + gap) - gap * (rows.size - 1)
+                    val rowH = (free / rows.size).coerceAtLeast(if (c) 92.dp else 76.dp)
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = side),
+                        verticalArrangement = Arrangement.spacedBy(gap)) {
+                        rows.forEach { row ->
+                            Row(Modifier.fillMaxWidth().height(rowH), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                row.forEach { g ->
+                                    if (c) BigSymbolTile(g, Modifier.weight(1f).fillMaxSize())
+                                    else com.multiapp.ui.StyledTile(g.icon, g.color, g.title, Modifier.weight(1f).fillMaxSize(),
+                                        info = g.summary(), nameSize = 13.5.sp, infoSize = 12.sp, symbolSize = 28.dp, pad = 8.dp,
+                                        corner = 18, markSize = 66.dp, nameLines = 2, infoLines = 3) { SettingsNav.page = g.key }
+                                }
+                                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                        if (!c) groups.firstOrNull { it.key == "about" }?.let { g ->
+                            SlimTile(g, stacked = false, Modifier.height(slim))
+                        }
+                        Spacer(Modifier.height(16.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A slim full-width tile: symbol, name and state (under the name when [stacked], else beside it), arrow at the end. */
+@Composable
+private fun SlimTile(g: SetGroup, stacked: Boolean, modifier: Modifier) {
+    val st = com.multiapp.data.TileStyle.current
+    val shape = st.tileShape(16)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier.fillMaxWidth().tileBack(g.color, shape, st).clip(shape).clickable { SettingsNav.page = g.key }
+            .padding(start = 9.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StyleSymbol(g.icon, g.color, if (stacked) 30.dp else 28.dp)
+        if (stacked) Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(g.title, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp), fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(g.summary(), style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            Text(g.title, Modifier.padding(start = 9.dp), style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp),
+                fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(g.summary(), Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.bodySmall, color = muted,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = muted, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** Arrangement C: a big symbol in the style's form with the name under it, centred. */
+@Composable
+private fun BigSymbolTile(g: SetGroup, modifier: Modifier) {
+    val st = com.multiapp.data.TileStyle.current
+    val shape = st.tileShape(20)
+    Column(
+        modifier.tileBack(g.color, shape, st).clip(shape).clickable { SettingsNav.page = g.key }.padding(horizontal = 7.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        StyleSymbol(g.icon, g.color, 40.dp)
+        Spacer(Modifier.height(8.dp))
+        ShrinkText(g.title, MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp, textAlign = TextAlign.Center), 2, FontWeight.SemiBold)
+    }
+}
+
+/** A slimmer search field (42 dp) with a thin outline, for the tiled overviews. */
+@Composable
+private fun SlimSearch(q: String, setQ: (String) -> Unit, modifier: Modifier) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier.fillMaxWidth().height(42.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(21))
+            .border(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = .7f), rs(21))
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Search, null, tint = muted, modifier = Modifier.size(22.dp))
+        Box(Modifier.weight(1f).padding(start = 10.dp), contentAlignment = Alignment.CenterStart) {
+            if (q.isEmpty()) Text("Einstellungen durchsuchen", color = muted, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+            androidx.compose.foundation.text.BasicTextField(q, setQ, Modifier.fillMaxWidth(), singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary))
+        }
+        if (q.isNotEmpty()) IconButton(onClick = { setQ("") }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Close, "Leeren") }
+        if (com.multiapp.data.Voice.micFields) com.multiapp.ui.MicButton(q, setQ, replace = true)
+    }
+}
+
+/** The four quick switches as one row of chips: filled in the accent colour when on, outlined when off. */
+@Composable
+private fun QuickChips(modifier: Modifier) {
+    val ctx = LocalContext.current
+    val s = Store.settings
+    val dark = s.themeMode == 2 || (s.themeMode == 0 && androidx.compose.foundation.isSystemInDarkTheme())
+    val tiles = listOf(
+        Triple(Icons.Rounded.DarkMode, "Dunkel", dark) to {
+            Store.settings = s.copy(themeMode = if (dark) 1 else 2); Store.save()
+        },
+        Triple(Icons.Rounded.Lock, "Sperre", AppLock.scope != AppLock.Scope.OFF) to { SettingsNav.page = "lock" },
+        Triple(Icons.Rounded.SystemUpdate, "Updates", Updater.auto) to { Updater.setAuto(ctx, !Updater.auto) },
+        Triple(Icons.Rounded.Backup, "Sichern", Store.backupJobs.isNotEmpty()) to { SettingsNav.page = "backup" },
+    )
+    val fit = com.multiapp.ui.rememberFitGroup()
+    val cs = MaterialTheme.colorScheme
+    val onBg = androidx.compose.ui.graphics.lerp(if (com.multiapp.ui.darkSurface()) Color(0xFF17171E) else Color.White, cs.primary, .62f)
+    Row(modifier.fillMaxWidth().height(36.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        tiles.forEach { (t, click) ->
+            val (icon, label, on) = t
+            val shape = rs(13)
+            val fg = if (on) Color.White else cs.onSurfaceVariant
+            Row(
+                Modifier.weight(1f).fillMaxSize()
+                    .then(if (on) Modifier.background(onBg, shape)
+                        else Modifier.background(cs.surfaceContainerLowest, shape).border(1.2.dp, cs.outline.copy(alpha = .7f), shape))
+                    .clip(shape).clickable(onClick = click).padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, null, tint = fg, modifier = Modifier.size(17.dp))
+                com.multiapp.ui.FitText(label, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge,
+                    color = fg, fontWeight = FontWeight.SemiBold, group = fit)
             }
         }
     }

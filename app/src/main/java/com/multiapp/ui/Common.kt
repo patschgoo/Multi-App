@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -61,7 +62,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -262,37 +262,111 @@ fun SwitcherSheet(nav: Nav) {
         Spacer(Modifier.height(8.dp))
         // Columns share the width; all names shrink together to one size, never broken inside a word
         val names = rememberFitGroup()
-        com.multiapp.screens.orderedTiles(com.multiapp.data.Store.settings).chunked(4).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
-                row.forEach { m ->
-                    Column(
-                        Modifier.weight(1f).clip(rs(14)).clickable { nav.open(m) }.padding(horizontal = 2.dp, vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        ModIcon(m, 48.dp)
-                        Spacer(Modifier.height(6.dp))
-                        FitText(
-                            m.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (nav.current == m) FontWeight.Bold else FontWeight.Normal, group = names,
-                        )
-                    }
+        val arr = com.multiapp.data.TileStyle.current.switcher
+        val st = com.multiapp.data.TileStyle.current
+        val pr = MaterialTheme.colorScheme.primary
+        val cur = nav.current
+        // the areas, then Startseite and Hilfe as cells that fill the last row
+        val cells = com.multiapp.screens.orderedTiles(com.multiapp.data.Store.settings).map { m ->
+            SwitchCell(m.symbol(), m.tint(), m.title, open = cur == m, extra = false) { nav.open(m) }
+        } + listOf(
+            SwitchCell(Icons.Rounded.Home, pr, "Startseite", open = false, extra = true) { nav.home() },
+            SwitchCell(Icons.AutoMirrored.Rounded.HelpOutline, pr, "Hilfe", open = false, extra = true) {
+                nav.showSwitcher = false; com.multiapp.data.Help.open(cur?.let { com.multiapp.data.Help.forModule[it.name] } ?: "start")
+            },
+        )
+        val cols = if (arr == com.multiapp.data.SwitcherArrangement.B) 2 else 4
+        val rowH = when (arr) { com.multiapp.data.SwitcherArrangement.A -> 70.dp; com.multiapp.data.SwitcherArrangement.B -> 44.dp; else -> 76.dp }
+        val gap = if (arr == com.multiapp.data.SwitcherArrangement.A || arr == com.multiapp.data.SwitcherArrangement.B) 6.dp else 4.dp
+        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
+            cells.chunked(cols).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(rowH), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.forEach { c -> SwitcherCell(c, arr, st, names, Modifier.weight(1f).fillMaxHeight()) }
+                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = { nav.home() }, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Rounded.Home, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Startseite", maxLines = 1)
-            }
-            // Help for the area that is open, as a round "?" button
-            val cur = nav.current
-            androidx.compose.material3.OutlinedIconButton(
-                onClick = { nav.showSwitcher = false; com.multiapp.data.Help.open(cur?.let { com.multiapp.data.Help.forModule[it.name] } ?: "start") },
-            ) { Icon(Icons.AutoMirrored.Rounded.HelpOutline, if (cur != null) "Hilfe zu ${cur.title}" else "Hilfe") }
-        }
+        Spacer(Modifier.height(12.dp))
         Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+/** One entry of the "Wechseln zu" sheet: an area, or Startseite / Hilfe ([extra]). */
+private class SwitchCell(val icon: ImageVector, val color: Color, val title: String, val open: Boolean, val extra: Boolean, val onClick: () -> Unit)
+
+/**
+ * One cell of the "Wechseln zu" sheet in the arrangement [arr]:
+ * A = tile with symbol over name, the open area filled with its colour; B = tile with the name beside the symbol;
+ * C = bright symbol over name; C_DARK = dark see-through symbol with an outline in its colour, the open area outlined and tinted.
+ */
+@Composable
+private fun SwitcherCell(c: SwitchCell, arr: com.multiapp.data.SwitcherArrangement, st: com.multiapp.data.TileStyle, names: FitGroup, modifier: Modifier) {
+    val dark = darkSurface()
+    val cs = MaterialTheme.colorScheme
+    val tiles = arr == com.multiapp.data.SwitcherArrangement.A || arr == com.multiapp.data.SwitcherArrangement.B
+    if (tiles) {
+        val shape = st.tileShape(if (arr == com.multiapp.data.SwitcherArrangement.A) 18 else 16)
+        val back = when {
+            c.extra -> Modifier.background(cs.surfaceContainerHigh, shape)
+            c.open -> Modifier.background(androidx.compose.ui.graphics.lerp(if (dark) Color(0xFF17171E) else Color.White, c.color, if (dark) .45f else .3f), shape)
+            else -> Modifier.tileBack(c.color, shape, st)
+        }
+        val fg = if (c.extra) cs.primary else Color.Unspecified
+        val symbol: @Composable () -> Unit = {
+            if (c.extra) Icon(c.icon, null, tint = cs.primary, modifier = Modifier.size(if (arr == com.multiapp.data.SwitcherArrangement.A) 26.dp else 24.dp))
+            else StyleSymbol(c.icon, c.color, if (arr == com.multiapp.data.SwitcherArrangement.A) 32.dp else 30.dp, st.symbol)
+        }
+        if (arr == com.multiapp.data.SwitcherArrangement.A) Column(
+            modifier.then(back).clip(shape).clickable(onClick = c.onClick).padding(horizontal = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            symbol()
+            Spacer(Modifier.height(6.dp))
+            FitText(c.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp), color = fg,
+                fontWeight = FontWeight.SemiBold, group = names)
+        } else Row(
+            modifier.then(back).clip(shape).clickable(onClick = c.onClick).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) { symbol() }
+            FitText(c.title, Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.5.sp),
+                color = fg, textAlign = TextAlign.Start, fontWeight = FontWeight.SemiBold, group = names)
+        }
+        return
+    }
+    val darkSym = arr == com.multiapp.data.SwitcherArrangement.C_DARK
+    val cellShape = rs(16)
+    val back = when {
+        !c.open -> Modifier
+        darkSym -> Modifier.background(c.color.copy(alpha = if (dark) .16f else .12f), cellShape)
+            .border(2.dp, liteOf(c.color), cellShape)
+        else -> Modifier.background(cs.onSurface.copy(alpha = .1f), cellShape)
+    }
+    Column(
+        modifier.then(back).clip(cellShape).clickable(onClick = c.onClick).padding(horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        val sq = RoundedCornerShape(13.dp)
+        when {
+            c.extra -> Box(Modifier.size(44.dp).border(1.5.dp, cs.outline, sq), contentAlignment = Alignment.Center) {
+                Icon(c.icon, null, tint = cs.primary, modifier = Modifier.size(24.dp))
+            }
+            darkSym -> Box(
+                Modifier.size(44.dp).clip(sq)
+                    .background(if (dark) androidx.compose.ui.graphics.lerp(Color(0xFF17171E), c.color, .22f).copy(alpha = .85f)
+                        else androidx.compose.ui.graphics.lerp(Color.White, c.color, .14f))
+                    .border(1.5.dp, androidx.compose.ui.graphics.lerp(if (dark) Color(0xFF2A2A33) else Color(0xFFD9D9E2), c.color, .75f), sq),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(c.icon, null, modifier = Modifier.size(25.dp),
+                    tint = if (dark) androidx.compose.ui.graphics.lerp(Color.White, c.color, .48f) else androidx.compose.ui.graphics.lerp(Color.Black, c.color, .8f))
+            }
+            else -> IconTile(c.icon, c.color, 44.dp)
+        }
+        Spacer(Modifier.height(5.dp))
+        FitText(c.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+            color = if (c.extra) cs.primary else Color.Unspecified,
+            fontWeight = if (c.open) FontWeight.Bold else FontWeight.Medium, group = names)
     }
 }
 
