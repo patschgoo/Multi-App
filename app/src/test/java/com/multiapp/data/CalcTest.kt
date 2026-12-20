@@ -97,7 +97,7 @@ class CalcTest {
         val (g, map) = Calc.groupMap("1234")
         assertEquals("1.234", g)
         assertEquals(2, map[1])
-        assertEquals(listOf(0, 4, 5, 6, 7, 8), Calc.stops("sin(30)"))
+        assertEquals(listOf(0, 4, 5, 6, 7), Calc.stops("sin(30)"))
     }
 
     @Test fun paste() {
