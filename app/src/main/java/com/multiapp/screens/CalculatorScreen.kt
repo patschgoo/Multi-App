@@ -509,7 +509,10 @@ private fun History(onPick: (String) -> Unit) {
         return
     }
     Column {
-        TextButton(onClick = { Store.calcHistory.clear(); Store.save() }, modifier = Modifier.align(Alignment.End).padding(end = 8.dp)) { Text("Verlauf löschen") }
+        TextButton(onClick = {
+            val old = Store.calcHistory.toList(); Store.calcHistory.clear(); Store.save()
+            com.multiapp.ui.Undo.show("Verlauf gelöscht") { Store.calcHistory.clear(); Store.calcHistory.addAll(old); Store.save() }
+        }, modifier = Modifier.align(Alignment.End).padding(end = 8.dp)) { Text("Verlauf löschen") }
         LazyColumn {
             items(Store.calcHistory.reversed()) { h ->
                 var m by remember { mutableStateOf(false) }

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.StarHalf
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -84,6 +85,8 @@ class SelAction(val icon: ImageVector, val label: String, val enabled: Boolean =
 fun SelTopBar(
     count: Int, onClose: () -> Unit,
     fav: Boolean? = null, onFav: (() -> Unit)? = null,
+    /** some picked items are favourites, some not: a half star (picked 10A); a tap makes all of them favourites */
+    favMixed: Boolean = false,
     onShare: (() -> Unit)? = null, shareEnabled: Boolean = true,
     onSelectAll: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
@@ -98,8 +101,9 @@ fun SelTopBar(
         title = { FitText("$count ausgewählt", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Start) },
         actions = {
             if (fav != null && onFav != null) IconButton(onClick = onFav) {
-                Icon(if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (fav) "Aus Favoriten entfernen" else "Zu Favoriten",
-                    tint = if (fav) Color(0xFFF6C344) else androidx.compose.material3.LocalContentColor.current)
+                Icon(if (fav) Icons.Rounded.Star else if (favMixed) Icons.Rounded.StarHalf else Icons.Rounded.StarBorder,
+                    if (fav) "Aus Favoriten entfernen" else "Zu Favoriten",
+                    tint = if (fav || favMixed) Color(0xFFF6C344) else androidx.compose.material3.LocalContentColor.current)
             }
             if (onShare != null) IconButton(onClick = onShare, enabled = shareEnabled) { Icon(Icons.Rounded.Share, "Teilen") }
             if (onSelectAll != null) IconButton(onClick = onSelectAll) { Icon(Icons.Rounded.SelectAll, "Alle auswählen") }

@@ -123,6 +123,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.multiapp.data.Album
 import com.multiapp.data.CopyJob
+import com.multiapp.data.FileOps
 import com.multiapp.data.Gallery
 import com.multiapp.data.ShotIndex
 import com.multiapp.data.Media
@@ -313,10 +314,19 @@ fun GalleryScreen(
         if (done.ok == 0 && done.failed == 0) return
         scope.launch { snackbar.showSnackbar(if (done.failed == 0) what else "$what ${done.failed} konnten nicht geändert werden.") }
     }
-    fun toTrash(items: List<Media>, after: () -> Unit = {}) = runner.run("trash", { Gallery.trash(ctx, items) }) { d ->
-        if (d.ok > 0) { sel = emptySet(); reload(); after() }
-        report(d, if (d.ok == 1) "In den Papierkorb gelegt" else "${d.ok} Elemente in den Papierkorb gelegt")
+    fun toTrash(items: List<Media>, after: () -> Unit = {}) {
+        val inApp = FileOps.hasAccess()
+        val paths = items.map { it.path }.filter { it.isNotBlank() }
+        runner.run("trash", { Gallery.trash(ctx, items) }) { d ->
+            if (d.ok > 0) { sel = emptySet(); reload(); after() }
+            // the app's own Papierkorb: „Rückgängig“ like everywhere (picked 9A, after the same question as Dokumente)
+            if (inApp && d.ok > 0) com.multiapp.ui.Undo.show(if (d.ok == 1) "In den Papierkorb gelegt" else "${d.ok} Elemente in den Papierkorb gelegt") {
+                scope.launch { withContext(Dispatchers.IO) { com.multiapp.data.FileTrash.restorePaths(ctx, paths) }; Gallery.version++; reload() }
+            } else report(d, if (d.ok == 1) "In den Papierkorb gelegt" else "${d.ok} Elemente in den Papierkorb gelegt")
+        }
     }
+    /** The viewer's bin button asks first too (the same question as the grid). */
+    var viewerAsk by remember { mutableStateOf<Media?>(null) }
 
     BackHandler(enabled = sel.isNotEmpty() || view != null) { if (sel.isNotEmpty()) sel = emptySet() else view = null }
     // Search by file or album name over all photos and videos
@@ -336,6 +346,14 @@ fun GalleryScreen(
         else -> embedTitle ?: Mod.GALERIE.title
     }
 
+    // the Galerie's part of the one Papierkorb: only photos and videos (picked 1C), plus what is still in Android's own bin
+    if (view == "trash") {
+        FileBin(BinScope.GALLERY, onBack = { view = null }, legacy = trash.orEmpty(), onLegacy = { ms, back ->
+            if (back) runner.run("restore", { Gallery.restore(ctx, ms) }) { d -> reload(); if (d.ok > 0) toast(ctx, "Wiederhergestellt") }
+            else runner.run("delete", { Gallery.deleteForever(ctx, ms) }) { d -> reload(); if (d.ok > 0) toast(ctx, "Endgültig gelöscht") }
+        })
+        return
+    }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
@@ -440,6 +458,7 @@ fun GalleryScreen(
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ZoomOut, null) }, text = { Text("Kleinere Vorschau") }, enabled = prefs.galCols < 6, onClick = { menu = false; Store.prefs = prefs.copy(galCols = prefs.galCols + 1); Store.save() })
                             }
                             if (tab == 1 && view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.SwapVert, null) }, text = { Text("Alben sortieren") }, onClick = { menu = false; sortDialog = true })
+                            if (view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Papierkorb") }, onClick = { menu = false; view = "trash" })
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Tune, null) }, text = { Text("Ordneroptionen") }, onClick = { menu = false; foldersDialog = true })
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Settings, null) }, text = { Text("Galerie-Einstellungen") }, onClick = { menu = false; settingsDialog = true })
                             if (onFiles != null && view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TableRows, null) }, text = { Text("Als Dateiliste") }, onClick = { menu = false; onFiles() })
@@ -528,8 +547,14 @@ fun GalleryScreen(
     viewer?.let { (list, start) ->
         GalleryViewer(list, start,
             onEdit = { m -> editing = m },
-            onTrash = { m -> toTrash(listOf(m)) { val l = list - m; viewer = if (l.isEmpty()) null else l to list.indexOf(m).coerceAtMost(l.lastIndex) } },
+            onTrash = { m -> viewerAsk = m },
         ) { viewer = null }
+        viewerAsk?.let { m ->
+            com.multiapp.ui.TrashAskDialog(1, { viewerAsk = null }) {
+                viewerAsk = null
+                toTrash(listOf(m)) { val l = list - m; viewer = if (l.isEmpty()) null else l to list.indexOf(m).coerceAtMost(l.lastIndex) }
+            }
+        }
     }
     moveTo?.let { l -> MoveToSheet(l, true, onDismiss = { moveTo = null }) { reload() } }
     copyTo?.let { l -> MoveToSheet(l, false, onDismiss = { copyTo = null }) { reload() } }

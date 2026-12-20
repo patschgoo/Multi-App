@@ -223,6 +223,8 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     fun clearFilters() { storage = "Alle"; type = "Alle"; size = "Alle"; sel = SEL_ALL }
     BackHandler(enabled = filtered && search == null && !showAll) { clearFilters() }
 
+    var binOpen by remember { mutableStateOf(false) }
+    if (binOpen) { FileBin(BinScope.DOCS, onBack = { binOpen = false }); return }
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -274,6 +276,8 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                                 scope.launch { withContext(Dispatchers.IO) { DocIndex.clear(ctx); raw?.let { DocIndex.update(ctx, it) } } }
                             }
                             DropdownMenuItem(text = { Text("Als Dateiliste") }, leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, onClick = { menu = false; onFiles() })
+                            // this area's part of the one Papierkorb (picked 8A)
+                            com.multiapp.ui.MenuLine("Papierkorb", Icons.Rounded.Delete) { menu = false; binOpen = true }
                             HelpMenuItem(Mod.DATEIEN) { menu = false }
                         }
                     }

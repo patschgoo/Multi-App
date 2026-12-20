@@ -332,7 +332,7 @@ fun NotesScreen(nav: Nav) {
                         onClick = { importMenu = false; pickDir.launch(null) })
                     DropdownMenuItem(text = { Text("Aus anderer App übernehmen …") }, leadingIcon = { Icon(Icons.Rounded.MoveToInbox, null) },
                         onClick = { importMenu = false; foreign = true })
-                    if (Store.noteTrash.isNotEmpty()) DropdownMenuItem(text = { Text("Papierkorb (${Store.noteTrash.size})") },
+                    DropdownMenuItem(text = { Text(if (Store.noteTrash.isEmpty()) "Papierkorb" else "Papierkorb (${Store.noteTrash.size})") },
                         leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { importMenu = false; trashView = true })
                     HelpMenuItem(Mod.NOTIZEN) { importMenu = false }
                 }
@@ -1021,44 +1021,25 @@ private fun VersionsSheet(n: Note, onDismiss: () -> Unit, onRestore: (Note) -> U
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotesTrash(onClose: () -> Unit) {
-    var confirmAll by remember { mutableStateOf(false) }
-    var purge by remember { mutableStateOf<Note?>(null) }
-    BackHandler { onClose() }
-    LaunchedEffect(Store.noteTrash.size) { if (Store.noteTrash.isEmpty()) onClose() }
-    Scaffold(topBar = {
-        androidx.compose.material3.TopAppBar(
-            title = { com.multiapp.ui.TitleText("Papierkorb") },
-            navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
-            actions = { TextButton(onClick = { confirmAll = true }) { Text("Leeren") } },
-        )
-    }) { pad ->
-        androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-            item {
-                Text("Wird nach 30 Tagen endgültig gelöscht",
-                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall)
-            }
-            items(Store.noteTrash.toList(), key = { it.first.id }) { (note, t) ->
-                val left = (30 - ((System.currentTimeMillis() - t) / 86_400_000L)).coerceAtLeast(0)
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(note.displayTitle, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(if (note.locked) "Gesperrt · noch $left Tage" else (if (note.checklist) note.items.joinToString(", ") { it.title } else note.body).replace("\n", " ").take(60) + " · noch $left Tage",
-                            maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    }
-                    TextButton(onClick = { Store.restoreNote(note.id) }) { Text("Wiederherstellen") }
-                    IconButton(onClick = { purge = note }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
-                }
+    // the same bin as everywhere (picked 4A–6A): cards like the notes, long-press selects, tap shows the note
+    val recs = Store.noteTrash.toList().map { (note, t) ->
+        val left = (30 - ((System.currentTimeMillis() - t) / 86_400_000L)).coerceAtLeast(0).toInt()
+        BinRecord(note.id, note.displayTitle,
+            if (note.locked) "Gesperrt" else (if (note.checklist) note.items.joinToString(", ") { it.title } else note.body).replace("\n", " ").take(60), t, left)
+    }
+    RecordBin("Papierkorb", recs, onBack = onClose,
+        onRestore = { ids -> ids.forEach { Store.restoreNote(it) } },
+        onForever = { ids -> ids.forEach { Store.purgeNote(it) } },
+    ) { id ->
+        val n = Store.noteTrash.firstOrNull { it.first.id == id }?.first
+        if (n != null) Column {
+            Text(n.displayTitle, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(vertical = 8.dp))
+            when {
+                n.locked -> Text("Gesperrte Notiz: nach dem Wiederherstellen mit dem Passwort öffnen.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                n.checklist -> n.items.forEach { Text((if (it.done) "☑ " else "☐ ") + it.title, Modifier.padding(vertical = 2.dp)) }
+                else -> Text(n.body)
             }
         }
-    }
-    purge?.let { p ->
-        ConfirmDialog("Endgültig löschen?", "„${p.displayTitle}“ kann danach nicht wiederhergestellt werden.", onDismiss = { purge = null }) {
-            Store.purgeNote(p.id); purge = null
-        }
-    }
-    if (confirmAll) ConfirmDialog("Papierkorb leeren?", "${Store.noteTrash.size} Notizen werden endgültig gelöscht.", "Leeren", { confirmAll = false }) {
-        Store.noteTrash.map { it.first.id }.forEach { Store.purgeNote(it) }; confirmAll = false
     }
 }
 

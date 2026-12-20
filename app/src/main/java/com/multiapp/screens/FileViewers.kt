@@ -160,7 +160,6 @@ fun ImageViewer(start: File, onClose: (changed: Boolean) -> Unit) {
     var changed by remember { mutableStateOf(false) }
     var rotation by remember { mutableStateOf(mapOf<Int, Float>()) }
     var menu by remember { mutableStateOf(false) }
-    var confirmDel by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     BackHandler { onClose(changed) }
     LaunchedEffect(slideshow) {
@@ -231,15 +230,22 @@ fun ImageViewer(start: File, onClose: (changed: Boolean) -> Unit) {
                 IconButton(onClick = { val p = pager.currentPage; rotation = rotation + (p to ((rotation[p] ?: 0f) + 90f) % 360f) }) {
                     Icon(Icons.Rounded.RotateRight, "Drehen", tint = Color.White)
                 }
-                IconButton(onClick = { confirmDel = true }) { Icon(Icons.Rounded.Delete, "In den Papierkorb", tint = Color.White) }
+                IconButton(onClick = {
+                    // like every Dateien delete: no question, „Rückgängig“ instead (picked 9A)
+                    val f = cur; val at = files.indexOf(f)
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { FileOps.moveToTrash(ctx, f) }
+                        if (!ok) { toast(ctx, "Konnte nicht in den Papierkorb legen"); return@launch }
+                        files.remove(f); changed = true
+                        com.multiapp.ui.Undo.show("In den Papierkorb gelegt") {
+                            scope.launch {
+                                withContext(Dispatchers.IO) { com.multiapp.data.FileTrash.restorePaths(ctx, listOf(f.absolutePath)) }
+                                if (f.exists() && f !in files) files.add(at.coerceIn(0, files.size), f)
+                            }
+                        }
+                    }
+                }) { Icon(Icons.Rounded.Delete, "In den Papierkorb", tint = Color.White) }
             }
-        }
-    }
-    if (confirmDel) com.multiapp.ui.ConfirmDialog("In den Papierkorb?", "„${cur.name}“ kommt in den Papierkorb (30 Tage).", "Verschieben", { confirmDel = false }) {
-        confirmDel = false
-        scope.launch {
-            val ok = withContext(Dispatchers.IO) { FileOps.moveToTrash(ctx, cur) }
-            if (ok) { files.remove(cur); changed = true } else toast(ctx, "Konnte nicht verschoben werden")
         }
     }
 }

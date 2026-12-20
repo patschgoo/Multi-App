@@ -236,20 +236,27 @@ object Gallery {
     private fun setTrashed(ctx: Context, m: Media, on: Boolean): Boolean =
         ctx.contentResolver.update(m.uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_TRASHED, if (on) 1 else 0) }, null, null) > 0
 
-    /** Into Android's Papierkorb (30 days); Android 10: the app's file Papierkorb. */
+    /**
+     * Into the app's one Papierkorb (picked 10A), the same as Dateien, Dokumente and Audio: the Galerie's bin shows
+     * the photos and videos in it. Only without all-files access (Android 11+) Android's own Papierkorb is used.
+     */
     fun trash(ctx: Context, items: List<Media>): Result {
         if (items.isEmpty()) return Result.Done(0)
+        if (FileOps.hasAccess()) {
+            var ok = 0
+            items.forEach { m -> if (m.path.isNotEmpty() && runCatching { FileOps.moveToTrash(ctx, File(m.path)) }.getOrDefault(false)) ok++ }
+            changed(ctx, items.map { it.path })
+            return Result.Done(ok, items.size - ok)
+        }
         if (Build.VERSION.SDK_INT >= 30) {
             direct(ctx, items) { setTrashed(ctx, it, true) }?.let { return it }
             val pi = MediaStore.createTrashRequest(ctx.contentResolver, items.map { it.uri }, true)
             return Result.Ask(pi.intentSender) { version++; Result.Done(items.size) }
         }
-        var ok = 0
-        items.forEach { m -> if (FileOps.hasAccess() && FileOps.moveToTrash(ctx, File(m.path))) ok++ }
-        changed(ctx, items.map { it.path })
-        return Result.Done(ok, items.size - ok)
+        return Result.Done(0, items.size)
     }
 
+    /** Items still in Android's own Papierkorb (from before, or deleted without all-files access) come back with this. */
     fun restore(ctx: Context, items: List<Media>): Result {
         if (items.isEmpty() || Build.VERSION.SDK_INT < 30) return Result.Done(0)
         direct(ctx, items) { setTrashed(ctx, it, false) }?.let { return it }

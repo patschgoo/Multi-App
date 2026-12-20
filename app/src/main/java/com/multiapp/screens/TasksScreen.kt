@@ -32,6 +32,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -157,8 +158,8 @@ fun TasksScreen(nav: Nav) {
     var justDeleted by remember { mutableStateOf<Task?>(null) }
     LaunchedEffect(justDeleted) {
         val d = justDeleted ?: return@LaunchedEffect
-        val r = snackbar.showSnackbar("Aufgabe gelöscht", actionLabel = "Rückgängig", duration = androidx.compose.material3.SnackbarDuration.Short)
-        if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) { Store.restoreTask(d.id); Reminders.schedule(ctx, d) }
+        // the same „Rückgängig“ as every other delete (picked 9A)
+        com.multiapp.ui.Undo.show("In den Papierkorb gelegt") { Store.restoreTask(d.id); Reminders.schedule(ctx, d) }
         justDeleted = null
     }
     // keyed on the action, so a reminder or widget tapped while Aufgaben is already open works too
@@ -177,6 +178,9 @@ fun TasksScreen(nav: Nav) {
         val t = Store.tasks.firstOrNull { it.id == id }
         if (t != null) { TaskDetail(t, nav, onDeleted = { justDeleted = it }) { openId = null; if (leaveOnClose) { leaveOnClose = false; nav.back() } }; return }
     }
+
+    // the tasks' own Papierkorb, shown like every bin (picked 4A–6A)
+    if (trashView) { TaskTrashBin { trashView = false }; return }
 
     val today = LocalDate.now().toEpochDay()
     // Search: words in the title or note, across all lists
@@ -261,6 +265,8 @@ fun TasksScreen(nav: Nav) {
             ) else if (picked.isNotEmpty()) com.multiapp.ui.SelTopBar(
                 picked.size, onClose = { picked = emptySet() },
                 fav = pickedTasks.isNotEmpty() && pickedTasks.all { it.important },
+                favMixed = pickedTasks.any { it.important } && !pickedTasks.all { it.important },
+                // tap: all important; again: none (picked 10A)
                 onFav = { val all = pickedTasks.all { it.important }; updAll { it.copy(important = !all) } },
                 onShare = {
                     val text = pickedTasks.joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.title +
@@ -308,15 +314,12 @@ fun TasksScreen(nav: Nav) {
                                 menu = false
                                 val gone = done.toList()
                                 gone.forEach { Store.deleteTask(it.id) }
-                                scope.launch {
-                                    val r = snackbar.showSnackbar("${gone.size} erledigte ${if (gone.size == 1) "Aufgabe" else "Aufgaben"} im Papierkorb",
-                                        actionLabel = "Rückgängig", duration = androidx.compose.material3.SnackbarDuration.Long)
-                                    if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) gone.forEach { Store.restoreTask(it.id) }
+                                com.multiapp.ui.Undo.show(if (gone.size == 1) "In den Papierkorb gelegt" else "${gone.size} erledigte Aufgaben in den Papierkorb gelegt") {
+                                    gone.forEach { Store.restoreTask(it.id) }
                                 }
                             })
-                    if (Store.taskTrash.isNotEmpty())
-                        DropdownMenuItem(text = { Text("Papierkorb (${Store.taskTrash.size})") },
-                            leadingIcon = { Icon(Icons.Rounded.History, null) }, onClick = { menu = false; trashView = true })
+                    DropdownMenuItem(text = { Text(if (Store.taskTrash.isEmpty()) "Papierkorb" else "Papierkorb (${Store.taskTrash.size})") },
+                        leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { menu = false; trashView = true })
                     HelpMenuItem(com.multiapp.ui.Mod.AUFGABEN) { menu = false }
                 }
             }
@@ -461,13 +464,23 @@ fun TasksScreen(nav: Nav) {
     importText?.let { t ->
         TaskImportDialog(t, if (ownList) filter else Task.DEFAULT_LIST, onDismiss = { importText = null }) { l -> importText = null; filter = l }
     }
-    if (trashView) TaskTrashSheet { trashView = false }
-    delList?.let { l -> ConfirmDialog("Liste löschen?", "Die Liste „$l“ und alle ihre Aufgaben werden gelöscht. Die Aufgaben bleiben ${Store.TASK_TRASH_DAYS} Tage im Papierkorb.", onDismiss = { delList = null }) {
-        Store.tasks.filter { it.list == l }.forEach { Reminders.cancel(ctx, it); Store.deleteTask(it.id) }
-        Store.taskLists.remove(l)
-        Store.save()
-        if (filter == l) filter = F_MYDAY
-    } }
+    // deleting a list: no question, „Rückgängig“ brings the list and its tasks back (picked 9A)
+    delList?.let { l ->
+        LaunchedEffect(l) {
+            delList = null
+            val gone = Store.tasks.filter { it.list == l }
+            val at = Store.taskLists.indexOf(l)
+            gone.forEach { Reminders.cancel(ctx, it); Store.deleteTask(it.id) }
+            Store.taskLists.remove(l)
+            Store.save()
+            if (filter == l) filter = F_MYDAY
+            com.multiapp.ui.Undo.show("Liste „$l“ in den Papierkorb gelegt") {
+                if (l !in Store.taskLists) Store.taskLists.add(at.coerceIn(0, Store.taskLists.size), l)
+                gone.forEach { Store.restoreTask(it.id) }
+                Store.save()
+            }
+        }
+    }
     renameList?.let { old ->
         NameDialog("Liste umbenennen", old) { name ->
             renameList = null
@@ -481,13 +494,73 @@ fun TasksScreen(nav: Nav) {
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+/** What a swipe does on a task row (Einstellungen › Aufgaben, picked 11C). */
+val SWIPE_ACTIONS = listOf("done" to "Erledigt", "important" to "Wichtig", "myday" to "Mein Tag", "trash" to "Papierkorb", "none" to "Nichts")
+
+private fun swipeIcon(a: String) = when (a) {
+    "done" -> Icons.Rounded.TaskAlt; "important" -> Icons.Rounded.Star; "myday" -> Icons.Rounded.LightMode; else -> Icons.Rounded.Delete
+}
+
+private fun swipeColor(a: String) = when (a) {
+    "done" -> Color(0xFF2E7D5B); "important" -> Color(0xFFB8860B); "myday" -> Color(0xFF3F6FD8); else -> Color(0xFFB3261E)
+}
+
+/** Runs a swipe action on [t]; deleting shows „Rückgängig“. */
+private fun swipeDo(ctx: android.content.Context, a: String, t: Task) {
+    when (a) {
+        "done" -> {
+            val n = t.copy(done = !t.done, doneAt = System.currentTimeMillis())
+            Store.upsertTask(n); Reminders.schedule(ctx, n)
+            if (n.done) com.multiapp.data.Feel.tick(ctx)
+        }
+        "important" -> Store.upsertTask(t.copy(important = !t.important))
+        "myday" -> Store.upsertTask(t.copy(myDay = if (t.inMyDay) null else LocalDate.now().toEpochDay()))
+        "trash" -> {
+            Reminders.cancel(ctx, t); Store.deleteTask(t.id)
+            com.multiapp.ui.Undo.show("In den Papierkorb gelegt") { Store.restoreTask(t.id); Reminders.schedule(ctx, t) }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boolean, onLong: () -> Unit, onOpen: () -> Unit) {
     val ctx = LocalContext.current
+    val right = Store.prefs.taskSwipeRight
+    val left = Store.prefs.taskSwipeLeft
+    // the state is kept between recompositions, so the swipe reads the task and settings as they are now
+    val now = androidx.compose.runtime.rememberUpdatedState(Triple(t, right, left))
+    // the row snaps back after a swipe; the action runs when the swipe is past the threshold
+    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+        val (task, r, l) = now.value
+        when (v) {
+            androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd -> swipeDo(ctx, r, task)
+            androidx.compose.material3.SwipeToDismissBoxValue.EndToStart -> swipeDo(ctx, l, task)
+            else -> {}
+        }
+        false
+    })
+    androidx.compose.material3.SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = !selecting && right != "none",
+        enableDismissFromEndToStart = !selecting && left != "none",
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+        backgroundContent = {
+            val toRight = state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd
+            val a = if (toRight) right else left
+            if (state.dismissDirection != androidx.compose.material3.SwipeToDismissBoxValue.Settled) Row(
+                Modifier.fillMaxSize().clip(rs(14)).background(swipeColor(a)).padding(horizontal = 20.dp),
+                horizontalArrangement = if (toRight) Arrangement.Start else Arrangement.End, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(swipeIcon(a), null, tint = Color.White)
+                Text(SWIPE_ACTIONS.firstOrNull { it.first == a }?.second.orEmpty(), color = Color.White, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 8.dp))
+            }
+        },
+    ) {
     Surface(
         shape = rs(14), color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(rs(14))
+        modifier = Modifier.fillMaxWidth().clip(rs(14))
             .combinedClickable(onClick = onOpen, onLongClick = onLong),
     ) {
         Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -496,9 +569,13 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
                 Store.upsertTask(n); Reminders.schedule(ctx, n)
                 if (n.done) { com.multiapp.data.Feel.tick(ctx); if (Store.tasks.none { !it.done && it.list == n.list }) com.multiapp.data.Feel.celebrate() }
             }
-            Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                Text(t.title, textDecoration = if (t.done) TextDecoration.LineThrough else null,
-                    color = if (t.done) MaterialTheme.colorScheme.outline else Color.Unspecified)
+            Column(Modifier.weight(1f).padding(vertical = 10.dp, horizontal = 0.dp).padding(end = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Wichtig: a small yellow star before the title, also while selecting (picked 9A; no star button on the row, 14A)
+                    if (t.important) Icon(Icons.Rounded.Star, "Wichtig", Modifier.padding(end = 4.dp).size(17.dp), tint = Color(0xFFF6C344))
+                    Text(t.title, textDecoration = if (t.done) TextDecoration.LineThrough else null,
+                        color = if (t.done) MaterialTheme.colorScheme.outline else Color.Unspecified)
+                }
                 val parts = buildList {
                     if (filter != t.list) add(t.list)
                     if (t.steps.isNotEmpty()) add("${t.steps.count { it.done }} von ${t.steps.size}")
@@ -513,13 +590,9 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
                         modifier = Modifier.padding(start = 3.dp))
                 }
             }
-            // while selecting, the circle takes the star's place (Wichtig is the star on top then)
             if (selecting) com.multiapp.ui.SelCircle(selected, Modifier.padding(12.dp))
-            else IconButton(onClick = { Store.upsertTask(t.copy(important = !t.important)) }) {
-                Icon(if (t.important) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Wichtig",
-                    tint = if (t.important) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
-            }
         }
+    }
     }
 }
 
@@ -881,28 +954,26 @@ fun NameDialog(title: String, initial: String, onResult: (String?) -> Unit) {
 }
 
 
-/** Papierkorb for tasks: deleted in the last 7 days, to restore or remove for good. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Papierkorb for tasks (30 days), shown like every bin: cards, long-press selects, tap shows the task (picked 4A–6A). */
 @Composable
-private fun TaskTrashSheet(onClose: () -> Unit) {
+private fun TaskTrashBin(onClose: () -> Unit) {
     val ctx = LocalContext.current
-    LaunchedEffect(Store.taskTrash.size) { if (Store.taskTrash.isEmpty()) onClose() }
-    androidx.compose.material3.ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = onClose) {
-        Text("Papierkorb", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
-        Text("Wird nach ${Store.TASK_TRASH_DAYS} Tagen endgültig gelöscht", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
-        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
-            items(Store.taskTrash.toList(), key = { it.first.id }) { (t, at) ->
-                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(t.title)
-                        Text("${t.list} · gelöscht ${com.multiapp.ui.relDay(com.multiapp.ui.millisToDate(at))}", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = { Store.restoreTask(t.id); Reminders.schedule(ctx, t) }) { Icon(Icons.Rounded.Restore, "Wiederherstellen") }
-                    IconButton(onClick = { Store.taskTrash.removeAll { it.first.id == t.id }; Store.save() }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
-                }
+    val recs = Store.taskTrash.toList().map { (t, at) ->
+        BinRecord(t.id, t.title, t.list, at, (Store.TASK_TRASH_DAYS - ((System.currentTimeMillis() - at) / 86_400_000L)).coerceAtLeast(0).toInt())
+    }
+    RecordBin("Papierkorb", recs, onBack = onClose,
+        onRestore = { ids -> ids.forEach { id -> val t = Store.taskTrash.firstOrNull { it.first.id == id }?.first; Store.restoreTask(id); if (t != null) Reminders.schedule(ctx, t) } },
+        onForever = { ids -> Store.taskTrash.removeAll { it.first.id in ids }; Store.save() },
+    ) { id ->
+        val t = Store.taskTrash.firstOrNull { it.first.id == id }?.first
+        if (t != null) Column {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+                if (t.important) Icon(Icons.Rounded.Star, "Wichtig", Modifier.padding(end = 6.dp).size(20.dp), tint = Color(0xFFF6C344))
+                Text(t.title, style = MaterialTheme.typography.headlineSmall)
             }
+            Text(listOfNotNull(t.list, t.dueDate?.let { relDay(it) }).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            t.steps.forEach { Text((if (it.done) "☑ " else "☐ ") + it.title, Modifier.padding(top = 4.dp)) }
+            if (t.note.isNotBlank()) Text(t.note, Modifier.padding(top = 10.dp))
         }
     }
 }

@@ -505,7 +505,7 @@ object Store {
         if (::app.isInitialized) Reminders.schedule(app, e.first)
     }
 
-    const val TASK_TRASH_DAYS = 7
+    const val TASK_TRASH_DAYS = 30
 
     // ---------- notes ----------
     fun upsertNote(n: Note) {

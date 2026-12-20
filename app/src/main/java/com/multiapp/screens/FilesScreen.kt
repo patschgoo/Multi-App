@@ -299,11 +299,10 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     remoteConf?.let { c -> RemoteBrowser(c, nav) { remoteConf = null }; return }
     galView?.let { (l, i) ->
         GalleryViewer(l, i, onEdit = { galEdit = it }, onTrash = { m ->
-            if (FileOps.moveToTrash(ctx, File(m.path))) {
-                refresh++
-                val rest = l - m
-                galView = if (rest.isEmpty()) null else rest to l.indexOf(m).coerceAtMost(rest.lastIndex)
-            } else toast(ctx, "Konnte nicht in den Papierkorb")
+            // like every Dateien delete: in the background, then „Rückgängig“ (picked 9A)
+            val rest = l - m
+            galView = if (rest.isEmpty()) null else rest to l.indexOf(m).coerceAtMost(rest.lastIndex)
+            com.multiapp.ui.trashWithUndo(ctx, listOf(File(m.path))) { refresh++ }
         }) { galView = null }
         galEdit?.let { m -> PhotoEditor(m, m.uri) { saved -> galEdit = null; if (saved != null) { galView = null; refresh++ } } }
         return
@@ -317,6 +316,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
         ArchiveBrowser(f, onClose = { browse = null }) { dir -> browse = null; refresh++; view = FView.Dir(dir) }
         return
     }
+    // the one Papierkorb with everything (Galerie, Dokumente, Audio show only their kind from their own ⋮)
+    if (view == FView.Trash) { FileBin(BinScope.ALL, onBack = { view = FView.Home }, grid = Store.prefs.trashGrid); return }
     // Back from a category (also Audio and E-Books, which are drawn below before the other back handler) goes to the Dateien start page
     fun catBack() { if (start != null) { nav.back(); return }; view = FView.Home; if (Store.prefs.catBackStart) nav.back() }
     BackHandler(enabled = view is FView.Cat) { catBack() }
@@ -903,53 +904,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     else FileList(shown, selected, showPath = true, onClick = click, onLong = { selected = selected.toggle(it) }, head = head)
                     }
                 }
-                FView.Trash -> {
-                    // Papierkorb folders on every storage (internal, SD card, USB stick) are read in the background
-                    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { com.multiapp.data.FileTrash.refresh(ctx) } } }
-                    val trashItems = com.multiapp.data.FileTrash.items
-                    fun restore(items: List<com.multiapp.data.TrashItem>) {
-                        trashBusy = true
-                        scope.launch {
-                            val failed = withContext(Dispatchers.IO) { items.count { !runCatching { com.multiapp.data.FileTrash.restore(ctx, it) }.getOrDefault(false) } }
-                            trashBusy = false
-                            if (failed > 0) toast(ctx, if (items.size == 1) "Wiederherstellen fehlgeschlagen" else "$failed konnten nicht wiederhergestellt werden")
-                            else if (items.size > 1) toast(ctx, "${items.size} Elemente wiederhergestellt")
-                        }
-                    }
-                    if ("TRASH" !in Store.prefs.catAsFiles) {
-                        TrashByDay(trashItems.toList(), trashBusy, Store.prefs.trashGrid, onRestore = { restore(listOf(it)) }, onDelete = { forever = it },
-                            onRestoreAll = { restore(trashItems.toList()) }, onEmpty = { emptyTrash = true })
-                        return@Column
-                    }
-                    androidx.compose.material3.FilterChip(false, { Store.prefs = Store.prefs.copy(catAsFiles = Store.prefs.catAsFiles - "TRASH"); Store.save() },
-                        label = { Text("Übersicht") }, leadingIcon = { Icon(Icons.Rounded.Dashboard, null, Modifier.size(18.dp)) }, modifier = Modifier.padding(horizontal = 12.dp))
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (trashBusy) "Bitte warten …" else "${trashItems.size} Elemente · wird nach ${FileOps.TRASH_DAYS} Tagen endgültig gelöscht", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { emptyTrash = true }, enabled = trashItems.isNotEmpty() && !trashBusy) { Text("Papierkorb leeren") }
-                    }
-                    LazyColumn {
-                        items(trashItems.toList(), key = { it.key }) { item ->
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                val (ic, col) = kindIcon(FileOps.kind(File(item.name)))
-                                IconTile(ic, col, 38.dp)
-                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                    Text(if (item.orig.isNotEmpty()) File(item.orig).name else item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(if (item.orig.isNotEmpty()) File(item.orig).parent ?: "" else "Herkunft unbekannt · wird in Download wiederhergestellt",
-                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                }
-                                IconButton(enabled = !trashBusy, onClick = {
-                                    trashBusy = true
-                                    scope.launch {
-                                        val ok = withContext(Dispatchers.IO) { runCatching { com.multiapp.data.FileTrash.restore(ctx, item) }.getOrDefault(false) }
-                                        trashBusy = false
-                                        if (!ok) toast(ctx, "Wiederherstellen fehlgeschlagen")
-                                    }
-                                }) { Icon(Icons.Rounded.Restore, "Wiederherstellen") }
-                                IconButton(enabled = !trashBusy, onClick = { forever = item }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
-                            }
-                        }
-                    }
-                }
+                FView.Trash -> {}
             }
         }
     }

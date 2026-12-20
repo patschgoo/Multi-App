@@ -370,7 +370,6 @@ fun CalendarScreen(nav: Nav) {
     evMenu?.let { e ->
         val pinned = e.id in Store.settings.countdownIds
         val auto = com.multiapp.data.Countdown.isAuto(e)
-        var confirmDelete by remember(e) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { evMenu = null },
             title = { Text(e.title) },
@@ -409,10 +408,6 @@ fun CalendarScreen(nav: Nav) {
                                 end = if (f.allDay) null else en.toLocalTime(), allDay = f.allDay)
                         }
                     }) { Text("Duplizieren") }
-                    if (confirmDelete) TextButton(onClick = {
-                        if (CalendarRepo.delete(ctx, e.id)) toast(ctx, "Termin gelöscht") else toast(ctx, "Löschen nicht möglich")
-                        evMenu = null
-                    }) { Text("Wirklich löschen (alle Wiederholungen)", color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {
@@ -422,7 +417,7 @@ fun CalendarScreen(nav: Nav) {
                 }) { Text("Bearbeiten") }
             },
             dismissButton = { Row {
-                TextButton(onClick = { confirmDelete = true }) { Text("Löschen") }
+                TextButton(onClick = { evMenu = null; deleteEventWithUndo(ctx, e.id) }) { Text("Löschen") }
                 if (com.multiapp.data.LocalCal.find(e.id) == null) TextButton(onClick = {
                     evMenu = null
                     runCatching {
@@ -463,12 +458,7 @@ fun CalendarScreen(nav: Nav) {
             if (err != null) toast(ctx, err) else { toast(ctx, "Verschoben auf " + d.deLong()); selected = d; month = YearMonth.from(d); Store.calVersion++ }
         }
     }
-    delEv?.let { e ->
-        com.multiapp.ui.ConfirmDialog("Termin löschen?", "„${e.title}“ wird gelöscht (bei Wiederholungen alle).", "Löschen", { delEv = null }) {
-            if (CalendarRepo.delete(ctx, e.id)) toast(ctx, "Termin gelöscht") else toast(ctx, "Löschen nicht möglich")
-            delEv = null
-        }
-    }
+    delEv?.let { e -> LaunchedEffect(e) { delEv = null; deleteEventWithUndo(ctx, e.id) } }
     editing?.let { f -> key(f.id) { EventDialog(selected, edit = f, onReminderSaved = askNotif, onDismiss = { editing = null }) } }
     draft?.let { d ->
         key(d) {
@@ -1005,6 +995,24 @@ fun LocationActions(place: String) {
     }
 }
 
+
+/** Deletes an event (a series: all repeats) at once and offers „Rückgängig“, which saves it again. */
+private fun deleteEventWithUndo(ctx: android.content.Context, id: Long) {
+    val f = CalendarRepo.load(ctx, id)
+    if (!CalendarRepo.delete(ctx, id)) { toast(ctx, "Löschen nicht möglich"); return }
+    Store.calVersion++
+    if (f == null) { toast(ctx, "Termin gelöscht"); return }
+    com.multiapp.ui.Undo.show("Termin gelöscht") {
+        val z = if (f.allDay) java.time.ZoneOffset.UTC else java.time.ZoneId.systemDefault()
+        val b = java.time.Instant.ofEpochMilli(f.begin).atZone(z)
+        val en = java.time.Instant.ofEpochMilli(maxOf(f.begin, f.end - if (f.allDay) 1 else 0)).atZone(z)
+        val err = CalendarRepo.insert(ctx, f.title, f.location, b.toLocalDate(),
+            if (f.allDay) null else b.toLocalDateTime(), if (f.allDay) null else java.time.Instant.ofEpochMilli(f.end).atZone(z).toLocalDateTime(),
+            f.allDay, f.description, en.toLocalDate(), f.calId, f.reminders, f.rrule, f.color, f.colorKey)
+        if (err != null) toast(ctx, err)
+        Store.calVersion++
+    }
+}
 
 /** Moves an event (or a whole series) to another day, same times and length. Null = done, else an error text. */
 private fun moveEvent(ctx: android.content.Context, f: CalendarRepo.Full, to: LocalDate): String? {

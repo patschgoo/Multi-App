@@ -463,7 +463,6 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
     var a by remember { mutableStateOf(start) }
     var pickTime by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
-    var del by remember { mutableStateOf(false) }
     val (tones, file) = rememberSoundPicker({ a.sound }) { a = a.copy(sound = it) }
     fun save() { Clock.upsert(ctx, a.copy(on = true, snoozeUntil = null)); onClose() }
     ModalBottomSheet(onDismissRequest = { save() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -505,7 +504,10 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
                     OutlinedButton(onClick = { a = a.copy(skip = next.toLocalDate().toEpochDay()); save() }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.Snooze, null); Spacer(Modifier.width(6.dp)); Text("Nächsten überspringen", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                OutlinedButton(onClick = { del = true }, modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.Delete, null); Spacer(Modifier.width(6.dp)); Text("Löschen") }
+                OutlinedButton(onClick = {
+                    Clock.delete(ctx, start); onClose()
+                    com.multiapp.ui.Undo.show("In den Papierkorb gelegt") { Clock.upsert(ctx, start) }
+                }, modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.Delete, null); Spacer(Modifier.width(6.dp)); Text("Löschen") }
             }
             Button(onClick = { save() }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Speichern") }
             Spacer(Modifier.height(4.dp))
@@ -514,9 +516,6 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
     if (pickTime) TimePick(LocalTime.of(a.hour, a.minute), onDismiss = { pickTime = false }) { t -> a = a.copy(hour = t.hour, minute = t.minute) }
     if (pickDate) DatePick(a.date?.let { LocalDate.ofEpochDay(it) } ?: LocalDate.now().plusDays(1), onDismiss = { pickDate = false }) { d ->
         a = a.copy(date = d.toEpochDay(), days = emptySet())
-    }
-    if (del) com.multiapp.ui.ConfirmDialog("Wecker löschen?", "Der Wecker um ${a.time} wird gelöscht.", onDismiss = { del = false }) {
-        Clock.delete(ctx, start); onClose()
     }
 }
 
@@ -837,7 +836,13 @@ private fun StopwatchTab(color: Color, onAsk: () -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledTonalButton(onClick = { if (running) ClockAlarms.swLap(ctx) else ClockAlarms.swReset(ctx) }, enabled = running || total > 0,
+            FilledTonalButton(onClick = { if (running) ClockAlarms.swLap(ctx) else {
+                    val acc = Clock.swAcc; val old = Clock.laps.toList()
+                    ClockAlarms.swReset(ctx)
+                    com.multiapp.ui.Undo.show("Stoppuhr zurückgesetzt") {
+                        if (Clock.swStart == null && Clock.swAcc == 0L) { Clock.swAcc = acc; Clock.laps.clear(); Clock.laps.addAll(old); Clock.save(ctx); ClockAlarms.updateOngoing(ctx) }
+                    }
+                } }, enabled = running || total > 0,
                 modifier = Modifier.weight(1f).height(60.dp)) {
                 Icon(if (running) Icons.Rounded.Flag else Icons.Rounded.Refresh, null); Spacer(Modifier.width(8.dp)); Text(if (running) "Runde" else "Zurücksetzen", maxLines = 1)
             }

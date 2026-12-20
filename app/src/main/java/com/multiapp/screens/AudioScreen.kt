@@ -185,6 +185,8 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
         return
     }
 
+    var binOpen by remember { mutableStateOf(false) }
+    if (binOpen) { FileBin(BinScope.AUDIO, onBack = { binOpen = false }); return }
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -208,6 +210,8 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
                                 menu = false; scope.launch { withContext(Dispatchers.IO) { AudioLib.scan(ctx) } }
                             })
                             if (onFiles != null) DropdownMenuItem(text = { Text("Als Dateiliste") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) }, onClick = { menu = false; onFiles() })
+                            // this area's part of the one Papierkorb (picked 8A)
+                            com.multiapp.ui.MenuLine("Papierkorb", Icons.Rounded.Delete) { menu = false; binOpen = true }
                             HelpMenuItem(if (onFiles != null) Mod.DATEIEN else Mod.MUSIK) { menu = false }
                         }
                     }

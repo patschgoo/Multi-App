@@ -309,6 +309,8 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
     val selFiles = selSeries.flatMap { sr -> sr.items.map { it.file } } + selDocs
     fun rescan() { scope.launch { withContext(Dispatchers.IO) { runCatching { Library.scan(ctx) } } } }
 
+    var binOpen by remember { mutableStateOf(false) }
+    if (binOpen) { FileBin(BinScope.BOOKS, onBack = { binOpen = false }); return }
     Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = { androidx.compose.material3.SnackbarHost(snack) },
@@ -414,6 +416,8 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                                 scope.launch { withContext(Dispatchers.IO) { runCatching { Library.scan(ctx) } } }
                             })
                             if (onFiles != null) DropdownMenuItem(text = { Text("Als Dateiliste") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) }, onClick = { menu = false; onFiles() })
+                            // this area's part of the one Papierkorb (picked 8A)
+                            com.multiapp.ui.MenuLine("Papierkorb", Icons.Rounded.Delete) { menu = false; binOpen = true }
                             HelpMenuItem(if (onFiles != null) Mod.DATEIEN else Mod.BIBLIOTHEK) { menu = false }
                         }
                     }

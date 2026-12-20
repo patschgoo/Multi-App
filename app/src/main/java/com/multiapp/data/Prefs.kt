@@ -69,6 +69,9 @@ data class Prefs(
     val purgeDone: Boolean = false,
     /** task sort per list name: 0 Wichtig+Fällig (default), 1 Fälligkeit, 2 Alphabet, 3 Neueste zuerst, 4 Älteste zuerst */
     val taskSort: Map<String, Int> = emptyMap(),
+    /** swiping a task row (picked 11C): "done", "important", "myday", "trash" or "none" for each direction */
+    val taskSwipeRight: String = "done",
+    val taskSwipeLeft: String = "important",
 
     // ---- gallery ----
     /** favourite photos and videos (file paths) */
@@ -167,6 +170,7 @@ data class Prefs(
         .put("bookmarks", JSONArray(bookmarks)).put("ownViewers", ownViewers)
         .put("purgeDone", purgeDone)
         .put("taskSort", JSONObject().also { o -> taskSort.forEach { (k, v) -> o.put(k, v) } })
+        .put("taskSwipeRight", taskSwipeRight).put("taskSwipeLeft", taskSwipeLeft)
         .put("galFav", JSONArray(galFav.toList())).put("galHidden", JSONArray(galHidden.toList()))
         .put("galCols", galCols).put("galSort", galSort)
         .put("galStart", galStart).put("galLastTab", galLastTab).put("qrDesign", qrDesign)
@@ -223,6 +227,8 @@ data class Prefs(
                 ownViewers = o.optBoolean("ownViewers", d.ownViewers),
                 purgeDone = o.optBoolean("purgeDone", d.purgeDone),
                 taskSort = o.optJSONObject("taskSort")?.let { t -> t.keys().asSequence().associateWith { t.optInt(it) } } ?: d.taskSort,
+                taskSwipeRight = o.optString("taskSwipeRight", d.taskSwipeRight),
+                taskSwipeLeft = o.optString("taskSwipeLeft", d.taskSwipeLeft),
                 galFav = strs("galFav")?.toSet() ?: d.galFav,
                 galHidden = strs("galHidden")?.toSet() ?: d.galHidden,
                 galCols = o.optInt("galCols", d.galCols).coerceIn(2, 6),
