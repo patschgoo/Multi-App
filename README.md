@@ -123,7 +123,7 @@ Your phone's calendars and an offline calendar inside the app, together in one v
 
 - **Views:** Monat, Woche (hours) and Liste (next 90 days). Week numbers and the first weekday (Mon/Sun/Sat) are adjustable.
 - **New event** opens in a large window with title, time, repeat, place, reminders, calendar and colour. The note field opens on tap and the window grows with it, up to almost the full screen.
-- **Events:** location (route, map, copy), several reminders, calendar, repeat and colour, plus defaults for new events. Events can be edited and moved between calendars.
+- **Events:** location (route, map, copy), several reminders, calendar, repeat and colour, plus defaults for new events. Events can be edited and moved between calendars. Deleting or moving one event of a series asks: only this one, this and the following ones, or all; undo restores exactly that.
 - **Offline calendar:** "Multi-App (nur auf diesem Handy)" works without an account or internet, with reminders and repeats, and is included in backups. The phone's calendars (e.g. Google Calendar) are used as well when the calendar permission is granted.
 - **Holidays for any country and region.** You choose which kinds of days show (legal, Christian, Jewish, Islamic, Hindu, Orthodox, observances), hide single days, and add more countries in their own colour.
 - **Own periods** such as holidays or exam weeks, and optional school holidays (online, off by default).
@@ -319,7 +319,7 @@ Everyday tools for PDFs and pictures, all on the phone.
 A private safe for photos and files.
 
 - Everything inside is encrypted with AES-256 under your Tresor password, file names and thumbnails too. Optionally opens with your fingerprint.
-- Add from the picker or from Dateien, then delete the originals so they leave the gallery.
+- Add from the picker or from Dateien, then delete the originals so they leave the gallery. Deleted originals don't go to the normal Papierkorb: they stay encrypted for 30 days under "Gelöscht" inside the safe and can be put back where they were.
 - Pictures are shown inside the safe; other files open from a short-lived copy that is deleted when the safe closes.
 - Closes itself after 30 seconds in the background or when the app lock locks.
 - Not part of the normal backup: "Tresor sichern" saves it, still encrypted, to move it to a new phone.
@@ -353,7 +353,7 @@ All photos and videos on the phone, offline, like Google Gallery.
 
 Your tasks, notes, events and settings in one file, by hand or automatically.
 
-- **One file:** tasks, notes with photos and earlier versions, offline events, templates and settings in one ZIP, optionally password-protected (AES-256). The lock is not included. Restore from any file, including from Google Drive.
+- **One file:** tasks, notes with photos and earlier versions, offline events, templates and settings in one ZIP, optionally password-protected (AES-256, no size limit). Attachments of events and tasks are included while "Anhänge mitsichern" is on. The lock is not included. Restore from any file, including from Google Drive.
 - **New phone:** Einstellungen › Sicherung › **Neues Handy** packs Multi-App itself (the APK) and all your data into one file, password-protected by default. Send it by Quick Share, Bluetooth, cable, USB stick or mail, no internet needed. On the new phone, tap the APK inside the file to install, then pick the same file under "Aus Sicherung wiederherstellen" at the first start. The lock and Android permissions are set up again there. Other apps' data can't be taken along this way, because Android keeps each app's data private; use Android's own "Copy apps & data" when setting up the new phone for those.
 - **From other apps:** Einstellungen › Sicherung › **Aus anderer App übernehmen** (also in ⋮ of Notes and Tasks) reads the export or backup file of another app, shows what is in it, and takes it over, offline. Notes and tasks that are already there are skipped, so importing twice is safe.
 

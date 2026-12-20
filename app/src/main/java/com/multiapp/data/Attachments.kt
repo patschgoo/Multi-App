@@ -76,6 +76,44 @@ object Attachments {
         version++
     }
 
+    /**
+     * Attachments whose event or task is gone for good (deleted, purged from Zuletzt gelöscht) are removed at app start
+     * (p6 5A). Files younger than a day stay, so a „Rückgängig“ or an event being saved right now keeps them. Phone-calendar
+     * events are only checked when the calendar can be read; otherwise their files stay. Not on the main thread.
+     */
+    fun cleanOrphans(ctx: Context) {
+        val files = dir(ctx).listFiles()?.filter { it.isFile && it.name.startsWith(PREFIX) }.orEmpty()
+        if (files.isEmpty()) return
+        val (taskIds, localIds) = java.util.concurrent.FutureTask(java.util.concurrent.Callable {
+            (Store.tasks.map { it.id } + Store.taskTrash.map { it.first.id }).toSet() to Store.localEvents.map { it.id }.toSet()
+        }).also { android.os.Handler(android.os.Looper.getMainLooper()).post(it) }.get(10, java.util.concurrent.TimeUnit.SECONDS)
+        // nothing loaded (new install or unreadable save file): don't guess, keep everything
+        if (taskIds.isEmpty() && localIds.isEmpty() && Store.notes.isEmpty()) return
+        val canCal = CalendarRepo.canRead(ctx)
+        val sysIds = if (!canCal) emptySet() else runCatching {
+            val out = HashSet<Long>()
+            ctx.contentResolver.query(android.provider.CalendarContract.Events.CONTENT_URI, arrayOf(android.provider.CalendarContract.Events._ID),
+                "${android.provider.CalendarContract.Events.DELETED} = 0", null, null)?.use { c -> while (c.moveToNext()) out += c.getLong(0) }
+            out
+        }.getOrNull() ?: return
+        val limit = System.currentTimeMillis() - 86_400_000L
+        var n = 0
+        for (f in files) {
+            if (f.lastModified() > limit) continue
+            val key = f.name.removePrefix(PREFIX).substringBefore('_')
+            val gone = when {
+                key.startsWith("ev") -> key.removePrefix("ev").toLongOrNull()?.let { id -> id !in localIds && canCal && id !in sysIds } ?: false
+                key.startsWith("t") -> key.removePrefix("t").toLongOrNull()?.let { id -> id !in taskIds } ?: false
+                else -> false
+            }
+            if (gone && f.delete()) n++
+        }
+        if (n > 0) version++
+    }
+
+    /** Total size of all attachments (Einstellungen › Sicherung). */
+    fun totalBytes(ctx: Context): Long = dir(ctx).listFiles()?.filter { it.isFile && it.name.startsWith(PREFIX) }?.sumOf { it.length() } ?: 0L
+
     /** All attachments of [key] (the event or task is deleted for good). */
     fun removeAll(ctx: Context, key: String) {
         list(ctx, key).forEach { it.delete() }

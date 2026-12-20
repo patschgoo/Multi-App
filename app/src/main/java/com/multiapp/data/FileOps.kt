@@ -108,6 +108,7 @@ object FileOps {
         if (hasAccess()) runCatching { FileTrash.refresh(ctx, purge = true) }
         runCatching { cleanCache(ctx) }
         runCatching { cleanNoteLeftovers(ctx) }
+        runCatching { Attachments.cleanOrphans(ctx) }
     }
 
     /**

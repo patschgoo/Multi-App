@@ -25,10 +25,17 @@ data class LocalEvent(
     val uid: String? = null,
     /** time zone of a timed event (null = the phone's) */
     val tz: String? = null,
+    /** starts (epoch ms) of single occurrences that were deleted or moved away („Nur dieser Termin“) */
+    val ex: List<Long> = emptyList(),
+    /** the series stops before this start (epoch ms; „Dieser und folgende“), null = runs on */
+    val until: Long? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().put("id", id).put("t", title).put("l", location).put("d", description).put("b", begin).put("e", end)
         .put("a", allDay).put("r", rrule ?: JSONObject.NULL).put("c", color ?: JSONObject.NULL).put("m", reminders.firstOrNull() ?: JSONObject.NULL)
-        .put("ms", org.json.JSONArray(reminders)).apply { if (uid != null) put("u", uid); if (tz != null) put("z", tz) }
+        .put("ms", org.json.JSONArray(reminders)).apply {
+            if (uid != null) put("u", uid); if (tz != null) put("z", tz)
+            if (ex.isNotEmpty()) put("x", org.json.JSONArray(ex)); if (until != null) put("un", until)
+        }
 
     companion object {
         fun from(o: JSONObject) = LocalEvent(
@@ -37,6 +44,8 @@ data class LocalEvent(
             o.optJSONArray("ms")?.let { a -> (0 until a.length()).map { a.getInt(it) } } ?: (if (o.isNull("m")) emptyList() else listOf(o.optInt("m"))),
             if (o.has("u")) o.optString("u") else null,
             if (o.has("z")) o.optString("z") else null,
+            o.optJSONArray("x")?.let { a -> (0 until a.length()).map { a.getLong(it) } } ?: emptyList(),
+            if (o.has("un")) o.optLong("un") else null,
         )
     }
 }
@@ -81,7 +90,10 @@ object LocalCal {
         else e.tz?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
 
     /** Start times (epoch ms) of all occurrences that overlap [from, to). Supports the dialog's repeat choices. */
-    fun occurrences(e: LocalEvent, from: Long, to: Long): List<Long> {
+    fun occurrences(e: LocalEvent, from: Long, to: Long): List<Long> =
+        allOccurrences(e, from, minOf(to, e.until ?: Long.MAX_VALUE)).filter { it !in e.ex }
+
+    private fun allOccurrences(e: LocalEvent, from: Long, to: Long): List<Long> {
         val dur = e.end - e.begin
         val rule = e.rrule ?: return if (e.begin < to && e.end > from) listOf(e.begin) else emptyList()
         val z = zone(e)

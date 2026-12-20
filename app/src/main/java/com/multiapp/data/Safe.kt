@@ -103,7 +103,20 @@ object ChunkCrypt {
  * it is forgotten when the Tresor is closed, the app lock locks, or the app was in the background a while.
  */
 object Safe {
-    data class Item(val id: Long, val name: String, val size: Long, val mime: String, val added: Long, val hasThumb: Boolean)
+    data class Item(
+        val id: Long, val name: String, val size: Long, val mime: String, val added: Long, val hasThumb: Boolean,
+        /** in the Tresor's own bin since then (p6 4B): an original that was deleted after it went into the Tresor */
+        val del: Long? = null,
+        /** where the original was (file path), for „Wiederherstellen“; null = it goes to Download */
+        val orig: String? = null,
+    ) {
+        val inBin get() = del != null
+        /** days left in the bin */
+        fun daysLeft(now: Long = System.currentTimeMillis()) = del?.let { (BIN_DAYS - (now - it) / 86_400_000L).coerceAtLeast(0).toInt() } ?: 0
+    }
+
+    /** deleted originals stay this long in the Tresor's own bin, encrypted */
+    const val BIN_DAYS = 30
 
     private const val KEY_FILE = "key.json"
     private const val INDEX = "index.bin"
@@ -226,13 +239,18 @@ object Safe {
         if (!f.isFile) return
         val a = JSONArray(String(ChunkCrypt.decryptBytes(k, f)))
         for (i in 0 until a.length()) a.getJSONObject(i).let {
-            items.add(Item(it.getLong("id"), it.optString("n"), it.optLong("s"), it.optString("m"), it.optLong("a"), it.optBoolean("t")))
+            items.add(Item(it.getLong("id"), it.optString("n"), it.optLong("s"), it.optString("m"), it.optLong("a"), it.optBoolean("t"),
+                if (it.has("d")) it.optLong("d") else null, if (it.has("o")) it.optString("o") else null))
         }
+        // the Tresor's bin empties itself after [BIN_DAYS] days
+        val old = items.filter { it.del != null && it.daysLeft() <= 0 && System.currentTimeMillis() - it.del > BIN_DAYS * 86_400_000L }.map { it.id }.toSet()
+        if (old.isNotEmpty()) delete(ctx, old)
     }
 
     private fun saveIndex(ctx: Context) {
         val k = master ?: return
-        val a = JSONArray(items.map { JSONObject().put("id", it.id).put("n", it.name).put("s", it.size).put("m", it.mime).put("a", it.added).put("t", it.hasThumb) })
+        val a = JSONArray(items.map { JSONObject().put("id", it.id).put("n", it.name).put("s", it.size).put("m", it.mime).put("a", it.added).put("t", it.hasThumb)
+            .apply { if (it.del != null) put("d", it.del); if (it.orig != null) put("o", it.orig) } })
         ChunkCrypt.encryptBytes(k, a.toString().toByteArray(), File(dir(ctx), INDEX))
     }
 
@@ -309,6 +327,59 @@ object Safe {
         version++
     }
 
+    /**
+     * Keeps an encrypted copy of [it] (which is the original's content) in the Tresor's own bin before the original
+     * is deleted for good (p6 4B). Returns the bin item, already in [items] and saved. Not on the main thread.
+     */
+    fun keepOriginal(ctx: Context, it: Item, origPath: String?): Item? = runCatching {
+        if (master == null) return null
+        var id = System.currentTimeMillis() * 1000 + (0..999).random()
+        while (blob(ctx, id).exists()) id++
+        blob(ctx, it.id).copyTo(blob(ctx, id))
+        if (it.hasThumb) runCatching { thumbFile(ctx, it.id).copyTo(thumbFile(ctx, id)) }
+        val b = it.copy(id = id, del = System.currentTimeMillis(), orig = origPath)
+        android.os.Handler(android.os.Looper.getMainLooper()).post { items.add(b); saveIndexSafe(ctx) }
+        b
+    }.getOrNull()
+
+    private fun saveIndexSafe(ctx: Context) { runCatching { saveIndex(ctx) }; version++ }
+
+    /** Takes a bin item out of the list again (its original could not be deleted). */
+    fun dropBinCopy(ctx: Context, id: Long) {
+        blob(ctx, id).delete(); thumbFile(ctx, id).delete()
+        android.os.Handler(android.os.Looper.getMainLooper()).post { items.removeAll { it.id == id }; saveIndexSafe(ctx) }
+    }
+
+    /**
+     * „Wiederherstellen“ from the Tresor's bin: decrypts the original back to where it was (when that place is free and
+     * writable), otherwise into Download/Multi-App. Returns where it went, or null. Not on the main thread.
+     */
+    fun restoreOriginal(ctx: Context, it: Item): String? {
+        val k = master ?: return null
+        val back = it.orig?.let { File(it) }?.takeIf { f -> !f.exists() && (f.parentFile?.let { p -> p.isDirectory || p.mkdirs() } == true) }
+        if (back != null) {
+            val ok = runCatching { back.outputStream().use { o -> ChunkCrypt.decrypt(k, blob(ctx, it.id), o) } }.isSuccess && back.length() > 0
+            if (ok) {
+                android.media.MediaScannerConnection.scanFile(ctx, arrayOf(back.path), null, null)
+                return back.path
+            }
+            back.delete()
+        }
+        // no access to the old place: Download/Multi-App through Android's media store
+        return runCatching {
+            val v = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, it.name)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, it.mime.ifBlank { "application/octet-stream" })
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Multi-App")
+            }
+            val u = ctx.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: error("x")
+            try {
+                (ctx.contentResolver.openOutputStream(u) ?: error("x")).use { o -> ChunkCrypt.decrypt(k, blob(ctx, it.id), o) }
+            } catch (e: Throwable) { ctx.contentResolver.delete(u, null, null); throw e }
+            "Download/Multi-App/" + it.name
+        }.getOrNull()
+    }
+
     fun rename(ctx: Context, id: Long, name: String) {
         val i = items.indexOfFirst { it.id == id }
         if (i < 0) return
@@ -323,7 +394,7 @@ object Safe {
         dir(ctx).listFiles()?.forEach { it.delete() }
     }
 
-    fun totalSize() = items.sumOf { it.size }
+    fun totalSize() = items.filter { !it.inBin }.sumOf { it.size }
 
     // ---------- moving the Tresor to another phone ----------
     /** All encrypted files as one ZIP (still encrypted; the same password opens it). */

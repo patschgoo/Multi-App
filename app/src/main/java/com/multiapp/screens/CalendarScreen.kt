@@ -329,7 +329,7 @@ fun CalendarScreen(nav: Nav) {
                     onNew = { d, hr -> if (view == 1) selected = d; draft = EventDraft(date = d, start = LocalTime.of(hr, 0)) },
                     onEventLong = { longEv(it) },
                     canDrag = { canDragEvent(it, writable) },
-                    onDrop = { e, days0, mins, resize -> dropEvent(ctx, e, days0, mins, resize) }) { e ->
+                    onDrop = { e, days0, mins, resize -> moveEventAsk(ctx, e, days0, mins, resize) }) { e ->
                     if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e
                 }
             } else if (view == 2) {
@@ -455,7 +455,7 @@ fun CalendarScreen(nav: Nav) {
                             val en = java.time.Instant.ofEpochMilli(maxOf(f.begin, f.end - if (f.allDay) 1 else 0)).atZone(z)
                             draft = com.multiapp.data.EventDraft(title = f.title, location = f.location, description = f.description,
                                 date = b.toLocalDate(), endDate = en.toLocalDate(), start = if (f.allDay) null else b.toLocalTime(),
-                                end = if (f.allDay) null else en.toLocalTime(), allDay = f.allDay)
+                                end = if (f.allDay) null else en.toLocalTime(), allDay = f.allDay, attFrom = f.id)
                         }
                     }) { Text("Duplizieren") }
                 }
@@ -467,7 +467,7 @@ fun CalendarScreen(nav: Nav) {
                 }) { Text("Bearbeiten") }
             },
             dismissButton = { Row {
-                TextButton(onClick = { evMenu = null; deleteEventWithUndo(ctx, e.id) }) { Text("Löschen") }
+                TextButton(onClick = { evMenu = null; deleteEventAsk(ctx, e) }) { Text("Löschen") }
                 if (com.multiapp.data.LocalCal.find(e.id) == null) TextButton(onClick = {
                     evMenu = null
                     runCatching {
@@ -488,7 +488,7 @@ fun CalendarScreen(nav: Nav) {
                     val en = java.time.Instant.ofEpochMilli(maxOf(f.begin, f.end - if (f.allDay) 1 else 0)).atZone(z)
                     draft = com.multiapp.data.EventDraft(title = f.title, location = f.location, description = f.description,
                         date = b.toLocalDate(), endDate = en.toLocalDate(), start = if (f.allDay) null else b.toLocalTime(),
-                        end = if (f.allDay) null else en.toLocalTime(), allDay = f.allDay)
+                        end = if (f.allDay) null else en.toLocalTime(), allDay = f.allDay, attFrom = f.id)
                 }
             },
             com.multiapp.ui.SelAction(Icons.Rounded.EditCalendar, "Verschieben auf …") { moveEv = e },
@@ -503,12 +503,13 @@ fun CalendarScreen(nav: Nav) {
     moveEv?.let { e ->
         DatePick(e.startDate, onDismiss = { moveEv = null }) { d ->
             moveEv = null
-            val f = CalendarRepo.load(ctx, e.id)
-            val err = if (f == null) "Termin nicht gefunden" else moveEvent(ctx, f, d)
-            if (err != null) toast(ctx, err) else { toast(ctx, "Verschoben auf " + d.deLong()); selected = d; month = YearMonth.from(d); Store.calVersion++ }
+            moveEventToDay(ctx, e, d) { err ->
+                if (err != null) toast(ctx, err) else { selected = d; month = YearMonth.from(d); Store.calVersion++ }
+            }
         }
     }
-    delEv?.let { e -> LaunchedEffect(e) { delEv = null; deleteEventWithUndo(ctx, e.id) } }
+    delEv?.let { e -> LaunchedEffect(e) { delEv = null; deleteEventAsk(ctx, e) } }
+    SeriesAskHost()
     editing?.let { f -> key(f.id) { EventDialog(selected, edit = f, onReminderSaved = askNotif, onDismiss = { editing = null }) } }
     draft?.let { d ->
         key(d) {
@@ -703,6 +704,8 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
                 if (edit != null && nid != edit.id) Attachments.rekey(ctx, Attachments.eventKey(edit.id), Attachments.eventKey(nid))
                 val att = pendingAtt
                 if (att.isNotEmpty()) { val app = ctx.applicationContext; Thread { att.forEach { Attachments.add(app, Attachments.eventKey(nid), it) } }.start() }
+                // Duplizieren: the copy gets the attachments of the original too
+                prefill?.attFrom?.takeIf { edit == null }?.let { src -> val app = ctx.applicationContext; Thread { Attachments.copy(app, Attachments.eventKey(src), Attachments.eventKey(nid)) }.start() }
             }
             if (err == null && moved && edit != null) CalendarRepo.delete(ctx, edit.id)
             if (err == null && edit == null && calId != null) { Store.settings = Store.settings.copy(lastCal = calId); Store.save() }
@@ -1108,43 +1111,6 @@ fun LocationActions(place: String) {
     }
 }
 
-
-/** Deletes an event (a series: all repeats) at once and offers „Rückgängig“, which saves it again. */
-private fun deleteEventWithUndo(ctx: android.content.Context, id: Long) {
-    val f = CalendarRepo.load(ctx, id)
-    if (!CalendarRepo.delete(ctx, id)) { toast(ctx, "Löschen nicht möglich"); return }
-    Store.calVersion++
-    if (f == null) { toast(ctx, "Termin gelöscht"); return }
-    com.multiapp.ui.Undo.show("Termin gelöscht") {
-        // saved again as a new event: its attachments move to the new id
-        val err = saveFull(ctx, f, null) { nid -> Attachments.rekey(ctx, Attachments.eventKey(id), Attachments.eventKey(nid)) }
-        if (err != null) toast(ctx, err)
-        Store.calVersion++
-    }
-}
-
-/** Moves an event (or a whole series) to another day, same times and length. Null = done, else an error text. */
-private fun moveEvent(ctx: android.content.Context, f: CalendarRepo.Full, to: LocalDate): String? {
-    val z = zoneOf(f)
-    val b = java.time.Instant.ofEpochMilli(f.begin).atZone(z)
-    val en = java.time.Instant.ofEpochMilli(maxOf(f.begin, f.end - if (f.allDay) 1 else 0)).atZone(z)
-    val days = java.time.temporal.ChronoUnit.DAYS.between(b.toLocalDate(), to)
-    return CalendarRepo.insert(ctx, f.title, f.location, to,
-        if (f.allDay) null else b.toLocalDateTime().plusDays(days), if (f.allDay) null else java.time.Instant.ofEpochMilli(f.end).atZone(z).toLocalDateTime().plusDays(days),
-        f.allDay, f.description, en.toLocalDate().plusDays(days), f.calId, f.reminders, f.rrule, f.color, f.colorKey, editId = f.id, tz = f.tz)
-}
-
-/** A dragged event was dropped: move it (or change its length) and offer „Rückgängig“. */
-private fun dropEvent(ctx: android.content.Context, e: Ev, days: Long, minutes: Long, resize: Boolean) {
-    val f = CalendarRepo.load(ctx, e.id) ?: run { toast(ctx, "Termin nicht gefunden"); return }
-    val err = shiftEvent(ctx, f, days, minutes, resize)
-    if (err != null) { toast(ctx, err); return }
-    Store.calVersion++
-    com.multiapp.ui.Undo.show(if (resize) "Dauer geändert" else if (f.rrule != null) "Serie verschoben" else "Termin verschoben") {
-        saveFull(ctx, f, f.id)?.let { toast(ctx, it) }
-        Store.calVersion++
-    }
-}
 
 /** Text on an event colour: dark on light colours (yellow, light green), white on dark ones. */
 internal fun evText(argb: Int): Color {

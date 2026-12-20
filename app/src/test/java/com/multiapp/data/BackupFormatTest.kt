@@ -38,13 +38,30 @@ class BackupFormatTest {
 
     @Test fun protectedNeedsTheRightPassword() {
         val raw = backup("geheim", listOf(photo("2.jpg", 1000)))
-        assertTrue(String(raw, 0, 14) == "MULTIAPP-ENC1\n")
+        assertTrue(String(raw, 0, 14) == "MULTIAPP-ENC2\n")
         for (pw in listOf(null, "falsch")) {
             try { Backup.parse(ByteArrayInputStream(raw), pw, null); fail("no password error for $pw") } catch (_: Backup.NeedPassword) {}
         }
         val c = Backup.parse(ByteArrayInputStream(raw), "geheim", File(dir, "s"))
         assertEquals(json, c.json)
         assertEquals(1000L, File(dir, "s/images/2.jpg").length())
+    }
+
+    @Test fun protectedBackupLargerThanOnePieceRoundTrips() {
+        // written in 1 MB pieces, so a password backup has no size limit (p6 5A)
+        val p = File(dir, "big.jpg").apply { writeBytes(ByteArray(3_500_000).also { java.util.Random(1).nextBytes(it) }) }
+        val raw = backup("geheim", listOf(p))
+        val c = Backup.parse(ByteArrayInputStream(raw), "geheim", File(dir, "big"))
+        assertEquals(json, c.json)
+        assertArrayEquals(p.readBytes(), File(dir, "big/images/big.jpg").readBytes())
+    }
+
+    @Test fun protectedBackupCutOffIsNoticed() {
+        val raw = backup("geheim", listOf(File(dir, "3.jpg").apply { writeBytes(ByteArray(2_500_000).also { java.util.Random(2).nextBytes(it) }) }))
+        val cut = raw.copyOf(raw.size - 2_000_000)
+        try { Backup.parse(ByteArrayInputStream(cut), "geheim", File(dir, "cut")); fail("cut backup read") }
+        catch (e: Backup.NeedPassword) { fail("cut backup taken for a wrong password") }
+        catch (_: Exception) {}
     }
 
     @Test fun oldBackupWithoutHistoryStillReads() {

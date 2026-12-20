@@ -537,7 +537,7 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     Mod.ARCHIVE -> archiveTileText()
     Mod.APPS -> "Apps als APK sichern"
     Mod.WERKZEUGE -> "PDF, Bilder, Scanner, QR"
-    Mod.TRESOR -> if (com.multiapp.data.Safe.open) "Offen · ${com.multiapp.data.Safe.items.size} Dateien" else "Verschlüsselte Fotos und Dateien"
+    Mod.TRESOR -> if (com.multiapp.data.Safe.open) "Offen · ${com.multiapp.data.Safe.items.count { !it.inBin }} Dateien" else "Verschlüsselte Fotos und Dateien"
     Mod.GALERIE -> com.multiapp.data.Gallery.cache.let { l ->
         if (l.isEmpty()) "Fotos und Videos" else { val v = l.count { it.video }; "${l.size - v} Fotos, $v Videos" }
     }

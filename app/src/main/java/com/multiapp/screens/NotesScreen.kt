@@ -1027,7 +1027,7 @@ private fun TemplatePicker(onDismiss: () -> Unit, onPick: (NoteTemplate) -> Unit
                     DropdownMenu(tMenu, { tMenu = false }) {
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Vorlage löschen") }, onClick = {
                             tMenu = false; Templates.delete(t)
-                            com.multiapp.ui.Undo.show("In den Papierkorb gelegt") { Store.templates.add(t); Store.save() }
+                            com.multiapp.ui.Undo.show("Vorlage gelöscht") { Store.templates.add(t); Store.save() }
                         })
                     }
                     }

@@ -257,7 +257,7 @@ private fun QrHistory(nav: Nav, onClose: () -> Unit, onLeave: () -> Unit) {
                 onDelete = {
                     val gone = pickedE; picked = emptySet()
                     QrScanner.forget(ctx, gone)
-                    com.multiapp.ui.Undo.show(if (gone.size == 1) "In den Papierkorb gelegt" else "${gone.size} Scans in den Papierkorb gelegt") { QrScanner.restore(ctx, gone) }
+                    com.multiapp.ui.Undo.show(if (gone.size == 1) "Aus dem Verlauf gelöscht" else "${gone.size} Scans aus dem Verlauf gelöscht") { QrScanner.restore(ctx, gone) }
                 },
             ) else
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -302,7 +302,7 @@ private fun QrHistory(nav: Nav, onClose: () -> Unit, onLeave: () -> Unit) {
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.StickyNote2, null) }, text = { Text("Als Notiz speichern") }, onClick = { menu = false; onLeave(); nav.jump(Mod.NOTIZEN, "text:" + e.raw) })
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Aus dem Verlauf löschen") }, onClick = {
                                     menu = false; QrScanner.forget(ctx, e)
-                                    com.multiapp.ui.Undo.show("In den Papierkorb gelegt") { QrScanner.restore(ctx, listOf(e)) }
+                                    com.multiapp.ui.Undo.show("Aus dem Verlauf gelöscht") { QrScanner.restore(ctx, listOf(e)) }
                                 })
                             }
                         }

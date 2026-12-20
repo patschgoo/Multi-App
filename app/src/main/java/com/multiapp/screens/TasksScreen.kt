@@ -154,6 +154,8 @@ fun TasksScreen(nav: Nav) {
     var showDone by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var delList by remember { mutableStateOf<String?>(null) }
+    var habitAsk by remember { mutableStateOf<List<com.multiapp.data.Habit>?>(null) }
+    var listAsk by remember { mutableStateOf<String?>(null) }
     var listMenu by remember { mutableStateOf<String?>(null) }
     var renameList by remember { mutableStateOf<String?>(null) }
     // list colour/emoji and groups (picked 5B)
@@ -280,14 +282,8 @@ fun TasksScreen(nav: Nav) {
                 HabitSel.picked.size, onClose = { HabitSel.picked = emptySet() },
                 onSelectAll = { HabitSel.picked = Store.habits.map { it.id }.toSet() },
                 onInvert = { HabitSel.picked = Store.habits.map { it.id }.toSet() - HabitSel.picked },
-                onDelete = {
-                    val gone = Store.habits.filter { it.id in HabitSel.picked }
-                    gone.forEach { com.multiapp.data.Habits.delete(ctx, it.id) }
-                    HabitSel.picked = emptySet()
-                    com.multiapp.ui.Undo.show(if (gone.size == 1) "In den Papierkorb gelegt" else "${gone.size} Gewohnheiten in den Papierkorb gelegt") {
-                        gone.forEach { com.multiapp.data.Habits.upsert(ctx, it) }
-                    }
-                },
+                // habits have no bin: ask first, then „Gelöscht · Rückgängig“ (p6 2A)
+                onDelete = { habitAsk = Store.habits.filter { it.id in HabitSel.picked } },
             ) else if (picked.isNotEmpty()) com.multiapp.ui.SelTopBar(
                 picked.size, onClose = { picked = emptySet() },
                 fav = pickedTasks.isNotEmpty() && pickedTasks.all { it.important },
@@ -429,7 +425,7 @@ fun TasksScreen(nav: Nav) {
                                     if (n != Task.DEFAULT_LIST) DropdownMenuItem(text = { Text("Umbenennen") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { listMenu = null; renameList = n })
                                     DropdownMenuItem(text = { Text("Farbe und Symbol …") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) }, onClick = { listMenu = null; styleList = n })
                                     DropdownMenuItem(text = { Text("In Gruppe …") }, leadingIcon = { Icon(Icons.Rounded.Folder, null) }, onClick = { listMenu = null; groupList = n })
-                                    if (n != Task.DEFAULT_LIST) DropdownMenuItem(text = { Text("Liste löschen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { listMenu = null; delList = n })
+                                    if (n != Task.DEFAULT_LIST) DropdownMenuItem(text = { Text("Liste löschen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { listMenu = null; listAsk = n })
                                 }
                             }) { filter = n }
                     }
@@ -539,7 +535,25 @@ fun TasksScreen(nav: Nav) {
     importText?.let { t ->
         TaskImportDialog(t, if (ownList) filter else Task.DEFAULT_LIST, onDismiss = { importText = null }) { l -> importText = null; filter = l }
     }
-    // deleting a list: no question, „Rückgängig“ brings the list and its tasks back (picked 9A)
+    habitAsk?.let { gone ->
+        com.multiapp.ui.ConfirmDialog(if (gone.size == 1) "Gewohnheit löschen?" else "${gone.size} Gewohnheiten löschen?",
+            (if (gone.size == 1) "„${gone[0].name}“ und alle abgehakten Tage werden" else "Sie und alle abgehakten Tage werden") +
+                " gelöscht. Für Gewohnheiten gibt es keinen Papierkorb.", onDismiss = { habitAsk = null }) {
+            habitAsk = null
+            gone.forEach { com.multiapp.data.Habits.delete(ctx, it.id) }
+            HabitSel.picked = emptySet()
+            com.multiapp.ui.Undo.show(if (gone.size == 1) "Gewohnheit gelöscht" else "${gone.size} Gewohnheiten gelöscht") {
+                gone.forEach { com.multiapp.data.Habits.upsert(ctx, it) }
+            }
+        }
+    }
+    // deleting a list asks first (p6 2A); its tasks go to „Zuletzt gelöscht“, „Rückgängig“ brings everything back
+    listAsk?.let { l ->
+        val n = Store.tasks.count { it.list == l }
+        com.multiapp.ui.ConfirmDialog("Liste „$l“ löschen?",
+            if (n == 0) "Die Liste ist leer." else if (n == 1) "Die Liste und ihre Aufgabe werden gelöscht." else "Die Liste und ihre $n Aufgaben werden gelöscht.",
+            onDismiss = { listAsk = null }) { listAsk = null; delList = l }
+    }
     delList?.let { l ->
         LaunchedEffect(l) {
             delList = null
@@ -549,7 +563,7 @@ fun TasksScreen(nav: Nav) {
             Store.taskLists.remove(l)
             Store.save()
             if (filter == l) filter = F_MYDAY
-            com.multiapp.ui.Undo.show("Liste „$l“ in den Papierkorb gelegt") {
+            com.multiapp.ui.Undo.show("Liste „$l“ gelöscht") {
                 if (l !in Store.taskLists) Store.taskLists.add(at.coerceIn(0, Store.taskLists.size), l)
                 gone.forEach { Store.restoreTask(it.id) }
                 Store.save()
@@ -1100,7 +1114,9 @@ private fun TaskTrashBin(onClose: () -> Unit) {
     }
     RecordBin("Papierkorb", recs, onBack = onClose,
         onRestore = { ids -> ids.forEach { id -> val t = Store.taskTrash.firstOrNull { it.first.id == id }?.first; Store.restoreTask(id); if (t != null) Reminders.schedule(ctx, t) } },
-        onForever = { ids -> Store.taskTrash.removeAll { it.first.id in ids }; Store.save() },
+        onForever = { ids -> Store.taskTrash.removeAll { it.first.id in ids }; Store.save()
+            // their attachments go with them (p6 5A)
+            val app = ctx.applicationContext; Thread { ids.forEach { com.multiapp.data.Attachments.removeAll(app, com.multiapp.data.Attachments.taskKey(it)) } }.start() },
     ) { id ->
         val t = Store.taskTrash.firstOrNull { it.first.id == id }?.first
         if (t != null) Column {

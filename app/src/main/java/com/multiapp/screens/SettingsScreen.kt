@@ -209,6 +209,15 @@ fun BackupSection() {
         PrefSwitch("Mit Passwort schützen", "Die ganze Sicherung wird verschlüsselt (AES-256). Ohne Passwort lässt sie sich nicht wiederherstellen.",
             Store.settings.backupPw, def = false) { Store.settings = Store.settings.copy(backupPw = it); Store.save() }
     }
+    // p6 5A: attachments of events and tasks, with their size
+    val attSize by androidx.compose.runtime.produceState(-1L, com.multiapp.data.Attachments.version) {
+        value = withContext(Dispatchers.IO) { runCatching { com.multiapp.data.Attachments.totalBytes(ctx) }.getOrDefault(0L) }
+    }
+    Box {
+        PrefSwitch("Anhänge mitsichern", (if (attSize >= 0) android.text.format.Formatter.formatShortFileSize(ctx, attSize) + " · " else "") +
+            "Fotos, Videos und Dateien an Terminen und Aufgaben. Anhänge gelöschter Termine und Aufgaben werden von selbst aufgeräumt.",
+            Store.prefs.backupAtt, def = com.multiapp.data.Prefs().backupAtt) { setPrefs(Store.prefs.copy(backupAtt = it)) }
+    }
     PhoneMoveButton(Modifier.fillMaxWidth().padding(top = 12.dp))
     Text("Multi-App und alle Daten in einer Datei, zum Installieren und Wiederherstellen auf dem neuen Handy.",
         Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

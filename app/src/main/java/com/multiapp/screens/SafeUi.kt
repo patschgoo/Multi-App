@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -84,7 +85,9 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     var find by remember { mutableStateOf<String?>(null) }
     androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty() || find != null) { if (selected.isNotEmpty()) selected.clear() else find = null }
     var viewing by remember { mutableStateOf<Safe.Item?>(null) }
-    var askDeleteOriginals by remember { mutableStateOf<List<Pair<Uri?, File?>>>(emptyList()) }
+    var askDeleteOriginals by remember { mutableStateOf<List<Triple<Uri?, File?, Safe.Item>>>(emptyList()) }
+    // chips (p6 4B): 0 Alle, 1 Fotos und Videos, 2 Dokumente, 3 Gelöscht (the Tresor's own bin)
+    var tab by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
     var pendingPaths by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -98,7 +101,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     suspend fun importAll(sources: List<Pair<Uri?, File?>>) {
         busy = "Wird verschlüsselt …"
         val added = mutableListOf<Safe.Item>()
-        val wentIn = mutableListOf<Pair<Uri?, File?>>()
+        val wentIn = mutableListOf<Triple<Uri?, File?, Safe.Item>>()
         var failed = 0
         withContext(Dispatchers.IO) {
             sources.forEach { (u, f) ->
@@ -111,7 +114,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                         val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "application/octet-stream"
                         f.inputStream().use { added += Safe.add(ctx, f.name, mime, it) }
                     }
-                }.onSuccess { if (added.size > before) wentIn += (u to f) }.onFailure { failed++ }
+                }.onSuccess { if (added.size > before) wentIn += Triple(u, f, added.last()) }.onFailure { failed++ }
             }
         }
         Safe.items.addAll(added)
@@ -179,17 +182,42 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         }
     }
 
+    val hasBin = Safe.items.any { it.inBin }
+    LaunchedEffect(hasBin) { if (!hasBin && tab == 3) tab = 0 }
+    LaunchedEffect(tab) { selected.clear() }
+    val inBin = tab == 3
+    val shown = Safe.items.filter { i ->
+        (if (inBin) i.inBin else !i.inBin && when (tab) {
+            1 -> i.mime.startsWith("image/") || i.mime.startsWith("video/")
+            2 -> !(i.mime.startsWith("image/") || i.mime.startsWith("video/"))
+            else -> true
+        }) && (find.isNullOrBlank() || i.name.contains(find!!.trim(), true))
+    }.sortedByDescending { it.del ?: it.added }
     Scaffold(bottomBar = {
-        // same selection bars as everywhere: select all and delete on top, Herausholen below
+        // same selection bars as everywhere: select all and delete on top, Herausholen below (in „Gelöscht“: Wiederherstellen)
         if (Safe.open && selected.isNotEmpty()) com.multiapp.ui.SelBar(listOf(
-            com.multiapp.ui.SelAction(Icons.Rounded.Output, "Herausholen") { exportTo.launch(null) },
+            if (inBin) com.multiapp.ui.SelAction(Icons.Rounded.RestoreFromTrash, "Wiederherstellen") {
+                val l = Safe.items.filter { it.id in selected && it.inBin }; selected.clear()
+                scope.launch {
+                    busy = "Wird wiederhergestellt …"
+                    val back = withContext(Dispatchers.IO) { l.mapNotNull { b -> Safe.restoreOriginal(ctx, b)?.let { b.id to it } } }
+                    val ids = back.map { it.first }.toSet()
+                    if (ids.isNotEmpty()) withContext(Dispatchers.IO) { Safe.delete(ctx, ids) }
+                    busy = null
+                    toast(ctx, when {
+                        back.size == l.size && l.size == 1 -> "Wiederhergestellt: " + back[0].second
+                        back.size == l.size -> "${l.size} Dateien wiederhergestellt"
+                        else -> "${back.size} von ${l.size} Dateien wiederhergestellt"
+                    })
+                }
+            } else com.multiapp.ui.SelAction(Icons.Rounded.Output, "Herausholen") { exportTo.launch(null) },
         ), title = Safe.items.firstOrNull { it.id == selected.singleOrNull() }?.name ?: "${selected.size} Dateien", kind = "safe")
     }, topBar = {
         if (Safe.open && selected.isNotEmpty()) com.multiapp.ui.SelTopBar(
             selected.size, onClose = { selected.clear() },
-            onSelectAll = { selected.clear(); selected.addAll(Safe.items.map { it.id }) },
-            onInvert = { val inv = Safe.items.map { it.id }.filterNot { it in selected }; selected.clear(); selected.addAll(inv) },
-            // the Tresor keeps no Papierkorb: deleting is final, so it still asks
+            onSelectAll = { selected.clear(); selected.addAll(shown.map { it.id }) },
+            onInvert = { val inv = shown.map { it.id }.filterNot { it in selected }; selected.clear(); selected.addAll(inv) },
+            // deleting inside the Tresor is final, so it still asks
             onDelete = { dialog = "delete" },
         ) else
         ToolBar("Tresor", nav, onBack = { if (find != null) find = null else onBack() }) {
@@ -265,11 +293,19 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                     find?.let { q ->
                         com.multiapp.ui.SearchField(q, { find = it }, "Name suchen", onClose = { find = null })
                     }
-                    Text("${Safe.items.size} Dateien · ${fmtSize(Safe.totalSize())} · verschlüsselt", style = MaterialTheme.typography.bodySmall,
+                    // one row of chips; „Gelöscht“ only while the Tresor's bin has something (p6 4B)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (listOf("Alle", "Fotos und Videos", "Dokumente") + if (hasBin) listOf("Gelöscht") else emptyList()).forEachIndexed { i, l ->
+                            FilterChip(tab == i, { tab = i }, label = { Text(l) })
+                        }
+                    }
+                    val live = Safe.items.filter { !it.inBin }
+                    Text(if (inBin) "Gelöschte Originale bleiben ${Safe.BIN_DAYS} Tage verschlüsselt hier. „Wiederherstellen“ legt sie zurück an ihren Platz."
+                        else "${live.size} Dateien · ${fmtSize(live.sumOf { it.size })} · verschlüsselt", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
                     LazyVerticalGrid(GridCells.Adaptive(108.dp), contentPadding = PaddingValues(10.dp, 4.dp, 10.dp, 88.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(Safe.items.filter { i -> find.isNullOrBlank() || i.name.contains(find!!.trim(), true) }.sortedByDescending { it.added }, key = { it.id }) { it2 ->
+                        items(shown, key = { it.id }) { it2 ->
                             val sel = it2.id in selected
                             val thumb by produceState<Bitmap?>(null, it2.id, Safe.version) {
                                 value = if (it2.hasThumb) withContext(Dispatchers.IO) { Safe.thumb(ctx, it2.id) } else null
@@ -290,6 +326,8 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                                     if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(6.dp), size = 22.dp, onDark = true)
                                 }
                                 Text(it2.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(4.dp))
+                                if (it2.inBin) Text("noch ${it2.daysLeft()} Tage", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
                             }
                         }
                     }
@@ -308,21 +346,26 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     if (askDeleteOriginals.isNotEmpty()) AlertDialog(
         onDismissRequest = { askDeleteOriginals = emptyList() },
         title = { Text("Originale löschen?") },
-        text = { Text("${askDeleteOriginals.size} Dateien liegen jetzt verschlüsselt im Tresor. Sollen die unverschlüsselten Originale gelöscht werden, damit sie nicht mehr in der Galerie oder in Dateien zu sehen sind? Sie kommen erst in den Papierkorb.") },
+        text = { Text("${askDeleteOriginals.size} Dateien liegen jetzt verschlüsselt im Tresor. Sollen die unverschlüsselten Originale gelöscht werden, damit sie nicht mehr in der Galerie oder in Dateien zu sehen sind? " +
+            "Sie kommen nicht in den normalen Papierkorb, sondern verschlüsselt unter „Gelöscht“ im Tresor (${Safe.BIN_DAYS} Tage).") },
         confirmButton = {
             TextButton(onClick = {
                 val l = askDeleteOriginals; askDeleteOriginals = emptyList()
                 scope.launch {
                     val n = withContext(Dispatchers.IO) {
-                        l.count { (u, f) ->
-                            runCatching {
-                                // files go to the Papierkorb (30 days), not straight away
-                                if (f != null) com.multiapp.data.FileTrash.moveToTrash(ctx, f).also { ok -> if (ok) android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.path), null, null) }
-                                else android.provider.DocumentsContract.deleteDocument(ctx.contentResolver, u!!)
+                        l.count { (u, f, item) ->
+                            // first an encrypted copy in the Tresor's own bin, then the original is deleted for good (p6 4B)
+                            val kept = Safe.keepOriginal(ctx, item, f?.absolutePath) ?: return@count false
+                            val ok = runCatching {
+                                if (f != null) f.delete().also { ok -> if (ok) android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.path), null, null) }
+                                else runCatching { android.provider.DocumentsContract.deleteDocument(ctx.contentResolver, u!!) }.getOrDefault(false) ||
+                                    ctx.contentResolver.delete(u!!, null, null) > 0
                             }.getOrDefault(false)
+                            if (!ok) Safe.dropBinCopy(ctx, kept.id)
+                            ok
                         }
                     }
-                    toast(ctx, if (n == l.size) "Originale gelöscht" else "$n von ${l.size} Originalen gelöscht. Die übrigen bitte in der Galerie löschen.")
+                    toast(ctx, if (n == l.size) "Originale gelöscht, noch ${Safe.BIN_DAYS} Tage unter „Gelöscht“" else "$n von ${l.size} Originalen gelöscht. Die übrigen bitte in der Galerie löschen.")
                 }
             }) { Text("Löschen") }
         },
@@ -330,7 +373,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     )
 
     when (dialog) {
-        "delete" -> ConfirmDialog("Aus dem Tresor löschen?", "${selected.size} Dateien werden endgültig gelöscht.", onDismiss = { dialog = "" }) {
+        "delete" -> ConfirmDialog(if (inBin) "Endgültig löschen?" else "Aus dem Tresor löschen?", "${selected.size} Dateien werden endgültig gelöscht.", onDismiss = { dialog = "" }) {
             val ids = selected.toSet(); selected.clear()
             scope.launch(Dispatchers.IO) { Safe.delete(ctx, ids) }
         }
