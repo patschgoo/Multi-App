@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -23,7 +25,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.ui.unit.sp
 import com.multiapp.data.ToolFiles
+import com.multiapp.data.ToolRecent
 import com.multiapp.data.Media
 import kotlinx.coroutines.launch
 import com.multiapp.ui.IconTile
@@ -36,15 +42,16 @@ import com.multiapp.ui.toast
 
 /** The areas of "Werkzeuge". */
 enum class ToolPart(val key: String, val title: String, val info: String, val icon: ImageVector, val color: Color) {
-    PDF("pdf", "PDF", "Zusammenfügen, teilen, Seiten ordnen, unterschreiben, Formulare", Icons.Rounded.PictureAsPdf, Color(0xFFD32F2F)),
-    BILD("bild", "Bilder", "Verkleinern, zuschneiden, drehen, Standort entfernen", Icons.Rounded.Image, Color(0xFF0277BD)),
-    SCAN("scan", "Dokument scannen", "Kamera, Ränder finden, Text erkennen, als PDF", Icons.Rounded.DocumentScanner, Color(0xFFD9622B)),
-    QR("qr", "QR-Code", "QR- und Barcodes lesen, auch aus Bildern, mit Verlauf", Icons.Rounded.QrCodeScanner, Color(0xFF2E7D5B)),
-    VIDEO("video", "Videos", "Kürzen, als GIF, auch GIF aus mehreren Fotos", Icons.Rounded.Movie, Color(0xFF7B1FA2)),
-    TEXT("text", "Text", "Wörter zählen, Texte vergleichen, Base64/URL, Passwort erzeugen", Icons.Rounded.TextFields, Color(0xFF5D4037)),
-    QRMAKE("qrmake", "QR erstellen", "Link, WLAN, Kontakt, Telefon, E-Mail oder Text als QR-Code", Icons.Rounded.QrCode2, Color(0xFF00897B)),
-    MESSEN("messen", "Messen", "Wasserwaage, Lineal, Kompass, Lupe mit Licht", Icons.Rounded.Straighten, Color(0xFF3949AB)),
-    LAUT("laut", "Lautstärke", "Lärm in dB messen, mit Min, Ø und Max", Icons.Rounded.GraphicEq, Color(0xFFEF6C00)),
+    PDF("pdf", "PDF", "Zusammenfügen, teilen, verkleinern, Passwort, unterschreiben", Icons.Rounded.PictureAsPdf, Color(0xFFD32F2F)),
+    BILD("bild", "Bilder", "Verkleinern, zuschneiden, umwandeln, verpixeln", Icons.Rounded.Image, Color(0xFF0277BD)),
+    SCAN("scan", "Dokument scannen", "Kamera, Text erkennen, als PDF", Icons.Rounded.DocumentScanner, Color(0xFFD9622B)),
+    QR("qr", "QR-Code", "Codes lesen, auch aus Bildern, mit Verlauf", Icons.Rounded.QrCodeScanner, Color(0xFF2E7D5B)),
+    VIDEO("video", "Videos", "Kürzen, als GIF, Ton, verkleinern, drehen", Icons.Rounded.Movie, Color(0xFF7B1FA2)),
+    TEXT("text", "Text", "Zählen, vergleichen, umwandeln, Passwort", Icons.Rounded.TextFields, Color(0xFF5D4037)),
+    QRMAKE("qrmake", "QR erstellen", "Link, WLAN, Kontakt, Telefon, E-Mail, Text", Icons.Rounded.QrCode2, Color(0xFF00897B)),
+    MESSEN("messen", "Messen", "Wasserwaage, Lineal, Kompass, Lupe", Icons.Rounded.Straighten, Color(0xFF3949AB)),
+    LAUT("laut", "Lautstärke", "Lärm in dB messen, Min, Ø und Max", Icons.Rounded.GraphicEq, Color(0xFFEF6C00)),
+    RECENT("recent", "Zuletzt erstellt", "Dateien aus den Werkzeugen", Icons.Rounded.History, Color(0xFF546E7A)),
 }
 
 /** Werkzeuge: PDF, Bilder, document scanner and QR scanner, each opened from a big card. */
@@ -92,66 +99,133 @@ fun ToolsScreen(nav: Nav) {
         ToolPart.QRMAKE -> QrMakeTool(nav, back)
         ToolPart.MESSEN -> MeasureTool(nav, back)
         ToolPart.LAUT -> SoundMeterTool(nav, back)
+        ToolPart.RECENT -> RecentTools(nav, back)
         ToolPart.SCAN, ToolPart.QR -> part = null
         null -> Scaffold(topBar = {
             if (arrange) TopAppBar(title = { Text("Werkzeuge anordnen") },
                 navigationIcon = { IconButton(onClick = { arrange = false }) { Icon(Icons.Rounded.Close, "Anordnen beenden") } },
                 actions = { TextButton(onClick = { arrange = false }) { Text("Fertig") } })
-            else ModuleTopBar("Werkzeuge", nav)
+            else ModuleTopBar("Werkzeuge", nav) {
+                // the hints moved here from under the tiles, so the tiles get the whole page
+                var menu by remember { mutableStateOf(false) }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Anordnen und ausblenden") }, leadingIcon = { Icon(Icons.Rounded.SwapVert, null) },
+                        onClick = { menu = false; arrange = true })
+                    DropdownMenuItem(text = { Text("Hilfe zu Werkzeugen") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, null) },
+                        onClick = { menu = false; com.multiapp.data.Help.open(com.multiapp.data.Help.forModule[Mod.WERKZEUGE.name] ?: "start") })
+                }
+            }
         }) { pad ->
-            Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // own order and hidden cards (Einstellungen › Werkzeuge, or long-press here); by use when that is on
-                val all = ToolsLayout.arranged(Store.prefs)
-                val parts = if (arrange) all else all.filter { it.key !in Store.prefs.toolsHidden }
+            // own order and hidden tiles (Einstellungen › Werkzeuge, or long-press here); by use when that is on
+            val all = ToolsLayout.arranged(Store.prefs)
+            val parts = if (arrange) all else all.filter { it.key !in Store.prefs.toolsHidden }
+            // „Zuletzt erstellt“ shows the names of the last 3 files on its tile
+            val recentFiles by produceState(emptyList<ToolRecent.Entry>(), cur) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ToolRecent.present(ctx).take(3) }
+            }
+            fun open(p: ToolPart) {
+                com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TOOLS, p.key)
+                when (p) {
+                    ToolPart.SCAN -> nav.jump(Mod.DATEIEN, "scan")
+                    ToolPart.QR -> com.multiapp.data.QrScanner.scanning = true
+                    // the newest videos right on the page (picked 5A); Android's picker when Multi-App may not read them
+                    ToolPart.VIDEO -> {
+                        if (com.multiapp.data.Gallery.hasPermission(ctx)) { part = p.key }
+                        else { pickVideo.launch(androidx.activity.result.PickVisualMediaRequest(
+                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+                    }
+                    else -> part = p.key
+                }
+            }
+            // Like the start page: 2 tiles per row sharing the whole height, no scrolling (arrange mode scrolls).
+            // An odd number: the last tile takes the full width.
+            val col = if (arrange) Modifier.verticalScroll(rememberScrollState()) else Modifier
+            Column(Modifier.padding(pad).fillMaxSize().then(col).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (arrange) Text("Mit dem Auge ein- und ausblenden, mit den Pfeilen verschieben.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
-                parts.chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
+                if (parts.isEmpty()) Text("Alle Werkzeuge sind ausgeblendet. ⋮ › „Anordnen und ausblenden“ blendet sie wieder ein.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
+                val rows = parts.chunked(2)
+                rows.forEach { row ->
+                    val rowMod = if (arrange) Modifier.height(170.dp) else Modifier.weight(1f).heightIn(max = 170.dp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = rowMod.fillMaxWidth()) {
                         row.forEach { p ->
                             val idx = all.indexOf(p)
                             val hid = p.key in Store.prefs.toolsHidden
-                            Surface(shape = rs(20), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                modifier = Modifier.weight(1f).fillMaxHeight().alpha(if (arrange && hid) 0.45f else 1f).clip(rs(20))
-                                    .combinedClickable(onLongClick = { if (!arrange) arrange = true }) {
-                                if (arrange) return@combinedClickable
-                                com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TOOLS, p.key)
-                                when (p) {
-                                    ToolPart.SCAN -> nav.jump(Mod.DATEIEN, "scan")
-                                    ToolPart.QR -> com.multiapp.data.QrScanner.scanning = true
-                                    // the newest videos right on the page (picked 5A); Android's picker when Multi-App may not read them
-                                    ToolPart.VIDEO -> {
-                                        if (com.multiapp.data.Gallery.hasPermission(ctx)) { part = p.key }
-                                        else { pickVideo.launch(androidx.activity.result.PickVisualMediaRequest(
-                                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+                            ToolTile(p, recentFiles, arrange, hid, Modifier.weight(1f).fillMaxHeight(),
+                                onLong = { if (!arrange) arrange = true }, onClick = { if (!arrange) open(p) }) {
+                                Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    IconButton(enabled = idx > 0, onClick = { ToolsLayout.move(idx, idx - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Nach vorn") }
+                                    IconButton(onClick = { ToolsLayout.toggle(p) }, modifier = Modifier.size(36.dp)) {
+                                        Icon(if (hid) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hid) "Einblenden" else "Ausblenden")
                                     }
-                                    else -> part = p.key
-                                }
-                            }) {
-                                Column(Modifier.padding(16.dp)) {
-                                    if (arrange) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        IconButton(enabled = idx > 0, onClick = { ToolsLayout.move(idx, idx - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Nach vorn") }
-                                        IconButton(onClick = { ToolsLayout.toggle(p) }, modifier = Modifier.size(36.dp)) {
-                                            Icon(if (hid) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hid) "Einblenden" else "Ausblenden")
-                                        }
-                                        IconButton(enabled = idx < all.lastIndex, onClick = { ToolsLayout.move(idx, idx + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Nach hinten") }
-                                    }
-                                    IconTile(p.icon, p.color, 44.dp)
-                                    Text(p.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
-                                    Text(partInfo(p), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                    IconButton(enabled = idx < all.lastIndex, onClick = { ToolsLayout.move(idx, idx + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Nach hinten") }
                                 }
                             }
                         }
-                        if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
-                if (parts.isEmpty()) Text("Alle Werkzeuge sind ausgeblendet. Einstellungen › Werkzeuge blendet sie wieder ein.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
-                if (!arrange) Text("Alles läuft offline auf dem Handy. Karte lange drücken, um anzuordnen oder auszublenden. Tipp: In Dateien eine PDF oder ein Bild lange antippen, dann ⋮ › „Mit Werkzeugen bearbeiten“.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
             }
         }
     }
+}
+
+/**
+ * One Werkzeuge tile (picked design): thin outline in the tool's colour, muted symbol next to the full name,
+ * the description centred in the space below, a big faint symbol in the corner. „Zuletzt erstellt“ lists its last 3 files.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun ToolTile(p: ToolPart, recent: List<ToolRecent.Entry>, arrange: Boolean, hid: Boolean, modifier: Modifier,
+                     onLong: () -> Unit, onClick: () -> Unit, arrangeRow: @Composable () -> Unit) {
+    val dark = Color(0xFF17171E)
+    val shape = rs(22)
+    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = androidx.compose.foundation.BorderStroke(1.5.dp, androidx.compose.ui.graphics.lerp(Color(0xFF2A2A33), p.color, 0.7f)),
+        modifier = modifier.alpha(if (arrange && hid) 0.45f else 1f).clip(shape).combinedClickable(onLongClick = onLong, onClick = onClick)) {
+        Box(Modifier.fillMaxSize()) {
+            // decoration: the symbol big and faint in the lower right corner
+            Icon(p.icon, null, tint = androidx.compose.ui.graphics.lerp(p.color, Color.White, 0.4f).copy(alpha = 0.13f),
+                modifier = Modifier.align(Alignment.BottomEnd).offset(x = 14.dp, y = 18.dp).size(92.dp).rotate(-10f))
+            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                if (arrange) arrangeRow()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(40.dp).clip(rs(12)).background(androidx.compose.ui.graphics.lerp(dark, p.color, 0.34f)), contentAlignment = Alignment.Center) {
+                        Icon(p.icon, null, tint = androidx.compose.ui.graphics.lerp(Color.White, p.color, 0.48f), modifier = Modifier.size(23.dp))
+                    }
+                    Box(Modifier.padding(start = 9.dp).weight(1f)) {
+                        ShrinkText(p.title, MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), 2, FontWeight.SemiBold)
+                    }
+                }
+                // the description in the middle of the space under the name, whole text, smaller only if needed
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                    if (p == ToolPart.RECENT && recent.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        recent.forEach { e ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(if (e.mime == "application/pdf") Icons.Rounded.PictureAsPdf else if (e.mime.startsWith("image/")) Icons.Rounded.Image
+                                    else if (e.mime.startsWith("video/")) Icons.Rounded.Movie else Icons.Rounded.Description, null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                                Text(e.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 5.dp))
+                            }
+                        }
+                    } else ShrinkText(if (p == ToolPart.RECENT) "Noch nichts erstellt" else p.info,
+                        MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp), 5, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** Text that keeps all of [text] within [lines] lines: the font gets smaller (down to 9 sp) instead of cutting it. */
+@Composable
+private fun ShrinkText(text: String, style: androidx.compose.ui.text.TextStyle, lines: Int, weight: FontWeight? = null, color: Color = Color.Unspecified) {
+    val base = if (style.fontSize.isSpecified) style.fontSize else 14.sp
+    var size by remember(text, base) { mutableStateOf(base) }
+    Text(text, style = style, fontSize = size, lineHeight = size * 1.2f, fontWeight = weight, color = color, maxLines = lines,
+        overflow = TextOverflow.Clip, softWrap = lines > 1,
+        onTextLayout = { r -> if ((r.hasVisualOverflow || r.didOverflowWidth) && size.value > 9f) size = (size.value * 0.92f).sp })
 }
 
 private fun partInfo(p: ToolPart): String = p.info
