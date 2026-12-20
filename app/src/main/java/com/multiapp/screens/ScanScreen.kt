@@ -151,10 +151,11 @@ object ScanEdit {
 /**
  * Document scanner (camera with live page outline, auto capture, modes, crop, clean-up, text, save and share).
  * Detection and clean-up come from Docs+. [editId] opens a saved scan to change it.
+ * [toText] opens the review on the Text tab ("Scan zu Text" shortcut).
  * [onSaved] gets the saved file (null when saved via MediaStore or Android's folder access).
  */
 @Composable
-fun ScanScreen(onClose: () -> Unit, editId: String? = null, onSaved: (File?) -> Unit) {
+fun ScanScreen(onClose: () -> Unit, editId: String? = null, toText: Boolean = false, onSaved: (File?) -> Unit) {
     val ctx = LocalContext.current
     val set = Store.prefs.scan
     val editing = remember(editId) { editId?.let { ScanStore.load(ctx, it) } }
@@ -187,7 +188,7 @@ fun ScanScreen(onClose: () -> Unit, editId: String? = null, onSaved: (File?) -> 
             BackHandler { if (editing != null) onClose() else stage = "camera" }
             ReviewView(pages, paper, onPaper = { paper = it }, startName = startName, editing = editing,
                 onAddMore = { stage = "camera" }, onCrop = { cropIndex = it; stage = "crop" }, onClose = onClose,
-                onSaved = { f -> onSaved(f) })
+                onSaved = { f -> onSaved(f) }, startTab = if (toText) 1 else 0)
         }
         else -> {
             BackHandler { if (pages.isNotEmpty()) stage = "review" else onClose() }

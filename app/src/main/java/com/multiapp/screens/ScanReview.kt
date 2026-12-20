@@ -8,6 +8,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -119,7 +130,7 @@ private class Shown(val img: ImageBitmap, val w: Int, val h: Int, val ocr: Ocr.P
 @Composable
 internal fun ReviewView(
     pages: MutableList<ScanPage>, paper: PaperSize, onPaper: (PaperSize) -> Unit, startName: String, editing: ScanStore.Saved?,
-    onAddMore: () -> Unit, onCrop: (Int) -> Unit, onClose: () -> Unit, onSaved: (File?) -> Unit,
+    onAddMore: () -> Unit, onCrop: (Int) -> Unit, onClose: () -> Unit, onSaved: (File?) -> Unit, startTab: Int = 0,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -127,7 +138,37 @@ internal fun ReviewView(
     if (sel !in pages.indices) sel = pages.lastIndex.coerceAtLeast(0)
     var name by remember { mutableStateOf(startName) }
     var nameEdited by remember { mutableStateOf(editing != null) }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(startTab) }
+    // p6 item 9: Raster / Streifen / Liste, pages reordered by dragging
+    var view by remember { mutableIntStateOf(Store.prefs.scan.pageView) }
+    fun setView(v: Int) { view = v; val p = Store.prefs; setPrefs(p.copy(scan = p.scan.copy(pageView = v))) }
+    /** Moves a page; the selected page stays selected. */
+    fun movePage(from: Int, to: Int) {
+        if (from !in pages.indices || to !in pages.indices || from == to) return
+        val selId = pages.getOrNull(sel)?.id
+        pages.add(to, pages.removeAt(from))
+        sel = pages.indexOfFirst { it.id == selId }.coerceAtLeast(0)
+    }
+    // p6 item 8: "Automatisch speichern" on "Weiter"
+    var auto by remember { mutableStateOf<ScanExport.AutoResult?>(null) }
+    var autoBusy by remember { mutableStateOf(false) }
+    fun goOn() {
+        val set = Store.prefs.scan
+        if (!set.autoSave || editing != null) { exportSheet = true; return }
+        val snap = pages.toList()
+        val title = name.trim().ifBlank { "Scan" }
+        val key = listOf(snap, title, paper).hashCode()
+        if (auto?.key == key) { exportSheet = true; return }
+        autoBusy = true
+        val prev = auto
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { ScanExport.autoSave(ctx, title, snap, paper, set, FileOps.hasAccess(), key, prev) } }
+            autoBusy = false
+            r.onSuccess { auto = it; toast(ctx, "Automatisch gespeichert: ${it.where}") }
+                .onFailure { toast(ctx, "Automatisch speichern fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
+            exportSheet = true
+        }
+    }
     var enhanceSheet by remember { mutableStateOf(false) }
     var exportSheet by remember { mutableStateOf(false) }
     val page = pages.getOrNull(sel)
@@ -167,17 +208,39 @@ internal fun ReviewView(
                 Tab(tab == 0, { tab = 0 }, text = { Text("Scan") })
                 Tab(tab == 1, { tab = 1 }, text = { Text("Text") })
             }
+            if (tab == 0) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Raster", "Streifen", "Liste").forEachIndexed { i, l ->
+                    FilterChip(view == i, { setView(i) }, { Text(l, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) }, Modifier.weight(1f))
+                }
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (tab == 0) ScanPicture(shown) { line -> ScanExport.copyText(ctx, line); toast(ctx, "Zeile kopiert: „${line.take(40)}“") }
+                if (tab == 0 && view != 1) PageBoard(pages, sel, grid = view == 0, onPick = { sel = it; setView(1) }, onMove = { a, b -> movePage(a, b) })
+                else if (tab == 0) ScanPicture(shown) { line -> ScanExport.copyText(ctx, line); toast(ctx, "Zeile kopiert: „${line.take(40)}“") }
                 else if (page != null) TextTab(page, shown, name) { t -> pages[sel] = page.copy(text = t) }
             }
-            LazyRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            val drag = remember { PageDrag() }
+            val stepPx = with(LocalDensity.current) { 56.dp.toPx() }
+            if (tab == 1 || view == 1) LazyRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
                 itemsIndexed(pages, key = { _, p -> p.id }) { i, p ->
-                    val th by produceState<ImageBitmap?>(null, p.copy(text = null)) {
-                        value = withContext(Dispatchers.Default) { runCatching { Pipeline.render(p, 300).asImageBitmap() }.getOrNull() }
-                    }
-                    Box(Modifier.size(48.dp, 64.dp).clip(rs(6))
+                    val th = rememberThumb(p)
+                    val dragging = drag.id == p.id
+                    Box(Modifier.size(48.dp, 64.dp)
+                        .zIndex(if (dragging) 1f else 0f)
+                        .graphicsLayer { if (dragging) { translationX = drag.dx; scaleX = 1.1f; scaleY = 1.1f } }
+                        .pointerInput(p.id) {
+                            // hold a page, then drag it sideways to a new place
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { drag.start(p.id) }, onDragEnd = { drag.stop() }, onDragCancel = { drag.stop() },
+                            ) { ch, d ->
+                                ch.consume()
+                                drag.dx += d.x
+                                val at = pages.indexOfFirst { it.id == p.id }
+                                if (drag.dx > stepPx / 2 && at < pages.lastIndex) { movePage(at, at + 1); drag.dx -= stepPx }
+                                else if (drag.dx < -stepPx / 2 && at > 0) { movePage(at, at - 1); drag.dx += stepPx }
+                            }
+                        }
+                        .clip(rs(6))
                         .border(if (i == sel) 3.dp else 1.dp, if (i == sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, rs(6))
                         .background(Color.White).clickable { sel = i }) {
                         th?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
@@ -223,7 +286,8 @@ internal fun ReviewView(
             Row(Modifier.fillMaxWidth().padding(12.dp).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(name, { name = it; nameEdited = true }, Modifier.weight(1f), label = { Text("Name") }, singleLine = true)
                 Spacer(Modifier.width(10.dp))
-                Button(enabled = pages.isNotEmpty(), onClick = { exportSheet = true }) {
+                Button(enabled = pages.isNotEmpty() && !autoBusy, onClick = { goOn() }) {
+                    if (autoBusy) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
                     Text("Weiter"); Spacer(Modifier.width(6.dp)); Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp))
                 }
             }
@@ -232,7 +296,97 @@ internal fun ReviewView(
     if (enhanceSheet && page != null) EnhanceSheet(page.enhance, onDismiss = { enhanceSheet = false },
         onChange = { e -> pages[sel] = pages[sel].copy(enhance = e, text = null) },
         onAll = { e -> for (i in pages.indices) pages[i] = pages[i].copy(enhance = e, text = if (i == sel) null else pages[i].text); toast(ctx, "Auf alle Seiten angewendet") })
-    if (exportSheet) ExportSheet(pages.toList(), paper, name, editing, onDismiss = { exportSheet = false }, onSaved = { f -> exportSheet = false; onSaved(f) })
+    if (exportSheet) ExportSheet(pages.toList(), paper, name, editing, auto, onDismiss = { exportSheet = false }, onSaved = { f -> exportSheet = false; onSaved(f) })
+}
+
+/** The page being dragged and how far it moved since its last place change. */
+private class PageDrag {
+    var id by mutableStateOf<Long?>(null)
+    var dx by mutableFloatStateOf(0f)
+    var dy by mutableFloatStateOf(0f)
+    fun start(page: Long) { id = page; dx = 0f; dy = 0f }
+    fun stop() { id = null; dx = 0f; dy = 0f }
+}
+
+/** A small picture of the page as it will look. */
+@Composable
+private fun rememberThumb(p: ScanPage, px: Int = 300): ImageBitmap? {
+    val th by produceState<ImageBitmap?>(null, p.copy(text = null), px) {
+        value = withContext(Dispatchers.Default) { runCatching { Pipeline.render(p, px).asImageBitmap() }.getOrNull() }
+    }
+    return th
+}
+
+/**
+ * Raster (two pages a row) or Liste: every page with its number; drag the ⠿ handle to put a page somewhere else,
+ * the rest of the view scrolls as usual. A tap opens the page big (Streifen).
+ */
+@Composable
+private fun PageBoard(pages: MutableList<ScanPage>, sel: Int, grid: Boolean, onPick: (Int) -> Unit, onMove: (Int, Int) -> Unit) {
+    val drag = remember { PageDrag() }
+    var cell by remember { mutableStateOf(IntSize(1, 1)) }
+    val gap = with(LocalDensity.current) { 12.dp.toPx() }
+    val cs = MaterialTheme.colorScheme
+    /** The handle: while dragging, the page jumps one place each time it passed half a cell. */
+    @Composable
+    fun Handle(p: ScanPage, tint: Color) {
+        Icon(Icons.Rounded.DragIndicator, "Verschieben", tint = tint, modifier = Modifier.size(36.dp).pointerInput(p.id) {
+            detectDragGestures(onDragStart = { drag.start(p.id) }, onDragEnd = { drag.stop() }, onDragCancel = { drag.stop() }) { ch, d ->
+                ch.consume()
+                drag.dx += d.x; drag.dy += d.y
+                val at = pages.indexOfFirst { it.id == p.id }
+                if (at < 0) return@detectDragGestures
+                val w = cell.width + gap; val h = cell.height + gap
+                when {
+                    grid && drag.dx > w / 2 && at % 2 == 0 && at < pages.lastIndex -> { onMove(at, at + 1); drag.dx -= w }
+                    grid && drag.dx < -w / 2 && at % 2 == 1 -> { onMove(at, at - 1); drag.dx += w }
+                    grid && drag.dy > h / 2 && at + 2 <= pages.lastIndex -> { onMove(at, at + 2); drag.dy -= h }
+                    grid && drag.dy < -h / 2 && at >= 2 -> { onMove(at, at - 2); drag.dy += h }
+                    !grid && drag.dy > h / 2 && at < pages.lastIndex -> { onMove(at, at + 1); drag.dy -= h }
+                    !grid && drag.dy < -h / 2 && at > 0 -> { onMove(at, at - 1); drag.dy += h }
+                }
+            }
+        })
+    }
+    fun Modifier.dragged(p: ScanPage): Modifier = this
+        .zIndex(if (drag.id == p.id) 1f else 0f)
+        .graphicsLayer { if (drag.id == p.id) { translationX = if (grid) drag.dx else 0f; translationY = drag.dy; shadowElevation = 12f } }
+    if (grid) {
+        LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            gridItemsIndexed(pages, key = { _, p -> p.id }) { i, p ->
+                val th = rememberThumb(p, 500)
+                Box(Modifier.dragged(p).onSizeChanged { cell = it }.aspectRatio(.72f).clip(rs(8))
+                    .border(if (i == sel) 3.dp else 1.dp, if (i == sel) cs.primary else cs.outlineVariant, rs(8))
+                    .background(Color.White).clickable { onPick(i) }) {
+                    th?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit) }
+                    Box(Modifier.align(Alignment.BottomStart).padding(4.dp).clip(CircleShape).background(Color(0x99000000))) { Handle(p, Color.White) }
+                    Text("${i + 1}", Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(CircleShape).background(cs.primary).padding(horizontal = 8.dp, vertical = 1.dp),
+                        color = cs.onPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    } else {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            itemsIndexed(pages, key = { _, p -> p.id }) { i, p ->
+                val th = rememberThumb(p)
+                Row(Modifier.dragged(p).onSizeChanged { cell = it }.fillMaxWidth().clip(rs(12)).background(if (i == sel) cs.secondaryContainer else cs.surfaceContainerHigh)
+                    .clickable { onPick(i) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(54.dp, 72.dp).clip(rs(4)).background(Color.White)) {
+                        th?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text("Seite ${i + 1}", style = MaterialTheme.typography.titleSmall)
+                        val t = p.text?.lineSequence()?.firstOrNull { it.isNotBlank() }
+                        Text(t ?: if (p.card) "Ausweis" else p.enhance.preset.label, style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Handle(p, cs.primary)
+                }
+            }
+        }
+    }
 }
 
 /** Paper sizes with the one for the person's country first. */
@@ -341,7 +495,7 @@ private fun EnhanceSlider(title: String, value: Int, min: Int, max: Int, onDone:
 /** "Speichern und teilen": format, searchable, quality, then where it goes (mockup item 4 A). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ExportSheet(pages: List<ScanPage>, paper: PaperSize, name: String, editing: ScanStore.Saved?, onDismiss: () -> Unit, onSaved: (File?) -> Unit) {
+private fun ExportSheet(pages: List<ScanPage>, paper: PaperSize, name: String, editing: ScanStore.Saved?, auto: ScanExport.AutoResult?, onDismiss: () -> Unit, onSaved: (File?) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val set0 = Store.prefs.scan
@@ -378,6 +532,7 @@ private fun ExportSheet(pages: List<ScanPage>, paper: PaperSize, name: String, e
     ModalBottomSheet({ if (busy == null) onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
             Text("Speichern und teilen", style = MaterialTheme.typography.titleLarge)
+            auto?.let { a -> Text("Schon automatisch gespeichert: ${a.where}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
             Text("Format", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ScanFormat.entries.forEach { f ->
@@ -404,7 +559,8 @@ private fun ExportSheet(pages: List<ScanPage>, paper: PaperSize, name: String, e
                         val (side, jpeg) = ScanSet.QUALITY[quality]
                         if (format == ScanFormat.PDF && set0.dir.isEmpty()) {
                             // editing: save over the old PDF (under the new name if it was renamed)
-                            val old = editing?.pdf?.takeIf { it.exists() }
+                            // after "Automatisch speichern" the same PDF is saved over instead of a second copy
+                            val old = editing?.pdf?.takeIf { it.exists() } ?: auto?.files?.firstOrNull()?.takeIf { it.extension == "pdf" && it.exists() }
                             val target = old?.let { o ->
                                 val base = Pipeline.safeName(title)
                                 if (base == o.nameWithoutExtension) o else Pipeline.freeFile(o.parentFile ?: Pipeline.scansDir, base, "pdf")
@@ -412,14 +568,15 @@ private fun ExportSheet(pages: List<ScanPage>, paper: PaperSize, name: String, e
                             val f = withContext(Dispatchers.IO) {
                                 Pipeline.savePdf(ctx, title, pages, paper, hasAccess, searchable, target, side, jpeg)?.also { saved ->
                                     if (old != null && saved != old) old.delete()
-                                    runCatching { ScanStore.save(ctx, editing?.id, title, saved, paper, pages) }
+                                    runCatching { ScanStore.save(ctx, editing?.id ?: auto?.id, title, saved, paper, pages) }
+                                    ScanStore.markLast(ctx, saved.absolutePath)
                                 }
                             }
                             toast(ctx, if (editing != null) "Scan gespeichert" else "Als PDF gespeichert: Dokumente/Scans")
                             onSaved(f)
                         } else {
                             val fs = files()
-                            val saved = withContext(Dispatchers.IO) { ScanExport.save(ctx, fs, format, set0, hasAccess) }
+                            val saved = withContext(Dispatchers.IO) { ScanExport.save(ctx, fs, format, set0, hasAccess).also { l -> l.firstOrNull()?.let { ScanStore.markLast(ctx, it.absolutePath) } } }
                             toast(ctx, "Gespeichert: $where")
                             onSaved(saved.firstOrNull())
                         }

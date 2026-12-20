@@ -113,6 +113,50 @@ object ScanExport {
         return emptyList()
     }
 
+    /** What "Automatisch speichern" wrote for the scan open now, so a second run (pages changed) replaces it instead of adding copies. */
+    class AutoResult(val key: Int, val files: List<File>, val uris: List<Uri>, val id: String?, val where: String)
+
+    /**
+     * "Automatisch speichern" (p6 item 8): the finished scan in the format and folder from the scanner settings.
+     * A PDF in Dokumente/Scans stays editable ("Scan bearbeiten"). [prev] is replaced. Background thread.
+     */
+    fun autoSave(ctx: Context, name: String, pages: List<ScanPage>, paper: PaperSize, set: ScanSet, hasAccess: Boolean, key: Int, prev: AutoResult?): AutoResult {
+        val fmt = set.autoFmt()
+        val (side, jpeg) = ScanSet.QUALITY[set.quality.coerceIn(0, 2)]
+        val where = if (set.autoDir.isEmpty()) "Dokumente/Scans" else set.autoDirName.ifBlank { "eigener Ordner" }
+        // the earlier copy goes, unless it is the PDF that is written over below
+        prev?.uris?.forEach { u -> runCatching { android.provider.DocumentsContract.deleteDocument(ctx.contentResolver, u) } }
+        val keepPdf = prev?.files?.firstOrNull()?.takeIf { fmt.format == ScanFormat.PDF && set.autoDir.isEmpty() && it.extension == "pdf" && it.exists() }
+        prev?.files?.forEach { if (it != keepPdf) it.delete() }
+        if (fmt.format == ScanFormat.PDF && set.autoDir.isEmpty()) {
+            val f = Pipeline.savePdf(ctx, name, pages, paper, hasAccess, fmt.searchable, keepPdf, side, jpeg)
+            val id = f?.let { runCatching { ScanStore.save(ctx, prev?.id, name, it, paper, pages) }.getOrNull() }
+            f?.let { ScanStore.markLast(ctx, it.absolutePath) }
+            return AutoResult(key, listOfNotNull(f), emptyList(), id, where)
+        }
+        val built = build(ctx, name, pages, paper, fmt.format, fmt.searchable, set.quality)
+        if (set.autoDir.isNotEmpty()) {
+            val uris = saveToTreeUris(ctx, Uri.parse(set.autoDir), built, fmt.format.mime)
+            uris.firstOrNull()?.let { ScanStore.markLast(ctx, it.toString()) }
+            return AutoResult(key, emptyList(), uris, null, where)
+        }
+        val files = save(ctx, built, fmt.format, set.copy(dir = ""), hasAccess)
+        files.firstOrNull()?.let { ScanStore.markLast(ctx, it.absolutePath) }
+        return AutoResult(key, files, emptyList(), null, where)
+    }
+
+    /** Like [saveToTree], but returns the new documents so they can be replaced later. */
+    fun saveToTreeUris(ctx: Context, tree: Uri, files: List<File>, mime: String): List<Uri> {
+        val dir = DocumentFile.fromTreeUri(ctx, tree) ?: return emptyList()
+        return files.mapNotNull { f ->
+            val name = generateSequence(1) { it + 1 }.map { if (it == 1) f.name else "${f.nameWithoutExtension} ($it).${f.extension}" }
+                .first { dir.findFile(it) == null }
+            val d = dir.createFile(mime, name) ?: return@mapNotNull null
+            ctx.contentResolver.openOutputStream(d.uri)?.use { out -> f.inputStream().use { it.copyTo(out) } }
+            d.uri
+        }
+    }
+
     /** Into a folder the person picked with Android's folder picker. Returns how many files were written. */
     fun saveToTree(ctx: Context, tree: Uri, files: List<File>, mime: String): Int {
         val dir = DocumentFile.fromTreeUri(ctx, tree) ?: return 0

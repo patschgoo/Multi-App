@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.multiapp.data.Store
+import com.multiapp.data.scan.AutoFormat
 import com.multiapp.data.scan.PaperSize
 import com.multiapp.data.scan.Preset
 import com.multiapp.data.scan.ScanFormat
@@ -59,6 +60,31 @@ fun ScannerPrefs() {
         when {
             i == 0 -> set(s.copy(dir = "", dirName = ""))
             i == 1 && s.dir.isEmpty() || i == 2 -> pick.launch(null)
+        }
+    }
+
+    // p6 item 8: "Automatisch speichern" as in Docs+ (off by default)
+    PrefSwitch("Automatisch speichern", "Jeder fertige Scan wird beim Tippen auf „Weiter“ von selbst gespeichert. Teilen und Drucken gehen danach wie gewohnt.",
+        s.autoSave, def = ScanSet().autoSave) { set(s.copy(autoSave = it)) }
+    val autoPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            val name = androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx, uri)?.name ?: "Eigener Ordner"
+            set(Store.prefs.scan.copy(autoDir = uri.toString(), autoDirName = name))
+        }
+    }
+    if (s.autoSave) {
+        PrefChoice("Ordner fürs automatische Speichern", if (s.autoDir.isEmpty()) "PDFs bleiben bearbeitbar („Scan bearbeiten“)" else "Wird bei jedem Scan dort abgelegt",
+            listOf("Dokumente/Scans", if (s.autoDir.isEmpty()) "Eigener Ordner …" else s.autoDirName.ifBlank { "Eigener Ordner" }, "Anderen Ordner wählen …").let { if (s.autoDir.isEmpty()) it.dropLast(1) else it },
+            if (s.autoDir.isEmpty()) 0 else 1) { i ->
+            when {
+                i == 0 -> set(s.copy(autoDir = "", autoDirName = ""))
+                i == 1 && s.autoDir.isEmpty() || i == 2 -> autoPick.launch(null)
+            }
+        }
+        val af = AutoFormat.entries
+        PrefChoice("Format fürs automatische Speichern", "PDF mit Text ist durchsuchbar", af.map { it.label }, af.indexOf(s.autoFmt()).coerceAtLeast(0)) { i ->
+            set(s.copy(autoFormat = af[i].name))
         }
     }
 
