@@ -107,7 +107,7 @@ fun LookSlider(title: String, value: Float, range: ClosedFloatingPointRange<Floa
 fun LookExtras() {
     val l = Store.look
     if (Build.VERSION.SDK_INT >= 31)
-        PrefSwitch("Farben vom Hintergrundbild", "Material You: die App nimmt die Farben deines Wallpapers", l.dynamic) { setLook(l.copy(dynamic = it)) }
+        PrefSwitch("Farben vom Hintergrundbild", "Material You: die App nimmt die Farben deines Wallpapers", l.dynamic, def = com.multiapp.data.Look().dynamic) { setLook(l.copy(dynamic = it)) }
     Label("Farbstil")
     ChoiceRow(listOf("Lebhaft", "Pastell", "Neutral", "Mono"), l.colorStyle) { setLook(l.copy(colorStyle = it)) }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -117,12 +117,12 @@ fun LookExtras() {
         }
     }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-    PrefSwitch("Durchsichtig", "Das Hintergrundbild deines Handys scheint durch die App", l.seeThrough) { setLook(l.copy(seeThrough = it)) }
+    PrefSwitch("Durchsichtig", "Das Hintergrundbild deines Handys scheint durch die App", l.seeThrough, def = com.multiapp.data.Look().seeThrough) { setLook(l.copy(seeThrough = it)) }
     if (l.seeThrough) {
         val amount = l.seeAmount.coerceIn(.1f, Look.SEE_MAX)
         LookSlider("Wie viel durchscheint", amount, .1f..Look.SEE_MAX, "${(amount * 100).roundToInt()} %") { setLook(Store.look.copy(seeAmount = it)) }
     }
-    PrefSwitch("Farbverlauf auf der Startseite", "Sanfter Verlauf in deiner Akzentfarbe oben", l.gradient) { setLook(l.copy(gradient = it)) }
+    PrefSwitch("Farbverlauf auf der Startseite", "Sanfter Verlauf in deiner Akzentfarbe oben", l.gradient, def = com.multiapp.data.Look().gradient) { setLook(l.copy(gradient = it)) }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
     LookSlider("Ecken", l.corners.toFloat(), 0f..32f, when { l.corners < 6 -> "Eckig"; l.corners < 16 -> "Leicht rund"; l.corners < 26 -> "Rund"; else -> "Sehr rund" }) {
         setLook(Store.look.copy(corners = it.toInt()))
@@ -365,15 +365,15 @@ fun FeelSection() {
     val l = Store.look
     Label("Animationen", 0)
     ChoiceRow(listOf("Aus", "Schnell", "Normal", "Verspielt"), l.anim) { setLook(l.copy(anim = it)) }
-    PrefSwitch("Vibration bei Aktionen", "Abhaken, Löschen, Speichern", l.haptics) { setLook(l.copy(haptics = it)) }
+    PrefSwitch("Vibration bei Aktionen", "Abhaken, Löschen, Speichern", l.haptics, def = com.multiapp.data.Look().haptics) { setLook(l.copy(haptics = it)) }
     if (l.haptics) ChoiceRow(listOf("Leicht", "Mittel", "Stark"), l.hapticStrength) { setLook(l.copy(hapticStrength = it)) }
-    PrefSwitch("Wischen zwischen Bereichen", "Nach links oder rechts zum nächsten Bereich der Startseite", l.swipeModules) { setLook(l.copy(swipeModules = it)) }
-    PrefSwitch("Konfetti", "Wenn alle Aufgaben einer Liste erledigt sind", l.confetti) { setLook(l.copy(confetti = it)) }
+    PrefSwitch("Wischen zwischen Bereichen", "Nach links oder rechts zum nächsten Bereich der Startseite", l.swipeModules, def = com.multiapp.data.Look().swipeModules) { setLook(l.copy(swipeModules = it)) }
+    PrefSwitch("Konfetti", "Wenn alle Aufgaben einer Liste erledigt sind", l.confetti, def = com.multiapp.data.Look().confetti) { setLook(l.copy(confetti = it)) }
     val p = Store.prefs
-    PrefSwitch("Zurück aus Dateien-Bereichen zur Startseite", "Audio, Dokumente, E-Books … gehen mit Zurück direkt zur Startseite statt zu Dateien", p.catBackStart) {
+    PrefSwitch("Zurück aus Dateien-Bereichen zur Startseite", "Audio, Dokumente, E-Books … gehen mit Zurück direkt zur Startseite statt zu Dateien", p.catBackStart, def = com.multiapp.data.Prefs().catBackStart) {
         setPrefs(p.copy(catBackStart = it))
     }
-    PrefSwitch("Letzten Reiter merken", "Uhr und Rechner öffnen auf dem Reiter, den du zuletzt benutzt hast", p.lastTabs) { setPrefs(p.copy(lastTabs = it)) }
+    PrefSwitch("Letzten Reiter merken", "Uhr und Rechner öffnen auf dem Reiter, den du zuletzt benutzt hast", p.lastTabs, def = com.multiapp.data.Prefs().lastTabs) { setPrefs(p.copy(lastTabs = it)) }
 }
 
 /** Einstellungen › Rechner: keys, vibration, sound, decimal separator and places. */
@@ -382,8 +382,8 @@ fun CalcPrefs() {
     val l = Store.look
     Label("Tasten", 0)
     ChoiceRow(listOf("Rund", "Eckig", "Flach"), l.keyStyle) { setLook(l.copy(keyStyle = it)) }
-    PrefSwitch("Vibration beim Tippen", null, l.keyVibrate) { setLook(l.copy(keyVibrate = it)) }
-    PrefSwitch("Tastenton", null, l.keySound) { setLook(l.copy(keySound = it)) }
+    PrefSwitch("Vibration beim Tippen", null, l.keyVibrate, def = com.multiapp.data.Look().keyVibrate) { setLook(l.copy(keyVibrate = it)) }
+    PrefSwitch("Tastenton", null, l.keySound, def = com.multiapp.data.Look().keySound) { setLook(l.copy(keySound = it)) }
     Label("Dezimalzeichen")
     ChoiceRow(listOf(", (Komma)", ". (Punkt)"), if (l.decimalPoint) 1 else 0) { setLook(l.copy(decimalPoint = it == 1)) }
     Label("Nachkommastellen")

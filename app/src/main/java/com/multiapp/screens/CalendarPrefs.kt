@@ -182,9 +182,9 @@ fun CalendarPrefs() {
     Text("Ansicht", fontWeight = FontWeight.Medium)
     Label("Termine im Monat als", 4)
     ChoiceRow(listOf("Punkte", "Balken", "Titel"), Store.look.calMarks) { setLook(Store.look.copy(calMarks = it)) }
-    PrefSwitch("Wochenenden hervorheben", null, Store.look.weekendTint) { setLook(Store.look.copy(weekendTint = it)) }
-    PrefSwitch("Vergangene Tage abdunkeln", null, Store.look.dimPast) { setLook(Store.look.copy(dimPast = it)) }
-    PrefSwitch("Kalenderwochen anzeigen", "KW-Spalte links in der Monatsansicht", p.showKw) { setPrefs(p.copy(showKw = it)) }
+    PrefSwitch("Wochenenden hervorheben", null, Store.look.weekendTint, def = com.multiapp.data.Look().weekendTint) { setLook(Store.look.copy(weekendTint = it)) }
+    PrefSwitch("Vergangene Tage abdunkeln", null, Store.look.dimPast, def = com.multiapp.data.Look().dimPast) { setLook(Store.look.copy(dimPast = it)) }
+    PrefSwitch("Kalenderwochen anzeigen", "KW-Spalte links in der Monatsansicht", p.showKw, def = com.multiapp.data.Prefs().showKw) { setPrefs(p.copy(showKw = it)) }
     val starts = listOf(1 to "Montag", 7 to "Sonntag", 6 to "Samstag")
     PrefChoice("Woche beginnt am", null, starts.map { it.second }, starts.indexOfFirst { it.first == p.weekStart }.coerceAtLeast(0)) {
         setPrefs(p.copy(weekStart = starts[it].first))
@@ -194,7 +194,7 @@ fun CalendarPrefs() {
     if (p.schoolHol && Holidays.REGIONS[p.holCountry] != null && p.holRegion.isEmpty())
         Text("Tipp: Wähle oben dein Bundesland, sonst erscheinen die Ferien aller Regionen.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error)
-    PrefSwitch("Eigene Zeiträume", "Urlaub, Betriebsferien, Semester … als farbiger Balken im Kalender", p.ownPeriodsOn) { setPrefs(p.copy(ownPeriodsOn = it)) }
+    PrefSwitch("Eigene Zeiträume", "Urlaub, Betriebsferien, Semester … als farbiger Balken im Kalender", p.ownPeriodsOn, def = com.multiapp.data.Prefs().ownPeriodsOn) { setPrefs(p.copy(ownPeriodsOn = it)) }
     if (p.ownPeriodsOn) {
         p.periods.forEachIndexed { i, per ->
             Row(Modifier.fillMaxWidth().clickable { periodEdit = i to per }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

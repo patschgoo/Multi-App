@@ -1,6 +1,9 @@
 package com.multiapp.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,23 +32,48 @@ import java.time.LocalTime
 
 fun setPrefs(p: Prefs) { Store.prefs = p; Store.save() }
 
+/**
+ * Long-press on a setting: „Auf Standard zurücksetzen“ (when [reset] is given and the value differs) and
+ * „Was macht das?“ (opens the help, searching for the setting's name).
+ */
 @Composable
-fun PrefSwitch(title: String, sub: String?, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title)
-            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(on, onChange)
+fun PrefMenu(title: String, open: Boolean, onClose: () -> Unit, reset: (() -> Unit)?, defLabel: String?) {
+    DropdownMenu(open, onClose) {
+        if (reset != null) DropdownMenuItem(text = { Text("Auf Standard zurücksetzen" + (defLabel?.let { " ($it)" } ?: "")) },
+            leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.RestartAlt, null) },
+            onClick = { onClose(); reset() })
+        DropdownMenuItem(text = { Text("Was macht das?") },
+            leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.HelpOutline, null) },
+            onClick = { onClose(); com.multiapp.data.Help.open(); com.multiapp.data.Help.query = title })
     }
 }
 
-/** A row that shows the current value and opens a menu of [options]. */
+/** On/off setting. [def] = the value a fresh install has, for „Auf Standard zurücksetzen“ on long-press. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun PrefChoice(title: String, sub: String?, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
-    var open by remember { mutableStateOf(false) }
+fun PrefSwitch(title: String, sub: String?, on: Boolean, def: Boolean? = null, onChange: (Boolean) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     Box {
-        Row(Modifier.fillMaxWidth().clickable { open = true }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onChange(!on) }, onLongClick = { menu = true }).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(title)
+                if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(on, onChange)
+        }
+        PrefMenu(title, menu, { menu = false }, if (def != null && def != on) ({ onChange(def) }) else null, def?.let { if (it) "an" else "aus" })
+    }
+}
+
+/** A row that shows the current value and opens a menu of [options]. Long-press: [PrefMenu]. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun PrefChoice(title: String, sub: String?, options: List<String>, selected: Int, def: Int? = null, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        PrefMenu(title, menu, { menu = false }, if (def != null && def != selected) ({ onPick(def) }) else null, def?.let { options.getOrNull(it) })
+        Row(Modifier.fillMaxWidth().combinedClickable(onClick = { open = true }, onLongClick = { menu = true }).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(title)
                 if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -58,14 +86,19 @@ fun PrefChoice(title: String, sub: String?, options: List<String>, selected: Int
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun PrefValue(title: String, value: String, sub: String? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title)
-            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { menu = true }).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(title)
+                if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(value, color = MaterialTheme.colorScheme.primary)
         }
-        Text(value, color = MaterialTheme.colorScheme.primary)
+        PrefMenu(title, menu, { menu = false }, null, null)
     }
 }
 
@@ -77,7 +110,7 @@ fun TasksPrefs() {
     val askNotif = com.multiapp.ui.rememberNotificationAsk()
     PrefChoice("Datum im Titel erkennen", "„Zahnarzt morgen 9 Uhr !“ → Datum, Erinnerung, Wichtig; „#Liste“ wählt die Liste",
         listOf("Aus", "Automatisch", "Nur vorschlagen"), p.dateParse) { setPrefs(p.copy(dateParse = it)) }
-    PrefSwitch("Morgens „Plane deinen Tag“", "Benachrichtigung mit Aufgaben von gestern, überfälligen und heute fälligen", p.planNotif) {
+    PrefSwitch("Morgens „Plane deinen Tag“", "Benachrichtigung mit Aufgaben von gestern, überfälligen und heute fälligen", p.planNotif, def = com.multiapp.data.Prefs().planNotif) {
         setPrefs(p.copy(planNotif = it)); Reminders.schedulePlan(ctx)
         if (it) askNotif()
     }
@@ -85,7 +118,7 @@ fun TasksPrefs() {
     if (pickTime) TimePick(LocalTime.of(p.planTime / 60, p.planTime % 60), { pickTime = false }) { t ->
         setPrefs(Store.prefs.copy(planTime = t.hour * 60 + t.minute)); Reminders.schedulePlan(ctx)
     }
-    PrefSwitch("Erledigte Aufgaben nach 90 Tagen löschen", "Sie kommen zuerst in den Papierkorb der Aufgaben und lassen sich dort noch 7 Tage zurückholen", p.purgeDone) {
+    PrefSwitch("Erledigte Aufgaben nach 90 Tagen löschen", "Sie kommen zuerst in den Papierkorb der Aufgaben und lassen sich dort noch 7 Tage zurückholen", p.purgeDone, def = com.multiapp.data.Prefs().purgeDone) {
         setPrefs(p.copy(purgeDone = it))
         if (it) Store.purgeOldDone().let { n -> if (n > 0) com.multiapp.ui.toast(ctx, "$n erledigte Aufgaben in den Papierkorb verschoben") }
     }
@@ -94,14 +127,14 @@ fun TasksPrefs() {
 @Composable
 fun NotesPrefs() {
     val p = Store.prefs
-    PrefSwitch("Papierkorb für Notizen", "Gelöschte Notizen bleiben 30 Tage und lassen sich wiederherstellen", p.noteTrash) { setPrefs(p.copy(noteTrash = it)) }
-    PrefSwitch("Frühere Versionen", "Den Stand jedes Tages aufheben (bis 30 je Notiz, nicht bei gesperrten Notizen)", p.noteVersions) { setPrefs(p.copy(noteVersions = it)) }
+    PrefSwitch("Papierkorb für Notizen", "Gelöschte Notizen bleiben 30 Tage und lassen sich wiederherstellen", p.noteTrash, def = com.multiapp.data.Prefs().noteTrash) { setPrefs(p.copy(noteTrash = it)) }
+    PrefSwitch("Frühere Versionen", "Den Stand jedes Tages aufheben (bis 30 je Notiz, nicht bei gesperrten Notizen)", p.noteVersions, def = com.multiapp.data.Prefs().noteVersions) { setPrefs(p.copy(noteVersions = it)) }
     val l = Store.look
     Label("Ansicht")
     ChoiceRow(listOf("Kacheln", "Liste", "Groß"), l.notesView) { setLook(l.copy(notesView = it)) }
     Label("Vorschau")
     ChoiceRow(listOf("1 Zeile", "3 Zeilen", "Alles"), l.notePreview) { setLook(l.copy(notePreview = it)) }
-    PrefSwitch("Farben der Notizen", "Aus: alle Karten in der neutralen Farbe", l.noteColors) { setLook(l.copy(noteColors = it)) }
+    PrefSwitch("Farben der Notizen", "Aus: alle Karten in der neutralen Farbe", l.noteColors, def = com.multiapp.data.Look().noteColors) { setLook(l.copy(noteColors = it)) }
     Label("Sortieren")
     ChoiceRow(listOf("Geändert", "Erstellt", "A–Z"), l.noteSort) { setLook(l.copy(noteSort = it)) }
 }
@@ -110,25 +143,25 @@ fun NotesPrefs() {
 fun FilesPrefs() {
     val p = Store.prefs
     FilesLayoutPref()
-    PrefSwitch("Eigene Betrachter verwenden", "Bilder, Textdateien und Musik direkt in der App öffnen (aus = mit anderen Apps)", p.ownViewers) {
+    PrefSwitch("Eigene Betrachter verwenden", "Bilder, Textdateien und Musik direkt in der App öffnen (aus = mit anderen Apps)", p.ownViewers, def = com.multiapp.data.Prefs().ownViewers) {
         setPrefs(p.copy(ownViewers = it))
     }
     if (p.bookmarks.isNotEmpty()) PrefValue("Lesezeichen", "${p.bookmarks.size} · alle entfernen") { setPrefs(p.copy(bookmarks = emptyList())) }
-    PrefSwitch("Passwort- und Schlüsseldateien normal zeigen", "Aus: Dateien, die nach Passwörtern oder Schlüsseln aussehen, zeigen ein Schloss statt ihres Textes", p.showSensitive) {
+    PrefSwitch("Passwort- und Schlüsseldateien normal zeigen", "Aus: Dateien, die nach Passwörtern oder Schlüsseln aussehen, zeigen ein Schloss statt ihres Textes", p.showSensitive, def = com.multiapp.data.Prefs().showSensitive) {
         setPrefs(p.copy(showSensitive = it))
     }
-    PrefSwitch("Groß als Blöcke nach Art", "Archive, Videos, Musik, Installer: je größer der Block, desto mehr Platz. Aus: Liste mit Größen-Balken", p.largeBlocks) {
+    PrefSwitch("Groß als Blöcke nach Art", "Archive, Videos, Musik, Installer: je größer der Block, desto mehr Platz. Aus: Liste mit Größen-Balken", p.largeBlocks, def = com.multiapp.data.Prefs().largeBlocks) {
         setPrefs(p.copy(largeBlocks = it))
     }
-    PrefSwitch("Papierkorb als Raster", "Vorschauen mit den restlichen Tagen. Aus: Liste nach Löschdatum", p.trashGrid) {
+    PrefSwitch("Papierkorb als Raster", "Vorschauen mit den restlichen Tagen. Aus: Liste nach Löschdatum", p.trashGrid, def = com.multiapp.data.Prefs().trashGrid) {
         setPrefs(p.copy(trashGrid = it))
     }
-    PrefSwitch("Screenshots nach App filtern", "Eine Reihe App-Chips über den Screenshots, in Dateien und in der Galerie", p.shotApps) {
+    PrefSwitch("Screenshots nach App filtern", "Eine Reihe App-Chips über den Screenshots, in Dateien und in der Galerie", p.shotApps, def = com.multiapp.data.Prefs().shotApps) {
         setPrefs(p.copy(shotApps = it))
     }
     if (p.shotApps) {
         val ctx = LocalContext.current
-        PrefSwitch("App-Symbol auf jeder Vorschau", "Kleines Symbol der App in der Ecke jedes Screenshots", p.shotIcon) { setPrefs(p.copy(shotIcon = it)) }
+        PrefSwitch("App-Symbol auf jeder Vorschau", "Kleines Symbol der App in der Ecke jedes Screenshots", p.shotIcon, def = com.multiapp.data.Prefs().shotIcon) { setPrefs(p.copy(shotIcon = it)) }
         // read again when coming back from Android's settings
         var allowed by remember { mutableStateOf(com.multiapp.data.ShotIndex.usageAllowed(ctx)) }
         val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -145,10 +178,10 @@ fun FilesPrefs() {
         }
         if (p.shotSeen && !allowed) PrefValue("Nutzungszugriff erlauben", "Öffnen") { com.multiapp.data.ShotIndex.usageSettings(ctx) }
     }
-    PrefSwitch("Text in Screenshots lesen", "Für die Suche nach Wörtern im Bild und den Filter „Inhalt“. Liest auf dem Handy, ohne Internet, nach und nach und beim Laden", p.shotRead) {
+    PrefSwitch("Text in Screenshots lesen", "Für die Suche nach Wörtern im Bild und den Filter „Inhalt“. Liest auf dem Handy, ohne Internet, nach und nach und beim Laden", p.shotRead, def = com.multiapp.data.Prefs().shotRead) {
         setPrefs(p.copy(shotRead = it))
     }
-    PrefSwitch("Alte Screenshots aufräumen", "Karte oben in Screenshots, um alte zu prüfen und zu löschen", p.shotClean) {
+    PrefSwitch("Alte Screenshots aufräumen", "Karte oben in Screenshots, um alte zu prüfen und zu löschen", p.shotClean, def = com.multiapp.data.Prefs().shotClean) {
         setPrefs(p.copy(shotClean = it))
     }
     if (p.shotClean) {

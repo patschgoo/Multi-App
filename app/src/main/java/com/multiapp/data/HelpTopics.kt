@@ -90,6 +90,11 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Auswahl überall gleich: Kreis rechts an jeder Zeile, oben rechts auf Bildern und Kacheln; gewählte Bilder und Kacheln werden etwas kleiner (Videolänge jetzt unten rechts)",
+        "Lange drücken neu: Dateien auf einem Server, QR-Verlauf und Gewohnheiten auswählen; Server-Zeile, Termin, Aufgabe auf der Heute-Karte und Rechnungen im Rechner-Verlauf öffnen ein Menü",
+        "Ordner-, Listen- und Regal-Chips lange drücken: Umbenennen oder Löschen",
+        "Kalender: einen Tag (Monat) oder eine Stunde (Woche) lange drücken legt dort einen neuen Termin an",
+        "Einstellungen: lange drücken auf eine Einstellung bietet „Auf Standard zurücksetzen“ und „Was macht das?“",
         "Lange drücken heißt überall dasselbe: Listen (Dateien, Fotos, Dokumente, Musik, Notizen, Aufgaben, Apps, Tresor) wählen aus, einzelne große Dinge (Serie, Album, Startkachel) öffnen ein Menü",
         "Notizen und Aufgaben lassen sich jetzt mehrere auf einmal auswählen: Notizen in einen Ordner, Farbe, Anheften; Aufgaben Erledigt, Datum, Liste, Mein Tag",
         "Gleiche Leiste oben beim Auswählen: Stern (wo es Favoriten gibt), Teilen, Alle auswählen, Papierkorb, ⋮; unten bis zu drei passende Knöpfe für die Auswahl und „Mehr“ mit einer Liste",
@@ -154,6 +159,7 @@ object Help {
             "Heute-Karte gestalten" to "Im Regler-Menü: ausführlich, kompakt oder aus, Reihenfolge der Teile (Countdown, Termine, Aufgaben, Notiz) und eine Begrüßung mit deinem Namen.",
         )),
         HelpTopic("kalender", "Kalender", "Monat, Woche, Liste, Feiertage und der Offline-Kalender", listOf(
+            "Lange drücken" to "Einen Tag in der Monatsansicht lange drücken legt dort einen neuen Termin an, in der Woche eine Stunde: der Termin beginnt dann zu dieser Uhrzeit. Einen Termin antippen oder lange drücken öffnet sein Menü (Bearbeiten, Duplizieren, Löschen, Countdown).",
             "Ansichten" to "Oben zwischen Monat, Woche und Liste wechseln. Die Liste zeigt die nächsten 90 Tage.",
             "Monatsansicht anpassen" to "Einstellungen › Kalender und Feiertage › Ansicht: Termine als Punkte, Balken oder Titel, Wochenenden hervorheben und vergangene Tage abdunkeln.",
             "Neuer Termin" to "Plus-Knopf {add}: ein großes Fenster mit Zeit, Wiederholung, Ort, mehreren Erinnerungen, Kalender, Farbe und Notiz. Das Fenster ist nur so groß wie nötig und wächst mit der Notiz. Tippen auf einen Termin öffnet ihn zum Bearbeiten; dort auch „Duplizieren“ für eine Kopie.",
@@ -169,6 +175,7 @@ object Help {
             "Countdown" to "Reisen und Urlaub zählen auf der Heute-Karte herunter. Andere Termine im Termin über „Countdown“ markieren.",
         )),
         HelpTopic("aufgaben", "Aufgaben", "Mein Tag, Listen, Erinnerungen und Wiederholungen", listOf(
+            "Listen umbenennen" to "Den Chip einer eigenen Liste lange drücken: Umbenennen oder Liste löschen. Auf der Heute-Karte der Startseite öffnet eine Aufgabe lange gedrückt: Erledigt, Auf morgen, Öffnen. Gewohnheiten lange drücken wählt sie aus: Pausieren oder Löschen.",
             "Suchen" to "Oben {search} tippen: findet Wörter in Titel und Notiz über alle Listen. Zurück schließt die Suche.",
             "Listen" to "Oben die vier Kacheln Mein Tag, Wichtig, Geplant und Alle mit der Zahl offener Aufgaben, darunter deine eigenen Listen. Aufgaben haben Schritte, Fälligkeit, Erinnerung und Notizen.",
             "Mehrere auswählen" to "Lange auf eine Aufgabe tippen, dann weitere antippen. Oben Stern (Wichtig), Teilen, Alle auswählen und Papierkorb mit „Rückgängig“; unten Erledigt, Datum, Liste und Mein Tag. {more} › „Datum entfernen“.",
@@ -183,6 +190,7 @@ object Help {
             "Gewohnheiten" to "Der Chip „Gewohnheiten“ über den Listen: jeden Tag (oder an gewählten Wochentagen) einmal abhaken. Die Karte zeigt die Serie 🔥, den Rekord und wie oft in 30 Tagen. Die letzten 7 Tage lassen sich antippen, falls du einen Tag vergessen hast. Freie Tage unterbrechen die Serie nicht. Optional eine tägliche Erinnerung, die nur kommt, wenn noch nicht abgehakt; „Erledigt“ geht direkt in der Benachrichtigung.",
         )),
         HelpTopic("notizen", "Notizen", "Ordner, Checklisten, Sperre, Vorlagen und Versionen", listOf(
+            "Ordner umbenennen" to "Den Chip eines Ordners lange drücken: Umbenennen oder Ordner löschen (die Notizen bleiben).",
             "Notizen und Checklisten" to "Plus-Knopf {add}: Notiz, Checkliste, aus Vorlage oder Foto-Notiz. Mit Farben, Ordnern, Fotos und Anheften. Alles speichert sich automatisch. Das Suchfeld steht immer oben.",
             "Werkzeuge" to "In einer Notiz unten: Farbe, Erinnern, Anheften, Sperren und Teilen. Oben Rückgängig, Wiederholen und {more} für Ordner, Vorlage, Versionen und Löschen.",
             "Fotos" to "In einer Notiz {more} › „Foto aufnehmen“ oder „Foto aus Galerie“, auch mehrere. Antippen zeigt das Foto groß (mit zwei Fingern zoomen), dort lässt es sich auch entfernen.",
@@ -236,6 +244,7 @@ object Help {
             "Aus anderen Apps öffnen" to "Multi-App erscheint bei „Öffnen mit“ für diese Formate, z. B. aus dem Browser-Download oder einem Mail-Anhang.",
         )),
         HelpTopic("bibliothek", "Bibliothek", "Bücher und Comics nach Serien, mit Titelbildern und Fortschritt", listOf(
+            "Regale umbenennen" to "Den Chip eines eigenen Regals lange drücken: Umbenennen oder Regal löschen.",
             "Wo" to "Dateien › E-Books zeigt alle Bücher und Comics als Bibliothek. Dazu gibt es die Kachel „Bibliothek“ auf der Startseite (ausblenden über {tune} › Kacheln). {more} › „Als Dateiliste“ zeigt wieder die einfache Liste, der Chip „Bibliothek“ dort führt zurück.",
             "Regale" to "Oben Weiterlesen, darunter Neue Kapitel (nur Serien, die du angefangen hast), Favoriten, deine eigenen Regale, Comics, Bücher und Fertig gelesen. Jede Reihe scrollt zur Seite; „Alle ›“ zeigt sie als Raster.",
             "Filter" to "Chips in einer Zeile: Alle, Comics, Bücher, Favoriten und deine Regale; „+ Regal“ legt ein neues an. Sortieren (zuletzt gelesen, neu hinzugefügt, Name) und Speicher (Intern, SD-Karte, USB) unter dem Sortieren-Symbol oben.",
@@ -273,6 +282,7 @@ object Help {
             "Geöffnete Dokumente" to "Texte öffnen in der Leseansicht (Stift oben = bearbeiten). Word: „Seite“ zeigt A4-Seiten mit Seitenzahlen (zoomen mit zwei Fingern), „Lesen“ fließt wie ein E-Book. Folien: „Folie“ einzeln zum Wischen mit Leiste unten, „Alle“ untereinander, „Vorführen“ im Vollbild (tippen = weiter). Tabellen: feste Kopfzeile und erste Spalte, Zahlen rechtsbündig, Blätter unten, oder „Karten“ je Zeile. Oben eine Infokarte mit Seiten, Wörtern, Lesezeit und „Zuletzt bei …“.",
         )),
         HelpTopic("netzwerk", "Netzwerk und PC", "Server, Zugriff vom PC und WLAN-Übertragung", listOf(
+            "Lange drücken" to "Auf eine Server-Zeile: Lesezeichen, Bearbeiten, Löschen. In einem Server wählt lange drücken Dateien aus: unten Herunterladen, oben Alle auswählen und Löschen (fragt vorher, auf dem Server ist es endgültig).",
             "Server" to "Dateien › Netzwerk: Raspberry Pi oder Linux (SFTP), Windows- und NAS-Freigaben (SMB), FTP und Nextcloud (WebDAV). Durchsuchen, herunter- und hochladen. Passwörter werden verschlüsselt gespeichert. Bei der ersten SFTP-Verbindung zeigt die App den Fingerabdruck des Servers; das Passwort geht erst danach raus.",
             "Zugriff vom PC" to "Das Handy wird zum FTP-Laufwerk, solange du es einschaltest. Adresse in den Windows-Explorer tippen. Nach 30 Minuten ohne Nutzung schaltet es sich selbst aus.",
             "WLAN-Übertragung" to "Eine Adresse im Browser eines PCs öffnen, den Code eingeben und Dateien hinein ziehen oder herunterladen.",
@@ -318,6 +328,7 @@ object Help {
             "Testen" to "Prüft, ob ein Archiv beschädigt ist: im Inhalt mit dem Prüf-Symbol, auswählen und unten „Testen“, oder {more} oben › „Alle testen“ (läuft im Hintergrund weiter). Danach steht an der Zeile geprüft, beschädigt oder Passwort. „Testen …“ oben prüft ein Archiv aus einer anderen App.",
         )),
         HelpTopic("rechner", "Rechner", "Rechnen, Umrechnen und Werkzeuge", listOf(
+            "Verlauf" to "Eine Rechnung im Verlauf antippen übernimmt das Ergebnis; lange drücken: Ergebnis kopieren, Rechnung kopieren oder Löschen (mit Rückgängig).",
             "Rechner" to "Grundrechenarten, Klammern, Prozent und wissenschaftliche Funktionen (sin, cos, tan, ln, log, Wurzel, Potenz, DEG/RAD). Die letzten drei Rechnungen stehen über der Anzeige.",
             "Verlauf" to "Alle Rechnungen zum erneuten Verwenden.",
             "Umrechner" to "15 Kategorien wie Länge, Gewicht, Temperatur und Datenmenge. Währungen mit Kursen der EZB: einmal laden oder automatisch (Online-Funktion, standardmäßig aus).",
@@ -381,6 +392,7 @@ object Help {
             "Stimme und Tempo" to "Deutsche Stimme des Handys und Sprechtempo wählen, mit „Probe hören“.",
         )),
         HelpTopic("einstellungen", "Aussehen und Einstellungen", "Farben, Designs, App-Symbol, Sperre, Widgets und Online-Funktionen", listOf(
+            "Lange drücken" to "Auf eine Einstellung: „Auf Standard zurücksetzen“ (zeigt, wie sie neu eingerichtet ist) und „Was macht das?“, das die Hilfe dazu sucht.",
             "Einstellungen finden" to "Einstellungen zeigt Gruppen mit ihrem aktuellen Stand. Oben suchen (z. B. „Tiefschwarz“) und vier Schnellschalter: Dunkel, Sperre, Updates und Sichern. In jeder Gruppe führt das Fragezeichen zur passenden Hilfe.",
             "Hilfe" to "Themen mit Symbolen, Suche nach einzelnen Tipps mit Sprung zur Einstellung, Schritt-für-Schritt-Anleitungen und „Neu in Version …“. Aus jedem Bereich über das Raster-Symbol {apps} › Hilfe zu …",
             "Aussehen" to "System, Hell oder Dunkel, Tiefschwarz für OLED, 8 Akzentfarben oder eine eigene Farbe.",
