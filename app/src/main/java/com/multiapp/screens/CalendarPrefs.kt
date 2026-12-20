@@ -172,7 +172,17 @@ fun CalendarPrefs() {
         PrefChoice("Welche Termine", null, listOf("Handy-Kalender", "Nur in Multi-App (offline)", "Beides"), mode) { setMode(it) }
         if (mode == 1 || !CalendarRepo.canRead(ctx))
             TextButton(onClick = { setMode(if (mode == 1) 2 else mode) }) { Text("Handy-Kalender verbinden") }
+        // per-calendar show/hide (picked 3A): only in Multi-App, the phone's calendar app is not changed
+        val hiddenN = p.calHidden.size
+        Row(Modifier.fillMaxWidth().clip(com.multiapp.ui.rs(10)).clickable { dlg = "cals" }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Angezeigte Kalender")
+                Text(if (hiddenN == 0) "Alle Kalender werden angezeigt" else "$hiddenN ausgeblendet (nur in Multi-App)",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
+    if (dlg == "cals") CalendarsDialog { dlg = "" }
     HorizontalDivider(Modifier.padding(vertical = 10.dp))
 
     Text("Feiertage und besondere Tage", fontWeight = FontWeight.Medium)

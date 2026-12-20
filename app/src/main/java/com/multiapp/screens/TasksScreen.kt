@@ -1,6 +1,9 @@
 package com.multiapp.screens
 
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.CreateNewFolder
 
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -153,6 +156,14 @@ fun TasksScreen(nav: Nav) {
     var delList by remember { mutableStateOf<String?>(null) }
     var listMenu by remember { mutableStateOf<String?>(null) }
     var renameList by remember { mutableStateOf<String?>(null) }
+    // list colour/emoji and groups (picked 5B)
+    var styleList by remember { mutableStateOf<String?>(null) }
+    var groupList by remember { mutableStateOf<String?>(null) }
+    var groupMenu by remember { mutableStateOf<String?>(null) }
+    var renameGroup by remember { mutableStateOf<String?>(null) }
+    var openGroups by remember { mutableStateOf(setOf<String>()) }
+    var addMenu by remember { mutableStateOf(false) }
+    var newGroup by remember { mutableStateOf(false) }
 
     var importText by remember { mutableStateOf<String?>(null) }
     var foreign by remember { mutableStateOf(false) }
@@ -388,19 +399,49 @@ fun TasksScreen(nav: Nav) {
                     FilterChip(habits, { filter = F_HABITS }, label = { Text(if (hOpen > 0) "$F_HABITS · $hOpen" else F_HABITS) },
                         leadingIcon = { Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(18.dp)) })
                 }
-                items(listOf(Task.DEFAULT_LIST) + Store.taskLists) { n ->
-                    val c = openCount(n)
-                    // long-press an own list: Umbenennen, Liste löschen
-                    com.multiapp.ui.LongChip(filter == n, if (c > 0) "$n · $c" else n,
-                        onLong = if (n == Task.DEFAULT_LIST) null else ({ listMenu = n }),
-                        menu = {
-                            DropdownMenu(listMenu == n, { listMenu = null }) {
-                                DropdownMenuItem(text = { Text("Umbenennen") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { listMenu = null; renameList = n })
-                                DropdownMenuItem(text = { Text("Liste löschen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { listMenu = null; delList = n })
-                            }
-                        }) { filter = n }
+                // lists without a group, then each group as a folder chip that opens its lists (picked 5B)
+                TaskListMeta.grouped().forEach { (g, lists) ->
+                    val open = g == null || g in openGroups || filter in lists
+                    if (g != null) item(key = "g:$g") {
+                        val gc = lists.sumOf { openCount(it) }
+                        ListChip(false, if (gc > 0) "$g · $gc" else g, null, folder = true, open = open,
+                            onLong = { groupMenu = g },
+                            menu = {
+                                DropdownMenu(groupMenu == g, { groupMenu = null }) {
+                                    DropdownMenuItem(text = { Text("Gruppe umbenennen") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { groupMenu = null; renameGroup = g })
+                                    DropdownMenuItem(text = { Text("Gruppe auflösen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = {
+                                        groupMenu = null
+                                        val before = Store.prefs
+                                        TaskListMeta.dissolve(g)
+                                        com.multiapp.ui.Undo.show("Gruppe „$g“ aufgelöst") { setPrefs(Store.prefs.copy(taskGroups = before.taskGroups, listGroup = before.listGroup)) }
+                                    })
+                                }
+                            }) { openGroups = if (g in openGroups) openGroups - g else openGroups + g }
+                    }
+                    if (open) items(lists, key = { "l:$it" }) { n ->
+                        val c = openCount(n)
+                        val lbl = TaskListMeta.label(n)
+                        // long-press a list: Umbenennen, Farbe und Symbol, In Gruppe, Liste löschen
+                        ListChip(filter == n, if (c > 0) "$lbl · $c" else lbl, TaskListMeta.color(n),
+                            onLong = { listMenu = n },
+                            menu = {
+                                DropdownMenu(listMenu == n, { listMenu = null }) {
+                                    if (n != Task.DEFAULT_LIST) DropdownMenuItem(text = { Text("Umbenennen") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { listMenu = null; renameList = n })
+                                    DropdownMenuItem(text = { Text("Farbe und Symbol …") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) }, onClick = { listMenu = null; styleList = n })
+                                    DropdownMenuItem(text = { Text("In Gruppe …") }, leadingIcon = { Icon(Icons.Rounded.Folder, null) }, onClick = { listMenu = null; groupList = n })
+                                    if (n != Task.DEFAULT_LIST) DropdownMenuItem(text = { Text("Liste löschen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { listMenu = null; delList = n })
+                                }
+                            }) { filter = n }
+                    }
                 }
-                item { com.multiapp.ui.LongChip(false, "Liste", leading = Icons.Rounded.Add) { newList = true } }
+                item {
+                    com.multiapp.ui.LongChip(false, "Liste", leading = Icons.Rounded.Add, onLong = { addMenu = true }, menu = {
+                        DropdownMenu(addMenu, { addMenu = false }) {
+                            DropdownMenuItem(text = { Text("Neue Liste") }, leadingIcon = { Icon(Icons.Rounded.Add, null) }, onClick = { addMenu = false; newList = true })
+                            DropdownMenuItem(text = { Text("Neue Gruppe") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) }, onClick = { addMenu = false; newGroup = true })
+                        }
+                    }) { newList = true }
+                }
             }
             if (habits) HabitsPane(Modifier.weight(1f)) { habitEdit = it }
             else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -456,11 +497,14 @@ fun TasksScreen(nav: Nav) {
         title = { Text("In Liste verschieben") },
         text = {
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                (listOf(Task.DEFAULT_LIST) + Store.taskLists).forEach { l ->
-                    Row(Modifier.fillMaxWidth().clickable { pickList = false; updAll { it.copy(list = l) } }.padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(pickedTasks.isNotEmpty() && pickedTasks.all { it.list == l }, null)
-                        Text(l, Modifier.padding(start = 8.dp))
+                TaskListMeta.grouped().forEach { (g, lists) ->
+                    if (g != null && lists.isNotEmpty()) Text(g, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    lists.forEach { l ->
+                        Row(Modifier.fillMaxWidth().clickable { pickList = false; updAll { it.copy(list = l) } }.padding(vertical = 10.dp, horizontal = if (g != null) 8.dp else 0.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(pickedTasks.isNotEmpty() && pickedTasks.all { it.list == l }, null)
+                            Text(TaskListMeta.label(l), Modifier.padding(start = 8.dp))
+                        }
                     }
                 }
             }
@@ -519,8 +563,26 @@ fun TasksScreen(nav: Nav) {
             if (!n.isNullOrBlank() && n != old && n !in Store.taskLists && n != Task.DEFAULT_LIST) {
                 Store.tasks.filter { it.list == old }.forEach { Store.upsertTask(it.copy(list = n)) }
                 val i = Store.taskLists.indexOf(old); if (i >= 0) Store.taskLists[i] = n
+                TaskListMeta.rename(old, n)
                 Store.save(); if (filter == old) filter = n
             }
+        }
+    }
+    styleList?.let { l -> ListStyleDialog(l) { styleList = null } }
+    groupList?.let { l -> ListGroupDialog(l) { groupList = null } }
+    renameGroup?.let { old ->
+        NameDialog("Gruppe umbenennen", old) { name ->
+            renameGroup = null
+            val n = name?.trim()
+            if (!n.isNullOrBlank() && n != old) TaskListMeta.renameGroup(old, n)
+        }
+    }
+    if (newGroup) NameDialog("Neue Gruppe", "") { name ->
+        newGroup = false
+        val n = name?.trim()
+        if (!n.isNullOrBlank() && n !in Store.prefs.taskGroups) {
+            setPrefs(Store.prefs.copy(taskGroups = Store.prefs.taskGroups + n)); openGroups = openGroups + n
+            com.multiapp.ui.toast(ctx, "Halte eine Liste gedrückt › In Gruppe …, um sie hineinzulegen")
         }
     }
 }
@@ -962,11 +1024,18 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
                 }
             }
             Row {
-                DetailRow(Icons.AutoMirrored.Rounded.List, "Liste: ${t.list}", false, onClear = {}) { listMenu = true }
+                DetailRow(Icons.AutoMirrored.Rounded.List, "Liste: ${TaskListMeta.label(t.list)}", false, onClear = {}) { listMenu = true }
                 DropdownMenu(listMenu, { listMenu = false }) {
-                    (listOf(Task.DEFAULT_LIST) + Store.taskLists).forEach { l ->
-                        DropdownMenuItem(text = { Text(l) }, onClick = { listMenu = false; upd(t.copy(list = l)) })
+                    TaskListMeta.all().forEach { l ->
+                        DropdownMenuItem(text = { Text(TaskListMeta.group(l)?.let { "$it › " }.orEmpty() + TaskListMeta.label(l)) }, onClick = { listMenu = false; upd(t.copy(list = l)) })
                     }
+                }
+            }
+            // attachments (picked 5B): photos and files, copied into the app and opened with its own viewers
+            Surface(shape = rs(12), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    Icon(AttachIcon, null, Modifier.padding(top = 10.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) { AttachmentList(com.multiapp.data.Attachments.taskKey(t.id)) }
                 }
             }
             OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().padding(top = 8.dp).height(140.dp), placeholder = { Text("Notiz hinzufügen") })

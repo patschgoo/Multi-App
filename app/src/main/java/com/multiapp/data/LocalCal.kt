@@ -23,10 +23,12 @@ data class LocalEvent(
     val reminders: List<Int> = emptyList(),
     /** UID of an imported .ics event, so a second import updates it */
     val uid: String? = null,
+    /** time zone of a timed event (null = the phone's) */
+    val tz: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().put("id", id).put("t", title).put("l", location).put("d", description).put("b", begin).put("e", end)
         .put("a", allDay).put("r", rrule ?: JSONObject.NULL).put("c", color ?: JSONObject.NULL).put("m", reminders.firstOrNull() ?: JSONObject.NULL)
-        .put("ms", org.json.JSONArray(reminders)).apply { if (uid != null) put("u", uid) }
+        .put("ms", org.json.JSONArray(reminders)).apply { if (uid != null) put("u", uid); if (tz != null) put("z", tz) }
 
     companion object {
         fun from(o: JSONObject) = LocalEvent(
@@ -34,6 +36,7 @@ data class LocalEvent(
             if (o.isNull("r")) null else o.optString("r"), if (o.isNull("c")) null else o.optInt("c"),
             o.optJSONArray("ms")?.let { a -> (0 until a.length()).map { a.getInt(it) } } ?: (if (o.isNull("m")) emptyList() else listOf(o.optInt("m"))),
             if (o.has("u")) o.optString("u") else null,
+            if (o.has("z")) o.optString("z") else null,
         )
     }
 }
@@ -74,7 +77,8 @@ object LocalCal {
         return when (freq) { "DAILY", "WEEKLY", "MONTHLY", "YEARLY" -> "FREQ=$freq"; else -> null }
     }
 
-    private fun zone(e: LocalEvent): ZoneId = if (e.allDay) ZoneOffset.UTC else ZoneId.systemDefault()
+    private fun zone(e: LocalEvent): ZoneId = if (e.allDay) ZoneOffset.UTC
+        else e.tz?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
 
     /** Start times (epoch ms) of all occurrences that overlap [from, to). Supports the dialog's repeat choices. */
     fun occurrences(e: LocalEvent, from: Long, to: Long): List<Long> {
@@ -110,7 +114,7 @@ object LocalCal {
     }
 
     fun events(from: Long, to: Long): List<Ev> = Store.localEvents.flatMap { e ->
-        occurrences(e, from, to).map { b -> Ev(e.id, e.title, b, b + (e.end - e.begin), e.allDay, e.location, e.color ?: COLOR) }
+        occurrences(e, from, to).map { b -> Ev(e.id, e.title, b, b + (e.end - e.begin), e.allDay, e.location, e.color ?: COLOR, ID) }
     }
 
     fun save(ctx: Context, e: LocalEvent) {

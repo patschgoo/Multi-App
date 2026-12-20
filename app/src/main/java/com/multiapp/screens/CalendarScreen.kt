@@ -135,6 +135,16 @@ import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.ui.draw.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.multiapp.data.Attachments
+import com.multiapp.data.LocalCal
 
 private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", DE)
 private val shortMonthFmt = DateTimeFormatter.ofPattern("MMM yyyy", DE)
@@ -168,6 +178,14 @@ fun CalendarScreen(nav: Nav) {
     var evLong by remember { mutableStateOf<Ev?>(null) }
     var moveEv by remember { mutableStateOf<Ev?>(null) }
     var delEv by remember { mutableStateOf<Ev?>(null) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var calsOpen by remember { mutableStateOf(false) }
+    // calendars whose events may be dragged (offline calendar, writable phone calendars)
+    val writable by produceState(setOf(LocalCal.ID), Store.calVersion) {
+        value = withContext(Dispatchers.IO) {
+            if (CalendarRepo.canWrite(ctx)) runCatching { CalendarRepo.writableCalendars(ctx).map { it.id }.toSet() }.getOrDefault(setOf(LocalCal.ID)) else setOf(LocalCal.ID)
+        }
+    }
     fun longEv(e: Ev) { if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evLong = e }
     // asks for the notification permission when an offline-calendar reminder is saved (Android 13+)
     val askNotif = com.multiapp.ui.rememberNotificationAsk()
@@ -206,9 +224,12 @@ fun CalendarScreen(nav: Nav) {
     val weeks = (java.time.temporal.ChronoUnit.DAYS.between(gridStart, first).toInt() + month.lengthOfMonth() + 6) / 7
     val gridEnd = gridStart.plusDays(weeks * 7L)
     val weekStart = startOfWeek(selected)
+    // views (picked 1A): 0 Monat, 1 Woche, 2 Liste, 3 „3 Tage“, 4 Tag (numbers kept, so the saved choice stays valid)
     val (from, to) = when (view) {
         1 -> weekStart to weekStart.plusDays(7)
         2 -> selected to selected.plusDays(90)
+        3 -> selected to selected.plusDays(3)
+        4 -> selected to selected.plusDays(1)
         else -> gridStart to gridEnd
     }
     val events by produceState(emptyList<Ev>(), from, to, Store.calVersion) {
@@ -234,9 +255,12 @@ fun CalendarScreen(nav: Nav) {
                 // the ISO week of the Thursday in the shown week (right also when weeks start on Sunday)
                 1 -> "KW ${(0..6).map { weekStart.plusDays(it.toLong()) }.first { it.dayOfWeek == DayOfWeek.THURSDAY }.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)} · " + weekStart.format(shortMonthFmt)
                 2 -> "Demnächst"
+                3 -> selected.deShort() + " – " + selected.plusDays(2).deShort()
+                4 -> selected.format(dayHeadFmt)
                 else -> month.atDay(1).format(monthFmt).replaceFirstChar { it.uppercase() }
             }
             ModuleTopBar(head, nav) {
+                IconButton(onClick = { searchOpen = true }) { Icon(Icons.Rounded.Search, "Im Kalender suchen") }
                 IconButton(onClick = { month = YearMonth.now(); selected = LocalDate.now() }) { Icon(Icons.Rounded.Today, "Heute") }
                 IconButton(onClick = { importMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(importMenu, { importMenu = false }) {
@@ -254,6 +278,7 @@ fun CalendarScreen(nav: Nav) {
                             }
                         })
                     }
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Visibility, null) }, text = { Text("Kalender auswählen …") }, onClick = { importMenu = false; calsOpen = true })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Settings, null) }, text = { Text("Kalender-Einstellungen") }, onClick = { importMenu = false; SettingsNav.page = "cal"; nav.jump(Mod.EINSTELLUNGEN) })
                     HelpMenuItem(Mod.KALENDER) { importMenu = false }
                 }
@@ -278,6 +303,8 @@ fun CalendarScreen(nav: Nav) {
                 when (view) {
                     1 -> { selected = selected.plusWeeks(n); month = YearMonth.from(selected) }
                     2 -> { selected = selected.plusDays(30 * n); month = YearMonth.from(selected) }
+                    3 -> { selected = selected.plusDays(3 * n); month = YearMonth.from(selected) }
+                    4 -> { selected = selected.plusDays(n); month = YearMonth.from(selected) }
                     else -> month = month.plusMonths(n)
                 }
             }
@@ -285,25 +312,31 @@ fun CalendarScreen(nav: Nav) {
                 IconButton(onClick = { step(-1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Zurück") }
                 val viewFit = com.multiapp.ui.rememberFitGroup()
                 SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                    listOf("Monat", "Woche", "Liste").forEachIndexed { i, l ->
-                        SegmentedButton(view == i, { setView(i) }, SegmentedButtonDefaults.itemShape(i, 3), icon = {}) { com.multiapp.ui.FitText(l, group = viewFit) }
+                    val order = listOf(0 to "Monat", 1 to "Woche", 3 to "3 Tage", 4 to "Tag", 2 to "Liste")
+                    order.forEachIndexed { i, (v, l) ->
+                        SegmentedButton(view == v, { setView(v) }, SegmentedButtonDefaults.itemShape(i, order.size), icon = {}) { com.multiapp.ui.FitText(l, group = viewFit) }
                     }
                 }
                 IconButton(onClick = { step(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Weiter") }
             }
-            if (view == 1) {
-                WeekView(weekStart, selected, events, hol, onDay = { selected = it },
-                    onNew = { d, hr -> selected = d; draft = EventDraft(date = d, start = LocalTime.of(hr, 0)) }, onEventLong = { longEv(it) }) { e ->
+            // swipe left/right = the arrows, in every view (picked 1A)
+            Column(Modifier.weight(1f).fillMaxWidth().swipeSteps { step(it) }) {
+            if (view == 1 || view == 3 || view == 4) {
+                val days = when (view) { 1 -> (0..6).map { weekStart.plusDays(it.toLong()) }; 3 -> (0..2).map { selected.plusDays(it.toLong()) }; else -> listOf(selected) }
+                WeekView(days, selected, events, hol,
+                    onDay = { if (view == 1) selected = it },
+                    onHeader = { d -> selected = d; if (view == 3) setView(4) },
+                    onNew = { d, hr -> if (view == 1) selected = d; draft = EventDraft(date = d, start = LocalTime.of(hr, 0)) },
+                    onEventLong = { longEv(it) },
+                    canDrag = { canDragEvent(it, writable) },
+                    onDrop = { e, days0, mins, resize -> dropEvent(ctx, e, days0, mins, resize) }) { e ->
                     if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e
                 }
-                return@Column
-            }
-            if (view == 2) {
+            } else if (view == 2) {
                 AgendaView(selected, events, hol, nav, onEventLong = { longEv(it) }) { e ->
                     if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e
                 }
-                return@Column
-            }
+            } else {
             val kwW = 22.dp
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                 if (prefs.showKw) Text("KW", Modifier.width(kwW), textAlign = TextAlign.Center, fontSize = 9.sp, color = MaterialTheme.colorScheme.outline)
@@ -371,9 +404,15 @@ fun CalendarScreen(nav: Nav) {
                     item { Spacer(Modifier.height(88.dp)) }
                 }
             }
+            }
+            }
         }
     }
 
+    if (searchOpen) CalendarSearchDialog(onDismiss = { searchOpen = false }) { e ->
+        searchOpen = false; selected = e.startDate; month = YearMonth.from(e.startDate); evMenu = e
+    }
+    if (calsOpen) CalendarsDialog { calsOpen = false }
     icsEvents?.let { IcsImportDialog(it, onOfflineImported = askNotif) { icsEvents = null } }
     if (showNew) EventDialog(selected, onReminderSaved = askNotif, onDismiss = { showNew = false })
     evMenu?.let { e ->
@@ -387,6 +426,8 @@ fun CalendarScreen(nav: Nav) {
                     Text(if (e.allDay) e.startDate.deLong() else e.startDate.deLong() + ", " + millisToTime(e.begin).de() + " – " + millisToTime(e.end).de(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (e.location.isNotBlank()) LocationActions(e.location)
+                    // attachments (picked 4C): only in Multi-App, the phone's calendar app doesn't see them
+                    AttachmentList(Attachments.eventKey(e.id))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Countdown auf der Startseite", Modifier.weight(1f))
                         Switch(pinned || auto, enabled = !auto, onCheckedChange = { on ->
@@ -596,16 +637,21 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
                 onDismiss: (saved: Boolean) -> Unit) {
     val ctx = LocalContext.current
     val z = java.time.ZoneId.systemDefault()
-    fun day(ms: Long, allDay: Boolean) = java.time.Instant.ofEpochMilli(ms).atZone(if (allDay) java.time.ZoneOffset.UTC else z).toLocalDate()
+    // times of an event with its own time zone are shown and edited in that zone (picked 4C)
+    val ez0 = edit?.tz?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: z
+    fun day(ms: Long, allDay: Boolean) = java.time.Instant.ofEpochMilli(ms).atZone(if (allDay) java.time.ZoneOffset.UTC else ez0).toLocalDate()
+    fun time(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(ez0).toLocalTime()
+    var tz by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.tz) }
+    var pendingAtt by remember { mutableStateOf(listOf<Uri>()) }
     var title by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.title ?: prefill?.title.orEmpty()) }
     var location by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.location ?: prefill?.location.orEmpty()) }
     var notes by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.description ?: prefill?.description.orEmpty()) }
     var date by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.let { day(it.begin, it.allDay) } ?: prefill?.date ?: initial) }
     var endDate by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.let { day(maxOf(it.begin, it.end - 1), it.allDay) } ?: prefill?.endDate ?: prefill?.date ?: initial) }
     var allDay by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.allDay ?: prefill?.allDay ?: false) }
-    var start by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.let { millisToTime(it.begin) } ?: prefill?.start ?: LocalTime.now().plusHours(1).withMinute(0)) }
+    var start by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.let { time(it.begin) } ?: prefill?.start ?: LocalTime.now().plusHours(1).withMinute(0)) }
     val prefs = Store.prefs
-    var end by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.let { millisToTime(it.end) } ?: prefill?.end ?: start.plusMinutes(prefs.evDuration.toLong())) }
+    var end by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.let { time(it.end) } ?: prefill?.end ?: start.plusMinutes(prefs.evDuration.toLong())) }
     // several reminders; new events start with the defaults from the settings (timed and all-day differ)
     var remTouched by remember { mutableStateOf(edit != null) }
     var reminders by remember { mutableStateOf(edit?.reminders ?: if (allDay) listOfNotNull(prefs.allDayRem.takeIf { it >= 0 }) else prefs.evReminders) }
@@ -647,9 +693,17 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
             val L = com.multiapp.data.LocalCal.ID
             // moving an event between the offline calendar and an account calendar: create new, remove old
             val moved = edit != null && ((edit.calId == L) != (calId == L) || (calId != L && edit.calId != calId))
+            var newId: Long? = null
             val err = CalendarRepo.insert(ctx, title.trim(), location.trim(), date, date.atTime(start), ed.atTime(end), allDay, notes.trim(), ed,
                 calId = calId, reminders = reminders, rrule = rrule, color = col?.takeIf { it.key == null }?.color, colorKey = col?.key,
-                editId = if (moved) null else edit?.id)
+                editId = if (moved) null else edit?.id, tz = if (allDay) null else tz, onId = { newId = it })
+            val nid = newId
+            if (err == null && nid != null) {
+                // attachments follow an event that got a new id; files picked for a new event are copied now
+                if (edit != null && nid != edit.id) Attachments.rekey(ctx, Attachments.eventKey(edit.id), Attachments.eventKey(nid))
+                val att = pendingAtt
+                if (att.isNotEmpty()) { val app = ctx.applicationContext; Thread { att.forEach { Attachments.add(app, Attachments.eventKey(nid), it) } }.start() }
+            }
             if (err == null && moved && edit != null) CalendarRepo.delete(ctx, edit.id)
             if (err == null && edit == null && calId != null) { Store.settings = Store.settings.copy(lastCal = calId); Store.save() }
             // offline-calendar reminders are shown by Multi-App itself: they need the notification permission
@@ -658,9 +712,9 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
         }
     }
     // anything changed (also only date, time, reminder, repeat, calendar or colour): tapping outside asks first
-    fun snapshot() = listOf<Any?>(title, location, notes, date, endDate, allDay, start, end, reminders, rrule, calId, colorIdx)
+    fun snapshot() = listOf<Any?>(title, location, notes, date, endDate, allDay, start, end, reminders, rrule, calId, colorIdx, tz, pendingAtt)
     val initialState = remember { snapshot() }
-    val changed = if (edit == null) title.isNotBlank() || location.isNotBlank() || notes.isNotBlank() else snapshot() != initialState
+    val changed = if (edit == null) title.isNotBlank() || location.isNotBlank() || notes.isNotBlank() || pendingAtt.isNotEmpty() else snapshot() != initialState
     var askDiscard by remember { mutableStateOf(false) }
     var noteOpen by remember { mutableStateOf(notes.isNotBlank()) }
     val noteFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -703,6 +757,11 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(endDate.deLong(), Modifier.weight(1f).clip(rs(8)).clickable { pick = "endDate" }.padding(vertical = 8.dp))
                             if (!allDay) Text(end.de(), Modifier.clip(rs(8)).clickable { pick = "end" }.padding(8.dp))
+                        }
+                        if (!allDay) Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { pick = "tz" }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Public, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Zeitzone: " + zoneLabel(tz), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium,
+                                color = if (tz == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                         }
                     }
                     Sect(Icons.Rounded.Repeat) {
@@ -774,6 +833,9 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
                             }
                         }
                     }
+                    Sect(AttachIcon) {
+                        AttachmentList(edit?.let { Attachments.eventKey(it.id) }, pendingAtt, { pendingAtt = it })
+                    }
                     Sect(Icons.AutoMirrored.Rounded.Notes) {
                         // only a line until a note is written; then the field (and the window) grows with the text
                         if (!noteOpen) Text("Notiz hinzufügen", color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -803,17 +865,29 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
         "endDate" -> DatePick(endDate, { pick = "" }) { endDate = if (it.isBefore(date)) date else it }
         "start" -> TimePick(start, { pick = "" }) { start = it; if (endDate == date && !end.isAfter(it)) end = it.plusHours(1) }
         "end" -> TimePick(end, { pick = "" }) { end = it }
+        "tz" -> TimeZonePick(tz, { pick = "" }) { tz = it; pick = "" }
     }
 }
 
 
-/** Seven days with hours; events as blocks, all-day events on top. Tap a day header to select it. */
+/** Drag state of an event in the day columns: which occurrence, length or position, and the distance so far. */
+private data class EvDrag(val id: Long, val begin: Long, val resize: Boolean, val off: Offset = Offset.Zero)
+
+/**
+ * [days] (a week, 3 days or one day) with hours; events as blocks, all-day events on top. Tap a day header: [onHeader].
+ * Events in [canDrag] calendars: hold and drag to move them (15-minute steps, other days too), or drag the bottom edge to
+ * change the length (picked 2A); holding without moving still opens the menu.
+ */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>, hol: Map<LocalDate, List<Holiday>>, onDay: (LocalDate) -> Unit,
-                     onNew: (LocalDate, Int) -> Unit = { _, _ -> }, onEventLong: (Ev) -> Unit = {}, onEvent: (Ev) -> Unit) {
-    val days = (0..6).map { weekStart.plusDays(it.toLong()) }
-    val hourH = 48.dp
+private fun WeekView(days: List<LocalDate>, selected: LocalDate, events: List<Ev>, hol: Map<LocalDate, List<Holiday>>, onDay: (LocalDate) -> Unit,
+                     onHeader: (LocalDate) -> Unit = onDay,
+                     onNew: (LocalDate, Int) -> Unit = { _, _ -> }, onEventLong: (Ev) -> Unit = {},
+                     canDrag: (Ev) -> Boolean = { false }, onDrop: (Ev, Long, Long, Boolean) -> Unit = { _, _, _, _ -> },
+                     onEvent: (Ev) -> Unit) {
+    val hourH = if (days.size == 1) 60.dp else 48.dp
+    var drag by remember { mutableStateOf<EvDrag?>(null) }
+    val haptic = LocalHapticFeedback.current
     val gutter = 34.dp
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
@@ -821,10 +895,10 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
             Spacer(Modifier.width(gutter))
             days.forEach { d ->
                 val today = d == LocalDate.now()
-                Column(Modifier.weight(1f).clip(rs(10)).clickable { onDay(d) }
-                    .then(if (d == selected && !today) Modifier.background(cs.secondaryContainer) else Modifier).padding(vertical = 4.dp),
+                Column(Modifier.weight(1f).clip(rs(10)).clickable { onHeader(d) }
+                    .then(if (d == selected && !today && days.size > 1) Modifier.background(cs.secondaryContainer) else Modifier).padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, DE).take(2), style = MaterialTheme.typography.labelSmall,
+                    Text(d.dayOfWeek.getDisplayName(if (days.size == 1) java.time.format.TextStyle.FULL else java.time.format.TextStyle.SHORT, DE).let { if (days.size == 1) it else it.take(2) }, style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant)
                     Box(Modifier.size(28.dp).clip(CircleShape).then(if (today) Modifier.background(cs.primary) else Modifier), contentAlignment = Alignment.Center) {
                         Text("${d.dayOfMonth}", fontSize = 13.sp, color = if (today) cs.onPrimary else if (hol[d].orEmpty().any { it.dayOff }) cs.error else cs.onSurface, fontWeight = if (d == selected) FontWeight.Bold else FontWeight.Normal)
@@ -851,7 +925,9 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
         }
         val scroll = rememberScrollState()
         val density = androidx.compose.ui.platform.LocalDensity.current
-        LaunchedEffect(weekStart) { scroll.scrollTo(with(density) { (hourH * 7).roundToPx() }) }
+        LaunchedEffect(days.first(), days.size) { scroll.scrollTo(with(density) { (hourH * 7).roundToPx() }) }
+        val hourHpx = with(density) { hourH.toPx() }
+        val edgePx = with(density) { 14.dp.toPx() }
         Row(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(end = 4.dp)) {
             Column(Modifier.width(gutter)) {
                 (0..23).forEach { h ->
@@ -860,8 +936,10 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                 }
             }
             days.forEach { d ->
-                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).height(hourH * 24)) {
+                val dragHere = drag?.let { g -> events.any { it.id == g.id && it.begin == g.begin && !it.allDay && it.startDate == d } } == true
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).height(hourH * 24).zIndex(if (dragHere) 1f else 0f)) {
                     val colW = maxWidth
+                    val colWpx = with(density) { colW.toPx() }
                     // long-press an hour = new event starting then
                     Column { (0..23).forEach { hr -> Box(Modifier.fillMaxWidth().height(hourH).border(0.5.dp, cs.outlineVariant.copy(alpha = .35f))
                         .combinedClickable(onClick = { onDay(d) }, onLongClick = { onNew(d, hr) })) } }
@@ -884,12 +962,35 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                         val en = hourOf(e.end)
                         val lane = laneOf[e] ?: 0
                         // readable size; as many whole lines as the block holds, the last one ends with "…"
-                        val blockH = maxOf(hourH * (en - s), 22.dp)
+                        val g = drag?.takeIf { it.id == e.id && it.begin == e.begin }
+                        // snapped preview of where the event lands
+                        val (dDays, dMins) = if (g == null) 0L to 0L else snapDrop(g.off, colWpx, hourHpx, g.resize)
+                        val blockH0 = maxOf(hourH * (en - s), 22.dp)
+                        val blockH = if (g?.resize == true) maxOf(blockH0 + hourH * (dMins / 60f), hourH / 4) else blockH0
                         val lines = ((blockH - 6.dp) / with(density) { 13.5.sp.toDp() }).toInt().coerceAtLeast(1)
+                        val movable = canDrag(e) && e.startDate == d
                         Text(e.title, fontSize = 11.5.sp, lineHeight = 13.5.sp, color = evText(e.color), maxLines = lines, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.offset(x = colW / n * lane, y = hourH * s).width(colW / n).height(blockH)
+                                .zIndex(if (g != null) 1f else 0f)
+                                .eventGesture(e.id to e.begin, movable, edgePx,
+                                    onTap = { onEvent(e) }, onLong = { onEventLong(e) },
+                                    onStart = { rs0 -> haptic.performHapticFeedback(HapticFeedbackType.LongPress); drag = EvDrag(e.id, e.begin, rs0) },
+                                    onMove = { o -> drag = drag?.copy(off = o) },
+                                    onDrop = {
+                                        val cur = drag; drag = null
+                                        if (cur != null) {
+                                            val (dd, mm) = snapDrop(cur.off, colWpx, hourHpx, cur.resize)
+                                            if (dd != 0L || mm != 0L) onDrop(e, dd, mm, cur.resize)
+                                        }
+                                    },
+                                    onCancel = { drag = null })
+                                .graphicsLayer {
+                                    if (g != null && !g.resize) { translationX = dDays * colWpx; translationY = dMins / 60f * hourHpx; shadowElevation = 8f }
+                                    alpha = if (g != null) 0.9f else 1f
+                                }
                                 .padding(1.dp).clip(rs(4)).background(Color(e.color or 0xFF000000.toInt()))
-                                .combinedClickable(onClick = { onEvent(e) }, onLongClick = { onEventLong(e) }).padding(2.dp))
+                                .then(if (g != null) Modifier.border(1.5.dp, MaterialTheme.colorScheme.onSurface, rs(4)) else Modifier)
+                                .padding(2.dp))
                     }
                     if (d == LocalDate.now()) {
                         val nowH = hourOf(System.currentTimeMillis())
@@ -1015,12 +1116,8 @@ private fun deleteEventWithUndo(ctx: android.content.Context, id: Long) {
     Store.calVersion++
     if (f == null) { toast(ctx, "Termin gelöscht"); return }
     com.multiapp.ui.Undo.show("Termin gelöscht") {
-        val z = if (f.allDay) java.time.ZoneOffset.UTC else java.time.ZoneId.systemDefault()
-        val b = java.time.Instant.ofEpochMilli(f.begin).atZone(z)
-        val en = java.time.Instant.ofEpochMilli(maxOf(f.begin, f.end - if (f.allDay) 1 else 0)).atZone(z)
-        val err = CalendarRepo.insert(ctx, f.title, f.location, b.toLocalDate(),
-            if (f.allDay) null else b.toLocalDateTime(), if (f.allDay) null else java.time.Instant.ofEpochMilli(f.end).atZone(z).toLocalDateTime(),
-            f.allDay, f.description, en.toLocalDate(), f.calId, f.reminders, f.rrule, f.color, f.colorKey)
+        // saved again as a new event: its attachments move to the new id
+        val err = saveFull(ctx, f, null) { nid -> Attachments.rekey(ctx, Attachments.eventKey(id), Attachments.eventKey(nid)) }
         if (err != null) toast(ctx, err)
         Store.calVersion++
     }
@@ -1028,13 +1125,25 @@ private fun deleteEventWithUndo(ctx: android.content.Context, id: Long) {
 
 /** Moves an event (or a whole series) to another day, same times and length. Null = done, else an error text. */
 private fun moveEvent(ctx: android.content.Context, f: CalendarRepo.Full, to: LocalDate): String? {
-    val z = if (f.allDay) java.time.ZoneOffset.UTC else java.time.ZoneId.systemDefault()
+    val z = zoneOf(f)
     val b = java.time.Instant.ofEpochMilli(f.begin).atZone(z)
     val en = java.time.Instant.ofEpochMilli(maxOf(f.begin, f.end - if (f.allDay) 1 else 0)).atZone(z)
     val days = java.time.temporal.ChronoUnit.DAYS.between(b.toLocalDate(), to)
     return CalendarRepo.insert(ctx, f.title, f.location, to,
         if (f.allDay) null else b.toLocalDateTime().plusDays(days), if (f.allDay) null else java.time.Instant.ofEpochMilli(f.end).atZone(z).toLocalDateTime().plusDays(days),
-        f.allDay, f.description, en.toLocalDate().plusDays(days), f.calId, f.reminders, f.rrule, f.color, f.colorKey, editId = f.id)
+        f.allDay, f.description, en.toLocalDate().plusDays(days), f.calId, f.reminders, f.rrule, f.color, f.colorKey, editId = f.id, tz = f.tz)
+}
+
+/** A dragged event was dropped: move it (or change its length) and offer „Rückgängig“. */
+private fun dropEvent(ctx: android.content.Context, e: Ev, days: Long, minutes: Long, resize: Boolean) {
+    val f = CalendarRepo.load(ctx, e.id) ?: run { toast(ctx, "Termin nicht gefunden"); return }
+    val err = shiftEvent(ctx, f, days, minutes, resize)
+    if (err != null) { toast(ctx, err); return }
+    Store.calVersion++
+    com.multiapp.ui.Undo.show(if (resize) "Dauer geändert" else if (f.rrule != null) "Serie verschoben" else "Termin verschoben") {
+        saveFull(ctx, f, f.id)?.let { toast(ctx, it) }
+        Store.calVersion++
+    }
 }
 
 /** Text on an event colour: dark on light colours (yellow, light green), white on dark ones. */

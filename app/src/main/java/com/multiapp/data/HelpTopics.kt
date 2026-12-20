@@ -176,10 +176,16 @@ object Help {
             "Eigene Kachel" to "Kachel lange drücken und still halten, bis der Ring voll ist (oder im Regler-Menü auf ihr Symbol tippen): eigene Farbe und eigenes Symbol. „Zurücksetzen“ stellt das Original wieder her.",
             "Heute-Karte gestalten" to "Im Regler-Menü: ausführlich, kompakt oder aus, Reihenfolge der Teile (Countdown, Termine, Aufgaben, Notiz) und eine Begrüßung mit deinem Namen.",
         )),
-        HelpTopic("kalender", "Kalender", "Monat, Woche, Liste, Feiertage und der Offline-Kalender", listOf(
+        HelpTopic("kalender", "Kalender", "Monat, Woche, 3 Tage, Tag, Liste, Feiertage und der Offline-Kalender", listOf(
             "Uhrzeit wählen" to "Im Uhrzeit-Fenster wechselt das Symbol unten links zwischen Zifferblatt und Tastatur; auf kleinen Bildschirmen lässt es sich scrollen.",
             "Lange drücken" to "Einen Tag in der Monatsansicht lange drücken legt dort einen neuen Termin an, in der Woche eine Stunde: der Termin beginnt dann zu dieser Uhrzeit. Einen Termin antippen öffnet ihn; lange drücken öffnet ein Menü: Bearbeiten, Duplizieren, Verschieben auf …, Teilen, Löschen.",
-            "Ansichten" to "Oben zwischen Monat, Woche und Liste wechseln. Die Liste zeigt die nächsten 90 Tage.",
+            "Ansichten" to "Oben zwischen Monat, Woche, 3 Tage, Tag und Liste wechseln. Die Liste zeigt die nächsten 90 Tage. In „3 Tage“ öffnet das Antippen eines Tages oben die Tagesansicht.",
+            "Wischen" to "In jeder Ansicht nach links oder rechts wischen blättert weiter oder zurück: einen Monat, eine Woche, drei Tage oder einen Tag, wie die Pfeile.",
+            "Termine ziehen" to "In Woche, 3 Tage und Tag einen Termin gedrückt halten und ziehen: er wandert in 15-Minuten-Schritten, auch auf einen anderen Tag. Den unteren Rand ziehen ändert die Dauer. Halten ohne zu ziehen öffnet weiter das Menü. Geht nur in Kalendern, die Multi-App ändern darf; bei Wiederholungen wandert die ganze Serie. Unten „Rückgängig“.",
+            "Kalender ein- und ausblenden" to "{more} › „Kalender auswählen …“ oder Einstellungen › Kalender und Feiertage › Angezeigte Kalender: jeden Kalender mit seinem Schalter zeigen oder ausblenden. Das gilt nur in Multi-App (Ansichten, Widgets, Suche); die Kalender-App bleibt unverändert.",
+            "Im Kalender suchen" to "Oben {search}: findet Termine nach Titel oder Ort, ein Jahr zurück und zwei Jahre voraus. Kommende Termine stehen zuerst, darunter vergangene. Antippen springt zum Tag und öffnet den Termin.",
+            "Zeitzone" to "Im Termin-Fenster unter der Uhrzeit „Zeitzone“: z. B. ein Flug, der in New York um 14:00 landet. Start und Ende gelten dann in dieser Zone, im Kalender stehen sie in deiner Uhrzeit. „Wie das Handy“ ist der Standard.",
+            "Anhänge" to "Im Termin-Fenster „Anhang hinzufügen“: Tickets, PDFs, Fotos. Sie werden in die App kopiert, sind in der Sicherung und öffnen sich mit den eigenen Betrachtern; lange drücken: Öffnen, Teilen, Entfernen. Anhänge sieht nur Multi-App, nicht die Kalender-App.",
             "Löschen" to "Termin antippen › „Löschen“ (oder lange drücken › Löschen): er ist sofort weg, bei Wiederholungen alle. Unten erscheint „Rückgängig“ und legt ihn wieder an.",
             "Monatsansicht anpassen" to "Einstellungen › Kalender und Feiertage › Ansicht: Termine als Punkte, Balken oder Titel, Wochenenden hervorheben und vergangene Tage abdunkeln.",
             "Neuer Termin" to "Plus-Knopf {add}: ein großes Fenster mit Zeit, Wiederholung, Ort, mehreren Erinnerungen, Kalender, Farbe und Notiz. Das Fenster ist nur so groß wie nötig und wächst mit der Notiz. Tippen auf einen Termin öffnet ihn zum Bearbeiten; dort auch „Duplizieren“ für eine Kopie.",
@@ -195,7 +201,7 @@ object Help {
             "Countdown" to "Reisen und Urlaub zählen auf der Heute-Karte herunter. Andere Termine im Termin über „Countdown“ markieren.",
         )),
         HelpTopic("aufgaben", "Aufgaben", "Mein Tag, Listen, Erinnerungen und Wiederholungen", listOf(
-            "Listen umbenennen" to "Den Chip einer eigenen Liste lange drücken: Umbenennen oder Liste löschen. Auf der Heute-Karte der Startseite öffnet eine Aufgabe lange gedrückt: Erledigt, Auf morgen, Öffnen. Gewohnheiten lange drücken wählt sie aus: Pausieren oder Löschen.",
+            "Listen umbenennen" to "Den Chip einer Liste lange drücken: Umbenennen, Farbe und Symbol …, In Gruppe … oder Liste löschen. Auf der Heute-Karte der Startseite öffnet eine Aufgabe lange gedrückt: Erledigt, Auf morgen, Öffnen. Gewohnheiten lange drücken wählt sie aus: Pausieren oder Löschen.",
             "Suchen" to "Oben {search} tippen: findet Wörter in Titel und Notiz über alle Listen. Zurück schließt die Suche.",
             "Listen" to "Oben die vier Kacheln Mein Tag, Wichtig, Geplant und Alle mit der Zahl offener Aufgaben, darunter deine eigenen Listen. Aufgaben haben Schritte, Fälligkeit, Erinnerung und Notizen.",
             "Mehrere auswählen" to "Lange auf eine Aufgabe tippen, dann weitere antippen; der Kreis ist rechts, wichtige Aufgaben zeigen weiter den gelben Stern vor dem Titel. Oben Stern (gefüllt: alle wichtig, halb: gemischt), Teilen, Alle auswählen und Papierkorb mit „Rückgängig“; unten Erledigt, Datum, Liste und Mein Tag. {more} › „Datum entfernen“.",
@@ -209,6 +215,9 @@ object Help {
             "Sortieren und teilen" to "{more} › „Sortieren …“ für jede Liste einzeln: wichtige zuerst, nach Fälligkeit, alphabetisch, neueste oder älteste zuerst oder „Eigene Reihenfolge“: dann oben „Reihenfolge ändern“ und die Aufgaben am Griff ⠿ verschieben. {more} › „Liste als Text teilen“ schickt die Liste z. B. per Messenger.",
             "Schritte bearbeiten" to "In einer Aufgabe einen Schritt antippen ändert seinen Text. Lange drücken zeigt Griffe ⠿ zum Verschieben; „Reihenfolge fertig“ beendet das.",
             "Schritt zur Aufgabe" to "In einer Aufgabe beim Schritt auf den Pfeil nach oben tippen: der Schritt wird eine eigene Aufgabe in derselben Liste.",
+            "Farbe und Symbol" to "Liste lange drücken › „Farbe und Symbol …“: ein Farbpunkt und ein Emoji vor dem Namen, z. B. 🛒 Einkauf. Auch in der Listenauswahl zu sehen.",
+            "Listengruppen" to "Listen in Gruppen (Ordner) sammeln: Liste lange drücken › „In Gruppe …“ › Gruppe wählen oder „Neue Gruppe …“, oder den Chip „+ Liste“ lange drücken › Neue Gruppe. Der Gruppen-Chip mit dem Ordner-Symbol klappt ihre Listen auf und zu; lange drücken: umbenennen oder auflösen (die Listen bleiben).",
+            "Anhänge" to "In einer Aufgabe „Anhang hinzufügen“: Fotos oder Dateien. Sie werden in die App kopiert, sind in der Sicherung und öffnen sich mit den eigenen Betrachtern; lange drücken: Öffnen, Teilen, Entfernen (mit „Rückgängig“).",
             "Gewohnheiten" to "Der Chip „Gewohnheiten“ über den Listen: jeden Tag (oder an gewählten Wochentagen) einmal abhaken. Die Karte zeigt die Serie 🔥, den Rekord und wie oft in 30 Tagen. Die letzten 7 Tage lassen sich antippen, falls du einen Tag vergessen hast. Freie Tage unterbrechen die Serie nicht, pausierte Tage auch nicht (sie sind grau). Optional eine tägliche Erinnerung, die nur kommt, wenn noch nicht abgehakt; „Erledigt“ geht direkt in der Benachrichtigung.",
         )),
         HelpTopic("notizen", "Notizen", "Ordner, Checklisten, Sperre, Vorlagen und Versionen", listOf(
@@ -225,6 +234,9 @@ object Help {
             "Importieren" to ".txt- und .md-Dateien oder ganze Ordner als Notizen übernehmen. {more} › „Aus anderer App übernehmen“ liest Simple Notepad (.snz), Google Keep (Takeout), Evernote (.enex), ColorNote, Notion und Obsidian.",
             "Checklisten-Werkzeuge" to "In einer Checkliste unter {more}: alle abhaken oder abwählen, erledigte nach unten, erledigte löschen. Enter legt einen neuen Eintrag an und springt hinein. Ein Kästchen lange drücken zeigt Griffe ⠿ zum Verschieben; „Reihenfolge fertig“ beendet das.",
             "Suchen und Ersetzen" to "In einer Textnotiz {more} › „Suchen und Ersetzen“, mit Zählung von Wörtern und Zeichen.",
+            "Als Datei speichern" to "In einer Notiz {more} › „Als Datei speichern“ oder mehrere auswählen › „Als Datei speichern“: als Text (.txt), Markdown (.md) oder PDF in einen Ordner deiner Wahl, jede Notiz als eigene Datei. Gesperrte Notizen werden nur gespeichert, wenn sie geöffnet sind.",
+            "Schrift" to "In einer Notiz {more} › „Schrift …“: Standard, Serif, Mono oder Handschrift und die Größe, für jede Notiz einzeln. Ein PDF nimmt die Schrift mit.",
+            "Archiv" to "Mehrere auswählen › „Archivieren“ oder in einer Notiz {more} › „Archivieren“: die Notiz verschwindet aus „Alle“ und den Ordnern und liegt unter dem Chip „Archiv“, für immer. Dort „Zurückholen“.",
         )),
         HelpTopic("notizenansicht", "Notizen-Ansicht", "Kacheln, Liste, Vorschau und Sortierung", listOf(
             "Ansicht" to "Einstellungen › Aufgaben und Notizen: Kacheln, Liste oder große Karten, Vorschau mit 1 Zeile, 3 Zeilen oder allem Text.",

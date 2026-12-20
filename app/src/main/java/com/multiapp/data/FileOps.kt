@@ -115,7 +115,7 @@ object FileOps {
         // Nothing loaded (new install or unreadable save file): don't guess, keep everything
         if (ids.isEmpty()) return
         val limit = System.currentTimeMillis() - 86_400_000L
-        File(ctx.filesDir, "images").listFiles()?.forEach { f -> if (f.isFile && f.name !in images && f.lastModified() < limit) f.delete() }
+        File(ctx.filesDir, "images").listFiles()?.forEach { f -> if (f.isFile && f.name !in images && !f.name.startsWith(Attachments.PREFIX) && f.lastModified() < limit) f.delete() }
         NoteVersions.retainOnly(ctx, ids)
     }
 
