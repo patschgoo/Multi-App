@@ -152,6 +152,17 @@ object Reading {
         update(f, "comic") { it.copy(mode = if (wholeSeries) "" else mode) }
     }
 
+    /** Reading mode for a whole series: every folder its chapters are in, and no chapter keeps its own mode. "" = the default again. */
+    @Synchronized
+    fun setSeriesMode(files: List<File>, mode: String) {
+        files.mapNotNull { it.parentFile?.absolutePath }.distinct().forEach { if (mode.isBlank()) series.remove(it) else series[it] = mode }
+        files.forEach { f -> states[key(f)]?.let { st -> if (st.mode.isNotBlank()) states[key(f)] = st.copy(mode = "") } }
+        changed()
+    }
+
+    /** The series' mode when all its chapters share one, else null. */
+    fun seriesMode(files: List<File>): String? = files.map { comicMode(it) }.distinct().singleOrNull()
+
     fun changePrefs(p: ReaderPrefs) { prefs = p; changed() }
 
     /** Files read lately that are not finished, newest first (for "Weiterlesen"). */

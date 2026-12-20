@@ -179,6 +179,14 @@ object FileTrash {
         main.post { items.clear(); items.addAll(all) }
     }
 
+    /** Puts the newest trashed copy of each of [paths] back (the "Rückgängig" after a delete). Returns how many came back. Call off the main thread. */
+    fun restorePaths(ctx: Context, paths: Collection<String>): Int {
+        val want = paths.toSet()
+        val found = synchronized(lock) { allDirs(ctx).flatMap { d -> read(d).map { TrashItem(d, it.name, it.orig, it.time) } } }
+            .filter { it.orig in want }.groupBy { it.orig }.mapNotNull { (_, l) -> l.maxByOrNull { it.time } }
+        return found.count { runCatching { restore(ctx, it) }.getOrDefault(false) }
+    }
+
     /** Puts [item] back where it was (Download folder when unknown). Call off the main thread. */
     fun restore(ctx: Context, item: TrashItem): Boolean {
         synchronized(lock) {

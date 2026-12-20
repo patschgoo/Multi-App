@@ -428,4 +428,16 @@ internal fun LibraryPrefs() {
     TextButton(onClick = {
         CoverFinder.clear(ctx); OnlineCovers.clear(ctx); seriesCovers.evictAll(); toast(ctx, "Titelbilder werden neu gesucht")
     }, modifier = Modifier.padding(top = 4.dp)) { Text("Titelbilder neu suchen") }
+    // the "Dokumente" part of the library (PDF, Word, Tabellen, Texte)
+    val u = Library.user
+    Text("Dokumente", Modifier.padding(top = 12.dp, bottom = 4.dp), fontWeight = FontWeight.Medium)
+    sw("Dokumente in der Bibliothek", "Ein eigener Bereich „Dokumente“ mit der ersten Seite als Titelbild. Auch im ⋮-Menü der Bibliothek.", u.docs) {
+        Library.changeUser(ctx, Library.user.copy(docs = it))
+    }
+    if (u.docs) {
+        ChoiceRow(listOf("Raster", "Liste"), if (u.docsList) 1 else 0) { Library.changeUser(ctx, Library.user.copy(docsList = it == 1)) }
+        sw("Auch unter „Alle“ und „Weiterlesen“", "Eine Reihe Dokumente auf der Übersicht, angefangene Dokumente gleich nach Weiterlesen.", u.docsOnAll) {
+            Library.changeUser(ctx, Library.user.copy(docsOnAll = it))
+        }
+    }
 }

@@ -334,7 +334,7 @@ object CoverFinder {
     fun series(ctx: Context, s: Library.Series, w: Int = 400): Bitmap? {
         val chapters = s.items.filter { it.meta.comic }.map { it.file }
         if (chapters.isEmpty()) return null
-        return cached(ctx, "series:${s.key}:${sig(chapters.first())}:${chapters.size.coerceAtMost(3)}:${Store.prefs.coverWeb}:$w") {
+        return cached(ctx, "series2:${s.key}:${sig(chapters.first())}:${chapters.size.coerceAtMost(3)}:${Store.prefs.coverWeb}:$w") {
             // 1. a real cover in the files
             for (f in chapters.take(2)) Pages.open(f)?.use { p -> p.realCover()?.let { i -> wholePage(p, i, w)?.let { return@cached it } } }
             folderCover(chapters, w)?.let { return@cached it }
@@ -342,18 +342,24 @@ object CoverFinder {
             OnlineCovers.auto(ctx, s.title, true)?.let { return@cached it }
             // 3. the best picture of the first chapters; other chapters' first and last pages show which pages are notes
             (listOf(chapters.getOrNull(1), chapters.getOrNull(2), chapters.lastOrNull()).filterNotNull().distinct() - chapters.first()).forEach { remember(ctx, it) }
-            for (f in chapters.take(2)) {
+            // look through the first three chapters and keep the best-scoring picture of all of them
+            var best: Pair<Double, Bitmap>? = null
+            for (f in chapters.take(3)) {
                 val c = analyse(ctx, f) ?: continue
-                c.pages.use { p -> spots(c).firstOrNull()?.let { sp -> render(p, sp, w)?.let { return@cached it } } }
+                c.pages.use { p ->
+                    spots(c).firstOrNull()?.let { sp ->
+                        if (best == null || sp.score > best!!.first) render(p, sp, w)?.let { b -> best?.second?.recycle(); best = sp.score to b }
+                    }
+                }
             }
-            null
+            best?.second
         }
     }
 
     /** Picture of one chapter for lists and the chapter grid: the best picture cut out, or the first real page. */
     fun chapter(ctx: Context, f: File, w: Int = 256): Bitmap? {
         val firstReal = Store.prefs.chapterPic == 1
-        return cached(ctx, "chapter:${sig(f)}:$firstReal:$w") {
+        return cached(ctx, "chapter2:${sig(f)}:$firstReal:$w") {
             // neighbouring chapters show which pages repeat
             Library.seriesOf(f)?.let { s ->
                 val i = s.items.indexOfFirst { it.file.absolutePath == f.absolutePath }
