@@ -303,7 +303,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem(text = { Text("Neues Regal") }, leadingIcon = { Icon(Icons.Rounded.Add, null) }, onClick = { menu = false; newShelf = true })
-                            if (chip in u.shelves.map { it.name }) DropdownMenuItem(text = { Text("Regal „$chip“ löschen") }, onClick = { menu = false; removeShelf = chip })
+                            if (chip in u.shelves.map { it.name }) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Regal „$chip“ löschen") }, onClick = { menu = false; removeShelf = chip })
                             com.multiapp.ui.MenuCheck("Dokumente anzeigen", u.docs) { Library.changeUser(ctx, u.copy(docs = !u.docs)) }
                             if (u.hidden.isNotEmpty()) DropdownMenuItem(text = { Text("Ausgeblendete (${u.hidden.size})") }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
                                 onClick = { menu = false; hiddenOpen = true })

@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.multiapp.ui.rs
 import android.content.Intent
@@ -216,6 +217,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     var scanFromOutside by remember { mutableStateOf(false) }
     fun enter(dir: File, back: FView?) { entry = dir to back; view = FView.Dir(dir) }
     var selected by remember { mutableStateOf(setOf<File>()) }
+    // what the open view shows right now, for „Alle auswählen“ and „Auswahl umkehren“ (not state: read only on tap)
+    val shownRef = remember { arrayOf<List<File>>(emptyList()) }
     var clip by remember { mutableStateOf<Pair<List<File>, Boolean>?>(null) } // files, move
     var refresh by remember { mutableIntStateOf(0) }
     var access by remember { mutableStateOf(FileOps.hasAccess()) }
@@ -434,48 +437,21 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     Scaffold(
         topBar = {
             if (selected.isNotEmpty()) {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    navigationIcon = { IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Rounded.Close, "Auswahl aufheben") } },
-                    title = { com.multiapp.ui.TitleText("${selected.size} ausgewählt") },
-                    actions = {
-                        val v = view
-                        if (v is FView.Dir) IconButton(onClick = { selected = FileOps.list(v.dir, Store.settings.showHidden).toSet() }) { Icon(Icons.Rounded.SelectAll, "Alle auswählen") }
-                        if (selected.size == 1) IconButton(onClick = { props = selected.first() }) { Icon(Icons.Rounded.Info, "Eigenschaften") }
-                        if (view != FView.Trash) {
-                            IconButton(onClick = { FileOps.share(ctx, selected.filter { it.isFile }) }, enabled = selected.any { it.isFile }) { Icon(Icons.Rounded.Share, "Teilen") }
-                            // Werkzeuge (one PDF or picture), Tresor, „Auswahl umkehren“ (folders): a ⋮ menu only for more than one of them,
-                            // a single one is its own icon, so no menu with one line drops over the filter chips
-                            val one = selected.singleOrNull()?.takeIf { it.isFile }
-                            val ext = one?.extension?.lowercase()
-                            val toolsOk = ext == "pdf" || ext in listOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp")
-                            val safeOk = selected.all { it.isFile }
-                            val invertOk = v is FView.Dir
-                            val tools = { selected = emptySet(); nav.jump(Mod.WERKZEUGE, (if (ext == "pdf") "pdf:" else "bild:") + one!!.absolutePath) }
-                            val safe = { val paths = selected.joinToString("\n") { it.absolutePath }; selected = emptySet(); nav.jump(Mod.TRESOR, "add:$paths") }
-                            val invert = { (v as? FView.Dir)?.let { d -> selected = FileOps.list(d.dir, Store.settings.showHidden).toSet() - selected }; Unit }
-                            val shotOk = (v as? FView.Cat)?.cat == Cat.SCREENSHOTS && Store.prefs.shotApps
-                            val n = listOf(toolsOk, safeOk, invertOk, shotOk).count { it }
-                            if (n == 1 && safeOk) IconButton(onClick = safe) { Icon(Icons.Rounded.Lock, "In den Tresor") }
-                            if (n == 1 && toolsOk) IconButton(onClick = tools) { Icon(Icons.Rounded.Build, "Mit Werkzeugen bearbeiten") }
-                            IconButton(onClick = { confirmTrash = true }) { Icon(Icons.Rounded.Delete, "In den Papierkorb") }
-                            if (n == 1 && shotOk) IconButton(onClick = { setShotApp = true }) { Icon(Icons.Rounded.Apps, "App festlegen") }
-                            if (n == 1 && invertOk) IconButton(onClick = invert) { Icon(Icons.Rounded.FlipToBack, "Auswahl umkehren") }
-                            if (n > 1) {
-                                var selMenu by remember { mutableStateOf(false) }
-                                Box {
-                                    IconButton(onClick = { selMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
-                                    DropdownMenu(selMenu, { selMenu = false }) {
-                                        if (toolsOk) DropdownMenuItem(text = { Text("Mit Werkzeugen bearbeiten") }, onClick = { selMenu = false; tools() })
-                                        if (safeOk) DropdownMenuItem(text = { Text("In den Tresor") }, onClick = { selMenu = false; safe() })
-                                        if (shotOk) DropdownMenuItem(text = { Text("App festlegen") }, onClick = { selMenu = false; setShotApp = true })
-                                        if (invertOk) DropdownMenuItem(text = { Text("Auswahl umkehren") }, onClick = { selMenu = false; invert() })
-                                    }
-                                }
-                            }
-                        }
-                    },
-                )
+                val v = view
+                val shotOk = (v as? FView.Cat)?.cat == Cat.SCREENSHOTS && Store.prefs.shotApps
+                // the same order in every area: Teilen, Alle auswählen, Papierkorb, ⋮
+                com.multiapp.ui.SelTopBar(selected.size, onClose = { selected = emptySet() },
+                    onShare = if (v != FView.Trash) { { FileOps.share(ctx, selected.filter { it.isFile }) } } else null, shareEnabled = selected.any { it.isFile },
+                    onSelectAll = { selected = shownRef[0].toSet() },
+                    onDelete = if (v != FView.Trash) { {
+                        val l = selected.toList(); selected = emptySet()
+                        com.multiapp.ui.trashWithUndo(ctx, l) { refresh++ }
+                    } } else null,
+                    menu = { close ->
+                        if (selected.size == 1) com.multiapp.ui.MenuLine("Details", Icons.Rounded.Info) { close(); props = selected.first() }
+                        com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); selected = shownRef[0].toSet() - selected }
+                        if (shotOk) com.multiapp.ui.MenuLine("App festlegen", Icons.Rounded.Apps) { close(); setShotApp = true }
+                    })
             } else if (arrange && view == FView.Home) {
                 TopAppBar(
                     navigationIcon = { IconButton(onClick = { arrange = false }) { Icon(Icons.Rounded.Close, "Anordnen beenden") } },
@@ -515,12 +491,12 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     DropdownMenu(catMenu, { catMenu = false }) {
                         val key = catV?.name ?: "TRASH"
                         val own = if (catV != null) ownView(catV) else key !in Store.prefs.catAsFiles
-                        if (own) DropdownMenuItem(text = { Text("Als Dateiliste") }, onClick = {
+                        if (own) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TableRows, null) }, text = { Text("Als Dateiliste") }, onClick = {
                             catMenu = false; Store.prefs = Store.prefs.copy(catAsFiles = Store.prefs.catAsFiles + key); Store.save()
-                        }) else if (catV == null || catV in OWN_VIEWS) DropdownMenuItem(text = { Text("Übersicht") }, onClick = {
+                        }) else if (catV == null || catV in OWN_VIEWS) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Dashboard, null) }, text = { Text("Übersicht") }, onClick = {
                             catMenu = false; Store.prefs = Store.prefs.copy(catAsFiles = Store.prefs.catAsFiles - key); Store.save()
                         })
-                        if (catV == Cat.ARCHIVES) DropdownMenuItem(text = { Text(if (ArchiveTestAll.running) "Test läuft …" else "Alle testen") },
+                        if (catV == Cat.ARCHIVES) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FactCheck, null) }, text = { Text(if (ArchiveTestAll.running) "Test läuft …" else "Alle testen") },
                             enabled = !ArchiveTestAll.running, onClick = {
                                 catMenu = false
                                 scope.launch { ArchiveTestAll.start(withContext(Dispatchers.IO) { CatQuery.files(ctx, Cat.ARCHIVES) }) }
@@ -538,13 +514,13 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         DropdownMenuItem(text = { Text(if (st.fileDesc) "Absteigend" else "Aufsteigend") },
                             leadingIcon = { Icon(if (st.fileDesc) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward, null) },
                             onClick = { Store.settings = st.copy(fileDesc = !st.fileDesc); Store.save(); sortMenu = false })
-                        DropdownMenuItem(text = { Text("Versteckte Dateien zeigen") }, trailingIcon = { if (st.showHidden) Icon(Icons.Rounded.Check, null) },
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Visibility, null) }, text = { Text("Versteckte Dateien zeigen") }, trailingIcon = { if (st.showHidden) Icon(Icons.Rounded.Check, null) },
                             onClick = { Store.settings = st.copy(showHidden = !st.showHidden); Store.save(); sortMenu = false })
                         androidx.compose.material3.HorizontalDivider()
-                        DropdownMenuItem(text = { Text("Verknüpfung auf Startbildschirm") }, onClick = {
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Home, null) }, text = { Text("Verknüpfung auf Startbildschirm") }, onClick = {
                             sortMenu = false; (view as? FView.Dir)?.let { pinFolderShortcut(ctx, it.dir) }
                         })
-                        DropdownMenuItem(text = { Text("Eigenschaften") }, onClick = { sortMenu = false; props = (view as? FView.Dir)?.dir })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Info, null) }, text = { Text("Eigenschaften") }, onClick = { sortMenu = false; props = (view as? FView.Dir)?.dir })
                         HelpMenuItem(Mod.DATEIEN) { sortMenu = false }
                     }
                 }
@@ -552,37 +528,43 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
         },
         bottomBar = {
             if (selected.isNotEmpty() && view != FView.Trash) {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
-                        // only archives chosen: Entpacken and Testen first, Packen and Umbenennen move into „Mehr“
-                        val archives = selected.all { ArchiveOps.isArchive(it) }
-                        if (archives) {
-                            BarBtn(Icons.Rounded.Unarchive, "Entpacken", Modifier.weight(1f)) {
-                                val l = selected.toList(); selected = emptySet()
-                                l.forEach { f -> arch.extract(f) { d -> refresh++; if (l.size == 1) enter(d, view) } }
-                            }
-                            BarBtn(Icons.Rounded.FactCheck, "Testen", Modifier.weight(1f)) {
-                                val l = selected.toList(); selected = emptySet()
-                                if (l.size == 1) arch.test(l[0]) else ArchiveTestAll.start(l)
-                            }
-                        }
-                        BarBtn(Icons.Rounded.ContentCopy, "Kopieren", Modifier.weight(1f)) { clip = selected.toList() to false; selected = emptySet() }
-                        BarBtn(Icons.Rounded.ContentCut, "Verschieben", Modifier.weight(1f)) { clip = selected.toList() to true; selected = emptySet() }
-                        if (archives) Box(Modifier.weight(1f)) {
-                            var more by remember { mutableStateOf(false) }
-                            BarBtn(Icons.Rounded.MoreHoriz, "Mehr", Modifier.fillMaxWidth()) { more = true }
-                            DropdownMenu(more, { more = false }) {
-                                DropdownMenuItem(text = { Text("Packen") }, leadingIcon = { Icon(Icons.Rounded.FolderZip, null) },
-                                    onClick = { more = false; pack = selected.toList(); selected = emptySet() })
-                                if (selected.size == 1) DropdownMenuItem(text = { Text("Umbenennen") }, leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) },
-                                    onClick = { more = false; rename = selected.first(); selected = emptySet() })
-                            }
-                        } else {
-                            BarBtn(Icons.Rounded.FolderZip, "Packen", Modifier.weight(1f)) { pack = selected.toList(); selected = emptySet() }
-                            if (selected.size == 1) BarBtn(Icons.Rounded.DriveFileRenameOutline, "Umbenennen", Modifier.weight(1f)) { rename = selected.first(); selected = emptySet() }
-                        }
+                // up to three main actions for what is selected, the rest under „Mehr“
+                val sel = selected.toList()
+                val archives = sel.all { ArchiveOps.isArchive(it) }
+                val apks = sel.all { it.isFile && it.extension.lowercase() in Cat.INSTALL_EXT }
+                val one = sel.singleOrNull()?.takeIf { it.isFile }
+                val ext = one?.extension?.lowercase()
+                val toolsOk = ext == "pdf" || ext in listOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp")
+                val acts = buildList {
+                    when {
+                        archives -> add(com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "Entpacken") {
+                            selected = emptySet(); sel.forEach { f -> arch.extract(f) { d -> refresh++; if (sel.size == 1) enter(d, view) } }
+                        })
+                        apks -> add(com.multiapp.ui.SelAction(Icons.Rounded.InstallMobile, "Installieren") {
+                            selected = emptySet(); sel.forEach { f -> Installers.install(ctx, f)?.let { toast(ctx, it) } }
+                        })
+                        toolsOk -> add(com.multiapp.ui.SelAction(Icons.Rounded.Build, "Bearbeiten") {
+                            selected = emptySet(); nav.jump(Mod.WERKZEUGE, (if (ext == "pdf") "pdf:" else "bild:") + one!!.absolutePath)
+                        })
                     }
+                    add(com.multiapp.ui.SelAction(Icons.Rounded.ContentCopy, "Kopieren") { clip = sel to false; selected = emptySet() })
+                    add(com.multiapp.ui.SelAction(Icons.Rounded.ContentCut, "Verschieben") { clip = sel to true; selected = emptySet() })
+                    if (sel.size == 1) add(com.multiapp.ui.SelAction(Icons.Rounded.DriveFileRenameOutline, "Umbenennen") { rename = sel.first(); selected = emptySet() })
+                    if (archives) add(com.multiapp.ui.SelAction(Icons.Rounded.FactCheck, "Testen") {
+                        selected = emptySet(); if (sel.size == 1) arch.test(sel[0]) else ArchiveTestAll.start(sel)
+                    })
+                    if (archives && sel.size == 1) add(com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "Entpacken nach …") {
+                        val f = sel[0]; selected = emptySet(); extractTo = f; enter(f.parentFile ?: FileOps.root, view); toast(ctx, "Ordner wählen, dann „Hier“")
+                    })
+                    add(com.multiapp.ui.SelAction(Icons.Rounded.FolderZip, "Packen") { pack = sel; selected = emptySet() })
+                    if (sel.all { it.isFile }) add(com.multiapp.ui.SelAction(Icons.Rounded.Lock, "In den Tresor") {
+                        selected = emptySet(); nav.jump(Mod.TRESOR, "add:" + sel.joinToString("\n") { it.absolutePath })
+                    })
+                    if (view !is FView.Dir && sel.size == 1) add(com.multiapp.ui.SelAction(Icons.Rounded.FolderOpen, "In Dateien zeigen") {
+                        selected = emptySet(); sel[0].parentFile?.let { enter(it, view) }
+                    })
                 }
+                com.multiapp.ui.SelBar(acts, title = if (sel.size == 1) sel[0].name else "${sel.size} Elemente")
             } else if (extractTo != null && view is FView.Dir) {
                 val dir = (view as FView.Dir).dir
                 val f = extractTo!!
@@ -662,6 +644,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     onServer = { remoteConf = it }, arrange = arrange, onArrange = { arrange = true }, onRecentAll = { view = FView.Recent })
                 FView.Recent -> {
                     val list by produceState(emptyList<File>(), refresh, access) { value = withContext(Dispatchers.IO) { FileOps.recent(ctx, 200) } }
+                    shownRef[0] = found(list)
                     FileList(found(list), selected, showPath = true, onClick = { if (selected.isNotEmpty()) selected = selected.toggle(it) else openFile(it) },
                         onLong = { selected = selected.toggle(it) })
                 }
@@ -679,6 +662,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         value = withContext(Dispatchers.IO) { FileOps.sorted(FileOps.list(v.dir, st.showHidden), st.fileSort, st.fileDesc) }
                     }
                     val files = found(loaded ?: emptyList())
+                    shownRef[0] = files
                     if (loaded?.isEmpty() == true) com.multiapp.ui.EmptyState(Icons.Rounded.FolderOpen, Mod.DATEIEN.color, "Leerer Ordner", "Hier liegt noch nichts. Füge Dateien über „Hier einfügen“ ein.")
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
                     Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
@@ -789,6 +773,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         all == null -> Text("Suche Dateien …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         shown.isEmpty() -> Text("Keine Dateien gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    shownRef[0] = shown
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
                     // "Zuletzt geöffnet" on top, as in Audio, Bibliothek and Dokumente (not while filtering or selecting)
                     LaunchedEffect(Unit) { com.multiapp.data.Opened.load(ctx) }
@@ -1041,7 +1026,8 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
                     Text(if (showPath) "$sub · ${f.parentFile?.name}" else sub, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
-                if (sel) Icon(Icons.Rounded.CheckCircle, "Ausgewählt", tint = MaterialTheme.colorScheme.primary)
+                // while selecting, every row shows a circle (the same in every list)
+                if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 8.dp))
             }
         }
     }
@@ -1489,9 +1475,8 @@ private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> 
                     .background(if (media) Color.Black.copy(alpha = .45f) else Color.Transparent).padding(horizontal = 6.dp, vertical = 3.dp),
                     style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (media) Color.White else MaterialTheme.colorScheme.onSurface)
-                if (sel) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = .35f)), contentAlignment = Alignment.TopEnd) {
-                    Icon(Icons.Rounded.CheckCircle, "Ausgewählt", Modifier.padding(4.dp), tint = Color.White)
-                }
+                if (sel) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = .35f)))
+                if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(6.dp), 22.dp, onDark = true)
             }
         }
     }
@@ -1523,7 +1508,8 @@ private fun InstallerList(files: List<File>, infos: Map<String, ApkInfo?>, selec
                         else -> MaterialTheme.colorScheme.primary
                     })
                 }
-                IconButton(onClick = { onInstall(f) }) { Icon(Icons.Rounded.InstallMobile, "Installieren", tint = MaterialTheme.colorScheme.primary) }
+                if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.padding(horizontal = 12.dp))
+                else IconButton(onClick = { onInstall(f) }) { Icon(Icons.Rounded.InstallMobile, "Installieren", tint = MaterialTheme.colorScheme.primary) }
             }
         }
     }

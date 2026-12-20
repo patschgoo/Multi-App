@@ -1,5 +1,9 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material3.TextField
@@ -216,12 +220,12 @@ fun CalendarScreen(nav: Nav) {
                 IconButton(onClick = { month = YearMonth.now(); selected = LocalDate.now() }) { Icon(Icons.Rounded.Today, "Heute") }
                 IconButton(onClick = { importMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(importMenu, { importMenu = false }) {
-                    DropdownMenuItem(text = { Text(".ics-Datei importieren") }, onClick = {
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, text = { Text(".ics-Datei importieren") }, onClick = {
                         importMenu = false; pickIcs.launch(arrayOf("text/calendar", "text/x-vcalendar", "application/ics", "application/octet-stream", "text/plain"))
                     })
                     key(bdayTick) {
                         val on = Birthdays.enabled(ctx) && Birthdays.allowed(ctx)
-                        DropdownMenuItem(text = { Text(if (on) "Geburtstage ausblenden" else "Geburtstage aus Kontakten anzeigen") }, onClick = {
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Cake, null) }, text = { Text(if (on) "Geburtstage ausblenden" else "Geburtstage aus Kontakten anzeigen") }, onClick = {
                             importMenu = false
                             when {
                                 on -> { Birthdays.setEnabled(ctx, false); bdayTick++ }
@@ -230,7 +234,7 @@ fun CalendarScreen(nav: Nav) {
                             }
                         })
                     }
-                    DropdownMenuItem(text = { Text("Kalender-Einstellungen") }, onClick = { importMenu = false; SettingsNav.page = "cal"; nav.jump(Mod.EINSTELLUNGEN) })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Settings, null) }, text = { Text("Kalender-Einstellungen") }, onClick = { importMenu = false; SettingsNav.page = "cal"; nav.jump(Mod.EINSTELLUNGEN) })
                     HelpMenuItem(Mod.KALENDER) { importMenu = false }
                 }
             }
@@ -878,10 +882,10 @@ private fun HolidayRow(h: Holiday) {
             if (h.dayOff) Text("frei", style = MaterialTheme.typography.labelMedium, color = c)
         }
         DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem(text = { Text("Diesen Tag ausblenden") }, onClick = {
+            DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Diesen Tag ausblenden") }, onClick = {
                 menu = false; setPrefs(Store.prefs.copy(holHidden = Store.prefs.holHidden + h.key))
             })
-            if (h.kind != "extra") DropdownMenuItem(text = { Text("Alle „${Holidays.KINDS.firstOrNull { it.first == h.kind }?.second}“ ausblenden") }, onClick = {
+            if (h.kind != "extra") DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Alle „${Holidays.KINDS.firstOrNull { it.first == h.kind }?.second}“ ausblenden") }, onClick = {
                 menu = false; setPrefs(Store.prefs.copy(holKinds = Store.prefs.holKinds - h.kind))
             })
         }

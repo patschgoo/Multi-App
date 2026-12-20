@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -144,7 +145,7 @@ private fun FileRow(
             sub()
         }
         end?.invoke()
-        if (sel) Icon(Icons.Rounded.CheckCircle, "Ausgewählt", Modifier.padding(start = 6.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
+        if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 6.dp))
     }
 }
 
@@ -275,20 +276,8 @@ fun ArchiveRows(files: List<File>, sums: Map<String, ArchiveOps.Summary?>, selec
                         TestMark(test)
                     }
                 },
-                end = {
-                    if (selected.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedIconButton(onClick = { onExtract(f) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Unarchive, "Entpacken", Modifier.size(20.dp)) }
-                        Box {
-                            var menu by remember { mutableStateOf(false) }
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
-                            DropdownMenu(menu, { menu = false }) {
-                                ArchiveAct.entries.forEach { a ->
-                                    DropdownMenuItem(text = { Text(a.label) }, onClick = { menu = false; onAct(f, a) })
-                                }
-                            }
-                        }
-                    }
-                })
+                // no buttons on the row: long-press selects, the bars below and on top do the rest
+                end = null)
         }
     }
 }
@@ -313,7 +302,7 @@ fun ShotGrid(files: List<File>, icon: ((File) -> com.multiapp.data.ShotIndex.App
                     Box(Modifier.fillMaxWidth().aspectRatio(9f / 19f).background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(12))
                         .combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })) {
                         Box(Modifier.fillMaxSize().padding(if (sel) 6.dp else 0.dp)) { Thumb(f, 48.dp, fill = true) }
-                        if (sel) Icon(Icons.Rounded.CheckCircle, "Ausgewählt", Modifier.align(Alignment.TopStart).padding(4.dp).size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                        if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopStart).padding(5.dp), 22.dp, onDark = true)
                         icon?.invoke(f)?.let { a -> Box(Modifier.align(Alignment.BottomEnd).padding(5.dp)) { ShotAppIcon(a, 22.dp) } }
                     }
                     note?.invoke(f)?.let { t ->
@@ -345,7 +334,8 @@ fun DayList(files: List<File>, group: (File) -> String, selected: Set<File>, onC
 
 // ------------------------------------------------------------------------------------------------ Groß
 
-/** Size bars and check boxes; total on top. Ticked files go to the Papierkorb from the selection bar. */
+/** Size bars; total on top. Long-press selects (as in every list), the selection bar puts files into the Papierkorb. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SizeBars(files: List<File>, selected: Set<File>, onClick: (File) -> Unit, onToggle: (File) -> Unit, head: (@Composable () -> Unit)? = null) {
     val max = remember(files) { files.maxOfOrNull { it.length() }?.coerceAtLeast(1) ?: 1L }
@@ -358,8 +348,10 @@ fun SizeBars(files: List<File>, selected: Set<File>, onClick: (File) -> Unit, on
           }
         }
         items(files, key = { it.absolutePath }) { f ->
-            Row(Modifier.fillMaxWidth().clickable { onClick(f) }.padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(f in selected, { onToggle(f) })
+            val sel = f in selected
+            Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onClick(f) }, onLongClick = { onToggle(f) })
+                .then(if (sel) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .6f)) else Modifier)
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(10)), contentAlignment = Alignment.Center) {
                     val media = FileOps.kind(f).let { it == Kind.IMAGE || it == Kind.VIDEO }
                     if (media) Thumb(f, 40.dp, fill = true) else Thumb(f, 40.dp)
@@ -373,6 +365,7 @@ fun SizeBars(files: List<File>, selected: Set<File>, onClick: (File) -> Unit, on
                         Box(Modifier.fillMaxWidth((f.length().toFloat() / max).coerceIn(.02f, 1f)).fillMaxHeight().background(Color(0xFFFFB68A), rs(3)))
                     }
                 }
+                if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 10.dp))
             }
         }
     }
@@ -475,8 +468,8 @@ fun TrashByDay(items: List<TrashItem>, busy: Boolean, grid: Boolean, onRestore: 
                                 LeftPill(i)
                                 IconButton(enabled = !busy, onClick = { onRestore(i) }) { Icon(Icons.Rounded.Restore, "Wiederherstellen") }
                                 DropdownMenu(menu, { menu = false }) {
-                                    DropdownMenuItem(text = { Text("Wiederherstellen") }, onClick = { menu = false; onRestore(i) })
-                                    DropdownMenuItem(text = { Text("Endgültig löschen") }, onClick = { menu = false; onDelete(i) })
+                                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Restore, null) }, text = { Text("Wiederherstellen") }, onClick = { menu = false; onRestore(i) })
+                                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.DeleteForever, null) }, text = { Text("Endgültig löschen") }, onClick = { menu = false; onDelete(i) })
                                 }
                             }
                         }
@@ -509,8 +502,8 @@ private fun TrashGridBody(items: List<TrashItem>, busy: Boolean, onRestore: (Tra
                 }
                 Text(trashName(i), Modifier.padding(top = 3.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text("Wiederherstellen") }, onClick = { menu = false; onRestore(i) })
-                    DropdownMenuItem(text = { Text("Endgültig löschen") }, onClick = { menu = false; onDelete(i) })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Restore, null) }, text = { Text("Wiederherstellen") }, onClick = { menu = false; onRestore(i) })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.DeleteForever, null) }, text = { Text("Endgültig löschen") }, onClick = { menu = false; onDelete(i) })
                 }
             }
         }

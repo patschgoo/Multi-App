@@ -255,22 +255,22 @@ private fun QrHistory(nav: Nav, onClose: () -> Unit, onLeave: () -> Unit) {
                                 Text(e.raw, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             }
                             DropdownMenu(menu, { menu = false }) {
-                                if (url) DropdownMenuItem(text = { Text("Öffnen") }, onClick = {
+                                if (url) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) }, text = { Text("Öffnen") }, onClick = {
                                     menu = false
                                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(e.raw))) }.onFailure { toast(ctx, "Keine App gefunden") }
                                 })
-                                DropdownMenuItem(text = { Text("Kopieren") }, onClick = {
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, text = { Text("Kopieren") }, onClick = {
                                     menu = false
                                     (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                                         .setPrimaryClip(android.content.ClipData.newPlainText("QR", e.raw))
                                     toast(ctx, "Kopiert")
                                 })
-                                DropdownMenuItem(text = { Text("Teilen") }, onClick = {
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Share, null) }, text = { Text("Teilen") }, onClick = {
                                     menu = false
                                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, e.raw), "Teilen")) }
                                 })
-                                DropdownMenuItem(text = { Text("Als Notiz speichern") }, onClick = { menu = false; onLeave(); nav.jump(Mod.NOTIZEN, "text:" + e.raw) })
-                                DropdownMenuItem(text = { Text("Aus dem Verlauf löschen") }, onClick = { menu = false; QrScanner.forget(ctx, e) })
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.StickyNote2, null) }, text = { Text("Als Notiz speichern") }, onClick = { menu = false; onLeave(); nav.jump(Mod.NOTIZEN, "text:" + e.raw) })
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Aus dem Verlauf löschen") }, onClick = { menu = false; QrScanner.forget(ctx, e) })
                             }
                         }
                     }

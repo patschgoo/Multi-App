@@ -151,6 +151,7 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 - Tasks can be imported from text or the share menu, and taken over from Google Tasks (Takeout), Todoist, TickTick and any CSV list (see Backup › From other apps). Pasting several lines into the input makes one task per line.
 - Sort each list on its own (important first, due date, A–Z, newest, oldest), share a list as text, and turn a step into its own task.
 - **Habits (Gewohnheiten):** tick once a day or on chosen weekdays, with streak 🔥, best streak and 30-day rate, the last 7 days to fix, and an optional daily reminder with "Erledigt".
+- Long-press selects several tasks: important, share, select all, Papierkorb on top; done, date, list and Mein Tag below.
 - Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 7 days under ⋮ › Papierkorb. ⋮ › Erledigte aufräumen moves all done tasks of the list there at once; optionally they move there by themselves after 90 days.
 
 </details>
@@ -171,6 +172,7 @@ Quick notes and checklists that save as you type and can't get lost.
 - Templates (packing list, shopping, moving, meeting, week plan, recipe) and your own templates.
 - Undo and redo while typing, earlier versions, and a 30-day trash with undo.
 - Note reminders, and .txt/.md files or whole folders can be imported. Notes come over from Simple Notepad, Google Keep, Evernote, ColorNote, Notion and Obsidian (see Backup › From other apps).
+- Long-press selects several notes: share, select all, Papierkorb (with undo), and below folder, colour and pin.
 - Checklist tools (check or uncheck all, done to the bottom, delete done) and search and replace with a word and character count.
 
 </details>
@@ -190,7 +192,8 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **Filter:** one "Filter" chip per type opens storage, kind and size; active filters show as chips next to it.
 - **Music library** (Files › Audio): shelves (Weiterhören, Zuletzt gespielt, Hörbücher und Podcasts, Neu, Meistgespielt) and tabs for tracks, albums, artists, folders and playlists. Ringtones are hidden, albums play in track order (with an offer to rename files from their tags), covers come from the files or the folder, or pick your own. A big player with shuffle, repeat, sleep timer, speed, equalizer and an editable queue. Audiobooks and podcasts are detected (your choice how), remember their place and skip ±30 s. Automatic and own playlists, M3U import and export.
 - **Documents** (Files › Dokumente): an overview with recent files, types, favourites, project folders and all documents (or list/grid), tidy names, own tags, a full-text search inside PDF, Word, sheets, slides and text (indexed on the phone only), a lock badge and "In den Tresor" for files that look like passwords or keys (checked offline, nothing is sent), and empty files greyed out with an optional clean-up.
-- **View:** sort by name, date, size or type, hidden files, and a grid with thumbnails. Invert a selection, and send a PDF or picture to the Werkzeuge or any files into the Tresor.
+- **View:** sort by name, date, size or type, hidden files, and a grid with thumbnails.
+- **Selecting:** long-press selects in every list in the app (files, photos, documents, music, notes, tasks, apps, Tresor); single big things (a series, an album, a start tile) open a menu instead. Every row shows a circle while selecting. The top bar is always star (where there are favourites), share, select all, Papierkorb and ⋮; the bottom bar has up to three actions that fit what is selected (Entpacken for archives, Installieren for APKs, Bearbeiten for one PDF or picture …) and "Mehr" for the rest as a list. Moving to the Papierkorb shows "Rückgängig" instead of asking; only Galerie and Dokumente ask first, with the same question. Every ⋮ menu row has an icon, and "Hilfe zu …" is always last.
 - **Storage warning:** at 90 % full the Dateien tile says so.
 - **Arrange the overview** like the start page: long-press it to drag tiles and hide or move parts (storage, each SD card or USB stick, tiles, Scannen and Netzwerk, Zuletzt). "Dateien anpassen" (also in Einstellungen › Dateien) sets 3, 4 or 5 tiles per row, counts on or off, all storages in one compact card, how many recent files show, and Scannen and Netzwerk as cards, tiles or top-bar icons.
 - **Built-in viewers:** almost every file opens inside the app, see [Reader and viewers](#user-content-reader).
@@ -334,7 +337,7 @@ All photos and videos on the phone, offline, like Google Gallery.
 - **Viewing:** swipe, pinch or double-tap to zoom, moving GIFs, slideshow, star as favourite, info with date, size, resolution, camera data and the place (opens your map app).
 - **Videos** play right there with position, pause and sound on/off; cut the start and end off as a new video (no re-encoding).
 - **Editing:** crop (free, original, 1:1, 4:3, 16:9 …), turn, mirror, Automatisch, 11 looks (Lebendig, Warm, Schwarzweiß, Sepia, Vintage …) and sliders for light, contrast, colour and warmth. Saves a copy, or replaces the photo.
-- **Choose several** (long press, or a whole day at once): share, favourite, Papierkorb, move or copy to an album (or a new one), collage of 2 to 9 photos, share as PDF.
+- **Choose several** (long press, or a whole day at once): favourite, share, select all and Papierkorb on top (asks first); move to an album, collage of 2 to 9 photos and share as PDF below, plus copy to an album and Tresor under "Mehr".
 - **Papierkorb:** Android's own, 30 days, restore or delete for good, empty it.
 - **For other apps:** the camera's preview (and any app that opens a photo or video) can open Multi-App Galerie; pick „Immer“ to make it the standard. Other apps can also edit or choose photos through it. Whether the camera lets you choose depends on the camera app (Samsung's always opens its own gallery).
 - **Fotos or Alben first:** ⋮ › Galerie-Einstellungen › „Beim Öffnen zeigen“ (Fotos, Alben or the one you used last).

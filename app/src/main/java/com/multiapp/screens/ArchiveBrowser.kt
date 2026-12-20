@@ -202,14 +202,9 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
 
     Scaffold(
         topBar = {
-            if (selected.isNotEmpty()) TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                navigationIcon = { IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Rounded.Close, "Auswahl aufheben") } },
-                title = { com.multiapp.ui.TitleText("${selected.size} ausgewählt") },
-                actions = {
-                    IconButton(onClick = { selected = items.map { it.path }.toSet() }) { Icon(Icons.Rounded.SelectAll, "Alle auswählen") }
-                    IconButton(onClick = { extract(selected) }) { Icon(Icons.Rounded.Unarchive, "Auswahl entpacken") }
-                },
+            if (selected.isNotEmpty()) com.multiapp.ui.SelTopBar(
+                selected.size, onClose = { selected = emptySet() },
+                onSelectAll = { selected = items.map { it.path }.toSet() },
             ) else TopAppBar(
                 navigationIcon = { IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = {
@@ -227,6 +222,12 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
                     TextButton(enabled = entries != null, onClick = { extract(null) }) { Text("Alles entpacken") }
                 },
             )
+        },
+        bottomBar = {
+            // the main action for picked entries sits below, like in Dateien
+            if (selected.isNotEmpty()) com.multiapp.ui.SelBar(listOf(
+                com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "Entpacken") { extract(selected) },
+            ), title = selected.singleOrNull()?.substringAfterLast('/') ?: "${selected.size} Einträge")
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -284,6 +285,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
                                     Text(if (it.isDir) "Ordner" + (if (it.size > 0) " · " + fmtSize(it.size) else "") else if (it.size >= 0) fmtSize(it.size) else "",
                                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
+                                if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel)
                             }
                         }
                     }

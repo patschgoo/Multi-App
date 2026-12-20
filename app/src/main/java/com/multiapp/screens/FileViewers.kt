@@ -1,5 +1,11 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.DataObject
+import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Wallpaper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -208,14 +214,14 @@ fun ImageViewer(start: File, onClose: (changed: Boolean) -> Unit) {
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr", tint = Color.White) }
                     DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text("Als Hintergrund / Kontaktbild …") }, onClick = {
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Wallpaper, null) }, text = { Text("Als Hintergrund / Kontaktbild …") }, onClick = {
                             menu = false
                             runCatching {
                                 ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_ATTACH_DATA).setDataAndType(FileOps.uri(ctx, cur), "image/*")
                                     .putExtra("mimeType", "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Bild verwenden als"))
                             }
                         })
-                        DropdownMenuItem(text = { Text("In anderer App öffnen") }, onClick = { menu = false; FileOps.open(ctx, cur) })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) }, text = { Text("In anderer App öffnen") }, onClick = { menu = false; FileOps.open(ctx, cur) })
                     }
                 }
             }
@@ -316,11 +322,11 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
                     var m by remember { mutableStateOf(false) }
                     IconButton(onClick = { m = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                     DropdownMenu(m, { m = false }) {
-                        DropdownMenuItem(text = { Text(if (wrap) "Zeilennummern (ohne Umbruch)" else "Zeilen umbrechen") }, onClick = { m = false; wrap = !wrap })
-                        DropdownMenuItem(text = { Text("In anderer App öffnen") }, onClick = { m = false; FileOps.open(ctx, file) })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FormatListNumbered, null) }, text = { Text(if (wrap) "Zeilennummern (ohne Umbruch)" else "Zeilen umbrechen") }, onClick = { m = false; wrap = !wrap })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) }, text = { Text("In anderer App öffnen") }, onClick = { m = false; FileOps.open(ctx, file) })
                         if (onRead != null && !dirty && file.extension.lowercase() in setOf("txt", "md", "markdown"))
-                            DropdownMenuItem(text = { Text("Im Lesemodus öffnen") }, onClick = { m = false; onRead() })
-                        if (file.extension.lowercase() == "json") DropdownMenuItem(text = { Text("JSON übersichtlich formatieren") }, onClick = {
+                            DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.AutoStories, null) }, text = { Text("Im Lesemodus öffnen") }, onClick = { m = false; onRead() })
+                        if (file.extension.lowercase() == "json") DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.DataObject, null) }, text = { Text("JSON übersichtlich formatieren") }, onClick = {
                             m = false
                             val t = value.text.trim()
                             runCatching { if (t.startsWith("[")) org.json.JSONArray(t).toString(2) else org.json.JSONObject(t).toString(2) }
@@ -328,7 +334,7 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
                         })
                         if (com.multiapp.data.Voice.readAloud) {
                             val reading = com.multiapp.data.Speaker.active && com.multiapp.data.Speaker.source == "file:${file.path}"
-                            DropdownMenuItem(text = { Text(if (reading) "Vorlesen beenden" else "Vorlesen") }, onClick = {
+                            DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.RecordVoiceOver, null) }, text = { Text(if (reading) "Vorlesen beenden" else "Vorlesen") }, onClick = {
                                 m = false
                                 if (reading) com.multiapp.data.Speaker.stop() else com.multiapp.data.Speaker.read(ctx, value.text, file.name, "file:${file.path}")
                             })

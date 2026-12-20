@@ -1,5 +1,12 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.TableRows
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.app.Activity
 import android.content.Intent
@@ -51,6 +58,12 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.PhotoAlbum
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.FlipToBack
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
@@ -217,6 +230,7 @@ fun GalleryScreen(
     var sel by remember { mutableStateOf(setOf<Long>()) }
     var menu by remember { mutableStateOf(false) }
     var selMenu by remember { mutableStateOf(false) }
+    var askTrash by remember { mutableStateOf(false) }
     var pickAlbum by remember { mutableStateOf<Boolean?>(null) } // true = move, false = copy
     var foldersDialog by remember { mutableStateOf(false) }
     var settingsDialog by remember { mutableStateOf(false) }
@@ -311,57 +325,62 @@ fun GalleryScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            // Galerie's own main actions below, the rest under „Mehr“
+            if (sel.isNotEmpty() && !inTrash) {
+                val photos = selected.count { !it.video }
+                com.multiapp.ui.SelBar(listOf(
+                    com.multiapp.ui.SelAction(Icons.Rounded.PhotoAlbum, "In Album") { pickAlbum = true },
+                    com.multiapp.ui.SelAction(Icons.Rounded.Dashboard, "Collage", enabled = photos in 2..9) {
+                        scope.launch {
+                            val uri = withContext(Dispatchers.IO) { Gallery.collage(ctx, selected) }
+                            if (uri != null) { sel = emptySet(); reload(); snackbar.showSnackbar("Collage im Ordner „Collagen“ gespeichert") }
+                            else toast(ctx, "Collage konnte nicht erstellt werden")
+                        }
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.PictureAsPdf, "Als PDF", enabled = photos > 0) {
+                        scope.launch {
+                            toast(ctx, "PDF wird vorbereitet")
+                            val f = withContext(Dispatchers.IO) { Gallery.pdf(ctx, selected) }
+                            if (f != null) com.multiapp.data.FileOps.share(ctx, listOf(f)) else toast(ctx, "Fehler beim Teilen")
+                        }
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.ContentCopy, "In Album kopieren") { pickAlbum = false },
+                    com.multiapp.ui.SelAction(Icons.Rounded.Lock, "In den Tresor") {
+                        val paths = selected.mapNotNull { it.path.takeIf { p -> p.isNotBlank() } }
+                        if (paths.isNotEmpty()) { sel = emptySet(); nav.jump(Mod.TRESOR, "add:" + paths.joinToString("\n")) }
+                    },
+                ), title = if (selected.size == 1) selected[0].name else "${selected.size} Elemente")
+            }
+        },
         topBar = {
-            if (sel.isNotEmpty()) TopAppBar(
-                title = { com.multiapp.ui.TitleText("${sel.size} ausgewählt") },
-                navigationIcon = { IconButton(onClick = { sel = emptySet() }) { Icon(Icons.Rounded.Close, "Auswahl aufheben") } },
-                actions = {
-                    if (inTrash) {
-                        IconButton(onClick = {
-                            runner.run("restore", { Gallery.restore(ctx, selected) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "Elemente aus dem Papierkorb wiederhergestellt.") }
-                        }) { Icon(Icons.Rounded.Restore, "Wiederherstellen") }
-                        IconButton(onClick = {
-                            confirm = "${selected.size} Elemente endgültig löschen? Das kann nicht rückgängig gemacht werden." to {
-                                runner.run("delete", { Gallery.deleteForever(ctx, selected) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "Elemente wurden gelöscht.") }
-                            }
-                        }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
-                    } else {
-                        IconButton(onClick = { Gallery.share(ctx, selected) }) { Icon(Icons.Rounded.Share, "Teilen") }
-                        val allFav = selected.isNotEmpty() && selected.all { Gallery.isFav(it) }
-                        IconButton(onClick = { Gallery.toggleFav(selected, !allFav); if (!allFav) toast(ctx, "Zu Favoriten hinzugefügt") }) {
-                            Icon(if (allFav) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (allFav) "Aus Favoriten entfernen" else "Zu Favoriten")
+            if (sel.isNotEmpty()) {
+                // the same order in every area: Favorit, Teilen, Alle auswählen, Papierkorb, ⋮
+                val allFav = selected.isNotEmpty() && selected.all { Gallery.isFav(it) }
+                com.multiapp.ui.SelTopBar(sel.size, onClose = { sel = emptySet() },
+                    fav = if (inTrash) null else allFav, onFav = { Gallery.toggleFav(selected, !allFav); if (!allFav) toast(ctx, "Zu Favoriten hinzugefügt") },
+                    onShare = if (inTrash) null else { { Gallery.share(ctx, selected) } },
+                    onSelectAll = { sel = shown.map { it.id }.toSet() },
+                    onDelete = if (inTrash) null else { {
+                        // Galerie asks first, with the same question as Dokumente
+                        askTrash = true
+                    } } else null,
+                    extra = {
+                        if (inTrash) {
+                            IconButton(onClick = {
+                                runner.run("restore", { Gallery.restore(ctx, selected) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "Elemente aus dem Papierkorb wiederhergestellt.") }
+                            }) { Icon(Icons.Rounded.Restore, "Wiederherstellen") }
+                            IconButton(onClick = {
+                                confirm = "${selected.size} Elemente endgültig löschen? Das kann nicht rückgängig gemacht werden." to {
+                                    runner.run("delete", { Gallery.deleteForever(ctx, selected) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "Elemente wurden gelöscht.") }
+                                }
+                            }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
                         }
-                        IconButton(onClick = { toTrash(selected) }) { Icon(Icons.Rounded.Delete, "In den Papierkorb") }
-                    }
-                    Box {
-                        IconButton(onClick = { selMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
-                        DropdownMenu(selMenu, { selMenu = false }) {
-                            DropdownMenuItem(text = { Text("Alle auswählen") }, onClick = { selMenu = false; sel = shown.map { it.id }.toSet() })
-                            if (!inTrash) {
-                                DropdownMenuItem(text = { Text("In Album verschieben") }, onClick = { selMenu = false; pickAlbum = true })
-                                DropdownMenuItem(text = { Text("In Album kopieren") }, onClick = { selMenu = false; pickAlbum = false })
-                                val photos = selected.count { !it.video }
-                                DropdownMenuItem(text = { Text("Collage erstellen") }, enabled = photos in 2..9, onClick = {
-                                    selMenu = false
-                                    scope.launch {
-                                        val uri = withContext(Dispatchers.IO) { Gallery.collage(ctx, selected) }
-                                        if (uri != null) { sel = emptySet(); reload(); snackbar.showSnackbar("Collage im Ordner „Collagen“ gespeichert") }
-                                        else toast(ctx, "Collage konnte nicht erstellt werden")
-                                    }
-                                })
-                                DropdownMenuItem(text = { Text("Als PDF teilen") }, enabled = photos > 0, onClick = {
-                                    selMenu = false
-                                    scope.launch {
-                                        toast(ctx, "PDF wird vorbereitet")
-                                        val f = withContext(Dispatchers.IO) { Gallery.pdf(ctx, selected) }
-                                        if (f != null) com.multiapp.data.FileOps.share(ctx, listOf(f)) else toast(ctx, "Fehler beim Teilen")
-                                    }
-                                })
-                            }
-                        }
-                    }
-                },
-            ) else TopAppBar(
+                    },
+                    menu = { close ->
+                        com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); sel = shown.map { it.id }.toSet() - sel }
+                    })
+            } else TopAppBar(
                 title = { com.multiapp.ui.TitleText(title) },
                 navigationIcon = { IconButton(onClick = { if (find != null) find = null else if (view != null) view = null else if (chipOn) filter = 0 else (onBack ?: { nav.back() })() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 actions = {
@@ -375,20 +394,20 @@ fun GalleryScreen(
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
                             if (view?.startsWith("album:") == true) shown.firstOrNull()?.let { m ->
-                                DropdownMenuItem(text = { Text("Ordner ausblenden") }, onClick = { menu = false; Gallery.setHidden(m.folder, true); view = null })
-                                DropdownMenuItem(text = { Text("Ordner in den Papierkorb") }, onClick = {
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Ordner ausblenden") }, onClick = { menu = false; Gallery.setHidden(m.folder, true); view = null })
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Ordner in den Papierkorb") }, onClick = {
                                     menu = false
                                     confirm = "Alle ${shown.size} Elemente von „${m.bucket}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(shown) { view = null } }
                                 })
                             }
                             if (tab == 0 || view != null) {
-                                DropdownMenuItem(text = { Text("Größere Vorschau") }, enabled = prefs.galCols > 2, onClick = { menu = false; Store.prefs = prefs.copy(galCols = prefs.galCols - 1); Store.save() })
-                                DropdownMenuItem(text = { Text("Kleinere Vorschau") }, enabled = prefs.galCols < 6, onClick = { menu = false; Store.prefs = prefs.copy(galCols = prefs.galCols + 1); Store.save() })
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ZoomIn, null) }, text = { Text("Größere Vorschau") }, enabled = prefs.galCols > 2, onClick = { menu = false; Store.prefs = prefs.copy(galCols = prefs.galCols - 1); Store.save() })
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ZoomOut, null) }, text = { Text("Kleinere Vorschau") }, enabled = prefs.galCols < 6, onClick = { menu = false; Store.prefs = prefs.copy(galCols = prefs.galCols + 1); Store.save() })
                             }
-                            if (tab == 1 && view == null) DropdownMenuItem(text = { Text("Alben sortieren") }, onClick = { menu = false; sortDialog = true })
-                            DropdownMenuItem(text = { Text("Ordneroptionen") }, onClick = { menu = false; foldersDialog = true })
-                            DropdownMenuItem(text = { Text("Galerie-Einstellungen") }, onClick = { menu = false; settingsDialog = true })
-                            if (onFiles != null && view == null) DropdownMenuItem(text = { Text("Als Dateiliste") }, onClick = { menu = false; onFiles() })
+                            if (tab == 1 && view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.SwapVert, null) }, text = { Text("Alben sortieren") }, onClick = { menu = false; sortDialog = true })
+                            DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Tune, null) }, text = { Text("Ordneroptionen") }, onClick = { menu = false; foldersDialog = true })
+                            DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Settings, null) }, text = { Text("Galerie-Einstellungen") }, onClick = { menu = false; settingsDialog = true })
+                            if (onFiles != null && view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TableRows, null) }, text = { Text("Als Dateiliste") }, onClick = { menu = false; onFiles() })
                             HelpMenuItem(if (embedded) Mod.DATEIEN else Mod.GALERIE) { menu = false }
                         }
                     }
@@ -505,6 +524,7 @@ fun GalleryScreen(
         },
         confirmButton = { TextButton(onClick = { sortDialog = false }) { Text("Fertig") } },
     )
+    if (askTrash) com.multiapp.ui.TrashAskDialog(selected.size, { askTrash = false }) { askTrash = false; toTrash(selected) }
     confirm?.let { (text, action) ->
         com.multiapp.ui.ConfirmDialog("Sicher?", text, "Ja", { confirm = null }) { confirm = null; action() }
     }
@@ -634,8 +654,8 @@ private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) ->
                     if (!a.folder.startsWith(primary)) Icon(Icons.Rounded.SdCard, "Ordner ist auf SD-Karte oder USB-Stick", tint = Color.White,
                         modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(20.dp))
                     DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text("Ausblenden") }, onClick = { menu = false; onHide(a) })
-                        DropdownMenuItem(text = { Text("Ordner in den Papierkorb") }, onClick = { menu = false; onTrash(a) })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Ausblenden") }, onClick = { menu = false; onHide(a) })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Ordner in den Papierkorb") }, onClick = { menu = false; onTrash(a) })
                     }
                 }
                 Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp))

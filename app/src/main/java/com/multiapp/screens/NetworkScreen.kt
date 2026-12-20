@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Edit
 import com.multiapp.ui.rs
 import android.Manifest
 import android.net.Uri
@@ -133,13 +135,13 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
                                 IconButton(onClick = { menuFor = c.id }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                                 DropdownMenu(menuFor == c.id, { menuFor = null }) {
                                     val bm = "net:${c.id}"
-                                    DropdownMenuItem(text = { Text(if (bm in Store.prefs.bookmarks) "Lesezeichen entfernen" else "Als Lesezeichen (Dateien-Start)") }, onClick = {
+                                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Bookmark, null) }, text = { Text(if (bm in Store.prefs.bookmarks) "Lesezeichen entfernen" else "Als Lesezeichen (Dateien-Start)") }, onClick = {
                                         menuFor = null
                                         val p = Store.prefs
                                         setPrefs(p.copy(bookmarks = if (bm in p.bookmarks) p.bookmarks - bm else p.bookmarks + bm))
                                     })
-                                    DropdownMenuItem(text = { Text("Bearbeiten") }, onClick = { menuFor = null; editing = c })
-                                    DropdownMenuItem(text = { Text("Löschen") }, onClick = { menuFor = null; deleting = c })
+                                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Edit, null) }, text = { Text("Bearbeiten") }, onClick = { menuFor = null; editing = c })
+                                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Löschen") }, onClick = { menuFor = null; deleting = c })
                                 }
                             }
                         }
