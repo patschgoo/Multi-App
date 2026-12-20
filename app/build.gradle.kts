@@ -112,6 +112,9 @@ dependencies {
     val media3 = "1.5.1"
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    // Werkzeuge › Videos › Verkleinern (picked 14A): re-encode offline with the phone's own encoder
+    implementation("androidx.media3:media3-transformer:$media3")
+    implementation("androidx.media3:media3-effect:$media3")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
         // bcprov-jdk18on (from smbj/jsch) already has the same classes
         exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")

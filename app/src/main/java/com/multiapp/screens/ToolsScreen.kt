@@ -128,6 +128,7 @@ private fun VideoTools(nav: Nav, onBack: () -> Unit) {
             val acts = if (!photos) listOf(
                 ChosenAction(Icons.Rounded.ContentCut, "Kürzen") { VideoStudio.open(listOf(chosen.first()), "trim") },
                 ChosenAction(Icons.Rounded.Gif, "Als GIF") { VideoStudio.open(listOf(chosen.first()), "gif") },
+                ChosenAction(Icons.Rounded.MoreHoriz, "Mehr") { VideoStudio.open(listOf(chosen.first()), "more") },
             ) else listOf(
                 ChosenAction(Icons.Rounded.Gif, "GIF aus Fotos") {
                     if (chosen.size >= 2) VideoStudio.open(chosen, "gif") else toast(ctx, "Mindestens zwei Fotos wählen")

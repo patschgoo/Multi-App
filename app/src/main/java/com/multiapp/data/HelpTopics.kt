@@ -90,6 +90,7 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Mehr Werkzeuge: PDF verkleinern, Passwort setzen/entfernen, Seitenzahlen und Wasserzeichen, PDF → Bilder, Bilder → PDF, Text herausziehen; Bilder: Format umwandeln, Text/Wasserzeichen, Verpixeln, Nebeneinander; Videos: Ton als M4A, ohne Ton, verkleinern, drehen",
         "Eigene Auswahl für Fotos und Videos (wie die Galerie): Alle, Kamera, Screenshots, WhatsApp, Alben, Suche; tippen wählt mit Nummer, halten zeigt groß, halten und ziehen wählt alles dazwischen; oben „Aus Dateien oder Cloud …“",
         "Eigene Auswahl für andere Dateien (wie Dateien): Pfad, Speicher, Typ-Chips, Kreise rechts; „Cloud oder andere App …“ öffnet Androids Auswahl",
         "Werkzeuge › Bilder zeigt gleich die neuesten Fotos (Verkleinern, Zuschneiden, Drehen, Standort weg, Mehr); Werkzeuge › Videos die neuesten Videos (Kürzen, Als GIF) und „Fotos für GIF“",
@@ -355,6 +356,9 @@ object Help {
             "Unterschreiben" to "Unterschrift mit dem Finger zeichnen (bleibt nur auf dem Handy gespeichert), Seite wählen, Unterschrift hinschieben und in der Größe anpassen.",
             "Formulare" to "Ausfüllbare PDF-Formulare: Textfelder, Kästchen und Auswahllisten. „Fixieren“ macht daraus normalen Text, der sich nicht mehr ändern lässt.",
             "Bilder" to "Ein Bild zuschneiden (frei oder 1:1, 4:3, 3:2, 16:9, 9:16) und drehen, oder viele auf einmal verkleinern (Prozent oder höchstens 1080/1600/2048 Pixel), als JPG, PNG oder WebP mit wählbarer Qualität.",
+            "Mehr PDF-Werkzeuge" to "Verkleinern (Bilder darin kleiner, Text bleibt Text; oder ganze Seiten als Bild), Passwort setzen oder entfernen (AES-256), Seitenzahlen und Wasserzeichen wie „KOPIE“, PDF → Bilder (JPG oder PNG je Seite), Bilder → PDF (A4, Letter oder wie das Bild) und Text herausziehen (kopieren, teilen, als .txt; bei Scans mit Texterkennung auf dem Handy).",
+            "Bilder › Mehr" to "Format umwandeln (z. B. HEIC → JPG), Text oder Wasserzeichen an eine von 9 Stellen oder schräg über das ganze Bild, Verpixeln (Rechtecke über Gesichter oder Kennzeichen ziehen) und zwei Bilder neben- oder untereinander zu einem.",
+            "Videos › Mehr" to "Ton als M4A (in Musik/Multi-App), Kopie ohne Ton, Drehen (alles ohne Qualitätsverlust) und Verkleinern auf 1080p, 720p oder 480p (neu kodiert, dauert etwa so lange wie das Video). Auch in Galerie und Dateien: ein Video auswählen › Kürzen oder Als GIF › oben „Mehr“.",
             "Standort entfernen" to "„Standort entfernen“ löscht nur die GPS-Daten, Bild und Qualität bleiben gleich. „Alle Daten“ entfernt auch Kamera, Datum und Co. Gut vor dem Teilen.",
             "Wo landet was" to "PDFs in Dokumente/Multi-App/PDF, Bilder in Bilder/Multi-App. Das Original bleibt immer unverändert. Danach direkt Öffnen oder Teilen.",
             "Dokument scannen" to "Öffnet den Scanner (siehe „Scanner“).",
