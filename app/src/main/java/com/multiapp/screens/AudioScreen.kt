@@ -166,7 +166,11 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
         onQueue = { Music.enqueue(ctx, listOf(it)); toast(ctx, "Zur Warteschlange hinzugefügt") },
         onPlaylist = { addTo = listOf(it.absolutePath) },
         onAlbum = { f -> AudioLib.track(f)?.let { page = APage.Album(it.albumKey) } },
+        onPlaylistMany = { l -> addTo = l.map { it.absolutePath } },
     )
+    // a selection belongs to the page it was made on
+    LaunchedEffect(page) { AudioSel.clear() }
+    BackHandler(enabled = AudioSel.on && page == null) { AudioSel.clear() }
 
     page?.let { p ->
         when (p) {
@@ -184,7 +188,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
+            if (AudioSel.on) AudioSelTop() else TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = { IconButton(onClick = { if (search != null) search = null else if (filtered) clearFilters() else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = { com.multiapp.ui.TitleText(if (onFiles != null) "Audio" else "Musik") },
@@ -212,7 +216,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
                 },
             )
         },
-        bottomBar = { if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
+        bottomBar = { if (AudioSel.on) AudioSelBottom(actions) else if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             val q = search
@@ -267,7 +271,64 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
     newList?.let { paths -> NameDialog("Neue Playlist", "") { n -> newList = null; if (!n.isNullOrBlank()) { AudioLib.addPlaylist(ctx, n, paths); toast(ctx, "Playlist „${n.trim()}“ gespeichert") } } }
 }
 
-private class TrackActions(val onNext: (File) -> Unit, val onQueue: (File) -> Unit, val onPlaylist: (File) -> Unit, val onAlbum: ((File) -> Unit)?)
+private class TrackActions(val onNext: (File) -> Unit, val onQueue: (File) -> Unit, val onPlaylist: (File) -> Unit, val onAlbum: ((File) -> Unit)?,
+                           val onPlaylistMany: (List<File>) -> Unit = { l -> l.firstOrNull()?.let(onPlaylist) })
+
+/** Selected titles (long-press, as in every list); shared by the start page and the album, artist and playlist pages. */
+private object AudioSel {
+    var paths by mutableStateOf(setOf<String>())
+    /** the titles the open page shows, for „Alle auswählen“ (read only on tap) */
+    var shown: List<AudioLib.Track> = emptyList()
+    val on: Boolean get() = paths.isNotEmpty()
+    fun toggle(p: String) { paths = if (p in paths) paths - p else paths + p }
+    fun clear() { paths = emptySet() }
+}
+
+/** The selection bar on top: Favorit, Teilen, Alle auswählen, Papierkorb, ⋮ (as everywhere). */
+@Composable
+private fun AudioSelTop() {
+    val ctx = LocalContext.current
+    val files = AudioSel.paths.map { File(it) }
+    val allFav = AudioSel.paths.all { it in AudioLib.user.fav }
+    com.multiapp.ui.SelTopBar(files.size, onClose = { AudioSel.clear() },
+        fav = allFav, onFav = { files.forEach { f -> if ((f.absolutePath in AudioLib.user.fav) == allFav) AudioLib.toggleFav(ctx, f) } },
+        onShare = { com.multiapp.data.FileOps.share(ctx, files) },
+        onSelectAll = { AudioSel.paths = AudioSel.shown.map { it.path }.toSet() },
+        onDelete = {
+            AudioSel.clear()
+            com.multiapp.ui.trashWithUndo(ctx, files) { kotlin.concurrent.thread { runCatching { AudioLib.scan(ctx) } } }
+        },
+        menu = { close ->
+            com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); AudioSel.paths = AudioSel.shown.map { it.path }.toSet() - AudioSel.paths }
+        })
+}
+
+/** The bar below: Abspielen, Warteschlange, Playlist, Mehr (Als Nächstes, gehört, Zum Album, order in an own playlist). */
+@Composable
+private fun AudioSelBottom(actions: TrackActions, playlist: String? = null, plTracks: List<AudioLib.Track> = emptyList()) {
+    val ctx = LocalContext.current
+    val sel = AudioSel.shown.filter { it.path in AudioSel.paths }.ifEmpty { AudioSel.paths.mapNotNull { AudioLib.track(File(it)) } }
+    val files = sel.map { it.file }
+    val one = sel.singleOrNull()
+    val books = sel.filter { AudioLib.kind(it) != AudioLib.Kind.MUSIC }
+    val plIndex = if (playlist != null && one != null) plTracks.indexOfFirst { it.path == one.path } else -1
+    com.multiapp.ui.SelBar(listOfNotNull(
+        com.multiapp.ui.SelAction(Icons.Rounded.PlayArrow, "Abspielen") { AudioSel.clear(); Music.playQueue(ctx, files, 0) },
+        com.multiapp.ui.SelAction(Icons.AutoMirrored.Rounded.QueueMusic, "Warteschlange") { AudioSel.clear(); Music.enqueue(ctx, files); toast(ctx, "Zur Warteschlange hinzugefügt") },
+        com.multiapp.ui.SelAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Playlist") { AudioSel.clear(); actions.onPlaylistMany(files) },
+        com.multiapp.ui.SelAction(Icons.Rounded.SkipNext, "Als Nächstes abspielen") { AudioSel.clear(); Music.playNext(ctx, files); toast(ctx, "Wird als Nächstes gespielt") },
+        if (books.isNotEmpty()) {
+            val done = books.all { it.path in AudioLib.user.done }
+            com.multiapp.ui.SelAction(Icons.Rounded.CheckCircle, if (done) "Als ungehört markieren" else "Als gehört markieren") { AudioSel.clear(); books.forEach { AudioLib.setDone(ctx, it, !done) } }
+        } else null,
+        if (one != null) actions.onAlbum?.let { go -> com.multiapp.ui.SelAction(Icons.Rounded.Album, "Zum Album") { AudioSel.clear(); go(one.file) } } else null,
+        if (plIndex > 0) com.multiapp.ui.SelAction(Icons.Rounded.ArrowUpward, "Nach oben") { AudioLib.movePl(ctx, playlist!!, plIndex, plIndex - 1) } else null,
+        if (plIndex >= 0 && plIndex < plTracks.lastIndex) com.multiapp.ui.SelAction(Icons.Rounded.ArrowDownward, "Nach unten") { AudioLib.movePl(ctx, playlist!!, plIndex, plIndex + 1) } else null,
+        if (playlist != null && AudioLib.user.playlists.any { it.name == playlist }) com.multiapp.ui.SelAction(Icons.Rounded.RemoveCircleOutline, "Aus Playlist entfernen") {
+            AudioSel.clear(); sel.forEach { AudioLib.removeFrom(ctx, playlist, it.path) }
+        } else null,
+    ), title = one?.title ?: "${sel.size} Titel")
+}
 
 // ------------------------------------------------------------------------------------------------ Start
 
@@ -376,13 +437,16 @@ private fun AlbumGrid(albums: List<AudioLib.Album>, onAlbum: (AudioLib.Album) ->
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = null, art: Boolean = true, onClick: () -> Unit,
-                     extra: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null) {
-    val ctx = LocalContext.current
-    var m by remember { mutableStateOf(false) }
+                     extra: Any? = null) {
     val now = Music.current?.absolutePath == t.path
     val book = AudioLib.kind(t) != AudioLib.Kind.MUSIC
     val prog = if (book) AudioLib.progress(t) else 0f
-    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { m = true }).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+    val selecting = AudioSel.on
+    val sel = t.path in AudioSel.paths
+    // no buttons on the row: long-press selects, the bars on top and below do the rest
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (selecting) AudioSel.toggle(t.path) else onClick() }, onLongClick = { AudioSel.toggle(t.path) })
+        .then(if (sel) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .6f)) else Modifier)
+        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (number != null) Text(if (number > 0) "$number" else "–", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium)
@@ -402,29 +466,13 @@ private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = nu
         if (t.path in AudioLib.user.fav) Icon(Icons.Rounded.Favorite, "Favorit", Modifier.size(16.dp), tint = Color(0xFFE05D8C))
         if (book && t.path in AudioLib.user.done) Icon(Icons.Rounded.CheckCircle, "Gehört", Modifier.padding(start = 6.dp).size(20.dp), tint = Color(0xFF6FCF97))
         else if (t.duration > 0) Text(mmss(t.duration), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Box {
-            IconButton(onClick = { m = true }) { Icon(Icons.Rounded.MoreVert, "Mehr", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-            DropdownMenu(m, { m = false }) {
-                DropdownMenuItem(text = { Text("Als Nächstes abspielen") }, leadingIcon = { Icon(Icons.Rounded.SkipNext, null) }, onClick = { m = false; actions.onNext(t.file) })
-                DropdownMenuItem(text = { Text("Zur Warteschlange") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null) }, onClick = { m = false; actions.onQueue(t.file) })
-                DropdownMenuItem(text = { Text("Zu einer Playlist …") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null) }, onClick = { m = false; actions.onPlaylist(t.file) })
-                val fav = t.path in AudioLib.user.fav
-                DropdownMenuItem(text = { Text(if (fav) "Kein Favorit mehr" else "Favorit") }, leadingIcon = { Icon(if (fav) Icons.Rounded.FavoriteBorder else Icons.Rounded.Favorite, null) },
-                    onClick = { m = false; AudioLib.toggleFav(ctx, t.file) })
-                if (book) {
-                    val done = t.path in AudioLib.user.done
-                    DropdownMenuItem(text = { Text(if (done) "Als ungehört markieren" else "Als gehört markieren") }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) },
-                        onClick = { m = false; AudioLib.setDone(ctx, t, !done) })
-                }
-                actions.onAlbum?.let { go -> DropdownMenuItem(text = { Text("Zum Album") }, leadingIcon = { Icon(Icons.Rounded.Album, null) }, onClick = { m = false; go(t.file) }) }
-                extra?.invoke(this) { m = false }
-            }
-        }
+        if (selecting) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 10.dp))
     }
 }
 
 @Composable
 private fun TrackList(list: List<AudioLib.Track>, actions: TrackActions, onPlay: (Int) -> Unit) {
+    AudioSel.shown = list
     if (list.isEmpty()) { Text("Nichts gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
     LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
         itemsIndexed(list, key = { _, t -> t.path }) { i, t -> TrackRow(t, actions, onClick = { onPlay(i) }) }
@@ -478,15 +526,17 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
     var coverSheet by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf<List<Pair<File, File>>?>(null) }
     BackHandler(onBack = onBack)
+    BackHandler(enabled = AudioSel.on) { AudioSel.clear() }
     val tracks = a.tracks
     val book = tracks.isNotEmpty() && tracks.all { AudioLib.kind(it) != AudioLib.Kind.MUSIC }
     val files = tracks.map { it.file }
+    AudioSel.shown = tracks
     val resume = if (book) tracks.indexOfFirst { it.path !in AudioLib.user.done }.takeIf { it >= 0 } else null
     if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+            if (AudioSel.on) AudioSelTop() else TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = {},
                 actions = {
@@ -502,8 +552,13 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
                             a.folder?.let { d ->
                                 HorizontalDivider()
                                 val cur = AudioLib.user.folderKind[d.absolutePath]
-                                listOf("book" to "Als Hörbuch behandeln", "podcast" to "Als Podcast behandeln", "music" to "Als Musik behandeln").forEach { (k, l) ->
-                                    DropdownMenuItem(text = { Text(l) }, trailingIcon = { if (cur == k) Icon(Icons.Rounded.Check, null) }, onClick = {
+                                // one choice group: "Behandeln als" with a radio per kind (tap the chosen one again = automatisch)
+                                Text("Behandeln als", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp))
+                                listOf(Triple("music", "Musik", Icons.Rounded.MusicNote), Triple("book", "Hörbuch", Icons.Rounded.Headphones),
+                                    Triple("podcast", "Podcast", Icons.Rounded.Podcasts)).forEach { (k, l, ic) ->
+                                    DropdownMenuItem(text = { Text(l) }, leadingIcon = { Icon(ic, null) },
+                                        trailingIcon = { androidx.compose.material3.RadioButton(cur == k, null) }, onClick = {
                                         menu = false; AudioLib.change(ctx) { u -> if (cur == k) u.copy(folderKind = u.folderKind - d.absolutePath) else u.copy(folderKind = u.folderKind + (d.absolutePath to k)) }
                                     })
                                 }
@@ -512,7 +567,7 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
                     }
                 })
         },
-        bottomBar = { if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
+        bottomBar = { if (AudioSel.on) AudioSelBottom(actions) else if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
     ) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
             item("head") {
@@ -536,7 +591,7 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
                 }
             }
             itemsIndexed(tracks, key = { _, t -> t.path }) { i, t ->
-                TrackRow(t, actions.let { TrackActions(it.onNext, it.onQueue, it.onPlaylist, null) }, number = t.track.takeIf { !book } ?: (i + 1), onClick = { Music.playQueue(ctx, files, i) })
+                TrackRow(t, actions.let { TrackActions(it.onNext, it.onQueue, it.onPlaylist, null, it.onPlaylistMany) }, number = t.track.takeIf { !book } ?: (i + 1), onClick = { Music.playQueue(ctx, files, i) })
             }
         }
     }
@@ -569,20 +624,22 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
 private fun ArtistPage(name: String, base: List<AudioLib.Track>, onBack: () -> Unit, onAlbum: (AudioLib.Album) -> Unit, actions: TrackActions) {
     val ctx = LocalContext.current
     BackHandler(onBack = onBack)
+    BackHandler(enabled = AudioSel.on) { AudioSel.clear() }
     if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
     val tracks = remember(base, name) { base.filter { !it.tone && it.artist.ifBlank { "Unbekannter Künstler" } == name }.sortedBy { it.title.lowercase() } }
     val albums = remember(tracks) { AudioLib.albums(tracks) }
+    AudioSel.shown = tracks
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+            if (AudioSel.on) AudioSelTop() else TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = { com.multiapp.ui.TitleText(name) },
                 actions = {
                     IconButton(onClick = { Music.playQueue(ctx, tracks.map { it.file }, 0, shuffled = true) }) { Icon(Icons.Rounded.Shuffle, "Zufällig abspielen") }
                 })
         },
-        bottomBar = { if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
+        bottomBar = { if (AudioSel.on) AudioSelBottom(actions) else if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
     ) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
             item("albums") { AlbumShelf("Alben", albums, onAlbum) }
@@ -648,6 +705,7 @@ private fun PlRow(name: String, icon: ImageVector, color: Color, sub: String, on
 private fun PlaylistPage(name: String, base: List<AudioLib.Track>, onBack: () -> Unit, actions: TrackActions) {
     val ctx = LocalContext.current
     BackHandler(onBack = onBack)
+    BackHandler(enabled = AudioSel.on) { AudioSel.clear() }
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -655,10 +713,11 @@ private fun PlaylistPage(name: String, base: List<AudioLib.Track>, onBack: () ->
     val own = AudioLib.user.playlists.any { it.name == name }
     val tracks = playlistTracks(name, base)
     val files = tracks.map { it.file }
+    AudioSel.shown = tracks
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+            if (AudioSel.on) AudioSelTop() else TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = { Column { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${tracks.size} Titel · ${minutesText(tracks.sumOf { it.duration })}", style = MaterialTheme.typography.bodySmall) } },
                 actions = {
@@ -678,7 +737,7 @@ private fun PlaylistPage(name: String, base: List<AudioLib.Track>, onBack: () ->
                     }
                 })
         },
-        bottomBar = { if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
+        bottomBar = { if (AudioSel.on) AudioSelBottom(actions, name, tracks) else if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
     ) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
             item {
@@ -689,15 +748,10 @@ private fun PlaylistPage(name: String, base: List<AudioLib.Track>, onBack: () ->
                     }
                 }
             }
-            if (tracks.isEmpty()) item { Text(if (name == FAV) "Tippe bei einem Titel auf ⋮ › Favorit." else "Noch keine Titel. Bei einem Titel ⋮ › „Zu einer Playlist …“.",
+            if (tracks.isEmpty()) item { Text(if (name == FAV) "Titel lange drücken › Stern oben." else "Noch keine Titel. Titel lange drücken › „Playlist“ unten.",
                 Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             itemsIndexed(tracks, key = { i, t -> "$i:${t.path}" }) { i, t ->
-                TrackRow(t, actions, onClick = { Music.playQueue(ctx, files, i) }, extra = if (own) { close ->
-                    HorizontalDivider()
-                    if (i > 0) DropdownMenuItem(text = { Text("Nach oben") }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null) }, onClick = { close(); AudioLib.movePl(ctx, name, i, i - 1) })
-                    if (i < tracks.lastIndex) DropdownMenuItem(text = { Text("Nach unten") }, leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null) }, onClick = { close(); AudioLib.movePl(ctx, name, i, i + 1) })
-                    DropdownMenuItem(text = { Text("Aus Playlist entfernen") }, leadingIcon = { Icon(Icons.Rounded.RemoveCircleOutline, null) }, onClick = { close(); AudioLib.removeFrom(ctx, name, t.path) })
-                } else null)
+                TrackRow(t, actions, onClick = { Music.playQueue(ctx, files, i) })
             }
         }
     }

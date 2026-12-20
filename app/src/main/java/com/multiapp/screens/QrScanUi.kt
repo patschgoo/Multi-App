@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.combinedClickable
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -230,13 +232,32 @@ private fun RoundBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
     }
 }
 
-/** Earlier scans: copy, share, open links, keep as a note. */
+/** Earlier scans: copy, share, open links, keep as a note. Tap = menu for one scan, long-press selects several. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun QrHistory(nav: Nav, onClose: () -> Unit, onLeave: () -> Unit) {
     val ctx = LocalContext.current
     var confirm by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(setOf<Long>()) }
+    androidx.activity.compose.BackHandler(enabled = picked.isNotEmpty()) { picked = emptySet() }
+    val pickedE = QrScanner.history.filter { it.time in picked }
+    fun copy(text: String) {
+        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .setPrimaryClip(android.content.ClipData.newPlainText("QR", text))
+        toast(ctx, "Kopiert")
+    }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            if (picked.isNotEmpty()) com.multiapp.ui.SelTopBar(
+                picked.size, onClose = { picked = emptySet() },
+                onShare = { runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, pickedE.joinToString("\n") { it.raw }), "Teilen")) } },
+                onSelectAll = { picked = QrScanner.history.map { it.time }.toSet() },
+                onDelete = {
+                    val gone = pickedE; picked = emptySet()
+                    QrScanner.forget(ctx, gone)
+                    com.multiapp.ui.Undo.show(if (gone.size == 1) "Aus dem Verlauf gelöscht" else "${gone.size} Scans gelöscht") { QrScanner.restore(ctx, gone) }
+                },
+            ) else
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Zurück zum Scanner") }
                 Text("Verlauf", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -244,38 +265,49 @@ private fun QrHistory(nav: Nav, onClose: () -> Unit, onLeave: () -> Unit) {
             }
             if (QrScanner.history.isEmpty()) Text("Noch nichts gescannt. Die letzten 100 Codes erscheinen hier; sie bleiben nur auf diesem Handy.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
-            LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(QrScanner.history.toList(), key = { it.time }) { e ->
                     var menu by remember { mutableStateOf(false) }
                     val url = e.raw.startsWith("http://", true) || e.raw.startsWith("https://", true)
-                    Surface(onClick = { menu = true }, shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                    val sel = e.time in picked
+                    Surface(shape = rs(14), color = if (sel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+                        modifier = Modifier.clip(rs(14)).combinedClickable(onLongClick = { picked = if (sel) picked - e.time else picked + e.time }) {
+                            if (picked.isNotEmpty()) picked = if (sel) picked - e.time else picked + e.time else menu = true
+                        }) {
                         Box {
-                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                                Text("${e.kind} · ${fmtDate(e.time)} ${millisToTime(e.time).de()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                Text(e.raw, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("${e.kind} · ${fmtDate(e.time)} ${millisToTime(e.time).de()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text(e.raw, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                }
+                                if (picked.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 10.dp))
                             }
                             DropdownMenu(menu, { menu = false }) {
-                                if (url) DropdownMenuItem(text = { Text("Öffnen") }, onClick = {
+                                if (url) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) }, text = { Text("Öffnen") }, onClick = {
                                     menu = false
                                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(e.raw))) }.onFailure { toast(ctx, "Keine App gefunden") }
                                 })
-                                DropdownMenuItem(text = { Text("Kopieren") }, onClick = {
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, text = { Text("Kopieren") }, onClick = {
                                     menu = false
                                     (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                                         .setPrimaryClip(android.content.ClipData.newPlainText("QR", e.raw))
                                     toast(ctx, "Kopiert")
                                 })
-                                DropdownMenuItem(text = { Text("Teilen") }, onClick = {
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Share, null) }, text = { Text("Teilen") }, onClick = {
                                     menu = false
                                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, e.raw), "Teilen")) }
                                 })
-                                DropdownMenuItem(text = { Text("Als Notiz speichern") }, onClick = { menu = false; onLeave(); nav.jump(Mod.NOTIZEN, "text:" + e.raw) })
-                                DropdownMenuItem(text = { Text("Aus dem Verlauf löschen") }, onClick = { menu = false; QrScanner.forget(ctx, e) })
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.StickyNote2, null) }, text = { Text("Als Notiz speichern") }, onClick = { menu = false; onLeave(); nav.jump(Mod.NOTIZEN, "text:" + e.raw) })
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Aus dem Verlauf löschen") }, onClick = { menu = false; QrScanner.forget(ctx, e) })
                             }
                         }
                     }
                 }
             }
+            if (picked.isNotEmpty()) com.multiapp.ui.SelBar(listOf(
+                com.multiapp.ui.SelAction(Icons.Rounded.ContentCopy, "Kopieren") { copy(pickedE.joinToString("\n") { it.raw }); picked = emptySet() },
+                com.multiapp.ui.SelAction(Icons.Rounded.StickyNote2, "Als Notiz") { val t = pickedE.joinToString("\n") { it.raw }; picked = emptySet(); onLeave(); nav.jump(Mod.NOTIZEN, "text:" + t) },
+            ), title = if (pickedE.size == 1) pickedE[0].kind else "${pickedE.size} Scans")
         }
     }
     if (confirm) com.multiapp.ui.ConfirmDialog("Verlauf leeren?", "Alle gespeicherten Scans werden gelöscht.", onDismiss = { confirm = false }) { QrScanner.clearHistory(ctx) }

@@ -68,6 +68,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.StickyNote2
@@ -163,7 +164,9 @@ fun orderedTiles(s: Settings): List<Mod> {
     val today = LocalDate.now().toEpochDay().toInt()
     fun uses(m: Mod) = s.tileUse[m.name].orEmpty().count { today - it < 28 }
     val sorted = base.filter { it != Mod.EINSTELLUNGEN }.sortedByDescending { uses(it) }
-    return if (Mod.EINSTELLUNGEN in base) sorted + Mod.EINSTELLUNGEN else sorted
+    // tiles the person moved while keeping it on stay where they were put
+    return com.multiapp.data.ByUse.arrange(if (Mod.EINSTELLUNGEN in base) sorted + Mod.EINSTELLUNGEN else sorted, { it.name },
+        com.multiapp.data.ByUse.pins(com.multiapp.data.ByUse.TILES))
 }
 
 /** The order without "Nach Nutzung": the person's own or the default. */
@@ -176,7 +179,7 @@ fun manualTiles(s: Settings): List<Mod> {
     return known + added
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(nav: Nav) {
     val ctx = LocalContext.current
@@ -186,6 +189,7 @@ fun HomeScreen(nav: Nav) {
     var customize by remember { mutableStateOf(false) }
     var editTile by remember { mutableStateOf<Mod?>(null) }
     var fabOpen by remember { mutableStateOf(false) }
+    var plusEdit by remember { mutableStateOf(false) }
     var speakSheet by remember { mutableStateOf(false) }
     val settings = Store.settings
     val events by produceState(emptyList<Ev>(), Store.calVersion) {
@@ -292,17 +296,9 @@ fun HomeScreen(nav: Nav) {
                 val over = lifted?.takeIf { dragging }?.let { dropTarget(it) }
                 fun drop(m: Mod) {
                     val t = dropTarget(m) ?: return
-                    val before = Store.settings
-                    val o = orderedTiles(before).map { it.name }.toMutableList()
-                    val from = o.indexOf(m.name); val to = o.indexOf(t.name)
-                    if (from < 0 || to < 0) return
-                    o.add(to, o.removeAt(from))
-                    Store.settings = before.copy(tileOrder = o, tilesByUse = false); Store.save()
-                    // the app sorted the tiles itself: moving one by hand turns that off, with a way back
-                    if (before.tilesByUse) scope.launch {
-                        val r = snackbar.showSnackbar("„Nach Nutzung sortieren“ ist jetzt aus", actionLabel = "Rückgängig", duration = SnackbarDuration.Long)
-                        if (r == SnackbarResult.ActionPerformed) { Store.settings = before; Store.save() }
-                    }
+                    val o = orderedTiles(Store.settings).map { it.name }
+                    // while the app sorts by use, moving by hand asks first (off, or keep on and pin the tile there)
+                    byUseMove(com.multiapp.data.ByUse.TILES, o, o.indexOf(m.name), o.indexOf(t.name)) { Store.settings = Store.settings.copy(tileOrder = it); Store.save() }
                 }
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
                     tiles.chunked(cols).forEach { row ->
@@ -368,16 +364,22 @@ fun HomeScreen(nav: Nav) {
         Column(
             Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
             horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (fabOpen) {
+                // one column of slim pills: the entries chosen in Einstellungen › Startseite › Plus-Menü, then „Menü anpassen …“
                 if (com.multiapp.data.Voice.speakAdd)
                     QuickBtn(Icons.Rounded.Mic, "Sprechen", MaterialTheme.colorScheme.primary) { fabOpen = false; speakSheet = true }
-                QuickBtn(Icons.Rounded.Event, "Termin", Mod.KALENDER.color) { fabOpen = false; nav.open(Mod.KALENDER, "new") }
-                QuickBtn(Icons.Rounded.TaskAlt, "Aufgabe", Mod.AUFGABEN.color) { fabOpen = false; nav.open(Mod.AUFGABEN, "new") }
-                QuickBtn(Icons.Rounded.StickyNote2, "Notiz", Mod.NOTIZEN.color) { fabOpen = false; nav.open(Mod.NOTIZEN, "new") }
-                QuickBtn(Icons.Rounded.Checklist, "Checkliste", Mod.NOTIZEN.color) { fabOpen = false; nav.open(Mod.NOTIZEN, "newcheck") }
-                QuickBtn(Icons.Rounded.PhotoCamera, "Foto-Notiz", Mod.NOTIZEN.color) { fabOpen = false; nav.open(Mod.NOTIZEN, "photo") }
+                plusShown(Store.settings).forEach { p ->
+                    QuickBtn(p.icon, p.label, p.mod.color) { fabOpen = false; plusRun(ctx, nav, p.key) }
+                }
+                Surface(onClick = { fabOpen = false; plusEdit = true }, shape = rs(20), color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.height(36.dp)) {
+                    Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                        Text("Menü anpassen …", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
             // „Halten und sprechen“: hold +, speak, let go; the app decides and offers „Rückgängig“
             if (com.multiapp.data.Voice.holdPlus) HoldToSpeakFab(fabOpen, onClick = { fabOpen = !fabOpen }) { spoken ->
@@ -387,15 +389,19 @@ fun HomeScreen(nav: Nav) {
                     val r = snackbar.showSnackbar(done.first, actionLabel = "Rückgängig", duration = SnackbarDuration.Long)
                     if (r == SnackbarResult.ActionPerformed) done.second()
                 }
-            } else FloatingActionButton(
-                onClick = { fabOpen = !fabOpen },
-                containerColor = if (fabOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+            } else Surface(
+                // like a FloatingActionButton, plus: long-press opens „Plus-Menü anpassen“
+                shape = rs(16),
+                color = if (fabOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
                 contentColor = if (fabOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
-            ) { Icon(if (fabOpen) Icons.Rounded.Close else Icons.Rounded.Add, if (fabOpen) "Schließen" else "Hinzufügen") }
+                shadowElevation = 6.dp,
+                modifier = Modifier.size(56.dp).clip(rs(16)).combinedClickable(onClick = { fabOpen = !fabOpen }, onLongClick = { fabOpen = false; plusEdit = true }),
+            ) { Box(contentAlignment = Alignment.Center) { Icon(if (fabOpen) Icons.Rounded.Close else Icons.Rounded.Add, if (fabOpen) "Schließen" else "Hinzufügen") } }
         }
     }
 
     if (customize) CustomizeDialog { customize = false }
+    if (plusEdit) PlusMenuDialog { plusEdit = false }
     editTile?.let { m -> TileEditDialog(m) { editTile = null } }
     // Back from a module that a search hit opened shows that search again
     var searchWords by remember { mutableStateOf("") }
@@ -417,10 +423,10 @@ private fun QuickBtn(icon: ImageVector, label: String, color: Color, onClick: ()
         shape = rs(24),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         shadowElevation = if (Store.look.seeThrough) 0.dp else 3.dp,
-        modifier = Modifier.width(176.dp).height(48.dp),
+        modifier = Modifier.width(200.dp).height(42.dp),
     ) {
-        Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = color)
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(22.dp), tint = color)
             Spacer(Modifier.width(12.dp))
             Text(label, fontWeight = FontWeight.Medium)
         }
@@ -594,6 +600,7 @@ private fun CappedLines(lines: List<CardLine>, modifier: Modifier = Modifier, mo
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiapp.data.Countdown.Item>, nav: Nav, modifier: Modifier = Modifier,
                       onConnect: () -> Unit, onHide: () -> Unit) {
@@ -656,9 +663,25 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                 Text("Keine Aufgaben für heute", color = onP.copy(alpha = .9f), modifier = Modifier.clickable { nav.open(Mod.AUFGABEN) })
             }) else todayTasks.map { t ->
                 CardLine {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { nav.open(Mod.AUFGABEN) }) {
-                        RoundCheck(false, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis())) }
-                        Text(t.title, color = onP, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // long-press a task: Erledigt, Auf morgen, Öffnen
+                    var m by remember { mutableStateOf(false) }
+                    Box {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()
+                            .combinedClickable(onClick = { nav.open(Mod.AUFGABEN) }, onLongClick = { m = true })) {
+                            RoundCheck(false, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis())) }
+                            Text(t.title, color = onP, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        androidx.compose.material3.DropdownMenu(m, { m = false }) {
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("Erledigt") }, leadingIcon = { Icon(Icons.Rounded.TaskAlt, null) }, onClick = {
+                                m = false; com.multiapp.data.Feel.tick(ctx); Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis()))
+                            })
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("Auf morgen") }, leadingIcon = { Icon(Icons.Rounded.Event, null) }, onClick = {
+                                m = false; Store.upsertTask(t.copy(due = java.time.LocalDate.now().plusDays(1).toEpochDay(), myDay = null))
+                            })
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("Öffnen") }, leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) }, onClick = {
+                                m = false; nav.open(Mod.AUFGABEN, "open:${t.id}")
+                            })
+                        }
                     }
                 }
             }
@@ -787,10 +810,11 @@ fun CustomizeContent(scroll: Boolean = true) {
 
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Kacheln", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            if (s.tileOrder.isNotEmpty()) TextButton(onClick = { set(s.copy(tileOrder = emptyList())) }) { Text("Standard-Reihenfolge") }
+            if (s.tileOrder.isNotEmpty()) TextButton(onClick = { com.multiapp.data.ByUse.clearPins(com.multiapp.data.ByUse.TILES); set(Store.settings.copy(tileOrder = emptyList())) }) { Text("Standard-Reihenfolge") }
         }
         TilesByUseSwitch()
-        val order = manualTiles(s)
+        val order = if (s.tilesByUse) orderedTiles(s) else manualTiles(s)
+        fun move(i: Int, j: Int) = byUseMove(com.multiapp.data.ByUse.TILES, order.map { it.name }, i, j) { set(Store.settings.copy(tileOrder = it)) }
         order.forEachIndexed { i, m ->
             val hidden = m.name in s.hiddenTiles
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -801,12 +825,9 @@ fun CustomizeContent(scroll: Boolean = true) {
                 }, modifier = Modifier.size(36.dp)) {
                     Icon(if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hidden) "Einblenden" else "Ausblenden")
                 }
-                IconButton(enabled = i > 0, onClick = {
-                    val o = order.map { it.name }.toMutableList(); o.add(i - 1, o.removeAt(i)); set(s.copy(tileOrder = o))
-                }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
-                IconButton(enabled = i < order.lastIndex, onClick = {
-                    val o = order.map { it.name }.toMutableList(); o.add(i + 1, o.removeAt(i)); set(s.copy(tileOrder = o))
-                }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
+                ByUsePin(com.multiapp.data.ByUse.TILES, m.name, m.title)
+                IconButton(enabled = i > 0, onClick = { move(i, i - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
+                IconButton(enabled = i < order.lastIndex, onClick = { move(i, i + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
             }
         }
     }
@@ -818,7 +839,8 @@ fun CustomizeContent(scroll: Boolean = true) {
 fun TilesPickList() {
     val s = Store.settings
     fun set(n: com.multiapp.data.Settings) { Store.settings = n; Store.save() }
-    val order = manualTiles(s)
+    val order = if (s.tilesByUse) orderedTiles(s) else manualTiles(s)
+    fun move(i: Int, j: Int) = byUseMove(com.multiapp.data.ByUse.TILES, order.map { it.name }, i, j) { set(Store.settings.copy(tileOrder = it)) }
     order.forEachIndexed { i, m ->
         val on = m.name !in s.hiddenTiles
         Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { set(s.copy(hiddenTiles = if (on) s.hiddenTiles + m.name else s.hiddenTiles - m.name)) },
@@ -826,12 +848,8 @@ fun TilesPickList() {
             ModIcon(m, 28.dp)
             Text(m.title, Modifier.weight(1f).padding(start = 10.dp), color = if (on) Color.Unspecified else MaterialTheme.colorScheme.outline)
             androidx.compose.material3.Checkbox(on, { v -> set(s.copy(hiddenTiles = if (v) s.hiddenTiles - m.name else s.hiddenTiles + m.name)) })
-            IconButton(enabled = i > 0, onClick = {
-                val o = order.map { it.name }.toMutableList(); o.add(i - 1, o.removeAt(i)); set(s.copy(tileOrder = o))
-            }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "${m.title} nach oben") }
-            IconButton(enabled = i < order.lastIndex, onClick = {
-                val o = order.map { it.name }.toMutableList(); o.add(i + 1, o.removeAt(i)); set(s.copy(tileOrder = o))
-            }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "${m.title} nach unten") }
+            IconButton(enabled = i > 0, onClick = { move(i, i - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "${m.title} nach oben") }
+            IconButton(enabled = i < order.lastIndex, onClick = { move(i, i + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "${m.title} nach unten") }
         }
     }
 }
@@ -840,12 +858,8 @@ fun TilesPickList() {
 @Composable
 fun TilesByUseSwitch() {
     val s = Store.settings
-    SwitchRow("Nach Nutzung sortieren", s.tilesByUse) {
-        Store.settings = Store.settings.copy(tilesByUse = it, tileUse = if (it) Store.settings.tileUse else emptyMap()); Store.save()
-    }
-    Text(if (s.tilesByUse) "Die meistgenutzten Bereiche der letzten 4 Wochen stehen oben, Einstellungen bleibt unten. Die Reihenfolge unten gilt wieder, wenn du es ausschaltest."
-        else "Aus: Die Kacheln bleiben in der Reihenfolge unten.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
+    ByUseSwitch(com.multiapp.data.ByUse.TILES, onText = "Die meistgenutzten Bereiche der letzten 4 Wochen stehen oben, Einstellungen bleibt unten. Deine eigene Reihenfolge gilt wieder, wenn du es ausschaltest.",
+        offText = "Aus: Die Kacheln bleiben in der Reihenfolge unten.")
 }
 
 /** Own colour and symbol for one start page tile. */

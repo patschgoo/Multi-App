@@ -130,10 +130,11 @@ object FilesLayout {
 
     fun set(p: Prefs) { Store.prefs = p; Store.save() }
     fun toggle(key: String) { val p = Store.prefs; set(p.copy(filesHidden = if (key in p.filesHidden) p.filesHidden - key else p.filesHidden + key)) }
+    /** The tiles as the overview shows them: own order, or by use when that is on (Einstellungen › Bedienung). */
+    fun shownTiles(p: Prefs): List<String> = com.multiapp.data.ByUse.sort(com.multiapp.data.ByUse.FILES, tiles(p)) { it }
+    /** [from] and [to] are places in [shownTiles]; while sorting by use, asks first. */
     fun moveTile(from: Int, to: Int) {
-        val o = tiles(Store.prefs).toMutableList()
-        if (from !in o.indices || to !in o.indices || from == to) return
-        o.add(to, o.removeAt(from)); set(Store.prefs.copy(filesTiles = o))
+        byUseMove(com.multiapp.data.ByUse.FILES, shownTiles(Store.prefs), from, to) { set(Store.prefs.copy(filesTiles = it)) }
     }
     fun movePart(vols: List<Volume>, from: Int, to: Int) {
         val o = parts(Store.prefs, vols).toMutableList()
@@ -161,13 +162,15 @@ fun FilesLayoutDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun EditRow(icon: @Composable () -> Unit, title: String, hidden: Boolean, onEye: () -> Unit, up: (() -> Unit)?, down: (() -> Unit)?, showArrows: Boolean = true) {
+private fun EditRow(icon: @Composable () -> Unit, title: String, hidden: Boolean, onEye: () -> Unit, up: (() -> Unit)?, down: (() -> Unit)?, showArrows: Boolean = true,
+                    pin: @Composable () -> Unit = {}) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         icon()
         Text(title, Modifier.weight(1f).padding(start = 10.dp), color = if (hidden) MaterialTheme.colorScheme.outline else Color.Unspecified)
         IconButton(onClick = onEye, modifier = Modifier.size(36.dp)) {
             Icon(if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hidden) "Einblenden" else "Ausblenden")
         }
+        pin()
         if (showArrows) {
             IconButton(enabled = up != null, onClick = { up?.invoke() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
             IconButton(enabled = down != null, onClick = { down?.invoke() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
@@ -201,16 +204,19 @@ fun FilesLayoutContent() {
 
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Kacheln", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        if (p.filesTiles.isNotEmpty()) TextButton(onClick = { FilesLayout.set(Store.prefs.copy(filesTiles = emptyList())) }) { Text("Standard-Reihenfolge") }
+        if (p.filesTiles.isNotEmpty()) TextButton(onClick = { com.multiapp.data.ByUse.clearPins(com.multiapp.data.ByUse.FILES); FilesLayout.set(Store.prefs.copy(filesTiles = emptyList())) }) { Text("Standard-Reihenfolge") }
     }
     Text("Pro Reihe", style = MaterialTheme.typography.bodySmall, color = muted)
     ChoiceRow(listOf("3", "4", "5"), p.filesPerRow - 3) { FilesLayout.set(Store.prefs.copy(filesPerRow = it + 3)) }
     SwitchRow("Anzahl unter den Kacheln", p.filesCounts) { FilesLayout.set(Store.prefs.copy(filesCounts = it)) }
-    val tiles = FilesLayout.tiles(p)
+    ByUseSwitch(com.multiapp.data.ByUse.FILES, onText = "Die Kacheln, die du am meisten öffnest, stehen vorn. Deine eigene Reihenfolge gilt wieder, wenn du es ausschaltest.",
+        offText = "Aus: Die Kacheln bleiben in der Reihenfolge unten.")
+    val tiles = FilesLayout.shownTiles(p)
     tiles.forEachIndexed { i, k ->
         val info = FilesLayout.info(k) ?: return@forEachIndexed
         EditRow({ IconTile(info.icon, info.color, 26.dp) }, info.title, k in p.filesHidden, { FilesLayout.toggle(k) },
-            if (i > 0) ({ FilesLayout.moveTile(i, i - 1) }) else null, if (i < tiles.lastIndex) ({ FilesLayout.moveTile(i, i + 1) }) else null)
+            if (i > 0) ({ FilesLayout.moveTile(i, i - 1) }) else null, if (i < tiles.lastIndex) ({ FilesLayout.moveTile(i, i + 1) }) else null,
+            pin = { ByUsePin(com.multiapp.data.ByUse.FILES, k, info.title) })
     }
 
     Label("Speicher")

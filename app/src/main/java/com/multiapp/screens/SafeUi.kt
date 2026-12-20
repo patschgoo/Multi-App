@@ -168,24 +168,29 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         }
     }
 
-    Scaffold(topBar = {
-        ToolBar(if (selected.isNotEmpty()) "${selected.size} gewählt" else "Tresor", nav, onBack = { if (selected.isNotEmpty()) selected.clear() else if (find != null) find = null else onBack() }) {
+    Scaffold(bottomBar = {
+        // same selection bars as everywhere: select all and delete on top, Herausholen below
+        if (Safe.open && selected.isNotEmpty()) com.multiapp.ui.SelBar(listOf(
+            com.multiapp.ui.SelAction(Icons.Rounded.Output, "Herausholen") { exportTo.launch(null) },
+        ), title = Safe.items.firstOrNull { it.id == selected.singleOrNull() }?.name ?: "${selected.size} Dateien")
+    }, topBar = {
+        if (Safe.open && selected.isNotEmpty()) com.multiapp.ui.SelTopBar(
+            selected.size, onClose = { selected.clear() },
+            onSelectAll = { selected.clear(); selected.addAll(Safe.items.map { it.id }) },
+            // the Tresor keeps no Papierkorb: deleting is final, so it still asks
+            onDelete = { dialog = "delete" },
+        ) else
+        ToolBar("Tresor", nav, onBack = { if (find != null) find = null else onBack() }) {
             if (Safe.open) {
-                if (selected.isEmpty() && find == null && Safe.items.isNotEmpty()) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
-                if (selected.isNotEmpty()) {
-                    IconButton(onClick = { exportTo.launch(null) }) { Icon(Icons.Rounded.Output, "Herausholen") }
-                    IconButton(onClick = { dialog = "delete" }) { Icon(Icons.Rounded.Delete, "Löschen") }
-                } else {
-                    IconButton(onClick = { Safe.close(ctx) }) { Icon(Icons.Rounded.Lock, "Tresor schließen") }
-                }
+                if (find == null && Safe.items.isNotEmpty()) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
+                IconButton(onClick = { Safe.close(ctx) }) { Icon(Icons.Rounded.Lock, "Tresor schließen") }
             }
             if (exists) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(menu, { menu = false }) {
                     if (Safe.open) {
-                        if (selected.isEmpty()) DropdownMenuItem(text = { Text("Alle auswählen") }, onClick = { menu = false; selected.addAll(Safe.items.map { it.id }) })
-                        DropdownMenuItem(text = { Text("Passwort ändern") }, onClick = { menu = false; dialog = "pw" })
-                        if (bioPossible(ctx)) DropdownMenuItem(text = { Text(if (Safe.bioEnabled(ctx)) "Fingerabdruck ausschalten" else "Mit Fingerabdruck öffnen") }, onClick = {
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Password, null) }, text = { Text("Passwort ändern") }, onClick = { menu = false; dialog = "pw" })
+                        if (bioPossible(ctx)) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Fingerprint, null) }, text = { Text(if (Safe.bioEnabled(ctx)) "Fingerabdruck ausschalten" else "Mit Fingerabdruck öffnen") }, onClick = {
                             menu = false
                             if (Safe.bioEnabled(ctx)) { Safe.disableBio(ctx); toast(ctx, "Fingerabdruck aus") }
                             else {
@@ -194,10 +199,10 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                                 else bioPrompt(act, "Fingerabdruck für den Tresor", c) { ok -> toast(ctx, if (Safe.enableBio(ctx, ok)) "Tresor öffnet jetzt auch mit Fingerabdruck" else "Hat nicht geklappt") }
                             }
                         })
-                        DropdownMenuItem(text = { Text("Tresor sichern …") }, onClick = { menu = false; backupTo.launch("Multi-App-Tresor-${LocalDate.now()}.zip") })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Backup, null) }, text = { Text("Tresor sichern …") }, onClick = { menu = false; backupTo.launch("Multi-App-Tresor-${LocalDate.now()}.zip") })
                     }
-                    DropdownMenuItem(text = { Text("Tresor wiederherstellen …") }, onClick = { menu = false; dialog = "restore" })
-                    DropdownMenuItem(text = { Text("Tresor löschen …") }, onClick = { menu = false; dialog = "wipe" })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Restore, null) }, text = { Text("Tresor wiederherstellen …") }, onClick = { menu = false; dialog = "restore" })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.DeleteForever, null) }, text = { Text("Tresor löschen …") }, onClick = { menu = false; dialog = "wipe" })
                 }
             }
         }
@@ -251,16 +256,20 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                             val thumb by produceState<Bitmap?>(null, it2.id, Safe.version) {
                                 value = if (it2.hasThumb) withContext(Dispatchers.IO) { Safe.thumb(ctx, it2.id) } else null
                             }
-                            Column(Modifier.clip(rs(12)).border(if (sel) 3.dp else 0.dp, if (sel) SafeViolet else Color.Transparent, rs(12))
+                            Column(Modifier.clip(rs(12))
                                 .combinedClickable(onLongClick = { if (sel) selected.remove(it2.id) else selected.add(it2.id) }) {
                                     if (selected.isNotEmpty()) { if (sel) selected.remove(it2.id) else selected.add(it2.id) }
                                     else viewing = it2
                                 }) {
                                 Box(Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
                                     val t = thumb
-                                    if (t != null) Image(t.asImageBitmap(), it2.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                    else Icon(iconFor(it2.mime), null, Modifier.size(40.dp), tint = SafeViolet)
-                                    if (sel) Icon(Icons.Rounded.CheckCircle, null, tint = SafeViolet, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
+                                    com.multiapp.ui.SelShrink(sel, Modifier.fillMaxSize()) {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            if (t != null) Image(t.asImageBitmap(), it2.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                            else Icon(iconFor(it2.mime), null, Modifier.size(40.dp), tint = SafeViolet)
+                                        }
+                                    }
+                                    if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(6.dp), size = 22.dp, onDark = true)
                                 }
                                 Text(it2.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(4.dp))
                             }

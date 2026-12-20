@@ -1,5 +1,9 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +43,13 @@ private val HabitColors = listOf(0xFF2E7D5B, 0xFF3755C3, 0xFFD9622B, 0xFFB07D00,
 private val HabitEmojis = listOf("💧", "🏃", "📖", "🧘", "🦷", "💊", "🥗", "😴", "🚭", "✍️", "🎸", "🧹")
 private val DayLetters = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 
+/** Habits picked by long-press (the bars live in Aufgaben's screen). */
+object HabitSel {
+    var picked by androidx.compose.runtime.mutableStateOf(setOf<Long>())
+    val on get() = picked.isNotEmpty()
+    fun toggle(id: Long) { picked = if (id in picked) picked - id else picked + id }
+}
+
 /** "Gewohnheiten" in Aufgaben: tick today, see the last week, streaks. */
 @Composable
 fun HabitsPane(modifier: Modifier, onEdit: (Habit) -> Unit) {
@@ -55,16 +66,19 @@ fun HabitsPane(modifier: Modifier, onEdit: (Habit) -> Unit) {
             Text(if (due == 0) "Heute ist nichts fällig" else "Heute $done von $due erledigt", color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 2.dp))
         }
-        items(list, key = { it.id }) { h -> HabitCard(h, today, { Habits.toggleToday(ctx, h.id, it) }) { onEdit(h) } }
+        items(list, key = { it.id }) { h -> HabitCard(h, today, { Habits.toggleToday(ctx, h.id, it) }) { if (HabitSel.on) HabitSel.toggle(h.id) else onEdit(h) } }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun HabitCard(h: Habit, today: LocalDate, onToggle: (LocalDate) -> Unit, onOpen: () -> Unit) {
     val ctx = LocalContext.current
     val c = Color(h.color)
     val streak = HabitMath.streak(h, today)
-    Surface(onClick = onOpen, shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    val sel = h.id in HabitSel.picked
+    Surface(shape = rs(16), color = if (sel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = Modifier.clip(rs(16)).combinedClickable(onClick = onOpen, onLongClick = { HabitSel.toggle(h.id) })) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(c.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
@@ -84,7 +98,9 @@ private fun HabitCard(h: Habit, today: LocalDate, onToggle: (LocalDate) -> Unit,
                 }
                 val dueToday = h.due(today)
                 val done = h.doneOn(today)
-                Box(Modifier.size(44.dp).clip(CircleShape).then(if (done) Modifier.background(c) else Modifier.border(2.dp, if (dueToday) c else MaterialTheme.colorScheme.outlineVariant, CircleShape))
+                // while selecting, the circle takes the tick's place (same side as every list)
+                if (HabitSel.on) com.multiapp.ui.SelCircle(sel, Modifier.padding(10.dp))
+                else Box(Modifier.size(44.dp).clip(CircleShape).then(if (done) Modifier.background(c) else Modifier.border(2.dp, if (dueToday) c else MaterialTheme.colorScheme.outlineVariant, CircleShape))
                     .choice(if (done) "Heute erledigt" else "Heute abhaken", done) {
                         if (!done) com.multiapp.data.Feel.tick(ctx)
                         onToggle(today)

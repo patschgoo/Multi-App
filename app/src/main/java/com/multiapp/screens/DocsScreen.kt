@@ -175,15 +175,20 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     var search by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var tagFor by remember { mutableStateOf<File?>(null) }
+    // long-press selects (as in every list); the bars on top and below act on the selection
+    var picked by remember { mutableStateOf(setOf<File>()) }
+    var askTrash by remember { mutableStateOf(false) }
+    fun toggle(f: File) { picked = if (f in picked) picked - f else picked + f }
     var cleanAsk by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
 
     // Back closes the search or "Alle Dokumente" first
-    BackHandler(enabled = search != null || showAll) {
+    BackHandler(enabled = picked.isNotEmpty()) { picked = emptySet() }
+    BackHandler(enabled = picked.isEmpty() && (search != null || showAll)) {
         if (search != null) search = null else showAll = false
     }
 
-    fun open(f: File) { Docs.opened(ctx, f); onOpen(f) }
+    fun open(f: File) { if (picked.isNotEmpty()) { toggle(f); return }; Docs.opened(ctx, f); onOpen(f) }
 
     val all = infos ?: emptyList()
     val shown = remember(all, storage, type, size, sel, u.showEmpty, u.fav, u.tags, u.recent, u.notSensitive, u.markedSensitive) {
@@ -213,7 +218,23 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
+            if (picked.isNotEmpty()) {
+                val pl = picked.toList()
+                val allFav = pl.all { it.absolutePath in u.fav }
+                com.multiapp.ui.SelTopBar(pl.size, onClose = { picked = emptySet() },
+                    fav = allFav, onFav = { pl.forEach { f -> if ((f.absolutePath in Docs.user.fav) == allFav) Docs.toggleFav(ctx, f) } },
+                    onShare = {
+                        // sensitive files are never shared
+                        val ok = pl.filter { f -> all.firstOrNull { it.f == f }?.sens != true }
+                        if (ok.size < pl.size) toast(ctx, "Passwörter und Schlüssel werden nicht geteilt")
+                        if (ok.isNotEmpty()) FileOps.share(ctx, ok)
+                    },
+                    onSelectAll = { picked = shown.map { it.f }.toSet() },
+                    onDelete = { askTrash = true },
+                    menu = { close ->
+                        com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); picked = shown.map { it.f }.toSet() - picked }
+                    })
+            } else TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = { IconButton(onClick = { if (search != null) search = null else if (showAll) showAll = false else if (filtered) clearFilters() else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = { com.multiapp.ui.TitleText(if (showAll) "Alle Dokumente" else "Dokumente") },
@@ -253,7 +274,28 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                 },
             )
         },
-        bottomBar = { if (com.multiapp.data.Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
+        bottomBar = {
+            if (picked.isNotEmpty()) {
+                val pl = picked.toList()
+                val one = pl.singleOrNull()
+                val sens = pl.all { f -> all.firstOrNull { it.f == f }?.sens == true }
+                com.multiapp.ui.SelBar(listOfNotNull(
+                    com.multiapp.ui.SelAction(Icons.AutoMirrored.Rounded.Label, "Tags", enabled = one != null) { one?.let { tagFor = it }; picked = emptySet() },
+                    com.multiapp.ui.SelAction(Icons.Rounded.Lock, "Tresor") { picked = emptySet(); nav.jump(Mod.TRESOR, "add:" + pl.joinToString("\n") { it.absolutePath }) },
+                    com.multiapp.ui.SelAction(Icons.Rounded.FolderOpen, "In Dateien", enabled = one != null) { picked = emptySet(); one?.parentFile?.let(onDir) },
+                    if (sens) com.multiapp.ui.SelAction(Icons.Rounded.DoNotDisturbOn, "Nicht sensibel") {
+                        picked = emptySet(); val ps = pl.map { it.absolutePath }
+                        Docs.change(ctx) { it.copy(notSensitive = it.notSensitive + ps, markedSensitive = it.markedSensitive - ps.toSet()) }
+                    } else com.multiapp.ui.SelAction(Icons.Rounded.Key, "Als sensibel markieren") {
+                        picked = emptySet(); val ps = pl.map { it.absolutePath }
+                        Docs.change(ctx) { it.copy(markedSensitive = it.markedSensitive + ps, notSensitive = it.notSensitive - ps.toSet()) }
+                    },
+                    one?.takeIf { it.extension.equals("pdf", true) }?.let { f ->
+                        com.multiapp.ui.SelAction(Icons.Rounded.Build, "Mit Werkzeugen bearbeiten") { picked = emptySet(); nav.jump(Mod.WERKZEUGE, "pdf:" + f.absolutePath) }
+                    },
+                ), title = one?.name ?: "${pl.size} Dokumente")
+            } else if (com.multiapp.data.Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() }
+        },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (DocIndex.building && DocIndex.total > 20) {
@@ -318,7 +360,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                 all.isEmpty() -> EmptyState(Icons.Rounded.Description, Color(0xFF4B9E4F), "Keine Dokumente gefunden",
                     "PDF, Word, Tabellen, Folien und Textdateien auf dem Handy erscheinen hier.")
                 else -> {
-                    val rowFn: @Composable (DocInfo) -> Unit = { d -> DocRow(d, u, onOpen = { open(d.f) }, onTags = { tagFor = d.f }, nav = nav, onDir = onDir, onChanged = { refresh++ }) }
+                    val rowFn: @Composable (DocInfo) -> Unit = { d -> DocRow(d, u, d.f in picked, picked.isNotEmpty(), onClick = { open(d.f) }, onLong = { toggle(d.f) }) }
                     val head: LazyListScope.() -> Unit = {
                         if (u.sensitiveHint && sensitive.isNotEmpty() && sel != SEL_SENS) item("sens") {
                             SensitiveBanner(sensitive.size, onShow = { sel = SEL_SENS }, onSafe = {
@@ -340,7 +382,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                         }
                     }
                     when {
-                        u.view == 2 || (showAll && u.allGrid) -> DocGrid(shown, head, ::open,
+                        u.view == 2 || (showAll && u.allGrid) -> DocGrid(shown, head, ::open, picked = picked, onLong = ::toggle,
                             recent = if (!filtered && !showAll) recentOf(all, u) else emptyList(), u = u, onAll = { sel = SEL_RECENT })
                         u.view == 0 && !filtered && !showAll -> Overview(all, u, head, rowFn, onType = { type = it.label }, onSel = { sel = it }, onAll = { showAll = true },
                             onOpen = ::open, onDir = onDir)
@@ -354,6 +396,11 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     }
 
     tagFor?.let { f -> TagDialog(f) { tagFor = null } }
+    // Dokumente asks first, with the same question as Galerie; then „Rückgängig“ as everywhere
+    if (askTrash) com.multiapp.ui.TrashAskDialog(picked.size, { askTrash = false }) {
+        askTrash = false; val l = picked.toList(); picked = emptySet()
+        com.multiapp.ui.trashWithUndo(ctx, l) { refresh++ }
+    }
     if (cleanAsk) {
         val empties = all.filter { it.empty }
         ConfirmDialog("Leere Dateien aufräumen?", if (empties.isEmpty()) "Es gibt keine leeren Dokumente." else
@@ -391,13 +438,13 @@ private fun SensitiveBanner(n: Int, onShow: () -> Unit, onSafe: () -> Unit, onNe
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DocRow(d: DocInfo, u: Docs.User, onOpen: () -> Unit, onTags: () -> Unit, nav: Nav, onDir: (File) -> Unit, onChanged: () -> Unit) {
-    val ctx = LocalContext.current
+private fun DocRow(d: DocInfo, u: Docs.User, selected: Boolean, selecting: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
     val f = d.f
-    var m by remember { mutableStateOf(false) }
     val sens = d.sens
-    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { m = true }).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
-        .then(if (d.empty) Modifier.background(Color.Transparent) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+    // no buttons on the row: long-press selects, the bars on top and below do the rest
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong)
+        .then(if (selected) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .6f)) else Modifier)
+        .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             if (u.listThumbs && !d.empty) DocPage(f, 40.dp, 52.dp, badge = false, hidden = d.hide) else DocBadge(f, 44.dp)
             if (sens) Box(Modifier.align(Alignment.BottomEnd).offset(5.dp, 5.dp).size(20.dp).clip(CircleShape).background(Color(0xFFFFB300)), contentAlignment = Alignment.Center) {
@@ -410,6 +457,8 @@ private fun DocRow(d: DocInfo, u: Docs.User, onOpen: () -> Unit, onTags: () -> U
                     color = if (d.empty) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified)
                 Text(f.extension.uppercase(), Modifier.padding(start = 6.dp).border(1.dp, MaterialTheme.colorScheme.outline, rs(5)).padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // a favourite shows as a small star after the name (set it in the selection bar)
+                if (f.absolutePath in u.fav) Icon(Icons.Rounded.Star, "Favorit", Modifier.padding(start = 4.dp).size(16.dp), tint = Color(0xFFF6C344))
             }
             val tags = u.tags[f.absolutePath].orEmpty()
             Text(buildAnnotatedString {
@@ -418,25 +467,7 @@ private fun DocRow(d: DocInfo, u: Docs.User, onOpen: () -> Unit, onTags: () -> U
                 append(" · ${fmtDate(f.lastModified())} · ${Docs.folderName(f.parentFile)}")
             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val fav = f.absolutePath in u.fav
-        IconButton(onClick = { Docs.toggleFav(ctx, f) }) {
-            Icon(if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (fav) "Kein Favorit mehr" else "Favorit",
-                tint = if (fav) Color(0xFFF6C344) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f))
-        }
-        DropdownMenu(m, { m = false }) {
-            DropdownMenuItem(text = { Text("Tags …") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Label, null) }, onClick = { m = false; onTags() })
-            DropdownMenuItem(text = { Text("Teilen") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { m = false; FileOps.share(ctx, listOf(f)) })
-            DropdownMenuItem(text = { Text("Im Ordner zeigen") }, leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, onClick = { m = false; f.parentFile?.let(onDir) })
-            DropdownMenuItem(text = { Text("In den Tresor") }, leadingIcon = { Icon(Icons.Rounded.Lock, null) }, onClick = { m = false; nav.jump(Mod.TRESOR, "add:" + f.absolutePath) })
-            if (sens) DropdownMenuItem(text = { Text("Nicht sensibel") }, leadingIcon = { Icon(Icons.Rounded.DoNotDisturbOn, null) },
-                onClick = { m = false; Docs.change(ctx) { it.copy(notSensitive = it.notSensitive + f.absolutePath, markedSensitive = it.markedSensitive - f.absolutePath) } })
-            else DropdownMenuItem(text = { Text("Als sensibel markieren") }, leadingIcon = { Icon(Icons.Rounded.Key, null) },
-                onClick = { m = false; Docs.change(ctx) { it.copy(markedSensitive = it.markedSensitive + f.absolutePath, notSensitive = it.notSensitive - f.absolutePath) } })
-            DropdownMenuItem(text = { Text("In den Papierkorb") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = {
-                m = false
-                if (FileOps.moveToTrash(ctx, f)) { toast(ctx, "In den Papierkorb verschoben"); onChanged() } else toast(ctx, "Konnte nicht verschoben werden")
-            })
-        }
+        if (selecting) com.multiapp.ui.SelCircle(selected, Modifier.padding(start = 8.dp))
     }
 }
 
@@ -491,7 +522,7 @@ private fun Header(t: String, end: String? = null, onEnd: (() -> Unit)? = null) 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DocGrid(list: List<DocInfo>, head: LazyListScope.() -> Unit, onOpen: (File) -> Unit, recent: List<DocInfo> = emptyList(), u: Docs.User? = null,
-                    onAll: () -> Unit = {}) {
+                    onAll: () -> Unit = {}, picked: Set<File> = emptySet(), onLong: (File) -> Unit = {}) {
     Column {
         LazyColumn(Modifier.heightIn(max = 400.dp)) { head() }
         LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 110.dp),
@@ -512,8 +543,11 @@ private fun DocGrid(list: List<DocInfo>, head: LazyListScope.() -> Unit, onOpen:
                 val d = list[i]
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val w = this.maxWidth
-                    Column(Modifier.fillMaxWidth().clip(rs(8)).clickable { onOpen(d.f) }) {
-                        DocPage(d.f, w, w * 1.3f, hidden = d.hide)
+                    Column(Modifier.fillMaxWidth().clip(rs(8)).combinedClickable(onClick = { onOpen(d.f) }, onLongClick = { onLong(d.f) })) {
+                        Box {
+                            com.multiapp.ui.SelShrink(d.f in picked) { DocPage(d.f, w, w * 1.3f, hidden = d.hide) }
+                            if (picked.isNotEmpty()) com.multiapp.ui.SelCircle(d.f in picked, Modifier.align(Alignment.TopEnd).padding(5.dp), 22.dp, onDark = true)
+                        }
                         Text(d.name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(if (d.empty) "Leer" else fmtDate(d.f.lastModified()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

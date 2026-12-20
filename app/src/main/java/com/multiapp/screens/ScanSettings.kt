@@ -23,7 +23,7 @@ fun ScannerPrefs() {
     fun set(n: ScanSet) { val p = Store.prefs; setPrefs(p.copy(scan = n)) }
     val last = "Wie zuletzt"
 
-    PrefSwitch("Automatisch auslösen", "Das Foto wird gemacht, sobald die Seite ruhig liegt. Im Scanner jederzeit umschaltbar (Auto / Manuell).", s.auto) { set(s.copy(auto = it)) }
+    PrefSwitch("Automatisch auslösen", "Das Foto wird gemacht, sobald die Seite ruhig liegt. Im Scanner jederzeit umschaltbar (Auto / Manuell).", s.auto, def = com.multiapp.data.scan.ScanSet().auto) { set(s.copy(auto = it)) }
 
     val presets = Preset.entries
     PrefChoice("Start-Filter", "So sehen neue Scans zuerst aus", listOf(last) + presets.map { it.label },

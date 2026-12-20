@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.Slideshow
+import androidx.compose.material.icons.rounded.Wallpaper
 import android.graphics.Bitmap
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
@@ -144,10 +146,10 @@ fun GalleryViewer(
                 if (!secure) Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr", tint = Color.White) }
                     DropdownMenu(menu, { menu = false }) {
-                        if (items.size > 1) DropdownMenuItem(text = { Text(if (slideshow) "Diashow beenden" else "Diashow") }, onClick = { menu = false; slideshow = !slideshow; chrome = !slideshow })
-                        if (!cur.video) DropdownMenuItem(text = { Text("Verwenden als … (Hintergrund, Kontakt)") }, onClick = { menu = false; Gallery.useAs(ctx, cur) })
-                        DropdownMenuItem(text = { Text("In anderer App bearbeiten") }, onClick = { menu = false; if (!Gallery.editElsewhere(ctx, cur)) toast(ctx, "Keine passende App") })
-                        DropdownMenuItem(text = { Text("Info") }, onClick = { menu = false; info = true })
+                        if (items.size > 1) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Slideshow, null) }, text = { Text(if (slideshow) "Diashow beenden" else "Diashow") }, onClick = { menu = false; slideshow = !slideshow; chrome = !slideshow })
+                        if (!cur.video) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Wallpaper, null) }, text = { Text("Verwenden als … (Hintergrund, Kontakt)") }, onClick = { menu = false; Gallery.useAs(ctx, cur) })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Edit, null) }, text = { Text("In anderer App bearbeiten") }, onClick = { menu = false; if (!Gallery.editElsewhere(ctx, cur)) toast(ctx, "Keine passende App") })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Info, null) }, text = { Text("Info") }, onClick = { menu = false; info = true })
                     }
                 }
             }

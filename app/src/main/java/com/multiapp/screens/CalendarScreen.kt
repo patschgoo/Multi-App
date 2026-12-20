@@ -1,5 +1,11 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.combinedClickable
+
+import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material3.TextField
@@ -216,12 +222,12 @@ fun CalendarScreen(nav: Nav) {
                 IconButton(onClick = { month = YearMonth.now(); selected = LocalDate.now() }) { Icon(Icons.Rounded.Today, "Heute") }
                 IconButton(onClick = { importMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(importMenu, { importMenu = false }) {
-                    DropdownMenuItem(text = { Text(".ics-Datei importieren") }, onClick = {
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, text = { Text(".ics-Datei importieren") }, onClick = {
                         importMenu = false; pickIcs.launch(arrayOf("text/calendar", "text/x-vcalendar", "application/ics", "application/octet-stream", "text/plain"))
                     })
                     key(bdayTick) {
                         val on = Birthdays.enabled(ctx) && Birthdays.allowed(ctx)
-                        DropdownMenuItem(text = { Text(if (on) "Geburtstage ausblenden" else "Geburtstage aus Kontakten anzeigen") }, onClick = {
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Cake, null) }, text = { Text(if (on) "Geburtstage ausblenden" else "Geburtstage aus Kontakten anzeigen") }, onClick = {
                             importMenu = false
                             when {
                                 on -> { Birthdays.setEnabled(ctx, false); bdayTick++ }
@@ -230,7 +236,7 @@ fun CalendarScreen(nav: Nav) {
                             }
                         })
                     }
-                    DropdownMenuItem(text = { Text("Kalender-Einstellungen") }, onClick = { importMenu = false; SettingsNav.page = "cal"; nav.jump(Mod.EINSTELLUNGEN) })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Settings, null) }, text = { Text("Kalender-Einstellungen") }, onClick = { importMenu = false; SettingsNav.page = "cal"; nav.jump(Mod.EINSTELLUNGEN) })
                     HelpMenuItem(Mod.KALENDER) { importMenu = false }
                 }
             }
@@ -268,7 +274,8 @@ fun CalendarScreen(nav: Nav) {
                 IconButton(onClick = { step(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Weiter") }
             }
             if (view == 1) {
-                WeekView(weekStart, selected, events, hol, onDay = { selected = it }) { e ->
+                WeekView(weekStart, selected, events, hol, onDay = { selected = it },
+                    onNew = { d, hr -> selected = d; draft = EventDraft(date = d, start = LocalTime.of(hr, 0)) }) { e ->
                     if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e
                 }
                 return@Column
@@ -305,7 +312,8 @@ fun CalendarScreen(nav: Nav) {
                             val day = gridStart.plusDays(w * 7L + d)
                             val evs = events.filter { it.on(day) }
                             val hasTask = Store.tasks.any { it.dueDate == day && !it.done }
-                            DayCell(day, month, day == selected, cellH, empty, evs, hasTask, Modifier.weight(1f), hol[day].orEmpty(), bands(day).map { it.first }) {
+                            DayCell(day, month, day == selected, cellH, empty, evs, hasTask, Modifier.weight(1f), hol[day].orEmpty(), bands(day).map { it.first },
+                                onLong = { selected = day; showNew = true }) {
                                 selected = day
                                 if (YearMonth.from(day) != month) month = YearMonth.from(day)
                             }
@@ -429,16 +437,18 @@ fun CalendarScreen(nav: Nav) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.compose.ui.unit.Dp, big: Boolean, evs: List<Ev>, task: Boolean, mod: Modifier,
-                    hols: List<Holiday> = emptyList(), bands: List<Color> = emptyList(), onClick: () -> Unit) {
+                    hols: List<Holiday> = emptyList(), bands: List<Color> = emptyList(), onLong: () -> Unit = {}, onClick: () -> Unit) {
     val inMonth = YearMonth.from(day) == month
     val today = day == LocalDate.now()
     val weekend = day.dayOfWeek == DayOfWeek.SATURDAY || day.dayOfWeek == DayOfWeek.SUNDAY || hols.any { it.dayOff }
     val look = Store.look
     val marks = look.calMarks
     Column(
-        mod.height(h).clip(rs(10)).clickable(onClick = onClick)
+        // long-press a day = new event on that day
+        mod.height(h).clip(rs(10)).combinedClickable(onClick = onClick, onLongClick = onLong)
             .then(if (sel && !today) Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
                 else if (look.weekendTint && weekend && inMonth) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .6f)) else Modifier)
             .then(if (look.dimPast && day < LocalDate.now() && !sel) Modifier.alpha(.45f) else Modifier)
@@ -491,11 +501,13 @@ private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.
     }
 }
 
+/** One event: tap or long-press opens its menu (Bearbeiten, Duplizieren, Löschen …). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun EventRow(e: Ev, onClick: () -> Unit) {
     Surface(
-        onClick = onClick, shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(rs(14)).combinedClickable(onClick = onClick, onLongClick = onClick),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(52.dp)) {
@@ -738,8 +750,10 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
 
 
 /** Seven days with hours; events as blocks, all-day events on top. Tap a day header to select it. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>, hol: Map<LocalDate, List<Holiday>>, onDay: (LocalDate) -> Unit, onEvent: (Ev) -> Unit) {
+private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>, hol: Map<LocalDate, List<Holiday>>, onDay: (LocalDate) -> Unit,
+                     onNew: (LocalDate, Int) -> Unit = { _, _ -> }, onEvent: (Ev) -> Unit) {
     val days = (0..6).map { weekStart.plusDays(it.toLong()) }
     val hourH = 48.dp
     val gutter = 34.dp
@@ -772,7 +786,7 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                     allDay.filter { it.on(d) }.take(3).forEach { e ->
                         Text(e.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, color = Color.White,
                             modifier = Modifier.padding(vertical = 1.dp).fillMaxWidth().clip(rs(3))
-                                .background(Color(e.color or 0xFF000000.toInt())).clickable { onEvent(e) }.padding(horizontal = 2.dp))
+                                .background(Color(e.color or 0xFF000000.toInt())).combinedClickable(onClick = { onEvent(e) }, onLongClick = { onEvent(e) }).padding(horizontal = 2.dp))
                     }
                 }
             }
@@ -790,7 +804,9 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
             days.forEach { d ->
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).height(hourH * 24)) {
                     val colW = maxWidth
-                    Column { (0..23).forEach { _ -> Box(Modifier.fillMaxWidth().height(hourH).border(0.5.dp, cs.outlineVariant.copy(alpha = .35f))) } }
+                    // long-press an hour = new event starting then
+                    Column { (0..23).forEach { hr -> Box(Modifier.fillMaxWidth().height(hourH).border(0.5.dp, cs.outlineVariant.copy(alpha = .35f))
+                        .combinedClickable(onClick = { onDay(d) }, onLongClick = { onNew(d, hr) })) } }
                     // timed events of this day, side by side when they overlap
                     val z = java.time.ZoneId.systemDefault()
                     val dayStart = d.atStartOfDay(z).toInstant().toEpochMilli()
@@ -812,7 +828,7 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                         Text(e.title, fontSize = 9.sp, lineHeight = 10.sp, color = Color.White, overflow = TextOverflow.Clip,
                             modifier = Modifier.offset(x = colW / n * lane, y = hourH * s).width(colW / n).height(maxOf(hourH * (en - s), 18.dp))
                                 .padding(1.dp).clip(rs(4)).background(Color(e.color or 0xFF000000.toInt()))
-                                .clickable { onEvent(e) }.padding(2.dp))
+                                .combinedClickable(onClick = { onEvent(e) }, onLongClick = { onEvent(e) }).padding(2.dp))
                     }
                     if (d == LocalDate.now()) {
                         val nowH = hourOf(System.currentTimeMillis())
@@ -825,6 +841,7 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
 }
 
 /** Upcoming events and due tasks grouped by day. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, List<Holiday>>, nav: Nav, onEvent: (Ev) -> Unit) {
     val days = (0 until 90).map { from.plusDays(it.toLong()) }
@@ -860,6 +877,7 @@ private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, Li
 
 
 /** A holiday or special day in the day list. Tap or long-press: hide this day (every year) or the whole kind. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun HolidayRow(h: Holiday) {
     var menu by remember { mutableStateOf(false) }
@@ -878,16 +896,17 @@ private fun HolidayRow(h: Holiday) {
             if (h.dayOff) Text("frei", style = MaterialTheme.typography.labelMedium, color = c)
         }
         DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem(text = { Text("Diesen Tag ausblenden") }, onClick = {
+            DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Diesen Tag ausblenden") }, onClick = {
                 menu = false; setPrefs(Store.prefs.copy(holHidden = Store.prefs.holHidden + h.key))
             })
-            if (h.kind != "extra") DropdownMenuItem(text = { Text("Alle „${Holidays.KINDS.firstOrNull { it.first == h.kind }?.second}“ ausblenden") }, onClick = {
+            if (h.kind != "extra") DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Alle „${Holidays.KINDS.firstOrNull { it.first == h.kind }?.second}“ ausblenden") }, onClick = {
                 menu = false; setPrefs(Store.prefs.copy(holKinds = Store.prefs.holKinds - h.kind))
             })
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun BandRow(c: Color, name: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(rs(12)).background(c.copy(alpha = .12f))

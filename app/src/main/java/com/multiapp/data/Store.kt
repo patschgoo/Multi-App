@@ -120,6 +120,11 @@ data class Settings(
     val lastCal: Long? = null,
     /** load currency rates from the ECB by itself (online, off by default) */
     val ratesAuto: Boolean = false,
+    /** + menu on the start page: own order of entry keys, hidden keys (null = defaults), sort by use (off by default) */
+    val plusOrder: List<String> = emptyList(),
+    val plusHidden: Set<String>? = null,
+    val plusByUse: Boolean = false,
+    val plusUse: Map<String, Int> = emptyMap(),
 )
 
 /** All app data, kept in memory as Compose state and written as one JSON file. */
@@ -266,6 +271,10 @@ object Store {
                     fileSort = s.optInt("fileSort"), fileDesc = s.optBoolean("fileDesc"), showHidden = s.optBoolean("showHidden"), fileGrid = s.optBoolean("fileGrid"),
                     lastCal = if (s.has("lastCal") && !s.isNull("lastCal")) s.optLong("lastCal") else null,
                     ratesAuto = s.optBoolean("ratesAuto", false),
+                    plusOrder = s.optJSONArray("plusOrder")?.toStrList() ?: emptyList(),
+                    plusHidden = s.optJSONArray("plusHidden")?.toStrList()?.toSet(),
+                    plusByUse = s.optBoolean("plusByUse", false),
+                    plusUse = s.optJSONObject("plusUse")?.let { u -> u.keys().asSequence().associateWith { k -> u.optInt(k) } } ?: emptyMap(),
                 )
             }
         }
@@ -363,6 +372,8 @@ object Store {
             .put("cardCd", s.cardCountdown).put("cdIds", JSONArray(s.countdownIds.map { it.toString() }))
             .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("customAccent", s.customAccent).put("backupPw", s.backupPw).put("calView", s.calView)
             .put("fileSort", s.fileSort).put("fileDesc", s.fileDesc).put("showHidden", s.showHidden).put("fileGrid", s.fileGrid).put("lastCal", s.lastCal ?: JSONObject.NULL).put("ratesAuto", s.ratesAuto)
+            .put("plusOrder", JSONArray(s.plusOrder)).put("plusHidden", s.plusHidden?.let { JSONArray(it.toList()) } ?: JSONObject.NULL)
+            .put("plusByUse", s.plusByUse).put("plusUse", JSONObject().also { o2 -> s.plusUse.forEach { (k, v) -> o2.put(k, v) } })
             .keepUnknown("settings"))
         o.put("prefs", prefs.toJson().keepUnknown("prefs"))
         o.put("look", look.toJson().keepUnknown("look"))

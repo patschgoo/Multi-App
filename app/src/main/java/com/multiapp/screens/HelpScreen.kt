@@ -317,9 +317,10 @@ private fun Chapter(t: HelpTopic, go: (String) -> Unit) {
 
 private fun Color.compositeOverDark(): Color = Color(red * alpha, green * alpha, blue * alpha, 1f)
 
-/** "Hilfe zu …" entry for an area's ⋮ menu. */
+/** "Hilfe zu …" entry for an area's ⋮ menu: always the last row, after a line. */
 @Composable
 fun HelpMenuItem(mod: Mod, onDone: () -> Unit) {
+    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
     androidx.compose.material3.DropdownMenuItem(
         text = { Text("Hilfe zu ${mod.title}") },
         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, null) },

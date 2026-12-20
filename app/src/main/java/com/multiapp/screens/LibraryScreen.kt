@@ -166,6 +166,8 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
     var sortMenu by remember { mutableStateOf(false) }
     var newShelf by remember { mutableStateOf(false) }
     var removeShelf by remember { mutableStateOf<String?>(null) }
+    var shelfMenu by remember { mutableStateOf<String?>(null) }
+    var renameShelf by remember { mutableStateOf<String?>(null) }
     val u = Library.user
     val vols = remember { runCatching { Volumes.all(ctx) }.getOrDefault(emptyList()) }
     val snack = remember { androidx.compose.material3.SnackbarHostState() }
@@ -303,7 +305,6 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem(text = { Text("Neues Regal") }, leadingIcon = { Icon(Icons.Rounded.Add, null) }, onClick = { menu = false; newShelf = true })
-                            if (chip in u.shelves.map { it.name }) DropdownMenuItem(text = { Text("Regal „$chip“ löschen") }, onClick = { menu = false; removeShelf = chip })
                             com.multiapp.ui.MenuCheck("Dokumente anzeigen", u.docs) { Library.changeUser(ctx, u.copy(docs = !u.docs)) }
                             if (u.hidden.isNotEmpty()) DropdownMenuItem(text = { Text("Ausgeblendete (${u.hidden.size})") }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
                                 onClick = { menu = false; hiddenOpen = true })
@@ -334,7 +335,18 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
             if (search == null && shelfOpen == null) com.multiapp.ui.ScrollAway(hide) {
                 val chips = listOf(ALL, COMICS, BOOKS) + (if (u.docs) listOf(DOCS) else emptyList()) + (if (u.fav.isNotEmpty()) listOf(FAVS) else emptyList()) + u.shelves.map { it.name }
                 LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(chips) { c -> FilterChip(chip == c, { chip = c }, label = { Text(c) }, leadingIcon = if (c == FAVS) { { Icon(Icons.Rounded.Star, null, Modifier.size(18.dp)) } } else null) }
+                    items(chips) { c ->
+                        // long-press an own shelf: Umbenennen, Regal löschen
+                        val own = c in u.shelves.map { it.name }
+                        com.multiapp.ui.LongChip(chip == c, c, onLong = if (own) ({ shelfMenu = c }) else null,
+                            leading = if (c == FAVS) Icons.Rounded.Star else null,
+                            menu = {
+                                if (own) DropdownMenu(shelfMenu == c, { shelfMenu = null }) {
+                                    DropdownMenuItem(text = { Text("Umbenennen") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { shelfMenu = null; renameShelf = c })
+                                    DropdownMenuItem(text = { Text("Regal löschen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { shelfMenu = null; removeShelf = c })
+                                }
+                            }) { chip = c }
+                    }
                     item { FilterChip(false, { newShelf = true }, label = { Text("Regal") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) }) }
                 }
             }
@@ -390,6 +402,17 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
     if (hiddenOpen) HiddenDialog(all.filter { it.key in u.hidden }) { hiddenOpen = false }
     docMenu?.let { f -> DocMenu(f, onDismiss = { docMenu = null }, onOpen = { docMenu = null; open(f) }, nav = nav) }
     if (newShelf) NameDialog("Neues Regal", "") { n -> newShelf = false; if (!n.isNullOrBlank()) { Library.addShelf(ctx, n); chip = n.trim() } }
+    renameShelf?.let { old ->
+        NameDialog("Regal umbenennen", old) { name ->
+            renameShelf = null
+            val n = name?.trim()
+            val u2 = Library.user
+            if (!n.isNullOrBlank() && n != old && u2.shelves.none { it.name == n }) {
+                Library.changeUser(ctx, u2.copy(shelves = u2.shelves.map { if (it.name == old) it.copy(name = n) else it }))
+                if (chip == old) chip = n
+            }
+        }
+    }
     removeShelf?.let { n ->
         com.multiapp.ui.ConfirmDialog("Regal löschen?", "Das Regal „$n“ wird gelöscht. Die Bücher und Comics darin bleiben, wo sie sind.", onDismiss = { removeShelf = null }) {
             Library.removeShelf(ctx, n); chip = ALL

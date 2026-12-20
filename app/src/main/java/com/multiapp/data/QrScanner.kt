@@ -54,6 +54,12 @@ object QrScanner {
 
     fun clearHistory(ctx: android.content.Context) { history.clear(); saveHistory(ctx) }
     fun forget(ctx: android.content.Context, e: Entry) { history.remove(e); saveHistory(ctx) }
+    fun forget(ctx: android.content.Context, l: Collection<Entry>) { history.removeAll(l.toSet()); saveHistory(ctx) }
+    /** „Rückgängig“: puts removed scans back in time order. */
+    fun restore(ctx: android.content.Context, l: Collection<Entry>) {
+        val back = (history + l.filter { e -> history.none { it.time == e.time } }).sortedByDescending { it.time }
+        history.clear(); history.addAll(back); saveHistory(ctx)
+    }
 
     fun kindOf(b: Barcode): String = when (b.valueType) {
         Barcode.TYPE_URL -> "Link"; Barcode.TYPE_WIFI -> "WLAN"; Barcode.TYPE_CONTACT_INFO -> "Kontakt"

@@ -140,6 +140,12 @@ data class Prefs(
     val filesCounts: Boolean = true,
     /** internal storage, SD cards and USB sticks in one card */
     val filesCompact: Boolean = false,
+    /** places that sort by use (ByUse.FILES, CONV, TOOLS, TPL); off by default */
+    val byUse: Set<String> = emptySet(),
+    /** how often each entry was used, per place */
+    val useCount: Map<String, Map<String, Int>> = emptyMap(),
+    /** entries the person moved while sorting by use stays on: key -> place, per place (also start tiles and Plus-Menü) */
+    val usePins: Map<String, Map<String, Int>> = emptyMap(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -165,8 +171,15 @@ data class Prefs(
         .put("shotApps", shotApps).put("shotIcon", shotIcon).put("shotSeen", shotSeen).put("shotRead", shotRead).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
         .put("filesParts", JSONArray(filesParts)).put("filesTiles", JSONArray(filesTiles)).put("filesHidden", JSONArray(filesHidden.toList()))
         .put("filesPerRow", filesPerRow).put("filesTools", filesTools).put("filesRecent", filesRecent).put("filesCounts", filesCounts).put("filesCompact", filesCompact)
+        .put("byUse", JSONArray(byUse.toList()))
+        .put("useCount", JSONObject().also { o -> useCount.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
+        .put("usePins", JSONObject().also { o -> usePins.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
 
     companion object {
+        private fun intMaps(o: JSONObject?): Map<String, Map<String, Int>> = o?.let { a ->
+            a.keys().asSequence().associateWith { k -> a.optJSONObject(k)?.let { m -> m.keys().asSequence().associateWith { m.optInt(it) } } ?: emptyMap() }
+        } ?: emptyMap()
+
         fun from(o: JSONObject?): Prefs {
             if (o == null) return Prefs()
             val d = Prefs()
@@ -238,6 +251,9 @@ data class Prefs(
                 filesRecent = o.optInt("filesRecent", d.filesRecent).coerceIn(0, 20),
                 filesCounts = o.optBoolean("filesCounts", d.filesCounts),
                 filesCompact = o.optBoolean("filesCompact", d.filesCompact),
+                byUse = strs("byUse")?.toSet() ?: d.byUse,
+                useCount = intMaps(o.optJSONObject("useCount")),
+                usePins = intMaps(o.optJSONObject("usePins")),
             )
         }
     }

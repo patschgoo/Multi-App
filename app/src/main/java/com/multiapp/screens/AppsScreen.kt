@@ -136,11 +136,10 @@ fun AppsScreen(nav: Nav) {
 
     Scaffold(
         topBar = {
-            if (selected.isNotEmpty()) TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                navigationIcon = { IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Rounded.Close, "Auswahl aufheben") } },
-                title = { com.multiapp.ui.TitleText("${selected.size} ausgewählt") },
-                actions = { IconButton(onClick = { selected = list.map { it.pkg }.toSet() }) { Icon(Icons.Rounded.SelectAll, "Alle auswählen") } },
+            if (selected.isNotEmpty()) com.multiapp.ui.SelTopBar(
+                selected.size, onClose = { selected = emptySet() },
+                onShare = { share(sel); selected = emptySet() },
+                onSelectAll = { selected = list.map { it.pkg }.toSet() },
             ) else ModuleTopBar("Apps sichern", nav, actions = {
                 // Sort order as a menu, so the filter row above the list fits on one line
                 var sortMenu by remember { mutableStateOf(false) }
@@ -156,15 +155,12 @@ fun AppsScreen(nav: Nav) {
             })
         },
         bottomBar = {
-            if (selected.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                val fit = com.multiapp.ui.rememberFitGroup()
-                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp, vertical = 8.dp)) {
-                    Bar(Icons.Rounded.Unarchive, "APK sichern", fit) { export(sel); selected = emptySet() }
-                    Bar(Icons.Rounded.Share, "Teilen", fit) { share(sel); selected = emptySet() }
-                    Bar(Icons.Rounded.Info, "App-Info", fit, enabled = sel.size == 1) { ApkOps.appInfo(ctx, sel.first().pkg) }
-                    Bar(Icons.Rounded.Delete, "Deinstallieren", fit, enabled = sel.none { it.system }) { sel.forEach { ApkOps.uninstall(ctx, it.pkg) }; selected = emptySet() }
-                }
-            }
+            // Teilen sits on top like everywhere; the app's own actions below
+            if (selected.isNotEmpty()) com.multiapp.ui.SelBar(listOf(
+                com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "APK sichern") { export(sel); selected = emptySet() },
+                com.multiapp.ui.SelAction(Icons.Rounded.Info, "App-Info", enabled = sel.size == 1) { ApkOps.appInfo(ctx, sel.first().pkg) },
+                com.multiapp.ui.SelAction(Icons.Rounded.Delete, "Deinstallieren", enabled = sel.none { it.system }) { sel.forEach { ApkOps.uninstall(ctx, it.pkg) }; selected = emptySet() },
+            ), title = sel.singleOrNull()?.label ?: "${sel.size} Apps")
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -194,8 +190,7 @@ fun AppsScreen(nav: Nav) {
                             Text("${a.version} · ${fmtSize(a.size)}" + if (a.parts > 1) " · ${a.parts} Teile" else "",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
-                        if (selected.isNotEmpty()) Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null,
-                            tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                        if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(on)
                     }
                 }
             }
