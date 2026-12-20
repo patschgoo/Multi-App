@@ -72,11 +72,15 @@ fun plusOrdered(s: Settings): List<PlusItem> {
     return s.plusOrder.mapNotNull { by[it] } + PlusItems.filter { it.key !in s.plusOrder }
 }
 
-/** What the menu shows, top to bottom; „Nach Nutzung“ puts the most used at the bottom, next to the thumb. */
-fun plusShown(s: Settings): List<PlusItem> {
-    val l = plusOrdered(s).filter { it.key !in hiddenOf(s) }
-    return if (s.plusByUse) l.sortedBy { s.plusUse[it.key] ?: 0 } else l
+/** All entries as the menu orders them; „Nach Nutzung“ puts the most used at the bottom, next to the thumb, pinned ones stay put. */
+fun plusArranged(s: Settings): List<PlusItem> {
+    val l = plusOrdered(s)
+    if (!s.plusByUse) return l
+    return com.multiapp.data.ByUse.arrange(l.sortedBy { s.plusUse[it.key] ?: 0 }, { it.key }, com.multiapp.data.ByUse.pins(com.multiapp.data.ByUse.PLUS))
 }
+
+/** What the menu shows, top to bottom. */
+fun plusShown(s: Settings): List<PlusItem> = plusArranged(s).filter { it.key !in hiddenOf(s) }
 
 fun plusRun(ctx: Context, nav: Nav, key: String) {
     if (Store.settings.plusByUse) {
@@ -103,14 +107,11 @@ fun PlusMenuEditor() {
     val s = Store.settings
     fun set(n: Settings) { Store.settings = n; Store.save() }
     val hidden = hiddenOf(s)
-    val order = plusOrdered(s)
+    val order = plusArranged(s)
+    fun move(i: Int, j: Int) = byUseMove(com.multiapp.data.ByUse.PLUS, order.map { it.key }, i, j) { set(Store.settings.copy(plusOrder = it)) }
     Column {
-        SwitchRow("Nach Nutzung sortieren", s.plusByUse) {
-            Store.settings = Store.settings.copy(plusByUse = it, plusUse = if (it) Store.settings.plusUse else emptyMap()); Store.save()
-        }
-        Text(if (s.plusByUse) "Was du am meisten anlegst, steht unten beim Daumen. Die Reihenfolge hier gilt wieder, wenn du es ausschaltest."
-            else "Aus: Das Menü zeigt die Einträge in dieser Reihenfolge.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
+        ByUseSwitch(com.multiapp.data.ByUse.PLUS, onText = "Was du am meisten anlegst, steht unten beim Daumen. Deine eigene Reihenfolge gilt wieder, wenn du es ausschaltest.",
+            offText = "Aus: Das Menü zeigt die Einträge in dieser Reihenfolge.")
         order.forEachIndexed { i, it ->
             val off = it.key in hidden
             Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { set(s.copy(plusHidden = if (off) hidden - it.key else hidden + it.key)) },
@@ -120,15 +121,12 @@ fun PlusMenuEditor() {
                 IconButton(onClick = { set(s.copy(plusHidden = if (off) hidden - it.key else hidden + it.key)) }, modifier = Modifier.size(36.dp)) {
                     Icon(if (off) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (off) "Einblenden" else "Ausblenden")
                 }
-                IconButton(enabled = i > 0, onClick = {
-                    val o = order.map { x -> x.key }.toMutableList(); o.add(i - 1, o.removeAt(i)); set(s.copy(plusOrder = o))
-                }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "${it.label} nach oben") }
-                IconButton(enabled = i < order.lastIndex, onClick = {
-                    val o = order.map { x -> x.key }.toMutableList(); o.add(i + 1, o.removeAt(i)); set(s.copy(plusOrder = o))
-                }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "${it.label} nach unten") }
+                ByUsePin(com.multiapp.data.ByUse.PLUS, it.key, it.label)
+                IconButton(enabled = i > 0, onClick = { move(i, i - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "${it.label} nach oben") }
+                IconButton(enabled = i < order.lastIndex, onClick = { move(i, i + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "${it.label} nach unten") }
             }
         }
-        TextButton(onClick = { set(s.copy(plusOrder = emptyList(), plusHidden = null)) }) { Text("Standard wiederherstellen") }
+        TextButton(onClick = { com.multiapp.data.ByUse.clearPins(com.multiapp.data.ByUse.PLUS); set(Store.settings.copy(plusOrder = emptyList(), plusHidden = null)) }) { Text("Standard wiederherstellen") }
     }
 }
 

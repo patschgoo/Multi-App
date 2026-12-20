@@ -944,8 +944,9 @@ private fun TemplatePicker(onDismiss: () -> Unit, onPick: (NoteTemplate) -> Unit
         title = { Text("Aus Vorlage") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Templates.all().forEach { t ->
-                    Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { onPick(t) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                val list = remember { com.multiapp.data.ByUse.sort(com.multiapp.data.ByUse.TPL, Templates.all()) { it.name } }
+                list.filter { it in Templates.all() }.forEach { t ->
+                    Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TPL, t.name); onPick(t) }.padding(vertical = 10.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (t.checklist) Icons.Rounded.Checklist else Icons.Rounded.Edit, null, Modifier.size(20.dp))
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {

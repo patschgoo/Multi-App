@@ -297,8 +297,10 @@ private fun Converter() {
     val currency = remember {
         ConvCategory("Währung", emptyList())
     }
-    val cats = listOf(currency) + Units.categories
+    // „Nach Nutzung“ (Einstellungen › Bedienung): most used first, fixed while the page is open so chips don't jump
+    val cats = remember { com.multiapp.data.ByUse.sort(com.multiapp.data.ByUse.CONV, listOf(currency) + Units.categories) { it.name } }
     var cat by remember { mutableIntStateOf(0) }
+    val isCur = cats[cat] === currency
     var fromIdx by remember(cat) { mutableIntStateOf(0) }
     var input by remember(cat) { mutableStateOf("1") }
     var loading by remember { mutableStateOf(false) }
@@ -316,7 +318,7 @@ private fun Converter() {
         if (Store.settings.ratesAuto && System.currentTimeMillis() - Store.ratesFetched > 6 * 3600_000L) load()
     }
 
-    val units: List<ConvUnit> = if (cat == 0) {
+    val units: List<ConvUnit> = if (isCur) {
         val order = Units.currencyNames.keys.toList()
         Store.rates.keys.sortedBy { order.indexOf(it).let { i -> if (i < 0) 999 else i } }.map { code ->
             val rate = Store.rates[code] ?: 1.0
@@ -328,9 +330,9 @@ private fun Converter() {
 
     Column(Modifier.fillMaxSize()) {
         LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(cats) { i, c -> FilterChip(cat == i, { cat = i }, label = { Text(c.name) }) }
+            itemsIndexed(cats) { i, c -> FilterChip(cat == i, { cat = i; com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.CONV, c.name) }, label = { Text(c.name) }) }
         }
-        if (cat == 0) {
+        if (isCur) {
             val old = System.currentTimeMillis() - Store.ratesFetched > 3 * 24 * 3600_000L
             Text(
                 when {

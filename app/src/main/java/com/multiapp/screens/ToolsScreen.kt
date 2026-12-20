@@ -60,10 +60,12 @@ fun ToolsScreen(nav: Nav) {
         ToolPart.SCAN, ToolPart.QR -> part = null
         null -> Scaffold(topBar = { ModuleTopBar("Werkzeuge", nav) }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ToolPart.entries.chunked(2).forEach { row ->
+                val parts = remember { com.multiapp.data.ByUse.sort(com.multiapp.data.ByUse.TOOLS, ToolPart.entries) { it.key } }
+                parts.chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
                         row.forEach { p ->
                             Surface(onClick = {
+                                com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TOOLS, p.key)
                                 when (p) {
                                     ToolPart.SCAN -> nav.jump(Mod.DATEIEN, "scan")
                                     ToolPart.QR -> com.multiapp.data.QrScanner.scanning = true

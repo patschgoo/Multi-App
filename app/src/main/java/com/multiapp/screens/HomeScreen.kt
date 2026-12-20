@@ -164,7 +164,9 @@ fun orderedTiles(s: Settings): List<Mod> {
     val today = LocalDate.now().toEpochDay().toInt()
     fun uses(m: Mod) = s.tileUse[m.name].orEmpty().count { today - it < 28 }
     val sorted = base.filter { it != Mod.EINSTELLUNGEN }.sortedByDescending { uses(it) }
-    return if (Mod.EINSTELLUNGEN in base) sorted + Mod.EINSTELLUNGEN else sorted
+    // tiles the person moved while keeping it on stay where they were put
+    return com.multiapp.data.ByUse.arrange(if (Mod.EINSTELLUNGEN in base) sorted + Mod.EINSTELLUNGEN else sorted, { it.name },
+        com.multiapp.data.ByUse.pins(com.multiapp.data.ByUse.TILES))
 }
 
 /** The order without "Nach Nutzung": the person's own or the default. */
@@ -294,17 +296,9 @@ fun HomeScreen(nav: Nav) {
                 val over = lifted?.takeIf { dragging }?.let { dropTarget(it) }
                 fun drop(m: Mod) {
                     val t = dropTarget(m) ?: return
-                    val before = Store.settings
-                    val o = orderedTiles(before).map { it.name }.toMutableList()
-                    val from = o.indexOf(m.name); val to = o.indexOf(t.name)
-                    if (from < 0 || to < 0) return
-                    o.add(to, o.removeAt(from))
-                    Store.settings = before.copy(tileOrder = o, tilesByUse = false); Store.save()
-                    // the app sorted the tiles itself: moving one by hand turns that off, with a way back
-                    if (before.tilesByUse) scope.launch {
-                        val r = snackbar.showSnackbar("„Nach Nutzung sortieren“ ist jetzt aus", actionLabel = "Rückgängig", duration = SnackbarDuration.Long)
-                        if (r == SnackbarResult.ActionPerformed) { Store.settings = before; Store.save() }
-                    }
+                    val o = orderedTiles(Store.settings).map { it.name }
+                    // while the app sorts by use, moving by hand asks first (off, or keep on and pin the tile there)
+                    byUseMove(com.multiapp.data.ByUse.TILES, o, o.indexOf(m.name), o.indexOf(t.name)) { Store.settings = Store.settings.copy(tileOrder = it); Store.save() }
                 }
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
                     tiles.chunked(cols).forEach { row ->
@@ -816,10 +810,11 @@ fun CustomizeContent(scroll: Boolean = true) {
 
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Kacheln", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            if (s.tileOrder.isNotEmpty()) TextButton(onClick = { set(s.copy(tileOrder = emptyList())) }) { Text("Standard-Reihenfolge") }
+            if (s.tileOrder.isNotEmpty()) TextButton(onClick = { com.multiapp.data.ByUse.clearPins(com.multiapp.data.ByUse.TILES); set(Store.settings.copy(tileOrder = emptyList())) }) { Text("Standard-Reihenfolge") }
         }
         TilesByUseSwitch()
-        val order = manualTiles(s)
+        val order = if (s.tilesByUse) orderedTiles(s) else manualTiles(s)
+        fun move(i: Int, j: Int) = byUseMove(com.multiapp.data.ByUse.TILES, order.map { it.name }, i, j) { set(Store.settings.copy(tileOrder = it)) }
         order.forEachIndexed { i, m ->
             val hidden = m.name in s.hiddenTiles
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -830,12 +825,9 @@ fun CustomizeContent(scroll: Boolean = true) {
                 }, modifier = Modifier.size(36.dp)) {
                     Icon(if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hidden) "Einblenden" else "Ausblenden")
                 }
-                IconButton(enabled = i > 0, onClick = {
-                    val o = order.map { it.name }.toMutableList(); o.add(i - 1, o.removeAt(i)); set(s.copy(tileOrder = o))
-                }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
-                IconButton(enabled = i < order.lastIndex, onClick = {
-                    val o = order.map { it.name }.toMutableList(); o.add(i + 1, o.removeAt(i)); set(s.copy(tileOrder = o))
-                }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
+                ByUsePin(com.multiapp.data.ByUse.TILES, m.name, m.title)
+                IconButton(enabled = i > 0, onClick = { move(i, i - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
+                IconButton(enabled = i < order.lastIndex, onClick = { move(i, i + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
             }
         }
     }
@@ -847,7 +839,8 @@ fun CustomizeContent(scroll: Boolean = true) {
 fun TilesPickList() {
     val s = Store.settings
     fun set(n: com.multiapp.data.Settings) { Store.settings = n; Store.save() }
-    val order = manualTiles(s)
+    val order = if (s.tilesByUse) orderedTiles(s) else manualTiles(s)
+    fun move(i: Int, j: Int) = byUseMove(com.multiapp.data.ByUse.TILES, order.map { it.name }, i, j) { set(Store.settings.copy(tileOrder = it)) }
     order.forEachIndexed { i, m ->
         val on = m.name !in s.hiddenTiles
         Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { set(s.copy(hiddenTiles = if (on) s.hiddenTiles + m.name else s.hiddenTiles - m.name)) },
@@ -855,12 +848,8 @@ fun TilesPickList() {
             ModIcon(m, 28.dp)
             Text(m.title, Modifier.weight(1f).padding(start = 10.dp), color = if (on) Color.Unspecified else MaterialTheme.colorScheme.outline)
             androidx.compose.material3.Checkbox(on, { v -> set(s.copy(hiddenTiles = if (v) s.hiddenTiles - m.name else s.hiddenTiles + m.name)) })
-            IconButton(enabled = i > 0, onClick = {
-                val o = order.map { it.name }.toMutableList(); o.add(i - 1, o.removeAt(i)); set(s.copy(tileOrder = o))
-            }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "${m.title} nach oben") }
-            IconButton(enabled = i < order.lastIndex, onClick = {
-                val o = order.map { it.name }.toMutableList(); o.add(i + 1, o.removeAt(i)); set(s.copy(tileOrder = o))
-            }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "${m.title} nach unten") }
+            IconButton(enabled = i > 0, onClick = { move(i, i - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "${m.title} nach oben") }
+            IconButton(enabled = i < order.lastIndex, onClick = { move(i, i + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "${m.title} nach unten") }
         }
     }
 }
@@ -869,12 +858,8 @@ fun TilesPickList() {
 @Composable
 fun TilesByUseSwitch() {
     val s = Store.settings
-    SwitchRow("Nach Nutzung sortieren", s.tilesByUse) {
-        Store.settings = Store.settings.copy(tilesByUse = it, tileUse = if (it) Store.settings.tileUse else emptyMap()); Store.save()
-    }
-    Text(if (s.tilesByUse) "Die meistgenutzten Bereiche der letzten 4 Wochen stehen oben, Einstellungen bleibt unten. Die Reihenfolge unten gilt wieder, wenn du es ausschaltest."
-        else "Aus: Die Kacheln bleiben in der Reihenfolge unten.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
+    ByUseSwitch(com.multiapp.data.ByUse.TILES, onText = "Die meistgenutzten Bereiche der letzten 4 Wochen stehen oben, Einstellungen bleibt unten. Deine eigene Reihenfolge gilt wieder, wenn du es ausschaltest.",
+        offText = "Aus: Die Kacheln bleiben in der Reihenfolge unten.")
 }
 
 /** Own colour and symbol for one start page tile. */

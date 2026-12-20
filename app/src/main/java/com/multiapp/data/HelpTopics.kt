@@ -90,6 +90,7 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Nach Nutzung sortieren jetzt auch für Dateien-Kacheln, Umrechner, Werkzeuge und Notiz-Vorlagen (Einstellungen › Bedienung, alles aus, bis du es einschaltest). Von Hand verschieben fragt: ausschalten oder an dieser Stelle anheften",
         "Plus-Menü der Startseite: neu Dokument scannen, QR-Code, Timer und Wecker; schmalere Knöpfe; „Menü anpassen …“ (auch + lange drücken) zum Aus- und Einblenden und Sortieren, auf Wunsch nach Nutzung",
         "Auswahl überall gleich: Kreis rechts an jeder Zeile, oben rechts auf Bildern und Kacheln; gewählte Bilder und Kacheln werden etwas kleiner (Videolänge jetzt unten rechts)",
         "Lange drücken neu: Dateien auf einem Server, QR-Verlauf und Gewohnheiten auswählen; Server-Zeile, Termin, Aufgabe auf der Heute-Karte und Rechnungen im Rechner-Verlauf öffnen ein Menü",
@@ -155,7 +156,8 @@ object Help {
             "QR-Code" to "QR- und Barcodes mit dem eigenen Scanner lesen (auch aus einem Bild, mit Taschenlampe und Verlauf): Links öffnen, WLAN verbinden, Kontakte und Termine speichern oder als Notiz behalten.",
             "Zwischen Bereichen wechseln" to "In jedem Bereich oben das Raster-Symbol {apps}: alle Bereiche als Liste, dazu das runde Fragezeichen für die Hilfe zu dem Bereich, in dem du gerade bist. Mit „Wischen zwischen Bereichen“ (Einstellungen › Bedienung) auch durch Wischen nach links oder rechts.",
             "Anordnung" to "Regler-Symbol {tune} oben rechts: 2 Spalten, 3 Spalten oder Liste, Kachelgröße, neutrale oder getönte Kacheln.",
-            "Kachel verschieben" to "Kachel lange drücken: sie hebt sich an. Jetzt ziehen und auf einer anderen Kachel loslassen. Ist „Nach Nutzung sortieren“ an, schaltet das Verschieben es aus (mit „Rückgängig“).",
+            "Kachel verschieben" to "Kachel lange drücken: sie hebt sich an. Jetzt ziehen und auf einer anderen Kachel loslassen. Ist „Nach Nutzung sortieren“ an, fragt die App: ausschalten (deine Reihenfolge gilt) oder an lassen (die Kachel bleibt dort angeheftet, der Rest sortiert sich weiter).",
+            "Nach Nutzung sortieren" to "Einstellungen › Bedienung › Nach Nutzung sortieren: für Startkacheln, Plus-Menü, Dateien-Kacheln, Umrechner, Werkzeuge und Notiz-Vorlagen je ein eigener Schalter, alle aus, bis du sie einschaltest. Das Meistgenutzte steht dann vorn (im Plus-Menü unten beim Daumen). Verschiebst du etwas von Hand, fragt die App, ob „Nach Nutzung“ aus soll oder ob das Verschobene an dieser Stelle angeheftet bleibt. Angeheftetes zeigt in der Liste eine Stecknadel; Tippen darauf löst es wieder.",
             "Eigene Kachel" to "Kachel lange drücken und still halten, bis der Ring voll ist (oder im Regler-Menü auf ihr Symbol tippen): eigene Farbe und eigenes Symbol. „Zurücksetzen“ stellt das Original wieder her.",
             "Heute-Karte gestalten" to "Im Regler-Menü: ausführlich, kompakt oder aus, Reihenfolge der Teile (Countdown, Termine, Aufgaben, Notiz) und eine Begrüßung mit deinem Namen.",
         )),

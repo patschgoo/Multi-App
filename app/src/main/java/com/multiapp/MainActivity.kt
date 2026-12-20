@@ -143,6 +143,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     val lockShown = AppLock.blocks(notes = n.current == Mod.NOTIZEN)
                     // „In den Papierkorb gelegt · Rückgängig“, the same in every area
                     if (!lockShown) com.multiapp.ui.UndoHost()
+                    com.multiapp.screens.ByUseAsk.Host()
                     // own QR scanner (camera inside Multi-App), over every screen
                     if (!lockShown && com.multiapp.data.QrScanner.scanning) com.multiapp.screens.QrScanScreen(n)
                     // "Scan bearbeiten" from the PDF viewer: the scanner with the saved pages, over every screen

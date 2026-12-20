@@ -1163,7 +1163,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
         val counts by produceState(emptyMap<Cat, Int>(), refresh, access) {
             value = withContext(Dispatchers.IO) { Cat.entries.associateWith { CatQuery.count(ctx, it) } }
         }
-        val keys = FilesLayout.tiles(p).filter { shown(it) }
+        val keys = FilesLayout.shownTiles(p).filter { shown(it) }
         val per = p.filesPerRow
         val size = when (per) { 3 -> 52.dp; 5 -> 40.dp; else -> 46.dp }
         // dragging a tile (arrange mode): where each tile is, which one moves and how far
@@ -1201,7 +1201,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                                     onDragStart = { drag = k; off = androidx.compose.ui.geometry.Offset.Zero },
                                     onDragEnd = {
                                         val t = target()
-                                        if (t != null) { val all = FilesLayout.tiles(Store.prefs); FilesLayout.moveTile(all.indexOf(k), all.indexOf(t)) }
+                                        if (t != null) { val all = FilesLayout.shownTiles(Store.prefs); FilesLayout.moveTile(all.indexOf(k), all.indexOf(t)) }
                                         drag = null; off = androidx.compose.ui.geometry.Offset.Zero
                                     },
                                     onDragCancel = { drag = null; off = androidx.compose.ui.geometry.Offset.Zero },
@@ -1210,6 +1210,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                             .clip(rs(14))
                             .then(if (over == k) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, rs(14)) else Modifier)
                             .combinedClickable(onLongClick = longPress) {
+                                if (!arrange) com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.FILES, k)
                                 if (arrange) FilesLayout.toggle(k) else when (k) {
                                     FilesLayout.TRASH -> onTrash()
                                     FilesLayout.SCAN -> onScan()
