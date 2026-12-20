@@ -394,7 +394,7 @@ fun NotesScreen(nav: Nav) {
                             }
                         }) { folder = f }
                 }
-                item { FilterChip(false, { newFolder = true }, label = { Text("+ Ordner") }) }
+                item { com.multiapp.ui.LongChip(false, "Ordner", leading = Icons.Rounded.Add) { newFolder = true } }
             }
             if (list.isEmpty()) {
                 if (q.isNotEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.Search, MaterialTheme.colorScheme.primary, "Keine Treffer", "Keine Notiz enthält „${search?.trim()}“.")

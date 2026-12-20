@@ -60,6 +60,10 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.PhotoAlbum
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Gif
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Lock
@@ -227,6 +231,7 @@ fun GalleryScreen(
     var view by remember { mutableStateOf<String?>(null) }
     var viewer by remember { mutableStateOf<Pair<List<Media>, Int>?>(null) }
     var editing by remember { mutableStateOf<Media?>(null) }
+    var moveTo by remember { mutableStateOf<List<java.io.File>?>(null) }
     var sel by remember { mutableStateOf(setOf<Long>()) }
     var menu by remember { mutableStateOf(false) }
     var selMenu by remember { mutableStateOf(false) }
@@ -329,28 +334,41 @@ fun GalleryScreen(
             // Galerie's own main actions below, the rest under „Mehr“
             if (sel.isNotEmpty() && !inTrash) {
                 val photos = selected.count { !it.video }
+                val vids = selected.size - photos
+                // what fits the selection only (picked 5A), own front three per kind (4C)
+                val kind = if (vids == 0) "img" else if (photos == 0) "vid" else "mix"
                 com.multiapp.ui.SelBar(listOf(
-                    com.multiapp.ui.SelAction(Icons.Rounded.PhotoAlbum, "In Album") { pickAlbum = true },
-                    com.multiapp.ui.SelAction(Icons.Rounded.Dashboard, "Collage", enabled = photos in 2..9) {
+                    com.multiapp.ui.SelAction(Icons.Rounded.Edit, "Bearbeiten", enabled = selected.size == 1 && photos == 1, key = "edit") { editing = selected[0]; sel = emptySet() },
+                    com.multiapp.ui.SelAction(Icons.Rounded.Gif, "Als GIF", enabled = (vids == 1 && photos == 0) || (vids == 0 && photos >= 2), key = "gif") {
+                        val l = selected; sel = emptySet(); VideoStudio.open(l, "gif")
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.ContentCut, "Kürzen", enabled = vids == 1 && photos == 0, key = "trim") {
+                        val l = selected; sel = emptySet(); VideoStudio.open(l, "trim")
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.Dashboard, "Collage", enabled = vids == 0 && photos in 2..9, key = "collage") {
                         scope.launch {
                             val uri = withContext(Dispatchers.IO) { Gallery.collage(ctx, selected) }
                             if (uri != null) { sel = emptySet(); reload(); snackbar.showSnackbar("Collage im Ordner „Collagen“ gespeichert") }
                             else toast(ctx, "Collage konnte nicht erstellt werden")
                         }
                     },
-                    com.multiapp.ui.SelAction(Icons.Rounded.PictureAsPdf, "Als PDF", enabled = photos > 0) {
+                    com.multiapp.ui.SelAction(Icons.Rounded.PictureAsPdf, "Als PDF", enabled = vids == 0 && photos > 0, key = "pdf") {
                         scope.launch {
                             toast(ctx, "PDF wird vorbereitet")
                             val f = withContext(Dispatchers.IO) { Gallery.pdf(ctx, selected) }
                             if (f != null) com.multiapp.data.FileOps.share(ctx, listOf(f)) else toast(ctx, "Fehler beim Teilen")
                         }
                     },
-                    com.multiapp.ui.SelAction(Icons.Rounded.ContentCopy, "In Album kopieren") { pickAlbum = false },
-                    com.multiapp.ui.SelAction(Icons.Rounded.Lock, "In den Tresor") {
+                    com.multiapp.ui.SelAction(Icons.Rounded.PhotoAlbum, "In Album", key = "album") { pickAlbum = true },
+                    com.multiapp.ui.SelAction(Icons.Rounded.ContentCopy, "In Album kopieren", key = "albumCopy") { pickAlbum = false },
+                    com.multiapp.ui.SelAction(Icons.Rounded.DriveFileMove, "Verschieben nach …", enabled = selected.all { it.path.isNotBlank() }, key = "move") {
+                        moveTo = selected.map { java.io.File(it.path) }; sel = emptySet()
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.Lock, "In den Tresor", key = "safe") {
                         val paths = selected.mapNotNull { it.path.takeIf { p -> p.isNotBlank() } }
                         if (paths.isNotEmpty()) { sel = emptySet(); nav.jump(Mod.TRESOR, "add:" + paths.joinToString("\n")) }
                     },
-                ), title = if (selected.size == 1) selected[0].name else "${selected.size} Elemente")
+                ), title = if (selected.size == 1) selected[0].name else "${selected.size} Elemente", kind = "gal:$kind")
             }
         },
         topBar = {
@@ -495,6 +513,7 @@ fun GalleryScreen(
             onTrash = { m -> toTrash(listOf(m)) { val l = list - m; viewer = if (l.isEmpty()) null else l to list.indexOf(m).coerceAtMost(l.lastIndex) } },
         ) { viewer = null }
     }
+    moveTo?.let { l -> MoveToSheet(l, true, onDismiss = { moveTo = null }) { reload() } }
     editing?.let { m ->
         if (m.video) VideoTrimmer(m) { saved -> editing = null; if (saved) { viewer = null; reload() } }
         else PhotoEditor(m, m.uri) { saved -> editing = null; if (saved != null) { viewer = null; reload() } }

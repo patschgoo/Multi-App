@@ -31,6 +31,7 @@ enum class ToolPart(val key: String, val title: String, val info: String, val ic
     BILD("bild", "Bilder", "Verkleinern, zuschneiden, drehen, Standort entfernen", Icons.Rounded.Image, Color(0xFF0277BD)),
     SCAN("scan", "Dokument scannen", "Kamera, Ränder finden, Text erkennen, als PDF", Icons.Rounded.DocumentScanner, Color(0xFFD9622B)),
     QR("qr", "QR-Code", "QR- und Barcodes lesen, auch aus Bildern, mit Verlauf", Icons.Rounded.QrCodeScanner, Color(0xFF2E7D5B)),
+    VIDEO("video", "Videos", "Kürzen, als GIF, auch GIF aus mehreren Fotos", Icons.Rounded.Movie, Color(0xFF7B1FA2)),
 }
 
 /** Werkzeuge: PDF, Bilder, document scanner and QR scanner, each opened from a big card. */
@@ -48,6 +49,18 @@ fun ToolsScreen(nav: Nav) {
         handover = a.substringAfter(':', "").ifEmpty { null }
     }
     val cur = ToolPart.entries.firstOrNull { it.key == part }
+    // Videos: one video = Kürzen / Als GIF, several photos = GIF from photos (no permission needed with the system picker)
+    val pickVideo = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(50)) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val typed = uris.map { u -> u to (ctx.contentResolver.getType(u)?.startsWith("video/") == true) }
+        val vids = typed.filter { it.second }
+        when {
+            vids.size == 1 && typed.size == 1 -> VideoStudio.open(listOf(com.multiapp.data.Gallery.mediaOf(ctx, vids[0].first, nameOf(ctx, vids[0].first), true)), "trim")
+            vids.isEmpty() && typed.size >= 2 -> VideoStudio.open(typed.map { com.multiapp.data.Gallery.mediaOf(ctx, it.first, nameOf(ctx, it.first), false) }, "gif")
+            else -> toast(ctx, "Ein Video oder mindestens zwei Fotos wählen")
+        }
+    }
     // A file handed over from Dateien: back from that tool returns to Dateien
     val back: () -> Unit = {
         part = null
@@ -57,7 +70,7 @@ fun ToolsScreen(nav: Nav) {
     when (cur) {
         ToolPart.PDF -> PdfTools(nav, handover, { handover = null }, back)
         ToolPart.BILD -> ImageTools(nav, handover, { handover = null }, back)
-        ToolPart.SCAN, ToolPart.QR -> part = null
+        ToolPart.SCAN, ToolPart.QR, ToolPart.VIDEO -> part = null
         null -> Scaffold(topBar = { ModuleTopBar("Werkzeuge", nav) }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val parts = remember { com.multiapp.data.ByUse.sort(com.multiapp.data.ByUse.TOOLS, ToolPart.entries) { it.key } }
@@ -69,6 +82,8 @@ fun ToolsScreen(nav: Nav) {
                                 when (p) {
                                     ToolPart.SCAN -> nav.jump(Mod.DATEIEN, "scan")
                                     ToolPart.QR -> com.multiapp.data.QrScanner.scanning = true
+                                    ToolPart.VIDEO -> pickVideo.launch(androidx.activity.result.PickVisualMediaRequest(
+                                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                                     else -> part = p.key
                                 }
                             }, shape = rs(20), color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -91,6 +106,10 @@ fun ToolsScreen(nav: Nav) {
 }
 
 private fun partInfo(p: ToolPart): String = p.info
+
+private fun nameOf(ctx: android.content.Context, u: android.net.Uri): String = runCatching {
+    ctx.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+}.getOrNull() ?: "Video.mp4"
 
 /** The Tresor tile. Files from Dateien arrive as "add:<paths>". */
 @Composable

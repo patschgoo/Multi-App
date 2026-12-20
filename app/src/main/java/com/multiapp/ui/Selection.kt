@@ -1,5 +1,7 @@
 package com.multiapp.ui
 
+import androidx.compose.ui.unit.sp
+
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -31,6 +33,8 @@ import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -67,7 +71,8 @@ import kotlinx.coroutines.launch
  * the bottom bar has up to three main actions for what is selected plus „Mehr“ (a sheet with one-line rows),
  * every row shows a circle while something is selected, and deleting shows „Rückgängig“.
  */
-class SelAction(val icon: ImageVector, val label: String, val enabled: Boolean = true, val onClick: () -> Unit)
+/** [key] names the action for „Leiste anpassen“; [enabled] false = it doesn't fit what is selected, so the bar leaves it out (picked 5A). */
+class SelAction(val icon: ImageVector, val label: String, val enabled: Boolean = true, val key: String = label, val onClick: () -> Unit)
 
 /**
  * The selection top bar. [fav] null = the area has no favourites; [menu] fills the ⋮ (always there, so it never moves).
@@ -87,7 +92,8 @@ fun SelTopBar(
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Auswahl aufheben") } },
-        title = { TitleText("$count ausgewählt") },
+        // one medium size everywhere (picked 2C), so it doesn't jump between areas with more or fewer icons
+        title = { FitText("$count ausgewählt", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Start) },
         actions = {
             if (fav != null && onFav != null) IconButton(onClick = onFav) {
                 Icon(if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (fav) "Aus Favoriten entfernen" else "Zu Favoriten",
@@ -108,25 +114,70 @@ fun SelTopBar(
 
 /** The bottom bar: the first three [actions] as buttons of the same width, the rest under „Mehr“ (a sheet titled [title]). */
 @Composable
-fun SelBar(actions: List<SelAction>, title: String = "", modifier: Modifier = Modifier) {
-    if (actions.isEmpty()) return
+fun SelBar(actions: List<SelAction>, title: String = "", modifier: Modifier = Modifier, kind: String? = null) {
+    // only what fits the selection; the person's own front three for this kind first (Leiste anpassen, picked 4C)
+    val avail = actions.filter { it.enabled }
+    if (avail.isEmpty()) return
     var more by remember { mutableStateOf(false) }
-    val shown = if (actions.size <= 4) actions else actions.take(3)
-    val rest = if (actions.size <= 4) emptyList() else actions.drop(3)
+    var edit by remember { mutableStateOf(false) }
+    val own = kind?.let { com.multiapp.data.Store.prefs.selBars[it] }
+    val ordered = if (own != null) own.mapNotNull { k -> avail.firstOrNull { it.key == k } } + avail.filter { it.key !in own } else avail
+    val shown = if (ordered.size <= 4) ordered else ordered.take(3)
+    val rest = if (ordered.size <= 4) emptyList() else ordered.drop(3)
     val group = rememberFitGroup()
+    val long: (() -> Unit)? = if (kind != null) ({ edit = true }) else null
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier) {
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
-            shown.forEach { a -> SelBarButton(a.icon, a.label, Modifier.weight(1f), a.enabled, group, a.onClick) }
-            if (rest.isNotEmpty()) SelBarButton(Icons.Rounded.MoreHoriz, "Mehr", Modifier.weight(1f), true, group) { more = true }
+            shown.forEach { a -> SelBarButton(a.icon, a.label, Modifier.weight(1f), true, group, long, a.onClick) }
+            if (rest.isNotEmpty()) SelBarButton(Icons.Rounded.MoreHoriz, "Mehr", Modifier.weight(1f), true, group, long) { more = true }
         }
     }
-    if (more) MoreSheet(title, rest) { more = false }
+    if (more) MoreSheet(title, rest + listOfNotNull(if (kind != null) SelAction(Icons.Rounded.Tune, "Leiste anpassen …") { edit = true } else null)) { more = false }
+    if (edit && kind != null) BarEditDialog(kind, ordered) { edit = false }
 }
 
+/** Long-press on the bar (or Mehr › Leiste anpassen): which three stand in front for this kind of selection. */
 @Composable
-private fun SelBarButton(icon: ImageVector, label: String, modifier: Modifier, enabled: Boolean, group: FitGroup, onClick: () -> Unit) {
+private fun BarEditDialog(kind: String, actions: List<SelAction>, onDismiss: () -> Unit) {
+    val first = actions.take(if (actions.size <= 4) 4 else 3).map { it.key }
+    val picks = remember { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(first.take(3)) } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Leiste anpassen") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Bis zu drei Aktionen vorne, der Rest steht unter „Mehr“. Gilt für diese Art von Auswahl hier.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                actions.forEach { a ->
+                    val i = picks.indexOf(a.key)
+                    Row(Modifier.fillMaxWidth().clip(rs(10)).clickable {
+                        if (i >= 0) picks.remove(a.key) else if (picks.size < 3) picks.add(a.key)
+                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(a.icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(a.label, Modifier.weight(1f).padding(start = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (i >= 0) Box(Modifier.size(24.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                            Text("${i + 1}", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMedium)
+                        } else Box(Modifier.size(24.dp).clip(CircleShape).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            val p = com.multiapp.data.Store.prefs
+            com.multiapp.data.Store.prefs = p.copy(selBars = p.selBars + (kind to picks.toList())); com.multiapp.data.Store.save(); onDismiss()
+        }) { Text("Speichern") } },
+        dismissButton = { TextButton(onClick = {
+            val p = com.multiapp.data.Store.prefs
+            com.multiapp.data.Store.prefs = p.copy(selBars = p.selBars - kind); com.multiapp.data.Store.save(); onDismiss()
+        }) { Text("Standard") } },
+    )
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun SelBarButton(icon: ImageVector, label: String, modifier: Modifier, enabled: Boolean, group: FitGroup, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     val c = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
-    Column(modifier.clip(rs(12)).clickable(enabled = enabled, onClick = onClick).padding(vertical = 6.dp, horizontal = 2.dp),
+    Column(modifier.clip(rs(12)).combinedClickable(enabled = enabled, onLongClick = onLong, onClick = onClick).padding(vertical = 6.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null, tint = c)
         FitText(label, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelMedium, color = c, group = group)
@@ -142,7 +193,7 @@ fun MoreSheet(title: String, actions: List<SelAction>, onDismiss: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
             if (title.isNotBlank()) Text(title, Modifier.padding(start = 4.dp, bottom = 6.dp), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            actions.forEach { a ->
+            actions.filter { it.enabled }.forEach { a ->
                 val c = if (a.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
                 Row(Modifier.fillMaxWidth().clip(rs(10)).clickable(enabled = a.enabled) { onDismiss(); a.onClick() }.padding(horizontal = 4.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically) {

@@ -148,6 +148,10 @@ data class Prefs(
     val useCount: Map<String, Map<String, Int>> = emptyMap(),
     /** entries the person moved while sorting by use stays on: key -> place, per place (also start tiles and Plus-Menü) */
     val usePins: Map<String, Map<String, Int>> = emptyMap(),
+    /** „Verschieben/Kopieren nach …“: the last targets, newest first */
+    val moveTargets: List<String> = emptyList(),
+    /** own front actions of the selection bar per area and kind ("files:vid" -> ["gif", "trim", "move"]) */
+    val selBars: Map<String, List<String>> = emptyMap(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -173,7 +177,8 @@ data class Prefs(
         .put("shotApps", shotApps).put("shotIcon", shotIcon).put("shotSeen", shotSeen).put("shotRead", shotRead).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
         .put("filesParts", JSONArray(filesParts)).put("filesTiles", JSONArray(filesTiles)).put("filesHidden", JSONArray(filesHidden.toList()))
         .put("filesPerRow", filesPerRow).put("filesTools", filesTools).put("filesRecent", filesRecent).put("filesCounts", filesCounts).put("filesCompact", filesCompact)
-        .put("byUse", JSONArray(byUse.toList()))
+        .put("byUse", JSONArray(byUse.toList())).put("moveTargets", JSONArray(moveTargets))
+        .put("selBars", JSONObject().also { o -> selBars.forEach { (k, v) -> o.put(k, JSONArray(v)) } })
         .put("useCount", JSONObject().also { o -> useCount.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
         .put("usePins", JSONObject().also { o -> usePins.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
 
@@ -257,6 +262,8 @@ data class Prefs(
                 byUse = strs("byUse")?.toSet() ?: d.byUse,
                 useCount = intMaps(o.optJSONObject("useCount")),
                 usePins = intMaps(o.optJSONObject("usePins")),
+                moveTargets = strs("moveTargets") ?: d.moveTargets,
+                selBars = o.optJSONObject("selBars")?.let { a -> a.keys().asSequence().associateWith { k -> a.optJSONArray(k)?.let { j -> (0 until j.length()).map { j.optString(it) } } ?: emptyList() } } ?: d.selBars,
             )
         }
     }
