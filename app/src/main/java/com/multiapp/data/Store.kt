@@ -242,7 +242,7 @@ object Store {
         rawParts.clear()
         part { o.keys().forEach { k -> if (k !in KNOWN) unknownTop.put(k, o.get(k)) } }
         objs("tasks") { tasks.add(taskFrom(it)) }
-        strs("taskLists") { taskLists.add(it) }
+        strs("taskLists") { if (it !in taskLists) taskLists.add(it) }
         objs("notes") { notes.add(noteFrom(it)) }
         strs("folders") { folders.add(it) }
         objs("templates") {

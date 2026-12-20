@@ -661,7 +661,8 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
     var rrule by remember { mutableStateOf(edit?.rrule) }
     val cals = remember { CalendarRepo.writableCalendars(ctx) }
     // new events go to the calendar chosen in the settings, else the one used last time (e.g. the offline calendar)
-    var calId by remember { mutableStateOf(edit?.calId ?: cals.firstOrNull { it.id == prefs.evCalendar }?.id ?: cals.firstOrNull { it.id == Store.settings.lastCal }?.id ?: cals.firstOrNull()?.id) }
+    // a new event never lands in a calendar that is switched off in „Kalender auswählen“ (it would vanish at once)
+    var calId by remember { mutableStateOf(edit?.calId ?: CalendarRepo.newEventCal(cals, prefs.evCalendar)) }
     val cal = cals.firstOrNull { it.id == calId }
     val colors = remember(calId) { CalendarRepo.eventColors(ctx, cal) }
     // index into colors, -1 = colour of the calendar

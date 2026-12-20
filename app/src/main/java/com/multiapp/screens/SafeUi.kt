@@ -88,6 +88,14 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     var askDeleteOriginals by remember { mutableStateOf<List<Triple<Uri?, File?, Safe.Item>>>(emptyList()) }
     // chips (p6 4B): 0 Alle, 1 Fotos und Videos, 2 Dokumente, 3 Gelöscht (the Tresor's own bin)
     var tab by remember { mutableIntStateOf(0) }
+    // originals that are MediaStore items: Android asks once to delete them (first = done before, second = all)
+    var mediaDone by remember { mutableStateOf(0 to 0) }
+    val mediaAsk = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        val (n, all) = mediaDone
+        val got = if (r.resultCode == android.app.Activity.RESULT_OK) all else n
+        com.multiapp.data.Gallery.version++
+        toast(ctx, if (got == all) "Originale gelöscht, noch ${Safe.BIN_DAYS} Tage unter „Gelöscht“" else "$got von $all Originalen gelöscht. Die übrigen bitte in der Galerie löschen.")
+    }
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
     var pendingPaths by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -352,10 +360,12 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
             TextButton(onClick = {
                 val l = askDeleteOriginals; askDeleteOriginals = emptyList()
                 scope.launch {
+                    val media = mutableListOf<Uri>()
                     val n = withContext(Dispatchers.IO) {
                         l.count { (u, f, item) ->
                             // first an encrypted copy in the Tresor's own bin, then the original is deleted for good (p6 4B)
                             val kept = Safe.keepOriginal(ctx, item, f?.absolutePath) ?: return@count false
+                            if (f == null && u!!.authority == android.provider.MediaStore.AUTHORITY && android.os.Build.VERSION.SDK_INT >= 30) { media += u; return@count false }
                             val ok = runCatching {
                                 if (f != null) f.delete().also { ok -> if (ok) android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.path), null, null) }
                                 else runCatching { android.provider.DocumentsContract.deleteDocument(ctx.contentResolver, u!!) }.getOrDefault(false) ||
@@ -364,6 +374,11 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                             if (!ok) Safe.dropBinCopy(ctx, kept.id)
                             ok
                         }
+                    }
+                    // photos and videos from the own picker (no all-files access): Android asks once for all of them
+                    if (media.isNotEmpty()) {
+                        val pi = runCatching { android.provider.MediaStore.createDeleteRequest(ctx.contentResolver, media) }.getOrNull()
+                        if (pi != null) { mediaDone = n to l.size; mediaAsk.launch(androidx.activity.result.IntentSenderRequest.Builder(pi.intentSender).build()); return@launch }
                     }
                     toast(ctx, if (n == l.size) "Originale gelöscht, noch ${Safe.BIN_DAYS} Tage unter „Gelöscht“" else "$n von ${l.size} Originalen gelöscht. Die übrigen bitte in der Galerie löschen.")
                 }

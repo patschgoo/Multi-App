@@ -51,6 +51,14 @@ class IdeasTest {
         assertNull(RepeatRule.of(key)!!.after(n, n))
     }
 
+    @Test fun repeatCountSkippedDatesCount() {
+        // 5 times daily, ticked off 2 days late: the 2 missed dates count, so 2 are left after the next one
+        val rule = RepeatRule(1, 'd', count = 5)
+        val (n, key) = rule.after(today.minusDays(2), today)!!
+        assertEquals(today, n)
+        assertEquals(2, RepeatRule.of(key)!!.count)
+    }
+
     @Test fun repeatKeyRoundTrip() {
         val r = RepeatRule(3, 'm', until = today.plusYears(1).toEpochDay(), fromDone = true)
         assertEquals(r, RepeatRule.of(r.key()))

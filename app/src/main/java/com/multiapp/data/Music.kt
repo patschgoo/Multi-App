@@ -285,6 +285,8 @@ object Music {
 
     fun next() {
         savePlace()
+        // the place remembered over a restart belongs to the old title: the next one starts at its beginning
+        pendingAt = -1
         when {
             index < queue.lastIndex -> { index++; start() }
             repeat == 1 && queue.isNotEmpty() -> { index = 0; start() }

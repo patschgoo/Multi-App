@@ -98,6 +98,12 @@ object CalendarRepo {
             .sortedWith(compareBy({ !it.allDay }, { it.begin }))
     }
 
+    /** The calendar a new event goes to: the chosen default, else the last used, else the first, but never a hidden one. */
+    fun newEventCal(cals: List<Cal>, preferred: Long?): Long? {
+        val shown = cals.filter { it.id !in Store.prefs.calHidden }.ifEmpty { cals }
+        return shown.firstOrNull { it.id == preferred }?.id ?: shown.firstOrNull { it.id == Store.settings.lastCal }?.id ?: shown.firstOrNull()?.id
+    }
+
     data class Cal(val id: Long, val name: String, val account: String, val accountType: String, val color: Int, val primary: Boolean)
 
     /** Calendars the person can add events to (Google accounts, local, Samsung, …). */

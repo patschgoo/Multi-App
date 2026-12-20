@@ -479,6 +479,7 @@ fun GalleryScreen(
             find?.let { q ->
                 com.multiapp.ui.SearchField(q, { find = it }, "Name oder Album suchen", onClose = { find = null })
             }
+            if (allowed) PartialMediaBanner()
             when {
                 found != null && allowed && all != null -> {
                     if (found.isEmpty()) Text("Nichts gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

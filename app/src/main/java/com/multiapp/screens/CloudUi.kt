@@ -162,12 +162,13 @@ fun CloudCard(onOpen: (String) -> Unit) {
                 Modifier.padding(top = 6.dp, end = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             dirs.forEach { s ->
                 val ok = remember(s) { CloudDirs.alive(ctx, s) }
+                val dirName by androidx.compose.runtime.produceState(CloudDirs.provider(s), s) { value = withContext(Dispatchers.IO) { CloudDirs.name(ctx, s) } }
                 var menu by remember { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { if (ok) onOpen(s) else toast(ctx, "Kein Zugriff mehr. Bitte neu hinzufügen.") }
                     .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Folder, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(remember(s) { CloudDirs.name(ctx, s) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(dirName, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(CloudDirs.provider(s) + if (ok) "" else " · kein Zugriff mehr", style = MaterialTheme.typography.bodySmall,
                             color = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
                     }
@@ -192,6 +193,9 @@ fun CloudCard(onOpen: (String) -> Unit) {
     }
 }
 
+/** One entry of a cloud folder, read once (each question to the provider is slow). */
+private class CloudItem(val doc: DocumentFile, val name: String, val dir: Boolean, val size: Long, val type: String?)
+
 /** Full-screen browser for one cloud folder: open, copy to the phone, upload, new folder. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -201,15 +205,22 @@ fun CloudBrowser(tree: String, onClose: () -> Unit) {
     val root = remember(tree) { DocumentFile.fromTreeUri(ctx, Uri.parse(tree)) }
     val stack = remember(tree) { mutableStateListOf<DocumentFile>().apply { root?.let { add(it) } } }
     var reload by remember { mutableIntStateOf(0) }
-    var items by remember { mutableStateOf<List<DocumentFile>?>(null) }
+    var items by remember { mutableStateOf<List<CloudItem>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var newDir by remember { mutableStateOf(false) }
+    // every question to a cloud provider is a slow call: names, sizes and „may write“ are read once, off the main thread
+    val names = remember(tree) { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    var canWrite by remember { mutableStateOf(false) }
     val here = stack.lastOrNull()
     LaunchedEffect(here?.uri, reload) {
         items = null
-        items = withContext(Dispatchers.IO) {
-            runCatching { here?.listFiles()?.sortedWith(compareBy<DocumentFile>({ !it.isDirectory }, { it.name.orEmpty().lowercase() })) }.getOrNull() ?: emptyList()
+        val (l, w) = withContext(Dispatchers.IO) {
+            val l = runCatching { here?.listFiles()?.map { CloudItem(it, it.name.orEmpty(), it.isDirectory, it.length(), it.type) }
+                ?.sortedWith(compareBy<CloudItem>({ !it.dir }, { it.name.lowercase() })) }.getOrNull() ?: emptyList()
+            if (here != null && here.uri.toString() !in names) runCatching { here.name }.getOrNull()?.let { n -> withContext(Dispatchers.Main) { names[here.uri.toString()] = n } }
+            l to (runCatching { here?.canWrite() == true }.getOrDefault(false))
         }
+        items = l; canWrite = w
     }
     val upload = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list ->
         val d = here ?: return@rememberLauncherForActivityResult
@@ -229,14 +240,14 @@ fun CloudBrowser(tree: String, onClose: () -> Unit) {
         Scaffold(topBar = {
             TopAppBar(title = {
                 Column {
-                    Text(here?.name ?: "Cloud", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(CloudDirs.provider(tree) + if (stack.size > 1) " · " + stack.drop(1).joinToString(" › ") { it.name.orEmpty() } else "",
+                    Text(here?.let { names[it.uri.toString()] } ?: "Cloud", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(CloudDirs.provider(tree) + if (stack.size > 1) " · " + stack.drop(1).joinToString(" › ") { names[it.uri.toString()].orEmpty() } else "",
                         style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }, navigationIcon = { IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 actions = {
-                    IconButton(onClick = { newDir = true }, enabled = here?.canWrite() == true) { Icon(Icons.Rounded.CreateNewFolder, "Neuer Ordner") }
-                    IconButton(onClick = { upload.launch(arrayOf("*/*")) }, enabled = here?.canWrite() == true && !busy) { Icon(Icons.Rounded.CloudUpload, "Vom Handy hochladen") }
+                    IconButton(onClick = { newDir = true }, enabled = canWrite) { Icon(Icons.Rounded.CreateNewFolder, "Neuer Ordner") }
+                    IconButton(onClick = { upload.launch(arrayOf("*/*")) }, enabled = canWrite && !busy) { Icon(Icons.Rounded.CloudUpload, "Vom Handy hochladen") }
                 })
         }) { pad ->
             val list = items
@@ -246,18 +257,19 @@ fun CloudBrowser(tree: String, onClose: () -> Unit) {
                 list.isEmpty() -> Text("Leer. Mit dem Wolken-Pfeil oben lädst du Dateien vom Handy hoch.", Modifier.padding(pad).padding(24.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-                    items(list, key = { it.uri.toString() }) { d ->
+                    items(list, key = { it.doc.uri.toString() }) { item ->
+                        val d = item.doc
                         var menu by remember { mutableStateOf(false) }
                         Row(Modifier.fillMaxWidth().clickable {
-                            if (d.isDirectory) stack.add(d) else CloudDirs.open(ctx, d.uri, d.type)
+                            if (item.dir) { names[d.uri.toString()] = item.name; stack.add(d) } else CloudDirs.open(ctx, d.uri, item.type)
                         }.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(if (d.isDirectory) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile, null, Modifier.size(26.dp),
+                            Icon(if (item.dir) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile, null, Modifier.size(26.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                Text(d.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (!d.isDirectory) Text(fmtSize(d.length()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (!item.dir) Text(fmtSize(item.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            if (!d.isDirectory) Box {
+                            if (!item.dir) Box {
                                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                                 DropdownMenu(menu, { menu = false }) {
                                     DropdownMenuItem({ Text("Aufs Handy kopieren (Download)") }, leadingIcon = { Icon(Icons.Rounded.Download, null) }, onClick = {
@@ -268,7 +280,7 @@ fun CloudBrowser(tree: String, onClose: () -> Unit) {
                                             toast(ctx, r.fold({ "Gespeichert: Download/${it.name}" }, { "Kopieren fehlgeschlagen" }))
                                         }
                                     })
-                                    DropdownMenuItem({ Text("Öffnen mit …") }, onClick = { menu = false; CloudDirs.open(ctx, d.uri, d.type) })
+                                    DropdownMenuItem({ Text("Öffnen mit …") }, onClick = { menu = false; CloudDirs.open(ctx, d.uri, item.type) })
                                 }
                             }
                         }

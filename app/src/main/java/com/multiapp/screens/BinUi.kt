@@ -127,8 +127,9 @@ private class BinEntry(val trash: TrashItem?, val media: Media?) {
     val time: Long get() = trash?.time ?: media!!.let { (it.expires - FileOps.TRASH_DAYS * 86_400_000L).coerceAtLeast(0) }
     val from: String get() = trash?.let { if (it.orig.isNotEmpty()) "aus " + (File(it.orig).parentFile?.name ?: "") else "Herkunft unbekannt" }
         ?: ("aus " + media!!.bucket)
-    val kind: Kind get() = if (media != null) (if (media.video) Kind.VIDEO else Kind.IMAGE) else if (trash!!.file.isDirectory) Kind.OTHER else FileOps.kind(File(name))
-    val isDir: Boolean get() = trash?.file?.isDirectory == true
+    // looked up once when the entry is made (off the main thread), not on every redraw
+    val isDir: Boolean = trash?.file?.isDirectory == true
+    val kind: Kind = if (media != null) (if (media.video) Kind.VIDEO else Kind.IMAGE) else if (isDir) Kind.OTHER else FileOps.kind(File(name))
     val daysLeft: Int get() = media?.takeIf { it.expires > 0 }?.let { ((it.expires - System.currentTimeMillis()) / 86_400_000L).toInt().coerceAtLeast(0) }
         ?: (FileOps.TRASH_DAYS - ChronoUnit.DAYS.between(day(time), LocalDate.now()).toInt()).coerceAtLeast(0)
 }
@@ -161,9 +162,12 @@ fun FileBin(
     val co = rememberCoroutineScope()
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { FileTrash.refresh(ctx) } } }
     val files = FileTrash.items.toList()
-    val all = remember(files, legacy, scope) {
-        (files.filter { scope.fits(if (it.orig.isNotEmpty()) File(it.orig).name else it.name) && (scope == BinScope.ALL || !it.file.isDirectory) }.map { BinEntry(it, null) } +
-            legacy.map { BinEntry(null, it) }).sortedByDescending { it.time }
+    // built off the main thread: every entry asks the storage whether it is a folder
+    val all by produceState(emptyList<BinEntry>(), files, legacy, scope) {
+        value = withContext(Dispatchers.IO) {
+            (files.map { BinEntry(it, null) }.filter { e -> scope.fits(e.name) && (scope == BinScope.ALL || !e.isDir) } +
+                legacy.map { BinEntry(null, it) }).sortedByDescending { it.time }
+        }
     }
     var chip by remember { mutableStateOf<String?>(null) }
     val chips = remember(all) { if (scope != BinScope.ALL) emptyList() else CHIPS.filter { (_, ks) -> all.any { it.kind in ks } } }

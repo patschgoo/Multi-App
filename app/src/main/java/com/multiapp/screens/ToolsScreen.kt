@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.multiapp.data.ToolFiles
 import com.multiapp.data.Media
+import kotlinx.coroutines.launch
 import com.multiapp.ui.IconTile
 import com.multiapp.ui.LongChip
 import com.multiapp.ui.Mod
@@ -123,6 +124,15 @@ private fun VideoTools(nav: Nav, onBack: () -> Unit) {
     val ctx = LocalContext.current
     var photos by rememberSaveable { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(listOf<Media>()) }
+    // videos (or photos) that the Galerie can't see: from Dateien or a cloud (picked 6A)
+    val scope = rememberCoroutineScope()
+    val fromFiles = rememberFilePicker(if (photos) "Fotos wählen" else "Video wählen", listOf(if (photos) "image/*" else "video/*"), multiple = photos) { l ->
+        val ph = photos
+        if (l.isNotEmpty()) scope.launch {
+            val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { l.map { u -> com.multiapp.data.Gallery.mediaOf(ctx, u, nameOf(ctx, u), !ph) } }
+            chosen = (if (ph) chosen else emptyList()) + got
+        }
+    }
     Scaffold(topBar = { ToolBar("Videos", nav, onBack) }, bottomBar = {
         if (chosen.isNotEmpty()) {
             val acts = if (!photos) listOf(
@@ -139,6 +149,7 @@ private fun VideoTools(nav: Nav, onBack: () -> Unit) {
         MediaChooser(if (photos) Pickers.Kind.IMAGES else Pickers.Kind.VIDEOS, if (photos) 100 else 1, chosen, { chosen = it },
             Modifier.padding(pad).fillMaxSize(), allLabel = "Neueste",
             chips = listOf(MediaChip.ALL, MediaChip.CAMERA, MediaChip.ALBUMS),
+            header = { FromFilesRow("Aus Dateien oder Cloud …") { fromFiles() } },
             lead = {
                 item("videos") { LongChip(!photos, "Videos", leading = Icons.Rounded.Movie) { if (photos) { photos = false; chosen = emptyList() } } }
                 item("photos") { LongChip(photos, "Fotos für GIF", leading = Icons.Rounded.Gif) { if (!photos) { photos = true; chosen = emptyList() } } }

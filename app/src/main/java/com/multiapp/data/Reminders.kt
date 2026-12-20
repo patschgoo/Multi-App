@@ -75,10 +75,11 @@ data class RepeatRule(
         val r = if ((unit == 'm' || unit == 'y') && anchor == null && !fromDone) copy(anchor = due.dayOfMonth) else this
         var n = r.next(if (fromDone) today else due)
         // an overdue task ticked off late: the next one is the first date from today on, not one that is already overdue
-        var guard = 0
-        while (n.isBefore(today) && guard++ < 5000) n = r.next(n)
+        // dates skipped that way still count for „N-mal“, like in a calendar (an end after 5 times stays at 5 dates)
+        var guard = 0; var skipped = 0
+        while (n.isBefore(today) && guard++ < 5000) { n = r.next(n); skipped++ }
         if (until != null && n.toEpochDay() > until) return null
-        if (count != null) { if (count <= 1) return null; return n to r.copy(count = count - 1).key() }
+        if (count != null) { val left = count - 1 - skipped; if (left < 1) return null; return n to r.copy(count = left).key() }
         return n to r.key()
     }
 

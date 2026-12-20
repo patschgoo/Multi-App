@@ -359,7 +359,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
         return
     }
     browse?.let { f ->
-        ArchiveBrowser(f, onClose = { browse = null }) { dir -> browse = null; refresh++; view = FView.Dir(dir) }
+        // unpacking gives a folder; „Reparieren“/„Umwandeln“ give a new archive: show the folder it lies in
+        ArchiveBrowser(f, onClose = { browse = null }) { res -> browse = null; refresh++; view = FView.Dir(if (res.isDirectory) res else res.parentFile ?: res) }
         return
     }
     // the one Papierkorb with everything (Galerie, Dokumente, Audio show only their kind from their own ⋮)
@@ -1048,7 +1049,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 n.contains('/') || n == "." || n == ".." -> toast(ctx, "Der Name darf kein „/“ enthalten")
                 // same name in other case: the storage treats it as the same file, so rename directly
                 !n.equals(f.name, ignoreCase = true) && File(f.parentFile, n).exists() -> renameClash = f to n
-                else -> if (f.renameTo(File(f.parentFile, n))) refresh++ else toast(ctx, "Umbenennen fehlgeschlagen")
+                else -> { val to = File(f.parentFile, n); if (f.renameTo(to)) { notifyRenamed(ctx, listOf(f to to)); refresh++ } else toast(ctx, "Umbenennen fehlgeschlagen") }
             }
         }
     }
@@ -1063,7 +1064,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     TextButton(onClick = {
                         renameClash = null
                         val dest = ArchiveOps.uniqueFile(f.parentFile ?: return@TextButton, n)
-                        if (f.renameTo(dest)) refresh++ else toast(ctx, "Umbenennen fehlgeschlagen")
+                        if (f.renameTo(dest)) { notifyRenamed(ctx, listOf(f to dest)); refresh++ } else toast(ctx, "Umbenennen fehlgeschlagen")
                     }) { Text("Beide behalten") }
                     TextButton(onClick = {
                         renameClash = null
@@ -1072,7 +1073,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                                 val old = File(f.parentFile, n)
                                 com.multiapp.data.FileTrash.moveToTrash(ctx, old) && f.renameTo(old)
                             }
-                            if (ok) refresh++ else toast(ctx, "Umbenennen fehlgeschlagen")
+                            if (ok) { notifyRenamed(ctx, listOf(f to File(f.parentFile, n))); refresh++ } else toast(ctx, "Umbenennen fehlgeschlagen")
                         }
                     }) { Text("Ersetzen") }
                 }
