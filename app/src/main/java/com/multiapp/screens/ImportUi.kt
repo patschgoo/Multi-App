@@ -175,7 +175,8 @@ fun ForeignImportDialog(onDismiss: () -> Unit, onDone: () -> Unit = {}) {
             r.onSuccess { haul = it }.onFailure { error = it.message ?: "Die Datei ließ sich nicht lesen." }
         }
     }
-    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u ->
+    val pick = rememberFilePicker("Export-Datei wählen", multiple = false) { l ->
+        val u = l.firstOrNull()
         if (u != null) { uri = u; haul = null; password = ""; load(u, null) }
     }
     events?.let { evs -> IcsImportDialog(evs, onDismiss = { events = null; onDone(); onDismiss() }); return }
@@ -230,7 +231,7 @@ fun ForeignImportDialog(onDismiss: () -> Unit, onDone: () -> Unit = {}) {
         confirmButton = {
             when {
                 busy -> {}
-                h == null -> TextButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text("Datei wählen") }
+                h == null -> TextButton(onClick = { pick() }) { Text("Datei wählen") }
                 h.needsPassword -> TextButton(enabled = password.isNotEmpty(), onClick = { uri?.let { load(it, password) } }) { Text("Öffnen") }
                 else -> {
                     TextButton(enabled = h.notes.isNotEmpty() || h.tasks.isNotEmpty() || evs.isNotEmpty(), onClick = {

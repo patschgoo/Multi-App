@@ -350,16 +350,17 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
 
     // „Abbrechen“ of the running download or upload
     val stop = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        val r = remote ?: return@rememberLauncherForActivityResult
-        val dir = path ?: return@rememberLauncherForActivityResult
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+    val pick = rememberFilePicker("Zum Hochladen wählen") { uris: List<Uri> ->
+        val r = remote ?: return@rememberFilePicker
+        val dir = path ?: return@rememberFilePicker
+        if (uris.isEmpty()) return@rememberFilePicker
         stop.set(false)
         scope.launch {
             var n = 0
             for (u in uris) {
                 if (stop.get()) break
-                val (name, size) = ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                val (name, size) = if (u.scheme == "file") java.io.File(u.path ?: "").let { com.multiapp.data.SafeName.of(it.name) to it.length() }
+                else ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
                     if (c.moveToFirst()) com.multiapp.data.SafeName.of(c.getString(0)) to c.getLong(1) else null
                 } ?: ("Datei" to 0L)
                 job = Triple("↑ $name", 0, size)
@@ -419,7 +420,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
             com.multiapp.ui.ModuleTopBar(conf.name, nav, onBack = { up() }) {
                 if (remote != null) {
                     IconButton(onClick = { newDir = true }) { Icon(Icons.Rounded.CreateNewFolder, "Neuer Ordner") }
-                    IconButton(onClick = { pick.launch(arrayOf("*/*")) }) { Icon(Icons.Rounded.Upload, "Hochladen") }
+                    IconButton(onClick = { pick() }) { Icon(Icons.Rounded.Upload, "Hochladen") }
                 }
             }
         },

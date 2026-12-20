@@ -228,13 +228,13 @@ fun NotesScreen(nav: Nav) {
         cameraFile = f.absolutePath
         runCatching { camera.launch(uri) }.onFailure { cameraFile = null; toast(ctx, "Keine Kamera-App gefunden") }
     }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+    val gallery = rememberMediaPicker(Pickers.Kind.IMAGES, 10) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             val paths = withContext(Dispatchers.IO) { uris.mapNotNull { NotePhotos.import(ctx, it) } }
             if (paths.isNotEmpty()) create(false, paths) else toast(ctx, "Die Fotos konnten nicht gelesen werden.")
         }
     }
-    val pickTxt = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    val pickTxt = rememberFilePicker("Textdateien wählen", listOf("text/*")) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             val docs = withContext(Dispatchers.IO) { Importers.docsFromFiles(ctx, uris) }
             toast(ctx, "${Importers.addNotes(docs, folder.takeIf { it != ALL && it != ARCH })} Notizen importiert")
@@ -355,7 +355,7 @@ fun NotesScreen(nav: Nav) {
                 IconButton(onClick = { importMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(importMenu, { importMenu = false }) {
                     DropdownMenuItem(text = { Text("Textdateien importieren (.txt)") }, leadingIcon = { Icon(Icons.Rounded.FileOpen, null) },
-                        onClick = { importMenu = false; pickTxt.launch(arrayOf("text/*")) })
+                        onClick = { importMenu = false; pickTxt() })
                     DropdownMenuItem(text = { Text("Ganzen Ordner importieren") }, leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
                         onClick = { importMenu = false; pickDir.launch(null) })
                     DropdownMenuItem(text = { Text("Aus anderer App übernehmen …") }, leadingIcon = { Icon(Icons.Rounded.MoveToInbox, null) },
@@ -372,7 +372,7 @@ fun NotesScreen(nav: Nav) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 androidx.compose.animation.AnimatedVisibility(fabOpen) {
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        listOf(Triple(Icons.Rounded.PhotoLibrary, "Aus Galerie") { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        listOf(Triple(Icons.Rounded.PhotoLibrary, "Aus Galerie") { gallery() },
                             Triple(Icons.Rounded.PhotoCamera, "Foto-Notiz") { takePhoto() },
                             Triple(Icons.Rounded.Dashboard, "Aus Vorlage") { pickTemplate = true },
                             Triple(Icons.Rounded.Checklist, "Checkliste") { create(true) },
@@ -691,7 +691,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             addPhotos(listOfNotNull(withContext(Dispatchers.IO) { NotePhotos.importFile(ctx, f) }))
         }
     }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+    val gallery = rememberMediaPicker(Pickers.Kind.IMAGES, 10) { uris ->
         if (uris.isNotEmpty()) photoScope.launch { addPhotos(withContext(Dispatchers.IO) { uris.mapNotNull { NotePhotos.import(ctx, it) } }) }
     }
 
@@ -751,7 +751,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                             runCatching { camera.launch(uri) }.onFailure { cameraFile = null; toast(ctx, "Keine Kamera-App gefunden") }
                         })
                         DropdownMenuItem(text = { Text("Foto aus Galerie") }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) }, onClick = {
-                            menu = false; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            menu = false; gallery()
                         })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, text = { Text("In Ordner verschieben") }, onClick = { menu = false; folderDlg = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TextFields, null) }, text = { Text("Schrift …") }, onClick = { menu = false; fontDlg = true })

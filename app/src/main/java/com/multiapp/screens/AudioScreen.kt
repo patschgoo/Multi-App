@@ -873,10 +873,12 @@ private fun BookModeDialog(onDismiss: () -> Unit) {
 @Composable
 private fun CoverSheet(a: AudioLib.Album, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val pick = rememberMediaPicker(Pickers.Kind.IMAGES, 1) { l ->
+        val uri = l.firstOrNull()
         if (uri != null) AudioLib.copyCover(ctx, a.key, uri)?.let { AudioLib.setCover(ctx, a.key, it); onDismiss() } ?: toast(ctx, "Bild konnte nicht übernommen werden")
     }
-    val doc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val doc = rememberFilePicker("Bild wählen", listOf("image/*"), multiple = false) { l ->
+        val uri = l.firstOrNull()
         if (uri != null) AudioLib.copyCover(ctx, a.key, uri)?.let { AudioLib.setCover(ctx, a.key, it); onDismiss() } ?: toast(ctx, "Bild konnte nicht übernommen werden")
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -886,9 +888,9 @@ private fun CoverSheet(a: AudioLib.Album, onDismiss: () -> Unit) {
                 Column(Modifier.padding(start = 14.dp)) { Text(a.title, style = MaterialTheme.typography.titleMedium); Text("Cover ändern", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             ListItem(headlineContent = { Text("Bild aus der Galerie wählen") }, leadingContent = { Icon(Icons.Rounded.PhotoLibrary, null) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent), modifier = Modifier.clickable { pick.launch("image/*") })
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent), modifier = Modifier.clickable { pick() })
             ListItem(headlineContent = { Text("Bild aus Dateien wählen") }, leadingContent = { Icon(Icons.Rounded.FolderOpen, null) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent), modifier = Modifier.clickable { doc.launch(arrayOf("image/*")) })
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent), modifier = Modifier.clickable { doc() })
             Text("Farbe", Modifier.padding(top = 8.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TILE.forEachIndexed { i, c ->

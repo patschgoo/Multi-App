@@ -158,6 +158,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         }
                     }
                     if (!lockShown) com.multiapp.data.QrScanner.result?.let { com.multiapp.screens.QrResultDialog(it, n) }
+                    // own choosers for photos, videos and files, over every screen (also over sheets and dialogs)
+                    if (!lockShown) com.multiapp.screens.PickerHost()
                     if (lockShown)
                         LockScreen(if (AppLock.scope == AppLock.Scope.NOTES) "Notizen sind gesperrt" else "Multi-App ist gesperrt")
                     if (com.multiapp.data.Help.show && !lockShown) com.multiapp.screens.HelpScreen(n) { com.multiapp.data.Help.show = false }

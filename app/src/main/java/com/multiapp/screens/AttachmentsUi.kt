@@ -78,8 +78,8 @@ fun AttachmentList(key: String?, pending: List<Uri> = emptyList(), onPending: (L
         value = if (key == null) emptyList() else withContext(Dispatchers.IO) { Attachments.list(ctx, key) }
     }
     var viewing by remember { mutableStateOf<File?>(null) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+    val pick = rememberFilePicker("Anhang wählen", mediaRow = true) { uris ->
+        if (uris.isEmpty()) return@rememberFilePicker
         if (key == null) onPending(pending + uris)
         else scope.launch {
             val bad = withContext(Dispatchers.IO) { uris.count { Attachments.add(ctx, key, it) == null } }
@@ -113,7 +113,7 @@ fun AttachmentList(key: String?, pending: List<Uri> = emptyList(), onPending: (L
         }
         if (showAdd) Text(if (files.isEmpty() && pending.isEmpty()) "Anhang hinzufügen" else "Weiteren Anhang hinzufügen",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().clip(rs(8)).clickable { pick.launch(arrayOf("*/*")) }.padding(vertical = 10.dp))
+            modifier = Modifier.fillMaxWidth().clip(rs(8)).clickable { pick() }.padding(vertical = 10.dp))
     }
     viewing?.let { f -> AttachmentViewer(f) { viewing = null } }
 }

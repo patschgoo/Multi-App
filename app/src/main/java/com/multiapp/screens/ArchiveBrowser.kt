@@ -106,8 +106,8 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
     val arch = rememberArchiveActions()
     val editable = stack.size == 1 && ArchiveOps.canEdit(file)
     val isZip = stack.size == 1 && file.extension.equals("zip", true)
-    val addPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+    val addPicker = rememberFilePicker("Zum Archiv hinzufügen") { uris ->
+        if (uris.isEmpty()) return@rememberFilePicker
         scope.launch {
             val copies = withContext(Dispatchers.IO) {
                 val dir = File(ctx.cacheDir, "archive-add/" + System.nanoTime()).apply { mkdirs() }
@@ -254,7 +254,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
                             if (editable) androidx.compose.material3.DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Add, null) },
                                 text = { Text(if (prefix.isEmpty()) "Dateien hinzufügen …" else "Dateien hier hinzufügen …") },
                                 enabled = entries != null && !ArchiveJob.running,
-                                onClick = { menu = false; runCatching { addPicker.launch(arrayOf("*/*")) } })
+                                onClick = { menu = false; addPicker() })
                             androidx.compose.material3.DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Transform, null) }, text = { Text("Umwandeln in ZIP oder 7z …") },
                                 onClick = { menu = false; arch.askConvert = file to password })
                             if (isZip) androidx.compose.material3.DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Healing, null) }, text = { Text("Reparieren") },

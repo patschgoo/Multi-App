@@ -181,7 +181,8 @@ internal fun CoverSheet(s: Library.Series, onDismiss: () -> Unit) {
             if (r == null) toast(ctx, "Bild konnte nicht gelesen werden") else crop = CropJob(r.first, r.second)
         }
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val pick = rememberMediaPicker(Pickers.Kind.IMAGES, 1) { l ->
+        val uri = l.firstOrNull()
         if (uri != null) openCrop {
             val tmp = File(ctx.cacheDir, "cover-pick")
             ctx.contentResolver.openInputStream(uri)?.use { i -> tmp.outputStream().use { i.copyTo(it) } }
@@ -225,7 +226,7 @@ internal fun CoverSheet(s: Library.Series, onDismiss: () -> Unit) {
                     }
                 }
             }
-            SheetRow(Icons.Rounded.PhotoLibrary, "Eigenes Bild wählen", "aus Galerie oder Dateien") { pick.launch("image/*") }
+            SheetRow(Icons.Rounded.PhotoLibrary, "Eigenes Bild wählen", "aus Galerie oder Dateien") { pick() }
             SheetRow(Icons.Rounded.TravelExplore, "Online suchen",
                 if (s.comic) "AniList und MangaDex · nur der Titel wird gesendet" else "Open Library · nur der Titel wird gesendet") {
                 if (Store.prefs.coverWebOk) online = true else askOnline = true

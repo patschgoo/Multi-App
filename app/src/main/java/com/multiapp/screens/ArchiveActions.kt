@@ -279,19 +279,21 @@ fun rememberArchivePickers(a: ArchiveActions, onDone: (File) -> Unit): ArchivePi
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var packUris by remember { mutableStateOf<List<Uri>?>(null) }
-    val pickExtract = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+    val pickExtract = rememberFilePicker("Archiv zum Entpacken", multiple = false) { l ->
+        val u = l.firstOrNull()
         if (u != null) scope.launch {
-            val f = withContext(Dispatchers.IO) { runCatching { ArchiveOps.cacheCopy(ctx, u) }.getOrNull() } ?: return@launch
+            val f = withContext(Dispatchers.IO) { Pickers.fileOf(ctx, u) ?: runCatching { ArchiveOps.cacheCopy(ctx, u) }.getOrNull() } ?: return@launch
             a.extract(f, into = ArchiveOps.downloads, done = onDone)
         }
     }
-    val pickTest = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+    val pickTest = rememberFilePicker("Archiv zum Testen", multiple = false) { l ->
+        val u = l.firstOrNull()
         if (u != null) scope.launch {
-            val f = withContext(Dispatchers.IO) { runCatching { ArchiveOps.cacheCopy(ctx, u) }.getOrNull() } ?: return@launch
+            val f = withContext(Dispatchers.IO) { Pickers.fileOf(ctx, u) ?: runCatching { ArchiveOps.cacheCopy(ctx, u) }.getOrNull() } ?: return@launch
             a.test(f)
         }
     }
-    val pickPack = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l -> if (l.isNotEmpty()) packUris = l }
+    val pickPack = rememberFilePicker("Dateien zum Packen") { l -> if (l.isNotEmpty()) packUris = l }
     packUris?.let { uris ->
         PackDialog("Archiv_${LocalDate.now()}", onDismiss = { packUris = null }) { name, pw, fmt: PackFormat ->
             packUris = null
@@ -303,7 +305,7 @@ fun rememberArchivePickers(a: ArchiveActions, onDone: (File) -> Unit): ArchivePi
             }
         }
     }
-    return remember { ArchivePickers({ pickPack.launch(arrayOf("*/*")) }, { pickExtract.launch(arrayOf("*/*")) }, { pickTest.launch(arrayOf("*/*")) }) }
+    return remember { ArchivePickers({ pickPack() }, { pickExtract() }, { pickTest() }) }
 }
 
 /** The slim row on top of the archive list: Packen, Entpacken …, Testen … (files from elsewhere). */

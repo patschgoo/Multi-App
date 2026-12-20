@@ -799,6 +799,8 @@ object ArchiveOps {
     }
 
     fun displayName(ctx: Context, u: Uri): String? = runCatching {
+        // file uris come from the own file chooser (SD cards and sticks)
+        if (u.scheme == "file") return@runCatching u.lastPathSegment
         ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         }

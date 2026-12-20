@@ -122,9 +122,17 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         if (wentIn.isNotEmpty()) askDeleteOriginals = wentIn
     }
 
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l: List<Uri> ->
-        if (l.isNotEmpty()) scope.launch { importAll(l.map { it to null }) }
+    // own choosers: photos and videos like the Galerie, other files like Dateien; the original file is kept as a file
+    // where possible, so „Originale löschen“ can move it to the Papierkorb
+    val takeIn = { l: List<Uri> ->
+        if (l.isNotEmpty()) scope.launch {
+            val src = withContext(Dispatchers.IO) { l.map { u -> Pickers.fileOf(ctx, u)?.let { f -> null to f } ?: (u to null) } }
+            importAll(src)
+        }
     }
+    val pickMedia = rememberMediaPicker(Pickers.Kind.BOTH, 100) { takeIn(it) }
+    val pickFiles = rememberFilePicker("In den Tresor") { takeIn(it) }
+    var addMenu by remember { mutableStateOf(false) }
     val exportTo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree: Uri? ->
         if (tree == null) return@rememberLauncherForActivityResult
         val list = Safe.items.filter { it.id in selected }
@@ -211,8 +219,14 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
             }
         }
     }, floatingActionButton = {
-        if (Safe.open && selected.isEmpty() && busy == null) ExtendedFloatingActionButton(onClick = { pick.launch(arrayOf("*/*")) },
-            icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Hinzufügen") }, containerColor = SafeViolet, contentColor = Color.White)
+        if (Safe.open && selected.isEmpty() && busy == null) Box {
+            ExtendedFloatingActionButton(onClick = { addMenu = true },
+                icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Hinzufügen") }, containerColor = SafeViolet, contentColor = Color.White)
+            DropdownMenu(addMenu, { addMenu = false }) {
+                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) }, text = { Text("Fotos und Videos") }, onClick = { addMenu = false; pickMedia() })
+                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, text = { Text("Andere Dateien") }, onClick = { addMenu = false; pickFiles() })
+            }
+        }
     }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {
