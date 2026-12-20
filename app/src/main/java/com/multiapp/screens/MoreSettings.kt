@@ -163,6 +163,9 @@ fun FilesPrefs() {
     PrefSwitch("Groß als Blöcke nach Art", "Archive, Videos, Musik, Installer: je größer der Block, desto mehr Platz. Aus: Liste mit Größen-Balken", p.largeBlocks, def = com.multiapp.data.Prefs().largeBlocks) {
         setPrefs(p.copy(largeBlocks = it))
     }
+    PrefSwitch("Cloud-Ordner in Dateien (online)", "Ordner von OneDrive, Dropbox, Nextcloud … über Androids Auswahl öffnen, aufs Handy kopieren und hochladen. Aus, bis du es einschaltest. Die Cloud-Sicherung bleibt davon unberührt.", p.cloudOn, def = com.multiapp.data.Prefs().cloudOn) {
+        setPrefs(p.copy(cloudOn = it))
+    }
     PrefSwitch("Papierkorb als Raster", "Vorschauen mit den restlichen Tagen. Aus: Liste nach Löschdatum", p.trashGrid, def = com.multiapp.data.Prefs().trashGrid) {
         setPrefs(p.copy(trashGrid = it))
     }

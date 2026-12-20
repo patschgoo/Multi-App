@@ -1,7 +1,9 @@
 package com.multiapp.screens
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -80,4 +82,77 @@ fun FileNameDialog(f: File, title: String = "Umbenennen", onResult: (String?) ->
         confirmButton = { TextButton(onClick = { onResult(t) }, enabled = t.isNotEmpty()) { Text("OK") } },
         dismissButton = { TextButton(onClick = { onResult(null) }) { Text("Abbrechen") } },
     )
+}
+
+/**
+ * „Umbenennen“ with several files selected (picked 7A): numbering („Urlaub_###“) or find/replace, with a live preview.
+ * Endings stay; it refuses when two files would get the same name or a name is taken. [onDone] gets the (old, new) pairs for Rückgängig.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun BatchRenameDialog(files: List<File>, onDismiss: () -> Unit, onDone: (List<Pair<File, File>>) -> Unit) {
+    val ctx = LocalContext.current
+    val sorted = remember(files) { files.sortedWith(compareBy({ it.lastModified() }, { it.name.lowercase() })) }
+    var mode by remember { mutableStateOf(com.multiapp.data.BatchRename.Mode.NUMBER) }
+    var pattern by remember { mutableStateOf(sorted.first().parentFile?.name?.let { "${it}_###" } ?: "Datei_###") }
+    var find by remember { mutableStateOf("") }
+    var repl by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val names = com.multiapp.data.BatchRename.plan(sorted.map { it.name }, mode, pattern, find, repl, isDir = { sorted[it].isDirectory })
+    val problem = com.multiapp.data.BatchRename.problem(sorted, names) { f, n -> File(f.parentFile, n).exists() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("${sorted.size} Elemente umbenennen") },
+        text = {
+            Column {
+                androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilterChip(mode == com.multiapp.data.BatchRename.Mode.NUMBER, { mode = com.multiapp.data.BatchRename.Mode.NUMBER }, { Text("Nummerieren") })
+                    androidx.compose.material3.FilterChip(mode == com.multiapp.data.BatchRename.Mode.REPLACE, { mode = com.multiapp.data.BatchRename.Mode.REPLACE }, { Text("Suchen und ersetzen") })
+                }
+                if (mode == com.multiapp.data.BatchRename.Mode.NUMBER) {
+                    OutlinedTextField(pattern, { pattern = it }, Modifier.padding(top = 8.dp), singleLine = true, label = { Text("Name") },
+                        supportingText = { Text("# wird zur Nummer, ### = 001, 002 …") })
+                } else {
+                    OutlinedTextField(find, { find = it }, Modifier.padding(top = 8.dp), singleLine = true, label = { Text("Suchen") })
+                    OutlinedTextField(repl, { repl = it }, Modifier.padding(top = 4.dp), singleLine = true, label = { Text("Ersetzen durch") })
+                }
+                Text("Vorschau", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                    items(sorted.size) { i ->
+                        val changed = names[i] != sorted[i].name
+                        Column(Modifier.padding(vertical = 3.dp)) {
+                            Text(sorted[i].name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text("→ " + names[i], style = MaterialTheme.typography.bodyMedium,
+                                color = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (problem != null) Text(problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = problem == null && !busy && names.indices.any { names[it] != sorted[it].name }, onClick = {
+                busy = true
+                scope.launch {
+                    val done = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.multiapp.data.BatchRename.run(sorted, names) }
+                    val paths = done.flatMap { listOf(it.first.absolutePath, it.second.absolutePath) }.toTypedArray()
+                    if (paths.isNotEmpty()) android.media.MediaScannerConnection.scanFile(ctx, paths, null, null)
+                    if (done.size < names.indices.count { names[it] != sorted[it].name }) toast(ctx, "Nicht alle Dateien konnten umbenannt werden")
+                    onDismiss(); onDone(done)
+                }
+            }) { Text("Umbenennen") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
+
+/** Puts batch renames back (Rückgängig). */
+fun undoBatchRename(ctx: android.content.Context, done: List<Pair<File, File>>) {
+    val back = done.map { it.second } to done.map { it.first.name }
+    val r = com.multiapp.data.BatchRename.run(back.first, back.second)
+    val paths = r.flatMap { listOf(it.first.absolutePath, it.second.absolutePath) }.toTypedArray()
+    if (paths.isNotEmpty()) android.media.MediaScannerConnection.scanFile(ctx, paths, null, null)
 }

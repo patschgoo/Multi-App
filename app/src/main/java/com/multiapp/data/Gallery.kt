@@ -198,6 +198,32 @@ object Gallery {
         Store.save()
     }
 
+    /**
+     * Renames an album's folder (picked 12A). Favourites and hidden folders follow; the media index learns the new paths.
+     * Returns null when it worked, else the reason. Blocking.
+     */
+    fun renameAlbum(ctx: Context, folder: String, newName: String): String? {
+        val dir = java.io.File(folder)
+        val n = newName.trim()
+        if (n.isEmpty() || n == dir.name) return null
+        if (n.contains('/') || n == "." || n == "..") return "Der Name darf kein „/“ enthalten"
+        val to = java.io.File(dir.parentFile ?: return "Ordner kann nicht umbenannt werden", n)
+        if (to.exists() && !to.path.equals(dir.path, ignoreCase = true)) return "„$n“ gibt es hier schon"
+        val old = dir.listFiles()?.filter { it.isFile }?.map { it.absolutePath }.orEmpty()
+        if (!dir.renameTo(to)) return "Umbenennen ging nicht (Zugriff auf alle Dateien nötig?)"
+        val fresh = old.map { to.absolutePath + "/" + it.substringAfterLast('/') }
+        android.media.MediaScannerConnection.scanFile(ctx, (old + fresh).toTypedArray(), null, null)
+        val p = Store.prefs
+        val pre = dir.absolutePath + "/"
+        Store.prefs = p.copy(
+            galFav = p.galFav.map { if (it.startsWith(pre)) to.absolutePath + "/" + it.removePrefix(pre) else it }.toSet(),
+            galHidden = p.galHidden.map { if (it == dir.absolutePath) to.absolutePath else it }.toSet(),
+        )
+        Store.save()
+        version++
+        return null
+    }
+
     fun setHidden(folder: String, hidden: Boolean) {
         val p = Store.prefs
         Store.prefs = p.copy(galHidden = if (hidden) p.galHidden + folder else p.galHidden - folder)

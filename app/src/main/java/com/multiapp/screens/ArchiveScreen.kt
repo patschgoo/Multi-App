@@ -1,6 +1,7 @@
 package com.multiapp.screens
 
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import com.multiapp.ui.rs
 import android.net.Uri
@@ -86,6 +87,10 @@ fun PackDialog(defaultName: String, onDismiss: () -> Unit, onOk: (String, String
     var usePw by remember { mutableStateOf(false) }
     var pw by remember { mutableStateOf("") }
     var level by remember { mutableIntStateOf(ArchiveOps.level) }
+    // picked 9B: split into parts and a comment (ZIP only; 7-Zip can't write parts here)
+    var split by remember { mutableIntStateOf(0) }
+    var ownMb by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Packen") },
@@ -113,10 +118,29 @@ fun PackDialog(defaultName: String, onDismiss: () -> Unit, onOk: (String, String
                         }
                     }
                 }
+                if (fmt == PackFormat.ZIP) {
+                    Text("In Teile aufteilen", style = MaterialTheme.typography.labelLarge)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to "Nein", 50 to "50 MB", 100 to "100 MB", 700 to "700 MB", -1 to "Eigene").forEach { (mb, n) ->
+                            FilterChip(selected = split == mb, onClick = { split = mb }, label = { Text(n) })
+                        }
+                    }
+                    if (split == -1) OutlinedTextField(ownMb, { t -> ownMb = t.filter { it.isDigit() }.take(6) }, label = { Text("Größe pro Teil") }, singleLine = true,
+                        suffix = { Text("MB") }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                    if (split != 0) Text("Ergibt Name.z01, Name.z02 … und Name.zip. Zum Entpacken alle Teile in einen Ordner legen.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(note, { note = it }, label = { Text("Kommentar (optional)") }, maxLines = 3)
+                }
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank() && (!usePw || pw.isNotEmpty()), onClick = { ArchiveOps.level = level; onOk(name.trim(), if (usePw) pw else null, fmt) }) { Text("Packen") }
+            val partMb = if (split == -1) ownMb.toIntOrNull() ?: 0 else split
+            TextButton(enabled = name.isNotBlank() && (!usePw || pw.isNotEmpty()) && (split != -1 || partMb > 0), onClick = {
+                ArchiveOps.level = level
+                ArchiveOps.splitMb = if (fmt == PackFormat.ZIP) partMb.coerceAtLeast(0) else 0
+                ArchiveOps.comment = if (fmt == PackFormat.ZIP) note.trim() else ""
+                onOk(name.trim(), if (usePw) pw else null, fmt)
+            }) { Text("Packen") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )

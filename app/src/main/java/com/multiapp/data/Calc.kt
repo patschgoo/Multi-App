@@ -461,6 +461,18 @@ object Units {
             ConvUnit("Gigabyte", "GB", 1e9), ConvUnit("Terabyte", "TB", 1e12), ConvUnit("Kibibyte", "KiB", 1024.0),
             ConvUnit("Mebibyte", "MiB", 1048576.0), ConvUnit("Gibibyte", "GiB", 1073741824.0), ConvUnit("Tebibyte", "TiB", 1099511627776.0),
         )),
+        // picked 10A: the two areas Google Rechner has and Multi-App didn't
+        ConvCategory("Frequenz", listOf(
+            ConvUnit("Hertz", "Hz", 1.0), ConvUnit("Kilohertz", "kHz", 1e3), ConvUnit("Megahertz", "MHz", 1e6),
+            ConvUnit("Gigahertz", "GHz", 1e9), ConvUnit("Umdrehungen pro Minute", "U/min", 1.0 / 60),
+        )),
+        ConvCategory("Datenrate", listOf(
+            ConvUnit("Bit pro Sekunde", "bit/s", 1.0), ConvUnit("Kilobit pro Sekunde", "kbit/s", 1e3),
+            ConvUnit("Megabit pro Sekunde", "Mbit/s", 1e6), ConvUnit("Gigabit pro Sekunde", "Gbit/s", 1e9),
+            ConvUnit("Byte pro Sekunde", "B/s", 8.0), ConvUnit("Kilobyte pro Sekunde", "kB/s", 8e3),
+            ConvUnit("Megabyte pro Sekunde", "MB/s", 8e6), ConvUnit("Gigabyte pro Sekunde", "GB/s", 8e9),
+            ConvUnit("Kibibyte pro Sekunde", "KiB/s", 8.0 * 1024), ConvUnit("Mebibyte pro Sekunde", "MiB/s", 8.0 * 1048576),
+        )),
         ConvCategory("Energie", listOf(
             ConvUnit("Joule", "J", 1.0), ConvUnit("Kilojoule", "kJ", 1000.0), ConvUnit("Kalorie", "cal", 4.184),
             ConvUnit("Kilokalorie", "kcal", 4184.0), ConvUnit("Wattstunde", "Wh", 3600.0), ConvUnit("Kilowattstunde", "kWh", 3.6e6),
