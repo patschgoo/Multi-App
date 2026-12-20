@@ -163,6 +163,8 @@ import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.ui.focus.focusRequester
 import com.multiapp.ui.reorderArea
 import com.multiapp.ui.reorderRow
+import com.multiapp.ui.reorderHandle
+import com.multiapp.ui.reorderViewport
 import com.multiapp.ui.moved
 
 private const val ALL = "Alle"
@@ -829,7 +831,8 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             }
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
+        val noteScroll = rememberScrollState()
+        Column(Modifier.padding(pad).fillMaxSize().reorderViewport(reorder).verticalScroll(noteScroll)) {
             if (palette) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     NoteColors.forEachIndexed { i, c ->
@@ -857,13 +860,13 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                 textStyle = noteTextStyle(MaterialTheme.typography.headlineSmall, n.font, 0), colors = fieldColors)
             if (n.checklist) {
                 // Enter jumps into the new line; long-press a box shows ⠿ to drag lines into another order
-                Column(Modifier.reorderArea(reorder, arrange) { from, to -> items = items.moved(from, to); save() }) {
+                Column(Modifier.reorderArea(reorder, arrange, noteScroll) { from, to -> items = items.moved(from, to); save() }) {
                     items.forEachIndexed { i, s ->
                         val fr = remember { androidx.compose.ui.focus.FocusRequester() }
                         LaunchedEffect(focusAt, items.size) { if (focusAt == i) { runCatching { fr.requestFocus() }; focusAt = -1 } }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.reorderRow(reorder, i, items.size)
                             .background(if (reorder.dragging == i) fg.copy(alpha = .12f) else Color.Transparent).padding(start = 4.dp)) {
-                            if (arrange) Icon(Icons.Rounded.DragIndicator, "Verschieben", Modifier.padding(horizontal = 12.dp), tint = fg.copy(alpha = .7f))
+                            if (arrange) Icon(Icons.Rounded.DragIndicator, "Verschieben", Modifier.reorderHandle(reorder, i).padding(12.dp), tint = fg.copy(alpha = .7f))
                             else Box(Modifier.size(48.dp).clip(CircleShape).combinedClickable(
                                 onClick = { items = items.toMutableList().also { it[i] = s.copy(done = !s.done) }; save() },
                                 onLongClick = { com.multiapp.data.Feel.tick(ctx); focus.clearFocus(); arrange = true }), contentAlignment = Alignment.Center) {

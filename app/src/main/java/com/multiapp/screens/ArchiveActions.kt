@@ -124,6 +124,8 @@ class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope
             val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.repairZip(f, pw) } }
             r.onSuccess { (d, n) -> toast(ctx, "$n Dateien gerettet: ${d.name}"); done(d) }.onFailure { e ->
                 when (e) {
+                    is NeedsPassword -> askPw = f to { p -> repair(f, p, done) }
+                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = f to { p -> repair(f, p, done) } }
                     is com.multiapp.data.ArchiveCancelled -> toast(ctx, "Abgebrochen")
                     else -> toast(ctx, "Reparieren ging nicht: " + ErrorText.of(e))
                 }

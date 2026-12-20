@@ -43,7 +43,7 @@ fun RenameFileDialog(f: File, onDismiss: () -> Unit, onDone: (File) -> Unit) {
         val to = File(f.parentFile, n)
         if (to.exists() && !to.path.equals(f.path, ignoreCase = true)) { toast(ctx, "„$n“ gibt es hier schon"); return@FileNameDialog }
         if (f.renameTo(to)) {
-            android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.absolutePath, to.absolutePath), null, null)
+            notifyRenamed(ctx, listOf(f to to))
             onDone(to)
         } else toast(ctx, "Umbenennen fehlgeschlagen")
     }
@@ -92,14 +92,24 @@ fun FileNameDialog(f: File, title: String = "Umbenennen", onResult: (String?) ->
 @Composable
 fun BatchRenameDialog(files: List<File>, onDismiss: () -> Unit, onDone: (List<Pair<File, File>>) -> Unit) {
     val ctx = LocalContext.current
-    val sorted = remember(files) { files.sortedWith(compareBy({ it.lastModified() }, { it.name.lowercase() })) }
+    // the folders are read once off the main thread (dates, folder flags, names already there); typing then only compares
+    class Info(val sorted: List<File>, val dirs: Set<Int>, val taken: Map<String, Set<String>>)
+    val info by androidx.compose.runtime.produceState<Info?>(null, files) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val s = files.map { it to it.lastModified() }.sortedWith(compareBy({ it.second }, { it.first.name.lowercase() })).map { it.first }
+            Info(s, s.indices.filter { s[it].isDirectory }.toSet(),
+                s.mapNotNull { it.parentFile }.distinct().associate { d -> d.absolutePath to (d.list()?.map { it.lowercase() }?.toSet() ?: emptySet()) })
+        }
+    }
+    val inf = info ?: return
+    val sorted = inf.sorted
     var mode by remember { mutableStateOf(com.multiapp.data.BatchRename.Mode.NUMBER) }
     var pattern by remember { mutableStateOf(sorted.first().parentFile?.name?.let { "${it}_###" } ?: "Datei_###") }
     var find by remember { mutableStateOf("") }
     var repl by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    val names = com.multiapp.data.BatchRename.plan(sorted.map { it.name }, mode, pattern, find, repl, isDir = { sorted[it].isDirectory })
-    val problem = com.multiapp.data.BatchRename.problem(sorted, names) { f, n -> File(f.parentFile, n).exists() }
+    val names = com.multiapp.data.BatchRename.plan(sorted.map { it.name }, mode, pattern, find, repl, isDir = { it in inf.dirs })
+    val problem = com.multiapp.data.BatchRename.problem(sorted, names) { f, n -> n.lowercase() in inf.taken[f.parentFile?.absolutePath].orEmpty() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -138,8 +148,7 @@ fun BatchRenameDialog(files: List<File>, onDismiss: () -> Unit, onDone: (List<Pa
                 busy = true
                 scope.launch {
                     val done = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.multiapp.data.BatchRename.run(sorted, names) }
-                    val paths = done.flatMap { listOf(it.first.absolutePath, it.second.absolutePath) }.toTypedArray()
-                    if (paths.isNotEmpty()) android.media.MediaScannerConnection.scanFile(ctx, paths, null, null)
+                    notifyRenamed(ctx, done)
                     if (done.size < names.indices.count { names[it] != sorted[it].name }) toast(ctx, "Nicht alle Dateien konnten umbenannt werden")
                     onDismiss(); onDone(done)
                 }
@@ -153,6 +162,24 @@ fun BatchRenameDialog(files: List<File>, onDismiss: () -> Unit, onDone: (List<Pa
 fun undoBatchRename(ctx: android.content.Context, done: List<Pair<File, File>>) {
     val back = done.map { it.second } to done.map { it.first.name }
     val r = com.multiapp.data.BatchRename.run(back.first, back.second)
-    val paths = r.flatMap { listOf(it.first.absolutePath, it.second.absolutePath) }.toTypedArray()
-    if (paths.isNotEmpty()) android.media.MediaScannerConnection.scanFile(ctx, paths, null, null)
+    notifyRenamed(ctx, r)
+}
+
+/**
+ * After renaming anywhere (Dateien, Galerie, Dokumente, Audio, several at once): Android's media index learns the new
+ * names, and Galerie and Musik show them right away instead of the old, now missing files.
+ */
+fun notifyRenamed(ctx: android.content.Context, done: List<Pair<File, File>>) {
+    if (done.isEmpty()) return
+    val app = ctx.applicationContext
+    val main = android.os.Handler(android.os.Looper.getMainLooper())
+    main.post { runCatching { com.multiapp.data.AudioLib.renamed(app, done.associate { it.first.absolutePath to it.second.absolutePath }) } }
+    val paths = done.flatMap { listOf(it.first.absolutePath, it.second.absolutePath) }.toTypedArray()
+    var left = paths.size
+    runCatching {
+        android.media.MediaScannerConnection.scanFile(app, paths, null) { _, _ ->
+            main.post { left--; if (left <= 0) com.multiapp.data.Gallery.version++ }
+        }
+    }
+    main.post { com.multiapp.data.Gallery.version++ }
 }

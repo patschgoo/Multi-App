@@ -65,13 +65,13 @@ object TaskListMeta {
     /** Group of a list, null = none (or a group that no longer exists). */
     fun group(list: String): String? = Store.prefs.listGroup[list]?.takeIf { it in Store.prefs.taskGroups }
 
-    fun all(): List<String> = listOf(Task.DEFAULT_LIST) + Store.taskLists
+    fun all(): List<String> = (listOf(Task.DEFAULT_LIST) + Store.taskLists).distinct()
 
     /** Lists without a group first, then each group with its lists: (group or null, lists). */
     fun grouped(): List<Pair<String?, List<String>>> {
         val l = all()
         return listOf<Pair<String?, List<String>>>(null to l.filter { group(it) == null }) +
-            Store.prefs.taskGroups.map { g -> g to l.filter { group(it) == g } }
+            Store.prefs.taskGroups.distinct().map { g -> g to l.filter { group(it) == g } }
     }
 
     fun setStyle(list: String, color: Int?, emoji: String?) {
@@ -159,7 +159,7 @@ fun ListStyleDialog(list: String, onDismiss: () -> Unit) {
                     }
                 }
                 Text("Symbol", Modifier.padding(top = 14.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
-                OutlinedTextField(emoji, { v -> emoji = v.trim().take(8) }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Emoji eintippen oder unten wählen") })
+                OutlinedTextField(emoji, { v -> emoji = firstSymbol(v.trim()) }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Emoji eintippen oder unten wählen") })
                 FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TaskListMeta.EMOJIS.forEach { e ->
                         Text(e, Modifier.clip(RoundedCornerShape(8.dp)).clickable { emoji = e }
@@ -209,4 +209,13 @@ fun ListGroupDialog(list: String, onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
+}
+
+/** The first symbol a person sees (a whole emoji, also 👨‍👩‍👧 or 🇩🇪), never half of one. */
+internal fun firstSymbol(v: String): String {
+    if (v.isEmpty()) return v
+    val bi = android.icu.text.BreakIterator.getCharacterInstance()
+    bi.setText(v)
+    val end = bi.next()
+    return if (end == android.icu.text.BreakIterator.DONE) v else v.substring(0, end)
 }

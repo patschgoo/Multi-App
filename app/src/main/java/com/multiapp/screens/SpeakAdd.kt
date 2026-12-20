@@ -125,7 +125,7 @@ fun quickCreate(ctx: Context, nav: Nav, spoken: String): Pair<String, () -> Unit
             val date = p.date ?: LocalDate.now()
             val draft = EventDraft(title = p.title, date = date, start = p.time, end = p.time?.plusMinutes(prefs.evDuration.toLong()), allDay = p.time == null)
             val cals = runCatching { CalendarRepo.writableCalendars(ctx) }.getOrDefault(emptyList())
-            val calId = cals.firstOrNull { it.id == prefs.evCalendar }?.id ?: cals.firstOrNull { it.id == Store.settings.lastCal }?.id ?: cals.firstOrNull()?.id
+            val calId = CalendarRepo.newEventCal(cals, prefs.evCalendar)
             val canSave = calId != null && (calId == LocalCal.ID || CalendarRepo.canWrite(ctx))
             var newId: Long? = null
             val err = if (!canSave) "no" else {

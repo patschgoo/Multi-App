@@ -399,13 +399,23 @@ object AudioLib {
         val moved = HashMap<String, String>()
         plan.forEach { (a, b) -> if (a.renameTo(b)) { ok++; moved[a.absolutePath] = b.absolutePath } }
         if (moved.isEmpty()) return 0
+        renamed(ctx, moved)
+        android.media.MediaScannerConnection.scanFile(ctx, (moved.keys + moved.values).toTypedArray(), null, null)
+        return ok
+    }
+
+    /**
+     * Files were renamed somewhere in the app (old path → new path): positions, favourites, playlists and the
+     * track list follow, so Musik shows the new names at once.
+     */
+    fun renamed(ctx: Context, moved: Map<String, String>) {
+        if (moved.isEmpty()) return
         fun m(p: String) = moved[p] ?: p
-        change(ctx) { u ->
+        val touches = tracks.any { it.path in moved } || user.let { u -> moved.keys.any { it in u.pos || it in u.done || it in u.fav || it in u.plays || u.playlists.any { p -> it in p.paths } } }
+        if (touches) change(ctx) { u ->
             u.copy(pos = u.pos.mapKeys { m(it.key) }, done = u.done.map(::m).toSet(), plays = u.plays.mapKeys { m(it.key) },
                 last = u.last.mapKeys { m(it.key) }, fav = u.fav.map(::m).toSet(), playlists = u.playlists.map { p -> p.copy(paths = p.paths.map(::m)) })
         }
-        android.media.MediaScannerConnection.scanFile(ctx, (moved.keys + moved.values).toTypedArray(), null, null)
         tracks = tracks.map { t -> moved[t.path]?.let { t.copy(file = File(it)) } ?: t }
-        return ok
     }
 }

@@ -85,6 +85,14 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty() || find != null) { if (selected.isNotEmpty()) selected.clear() else find = null }
     var viewing by remember { mutableStateOf<Safe.Item?>(null) }
     var askDeleteOriginals by remember { mutableStateOf<List<Pair<Uri?, File?>>>(emptyList()) }
+    // originals that are MediaStore items: Android's own „In den Papierkorb?“ question (first = done before, second = all)
+    var mediaDone by remember { mutableStateOf(0 to 0) }
+    val mediaAsk = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        val (n, all) = mediaDone
+        val got = if (r.resultCode == android.app.Activity.RESULT_OK) all else n
+        com.multiapp.data.Gallery.version++
+        toast(ctx, if (got == all) "Originale gelöscht" else "$got von $all Originalen gelöscht. Die übrigen bitte in der Galerie löschen.")
+    }
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
     var pendingPaths by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -313,14 +321,21 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
             TextButton(onClick = {
                 val l = askDeleteOriginals; askDeleteOriginals = emptyList()
                 scope.launch {
+                    val media = mutableListOf<Uri>()
                     val n = withContext(Dispatchers.IO) {
                         l.count { (u, f) ->
                             runCatching {
                                 // files go to the Papierkorb (30 days), not straight away
                                 if (f != null) com.multiapp.data.FileTrash.moveToTrash(ctx, f).also { ok -> if (ok) android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.path), null, null) }
-                                else android.provider.DocumentsContract.deleteDocument(ctx.contentResolver, u!!)
+                                else if (u!!.authority == android.provider.MediaStore.AUTHORITY) { media += u; false }
+                                else android.provider.DocumentsContract.deleteDocument(ctx.contentResolver, u)
                             }.getOrDefault(false)
                         }
+                    }
+                    // photos and videos from the own picker (no all-files access): Android asks once for all of them
+                    if (media.isNotEmpty() && android.os.Build.VERSION.SDK_INT >= 30) {
+                        val pi = runCatching { android.provider.MediaStore.createTrashRequest(ctx.contentResolver, media, true) }.getOrNull()
+                        if (pi != null) { mediaDone = n to l.size; mediaAsk.launch(androidx.activity.result.IntentSenderRequest.Builder(pi.intentSender).build()); return@launch }
                     }
                     toast(ctx, if (n == l.size) "Originale gelöscht" else "$n von ${l.size} Originalen gelöscht. Die übrigen bitte in der Galerie löschen.")
                 }
