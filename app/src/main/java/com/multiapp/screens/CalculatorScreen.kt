@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.input.pointer.pointerInput
 
 import com.multiapp.ui.rs
@@ -364,11 +365,11 @@ private fun ExprLines(raw: String, cursor: Int?, sizes: List<Int>, modifier: Mod
     val (grouped, map) = remember(raw) { Calc.groupMap(raw) }
     val shown = Calc.show(grouped).ifEmpty { "0" }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val base = androidx.compose.ui.platform.LocalTextStyle.current
+    val base = androidx.compose.material3.LocalTextStyle.current
     val color = MaterialTheme.colorScheme.onSurface
     val caret = MaterialTheme.colorScheme.primary
     val blink = androidx.compose.animation.core.rememberInfiniteTransition(label = "caret").animateFloat(1f, 0f,
-        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(500, delayMillis = 450, easing = { if (it < .5f) 0f else 1f }),
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(500, delayMillis = 450, easing = androidx.compose.animation.core.Easing { f -> if (f < .5f) 0f else 1f }),
             androidx.compose.animation.core.RepeatMode.Reverse), label = "caret")
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
         val maxW = constraints.maxWidth
