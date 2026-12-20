@@ -34,6 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.multiapp.data.ErrorText
+import com.multiapp.data.Gallery
+import com.multiapp.data.Media
 import com.multiapp.data.ImageOps
 import com.multiapp.data.ToolFiles
 import com.multiapp.ui.Nav
@@ -72,14 +74,28 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
         val l = withContext(Dispatchers.IO) { files.mapNotNull { (f, m) -> runCatching { Pic(f, m, ImageOps.info(f)) }.getOrNull() } }
         pics.addAll(l)
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l: List<Uri> ->
+    // copies the chosen pictures in, then [then] (one tool of the bar under the photos)
+    fun loadUris(l: List<Uri>, then: () -> Unit = {}) {
         if (l.isNotEmpty()) scope.launch {
             busy = "Bilder werden geladen …"
             val got = withContext(Dispatchers.IO) {
                 l.mapNotNull { u -> runCatching { val f = ToolFiles.copyIn(ctx, u, "bild"); f to ToolFiles.mime(ctx, u, f.name) }.getOrNull() }
             }
             addFiles(got); busy = null
+            if (got.isEmpty()) toast(ctx, "Die Bilder konnten nicht gelesen werden") else then()
         }
+    }
+    // own choosers (picked 1B, 2A): photos like the Galerie, or pictures from Dateien
+    val pickPhotos = rememberMediaPicker(Pickers.Kind.IMAGES, 100) { loadUris(it) }
+    val pickFiles = rememberFilePicker("Bilder wählen", listOf("image/*")) { loadUris(it) }
+    // Werkzeuge › Bilder shows the newest photos right away (picked 5A) when Multi-App may read them
+    var granted by remember { mutableStateOf(Gallery.hasPermission(ctx)) }
+    val askPhotos = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted = Gallery.hasPermission(ctx) }
+    var chosen by remember { mutableStateOf(listOf<Media>()) }
+    val useChosen = { then: () -> Unit ->
+        val l = chosen.map { it.uri }
+        chosen = emptyList()
+        loadUris(l, then)
     }
     LaunchedEffect(handover) {
         val p = handover ?: return@LaunchedEffect
@@ -139,11 +155,33 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
         }
     }
 
-    Scaffold(topBar = { ToolBar("Bilder", nav, onBack) }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val gallery = pics.isEmpty() && granted
+    Scaffold(topBar = { ToolBar("Bilder", nav, onBack) }, bottomBar = {
+        if (gallery && chosen.isNotEmpty() && busy == null) ChosenBar("${chosen.size} ausgewählt", { chosen = emptyList() }, listOf(
+            ChosenAction(Icons.Rounded.PhotoSizeSelectLarge, "Verkleinern") { useChosen { sizeChoice = 2 } },
+            ChosenAction(Icons.Rounded.Crop, "Zuschneiden") {
+                if (chosen.size == 1) useChosen { cropOn = true } else toast(ctx, "Zuschneiden geht mit einem Bild")
+            },
+            ChosenAction(Icons.Rounded.RotateRight, "Drehen") {
+                if (chosen.size == 1) useChosen { turn = 90 } else toast(ctx, "Drehen geht mit einem Bild")
+            },
+            ChosenAction(Icons.Rounded.LocationOff, "Standort weg") { useChosen { runAll(false) } },
+            ChosenAction(Icons.Rounded.MoreHoriz, "Mehr") { useChosen { } },
+        ))
+    }) { pad ->
+        if (gallery) Column(Modifier.padding(pad).fillMaxSize()) {
+            if (saved.isNotEmpty()) Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { SavedCard(saved) { saved = emptyList() } }
+            busy?.let { Box(Modifier.padding(horizontal = 12.dp)) { BusyRow(it) } }
+            MediaChooser(Pickers.Kind.IMAGES, 100, chosen, { chosen = it }, Modifier.weight(1f), allLabel = "Neueste",
+                chips = listOf(MediaChip.ALL, MediaChip.CAMERA, MediaChip.SHOTS, MediaChip.ALBUMS),
+                header = { FromFilesRow("Aus Dateien oder Cloud …") { pickFiles() } })
+        } else Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (saved.isNotEmpty()) SavedCard(saved) { saved = emptyList() }
             if (pics.isEmpty()) {
-                ToolAction(Icons.Rounded.AddPhotoAlternate, "Bilder wählen", "Ein Bild bearbeiten oder mehrere auf einmal verkleinern", ImgBlue) { pick.launch(arrayOf("image/*")) }
+                ToolAction(Icons.Rounded.AddPhotoAlternate, "Bilder wählen", "Ein Bild bearbeiten oder mehrere auf einmal verkleinern", ImgBlue) { pickPhotos() }
+                ToolAction(Icons.Rounded.PhotoLibrary, "Fotos hier zeigen", "Erlauben, dass Multi-App die Fotos liest: dann stehen die neuesten gleich hier", ImgBlue) {
+                    askPhotos.launch(Gallery.permissions())
+                }
                 Text("Verkleinern, komprimieren, zuschneiden, drehen und den Standort (GPS) oder alle Metadaten vor dem Teilen entfernen. Ergebnisse landen in Bilder/Multi-App, das Original bleibt unverändert.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 busy?.let { BusyRow(it) }
@@ -152,7 +190,7 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
             // header: one picture with its facts, or the list of several
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (one != null) one.file.name else "${pics.size} Bilder", Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TextButton(onClick = { pick.launch(arrayOf("image/*")) }) { Text("Hinzufügen") }
+                TextButton(onClick = { pickPhotos() }) { Text("Hinzufügen") }
                 TextButton(onClick = { pics.clear(); saved = emptyList(); turn = 0; cropOn = false }) { Text("Leeren") }
             }
             if (one != null) {

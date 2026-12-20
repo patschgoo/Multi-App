@@ -101,7 +101,8 @@ fun QrScanScreen(nav: Nav) {
         QrScanner.result = b
         close()
     }
-    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? ->
+    val pickImage = rememberMediaPicker(Pickers.Kind.IMAGES, 1) { l ->
+        val u: Uri? = l.firstOrNull()
         if (u != null) runCatching {
             scanner.process(InputImage.fromFilePath(ctx, u))
                 .addOnSuccessListener { l -> l.firstOrNull()?.let { hit(it) } ?: toast(ctx, "Kein Code in diesem Bild gefunden") }
@@ -138,7 +139,7 @@ fun QrScanScreen(nav: Nav) {
             } else Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Für den Scanner braucht Multi-App die Kamera. Das Bild bleibt auf dem Handy.", color = Color.White, textAlign = TextAlign.Center)
                 Button(onClick = { ask.launch(Manifest.permission.CAMERA) }, modifier = Modifier.padding(top = 16.dp)) { Text("Kamera erlauben") }
-                TextButton(onClick = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Stattdessen ein Bild wählen", color = Color.White) }
+                TextButton(onClick = { pickImage() }) { Text("Stattdessen ein Bild wählen", color = Color.White) }
             }
             // Insets: a dialog window does not always get them, so the app's own values count too
             val topPad = maxOf(outerTop, WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
@@ -169,7 +170,7 @@ fun QrScanScreen(nav: Nav) {
                 if (granted) IconButton(onClick = { showDesigns = !showDesigns }) { Icon(Icons.Rounded.Palette, "Rahmen-Design", tint = Color.White) }
             }
             Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = bottomPad + 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                RoundBtn(Icons.Rounded.PhotoLibrary, "Aus Bild") { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                RoundBtn(Icons.Rounded.PhotoLibrary, "Aus Bild") { pickImage() }
                 if (granted) RoundBtn(if (torch) Icons.Rounded.FlashlightOff else Icons.Rounded.FlashlightOn, if (torch) "Licht aus" else "Licht", torch) { torch = !torch }
                 RoundBtn(Icons.Rounded.History, "Verlauf") { showHistory = true }
             }

@@ -18,7 +18,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.multiapp.data.ToolFiles
+import com.multiapp.data.Media
 import com.multiapp.ui.IconTile
+import com.multiapp.ui.LongChip
 import com.multiapp.ui.Mod
 import com.multiapp.ui.ModuleTopBar
 import com.multiapp.ui.Nav
@@ -70,7 +72,8 @@ fun ToolsScreen(nav: Nav) {
     when (cur) {
         ToolPart.PDF -> PdfTools(nav, handover, { handover = null }, back)
         ToolPart.BILD -> ImageTools(nav, handover, { handover = null }, back)
-        ToolPart.SCAN, ToolPart.QR, ToolPart.VIDEO -> part = null
+        ToolPart.VIDEO -> VideoTools(nav, back)
+        ToolPart.SCAN, ToolPart.QR -> part = null
         null -> Scaffold(topBar = { ModuleTopBar("Werkzeuge", nav) }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val parts = remember { com.multiapp.data.ByUse.sort(com.multiapp.data.ByUse.TOOLS, ToolPart.entries) { it.key } }
@@ -82,8 +85,12 @@ fun ToolsScreen(nav: Nav) {
                                 when (p) {
                                     ToolPart.SCAN -> nav.jump(Mod.DATEIEN, "scan")
                                     ToolPart.QR -> com.multiapp.data.QrScanner.scanning = true
-                                    ToolPart.VIDEO -> pickVideo.launch(androidx.activity.result.PickVisualMediaRequest(
-                                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                                    // the newest videos right on the page (picked 5A); Android's picker when Multi-App may not read them
+                                    ToolPart.VIDEO -> {
+                                        if (com.multiapp.data.Gallery.hasPermission(ctx)) { part = p.key }
+                                        else { pickVideo.launch(androidx.activity.result.PickVisualMediaRequest(
+                                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+                                    }
                                     else -> part = p.key
                                 }
                             }, shape = rs(20), color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -106,6 +113,38 @@ fun ToolsScreen(nav: Nav) {
 }
 
 private fun partInfo(p: ToolPart): String = p.info
+
+/**
+ * Werkzeuge › Videos (picked 5A): the newest videos right here; a tap chooses one, then Kürzen or Als GIF.
+ * „Fotos für GIF“ shows photos instead: choose two or more, then „GIF aus Fotos“.
+ */
+@Composable
+private fun VideoTools(nav: Nav, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    var photos by rememberSaveable { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf(listOf<Media>()) }
+    Scaffold(topBar = { ToolBar("Videos", nav, onBack) }, bottomBar = {
+        if (chosen.isNotEmpty()) {
+            val acts = if (!photos) listOf(
+                ChosenAction(Icons.Rounded.ContentCut, "Kürzen") { VideoStudio.open(listOf(chosen.first()), "trim") },
+                ChosenAction(Icons.Rounded.Gif, "Als GIF") { VideoStudio.open(listOf(chosen.first()), "gif") },
+            ) else listOf(
+                ChosenAction(Icons.Rounded.Gif, "GIF aus Fotos") {
+                    if (chosen.size >= 2) VideoStudio.open(chosen, "gif") else toast(ctx, "Mindestens zwei Fotos wählen")
+                },
+            )
+            ChosenBar(if (photos) "${chosen.size} Fotos ausgewählt" else chosen.first().name, { chosen = emptyList() }, acts)
+        }
+    }) { pad ->
+        MediaChooser(if (photos) Pickers.Kind.IMAGES else Pickers.Kind.VIDEOS, if (photos) 100 else 1, chosen, { chosen = it },
+            Modifier.padding(pad).fillMaxSize(), allLabel = "Neueste",
+            chips = listOf(MediaChip.ALL, MediaChip.CAMERA, MediaChip.ALBUMS),
+            lead = {
+                item("videos") { LongChip(!photos, "Videos", leading = Icons.Rounded.Movie) { if (photos) { photos = false; chosen = emptyList() } } }
+                item("photos") { LongChip(photos, "Fotos für GIF", leading = Icons.Rounded.Gif) { if (!photos) { photos = true; chosen = emptyList() } } }
+            })
+    }
+}
 
 private fun nameOf(ctx: android.content.Context, u: android.net.Uri): String = runCatching {
     ctx.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }

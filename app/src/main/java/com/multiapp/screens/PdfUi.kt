@@ -115,14 +115,15 @@ private fun rememberOnePdf(given: File?, onCancel: () -> Unit): Pair<File?, () -
     val scope = rememberCoroutineScope()
     var file by remember { mutableStateOf(given) }
     var asked by remember { mutableStateOf(false) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? ->
+    val pick = rememberFilePicker("PDF wählen", listOf("application/pdf"), multiple = false, onCancel = { if (file == null) onCancel() }) { l ->
+        val u: Uri? = l.firstOrNull()
         if (u == null) { if (file == null) onCancel() } else scope.launch {
             file = withContext(Dispatchers.IO) { runCatching { ToolFiles.copyIn(ctx, u, "pdf") }.getOrNull() }
             if (file == null) { toast(ctx, "Datei kann nicht gelesen werden"); onCancel() }
         }
     }
-    LaunchedEffect(Unit) { if (file == null && !asked) { asked = true; pick.launch(arrayOf("application/pdf")) } }
-    return file to { pick.launch(arrayOf("application/pdf")) }
+    LaunchedEffect(Unit) { if (file == null && !asked) { asked = true; pick() } }
+    return file to { pick() }
 }
 
 private fun outName(f: File, suffix: String) = f.name.substringBeforeLast('.') + "-$suffix.pdf"
@@ -151,14 +152,14 @@ private fun PdfMerge(nav: Nav, given: File?, onBack: () -> Unit, done: (List<Too
     val files = remember { mutableStateListOf<File>().apply { if (many.isNotEmpty()) addAll(many) else given?.let { add(it) } } }
     var busy by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("Zusammengefügt") }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l: List<Uri> ->
+    val pick = rememberFilePicker("PDFs wählen", listOf("application/pdf")) { l: List<Uri> ->
         if (l.isNotEmpty()) scope.launch {
             busy = true
             val got = withContext(Dispatchers.IO) { l.mapNotNull { runCatching { ToolFiles.copyIn(ctx, it, "pdf") }.getOrNull() } }
             files.addAll(got); busy = false
         }
     }
-    LaunchedEffect(Unit) { if (files.isEmpty()) pick.launch(arrayOf("application/pdf")) }
+    LaunchedEffect(Unit) { if (files.isEmpty()) pick() }
     Scaffold(topBar = { ToolBar("Zusammenfügen", nav, onBack) }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Text("Reihenfolge mit den Pfeilen ändern. Die PDFs werden in dieser Reihenfolge aneinandergehängt.",
@@ -175,7 +176,7 @@ private fun PdfMerge(nav: Nav, given: File?, onBack: () -> Unit, done: (List<Too
                 }
             }
             item {
-                OutlinedButton(onClick = { pick.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { pick() }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(6.dp)); Text("PDFs hinzufügen")
                 }
             }

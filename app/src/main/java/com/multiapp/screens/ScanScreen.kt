@@ -264,8 +264,8 @@ private fun CameraView(
         })
     }
 
-    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris: List<Uri> ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+    val pickImages = rememberMediaPicker(Pickers.Kind.IMAGES, 30) { uris: List<Uri> ->
+        if (uris.isEmpty()) return@rememberMediaPicker
         busy = true
         scope.launch {
             uris.forEach { u -> withContext(Dispatchers.IO) { loadBitmap(ctx, u) }?.let { addPhoto(it, null) } }
@@ -344,7 +344,7 @@ private fun CameraView(
             IconButton(onClose) { Icon(Icons.Rounded.Close, "Schließen", tint = Color.White) }
             Spacer(Modifier.weight(1f))
             IconButton({ torch = !torch }) { Icon(if (torch) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, "Licht", tint = Color.White) }
-            IconButton({ pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+            IconButton({ pickImages() }) {
                 Icon(Icons.Rounded.PhotoLibrary, "Fotos importieren", tint = Color.White)
             }
             Row(
