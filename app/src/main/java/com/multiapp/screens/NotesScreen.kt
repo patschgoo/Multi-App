@@ -170,6 +170,7 @@ fun NotesScreen(nav: Nav) {
     var search by remember { mutableStateOf<String?>(null) }
     var newFolder by remember { mutableStateOf(false) }
     var folderMenu by remember { mutableStateOf<String?>(null) }
+    var renameFolder by remember { mutableStateOf<String?>(null) }
     var pickTemplate by remember { mutableStateOf(false) }
     var trashView by remember { mutableStateOf(false) }
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
@@ -379,21 +380,21 @@ fun NotesScreen(nav: Nav) {
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh))
             LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(listOf(ALL) + Store.folders) { f ->
-                    Box {
-                        FilterChip(folder == f, { folder = f }, label = {
-                            Text(if (f == ALL) f else "$f (${Store.notes.count { it.folder == f }})")
-                        }, modifier = Modifier)
-                        if (f != ALL) DropdownMenu(folderMenu == f, { folderMenu = null }) {
-                            DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Ordner löschen (Notizen bleiben)") }, onClick = {
-                                folderMenu = null
-                                Store.notes.filter { it.folder == f }.forEach { Store.upsertNote(it.copy(folder = null)) }
-                                Store.folders.remove(f); Store.save(); folder = ALL
-                            })
-                        }
-                    }
+                    // long-press a folder chip: Umbenennen, Löschen (the notes stay)
+                    com.multiapp.ui.LongChip(folder == f, if (f == ALL) f else "$f (${Store.notes.count { it.folder == f }})",
+                        onLong = if (f == ALL) null else ({ folderMenu = f }),
+                        menu = {
+                            if (f != ALL) DropdownMenu(folderMenu == f, { folderMenu = null }) {
+                                DropdownMenuItem(text = { Text("Umbenennen") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { folderMenu = null; renameFolder = f })
+                                DropdownMenuItem(text = { Text("Ordner löschen (Notizen bleiben)") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = {
+                                    folderMenu = null
+                                    Store.notes.filter { it.folder == f }.forEach { Store.upsertNote(it.copy(folder = null)) }
+                                    Store.folders.remove(f); Store.save(); if (folder == f) folder = ALL
+                                })
+                            }
+                        }) { folder = f }
                 }
                 item { FilterChip(false, { newFolder = true }, label = { Text("+ Ordner") }) }
-                if (folder != ALL) item { FilterChip(false, { folderMenu = folder }, label = { Text("…") }) }
             }
             if (list.isEmpty()) {
                 if (q.isNotEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.Search, MaterialTheme.colorScheme.primary, "Keine Treffer", "Keine Notiz enthält „${search?.trim()}“.")
@@ -465,6 +466,17 @@ fun NotesScreen(nav: Nav) {
             }
         },
         confirmButton = { TextButton(onClick = { pickColor = false }) { Text("Abbrechen") } })
+    renameFolder?.let { old ->
+        NameDialog("Ordner umbenennen", old) { name ->
+            renameFolder = null
+            val n = name?.trim()
+            if (!n.isNullOrBlank() && n != old && n !in Store.folders) {
+                Store.notes.filter { it.folder == old }.forEach { Store.upsertNote(it.copy(folder = n)) }
+                val i = Store.folders.indexOf(old); if (i >= 0) Store.folders[i] = n
+                Store.save(); if (folder == old) folder = n
+            }
+        }
+    }
     if (newFolder) NameDialog("Neuer Ordner", "") { name ->
         newFolder = false
         if (!name.isNullOrBlank() && name.trim() !in Store.folders) { Store.folders.add(name.trim()); Store.save(); folder = name.trim() }

@@ -68,6 +68,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.StickyNote2
@@ -594,6 +595,7 @@ private fun CappedLines(lines: List<CardLine>, modifier: Modifier = Modifier, mo
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiapp.data.Countdown.Item>, nav: Nav, modifier: Modifier = Modifier,
                       onConnect: () -> Unit, onHide: () -> Unit) {
@@ -656,9 +658,25 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                 Text("Keine Aufgaben für heute", color = onP.copy(alpha = .9f), modifier = Modifier.clickable { nav.open(Mod.AUFGABEN) })
             }) else todayTasks.map { t ->
                 CardLine {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { nav.open(Mod.AUFGABEN) }) {
-                        RoundCheck(false, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis())) }
-                        Text(t.title, color = onP, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // long-press a task: Erledigt, Auf morgen, Öffnen
+                    var m by remember { mutableStateOf(false) }
+                    Box {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()
+                            .combinedClickable(onClick = { nav.open(Mod.AUFGABEN) }, onLongClick = { m = true })) {
+                            RoundCheck(false, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis())) }
+                            Text(t.title, color = onP, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        androidx.compose.material3.DropdownMenu(m, { m = false }) {
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("Erledigt") }, leadingIcon = { Icon(Icons.Rounded.TaskAlt, null) }, onClick = {
+                                m = false; com.multiapp.data.Feel.tick(ctx); Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis()))
+                            })
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("Auf morgen") }, leadingIcon = { Icon(Icons.Rounded.Event, null) }, onClick = {
+                                m = false; Store.upsertTask(t.copy(due = java.time.LocalDate.now().plusDays(1).toEpochDay(), myDay = null))
+                            })
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("Öffnen") }, leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) }, onClick = {
+                                m = false; nav.open(Mod.AUFGABEN, "open:${t.id}")
+                            })
+                        }
                     }
                 }
             }

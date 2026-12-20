@@ -1,5 +1,10 @@
 package com.multiapp.ui
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -213,4 +218,35 @@ fun TrashAskDialog(count: Int, onDismiss: () -> Unit, onOk: () -> Unit) =
 fun SelShrink(sel: Boolean, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     val pad by androidx.compose.animation.core.animateDpAsState(if (sel) 9.dp else 0.dp, label = "selShrink")
     Box(modifier.padding(pad).clip(androidx.compose.foundation.shape.RoundedCornerShape(if (sel) 10.dp else 0.dp)), content = content)
+}
+
+/**
+ * A filter chip that also takes a long-press (folders, lists, shelves: long-press = their menu).
+ * Looks like Material's FilterChip; [menu] is shown anchored to the chip.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun LongChip(
+    selected: Boolean, label: String, onLong: (() -> Unit)? = null,
+    leading: ImageVector? = null,
+    menu: @Composable () -> Unit = {},
+    onClick: () -> Unit,
+) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+    Box {
+        Surface(
+            shape = shape,
+            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+            contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier.height(32.dp).clip(shape).combinedClickable(onClick = onClick, onLongClick = onLong),
+        ) {
+            Row(Modifier.padding(start = if (selected || leading != null) 8.dp else 16.dp, end = 16.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                val ic = if (selected) Icons.Rounded.Check else leading
+                if (ic != null) { Icon(ic, null, Modifier.size(18.dp)); androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp)) }
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+        }
+        menu()
+    }
 }

@@ -1,5 +1,10 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Delete
+
 import com.multiapp.ui.rs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -238,6 +243,30 @@ private fun Key(k: String, mod: Modifier, onClick: () -> Unit) {
     }
 }
 
+/** Long-press a calculation: Kopieren (the result or the whole line), Löschen. */
+@Composable
+private fun CalcLineMenu(h: String, open: Boolean, onClose: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    fun copy(t: String) {
+        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .setPrimaryClip(android.content.ClipData.newPlainText("Rechner", t))
+        com.multiapp.ui.toast(ctx, "Kopiert")
+    }
+    androidx.compose.material3.DropdownMenu(open, onClose) {
+        androidx.compose.material3.DropdownMenuItem(text = { Text("Ergebnis kopieren") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.ContentCopy, null) },
+            onClick = { onClose(); copy(h.substringAfterLast("= ")) })
+        androidx.compose.material3.DropdownMenuItem(text = { Text("Rechnung kopieren") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Calculate, null) },
+            onClick = { onClose(); copy(Calc.show(h)) })
+        androidx.compose.material3.DropdownMenuItem(text = { Text("Löschen") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Delete, null) },
+            onClick = {
+                onClose()
+                val i = Store.calcHistory.lastIndexOf(h)
+                if (i >= 0) { Store.calcHistory.removeAt(i); Store.save(); com.multiapp.ui.Undo.show("Rechnung gelöscht") { Store.calcHistory.add(i.coerceAtMost(Store.calcHistory.size), h); Store.save() } }
+            })
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun History(onPick: (String) -> Unit) {
     if (Store.calcHistory.isEmpty()) {
@@ -248,10 +277,15 @@ private fun History(onPick: (String) -> Unit) {
         TextButton(onClick = { Store.calcHistory.clear(); Store.save() }, modifier = Modifier.align(Alignment.End).padding(end = 8.dp)) { Text("Verlauf löschen") }
         LazyColumn {
             items(Store.calcHistory.reversed()) { h ->
-                Column(Modifier.fillMaxWidth().clickable { onPick(h.substringAfterLast("= ")) }.padding(horizontal = 24.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.End) {
-                    Text(h.substringBeforeLast(" ="), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("= " + h.substringAfterLast("= "), fontSize = 22.sp)
+                var m by remember { mutableStateOf(false) }
+                Box(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().combinedClickable(onClick = { onPick(h.substringAfterLast("= ")) }, onLongClick = { m = true })
+                        .padding(horizontal = 24.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.End) {
+                        Text(h.substringBeforeLast(" ="), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("= " + h.substringAfterLast("= "), fontSize = 22.sp)
+                    }
+                    Box(Modifier.align(Alignment.TopEnd)) { CalcLineMenu(h, m) { m = false } }
                 }
             }
         }

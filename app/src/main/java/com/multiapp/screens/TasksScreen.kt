@@ -1,5 +1,10 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.Edit
+
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.MoveToInbox
 import androidx.compose.ui.draw.clip
@@ -136,7 +141,9 @@ fun TasksScreen(nav: Nav) {
     var newList by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
-    var confirmDelList by remember { mutableStateOf(false) }
+    var delList by remember { mutableStateOf<String?>(null) }
+    var listMenu by remember { mutableStateOf<String?>(null) }
+    var renameList by remember { mutableStateOf<String?>(null) }
 
     var importText by remember { mutableStateOf<String?>(null) }
     var foreign by remember { mutableStateOf(false) }
@@ -180,7 +187,8 @@ fun TasksScreen(nav: Nav) {
     var pickDate by remember { mutableStateOf(false) }
     var pickList by remember { mutableStateOf(false) }
     BackHandler(enabled = picked.isNotEmpty()) { picked = emptySet() }
-    LaunchedEffect(filter) { picked = emptySet() }
+    BackHandler(enabled = HabitSel.on) { HabitSel.picked = emptySet() }
+    LaunchedEffect(filter) { picked = emptySet(); HabitSel.picked = emptySet() }
     val words = find?.trim().orEmpty()
     val matches: (Task) -> Boolean = { t ->
         if (words.isNotEmpty()) t.title.contains(words, true) || t.note.contains(words, true) else when (filter) {
@@ -213,7 +221,15 @@ fun TasksScreen(nav: Nav) {
 
     Scaffold(
         bottomBar = {
-            if (picked.isNotEmpty()) {
+            if (habits && HabitSel.on) {
+                val hs = Store.habits.filter { it.id in HabitSel.picked }
+                val allPaused = hs.isNotEmpty() && hs.all { it.paused }
+                com.multiapp.ui.SelBar(listOf(
+                    com.multiapp.ui.SelAction(if (allPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (allPaused) "Fortsetzen" else "Pausieren") {
+                        hs.forEach { com.multiapp.data.Habits.upsert(ctx, it.copy(paused = !allPaused)) }; HabitSel.picked = emptySet()
+                    },
+                ), title = hs.singleOrNull()?.name ?: "${hs.size} Gewohnheiten")
+            } else if (picked.isNotEmpty()) {
                 val allDone = pickedTasks.all { it.done }
                 val allDay = pickedTasks.all { it.inMyDay }
                 com.multiapp.ui.SelBar(listOf(
@@ -230,7 +246,18 @@ fun TasksScreen(nav: Nav) {
             }
         },
         topBar = {
-            if (picked.isNotEmpty()) com.multiapp.ui.SelTopBar(
+            if (habits && HabitSel.on) com.multiapp.ui.SelTopBar(
+                HabitSel.picked.size, onClose = { HabitSel.picked = emptySet() },
+                onSelectAll = { HabitSel.picked = Store.habits.map { it.id }.toSet() },
+                onDelete = {
+                    val gone = Store.habits.filter { it.id in HabitSel.picked }
+                    gone.forEach { com.multiapp.data.Habits.delete(ctx, it.id) }
+                    HabitSel.picked = emptySet()
+                    com.multiapp.ui.Undo.show(if (gone.size == 1) "Gewohnheit gelöscht" else "${gone.size} Gewohnheiten gelöscht") {
+                        gone.forEach { com.multiapp.data.Habits.upsert(ctx, it) }
+                    }
+                },
+            ) else if (picked.isNotEmpty()) com.multiapp.ui.SelTopBar(
                 picked.size, onClose = { picked = emptySet() },
                 fav = pickedTasks.isNotEmpty() && pickedTasks.all { it.important },
                 onFav = { val all = pickedTasks.all { it.important }; updAll { it.copy(important = !all) } },
@@ -289,14 +316,12 @@ fun TasksScreen(nav: Nav) {
                     if (Store.taskTrash.isNotEmpty())
                         DropdownMenuItem(text = { Text("Papierkorb (${Store.taskTrash.size})") },
                             leadingIcon = { Icon(Icons.Rounded.History, null) }, onClick = { menu = false; trashView = true })
-                    if (ownList && filter != Task.DEFAULT_LIST)
-                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Liste „$filter“ löschen") }, onClick = { menu = false; confirmDelList = true })
                     HelpMenuItem(com.multiapp.ui.Mod.AUFGABEN) { menu = false }
                 }
             }
         },
         floatingActionButton = {
-            if (picked.isNotEmpty()) Unit
+            if (picked.isNotEmpty() || (habits && HabitSel.on)) Unit
             else if (habits) ExtendedFloatingActionButton(onClick = { habitEdit = com.multiapp.data.Habit(name = "") }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Gewohnheit") })
             else ExtendedFloatingActionButton(onClick = { adding = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Aufgabe") })
         },
@@ -345,7 +370,15 @@ fun TasksScreen(nav: Nav) {
                 }
                 items(listOf(Task.DEFAULT_LIST) + Store.taskLists) { n ->
                     val c = openCount(n)
-                    FilterChip(filter == n, { filter = n }, label = { Text(if (c > 0) "$n · $c" else n) })
+                    // long-press an own list: Umbenennen, Liste löschen
+                    com.multiapp.ui.LongChip(filter == n, if (c > 0) "$n · $c" else n,
+                        onLong = if (n == Task.DEFAULT_LIST) null else ({ listMenu = n }),
+                        menu = {
+                            DropdownMenu(listMenu == n, { listMenu = null }) {
+                                DropdownMenuItem(text = { Text("Umbenennen") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { listMenu = null; renameList = n })
+                                DropdownMenuItem(text = { Text("Liste löschen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { listMenu = null; delList = n })
+                            }
+                        }) { filter = n }
                 }
                 item { FilterChip(false, { newList = true }, label = { Text("+ Liste") }) }
             }
@@ -428,11 +461,22 @@ fun TasksScreen(nav: Nav) {
         TaskImportDialog(t, if (ownList) filter else Task.DEFAULT_LIST, onDismiss = { importText = null }) { l -> importText = null; filter = l }
     }
     if (trashView) TaskTrashSheet { trashView = false }
-    if (confirmDelList) ConfirmDialog("Liste löschen?", "Die Liste „$filter“ und alle ihre Aufgaben werden gelöscht. Die Aufgaben bleiben ${Store.TASK_TRASH_DAYS} Tage im Papierkorb.", onDismiss = { confirmDelList = false }) {
-        Store.tasks.filter { it.list == filter }.forEach { Reminders.cancel(ctx, it); Store.deleteTask(it.id) }
-        Store.taskLists.remove(filter)
+    delList?.let { l -> ConfirmDialog("Liste löschen?", "Die Liste „$l“ und alle ihre Aufgaben werden gelöscht. Die Aufgaben bleiben ${Store.TASK_TRASH_DAYS} Tage im Papierkorb.", onDismiss = { delList = null }) {
+        Store.tasks.filter { it.list == l }.forEach { Reminders.cancel(ctx, it); Store.deleteTask(it.id) }
+        Store.taskLists.remove(l)
         Store.save()
-        filter = F_MYDAY
+        if (filter == l) filter = F_MYDAY
+    } }
+    renameList?.let { old ->
+        NameDialog("Liste umbenennen", old) { name ->
+            renameList = null
+            val n = name?.trim()
+            if (!n.isNullOrBlank() && n != old && n !in Store.taskLists && n != Task.DEFAULT_LIST) {
+                Store.tasks.filter { it.list == old }.forEach { Store.upsertTask(it.copy(list = n)) }
+                val i = Store.taskLists.indexOf(old); if (i >= 0) Store.taskLists[i] = n
+                Store.save(); if (filter == old) filter = n
+            }
+        }
     }
 }
 
