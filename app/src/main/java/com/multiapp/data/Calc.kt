@@ -2,6 +2,10 @@ package com.multiapp.data
 
 import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
+import java.math.BigDecimal
+import java.math.BigInteger
+import java.math.MathContext
+import java.math.RoundingMode
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.DecimalFormat
@@ -10,9 +14,12 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.pow
-import kotlin.math.sqrt
 
-/** Small expression evaluator for the calculator keypad (German comma decimals). */
+/**
+ * Expression evaluator for the calculator keypad (German comma decimals).
+ * + − × ÷ % work in exact decimals (34 digits, like a desk calculator, no 0,30000000000000004);
+ * sin, ln and other functions go through Double and are rounded to 15 digits.
+ */
 object Calc {
     private val fmt = DecimalFormat("#,##0.##########", DecimalFormatSymbols(Locale.GERMANY))
 
@@ -31,27 +38,144 @@ object Calc {
         return fmt.format(java.math.BigDecimal(v).round(java.math.MathContext(15)).toDouble())
     }
 
-    /** Result for the calculator display: rounded to the decimals set in Einstellungen › Rechner. */
-    fun result(v: Double): String {
-        val d = Store.look.decimals
-        if (d <= 0 || v.isNaN() || v.isInfinite() || abs(v) >= 1e15) return format(v)
-        return format(java.math.BigDecimal.valueOf(v).setScale(d, java.math.RoundingMode.HALF_UP).toDouble())
+    /** Outcome of a calculation: a value, a clear mistake with a short German reason, or an unfinished input. */
+    sealed class Out {
+        data class Ok(val v: BigDecimal) : Out()
+        data class Bad(val why: String) : Out()
+        data object Open : Out()
+    }
+
+    private class Mistake(why: String) : Exception(why)
+
+    private val MC = MathContext(34, RoundingMode.HALF_EVEN)
+    private val BIG = BigDecimal("1E10000")
+    private val PI_D = BigDecimal("3.141592653589793238462643383279503")
+    private val E_D = BigDecimal("2.718281828459045235360287471352662")
+
+    /** Calculates [expr] (German, with or without thousands dots). [deg]: trig functions take degrees. */
+    fun calc(expr: String, deg: Boolean = true): Out {
+        if (expr.isBlank()) return Out.Open
+        return try {
+            val v = Parser(expr.replace(".", "").replace(',', '.'), deg).parse()
+            if (v.abs() > BIG) Out.Bad(TOO_BIG) else Out.Ok(v)
+        } catch (m: Mistake) {
+            Out.Bad(m.message ?: "Fehler")
+        } catch (e: Exception) {
+            Out.Open
+        }
+    }
+
+    /** Returns null if the expression is incomplete or invalid. */
+    fun eval(expr: String, deg: Boolean = true): Double? =
+        (calc(expr, deg) as? Out.Ok)?.v?.toDouble()?.takeIf { !it.isNaN() && !it.isInfinite() }
+
+    /**
+     * A result as German text without thousands dots (that is how the calculator keeps it),
+     * rounded to [decimals] places (0 = auto, up to 10). Outside 1E-10 … 1E21 as "1,5E25".
+     */
+    fun plain(v: BigDecimal, decimals: Int = 0): String {
+        if (v.signum() == 0) return "0"
+        val a = v.abs()
+        if (a >= BigDecimal("1E21") || a < BigDecimal("1E-10")) {
+            val r = v.round(MathContext(10, RoundingMode.HALF_UP)).stripTrailingZeros()
+            val e = r.precision() - r.scale() - 1
+            var m = r.movePointLeft(e).stripTrailingZeros()
+            if (m.scale() < 0) m = m.setScale(0)
+            return m.toPlainString().replace('.', ',') + "E" + e
+        }
+        var r = v.setScale(if (decimals > 0) decimals else 10, RoundingMode.HALF_UP).stripTrailingZeros()
+        if (r.scale() < 0) r = r.setScale(0)
+        val s = r.toPlainString().replace('.', ',')
+        return if (s == "-0") "0" else s.replace('-', '−')
+    }
+
+    /** The calculator's result text, rounded as set in Einstellungen › Rechner. */
+    fun result(v: BigDecimal): String = plain(v, Store.look.decimals)
+
+    /** Without thousands dots (history lines, pasted or spoken numbers). */
+    fun raw(s: String): String = s.replace(".", "")
+
+    /** With thousands dots, for showing. */
+    fun group(raw: String): String = groupMap(raw).first
+
+    /**
+     * Adds thousands dots to every whole-number part. The array maps each position in [raw]
+     * (0..length) to its position in the shown text, for placing the cursor.
+     */
+    fun groupMap(raw: String): Pair<String, IntArray> {
+        val sb = StringBuilder()
+        val map = IntArray(raw.length + 1)
+        var i = 0
+        while (i < raw.length) {
+            if (raw[i].isDigit()) {
+                var j = i
+                while (j < raw.length && raw[j].isDigit()) j++
+                val prev = raw.getOrNull(i - 1)
+                val plain = prev == ',' || prev == 'E' || (prev != null && prev in "-−+" && raw.getOrNull(i - 2) == 'E')
+                for (k in i until j) {
+                    map[k] = sb.length
+                    sb.append(raw[k])
+                    val left = j - k - 1
+                    if (!plain && left > 0 && left % 3 == 0) sb.append('.')
+                }
+                i = j
+            } else {
+                map[i] = sb.length
+                sb.append(raw[i])
+                i++
+            }
+        }
+        map[raw.length] = sb.length
+        return sb.toString() to map
     }
 
     /** Swaps "," and "." for showing when the decimal point is set to "." (input and storage stay German). */
     fun show(s: String): String =
         if (!Store.look.decimalPoint) s else s.map { when (it) { ',' -> '.'; '.' -> ','; else -> it } }.joinToString("")
 
-    /** Returns null if the expression is incomplete or invalid. [deg]: trig functions take degrees. */
-    fun eval(expr: String, deg: Boolean = true): Double? {
-        if (expr.isBlank()) return null
-        return runCatching { Parser(expr.replace(".", "").replace(',', '.'), deg).parse() }.getOrNull()
-            ?.takeIf { !it.isNaN() && !it.isInfinite() }
+    /** Multi-character keys that move, get deleted and get the cursor as one piece. */
+    private val pieces = listOf("asin(", "acos(", "atan(", "abs(", "sin(", "cos(", "tan(", "log(", "ln(", "ʸ√", "⁻¹")
+
+    /** Positions in [raw] where the cursor may stand (never inside "sin(" or "⁻¹"). */
+    fun stops(raw: String): List<Int> {
+        val out = mutableListOf(0)
+        var i = 0
+        while (i < raw.length) {
+            i += pieces.firstOrNull { raw.startsWith(it, i) }?.length ?: 1
+            out += i
+        }
+        return out
     }
 
-    private class Parser(val s: String, val deg: Boolean = true) {
+    /**
+     * Text copied from elsewhere as calculator input: "1.234,5", "1,234.5", "2 * (3 - 1)".
+     * [pointDecimal]: a lone "." with three digits after it is a decimal point (Einstellungen › Rechner).
+     */
+    fun fromPaste(text: String, pointDecimal: Boolean = false): String? {
+        var s = text.trim().replace(Regex("[\\s\u00A0\u202F']"), "")
+            .replace('*', '×').replace('/', '÷').replace(':', '÷').replace('-', '−').replace('–', '−')
+        s = Regex("[0-9][0-9.,]*").replace(s) { m -> pastedNumber(m.value, pointDecimal) }
+        return s.takeIf { it.isNotEmpty() && it.any { c -> c.isDigit() } && it.all { c -> c.isDigit() || c in "+−×÷^(),%!πe²√∛E" } }
+    }
+
+    private fun pastedNumber(n: String, pointDecimal: Boolean): String {
+        val dots = n.count { it == '.' }
+        val commas = n.count { it == ',' }
+        return when {
+            dots > 0 && commas > 0 -> if (n.lastIndexOf(',') > n.lastIndexOf('.')) n.replace(".", "") else n.replace(",", "").replace('.', ',')
+            commas > 1 -> n.replace(",", "")
+            dots > 1 -> n.replace(".", "")
+            commas == 1 && pointDecimal && Regex("\\d{1,3},\\d{3}").matches(n) -> n.replace(",", "")
+            dots == 1 -> if (!pointDecimal && Regex("\\d{1,3}\\.\\d{3}").matches(n)) n.replace(".", "") else n.replace('.', ',')
+            else -> n
+        }.trimEnd('.', ',')
+    }
+
+    private const val TOO_BIG = "Die Zahl ist zu groß"
+
+    private class Parser(val s: String, val deg: Boolean) {
         var p = 0
-        fun parse(): Double {
+        fun parse(): BigDecimal {
             val v = expr()
             if (p < s.length) error("rest")
             return v
@@ -59,12 +183,12 @@ object Calc {
 
         private fun peek() = if (p < s.length) s[p] else '\u0000'
 
-        private fun expr(): Double {
+        private fun expr(): BigDecimal {
             var v = term()
             while (true) {
                 when (peek()) {
-                    '+' -> { p++; v += percentOf(v, term()) }
-                    '−', '-' -> { p++; v -= percentOf(v, term()) }
+                    '+' -> { p++; val t = term(); v = v.add(percentOf(v, t), MC) }
+                    '−', '-' -> { p++; val t = term(); v = v.subtract(percentOf(v, t), MC) }
                     else -> return v
                 }
             }
@@ -73,100 +197,215 @@ object Calc {
         private var lastPercent = false
         /** "200 + 10%" = 220 like on a pocket calculator: a lone percent term is a share of the left side. */
         private var termIsPercent = false
-        private fun percentOf(base: Double, t: Double): Double = if (termIsPercent) base * t else t
+        private fun percentOf(base: BigDecimal, t: BigDecimal): BigDecimal = if (termIsPercent) base.multiply(t, MC) else t
 
-        private fun term(): Double {
-            var v = power()
+        /** Something that can follow a value directly and means "times": 2π, 2(3), (2)3, 2e, 2√9, 2sin(30). */
+        private fun startsOperand(): Boolean {
+            val c = peek()
+            return c.isDigit() || c == '(' || c == 'π' || c == 'e' || c == '√' || c == '∛' || funcs.any { s.startsWith(it, p) }
+        }
+
+        private fun term(): BigDecimal {
+            var v = unary()
             var single = true
             val pct = lastPercent
             while (true) {
-                when (peek()) {
-                    '×', '*' -> { p++; single = false; v *= power() }
-                    '÷', '/' -> { p++; single = false; v /= power() }
+                when {
+                    peek() == '×' || peek() == '*' -> { p++; single = false; v = v.multiply(unary(), MC) }
+                    peek() == '÷' || peek() == '/' -> {
+                        p++; single = false
+                        val d = unary()
+                        if (d.signum() == 0) throw Mistake("Durch 0 teilen geht nicht")
+                        v = v.divide(d, MC)
+                    }
+                    startsOperand() -> { single = false; v = v.multiply(unary(), MC) }
                     else -> { termIsPercent = single && pct; return v }
                 }
             }
         }
 
-        private fun power(): Double {
-            val b = unary()
-            if (peek() == '^') { p++; return b.pow(power()) }
+        /** A leading minus belongs to the whole power: −2^2 = −4. */
+        private fun unary(): BigDecimal {
+            if (peek() == '−' || peek() == '-') { p++; return unary().negate() }
+            if (peek() == '+') { p++; return unary() }
+            return power()
+        }
+
+        private fun power(): BigDecimal {
+            val b = prefix()
+            when {
+                peek() == '^' -> { p++; val e = unary(); lastPercent = false; return pow(b, e) }
+                s.startsWith("ʸ√", p) -> { p += 2; val x = unary(); lastPercent = false; return root(x, b) }
+                peek() == 'C' || peek() == 'P' -> {
+                    val c = peek() == 'C'
+                    p++
+                    val k = unary()
+                    lastPercent = false
+                    return choose(b, k, c)
+                }
+            }
             return b
         }
 
-        private fun unary(): Double {
-            if (peek() == '−' || peek() == '-') { p++; return -unary() }
-            if (peek() == '√') { p++; return sqrt(unary()) }
+        /** √ and ∛ take only the next value: √4√9 = 2 × 3. */
+        private fun prefix(): BigDecimal {
+            when {
+                peek() == '−' || peek() == '-' -> { p++; return prefix().negate() }
+                peek() == '√' -> {
+                    p++
+                    val a = prefix()
+                    if (a.signum() < 0) throw Mistake("Wurzel aus einer negativen Zahl geht nicht")
+                    lastPercent = false
+                    return sqrt(a)
+                }
+                peek() == '∛' -> { p++; val a = prefix(); lastPercent = false; return root(a, BigDecimal(3)) }
+            }
             func()?.let { return it }
             return postfix()
         }
 
-        private val funcs = listOf("asin", "acos", "atan", "sin", "cos", "tan", "ln", "log")
+        private val funcs = listOf("asin", "acos", "atan", "abs", "sin", "cos", "tan", "ln", "log")
 
-        /** sin, cos, tan (and inverses), ln and log; the argument may be written with or without brackets. */
-        private fun func(): Double? {
+        /** sin, cos, tan (and inverses), ln, log and abs; the argument may be written with or without brackets. */
+        private fun func(): BigDecimal? {
             val name = funcs.firstOrNull { s.startsWith(it, p) } ?: return null
             p += name.length
-            val a = unary()
-            val r = Math.toRadians(1.0).let { if (deg) it else 1.0 }
-            fun clean(x: Double) = if (abs(x) < 1e-12) 0.0 else x
-            val v = when (name) {
-                "sin" -> clean(kotlin.math.sin(a * r))
-                "cos" -> clean(kotlin.math.cos(a * r))
-                "tan" -> { val c = clean(kotlin.math.cos(a * r)); if (c == 0.0) error("tan") else clean(kotlin.math.tan(a * r)) }
-                "asin" -> kotlin.math.asin(a) / r
-                "acos" -> kotlin.math.acos(a) / r
-                "atan" -> kotlin.math.atan(a) / r
-                "ln" -> kotlin.math.ln(a)
-                else -> kotlin.math.log10(a)
-            }
+            val a = prefix()
             lastPercent = false
-            return v
+            if (name == "abs") return a.abs()
+            val x = a.toDouble()
+            val r = if (deg) Math.toRadians(1.0) else 1.0
+            fun clean(v: Double) = if (abs(v) < 1e-12) 0.0 else v
+            val v = when (name) {
+                "sin" -> clean(kotlin.math.sin(x * r))
+                "cos" -> clean(kotlin.math.cos(x * r))
+                "tan" -> {
+                    if (clean(kotlin.math.cos(x * r)) == 0.0) throw Mistake("tan gibt es hier nicht (wie bei 90°)")
+                    clean(kotlin.math.tan(x * r))
+                }
+                "asin", "acos" -> {
+                    if (x < -1 || x > 1) throw Mistake("$name geht nur für Zahlen von −1 bis 1")
+                    (if (name == "asin") kotlin.math.asin(x) else kotlin.math.acos(x)) / r
+                }
+                "atan" -> kotlin.math.atan(x) / r
+                else -> {
+                    if (x <= 0) throw Mistake("$name geht nur für Zahlen über 0")
+                    if (name == "ln") kotlin.math.ln(x) else kotlin.math.log10(x)
+                }
+            }
+            return fromDouble(v)
         }
 
-        private fun postfix(): Double {
+        private fun postfix(): BigDecimal {
             var v = atom()
             lastPercent = false
-            while (peek() == '%' || peek() == '!') {
-                if (peek() == '%') { v /= 100; lastPercent = true } else v = fact(v)
-                p++
+            while (true) {
+                when {
+                    peek() == '%' -> { p++; v = v.movePointLeft(2); lastPercent = true }
+                    peek() == '!' -> { p++; v = fact(v); lastPercent = false }
+                    peek() == '²' -> { p++; v = v.multiply(v, MC); lastPercent = false }
+                    s.startsWith("⁻¹", p) -> {
+                        p += 2
+                        if (v.signum() == 0) throw Mistake("Durch 0 teilen geht nicht")
+                        v = BigDecimal.ONE.divide(v, MC); lastPercent = false
+                    }
+                    else -> return v
+                }
             }
-            return v
         }
 
-        private fun fact(n: Double): Double {
-            if (n < 0 || n != Math.floor(n) || n > 170) error("fact")
-            var r = 1.0
-            for (i in 2..n.toInt()) r *= i
-            return r
-        }
-
-        private fun atom(): Double {
+        private fun atom(): BigDecimal {
             val c = peek()
             if (c == '(') {
                 p++
                 val v = expr()
-                if (peek() == ')') p++ // tolerate missing close paren
-                return implicitMul(v)
+                if (peek() == ')') p++ // tolerate a missing close bracket at the end
+                return v
             }
-            if (c == 'π') { p++; return implicitMul(PI) }
-            if (c == 'e') { p++; return implicitMul(Math.E) }
+            if (c == 'π') { p++; return PI_D }
+            if (c == 'e') { p++; return E_D }
             val st = p
             while (p < s.length && (s[p].isDigit() || s[p] == '.')) p++
             if (st == p) error("num")
-            // exponent written by format(): 1.5E20, 2E-12
+            // exponent written by plain()/format(): 1.5E20, 2E-12
             if (peek() == 'E') {
                 p++
                 if (peek() == '-' || peek() == '−' || peek() == '+') p++
                 while (p < s.length && s[p].isDigit()) p++
             }
-            return implicitMul(s.substring(st, p).replace('−', '-').toDouble())
+            return BigDecimal(s.substring(st, p).replace('−', '-'))
         }
+    }
 
-        private fun implicitMul(v: Double): Double =
-            if (peek() == '(' || peek() == 'π' || peek() == '√' || funcs.any { s.startsWith(it, p) }) v * atomOrUnary() else v
+    private fun isWhole(v: BigDecimal) = v.signum() == 0 || v.stripTrailingZeros().scale() <= 0
 
-        private fun atomOrUnary(): Double = if (peek() == '√') { p++; sqrt(unary()) } else func() ?: atom()
+    private fun fromDouble(d: Double): BigDecimal {
+        if (d.isNaN()) throw Mistake("Das Ergebnis ist keine Zahl")
+        if (d.isInfinite()) throw Mistake(TOO_BIG)
+        return BigDecimal(d).round(MathContext(15, RoundingMode.HALF_EVEN))
+    }
+
+    private fun pow(b: BigDecimal, e: BigDecimal): BigDecimal {
+        if (isWhole(e) && e.abs() <= BigDecimal(9999)) {
+            val n = e.toInt()
+            if (b.signum() == 0 && n < 0) throw Mistake("Durch 0 teilen geht nicht")
+            // rough size check before the exact power
+            if (b.signum() != 0) {
+                val digits = (b.precision() - b.scale()).toLong() * n
+                if (abs(digits) > 10001) throw Mistake(TOO_BIG)
+            }
+            return b.pow(n, MC)
+        }
+        val r = b.toDouble().pow(e.toDouble())
+        if (r.isNaN()) throw Mistake("Hoch Kommazahl geht nur bei positiven Zahlen")
+        return fromDouble(r)
+    }
+
+    /** [n]-th root of [x]; exact when the answer is whole (∛27 = 3, ⁴√16 = 2). */
+    private fun root(x: BigDecimal, n: BigDecimal): BigDecimal {
+        if (n.signum() == 0) throw Mistake("Die 0. Wurzel gibt es nicht")
+        val whole = isWhole(n)
+        val odd = whole && n.toBigInteger().testBit(0)
+        if (x.signum() < 0 && !odd) throw Mistake("Wurzel aus einer negativen Zahl geht nicht")
+        if (n.compareTo(BigDecimal(2)) == 0) return sqrt(x)
+        val d = abs(x.toDouble()).pow(1 / n.toDouble())
+        if (d.isInfinite() || d.isNaN()) throw Mistake(TOO_BIG)
+        val sign = if (x.signum() < 0) -1.0 else 1.0
+        if (whole && n <= BigDecimal(100)) {
+            val k = BigDecimal(Math.round(d))
+            if (k.pow(n.toInt()).compareTo(x.abs()) == 0) return if (sign < 0) k.negate() else k
+        }
+        return fromDouble(sign * d)
+    }
+
+    private fun sqrt(a: BigDecimal): BigDecimal {
+        if (a.signum() == 0) return BigDecimal.ZERO
+        val d = Math.sqrt(a.toDouble())
+        var x = if (d.isInfinite() || d == 0.0) a.divide(BigDecimal(2), MC).max(BigDecimal.ONE) else BigDecimal(d)
+        val two = BigDecimal(2)
+        repeat(if (d.isInfinite() || d == 0.0) 60 else 6) { x = x.add(a.divide(x, MC), MC).divide(two, MC) }
+        val r = x.round(MathContext(32, RoundingMode.HALF_EVEN)).stripTrailingZeros()
+        return if (r.multiply(r).compareTo(a) == 0) r else x
+    }
+
+    private fun fact(n: BigDecimal): BigDecimal {
+        if (!isWhole(n) || n.signum() < 0 || n > BigDecimal(1000)) throw Mistake("! geht nur für ganze Zahlen von 0 bis 1000")
+        var r = BigInteger.ONE
+        for (i in 2..n.toInt()) r = r.multiply(BigInteger.valueOf(i.toLong()))
+        return BigDecimal(r)
+    }
+
+    /** nCr (combinations, [c]) or nPr (arrangements). */
+    private fun choose(n: BigDecimal, k: BigDecimal, c: Boolean): BigDecimal {
+        if (!isWhole(n) || !isWhole(k) || k.signum() < 0 || n < k || n > BigDecimal(100000))
+            throw Mistake("nCr und nPr brauchen ganze Zahlen mit n ≥ k ≥ 0")
+        val nn = n.toLong()
+        val kk = k.toLong()
+        if (kk > 5000) throw Mistake(TOO_BIG)
+        var r = BigInteger.ONE
+        for (i in 0 until kk) r = r.multiply(BigInteger.valueOf(nn - i))
+        if (c) { var f = BigInteger.ONE; for (i in 2..kk) f = f.multiply(BigInteger.valueOf(i)); r = r.divide(f) }
+        return BigDecimal(r)
     }
 }
 

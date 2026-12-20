@@ -4,6 +4,14 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.input.pointer.pointerInput
 
 import com.multiapp.ui.rs
 import androidx.compose.foundation.background
@@ -88,7 +96,7 @@ fun CalculatorScreen(nav: Nav) {
     Scaffold(topBar = {
         ModuleTopBar("Rechner", nav) {
             // a spoken calculation becomes the expression (always check it: numbers are easy to mishear)
-            if (com.multiapp.data.Voice.calcMic) CalcMic { expr = it; tab = 0 }
+            if (com.multiapp.data.Voice.calcMic) CalcMic { expr = Calc.raw(it); tab = 0 }
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -102,12 +110,13 @@ fun CalculatorScreen(nav: Nav) {
                 0 -> CalcPad(expr) { expr = it }
                 1 -> Converter()
                 2 -> CalcTools()
-                else -> History { expr = it; tab = 0 }
+                else -> History { expr = Calc.raw(it); tab = 0 }
             }
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
     var sci by remember { mutableStateOf(false) }
@@ -115,87 +124,205 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
     var inv by remember { mutableStateOf(false) }
     // After "=", a digit starts a new calculation while an operator continues with the result.
     var fresh by remember { mutableStateOf(false) }
-    val preview = Calc.eval(expr, deg)?.let { Calc.result(it) }
+    // the calculation that led to the result shown big after "=" (small line above it)
+    var done by remember { mutableStateOf<String?>(null) }
+    // cursor position in expr; null = at the end (no cursor shown)
+    var cursor by remember { mutableStateOf<Int?>(null) }
+    // "=" pressed on a mistake: the hint turns red until the next key
+    var loud by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    val out = Calc.calc(expr, deg)
+    val preview = (out as? Calc.Out.Ok)?.let { Calc.result(it.v) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val cur = cursor?.takeIf { it < expr.length }
+
+    fun commit(before: String, after: String) {
+        setExpr(before + after)
+        cursor = if (after.isEmpty()) null else before.length
+    }
+
     fun press(k: String) {
-        val ops = "+−×÷^"
+        val binary = "+−×÷^"
         val wasFresh = fresh
         fresh = false
+        done = null
+        loud = false
         com.multiapp.data.Feel.key(ctx)
+        val c = (cur ?: expr.length).coerceIn(0, expr.length)
+        val before = expr.substring(0, c)
+        val after = expr.substring(c)
+        val last = before.lastOrNull()
+        val afterValue = last != null && (last.isDigit() || last in ")%!πe²¹")
+        val continues = k in binary || k in listOf("%", "!", "²", "⁻¹", "ʸ√", "C", "P")
         when (k) {
-            "AC" -> setExpr("")
-            "⌫" -> setExpr(if (wasFresh) "" else expr.dropLast(1))
+            "AC" -> { setExpr(""); cursor = null }
+            "⌫" -> {
+                if (wasFresh) { setExpr(""); cursor = null; return }
+                if (before.isEmpty()) return
+                val stops = Calc.stops(expr)
+                val from = stops.lastOrNull { it < c } ?: 0
+                commit(before.substring(0, from), after)
+            }
             "=" -> {
-                val r = Calc.eval(expr, deg) ?: return
-                val s = Calc.result(r)
-                if (s != expr) Store.addCalc("$expr = $s")
-                setExpr(s); fresh = true
+                when (out) {
+                    is Calc.Out.Ok -> {
+                        val s = preview!!
+                        if (s != expr) Store.addCalc("${Calc.group(expr)} = ${Calc.group(s)}")
+                        done = Calc.group(expr)
+                        setExpr(s); cursor = null; fresh = true
+                    }
+                    else -> if (expr.isNotEmpty()) loud = true
+                }
             }
             "( )" -> {
-                if (wasFresh) { setExpr("("); return }
-                val open = expr.count { it == '(' } - expr.count { it == ')' }
-                val last = expr.lastOrNull()
-                setExpr(expr + if (open > 0 && last != null && (last.isDigit() || last == ')' || last == '%' || last == 'π')) ")" else "(")
+                if (wasFresh) { setExpr("("); cursor = null; return }
+                val open = before.count { it == '(' } - before.count { it == ')' }
+                commit(before + if (open > 0 && afterValue) ")" else "(", after)
+            }
+            "±" -> {
+                if (wasFresh) { setExpr(if (expr.startsWith("−")) expr.drop(1) else "−$expr"); cursor = null; return }
+                // the number left of the cursor (or right at it) gets or loses its minus
+                var st = c
+                while (st > 0 && (expr[st - 1].isDigit() || expr[st - 1] == ',')) st--
+                val prev = expr.getOrNull(st - 1)
+                val unaryMinus = prev == '−' && (st - 1 == 0 || expr[st - 2] in "+−×÷^(")
+                if (unaryMinus) { setExpr(expr.removeRange(st - 1, st)); cursor = if (after.isEmpty()) null else c - 1 }
+                else { setExpr(expr.substring(0, st) + "−" + expr.substring(st)); cursor = if (after.isEmpty()) null else c + 1 }
+            }
+            "," -> {
+                if (wasFresh) { setExpr("0,"); cursor = null; return }
+                val left = before.takeLastWhile { it.isDigit() || it == ',' }
+                val right = after.takeWhile { it.isDigit() || it == ',' }
+                if (',' in left || ',' in right) return
+                commit(before + if (left.isEmpty()) "0," else ",", after)
+            }
+            "MC" -> setPrefs(Store.prefs.copy(calcMem = ""))
+            "M+", "M−" -> {
+                val v = (out as? Calc.Out.Ok)?.v ?: run { loud = expr.isNotEmpty(); return }
+                val m = (Calc.calc(Store.prefs.calcMem) as? Calc.Out.Ok)?.v ?: java.math.BigDecimal.ZERO
+                setPrefs(Store.prefs.copy(calcMem = Calc.plain(if (k == "M+") m.add(v) else m.subtract(v))))
+                fresh = wasFresh
+                if (wasFresh) done = null
+                com.multiapp.ui.toast(ctx, "Gespeichert: ${Calc.show(Calc.group(Store.prefs.calcMem))}")
             }
             else -> {
-                val startsNew = wasFresh && k !in ops && k != "%" && k != "!"
-                val e = if (startsNew) "" else expr
-                if (k in ops && e.isNotEmpty() && e.last() in ops) setExpr(e.dropLast(1) + k)
-                else if (k in ops && e.isEmpty() && k != "−") Unit
-                else setExpr(e + k)
+                val text = if (k == "MR") Store.prefs.calcMem.ifEmpty { return } else k
+                if (wasFresh && !continues) { setExpr(text); cursor = null; return }
+                when {
+                    k in binary -> {
+                        // replace an operator just typed; a minus may follow × ÷ ^ and an opening bracket
+                        if (last != null && last in binary && !(k == "−" && last in "×÷^")) commit(before.dropLast(1) + k, after)
+                        else if ((last == null || last == '(') && k != "−") Unit
+                        else commit(before + k, after)
+                    }
+                    continues -> if (afterValue) commit(before + k, after)
+                    else -> commit(before + text, after)
+                }
             }
         }
     }
+
     // Tape at the top, display and keys at the bottom. When the height is short (large text, scientific rows),
     // the tape goes first, then the key rows share what is left, so the bottom row ("0 , ⌫ =") always shows.
-    val ratio = if (sci) 1.6f else 1.35f
+    val ratio = if (sci) 1.9f else 1.35f
     val navBottom = WindowInsets.navigationBars.getBottom(LocalDensity.current)
+    val cs = MaterialTheme.colorScheme
     Layout(content = {
         // paper tape: the last three calculations
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp), horizontalAlignment = Alignment.End) {
             Store.calcHistory.takeLast(3).forEach { h ->
-                Text(Calc.show(h), Modifier.clickable { setExpr(h.substringAfterLast("= ")); fresh = true }.padding(vertical = 2.dp),
-                    color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(Calc.show(h), Modifier.clickable { setExpr(Calc.raw(h.substringAfterLast("= "))); cursor = null; done = null; fresh = true }.padding(vertical = 2.dp),
+                    color = cs.outline, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium)
             }
         }
         Column(Modifier.fillMaxWidth()) {
-        Text(Calc.show(expr.ifEmpty { "0" }), Modifier.fillMaxWidth().padding(horizontal = 24.dp), textAlign = TextAlign.End,
-            fontSize = if (expr.length > 14) 30.sp else 42.sp, maxLines = 2)
-        Text(if (preview != null && preview != expr) Calc.show(preview) else " ", Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
-            textAlign = TextAlign.End, fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { deg = !deg }) { Text(if (deg) "DEG" else "RAD", fontSize = 15.sp) }
-            Spacer(Modifier.weight(1f))
-            // 🔊 the result in German words („eintausenddreihunderteinundzwanzig Komma fünf“)
-            if (com.multiapp.data.Voice.calcSpeak) IconButton(onClick = {
-                val r = preview ?: Calc.eval(expr, deg)?.let { Calc.result(it) }
-                if (r == null) com.multiapp.ui.toast(ctx, "Noch kein Ergebnis")
-                else com.multiapp.data.Speaker.say(ctx, com.multiapp.data.ReadText.number(r))
-            }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.VolumeUp, "Ergebnis vorlesen") }
-            IconButton(onClick = { sci = !sci }) { Icon(if (sci) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, "Wissenschaftlich") }
-        }
-        if (sci) {
-            val trig = if (inv) listOf("asin", "acos", "atan") else listOf("sin", "cos", "tan")
-            val rows = listOf(listOf("INV") + trig + listOf("ln"), listOf("log", "√", "π", "e", "^", "!"))
-            Column(Modifier.padding(horizontal = 12.dp)) {
-                rows.forEach { r ->
-                    Row {
-                        r.forEach { k ->
-                            TextButton(onClick = {
-                                when (k) {
-                                    "INV" -> inv = !inv
-                                    in listOf("sin", "cos", "tan", "asin", "acos", "atan", "ln", "log") -> press("$k(")
-                                    else -> press(k)
+            Box(Modifier.fillMaxWidth()) {
+                val d = done
+                if (fresh && d != null) {
+                    // after "=": the calculation small on top, the result big underneath
+                    Column(Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { menu = true }).padding(horizontal = 24.dp)) {
+                        Text(Calc.show(d) + " =", Modifier.fillMaxWidth(), textAlign = TextAlign.End, fontSize = 22.sp,
+                            lineHeight = 26.sp, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        ExprLines(expr, null, listOf(50, 42, 36, 30), onTap = {}, onLong = { menu = true })
+                    }
+                } else {
+                    ExprLines(expr, cur, listOf(42, 36, 30), Modifier.padding(horizontal = 24.dp),
+                        onTap = { i -> cursor = i; if (fresh) { fresh = false; done = null } },
+                        onLong = { menu = true })
+                }
+                Box(Modifier.align(Alignment.TopEnd).padding(end = 24.dp)) {
+                    DisplayMenu(menu, { menu = false }, result = preview ?: expr.takeIf { fresh }, expr = expr,
+                        onPaste = { t ->
+                            val c = (cur ?: expr.length).coerceIn(0, expr.length)
+                            if (fresh) { setExpr(t); cursor = null; fresh = false; done = null }
+                            else commit(expr.substring(0, c) + t, expr.substring(c))
+                        })
+                }
+            }
+            // result line: "= 5.560", or why it can't be worked out (grey while typing, red after "=")
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 24.dp, top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (Store.prefs.calcMem.isNotEmpty()) {
+                    Text("M " + Calc.show(Calc.group(Store.prefs.calcMem)), Modifier.clip(rs(6)).background(cs.secondaryContainer).padding(horizontal = 6.dp, vertical = 1.dp),
+                        fontSize = 13.sp, color = cs.onSecondaryContainer, maxLines = 1)
+                    Spacer(Modifier.padding(end = 8.dp))
+                }
+                val (line, color) = when {
+                    fresh -> " " to cs.onSurfaceVariant
+                    out is Calc.Out.Ok -> (if (preview != expr) "= " + Calc.show(Calc.group(preview!!)) else " ") to cs.onSurfaceVariant
+                    out is Calc.Out.Bad -> out.why to (if (loud) cs.error else cs.onSurfaceVariant)
+                    loud -> "Die Rechnung ist noch nicht fertig" to cs.error
+                    else -> " " to cs.onSurfaceVariant
+                }
+                com.multiapp.ui.FitText(line, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = if (line.startsWith("= ") || line == " ") 26.sp else 18.sp, color = color, textAlign = TextAlign.End))
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { deg = !deg }) { Text(if (deg) "DEG" else "RAD", fontSize = 15.sp) }
+                // move the cursor one piece left / right ("sin(" counts as one)
+                IconButton(onClick = {
+                    val stops = Calc.stops(expr)
+                    val c = cur ?: expr.length
+                    stops.lastOrNull { it < c }?.let { cursor = it; if (fresh) { fresh = false; done = null } }
+                }, enabled = expr.isNotEmpty() && (cur ?: expr.length) > 0) { Icon(Icons.Rounded.ChevronLeft, "Cursor nach links") }
+                IconButton(onClick = {
+                    val c = cur ?: return@IconButton
+                    cursor = Calc.stops(expr).firstOrNull { it > c }?.takeIf { it < expr.length }
+                }, enabled = cur != null) { Icon(Icons.Rounded.ChevronRight, "Cursor nach rechts") }
+                Spacer(Modifier.weight(1f))
+                // 🔊 the result in German words („eintausenddreihunderteinundzwanzig Komma fünf“)
+                if (com.multiapp.data.Voice.calcSpeak) IconButton(onClick = {
+                    val r = preview ?: expr.takeIf { fresh }
+                    if (r == null) com.multiapp.ui.toast(ctx, "Noch kein Ergebnis")
+                    else com.multiapp.data.Speaker.say(ctx, com.multiapp.data.ReadText.number(Calc.group(r).replace('−', '-')))
+                }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.VolumeUp, "Ergebnis vorlesen") }
+                IconButton(onClick = { sci = !sci }) { Icon(if (sci) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, "Wissenschaftlich") }
+            }
+            if (sci) {
+                // label shown to key typed; INV swaps the first two rows to their inverses
+                val rows = listOf(
+                    listOf("INV" to "", (if (inv) "asin" else "sin") to "", (if (inv) "acos" else "cos") to "", (if (inv) "atan" else "tan") to "", (if (inv) "eˣ" else "ln") to ""),
+                    listOf((if (inv) "10ˣ" else "log") to "", (if (inv) "x²" else "√") to "", "π" to "", "e" to "", (if (inv) "ʸ√x" else "xʸ") to "", "!" to ""),
+                    listOf("±" to "", "1/x" to "", "∛" to "", "|x|" to "", "nCr" to "", "nPr" to ""),
+                    listOf("MC" to "", "MR" to "", "M+" to "", "M−" to ""),
+                ).map { r -> r.map { it.first } }
+                val typed = mapOf("sin" to "sin(", "cos" to "cos(", "tan" to "tan(", "asin" to "asin(", "acos" to "acos(", "atan" to "atan(",
+                    "ln" to "ln(", "log" to "log(", "eˣ" to "e^(", "10ˣ" to "10^(", "x²" to "²", "xʸ" to "^", "ʸ√x" to "ʸ√",
+                    "1/x" to "⁻¹", "|x|" to "abs(", "nCr" to "C", "nPr" to "P")
+                Column(Modifier.padding(horizontal = 12.dp)) {
+                    rows.forEach { r ->
+                        Row {
+                            r.forEach { k ->
+                                TextButton(onClick = { if (k == "INV") inv = !inv else press(typed[k] ?: k) },
+                                    modifier = Modifier.weight(1f).height(40.dp), contentPadding = PaddingValues(0.dp)) {
+                                    Text(if (k == "INV" && inv) "INV ✓" else k, fontSize = 17.sp, maxLines = 1,
+                                        color = if (k == "MR" && Store.prefs.calcMem.isEmpty()) cs.outline else cs.primary)
                                 }
-                            }, modifier = Modifier.weight(1f)) {
-                                Text(if (k == "INV" && inv) "INV ✓" else k, fontSize = 17.sp, maxLines = 1)
                             }
                         }
                     }
                 }
             }
-        }
         }
         val keys = listOf("AC", "( )", "%", "÷", "7", "8", "9", "×", "4", "5", "6", "−", "1", "2", "3", "+", "0", ",", "⌫", "=")
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(bottom = 12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -224,6 +351,113 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
             mid.place(0, h - padH - mid.height)
             pad.place(0, h - padH)
         }
+    }
+}
+
+/**
+ * The calculation with thousands dots, end-aligned, on up to three lines. Lines break only before
+ * + − × ÷ (never inside a number); the font steps down through [sizes] until it fits, after that
+ * the newest lines stay in view. Tapping puts the cursor there; [cursor] is a position in [raw].
+ */
+@Composable
+private fun ExprLines(raw: String, cursor: Int?, sizes: List<Int>, modifier: Modifier = Modifier, onTap: (Int) -> Unit, onLong: () -> Unit) {
+    val (grouped, map) = remember(raw) { Calc.groupMap(raw) }
+    val shown = Calc.show(grouped).ifEmpty { "0" }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val base = androidx.compose.ui.platform.LocalTextStyle.current
+    val color = MaterialTheme.colorScheme.onSurface
+    val caret = MaterialTheme.colorScheme.primary
+    val blink = androidx.compose.animation.core.rememberInfiniteTransition(label = "caret").animateFloat(1f, 0f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(500, delayMillis = 450, easing = { if (it < .5f) 0f else 1f }),
+            androidx.compose.animation.core.RepeatMode.Reverse), label = "caret")
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        val maxW = constraints.maxWidth
+        // pieces that must stay together: each starts with an operator (except the first)
+        val parts = remember(shown) {
+            val out = mutableListOf<Int>(0)
+            shown.forEachIndexed { i, ch -> if (i > 0 && ch in "+−×÷" && shown[i - 1] !in "×÷^(E") out += i }
+            out
+        }
+        val (size, lines) = remember(shown, maxW, sizes) {
+            var pick = sizes.last() to listOf(0 to shown.length)
+            for (sz in sizes) {
+                val st = base.copy(fontSize = sz.sp)
+                fun width(a: Int, b: Int) = measurer.measure(shown.substring(a, b), st).size.width
+                val ls = mutableListOf<Pair<Int, Int>>()
+                var start = 0
+                var end = 0
+                for (pi in parts.indices) {
+                    val pe = parts.getOrNull(pi + 1) ?: shown.length
+                    if (end > start && width(start, pe) > maxW) { ls += start to end; start = end }
+                    // a single piece wider than the line: break it by characters
+                    while (width(start, pe) > maxW && pe - start > 1) {
+                        var e = pe - 1
+                        while (e > start + 1 && width(start, e) > maxW) e--
+                        ls += start to e; start = e
+                    }
+                    end = pe
+                }
+                ls += start to shown.length
+                pick = sz to ls
+                if (ls.size <= 3) break
+            }
+            pick
+        }
+        val lh = (size * 1.18f).sp
+        val scroll = androidx.compose.foundation.rememberScrollState()
+        LaunchedEffect(lines.size, shown) { scroll.scrollTo(scroll.maxValue) }
+        val dispCur = cursor?.let { map.getOrElse(it) { grouped.length } }
+        val lineH = with(LocalDensity.current) { lh.toDp() }
+        Column(Modifier.fillMaxWidth().heightIn(max = lineH * 3).verticalScroll(scroll)) {
+            lines.forEachIndexed { li, (a, b) ->
+                var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                val here = dispCur != null && dispCur >= a && (dispCur < b || (dispCur == b && li == lines.lastIndex))
+                Text(shown.substring(a, b), Modifier.fillMaxWidth()
+                    .pointerInput(shown, a) {
+                        detectTapGestures(onLongPress = { onLong() }, onTap = { pos ->
+                            val off = a + (layout?.getOffsetForPosition(pos) ?: 0)
+                            val rawIdx = map.indexOfFirst { it >= off }.let { if (it < 0) raw.length else it }
+                            val stops = Calc.stops(raw)
+                            onTap(stops.lastOrNull { it <= rawIdx } ?: 0)
+                        })
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        val l = layout
+                        if (here && l != null) {
+                            val r = l.getCursorRect((dispCur!! - a).coerceIn(0, b - a))
+                            drawRect(caret.copy(alpha = blink.value), androidx.compose.ui.geometry.Offset(r.left - 1.5.dp.toPx(), r.top + 2.dp.toPx()),
+                                androidx.compose.ui.geometry.Size(3.dp.toPx(), r.height - 4.dp.toPx()))
+                        }
+                    },
+                    textAlign = TextAlign.End, fontSize = size.sp, lineHeight = lh, color = color, maxLines = 1, softWrap = false,
+                    onTextLayout = { layout = it })
+            }
+        }
+    }
+}
+
+/** Long-press on the display: copy the result or the calculation, paste a number from elsewhere. */
+@Composable
+private fun DisplayMenu(open: Boolean, onClose: () -> Unit, result: String?, expr: String, onPaste: (String) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val cb = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    fun copy(t: String) {
+        cb.setPrimaryClip(android.content.ClipData.newPlainText("Rechner", t))
+        com.multiapp.ui.toast(ctx, "Kopiert")
+    }
+    androidx.compose.material3.DropdownMenu(open, onClose) {
+        androidx.compose.material3.DropdownMenuItem(text = { Text("Ergebnis kopieren") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+            enabled = result != null, onClick = { onClose(); result?.let { copy(Calc.show(Calc.group(it))) } })
+        androidx.compose.material3.DropdownMenuItem(text = { Text("Rechnung kopieren") }, leadingIcon = { Icon(Icons.Rounded.Calculate, null) },
+            enabled = expr.isNotEmpty(), onClick = { onClose(); copy(Calc.show(Calc.group(expr))) })
+        androidx.compose.material3.DropdownMenuItem(text = { Text("Einfügen") }, leadingIcon = { Icon(Icons.Rounded.ContentPaste, null) },
+            onClick = {
+                onClose()
+                val t = cb.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()
+                val e = t?.let { Calc.fromPaste(it, Store.look.decimalPoint) }
+                if (e == null) com.multiapp.ui.toast(ctx, "Keine Zahl in der Zwischenablage") else onPaste(e)
+            })
     }
 }
 

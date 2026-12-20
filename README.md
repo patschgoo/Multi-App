@@ -257,7 +257,8 @@ Open almost any archive and look inside before you extract.
 
 A calculator with a tape, a converter and small everyday tools.
 
-- Scientific functions (sin/cos/tan with INV, ln, log, roots, powers, DEG/RAD), a short tape of the last calculations, and a history.
+- Exact decimal maths (34 digits), thousands dots while typing, long sums on up to three lines, a cursor you place by tapping or with ◀ ▶, and a plain hint when something can't be worked out.
+- Scientific functions (sin/cos/tan with INV, ln, log, eˣ, 10ˣ, roots, powers, ±, 1/x, |x|, nCr/nPr, DEG/RAD), memory (MC MR M+ M−), copy and paste on the display, a short tape of the last calculations, and a history.
 - Converter with 15 categories. Currency uses ECB rates, either loaded once or automatically (opt-in).
 - Tools: VAT for any country, discount, split a bill, percent, date and working days, age, and your own formulas.
 - Settings: round, square or flat keys, vibration and key sound, comma or point as decimal separator, number of decimals.
