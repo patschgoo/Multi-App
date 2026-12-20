@@ -52,11 +52,12 @@ class IdeasTest {
     }
 
     @Test fun repeatCountSkippedDatesCount() {
-        // 5 times daily, ticked off 2 days late: the 2 missed dates count, so 2 are left after the next one
+        // 5 times daily (count includes the current date, see repeatCountEnds), ticked off 2 days late:
+        // the missed date yesterday counts, so today, tomorrow and the day after are left
         val rule = RepeatRule(1, 'd', count = 5)
         val (n, key) = rule.after(today.minusDays(2), today)!!
         assertEquals(today, n)
-        assertEquals(2, RepeatRule.of(key)!!.count)
+        assertEquals(3, RepeatRule.of(key)!!.count)
     }
 
     @Test fun repeatKeyRoundTrip() {
