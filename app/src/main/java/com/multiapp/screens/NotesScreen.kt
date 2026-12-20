@@ -310,6 +310,7 @@ fun NotesScreen(nav: Nav) {
                 },
                 shareEnabled = pickedNotes.any { !it.locked },
                 onSelectAll = { picked = list.map { it.id }.toSet() },
+                onRange = { picked = com.multiapp.ui.fillRange(list.map { it.id }, picked) },
                 onDelete = {
                     val ids = picked.toList()
                     ids.forEach { Store.deleteNote(it) }

@@ -205,6 +205,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
             if (selected.isNotEmpty()) com.multiapp.ui.SelTopBar(
                 selected.size, onClose = { selected = emptySet() },
                 onSelectAll = { selected = items.map { it.path }.toSet() },
+                onRange = { selected = com.multiapp.ui.fillRange(items.map { it.path }, selected) },
                 onInvert = { selected = items.map { it.path }.toSet() - selected },
             ) else TopAppBar(
                 navigationIcon = { IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
@@ -232,11 +233,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (ArchiveJob.running) {
-                LinearProgressIndicator(progress = { ArchiveJob.progress }, Modifier.fillMaxWidth())
-                Text(ArchiveJob.detail, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            }
+            ArchiveProgress()
             tested?.let { (ok, text) ->
                 Surface(shape = com.multiapp.ui.rs(16), color = if (ok) Color(0xFF1E5631) else MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {

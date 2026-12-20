@@ -102,6 +102,9 @@ data class Prefs(
     // ---- behaviour (consistency pass) ----
     /** back from a Dateien category (Audio, Dokumente …) goes straight to the start page instead of the Dateien start */
     val catBackStart: Boolean = false,
+    /** sort of the plain file lists in categories and „Zuletzt“ (0 name, 1 date, 2 size, 3 type); folders keep their own */
+    val catSort: Int = 1,
+    val catDesc: Boolean = true,
     /** Uhr and Rechner open on the tab used last (Audio and Galerie have their own choice) */
     val lastTabs: Boolean = false,
     val clockTab: Int = 0,
@@ -175,7 +178,7 @@ data class Prefs(
         .put("galCols", galCols).put("galSort", galSort)
         .put("galStart", galStart).put("galLastTab", galLastTab).put("qrDesign", qrDesign)
         .put("coverWeb", coverWeb).put("coverWebOk", coverWebOk).put("bookPics", bookPics).put("chapterPic", chapterPic)
-        .put("catBackStart", catBackStart).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("calcMem", calcMem).put("showSensitive", showSensitive)
+        .put("catBackStart", catBackStart).put("catSort", catSort).put("catDesc", catDesc).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("calcMem", calcMem).put("showSensitive", showSensitive)
         .put("scan", scan.toJson())
         .put("catAsFiles", JSONArray(catAsFiles.toList())).put("galVideoRow", galVideoRow).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
         .put("shotApps", shotApps).put("shotIcon", shotIcon).put("shotSeen", shotSeen).put("shotRead", shotRead).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
@@ -241,6 +244,8 @@ data class Prefs(
                 bookPics = o.optBoolean("bookPics", d.bookPics),
                 chapterPic = o.optInt("chapterPic", d.chapterPic).coerceIn(0, 1),
                 catBackStart = o.optBoolean("catBackStart", d.catBackStart),
+                catSort = o.optInt("catSort", d.catSort).coerceIn(0, 3),
+                catDesc = o.optBoolean("catDesc", d.catDesc),
                 lastTabs = o.optBoolean("lastTabs", d.lastTabs),
                 clockTab = o.optInt("clockTab", d.clockTab).coerceIn(0, 4),
                 calcTab = o.optInt("calcTab", d.calcTab).coerceIn(0, 3),

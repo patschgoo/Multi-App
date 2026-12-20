@@ -298,6 +298,7 @@ private fun AudioSelTop() {
         fav = allFav, onFav = { files.forEach { f -> if ((f.absolutePath in AudioLib.user.fav) == allFav) AudioLib.toggleFav(ctx, f) } },
         onShare = { com.multiapp.data.FileOps.share(ctx, files) },
         onSelectAll = { AudioSel.paths = AudioSel.shown.map { it.path }.toSet() },
+        onRange = { AudioSel.paths = com.multiapp.ui.fillRange(AudioSel.shown.map { it.path }, AudioSel.paths) },
         onDelete = {
             AudioSel.clear()
             com.multiapp.ui.trashWithUndo(ctx, files) { kotlin.concurrent.thread { runCatching { AudioLib.scan(ctx) } } }

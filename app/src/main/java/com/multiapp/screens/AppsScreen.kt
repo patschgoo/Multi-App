@@ -140,6 +140,7 @@ fun AppsScreen(nav: Nav) {
                 selected.size, onClose = { selected = emptySet() },
                 onShare = { share(sel); selected = emptySet() },
                 onSelectAll = { selected = list.map { it.pkg }.toSet() },
+                onRange = { selected = com.multiapp.ui.fillRange(list.map { it.pkg }, selected) },
                 onInvert = { selected = list.map { it.pkg }.toSet() - selected },
             ) else ModuleTopBar("Apps sichern", nav, actions = {
                 // Sort order as a menu, so the filter row above the list fits on one line

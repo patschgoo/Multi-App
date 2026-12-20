@@ -87,6 +87,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -275,6 +276,7 @@ fun TasksScreen(nav: Nav) {
                         .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), "Teilen"))
                 },
                 onSelectAll = { picked = shownTasks.map { it.id }.toSet() },
+                onRange = { picked = com.multiapp.ui.fillRange(shownTasks.map { it.id }, picked) },
                 onDelete = {
                     val gone = pickedTasks
                     gone.forEach { Reminders.cancel(ctx, it); Store.deleteTask(it.id) }
@@ -943,12 +945,17 @@ fun clearColors() = TextFieldDefaults.colors(
 
 @Composable
 fun NameDialog(title: String, initial: String, onResult: (String?) -> Unit) {
-    var v by remember { mutableStateOf(initial) }
+    // the keyboard opens right away and the old name is selected, so typing replaces it
+    var v by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(initial, androidx.compose.ui.text.TextRange(0, initial.length))) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     AlertDialog(
         onDismissRequest = { onResult(null) },
         title = { Text(title) },
-        text = { OutlinedTextField(v, { v = it }, singleLine = true) },
-        confirmButton = { TextButton(onClick = { onResult(v) }, enabled = v.isNotBlank()) { Text("OK") } },
+        text = { OutlinedTextField(v, { v = it }, Modifier.focusRequester(focus), singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (v.text.isNotBlank()) onResult(v.text) })) },
+        confirmButton = { TextButton(onClick = { onResult(v.text) }, enabled = v.text.isNotBlank()) { Text("OK") } },
         dismissButton = { TextButton(onClick = { onResult(null) }) { Text("Abbrechen") } },
     )
 }

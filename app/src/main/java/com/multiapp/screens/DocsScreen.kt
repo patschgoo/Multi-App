@@ -240,6 +240,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                         if (ok.isNotEmpty()) FileOps.share(ctx, ok)
                     },
                     onSelectAll = { picked = shown.map { it.f }.toSet() },
+                    onRange = { picked = com.multiapp.ui.fillRange(shown.map { it.f }, picked) },
                     onDelete = { askTrash = true },
                     menu = { close ->
                         com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); picked = shown.map { it.f }.toSet() - picked }

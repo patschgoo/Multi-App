@@ -58,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -65,6 +66,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.rounded.UnfoldMore
 import kotlinx.coroutines.launch
 
 /**
@@ -92,6 +99,8 @@ fun SelTopBar(
     onDelete: (() -> Unit)? = null,
     extra: @Composable () -> Unit = {},
     onInvert: (() -> Unit)? = null,
+    /** „Bis hier auswählen“: fills the gap between the first and last selected item (picked 5C) */
+    onRange: (() -> Unit)? = null,
     menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
 ) {
     TopAppBar(
@@ -110,11 +119,12 @@ fun SelTopBar(
             extra()
             if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Rounded.Delete, "In den Papierkorb") }
             // the ⋮ is always there (picked 12A), at least with „Auswahl umkehren“
-            if (menu != null || onInvert != null) Box {
+            if (menu != null || onInvert != null || onRange != null) Box {
                 var open by remember { mutableStateOf(false) }
                 IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(open, { open = false }) {
                     if (onInvert != null) MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { open = false; onInvert() }
+                    if (onRange != null && count >= 2) MenuLine("Bis hier auswählen", Icons.Rounded.UnfoldMore) { open = false; onRange() }
                     if (menu != null) menu { open = false }
                 }
             }
@@ -311,3 +321,115 @@ fun LongChip(
         menu()
     }
 }
+
+/**
+ * Select many at once (picked 5C): hold an item, then drag over others; everything between the first and the current
+ * item is added. Near the top or bottom edge the list scrolls by itself. Taps and normal scrolling stay with the list.
+ * [itemAt] = index in the shown list under a point (null = no item there), [onStart] = the drag begins (remember what was
+ * selected before), [onRange] = (from, to) while dragging, [scrollBy] scrolls the list.
+ */
+fun Modifier.dragSelect(
+    itemAt: (androidx.compose.ui.geometry.Offset) -> Int?,
+    scrollBy: suspend (Float) -> Unit,
+    onStart: () -> Unit,
+    onRange: (Int, Int) -> Unit,
+): Modifier = composed {
+    val at by androidx.compose.runtime.rememberUpdatedState(itemAt)
+    val begin by androidx.compose.runtime.rememberUpdatedState(onStart)
+    val range by androidx.compose.runtime.rememberUpdatedState(onRange)
+    val scroll by androidx.compose.runtime.rememberUpdatedState(scrollBy)
+    var auto by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var anchor by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+    var last by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    LaunchedEffect(auto) {
+        while (auto != 0f && anchor >= 0) {
+            scroll(auto)
+            at(last)?.let { if (anchor >= 0) range(anchor, it) }
+            delay(16)
+        }
+    }
+    Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            // a tap or a scroll ends before the long-press time: then the list handles it as always
+            val early = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                var ended = false
+                while (!ended) {
+                    val e = awaitPointerEvent(PointerEventPass.Initial)
+                    val c = e.changes.firstOrNull { it.id == down.id }
+                    if (c == null || !c.pressed || (c.position - down.position).getDistance() > viewConfiguration.touchSlop) ended = true
+                }
+                true
+            }
+            if (early != null) return@awaitEachGesture
+            val first = at(down.position) ?: return@awaitEachGesture
+            anchor = first; last = down.position
+            begin(); range(first, first)
+            while (true) {
+                val e = awaitPointerEvent(PointerEventPass.Initial)
+                val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                // the held finger belongs to the selection now: the list neither scrolls nor opens the item
+                c.consume()
+                if (!c.pressed) break
+                last = c.position
+                val h = size.height.toFloat()
+                val edge = h * .12f
+                auto = when {
+                    c.position.y < edge -> -((edge - c.position.y) / 3f + 4f)
+                    c.position.y > h - edge -> (c.position.y - (h - edge)) / 3f + 4f
+                    else -> 0f
+                }
+                at(c.position)?.let { range(first, it) }
+            }
+            anchor = -1; auto = 0f
+        }
+    }
+}
+
+/** The index (via [keyIndex] of the item key) of the list row under [o]. */
+fun androidx.compose.foundation.lazy.LazyListState.indexAt(o: androidx.compose.ui.geometry.Offset, keyIndex: (Any) -> Int?): Int? =
+    layoutInfo.visibleItemsInfo.firstOrNull { o.y.toInt() in it.offset until it.offset + it.size }?.let { keyIndex(it.key) }
+
+/** The index (via [keyIndex] of the item key) of the grid tile under [o]. */
+fun androidx.compose.foundation.lazy.grid.LazyGridState.indexAt(o: androidx.compose.ui.geometry.Offset, keyIndex: (Any) -> Int?): Int? =
+    layoutInfo.visibleItemsInfo.firstOrNull {
+        o.x.toInt() in it.offset.x until it.offset.x + it.size.width && o.y.toInt() in it.offset.y until it.offset.y + it.size.height
+    }?.let { keyIndex(it.key) }
+
+/** „Bis hier auswählen“ (picked 5C): everything between the first and the last selected item of [shown] gets selected too. */
+fun <T> fillRange(shown: List<T>, selected: Set<T>): Set<T> {
+    val idx = shown.indices.filter { shown[it] in selected }
+    if (idx.size < 2) return selected
+    return selected + shown.subList(idx.first(), idx.last() + 1)
+}
+
+/** What a list does while dragging to select: [start] remembers the selection before, [range] adds items from..to. */
+class DragSel(val start: () -> Unit, val range: (Int, Int) -> Unit)
+
+/** Drag-to-select for a list of [items] (by their keys [keyOf]) with the selection kept in the caller. */
+@Composable
+fun <T> rememberDragSel(items: List<T>, selected: Set<T>, onChange: (Set<T>) -> Unit): DragSel {
+    val base = remember { arrayOf<Set<T>>(emptySet()) }
+    val cur by androidx.compose.runtime.rememberUpdatedState(selected)
+    val list by androidx.compose.runtime.rememberUpdatedState(items)
+    val change by androidx.compose.runtime.rememberUpdatedState(onChange)
+    return remember {
+        DragSel(start = { base[0] = cur }, range = { a, b ->
+            val l = list
+            if (l.isNotEmpty()) {
+                val lo = minOf(a, b).coerceIn(0, l.lastIndex); val hi = maxOf(a, b).coerceIn(0, l.lastIndex)
+                change(base[0] + l.subList(lo, hi + 1))
+            }
+        })
+    }
+}
+
+/** [dragSelect] for a LazyColumn with [state] whose item keys are mapped to list positions by [keyIndex]. */
+fun Modifier.dragSelectList(state: androidx.compose.foundation.lazy.LazyListState, drag: DragSel?, keyIndex: (Any) -> Int?): Modifier =
+    if (drag == null) this else this.dragSelect({ o -> state.indexAt(o, keyIndex) },
+        { d -> state.scrollBy(d) }, drag.start, drag.range)
+
+/** [dragSelect] for a LazyVerticalGrid with [state] whose item keys are mapped to list positions by [keyIndex]. */
+fun Modifier.dragSelectGrid(state: androidx.compose.foundation.lazy.grid.LazyGridState, drag: DragSel?, keyIndex: (Any) -> Int?): Modifier =
+    if (drag == null) this else this.dragSelect({ o -> state.indexAt(o, keyIndex) },
+        { d -> state.scrollBy(d) }, drag.start, drag.range)

@@ -99,6 +99,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import com.multiapp.ui.dragSelectGrid
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -414,6 +415,7 @@ fun GalleryScreen(
                     fav = if (inTrash) null else allFav, onFav = { Gallery.toggleFav(selected, !allFav); if (!allFav) toast(ctx, "Zu Favoriten hinzugefügt") },
                     onShare = if (inTrash) null else { { Gallery.share(ctx, selected) } },
                     onSelectAll = { sel = shown.map { it.id }.toSet() },
+                    onRange = { sel = com.multiapp.ui.fillRange(shown.map { it.id }, sel) },
                     onDelete = if (inTrash) null else { {
                         // Galerie asks first, with the same question as Dokumente
                         askTrash = true
@@ -639,7 +641,27 @@ fun MediaGrid(
     }
     val choosing = sel.isNotEmpty()
     val px = if (cols <= 3) 384 else 256
-    LazyVerticalGrid(GridCells.Fixed(cols), Modifier.fillMaxSize(), contentPadding = PaddingValues(2.dp),
+    // hold a photo, then drag over others: all between get selected (picked 5C); dragging back lets go of them again
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val curSel by androidx.compose.runtime.rememberUpdatedState(sel)
+    val curItems by androidx.compose.runtime.rememberUpdatedState(items)
+    val toggle by androidx.compose.runtime.rememberUpdatedState(onToggle)
+    val drag = remember {
+        val base = arrayOf(emptySet<Long>()); val prev = arrayOf(emptySet<Long>())
+        com.multiapp.ui.DragSel(start = { base[0] = curSel; prev[0] = emptySet() }, range = { a, b ->
+            val l = curItems
+            if (l.isNotEmpty()) {
+                val ids = l.subList(minOf(a, b).coerceIn(0, l.lastIndex), maxOf(a, b).coerceIn(0, l.lastIndex) + 1).map { it.id }.toSet()
+                val add = ids - curSel
+                val drop = prev[0] - ids - base[0]
+                if (add.isNotEmpty()) toggle(add.toList(), true)
+                if (drop.isNotEmpty()) toggle(drop.toList(), false)
+                prev[0] = ids
+            }
+        })
+    }
+    val keyIdx = remember(cells) { cells.mapNotNull { c -> (c as? Cell.Item)?.let { ("m" + it.m.id) to it.index } }.toMap() }
+    LazyVerticalGrid(GridCells.Fixed(cols), Modifier.fillMaxSize().dragSelectGrid(grid, drag) { k -> keyIdx[k] }, state = grid, contentPadding = PaddingValues(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (head != null) item(key = "head", span = { GridItemSpan(maxLineSpan) }) { head() }
         items(cells, key = { c -> if (c is Cell.Head) "h" + c.day else "m" + (c as Cell.Item).m.id },
@@ -658,7 +680,7 @@ fun MediaGrid(
                     val m = c.m
                     val on = m.id in sel
                     Thumb(m, px, Modifier.aspectRatio(1f).combinedClickable(
-                        onLongClick = { onToggle(listOf(m.id), !on) },
+                        onLongClick = { if (!on) onToggle(listOf(m.id), true) },
                         onClick = { if (choosing) onToggle(listOf(m.id), !on) else onOpen(c.index) },
                     ), selected = if (choosing) on else null, badge = badge(m))
                 }

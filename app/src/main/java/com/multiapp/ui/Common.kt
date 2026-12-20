@@ -19,6 +19,7 @@ import com.multiapp.ui.rs
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -543,7 +544,9 @@ fun MenuLine(text: String, icon: ImageVector? = null, onClick: () -> Unit) {
     }
 }
 
-/** A top bar title: one line that shrinks to fit instead of breaking a word (with large fonts and several symbols). */
+/** A top bar title: one line in the normal size; a long name scrolls (marquee) instead of shrinking or breaking a word. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TitleText(text: String, modifier: Modifier = Modifier) =
-    FitText(text, modifier, style = androidx.compose.material3.LocalTextStyle.current, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+    // one size in every top bar; a name too long for the room scrolls slowly instead of shrinking (picked 4C)
+    androidx.compose.material3.Text(text, modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500), maxLines = 1, softWrap = false)

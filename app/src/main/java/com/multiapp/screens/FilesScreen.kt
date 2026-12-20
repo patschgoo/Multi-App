@@ -105,6 +105,8 @@ import com.multiapp.data.FileOps
 import com.multiapp.data.Kind
 import com.multiapp.data.Cat
 import com.multiapp.data.CatQuery
+import com.multiapp.ui.dragSelectList
+import com.multiapp.ui.dragSelectGrid
 import com.multiapp.data.Volume
 import com.multiapp.data.Volumes
 import com.multiapp.data.ApkInfo
@@ -155,6 +157,7 @@ import com.multiapp.data.CopyJob
 import com.multiapp.data.Conflict
 import com.multiapp.data.Music
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Lan
@@ -184,6 +187,36 @@ private sealed class FView {
     data object Recent : FView()
 }
 
+/**
+ * Where Dateien was when you left it for another area (picked 1A): the open folder or category, its scroll spots and the
+ * „Hier einfügen“ files. Kept while the app runs, so coming back from Galerie or the start page lands at the same spot.
+ */
+private object FilesMem {
+    var view: FView = FView.Home
+    var clip: Pair<List<File>, Boolean>? = null
+    /** scroll spot per folder or category (first visible item, its offset) */
+    val scroll = HashMap<String, Pair<Int, Int>>()
+}
+private fun FView.memKey(): String = when (this) {
+    is FView.Dir -> "d:" + dir.absolutePath
+    is FView.Cat -> "c:" + cat.name
+    else -> toString()
+}
+
+/** A list position kept per folder/category in [FilesMem]: a new folder opens at the top, going back finds the old spot (picked 3A). */
+@Composable
+private fun memList(k: String): androidx.compose.foundation.lazy.LazyListState {
+    val st = remember(k) { FilesMem.scroll[k].let { androidx.compose.foundation.lazy.LazyListState(it?.first ?: 0, it?.second ?: 0) } }
+    androidx.compose.runtime.DisposableEffect(k) { onDispose { FilesMem.scroll[k] = st.firstVisibleItemIndex to st.firstVisibleItemScrollOffset } }
+    return st
+}
+@Composable
+private fun memGrid(k: String): androidx.compose.foundation.lazy.grid.LazyGridState {
+    val st = remember(k) { FilesMem.scroll["g$k"].let { androidx.compose.foundation.lazy.grid.LazyGridState(it?.first ?: 0, it?.second ?: 0) } }
+    androidx.compose.runtime.DisposableEffect(k) { onDispose { FilesMem.scroll["g$k"] = st.firstVisibleItemIndex to st.firstVisibleItemScrollOffset } }
+    return st
+}
+
 /** Categories with their own view (unless switched to the plain list); Bilder/Videos/Audio/Dokumente/E-Books are handled before. */
 private val OWN_VIEWS = setOf(Cat.INSTALL, Cat.ARCHIVES, Cat.SCREENSHOTS, Cat.NEW, Cat.LARGE, Cat.DOWNLOADS)
 private fun ownView(c: Cat) = c in OWN_VIEWS && c.name !in Store.prefs.catAsFiles
@@ -211,7 +244,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     // [start]: opened as its own area (the Archive start tile shows Dateien › Archive); back from there leaves
-    var view by remember { mutableStateOf<FView>(start?.let { FView.Cat(it) } ?: FView.Home) }
+    var view by remember { mutableStateOf<FView>(start?.let { FView.Cat(it) } ?: FilesMem.view.takeIf { it is FView.Dir || it is FView.Cat || it == FView.Recent }
+        ?.takeIf { v -> v !is FView.Dir || v.dir.isDirectory } ?: FView.Home) }
     // A folder opened by a shortcut (Downloads, Meine Scans, a bookmark, a jump from another area): back from it returns to
     // where it was opened from instead of climbing the folders. Second = the view to return to, null = leave Dateien.
     var entry by remember { mutableStateOf<Pair<File, FView?>?>(null) }
@@ -223,7 +257,11 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     var selected by remember { mutableStateOf(setOf<File>()) }
     // what the open view shows right now, for „Alle auswählen“ and „Auswahl umkehren“ (not state: read only on tap)
     val shownRef = remember { arrayOf<List<File>>(emptyList()) }
-    var clip by remember { mutableStateOf<Pair<List<File>, Boolean>?>(null) } // files, move
+    var clip by remember { mutableStateOf(if (start == null) FilesMem.clip else null) } // files, move
+    // remember the spot for the next visit (not when opened as the Archive area)
+    if (start == null) {
+        androidx.compose.runtime.SideEffect { FilesMem.view = view; FilesMem.clip = clip }
+    }
     // „Verschieben/Kopieren nach …“ outside folders: the target sheet
     var moveTo by remember { mutableStateOf<Pair<List<File>, Boolean>?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -461,6 +499,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     menu = { close ->
                         if (selected.size == 1) com.multiapp.ui.MenuLine("Details", Icons.Rounded.Info) { close(); props = selected.first() }
                         com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); selected = shownRef[0].toSet() - selected }
+                        if (selected.size >= 2) com.multiapp.ui.MenuLine("Bis hier auswählen", Icons.Rounded.UnfoldMore) { close(); selected = com.multiapp.ui.fillRange(shownRef[0], selected) }
                         if (shotOk) com.multiapp.ui.MenuLine("App festlegen", Icons.Rounded.Apps) { close(); setShotApp = true }
                     })
             } else if (arrange && view == FView.Home) {
@@ -513,6 +552,20 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                                 scope.launch { ArchiveTestAll.start(withContext(Dispatchers.IO) { CatQuery.files(ctx, Cat.ARCHIVES) }) }
                             })
                         HelpMenuItem(if (start == Cat.ARCHIVES) Mod.ARCHIVE else Mod.DATEIEN) { catMenu = false }
+                    }
+                }
+                // categories with a plain list and „Zuletzt“: their own sort, newest first unless changed (picked 3A)
+                if ((catV != null && !ownView(catV)) || view == FView.Recent) Box {
+                    var catSortMenu by remember { mutableStateOf(false) }
+                    IconButton(onClick = { catSortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sortieren") }
+                    DropdownMenu(catSortMenu, { catSortMenu = false }) {
+                        val p = Store.prefs
+                        listOf("Name", "Datum", "Größe", "Typ").forEachIndexed { i, l ->
+                            DropdownMenuItem(text = { Text(l) }, trailingIcon = { if (p.catSort == i) Icon(Icons.Rounded.Check, null) },
+                                onClick = { Store.prefs = p.copy(catSort = i, catDesc = if (p.catSort == i) !p.catDesc else i == 1 || i == 2); Store.save(); catSortMenu = false })
+                        }
+                        DropdownMenuItem(text = { Text(if (p.catDesc) "Absteigend" else "Aufsteigend") },
+                            onClick = { Store.prefs = p.copy(catDesc = !p.catDesc); Store.save(); catSortMenu = false })
                     }
                 }
                 if (view is FView.Dir) Box {
@@ -677,12 +730,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 }
             }
             CopyProgress()
-            if (ArchiveJob.running) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    Text(ArchiveJob.title, style = MaterialTheme.typography.bodySmall)
-                    LinearProgressIndicator(progress = { ArchiveJob.progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-                }
-            }
+            ArchiveProgress()
             find?.let { q ->
                 com.multiapp.ui.SearchField(q, { find = it }, if ((view as? FView.Cat)?.cat == Cat.SCREENSHOTS && Store.prefs.shotRead) "Name oder Text im Bild" else "Name suchen", onClose = { find = null })
             }
@@ -692,10 +740,14 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     onScan = { scanning = true }, onScans = { enter(com.multiapp.data.scan.Pipeline.scansDir.apply { mkdirs() }, FView.Home) },
                     onServer = { remoteConf = it }, arrange = arrange, onArrange = { arrange = true }, onRecentAll = { view = FView.Recent })
                 FView.Recent -> {
-                    val list by produceState(emptyList<File>(), refresh, access) { value = withContext(Dispatchers.IO) { FileOps.recent(ctx, 200) } }
+                    val ps = Store.prefs
+                    val list by produceState(emptyList<File>(), refresh, access, ps.catSort, ps.catDesc) {
+                        value = withContext(Dispatchers.IO) { FileOps.recent(ctx, 200).let { if (ps.catSort == 1 && ps.catDesc) it else FileOps.sorted(it, ps.catSort, ps.catDesc) } }
+                    }
                     shownRef[0] = found(list)
-                    FileList(found(list), selected, showPath = true, onClick = { if (selected.isNotEmpty()) selected = selected.toggle(it) else openFile(it) },
-                        onLong = { selected = selected.toggle(it) })
+                    val rl = found(list)
+                    FileList(rl, selected, showPath = true, onClick = { if (selected.isNotEmpty()) selected = selected.toggle(it) else openFile(it) },
+                        onLong = { selected = selected + it }, state = memList("recent"), drag = com.multiapp.ui.rememberDragSel(rl, selected) { selected = it })
                 }
                 FView.Net -> NetworkHome { remoteConf = it }
                 FView.Analysis -> StorageAnalysis(refresh, selected, onToggle = { f -> selected = if (f in selected) selected - f else selected + f },
@@ -715,14 +767,26 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     shownRef[0] = files
                     if (loaded?.isEmpty() == true) com.multiapp.ui.EmptyState(Icons.Rounded.FolderOpen, Mod.DATEIEN.color, "Leerer Ordner", "Hier liegt noch nichts. Füge Dateien über „Hier einfügen“ ein.")
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
+                    val drag = com.multiapp.ui.rememberDragSel(files, selected) { selected = it }
                     Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
-                        if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected.toggle(it) })
-                        else FileList(files, selected, onClick = click, onLong = { selected = selected.toggle(it) })
+                        val mk = v.memKey()
+                        if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected + it }, state = memGrid(mk), drag = drag)
+                        else FileList(files, selected, onClick = click, onLong = { selected = selected + it }, state = memList(mk), drag = drag)
                     }
                 }
                 is FView.Cat -> {
                     val c = v.cat
-                    val all by produceState<List<File>?>(null, c, refresh, access) { value = withContext(Dispatchers.IO) { CatQuery.files(ctx, c) } }
+                    // all files (picked 3A), the newest ones first right away; a chosen sort applies to the plain list
+                    val ps = Store.prefs
+                    val plain = !ownView(c)
+                    val natural = if (c == Cat.LARGE) ps.catSort == 2 && ps.catDesc else ps.catSort == 1 && ps.catDesc
+                    val all by produceState<List<File>?>(null, c, refresh, access, ps.catSort, ps.catDesc) {
+                        withContext(Dispatchers.IO) {
+                            if (!plain || natural) value = CatQuery.files(ctx, c, limit = 300)
+                            val full = CatQuery.files(ctx, c)
+                            value = if (!plain || natural) full else FileOps.sorted(full, ps.catSort, ps.catDesc)
+                        }
+                    }
                     val infos = remember(c) { androidx.compose.runtime.mutableStateMapOf<String, ApkInfo?>() }
                     if (c == Cat.INSTALL || c == Cat.DOWNLOADS) LaunchedEffect(all) {
                         withContext(Dispatchers.IO) {
@@ -794,7 +858,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                                 leadingIcon = { Icon(Icons.Rounded.Dashboard, null, Modifier.size(18.dp)) })
                         }
                     } }
-                    val shown = (all ?: emptyList()).filter { f ->
+                    // worked out only when the list or a filter changes (each size or storage look is a disk access)
+                    val shownAll by remember(all, storage, type, size, app, inhalt, vols, appOf) { androidx.compose.runtime.derivedStateOf { (all ?: emptyList()).filter { f ->
                         val okStorage = storage == "Alle" || storageName(f, vols) == storage
                         val okType = when (type) {
                             "Alle" -> true
@@ -803,7 +868,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                             "Mit Passwort" -> sums[f.absolutePath]?.locked == true
                             else -> CatQuery.matchesType(type, f)
                         }
-                        val len = f.length()
+                        val len = if (size == "Alle") 0L else f.length()
                         val okSize = when (size) {
                             "Leer" -> len == 0L
                             "Unter 1 MB" -> len < 1_000_000L
@@ -814,7 +879,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         val okApp = app == "Alle" || appOf[f]?.label == app
                         val okInhalt = inhalt == "Alle" || ShotIndex.textOf(f)?.kinds?.contains(inhalt) == true
                         okStorage && okType && okSize && okApp && okInhalt
-                    }.let { l ->
+                    } } }
+                    val shown = shownAll.let { l ->
                         // Screenshots: the search also finds the words in the picture
                         val q = find?.trim()
                         if (shots && !q.isNullOrEmpty()) l.filter { it.name.contains(q, true) || ShotIndex.textOf(it)?.text?.contains(q, true) == true } else found(l)
@@ -824,6 +890,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         shown.isEmpty() -> Text("Keine Dateien gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     shownRef[0] = shown
+                    val catDrag = com.multiapp.ui.rememberDragSel(shown, selected) { selected = it }
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
                     // "Zuletzt geöffnet" on top, as in Audio, Bibliothek and Dokumente (not while filtering or selecting)
                     LaunchedEffect(Unit) { com.multiapp.data.Opened.load(ctx) }
@@ -900,8 +967,10 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     else if (c == Cat.INSTALL) InstallerList(shown, infos, selected, onClick = click, onLong = { selected = selected.toggle(it) }, head = head) { f ->
                         Installers.install(ctx, f)?.let { toast(ctx, it) }
                     }
-                    else if (Store.settings.fileGrid) FileGrid(shown, selected, onClick = click, onLong = { selected = selected.toggle(it) }, head = head)
-                    else FileList(shown, selected, showPath = true, onClick = click, onLong = { selected = selected.toggle(it) }, head = head)
+                    else if (Store.settings.fileGrid) FileGrid(shown, selected, onClick = click, onLong = { selected = selected + it }, head = head,
+                        state = memGrid(v.memKey()), drag = catDrag)
+                    else FileList(shown, selected, showPath = true, onClick = click, onLong = { selected = selected + it }, head = head,
+                        state = memList(v.memKey()), drag = catDrag)
                     }
                 }
                 FView.Trash -> {}
@@ -925,7 +994,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
         }
     }
     rename?.let { f ->
-        NameDialog("Umbenennen", f.name) { name ->
+        FileNameDialog(f) { name ->
             rename = null
             val n = name?.trim().orEmpty()
             when {
@@ -1016,7 +1085,10 @@ private fun Breadcrumb(dir: File, root: File, rootName: String, onGo: (File?) ->
     val parts = mutableListOf<File>()
     var d: File? = dir
     while (d != null && d.absolutePath.startsWith(root.absolutePath)) { parts.add(0, d); if (d == root) break; d = d.parentFile }
-    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    // the path follows you: the open folder is always in view at the end (picked 3A)
+    val row = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(dir) { runCatching { row.scrollToItem(parts.size) } }
+    LazyRow(state = row, contentPadding = PaddingValues(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         item {
             IconButton(onClick = { onGo(null) }) { Icon(Icons.Rounded.Home, "Dateien-Start", tint = Mod.DATEIEN.color) }
         }
@@ -1033,8 +1105,10 @@ private fun Breadcrumb(dir: File, root: File, rootName: String, onGo: (File?) ->
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean = false, onClick: (File) -> Unit, onLong: (File) -> Unit, head: @Composable () -> Unit = {}) {
-    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean = false, onClick: (File) -> Unit, onLong: (File) -> Unit, head: @Composable () -> Unit = {},
+                     state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), drag: com.multiapp.ui.DragSel? = null) {
+    val idx = remember(files) { files.withIndex().associate { it.value.absolutePath to it.index } }
+    LazyColumn(Modifier.dragSelectList(state, drag) { k -> idx[k] }, state = state, contentPadding = PaddingValues(bottom = 96.dp)) {
         item(key = "head") { head() }
         items(files, key = { it.absolutePath }) { f ->
             val sel = f in selected
@@ -1489,8 +1563,11 @@ fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false) {
 /** Grid with large previews (pictures and videos), folders and other files as tiles. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit, head: @Composable () -> Unit = {}) {
+private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit, head: @Composable () -> Unit = {},
+                     state: androidx.compose.foundation.lazy.grid.LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(), drag: com.multiapp.ui.DragSel? = null) {
+    val idx = remember(files) { files.withIndex().associate { it.value.absolutePath to it.index } }
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+        modifier = Modifier.dragSelectGrid(state, drag) { k -> idx[k] }, state = state,
         columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(108.dp),
         contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),

@@ -50,9 +50,16 @@ object ArchiveJob {
     var detail by mutableStateOf("")
     var progress by mutableStateOf(0f)
 
-    fun start(t: String) { running = true; title = t; detail = ""; progress = 0f }
+    /** set by „Abbrechen“ (picked 6A); the running job stops at its next file and removes what it made */
+    var cancelled by mutableStateOf(false)
+    fun start(t: String) { running = true; title = t; detail = ""; progress = 0f; cancelled = false }
     fun done() { running = false }
+    fun cancel() { if (running) cancelled = true }
+    /** throws when „Abbrechen“ was tapped */
+    fun check() { if (cancelled) throw ArchiveCancelled() }
 }
+
+class ArchiveCancelled : Exception("Abgebrochen")
 
 class NeedsPassword : Exception("Passwort erforderlich")
 class WrongPassword : Exception("Falsches Passwort")
@@ -124,6 +131,7 @@ object ArchiveOps {
             return dest
         } catch (e: Exception) {
             dest.deleteRecursively()
+            if (ArchiveJob.cancelled) throw ArchiveCancelled()
             throw e
         } finally {
             ArchiveJob.done()
@@ -147,7 +155,10 @@ object ArchiveOps {
             log("Braucht ein Passwort", "pw"); throw e
         } catch (e: WrongPassword) {
             throw e
+        } catch (e: ArchiveCancelled) {
+            throw e
         } catch (e: Exception) {
+            if (ArchiveJob.cancelled) throw ArchiveCancelled()
             log("Beschädigt: " + ErrorText.of(e), "bad"); throw e
         } finally {
             ArchiveJob.done()
@@ -164,6 +175,7 @@ object ArchiveOps {
         var n = 0
         try {
             headers.forEachIndexed { i, h ->
+                ArchiveJob.check()
                 if (test) { if (!h.isDirectory) { z.getInputStream(h).use { it.copyTo(NullOut) }; n++ } }
                 else { z.extractFile(h, dest!!.absolutePath); n++ }
                 ArchiveJob.progress = (i + 1f) / headers.size
@@ -217,6 +229,7 @@ object ArchiveOps {
             try {
                 archive.extract(null, test, cb)
             } catch (e: SevenZipException) {
+                ArchiveJob.check()
                 if (encrypted && cb.badPassword) throw WrongPassword()
                 throw IllegalStateException("Fehler beim Entpacken", e)
             } finally {
@@ -310,7 +323,10 @@ object ArchiveOps {
         fun closeCurrent() { out?.let { runCatching { it.close() } }; out = null }
 
         override fun setTotal(total: Long) { this.total = total }
-        override fun setCompleted(complete: Long) { if (total > 0) ArchiveJob.progress = complete.toFloat() / total }
+        override fun setCompleted(complete: Long) {
+            if (ArchiveJob.cancelled) throw SevenZipException("Abgebrochen")
+            if (total > 0) ArchiveJob.progress = complete.toFloat() / total
+        }
         override fun cryptoGetTextPassword(): String = password ?: ""
     }
 
@@ -427,6 +443,7 @@ object ArchiveOps {
                     val headers = z.fileHeaders
                     try {
                         chosen.forEachIndexed { i, e ->
+                            ArchiveJob.check()
                             val h = headers[e.index]
                             val rel = e.path.removePrefix(strip)
                             val target = File(dest, rel)
@@ -452,7 +469,7 @@ object ArchiveOps {
                         if (encrypted && password.isNullOrEmpty()) throw NeedsPassword()
                         val cb = Extract(archive, file, dest, password, idx.size, strip)
                         try { archive.extract(idx, false, cb) }
-                        catch (e: SevenZipException) { if (encrypted && cb.badPassword) throw WrongPassword(); throw IllegalStateException("Fehler beim Entpacken", e) }
+                        catch (e: SevenZipException) { ArchiveJob.check(); if (encrypted && cb.badPassword) throw WrongPassword(); throw IllegalStateException("Fehler beim Entpacken", e) }
                         finally { cb.closeCurrent() }
                         if (cb.badPassword) throw WrongPassword()
                         if (cb.errors > 0) throw IllegalStateException("${cb.errors} Dateien sind beschädigt")
@@ -463,6 +480,8 @@ object ArchiveOps {
                 }
             }
         } catch (e: Exception) {
+            // stopped by „Abbrechen“: what was already unpacked goes again
+            if (ArchiveJob.cancelled) { runCatching { chosen.forEach { File(dest, it.path.removePrefix(strip)).deleteRecursively() } }; throw ArchiveCancelled() }
             throw e
         } finally {
             ArchiveJob.done()
@@ -484,6 +503,7 @@ object ArchiveOps {
                 val z = ZipFile(dest, password?.takeIf { it.isNotEmpty() }?.toCharArray())
                 val p = params(password)
                 files.forEachIndexed { i, f ->
+                    ArchiveJob.check()
                     ArchiveJob.detail = f.name
                     if (f.isDirectory) z.addFolder(f, p) else z.addFile(f, p)
                     ArchiveJob.progress = (i + 1f) / files.size
@@ -491,7 +511,7 @@ object ArchiveOps {
             } else sevenPack(files, dest, password, format)
             Store.addArchive(ArchiveEntry(dest.name, "Gepackt · ${files.size} Elemente" + if (!password.isNullOrEmpty()) " · Passwort" else "", "pack", path = dest.absolutePath))
         } catch (e: Exception) {
-            dest.delete(); throw e
+            dest.delete(); if (ArchiveJob.cancelled) throw ArchiveCancelled(); throw e
         } finally {
             ArchiveJob.done()
         }
@@ -518,7 +538,10 @@ object ArchiveOps {
             return InputStreamSequentialInStream(FileInputStream(f)).also { stream = it }
         }
         override fun setTotal(total: Long) { this.total = total }
-        override fun setCompleted(complete: Long) { if (total > 0) ArchiveJob.progress = complete.toFloat() / total }
+        override fun setCompleted(complete: Long) {
+            if (ArchiveJob.cancelled) throw SevenZipException("Abgebrochen")
+            if (total > 0) ArchiveJob.progress = complete.toFloat() / total
+        }
     }
 
     private class PackWithPassword(items: List<Pair<String, File>>, val pw: String) : Pack(items), ICryptoGetTextPassword {
@@ -564,6 +587,7 @@ object ArchiveOps {
             ZipOutputStream(FileOutputStream(dest), password?.takeIf { it.isNotEmpty() }?.toCharArray()).use { zos ->
                 val used = mutableSetOf<String>()
                 uris.forEachIndexed { i, u ->
+                    ArchiveJob.check()
                     var name = SafeName.of(displayName(ctx, u), "datei_$i")
                     var k = 2
                     while (!used.add(name)) { name = "${name.substringBeforeLast('.')}_$k.${name.substringAfterLast('.')}"; k++ }
@@ -577,7 +601,7 @@ object ArchiveOps {
             }
             Store.addArchive(ArchiveEntry(dest.name, "Gepackt · ${uris.size} Dateien" + if (!password.isNullOrEmpty()) " · Passwort" else "", "pack", path = dest.absolutePath))
         } catch (e: Exception) {
-            dest.delete(); throw e
+            dest.delete(); if (ArchiveJob.cancelled) throw ArchiveCancelled(); throw e
         } finally {
             ArchiveJob.done()
         }

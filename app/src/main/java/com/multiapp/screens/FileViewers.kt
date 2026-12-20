@@ -14,7 +14,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -179,14 +185,63 @@ fun ImageViewer(start: File, onClose: (changed: Boolean) -> Unit) {
             var scale by remember(f) { mutableFloatStateOf(1f) }
             var ox by remember(f) { mutableFloatStateOf(0f) }
             var oy by remember(f) { mutableFloatStateOf(0f) }
-            Box(Modifier.fillMaxSize()
-                .pointerInput(f) { detectTapGestures(onTap = { chrome = !chrome }, onDoubleTap = { if (scale > 1f) { scale = 1f; ox = 0f; oy = 0f } else scale = 2.5f }) }
-                .pointerInput(f) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        scale = (scale * zoom).coerceIn(1f, 6f)
-                        if (scale > 1f) { ox += pan.x; oy += pan.y } else { ox = 0f; oy = 0f }
+            var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+            val imgNow by androidx.compose.runtime.rememberUpdatedState(img)
+            val turnNow by androidx.compose.runtime.rememberUpdatedState(rotation[page] ?: 0f)
+            // the picture as drawn at 1× (fitted, turned), to keep its edges at the screen border while zoomed (picked 7B)
+            fun fitted(): androidx.compose.ui.geometry.Size {
+                val full = androidx.compose.ui.geometry.Size(box.width.toFloat(), box.height.toFloat())
+                val (w, h) = when (val i = imgNow) {
+                    is Bitmap -> i.width to i.height
+                    is android.graphics.drawable.Drawable -> i.intrinsicWidth to i.intrinsicHeight
+                    else -> return full
+                }
+                if (box.width == 0 || box.height == 0 || w <= 0 || h <= 0) return full
+                val k = minOf(box.width.toFloat() / w, box.height.toFloat() / h)
+                val turned = ((turnNow / 90f).toInt() % 2) != 0
+                return if (turned) androidx.compose.ui.geometry.Size(h * k, w * k) else androidx.compose.ui.geometry.Size(w * k, h * k)
+            }
+            fun clamp() {
+                val fz = fitted()
+                val mx = ((fz.width * scale - box.width) / 2f).coerceAtLeast(0f)
+                val my = ((fz.height * scale - box.height) / 2f).coerceAtLeast(0f)
+                ox = ox.coerceIn(-mx, mx); oy = oy.coerceIn(-my, my)
+            }
+            fun zoomAt(z: Float, c: androidx.compose.ui.geometry.Offset) {
+                val ns = (scale * z).coerceIn(.7f, 8f)
+                val cx = c.x - box.width / 2f; val cy = c.y - box.height / 2f
+                ox = cx - (cx - ox) * (ns / scale); oy = cy - (cy - oy) * (ns / scale)
+                scale = ns
+                if (scale >= 1f) clamp()
+            }
+            fun toFit(ms: Int) {
+                val s0 = scale; val x0 = ox; val y0 = oy
+                scope.launch {
+                    androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(ms)) { t, _ ->
+                        scale = s0 + (1f - s0) * t; ox = x0 * (1f - t); oy = y0 * (1f - t)
                     }
-                }, contentAlignment = Alignment.Center) {
+                }
+            }
+            fun settle() { if (scale >= 1f) clamp() else toFit(180) }
+            Box(Modifier.fillMaxSize().onSizeChanged { box = it }
+                .pointerInput(f) { detectTapGestures(onTap = { chrome = !chrome }, onDoubleTap = { p -> if (scale > 1f) toFit(200) else zoomAt(2f, p) }) }
+                .then(if (scale > 1f) Modifier.pointerInput(f, true) {
+                    // zoomed: one finger moves the picture (up to its edges), two fingers zoom where they are
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val e = awaitPointerEvent()
+                            val z = e.calculateZoom(); val pan = e.calculatePan()
+                            if (z != 1f) zoomAt(z, e.calculateCentroid(useCurrent = false))
+                            if (pan != androidx.compose.ui.geometry.Offset.Zero) { ox += pan.x; oy += pan.y; if (scale >= 1f) clamp() }
+                            e.changes.forEach { if (it.positionChanged()) it.consume() }
+                        } while (e.changes.any { it.pressed })
+                        settle()
+                    }
+                } else Modifier.pointerInput(f, false) {
+                    // not zoomed: only pinching is taken, so a swipe still turns the page
+                    awaitEachGesture2(onZoom = { z, c -> zoomAt(z, c) }, onEnd = { settle() })
+                }), contentAlignment = Alignment.Center) {
                 bmp?.let {
                     Image(it.asImageBitmap(), f.name, Modifier.fillMaxSize().graphicsLayer {
                         scaleX = scale; scaleY = scale; translationX = ox; translationY = oy; rotationZ = rotation[page] ?: 0f
@@ -323,7 +378,7 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
     val readColor = MaterialTheme.colorScheme.secondaryContainer
     Scaffold(topBar = {
         TopAppBar(
-            title = { Column { Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis); if (dirty) Text("Nicht gespeichert", fontSize = 12.sp, color = MaterialTheme.colorScheme.error) } },
+            title = { Column { com.multiapp.ui.TitleText(file.name); if (dirty) Text("Nicht gespeichert", fontSize = 12.sp, color = MaterialTheme.colorScheme.error) } },
             navigationIcon = { IconButton(onClick = { if (dirty) ask = true else onClose(false) }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
             actions = {
                 IconButton(enabled = undo.isNotEmpty(), onClick = { redo.add(value); val p = undo.removeAt(undo.lastIndex); lastSnap = p.text; value = p }) { Icon(Icons.AutoMirrored.Rounded.Undo, "Rückgängig") }

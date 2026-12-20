@@ -649,6 +649,7 @@ private fun SeriesPage(s: Library.Series, onBack: () -> Unit, onOpen: (File) -> 
             if (picked.isNotEmpty()) com.multiapp.ui.SelTopBar(picked.size, onClose = { picked = emptySet() },
                 onShare = { com.multiapp.data.FileOps.share(ctx, pickedItems.map { it.file }) },
                 onSelectAll = { picked = s.items.map { it.file.absolutePath }.toSet() },
+                onRange = { picked = com.multiapp.ui.fillRange(s.items.map { it.file.absolutePath }, picked) },
                 onDelete = {
                     val files = pickedItems.map { it.file }; picked = emptySet()
                     com.multiapp.ui.trashWithUndo(ctx, files) { scope.launch { withContext(Dispatchers.IO) { runCatching { Library.scan(ctx) } } } }

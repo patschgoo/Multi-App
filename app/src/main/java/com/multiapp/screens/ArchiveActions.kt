@@ -295,3 +295,23 @@ fun archiveTileText(): String {
         else -> "RAR, 7z, ZIP entpacken"
     }
 }
+
+
+/** The running unpack / pack / test with its progress and „Abbrechen“ (picked 6A); half-done files are removed. */
+@androidx.compose.runtime.Composable
+fun ArchiveProgress() {
+    if (!ArchiveJob.running) return
+    androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.weight(1f)) {
+            androidx.compose.material3.Text(ArchiveJob.title, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            androidx.compose.material3.LinearProgressIndicator(progress = { ArchiveJob.progress }, modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 4.dp))
+            if (ArchiveJob.detail.isNotEmpty()) androidx.compose.material3.Text(ArchiveJob.detail, style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.material3.TextButton(onClick = { ArchiveJob.cancel() }, enabled = !ArchiveJob.cancelled) {
+            androidx.compose.material3.Text(if (ArchiveJob.cancelled) "Wird abgebrochen …" else "Abbrechen")
+        }
+    }
+}
