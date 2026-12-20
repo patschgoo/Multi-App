@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -118,7 +120,10 @@ fun ToolsScreen(nav: Nav) {
             // own order and hidden tiles (Einstellungen › Werkzeuge, or long-press here); by use when that is on
             val all = ToolsLayout.arranged(Store.prefs)
             val parts = if (arrange) all else all.filter { it.key !in Store.prefs.toolsHidden }
-            val recentCount = remember(cur) { ToolRecent.today(ctx) }
+            // „Zuletzt erstellt“ shows the names of the last 3 files on its tile
+            val recentFiles by produceState(emptyList<ToolRecent.Entry>(), cur) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ToolRecent.present(ctx).take(3) }
+            }
             fun open(p: ToolPart) {
                 com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TOOLS, p.key)
                 when (p) {
@@ -136,43 +141,77 @@ fun ToolsScreen(nav: Nav) {
             // Like the start page: 2 tiles per row sharing the whole height, no scrolling (arrange mode scrolls).
             // An odd number: the last tile takes the full width.
             val col = if (arrange) Modifier.verticalScroll(rememberScrollState()) else Modifier
-            Column(Modifier.padding(pad).fillMaxSize().then(col).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(pad).fillMaxSize().then(col).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (arrange) Text("Mit dem Auge ein- und ausblenden, mit den Pfeilen verschieben.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
                 if (parts.isEmpty()) Text("Alle Werkzeuge sind ausgeblendet. ⋮ › „Anordnen und ausblenden“ blendet sie wieder ein.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
                 val rows = parts.chunked(2)
                 rows.forEach { row ->
-                    val rowMod = if (arrange) Modifier.height(150.dp) else Modifier.weight(1f).heightIn(max = 130.dp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = rowMod.fillMaxWidth()) {
+                    val rowMod = if (arrange) Modifier.height(170.dp) else Modifier.weight(1f).heightIn(max = 170.dp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = rowMod.fillMaxWidth()) {
                         row.forEach { p ->
                             val idx = all.indexOf(p)
                             val hid = p.key in Store.prefs.toolsHidden
-                            val info = if (p == ToolPart.RECENT && recentCount > 0) "$recentCount ${if (recentCount == 1) "Datei" else "Dateien"} heute" else p.info
-                            Surface(shape = rs(20), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                shadowElevation = if (Store.look.seeThrough) 0.dp else 1.dp,
-                                modifier = Modifier.weight(1f).fillMaxHeight().alpha(if (arrange && hid) 0.45f else 1f).clip(rs(20))
-                                    .combinedClickable(onLongClick = { if (!arrange) arrange = true }) { if (!arrange) open(p) }) {
-                                Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
-                                    if (arrange) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        IconButton(enabled = idx > 0, onClick = { ToolsLayout.move(idx, idx - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Nach vorn") }
-                                        IconButton(onClick = { ToolsLayout.toggle(p) }, modifier = Modifier.size(36.dp)) {
-                                            Icon(if (hid) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hid) "Einblenden" else "Ausblenden")
-                                        }
-                                        IconButton(enabled = idx < all.lastIndex, onClick = { ToolsLayout.move(idx, idx + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Nach hinten") }
+                            ToolTile(p, recentFiles, arrange, hid, Modifier.weight(1f).fillMaxHeight(),
+                                onLong = { if (!arrange) arrange = true }, onClick = { if (!arrange) open(p) }) {
+                                Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    IconButton(enabled = idx > 0, onClick = { ToolsLayout.move(idx, idx - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Nach vorn") }
+                                    IconButton(onClick = { ToolsLayout.toggle(p) }, modifier = Modifier.size(36.dp)) {
+                                        Icon(if (hid) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hid) "Einblenden" else "Ausblenden")
                                     }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconTile(p.icon, p.color, 40.dp)
-                                        Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                                            // the whole name and line, shrunk where needed instead of cut
-                                            ShrinkText(p.title, MaterialTheme.typography.titleMedium, 1, FontWeight.Medium)
-                                            ShrinkText(info, MaterialTheme.typography.bodySmall, 3, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
+                                    IconButton(enabled = idx < all.lastIndex, onClick = { ToolsLayout.move(idx, idx + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Nach hinten") }
                                 }
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One Werkzeuge tile (picked design): thin outline in the tool's colour, muted symbol next to the full name,
+ * the description centred in the space below, a big faint symbol in the corner. „Zuletzt erstellt“ lists its last 3 files.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun ToolTile(p: ToolPart, recent: List<ToolRecent.Entry>, arrange: Boolean, hid: Boolean, modifier: Modifier,
+                     onLong: () -> Unit, onClick: () -> Unit, arrangeRow: @Composable () -> Unit) {
+    val dark = Color(0xFF17171E)
+    val shape = rs(22)
+    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = androidx.compose.foundation.BorderStroke(1.5.dp, androidx.compose.ui.graphics.lerp(Color(0xFF2A2A33), p.color, 0.7f)),
+        modifier = modifier.alpha(if (arrange && hid) 0.45f else 1f).clip(shape).combinedClickable(onLongClick = onLong, onClick = onClick)) {
+        Box(Modifier.fillMaxSize()) {
+            // decoration: the symbol big and faint in the lower right corner
+            Icon(p.icon, null, tint = androidx.compose.ui.graphics.lerp(p.color, Color.White, 0.4f).copy(alpha = 0.13f),
+                modifier = Modifier.align(Alignment.BottomEnd).offset(x = 14.dp, y = 18.dp).size(92.dp).rotate(-10f))
+            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                if (arrange) arrangeRow()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(40.dp).clip(rs(12)).background(androidx.compose.ui.graphics.lerp(dark, p.color, 0.34f)), contentAlignment = Alignment.Center) {
+                        Icon(p.icon, null, tint = androidx.compose.ui.graphics.lerp(Color.White, p.color, 0.48f), modifier = Modifier.size(23.dp))
+                    }
+                    Box(Modifier.padding(start = 9.dp).weight(1f)) {
+                        ShrinkText(p.title, MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), 2, FontWeight.SemiBold)
+                    }
+                }
+                // the description in the middle of the space under the name, whole text, smaller only if needed
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                    if (p == ToolPart.RECENT && recent.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        recent.forEach { e ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(if (e.mime == "application/pdf") Icons.Rounded.PictureAsPdf else if (e.mime.startsWith("image/")) Icons.Rounded.Image
+                                    else if (e.mime.startsWith("video/")) Icons.Rounded.Movie else Icons.Rounded.Description, null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                                Text(e.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 5.dp))
+                            }
+                        }
+                    } else ShrinkText(if (p == ToolPart.RECENT) "Noch nichts erstellt" else p.info,
+                        MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp), 5, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
