@@ -149,6 +149,8 @@ internal fun ReviewView(
         pages.add(to, pages.removeAt(from))
         sel = pages.indexOfFirst { it.id == selId }.coerceAtLeast(0)
     }
+    var enhanceSheet by remember { mutableStateOf(false) }
+    var exportSheet by remember { mutableStateOf(false) }
     // p6 item 8: "Automatisch speichern" on "Weiter"
     var auto by remember { mutableStateOf<ScanExport.AutoResult?>(null) }
     var autoBusy by remember { mutableStateOf(false) }
@@ -169,8 +171,6 @@ internal fun ReviewView(
             exportSheet = true
         }
     }
-    var enhanceSheet by remember { mutableStateOf(false) }
-    var exportSheet by remember { mutableStateOf(false) }
     val page = pages.getOrNull(sel)
 
     // read the first page in the background to suggest a file name like "Rechnung Telekom 2026-12"
