@@ -289,11 +289,11 @@ fun NotesScreen(nav: Nav) {
                 com.multiapp.ui.SelBar(listOf(
                     com.multiapp.ui.SelAction(Icons.Rounded.FolderOpen, "Ordner") { pickFolder = true },
                     com.multiapp.ui.SelAction(Icons.Rounded.Palette, "Farbe") { pickColor = true },
-                    com.multiapp.ui.SelAction(Icons.Rounded.PushPin, if (allPinned) "Lösen" else "Anheften") {
+                    com.multiapp.ui.SelAction(Icons.Rounded.PushPin, if (allPinned) "Lösen" else "Anheften", key = "pin") {
                         pickedNotes.forEach { Store.upsertNote(it.copy(pinned = !allPinned)) }
                         picked = emptySet()
                     },
-                ), title = pickedNotes.singleOrNull()?.displayTitle ?: "${pickedNotes.size} Notizen")
+                ), title = pickedNotes.singleOrNull()?.displayTitle ?: "${pickedNotes.size} Notizen", kind = "notes")
             }
         },
         topBar = {
@@ -526,10 +526,11 @@ private fun NoteCard(n: Note, selected: Boolean = false, selecting: Boolean = fa
     val fg = (if (colored) noteFg(n) else null) ?: MaterialTheme.colorScheme.onSurface
     val lines = when (look.notePreview) { 0 -> 1; 1 -> 3; else -> Int.MAX_VALUE }
     val big = look.notesView == 2
+    // picked: smaller with a frame, the same shrink as every grid (SelShrink)
+    com.multiapp.ui.SelShrink(selected, Modifier.fillMaxWidth()) {
     Surface(
         shape = rs(16), color = bg, contentColor = fg,
-        // picked: a bit smaller with a frame, like a picked picture in every grid
-        modifier = Modifier.fillMaxWidth().scale(if (selected) .94f else 1f)
+        modifier = Modifier.fillMaxWidth()
             .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f), rs(16))
             .clip(rs(16)).combinedClickable(onClick = onClick, onLongClick = onLong),
     ) {
@@ -565,6 +566,7 @@ private fun NoteCard(n: Note, selected: Boolean = false, selecting: Boolean = fa
                     style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
             }
         }
+    }
     }
 }
 
@@ -937,6 +939,7 @@ fun PasswordDialog(title: String, confirm: Boolean, onDismiss: () -> Unit, onOk:
 }
 
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TemplatePicker(onDismiss: () -> Unit, onPick: (NoteTemplate) -> Unit) {
     AlertDialog(
@@ -946,7 +949,11 @@ private fun TemplatePicker(onDismiss: () -> Unit, onPick: (NoteTemplate) -> Unit
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 val list = remember { com.multiapp.data.ByUse.sort(com.multiapp.data.ByUse.TPL, Templates.all()) { it.name } }
                 list.filter { it in Templates.all() }.forEach { t ->
-                    Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TPL, t.name); onPick(t) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                    // own templates: long-press = menu with Löschen (no button on the row, picked 14A)
+                    var tMenu by remember { mutableStateOf(false) }
+                    Box {
+                    Row(Modifier.fillMaxWidth().clip(rs(12)).combinedClickable(onLongClick = if (t.builtin) null else ({ tMenu = true })) {
+                        com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TPL, t.name); onPick(t) }.padding(vertical = 10.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (t.checklist) Icons.Rounded.Checklist else Icons.Rounded.Edit, null, Modifier.size(20.dp))
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -955,7 +962,13 @@ private fun TemplatePicker(onDismiss: () -> Unit, onPick: (NoteTemplate) -> Unit
                             Text(preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
-                        if (!t.builtin) IconButton(onClick = { Templates.delete(t) }) { Icon(Icons.Rounded.Delete, "Vorlage löschen") }
+                    }
+                    DropdownMenu(tMenu, { tMenu = false }) {
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Vorlage löschen") }, onClick = {
+                            tMenu = false; Templates.delete(t)
+                            com.multiapp.ui.Undo.show("In den Papierkorb gelegt") { Store.templates.add(t); Store.save() }
+                        })
+                    }
                     }
                 }
                 Text("Eigene Vorlagen: Notiz öffnen › ⋮ › Als Vorlage speichern", style = MaterialTheme.typography.bodySmall,

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FlipToBack
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.SelectAll
@@ -87,6 +88,7 @@ fun SelTopBar(
     onSelectAll: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     extra: @Composable () -> Unit = {},
+    onInvert: (() -> Unit)? = null,
     menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
 ) {
     TopAppBar(
@@ -103,10 +105,14 @@ fun SelTopBar(
             if (onSelectAll != null) IconButton(onClick = onSelectAll) { Icon(Icons.Rounded.SelectAll, "Alle auswählen") }
             extra()
             if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Rounded.Delete, "In den Papierkorb") }
-            if (menu != null) Box {
+            // the ⋮ is always there (picked 12A), at least with „Auswahl umkehren“
+            if (menu != null || onInvert != null) Box {
                 var open by remember { mutableStateOf(false) }
                 IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
-                DropdownMenu(open, { open = false }) { menu { open = false } }
+                DropdownMenu(open, { open = false }) {
+                    if (onInvert != null) MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { open = false; onInvert() }
+                    if (menu != null) menu { open = false }
+                }
             }
         },
     )

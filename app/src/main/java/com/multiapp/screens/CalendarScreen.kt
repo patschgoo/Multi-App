@@ -3,6 +3,10 @@ package com.multiapp.screens
 import androidx.compose.foundation.combinedClickable
 
 import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.EditCalendar
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -159,6 +163,11 @@ fun CalendarScreen(nav: Nav) {
     }
     var draft by remember { mutableStateOf<EventDraft?>(null) }
     var evMenu by remember { mutableStateOf<Ev?>(null) }
+    // long-press on an event: its menu (picked 15A); tap still opens the event
+    var evLong by remember { mutableStateOf<Ev?>(null) }
+    var moveEv by remember { mutableStateOf<Ev?>(null) }
+    var delEv by remember { mutableStateOf<Ev?>(null) }
+    fun longEv(e: Ev) { if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evLong = e }
     // asks for the notification permission when an offline-calendar reminder is saved (Android 13+)
     val askNotif = com.multiapp.ui.rememberNotificationAsk()
     LaunchedEffect(nav.pending) {
@@ -275,13 +284,13 @@ fun CalendarScreen(nav: Nav) {
             }
             if (view == 1) {
                 WeekView(weekStart, selected, events, hol, onDay = { selected = it },
-                    onNew = { d, hr -> selected = d; draft = EventDraft(date = d, start = LocalTime.of(hr, 0)) }) { e ->
+                    onNew = { d, hr -> selected = d; draft = EventDraft(date = d, start = LocalTime.of(hr, 0)) }, onEventLong = { longEv(it) }) { e ->
                     if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e
                 }
                 return@Column
             }
             if (view == 2) {
-                AgendaView(selected, events, hol, nav) { e ->
+                AgendaView(selected, events, hol, nav, onEventLong = { longEv(it) }) { e ->
                     if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e
                 }
                 return@Column
@@ -340,7 +349,7 @@ fun CalendarScreen(nav: Nav) {
                 LazyColumn(Modifier.weight(1f)) {
                     items(dayHols, key = { "h" + it.key }) { HolidayRow(it) }
                     items(dayBands) { BandRow(it.first, it.second) }
-                    items(dayEvents, key = { "e${it.id}-${it.begin}" }) { e -> EventRow(e) {
+                    items(dayEvents, key = { "e${it.id}-${it.begin}" }) { e -> EventRow(e, onLong = { longEv(e) }) {
                         if (e.id < 0) { toast(ctx, "Geburtstag aus deinen Kontakten"); return@EventRow }
                         evMenu = e
                     } }
@@ -423,6 +432,43 @@ fun CalendarScreen(nav: Nav) {
             } },
         )
     }
+    evLong?.let { e ->
+        fun full(): CalendarRepo.Full? = CalendarRepo.load(ctx, e.id).also { if (it == null) toast(ctx, "Termin nicht gefunden") }
+        com.multiapp.ui.MoreSheet(e.title, listOf(
+            com.multiapp.ui.SelAction(Icons.Rounded.Edit, "Bearbeiten") { full()?.let { editing = it } },
+            com.multiapp.ui.SelAction(Icons.Rounded.ContentCopy, "Duplizieren") {
+                full()?.let { f ->
+                    val z = if (f.allDay) java.time.ZoneOffset.UTC else java.time.ZoneId.systemDefault()
+                    val b = java.time.Instant.ofEpochMilli(f.begin).atZone(z)
+                    val en = java.time.Instant.ofEpochMilli(maxOf(f.begin, f.end - if (f.allDay) 1 else 0)).atZone(z)
+                    draft = com.multiapp.data.EventDraft(title = f.title, location = f.location, description = f.description,
+                        date = b.toLocalDate(), endDate = en.toLocalDate(), start = if (f.allDay) null else b.toLocalTime(),
+                        end = if (f.allDay) null else en.toLocalTime(), allDay = f.allDay)
+                }
+            },
+            com.multiapp.ui.SelAction(Icons.Rounded.EditCalendar, "Verschieben auf …") { moveEv = e },
+            com.multiapp.ui.SelAction(Icons.Rounded.Share, "Teilen") {
+                val time = if (e.allDay) e.startDate.deLong() else e.startDate.deLong() + ", " + millisToTime(e.begin).de() + " – " + millisToTime(e.end).de()
+                val text = e.title + "\n" + time + (if (e.location.isNotBlank()) "\n" + e.location else "")
+                runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Termin teilen")) }
+            },
+            com.multiapp.ui.SelAction(Icons.Rounded.Delete, "Löschen") { delEv = e },
+        )) { evLong = null }
+    }
+    moveEv?.let { e ->
+        DatePick(e.startDate, onDismiss = { moveEv = null }) { d ->
+            moveEv = null
+            val f = CalendarRepo.load(ctx, e.id)
+            val err = if (f == null) "Termin nicht gefunden" else moveEvent(ctx, f, d)
+            if (err != null) toast(ctx, err) else { toast(ctx, "Verschoben auf " + d.deLong()); selected = d; month = YearMonth.from(d); Store.calVersion++ }
+        }
+    }
+    delEv?.let { e ->
+        com.multiapp.ui.ConfirmDialog("Termin löschen?", "„${e.title}“ wird gelöscht (bei Wiederholungen alle).", "Löschen", { delEv = null }) {
+            if (CalendarRepo.delete(ctx, e.id)) toast(ctx, "Termin gelöscht") else toast(ctx, "Löschen nicht möglich")
+            delEv = null
+        }
+    }
     editing?.let { f -> key(f.id) { EventDialog(selected, edit = f, onReminderSaved = askNotif, onDismiss = { editing = null }) } }
     draft?.let { d ->
         key(d) {
@@ -501,13 +547,13 @@ private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.
     }
 }
 
-/** One event: tap or long-press opens its menu (Bearbeiten, Duplizieren, Löschen …). */
+/** One event: tap opens it, long-press its menu (Bearbeiten, Duplizieren, Verschieben auf …, Teilen, Löschen). */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun EventRow(e: Ev, onClick: () -> Unit) {
+private fun EventRow(e: Ev, onLong: () -> Unit = {}, onClick: () -> Unit) {
     Surface(
         shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(rs(14)).combinedClickable(onClick = onClick, onLongClick = onClick),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(rs(14)).combinedClickable(onClick = onClick, onLongClick = onLong),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(52.dp)) {
@@ -753,7 +799,7 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>, hol: Map<LocalDate, List<Holiday>>, onDay: (LocalDate) -> Unit,
-                     onNew: (LocalDate, Int) -> Unit = { _, _ -> }, onEvent: (Ev) -> Unit) {
+                     onNew: (LocalDate, Int) -> Unit = { _, _ -> }, onEventLong: (Ev) -> Unit = {}, onEvent: (Ev) -> Unit) {
     val days = (0..6).map { weekStart.plusDays(it.toLong()) }
     val hourH = 48.dp
     val gutter = 34.dp
@@ -786,7 +832,7 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                     allDay.filter { it.on(d) }.take(3).forEach { e ->
                         Text(e.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, color = Color.White,
                             modifier = Modifier.padding(vertical = 1.dp).fillMaxWidth().clip(rs(3))
-                                .background(Color(e.color or 0xFF000000.toInt())).combinedClickable(onClick = { onEvent(e) }, onLongClick = { onEvent(e) }).padding(horizontal = 2.dp))
+                                .background(Color(e.color or 0xFF000000.toInt())).combinedClickable(onClick = { onEvent(e) }, onLongClick = { onEventLong(e) }).padding(horizontal = 2.dp))
                     }
                 }
             }
@@ -828,7 +874,7 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                         Text(e.title, fontSize = 9.sp, lineHeight = 10.sp, color = Color.White, overflow = TextOverflow.Clip,
                             modifier = Modifier.offset(x = colW / n * lane, y = hourH * s).width(colW / n).height(maxOf(hourH * (en - s), 18.dp))
                                 .padding(1.dp).clip(rs(4)).background(Color(e.color or 0xFF000000.toInt()))
-                                .combinedClickable(onClick = { onEvent(e) }, onLongClick = { onEvent(e) }).padding(2.dp))
+                                .combinedClickable(onClick = { onEvent(e) }, onLongClick = { onEventLong(e) }).padding(2.dp))
                     }
                     if (d == LocalDate.now()) {
                         val nowH = hourOf(System.currentTimeMillis())
@@ -843,7 +889,7 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
 /** Upcoming events and due tasks grouped by day. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, List<Holiday>>, nav: Nav, onEvent: (Ev) -> Unit) {
+private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, List<Holiday>>, nav: Nav, onEventLong: (Ev) -> Unit = {}, onEvent: (Ev) -> Unit) {
     val days = (0 until 90).map { from.plusDays(it.toLong()) }
     val rows = days.mapNotNull { d ->
         val evs = events.filter { it.on(d) }
@@ -863,7 +909,7 @@ private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, Li
                     color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
             }
             items(hol[d].orEmpty(), key = { "h${it.key}-$d" }) { HolidayRow(it) }
-            items(evs, key = { "e${it.id}-${it.begin}-$d" }) { e -> EventRow(e) { onEvent(e) } }
+            items(evs, key = { "e${it.id}-${it.begin}-$d" }) { e -> EventRow(e, onLong = { onEventLong(e) }) { onEvent(e) } }
             items(ts, key = { "t${it.id}" }) { t ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     RoundCheck(t.done) { Store.upsertTask(t.copy(done = !t.done, doneAt = System.currentTimeMillis())) }
@@ -944,4 +990,16 @@ fun LocationActions(place: String) {
             }, label = { Text("Kopieren") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp)) })
         }
     }
+}
+
+
+/** Moves an event (or a whole series) to another day, same times and length. Null = done, else an error text. */
+private fun moveEvent(ctx: android.content.Context, f: CalendarRepo.Full, to: LocalDate): String? {
+    val z = if (f.allDay) java.time.ZoneOffset.UTC else java.time.ZoneId.systemDefault()
+    val b = java.time.Instant.ofEpochMilli(f.begin).atZone(z)
+    val en = java.time.Instant.ofEpochMilli(maxOf(f.begin, f.end - if (f.allDay) 1 else 0)).atZone(z)
+    val days = java.time.temporal.ChronoUnit.DAYS.between(b.toLocalDate(), to)
+    return CalendarRepo.insert(ctx, f.title, f.location, to,
+        if (f.allDay) null else b.toLocalDateTime().plusDays(days), if (f.allDay) null else java.time.Instant.ofEpochMilli(f.end).atZone(z).toLocalDateTime().plusDays(days),
+        f.allDay, f.description, en.toLocalDate().plusDays(days), f.calId, f.reminders, f.rrule, f.color, f.colorKey, editId = f.id)
 }

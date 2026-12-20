@@ -172,11 +172,12 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         // same selection bars as everywhere: select all and delete on top, Herausholen below
         if (Safe.open && selected.isNotEmpty()) com.multiapp.ui.SelBar(listOf(
             com.multiapp.ui.SelAction(Icons.Rounded.Output, "Herausholen") { exportTo.launch(null) },
-        ), title = Safe.items.firstOrNull { it.id == selected.singleOrNull() }?.name ?: "${selected.size} Dateien")
+        ), title = Safe.items.firstOrNull { it.id == selected.singleOrNull() }?.name ?: "${selected.size} Dateien", kind = "safe")
     }, topBar = {
         if (Safe.open && selected.isNotEmpty()) com.multiapp.ui.SelTopBar(
             selected.size, onClose = { selected.clear() },
             onSelectAll = { selected.clear(); selected.addAll(Safe.items.map { it.id }) },
+            onInvert = { val inv = Safe.items.map { it.id }.filterNot { it in selected }; selected.clear(); selected.addAll(inv) },
             // the Tresor keeps no Papierkorb: deleting is final, so it still asks
             onDelete = { dialog = "delete" },
         ) else

@@ -52,6 +52,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/**
+ * What is selected in the Bibliothek (picked 8A: long-press selects, like every list): series by key, documents by path.
+ * Kept here so covers and rows can show their circle without passing it through every row.
+ */
+object LibSel {
+    var series by androidx.compose.runtime.mutableStateOf(setOf<String>())
+    var docs by androidx.compose.runtime.mutableStateOf(setOf<String>())
+    val on: Boolean get() = series.isNotEmpty() || docs.isNotEmpty()
+    fun toggleSeries(k: String) { series = if (k in series) series - k else series + k }
+    fun toggleDoc(f: File) { val p = f.absolutePath; docs = if (p in docs) docs - p else docs + p }
+    fun clear() { series = emptySet(); docs = emptySet() }
+}
+
 /** A document as the library shows it: tidy name, and whether its text must stay hidden (passwords, keys). */
 data class LibDoc(val f: File, val name: String, val hide: Boolean) {
     val time: Long get() = maxOf(Docs.user.recent[f.absolutePath] ?: 0L, Reading.get(f)?.time ?: 0L)
@@ -112,13 +125,16 @@ fun LibDocsView(list: List<LibDoc>?, onOpen: (File) -> Unit, onLong: (File) -> U
     if (asList) LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
         item { header() }
         items(l, key = { it.f.absolutePath }) { d ->
-            Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(d.f) }, onLongClick = { onLong(d.f) }).padding(horizontal = 16.dp, vertical = 6.dp),
+            val sel = d.f.absolutePath in LibSel.docs
+            Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(d.f) }, onLongClick = { onLong(d.f) })
+                .then(if (sel) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier).padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 DocPage(d.f, 40.dp, 54.dp, badge = false, hidden = d.hide)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(docSub(d), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (LibSel.on) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 10.dp))
             }
         }
     } else BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -138,12 +154,15 @@ fun LibDocsView(list: List<LibDoc>?, onOpen: (File) -> Unit, onLong: (File) -> U
 @Composable
 fun DocCard(d: LibDoc, w: Dp, onOpen: (File) -> Unit, onLong: (File) -> Unit) {
     val p = Reading.get(d.f)?.takeIf { it.total > 0 && it.pos > 0 }?.progress ?: 0f
+    val sel = d.f.absolutePath in LibSel.docs
     Column(Modifier.width(w).clip(rs(10)).combinedClickable(onClick = { onOpen(d.f) }, onLongClick = { onLong(d.f) })) {
-        Box {
+        Box(Modifier.width(w).height(w * 1.5f)) { com.multiapp.ui.SelShrink(sel, Modifier.fillMaxSize()) {
             DocPage(d.f, w, w * 1.5f, badge = true, hidden = d.hide)
             if (p > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = .5f))) {
                 Box(Modifier.fillMaxWidth(p.coerceIn(0f, 1f)).height(4.dp).background(MaterialTheme.colorScheme.primary))
             }
+        }
+            if (LibSel.on) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(5.dp), size = 22.dp, onDark = true)
         }
         Text(d.name, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
         Text(docSub(d), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
