@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Check
@@ -183,12 +184,9 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
     val docs = rememberLibDocs(u.docs)
     LaunchedEffect(u.docs) { if (!u.docs && chip == DOCS) chip = ALL }
 
-    /** A short note with "Rückgängig" at the bottom. */
+    /** A short note with "Rückgängig" at the bottom: the same bar as in every area. */
     fun undoable(msg: String, undo: suspend () -> Unit) {
-        scope.launch {
-            snack.currentSnackbarData?.dismiss()
-            if (snack.showSnackbar(msg, "Rückgängig", duration = androidx.compose.material3.SnackbarDuration.Long) == androidx.compose.material3.SnackbarResult.ActionPerformed) undo()
-        }
+        com.multiapp.ui.Undo.show(msg) { scope.launch { undo() } }
     }
 
     /** A series or book into the Papierkorb, with "Rückgängig". Runs here, not in the menu, which closes at once. */
@@ -211,6 +209,19 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
         if (k != null) viewer = k to f else if (!com.multiapp.data.FileOps.open(ctx, f)) toast(ctx, "Keine App zum Öffnen gefunden")
     }
 
+    // long-press selects series and documents (picked 8A); a tap while selecting adds or removes
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { LibSel.clear() } }
+    fun tapSeries(s: Library.Series) { if (LibSel.on) LibSel.toggleSeries(s.key) else if (s.single) open(s.items.first().file) else seriesKey = s.key }
+    fun longSeries(s: Library.Series) { LibSel.toggleSeries(s.key) }
+    fun tapDoc(f: File) { if (LibSel.on) LibSel.toggleDoc(f) else open(f) }
+    fun longDoc(f: File) { LibSel.toggleDoc(f) }
+    var selShelf by remember { mutableStateOf(false) }
+    var selCover by remember { mutableStateOf<Library.Series?>(null) }
+    var selRename by remember { mutableStateOf<Library.Series?>(null) }
+    var docRename by remember { mutableStateOf<File?>(null) }
+    var docDetails by remember { mutableStateOf<File?>(null) }
+    var docMove by remember { mutableStateOf<List<File>?>(null) }
+
     // a home-screen shortcut opens its series or book
     LaunchedEffect(nav?.pending) {
         val a = nav?.takeFor(Mod.BIBLIOTHEK) ?: return@LaunchedEffect
@@ -223,8 +234,9 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
     // Back closes a series, the search or an open shelf, then the chosen chip and storage, then leaves — the same in every area
     val filtered = chip != ALL || u.storage != ALL
     fun clearFilters() { chip = ALL; if (u.storage != ALL) Library.changeUser(ctx, u.copy(storage = ALL)) }
-    BackHandler(enabled = seriesKey != null || shelfOpen != null || search != null || filtered) {
+    BackHandler(enabled = LibSel.on || seriesKey != null || shelfOpen != null || search != null || filtered) {
         when {
+            LibSel.on -> LibSel.clear()
             seriesKey != null -> seriesKey = null
             search != null -> search = null
             shelfOpen != null -> shelfOpen = null
@@ -271,10 +283,101 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
         else -> u.shelves.firstOrNull { it.name == name }?.let { sh -> sorted(onStorage.filter { it.key in sh.keys }) } ?: emptyList()
     }
 
+    // what „Alle auswählen“ takes: the series and documents the open view shows
+    fun visibleSeries(): List<Library.Series> {
+        val q = search
+        return when {
+            q != null -> onStorage.filter { s -> q.isBlank() || s.title.contains(q, true) || s.author.contains(q, true) || s.items.any { it.name.contains(q, true) } }
+            shelfOpen == DOCS || shelfOpen == DOCS_READING || (shelfOpen == null && chip == DOCS) -> emptyList()
+            shelfOpen != null -> shelf(shelfOpen!!)
+            chip != ALL -> shelf(chip)
+            else -> onStorage
+        }
+    }
+    fun visibleDocs(): List<File> {
+        val d = docsHere ?: return emptyList()
+        return when {
+            search != null -> emptyList()
+            shelfOpen == DOCS || (shelfOpen == null && chip == DOCS) -> d.map { it.f }
+            shelfOpen == DOCS_READING -> LibDocs.reading(d).map { it.f }
+            shelfOpen == null && chip == ALL && u.docs && u.docsOnAll -> d.map { it.f }
+            else -> emptyList()
+        }
+    }
+    val selSeries = all.filter { it.key in LibSel.series }
+    val selDocs = LibSel.docs.map { File(it) }
+    val selFiles = selSeries.flatMap { sr -> sr.items.map { it.file } } + selDocs
+    fun rescan() { scope.launch { withContext(Dispatchers.IO) { runCatching { Library.scan(ctx) } } } }
+
+    var binOpen by remember { mutableStateOf(false) }
+    if (binOpen) { FileBin(BinScope.BOOKS, onBack = { binOpen = false }); return }
     Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = { androidx.compose.material3.SnackbarHost(snack) },
+        bottomBar = {
+            if (LibSel.on) {
+                val one = selSeries.singleOrNull()?.takeIf { selDocs.isEmpty() }
+                val oneDoc = selDocs.singleOrNull()?.takeIf { selSeries.isEmpty() }
+                if (selDocs.isEmpty()) {
+                    // series and books: what you do with them most, the rest under „Mehr“
+                    val allRead = selSeries.isNotEmpty() && selSeries.all { Library.stats(it).done }
+                    com.multiapp.ui.SelBar(listOfNotNull(
+                        com.multiapp.ui.SelAction(if (allRead) Icons.Rounded.RemoveDone else Icons.Rounded.DoneAll, if (allRead) "Ungelesen" else "Gelesen", key = "read") {
+                            selSeries.forEach { sr -> sr.items.forEach { markRead(it, !allRead) } }
+                            toast(ctx, if (allRead) "Als ungelesen markiert" else "Als gelesen markiert"); LibSel.clear()
+                        },
+                        com.multiapp.ui.SelAction(Icons.Rounded.Label, "In Regal", key = "shelf") { selShelf = true },
+                        com.multiapp.ui.SelAction(Icons.Rounded.Image, "Titelbild", enabled = one != null, key = "cover") { selCover = one },
+                        com.multiapp.ui.SelAction(Icons.Rounded.Edit, "Umbenennen", enabled = one != null, key = "rename") { selRename = one },
+                        com.multiapp.ui.SelAction(Icons.Rounded.FolderOpen, "In Dateien zeigen", enabled = one != null, key = "show") {
+                            val dir = one?.items?.first()?.file?.parentFile; LibSel.clear()
+                            if (nav != null && dir != null) nav.jump(Mod.DATEIEN, "dir:${dir.absolutePath}")
+                        },
+                        com.multiapp.ui.SelAction(Icons.Rounded.VisibilityOff, "Ausblenden", key = "hide") {
+                            val keys = selSeries.map { it.key }.toSet(); LibSel.clear()
+                            Library.changeUser(ctx, Library.user.copy(hidden = Library.user.hidden + keys))
+                            undoable(if (keys.size == 1) "Ausgeblendet" else "${keys.size} ausgeblendet") { Library.changeUser(ctx, Library.user.copy(hidden = Library.user.hidden - keys)) }
+                        },
+                        // the rarer things for one series (zusammenführen, Kapitel herausnehmen, Lesemodus, Details, Startbildschirm …)
+                        com.multiapp.ui.SelAction(Icons.Rounded.MoreVert, "Weitere Optionen …", enabled = one != null, key = "more") { edit = one?.key },
+                    ), title = one?.title ?: "${selSeries.size} Titel", kind = "lib:series")
+                } else {
+                    val begun = selDocs.filter { Reading.get(it) != null }
+                    com.multiapp.ui.SelBar(listOfNotNull(
+                        com.multiapp.ui.SelAction(Icons.Rounded.FolderOpen, "In Dateien zeigen", enabled = oneDoc != null, key = "show") {
+                            val dir = oneDoc?.parentFile; LibSel.clear()
+                            if (nav != null && dir != null) nav.jump(Mod.DATEIEN, "dir:${dir.absolutePath}")
+                        },
+                        com.multiapp.ui.SelAction(Icons.Rounded.DriveFileMove, "Verschieben nach …", enabled = selSeries.isEmpty(), key = "move") { docMove = selDocs; LibSel.clear() },
+                        com.multiapp.ui.SelAction(Icons.Rounded.Edit, "Umbenennen", enabled = oneDoc != null, key = "rename") { docRename = oneDoc },
+                        com.multiapp.ui.SelAction(Icons.Rounded.Info, "Details", enabled = oneDoc != null, key = "details") { docDetails = oneDoc },
+                        com.multiapp.ui.SelAction(Icons.Rounded.RemoveDone, "Aus „Weiterlesen“ nehmen", enabled = begun.isNotEmpty(), key = "forget") {
+                            begun.forEach { Reading.forget(it) }; LibSel.clear()
+                        },
+                    ), title = oneDoc?.let { com.multiapp.data.Docs.tidyName(it.name) } ?: "${selDocs.size + selSeries.size} Elemente", kind = "lib:doc")
+                }
+            }
+        },
         topBar = {
+            if (LibSel.on) {
+                val allFav = selSeries.isNotEmpty() && selSeries.all { it.key in u.fav }
+                com.multiapp.ui.SelTopBar(LibSel.series.size + LibSel.docs.size, onClose = { LibSel.clear() },
+                    fav = if (selSeries.isNotEmpty() && selDocs.isEmpty()) allFav else null,
+                    onFav = {
+                        val keys = selSeries.map { it.key }.toSet()
+                        Library.changeUser(ctx, u.copy(fav = if (allFav) u.fav - keys else u.fav + keys))
+                    },
+                    onShare = { com.multiapp.data.FileOps.share(ctx, selFiles) },
+                    onSelectAll = { LibSel.series = visibleSeries().map { it.key }.toSet(); LibSel.docs = visibleDocs().map { it.absolutePath }.toSet() },
+                    onDelete = {
+                        val files = selFiles; LibSel.clear()
+                        com.multiapp.ui.trashWithUndo(ctx, files) { rescan() }
+                    },
+                    onInvert = {
+                        LibSel.series = visibleSeries().map { it.key }.toSet() - LibSel.series
+                        LibSel.docs = visibleDocs().map { it.absolutePath }.toSet() - LibSel.docs
+                    })
+            } else
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
@@ -313,6 +416,8 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                                 scope.launch { withContext(Dispatchers.IO) { runCatching { Library.scan(ctx) } } }
                             })
                             if (onFiles != null) DropdownMenuItem(text = { Text("Als Dateiliste") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) }, onClick = { menu = false; onFiles() })
+                            // this area's part of the one Papierkorb (picked 8A)
+                            com.multiapp.ui.MenuLine("Papierkorb", Icons.Rounded.Delete) { menu = false; binOpen = true }
                             HelpMenuItem(if (onFiles != null) Mod.DATEIEN else Mod.BIBLIOTHEK) { menu = false }
                         }
                     }
@@ -358,15 +463,15 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                 all.isEmpty() -> EmptyState(Icons.Rounded.AutoStories, Mod.BIBLIOTHEK.color, "Noch keine Bücher oder Comics",
                     "EPUB, FB2, CBZ, CBR, DjVu und andere E-Books auf dem Handy erscheinen hier, nach Serien sortiert. Alles bleibt auf dem Handy.")
                 q != null -> SeriesGrid(sorted(onStorage.filter { s -> q.isBlank() || s.title.contains(q, true) || s.author.contains(q, true) || s.items.any { it.name.contains(q, true) } }),
-                    stats, onOpen = { s -> if (s.single) open(s.items.first().file) else seriesKey = s.key }, onLong = { edit = it.key })
-                (shelfOpen == DOCS || shelfOpen == null && chip == DOCS) && q == null -> LibDocsView(docsHere, onOpen = ::open, onLong = { docMenu = it })
-                shelfOpen == DOCS_READING && q == null -> LibDocsView(docsHere?.let { LibDocs.reading(it) }, onOpen = ::open, onLong = { docMenu = it })
-                shelfOpen != null -> SeriesGrid(shelf(shelfOpen!!), stats, onOpen = { s -> if (s.single) open(s.items.first().file) else seriesKey = s.key }, onLong = { edit = it.key })
+                    stats, onOpen = ::tapSeries, onLong = ::longSeries)
+                (shelfOpen == DOCS || shelfOpen == null && chip == DOCS) && q == null -> LibDocsView(docsHere, onOpen = ::tapDoc, onLong = ::longDoc)
+                shelfOpen == DOCS_READING && q == null -> LibDocsView(docsHere?.let { LibDocs.reading(it) }, onOpen = ::tapDoc, onLong = ::longDoc)
+                shelfOpen != null -> SeriesGrid(shelf(shelfOpen!!), stats, onOpen = ::tapSeries, onLong = ::longSeries)
                 chip != ALL -> {
                     val l = shelf(chip)
                     if (l.isEmpty()) EmptyState(if (chip == FAVS) Icons.Rounded.Star else Icons.AutoMirrored.Rounded.MenuBook, Mod.BIBLIOTHEK.color, "Noch leer",
                         if (chip in u.shelves.map { it.name }) "Lange auf ein Buch oder eine Serie tippen › „In Regal legen“." else "Hier ist nichts für diesen Filter.")
-                    else SeriesGrid(l, stats, onOpen = { s -> if (s.single) open(s.items.first().file) else seriesKey = s.key }, onLong = { edit = it.key })
+                    else SeriesGrid(l, stats, onOpen = ::tapSeries, onLong = ::longSeries)
                 }
                 else -> {
                     val rows = listOf("Weiterlesen", "Neue Kapitel") + (if (u.fav.isNotEmpty()) listOf(FAVS) else emptyList()) +
@@ -375,17 +480,17 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                         rows.forEach { r ->
                             val l = shelf(r)
                             if (l.isNotEmpty()) item(key = "row:$r") {
-                                ShelfRow(r, l, stats, onAll = { shelfOpen = r }, onOpen = { s -> if (s.single) open(s.items.first().file) else seriesKey = s.key },
-                                    onLong = { edit = it.key }, wide = r == "Weiterlesen")
+                                ShelfRow(r, l, stats, onAll = { shelfOpen = r }, onOpen = ::tapSeries,
+                                    onLong = ::longSeries, wide = r == "Weiterlesen")
                             }
                             // with "Dokumente auch unter Alle": begun documents after Weiterlesen, all documents after Bücher
                             val d = docsHere
                             if (u.docs && u.docsOnAll && d != null) {
                                 if (r == "Weiterlesen") LibDocs.reading(d).takeIf { it.isNotEmpty() }?.let { rd ->
-                                    item(key = "row:docsReading") { DocsShelfRow(DOCS_READING, rd, onAll = { shelfOpen = DOCS_READING }, onOpen = ::open, onLong = { docMenu = it }) }
+                                    item(key = "row:docsReading") { DocsShelfRow(DOCS_READING, rd, onAll = { shelfOpen = DOCS_READING }, onOpen = ::tapDoc, onLong = ::longDoc) }
                                 }
                                 if (r == BOOKS && d.isNotEmpty()) item(key = "row:docs") {
-                                    DocsShelfRow(DOCS, LibDocs.sorted(d), onAll = { shelfOpen = DOCS }, onOpen = ::open, onLong = { docMenu = it })
+                                    DocsShelfRow(DOCS, LibDocs.sorted(d), onAll = { shelfOpen = DOCS }, onOpen = ::tapDoc, onLong = ::longDoc)
                                 }
                             }
                         }
@@ -397,10 +502,16 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
     }
 
     edit?.let { ek -> all.firstOrNull { it.key == ek }?.let { es ->
-        EditSheet(es, all, onDismiss = { edit = null }, onOpenSeries = { seriesKey = it }, onOpen = ::open, onUndo = ::undoable, onTrash = ::trash, nav = nav)
+        EditSheet(es, all, onDismiss = { edit = null; LibSel.clear() }, onOpenSeries = { seriesKey = it }, onOpen = ::open, onUndo = ::undoable, onTrash = ::trash, nav = nav)
     } }
     if (hiddenOpen) HiddenDialog(all.filter { it.key in u.hidden }) { hiddenOpen = false }
     docMenu?.let { f -> DocMenu(f, onDismiss = { docMenu = null }, onOpen = { docMenu = null; open(f) }, nav = nav) }
+    if (selShelf) MultiShelfDialog(selSeries.map { it.key }) { selShelf = false; LibSel.clear() }
+    selCover?.let { sr -> CoverSheet(sr) { selCover = null; LibSel.clear() } }
+    selRename?.let { sr -> NameDialog("Umbenennen", sr.title) { n -> selRename = null; LibSel.clear(); if (!n.isNullOrBlank()) Library.rename(ctx, sr, n) } }
+    docRename?.let { f -> RenameFileDialog(f, onDismiss = { docRename = null; LibSel.clear() }) { LibDocs.cache = null; rescan() } }
+    docDetails?.let { f -> PropertiesSheet(f) { docDetails = null } }
+    docMove?.let { l -> MoveToSheet(l, true, onDismiss = { docMove = null }) { rescan() } }
     if (newShelf) NameDialog("Neues Regal", "") { n -> newShelf = false; if (!n.isNullOrBlank()) { Library.addShelf(ctx, n); chip = n.trim() } }
     renameShelf?.let { old ->
         NameDialog("Regal umbenennen", old) { name ->
@@ -456,12 +567,16 @@ private fun SeriesGrid(list: List<Library.Series>, stats: Map<String, Library.St
 @Composable
 private fun SeriesCard(s: Library.Series, st: Library.Stats?, width: Dp?, onOpen: (Library.Series) -> Unit, onLong: (Library.Series) -> Unit, showNext: Boolean) {
     val bookProgress = if (s.single) Reading.get(s.items.first().file)?.progress else null
+    val sel = s.key in LibSel.series
     Column((if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())
         .clip(rs(10)).combinedClickable(onClick = { onOpen(s) }, onLongClick = { onLong(s) })) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(rs(10))) {
+        // picked: smaller with round corners and a circle top right, as in every grid
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) { com.multiapp.ui.SelShrink(sel, Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().clip(rs(10))) {
             SeriesCover(s, Modifier.fillMaxSize())
             if (st != null) {
-                if (st.done && !s.single || (bookProgress ?: 0f) >= .985f) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(22.dp).clip(CircleShape).background(Color(0xFF2E7D5B)),
+                if (LibSel.on) Unit
+                else if (st.done && !s.single || (bookProgress ?: 0f) >= .985f) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(22.dp).clip(CircleShape).background(Color(0xFF2E7D5B)),
                     contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Check, "Fertig", Modifier.size(16.dp), tint = Color.White) }
                 else if (st.newCount > 0 && s.comic) Text("${st.newCount} neu", Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(50))
                     .background(MaterialTheme.colorScheme.primary).padding(horizontal = 7.dp, vertical = 2.dp),
@@ -471,6 +586,9 @@ private fun SeriesCard(s: Library.Series, st: Library.Stats?, width: Dp?, onOpen
                     Box(Modifier.fillMaxWidth(p.coerceIn(0f, 1f)).height(4.dp).background(MaterialTheme.colorScheme.primary))
                 }
             }
+        }
+        }
+            if (LibSel.on) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(5.dp), size = 22.dp, onDark = true)
         }
         Text(s.title, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
         val sub = when {
@@ -498,14 +616,46 @@ private fun SeriesPage(s: Library.Series, onBack: () -> Unit, onOpen: (File) -> 
     val rv = Reading.version
     val st = remember(s, rv) { Library.stats(s) }
     var newestFirst by remember(s.key) { mutableStateOf(s.comic && s.items.size > 20) }
-    var chapterMenu by remember { mutableStateOf<Library.Item?>(null) }
+    // long-press selects chapters (picked 8A), as in every list
+    var picked by remember(s.key) { mutableStateOf(setOf<String>()) }
+    BackHandler(picked.isNotEmpty()) { picked = emptySet() }
     val shownItems = if (newestFirst) s.items.reversed() else s.items
+    val pickedItems = s.items.filter { it.file.absolutePath in picked }
+    fun toggle(it: Library.Item) { val k = it.file.absolutePath; picked = if (k in picked) picked - k else picked + k }
     val fav = s.key in u.fav
     val grid = u.grid
+    val scope = rememberCoroutineScope()
 
     Scaffold(
         containerColor = Color.Transparent,
+        bottomBar = {
+            if (picked.isNotEmpty()) {
+                val allRead = pickedItems.all { Reading.get(it.file)?.finished == true }
+                val one = pickedItems.singleOrNull()
+                com.multiapp.ui.SelBar(listOfNotNull(
+                    com.multiapp.ui.SelAction(if (allRead) Icons.Rounded.RemoveDone else Icons.Rounded.DoneAll, if (allRead) "Ungelesen" else "Gelesen", key = "read") {
+                        pickedItems.forEach { markRead(it, !allRead) }; picked = emptySet()
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.DoneAll, "Bis hier gelesen", enabled = one != null, key = "upto") {
+                        one?.let { item -> s.items.takeWhile { it != item }.forEach { markRead(it, true) }; markRead(item, true) }; picked = emptySet()
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.CallSplit, "Aus der Serie nehmen", enabled = s.items.size > pickedItems.size, key = "takeout") {
+                        pickedItems.forEach { Library.takeOut(ctx, it) }; picked = emptySet()
+                    },
+                ), title = one?.name ?: "${pickedItems.size} ${if (s.comic) "Kapitel" else "Bände"}", kind = "lib:chapter")
+            }
+        },
         topBar = {
+            if (picked.isNotEmpty()) com.multiapp.ui.SelTopBar(picked.size, onClose = { picked = emptySet() },
+                onShare = { com.multiapp.data.FileOps.share(ctx, pickedItems.map { it.file }) },
+                onSelectAll = { picked = s.items.map { it.file.absolutePath }.toSet() },
+                onRange = { picked = com.multiapp.ui.fillRange(s.items.map { it.file.absolutePath }, picked) },
+                onDelete = {
+                    val files = pickedItems.map { it.file }; picked = emptySet()
+                    com.multiapp.ui.trashWithUndo(ctx, files) { scope.launch { withContext(Dispatchers.IO) { runCatching { Library.scan(ctx) } } } }
+                },
+                onInvert = { picked = s.items.map { it.file.absolutePath }.toSet() - picked },
+            ) else
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
@@ -562,37 +712,14 @@ private fun SeriesPage(s: Library.Series, onBack: () -> Unit, onOpen: (File) -> 
                 val it = shownItems[i]
                 val rs0 = Reading.get(it.file)
                 val isNew = rs0 == null && st.started && st.newCount > 0 && isNewItem(s, it)
-                if (grid) ChapterTile(it, rs0, isNew, { onOpen(it.file) }) { chapterMenu = it }
-                else ChapterRow(it, rs0, isNew, { onOpen(it.file) }) { chapterMenu = it }
+                val sel = if (picked.isEmpty()) null else it.file.absolutePath in picked
+                val tap = { if (picked.isNotEmpty()) toggle(it) else onOpen(it.file) }
+                if (grid) ChapterTile(it, rs0, isNew, sel, tap) { toggle(it) }
+                else ChapterRow(it, rs0, isNew, sel, tap) { toggle(it) }
             }
         }
     }
 
-    chapterMenu?.let { item ->
-        val read = Reading.get(item.file)?.finished == true
-        AlertDialog(onDismissRequest = { chapterMenu = null }, title = { Text(item.name) },
-            text = {
-                Column {
-                    Row(Modifier.fillMaxWidth().clickable {
-                        markRead(item, !read); chapterMenu = null
-                    }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.DoneAll, null); Text(if (read) "Als ungelesen markieren" else "Als gelesen markieren", Modifier.padding(start = 16.dp))
-                    }
-                    Row(Modifier.fillMaxWidth().clickable {
-                        // read the chapters before it too
-                        s.items.takeWhile { it != item }.forEach { markRead(it, true) }; markRead(item, true); chapterMenu = null
-                    }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.DoneAll, null); Text("Bis hier als gelesen markieren", Modifier.padding(start = 16.dp))
-                    }
-                    if (s.items.size > 1) Row(Modifier.fillMaxWidth().clickable { Library.takeOut(ctx, item); chapterMenu = null }.padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.CallSplit, null); Text("Aus der Serie nehmen", Modifier.padding(start = 16.dp))
-                    }
-                    Text(item.file.name, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            },
-            confirmButton = { TextButton(onClick = { chapterMenu = null }) { Text("Schließen") } })
-    }
 }
 
 private fun isNewItem(s: Library.Series, it: Library.Item): Boolean {
@@ -610,9 +737,10 @@ private fun markRead(item: Library.Item, read: Boolean) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChapterRow(it: Library.Item, st: com.multiapp.data.ReadState?, isNew: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
+private fun ChapterRow(it: Library.Item, st: com.multiapp.data.ReadState?, isNew: Boolean, sel: Boolean?, onClick: () -> Unit, onLong: () -> Unit) {
     val done = st?.finished == true
-    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 18.dp, vertical = 9.dp),
+    Row(Modifier.fillMaxWidth().background(if (sel == true) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+        .combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 18.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(it.name, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified)
@@ -629,12 +757,13 @@ private fun ChapterRow(it: Library.Item, st: com.multiapp.data.ReadState?, isNew
                 color = MaterialTheme.colorScheme.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             done -> Icon(Icons.Rounded.CheckCircle, "Gelesen", tint = Color(0xFF6FCF97))
         }
+        if (sel != null) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 10.dp))
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChapterTile(it: Library.Item, st: com.multiapp.data.ReadState?, isNew: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
+private fun ChapterTile(it: Library.Item, st: com.multiapp.data.ReadState?, isNew: Boolean, sel: Boolean?, onClick: () -> Unit, onLong: () -> Unit) {
     val ctx = LocalContext.current
     val done = st?.finished == true
     val ck = "ch:${it.file.absolutePath}:${com.multiapp.data.Store.prefs.chapterPic}:${com.multiapp.data.CoverFinder.version}"
@@ -642,13 +771,18 @@ private fun ChapterTile(it: Library.Item, st: com.multiapp.data.ReadState?, isNe
         if (value == null) value = withContext(Dispatchers.IO) { runCatching { Covers.load(ctx, it.file, 256)?.asImageBitmap() }.getOrNull()?.also { b -> coverCache.put(ck, b) } }
     }
     Column(Modifier.clip(rs(8)).combinedClickable(onClick = onClick, onLongClick = onLong)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(rs(8)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {
+        com.multiapp.ui.SelShrink(sel == true, Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().clip(rs(8)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
             bmp?.let { b -> Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (done) .45f else 1f) }
             if (isNew) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
             if (done) Icon(Icons.Rounded.CheckCircle, "Gelesen", Modifier.align(Alignment.Center), tint = Color(0xFF6FCF97))
             if (st != null && !done && st.total > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = .5f))) {
                 Box(Modifier.fillMaxWidth(st.progress).height(3.dp).background(MaterialTheme.colorScheme.primary))
             }
+        }
+        }
+            if (sel != null) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(5.dp), size = 22.dp, onDark = true)
         }
         Text(it.number?.let { n -> (if (it.meta.comic) "Kap. " else "Band ") + com.multiapp.data.LibNames.fmt(n) } ?: it.name,
             Modifier.fillMaxWidth().padding(top = 3.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -919,6 +1053,39 @@ private fun HiddenDialog(list: List<Library.Series>, onDismiss: () -> Unit) {
                 }
             }
         }, confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } })
+}
+
+/** „In Regal“ for several picked series: tick the shelves they all go into (a shelf ticked for some shows a dash). */
+@Composable
+private fun MultiShelfDialog(keys: List<String>, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val u = Library.user
+    var picked by remember { mutableStateOf(u.shelves.filter { sh -> keys.all { it in sh.keys } }.map { it.name }.toSet()) }
+    var newShelf by remember { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("In Regal legen") },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                if (u.shelves.isEmpty()) Text("Noch keine Regale.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Library.user.shelves.forEach { sh ->
+                    val on = sh.name in picked
+                    Row(Modifier.fillMaxWidth().clickable { picked = if (on) picked - sh.name else picked + sh.name }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(on, { picked = if (on) picked - sh.name else picked + sh.name })
+                        Text(sh.name, Modifier.padding(start = 4.dp))
+                    }
+                }
+                TextButton(onClick = { newShelf = true }) { Icon(Icons.Rounded.Add, null); Text("Neues Regal", Modifier.padding(start = 6.dp)) }
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            val now = Library.user
+            Library.changeUser(ctx, now.copy(shelves = now.shelves.map { sh ->
+                if (sh.name in picked) sh.copy(keys = (sh.keys + keys).distinct()) else sh.copy(keys = sh.keys - keys.toSet())
+            }))
+            onDismiss()
+        }) { Text("Fertig") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
+    if (newShelf) NameDialog("Neues Regal", "") { n -> newShelf = false; if (!n.isNullOrBlank()) { Library.addShelf(ctx, n); picked = picked + n.trim() } }
 }
 
 /** Long-press on a document in the library. */

@@ -98,9 +98,11 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     suspend fun importAll(sources: List<Pair<Uri?, File?>>) {
         busy = "Wird verschlüsselt …"
         val added = mutableListOf<Safe.Item>()
+        val wentIn = mutableListOf<Pair<Uri?, File?>>()
         var failed = 0
         withContext(Dispatchers.IO) {
             sources.forEach { (u, f) ->
+                val before = added.size
                 runCatching {
                     if (u != null) {
                         val name = ToolFiles.displayName(ctx, u)
@@ -109,14 +111,15 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                         val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "application/octet-stream"
                         f.inputStream().use { added += Safe.add(ctx, f.name, mime, it) }
                     }
-                }.onFailure { failed++ }
+                }.onSuccess { if (added.size > before) wentIn += (u to f) }.onFailure { failed++ }
             }
         }
         Safe.items.addAll(added)
         withContext(Dispatchers.IO) { runCatching { Safe.commit(ctx) } }
         busy = null
         if (failed > 0) toast(ctx, "$failed Dateien konnten nicht übernommen werden")
-        if (added.isNotEmpty()) askDeleteOriginals = sources
+        // only offer deleting the originals that really are in the safe now
+        if (wentIn.isNotEmpty()) askDeleteOriginals = wentIn
     }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l: List<Uri> ->
@@ -172,11 +175,12 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         // same selection bars as everywhere: select all and delete on top, Herausholen below
         if (Safe.open && selected.isNotEmpty()) com.multiapp.ui.SelBar(listOf(
             com.multiapp.ui.SelAction(Icons.Rounded.Output, "Herausholen") { exportTo.launch(null) },
-        ), title = Safe.items.firstOrNull { it.id == selected.singleOrNull() }?.name ?: "${selected.size} Dateien")
+        ), title = Safe.items.firstOrNull { it.id == selected.singleOrNull() }?.name ?: "${selected.size} Dateien", kind = "safe")
     }, topBar = {
         if (Safe.open && selected.isNotEmpty()) com.multiapp.ui.SelTopBar(
             selected.size, onClose = { selected.clear() },
             onSelectAll = { selected.clear(); selected.addAll(Safe.items.map { it.id }) },
+            onInvert = { val inv = Safe.items.map { it.id }.filterNot { it in selected }; selected.clear(); selected.addAll(inv) },
             // the Tresor keeps no Papierkorb: deleting is final, so it still asks
             onDelete = { dialog = "delete" },
         ) else
@@ -290,7 +294,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     if (askDeleteOriginals.isNotEmpty()) AlertDialog(
         onDismissRequest = { askDeleteOriginals = emptyList() },
         title = { Text("Originale löschen?") },
-        text = { Text("Die Dateien liegen jetzt verschlüsselt im Tresor. Sollen die unverschlüsselten Originale gelöscht werden, damit sie nicht mehr in der Galerie oder in Dateien zu sehen sind?") },
+        text = { Text("${askDeleteOriginals.size} Dateien liegen jetzt verschlüsselt im Tresor. Sollen die unverschlüsselten Originale gelöscht werden, damit sie nicht mehr in der Galerie oder in Dateien zu sehen sind? Sie kommen erst in den Papierkorb.") },
         confirmButton = {
             TextButton(onClick = {
                 val l = askDeleteOriginals; askDeleteOriginals = emptyList()
@@ -298,7 +302,8 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                     val n = withContext(Dispatchers.IO) {
                         l.count { (u, f) ->
                             runCatching {
-                                if (f != null) f.delete().also { ok -> if (ok) android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.path), null, null) }
+                                // files go to the Papierkorb (30 days), not straight away
+                                if (f != null) com.multiapp.data.FileTrash.moveToTrash(ctx, f).also { ok -> if (ok) android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.path), null, null) }
                                 else android.provider.DocumentsContract.deleteDocument(ctx.contentResolver, u!!)
                             }.getOrDefault(false)
                         }

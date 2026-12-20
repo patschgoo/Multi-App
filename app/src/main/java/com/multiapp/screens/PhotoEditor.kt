@@ -193,25 +193,37 @@ fun PhotoEditor(m: Media?, source: Uri, target: Uri? = null, canReplace: Boolean
     val shown = remember(src, st.turns, st.flip) { src?.let { turned(it, st.turns, st.flip) } }
     BackHandler { if (st.changed) askDiscard = true else onClose(null) }
 
+    /** The edited picture at up to [max] pixels on the long side (null when it can't be made). */
+    fun render(max: Int): Bitmap? {
+        val big = Gallery.decode(ctx, source, max) ?: return null
+        val tb = turned(big, st.turns, st.flip)
+        val x = (st.l * tb.width).toInt().coerceIn(0, tb.width - 1); val y = (st.t * tb.height).toInt().coerceIn(0, tb.height - 1)
+        val w = ((st.r - st.l) * tb.width).toInt().coerceIn(1, tb.width - x); val h = ((st.b - st.t) * tb.height).toInt().coerceIn(1, tb.height - y)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(out).drawBitmap(tb, android.graphics.Rect(x, y, x + w, y + h), android.graphics.Rect(0, 0, w, h),
+            Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(st.matrix(autoM)) })
+        if (tb !== big) big.recycle()
+        return out
+    }
+
     fun save(replace: Boolean) {
         saving = true
         scope.launch {
             val full = withContext(Dispatchers.IO) {
-                runCatching {
-                    val big = Gallery.decode(ctx, source, 4096) ?: return@runCatching null
-                    val tb = turned(big, st.turns, st.flip)
-                    val x = (st.l * tb.width).toInt().coerceIn(0, tb.width - 1); val y = (st.t * tb.height).toInt().coerceIn(0, tb.height - 1)
-                    val w = ((st.r - st.l) * tb.width).toInt().coerceIn(1, tb.width - x); val h = ((st.b - st.t) * tb.height).toInt().coerceIn(1, tb.height - y)
-                    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                    Canvas(out).drawBitmap(tb, android.graphics.Rect(x, y, x + w, y + h), android.graphics.Rect(0, 0, w, h),
-                        Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(st.matrix(autoM)) })
-                    out
-                }.getOrNull()
+                // full size; only when the phone runs out of memory, a smaller version (runCatching also catches OutOfMemoryError)
+                var res: Bitmap? = null
+                for (max in listOf(Int.MAX_VALUE, 6000, 4096)) {
+                    res = runCatching { render(max) }.getOrNull()
+                    if (res != null) break
+                }
+                res
             }
             if (full == null) { saving = false; toast(ctx, "Fehler beim Speichern"); return@launch }
-            runner.run("Gespeichert", { Gallery.saveEdited(ctx, m, full, replace, target = target) }) { done ->
+            // HEIC and other formats can't be written back: a JPEG copy is saved instead of replacing
+            val asCopy = replace && !Gallery.keepsFormat(m)
+            runner.run("Gespeichert", { Gallery.saveEdited(ctx, m, full, replace && !asCopy, target = target) }) { done ->
                 saving = false
-                if (done.ok > 0) { toast(ctx, if (replace) "Bild ersetzt" else "Kopie gespeichert"); onClose(target ?: m?.uri ?: source) }
+                if (done.ok > 0) { toast(ctx, if (asCopy) "Dieses Format kann nicht ersetzt werden, als JPEG-Kopie gespeichert" else if (replace) "Bild ersetzt, das alte liegt im Papierkorb" else "Kopie gespeichert"); onClose(target ?: m?.uri ?: source) }
                 else toast(ctx, "Fehler beim Speichern")
             }
         }

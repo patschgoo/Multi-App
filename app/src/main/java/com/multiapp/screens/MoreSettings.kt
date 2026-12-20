@@ -118,9 +118,19 @@ fun TasksPrefs() {
     if (pickTime) TimePick(LocalTime.of(p.planTime / 60, p.planTime % 60), { pickTime = false }) { t ->
         setPrefs(Store.prefs.copy(planTime = t.hour * 60 + t.minute)); Reminders.schedulePlan(ctx)
     }
-    PrefSwitch("Erledigte Aufgaben nach 90 Tagen löschen", "Sie kommen zuerst in den Papierkorb der Aufgaben und lassen sich dort noch 7 Tage zurückholen", p.purgeDone, def = com.multiapp.data.Prefs().purgeDone) {
+    PrefSwitch("Erledigte Aufgaben nach 90 Tagen löschen", "Sie kommen zuerst in den Papierkorb der Aufgaben und lassen sich dort noch ${Store.TASK_TRASH_DAYS} Tage zurückholen", p.purgeDone, def = com.multiapp.data.Prefs().purgeDone) {
         setPrefs(p.copy(purgeDone = it))
-        if (it) Store.purgeOldDone().let { n -> if (n > 0) com.multiapp.ui.toast(ctx, "$n erledigte Aufgaben in den Papierkorb verschoben") }
+        if (it) Store.purgeOldDone().let { n -> if (n > 0) com.multiapp.ui.toast(ctx, "$n erledigte Aufgaben in den Papierkorb gelegt") }
+    }
+    // swiping a task row, each direction on its own (picked 11C)
+    val keys = SWIPE_ACTIONS.map { it.first }
+    val names = SWIPE_ACTIONS.map { it.second }
+    val d = com.multiapp.data.Prefs()
+    PrefChoice("Nach rechts wischen", "Auf einer Aufgabe in der Liste", names, keys.indexOf(p.taskSwipeRight).coerceAtLeast(0), def = keys.indexOf(d.taskSwipeRight)) {
+        setPrefs(Store.prefs.copy(taskSwipeRight = keys[it]))
+    }
+    PrefChoice("Nach links wischen", "Auf einer Aufgabe in der Liste", names, keys.indexOf(p.taskSwipeLeft).coerceAtLeast(0), def = keys.indexOf(d.taskSwipeLeft)) {
+        setPrefs(Store.prefs.copy(taskSwipeLeft = keys[it]))
     }
 }
 
@@ -152,6 +162,9 @@ fun FilesPrefs() {
     }
     PrefSwitch("Groß als Blöcke nach Art", "Archive, Videos, Musik, Installer: je größer der Block, desto mehr Platz. Aus: Liste mit Größen-Balken", p.largeBlocks, def = com.multiapp.data.Prefs().largeBlocks) {
         setPrefs(p.copy(largeBlocks = it))
+    }
+    PrefSwitch("Cloud-Ordner in Dateien (online)", "Ordner von OneDrive, Dropbox, Nextcloud … über Androids Auswahl öffnen, aufs Handy kopieren und hochladen. Aus, bis du es einschaltest. Die Cloud-Sicherung bleibt davon unberührt.", p.cloudOn, def = com.multiapp.data.Prefs().cloudOn) {
+        setPrefs(p.copy(cloudOn = it))
     }
     PrefSwitch("Papierkorb als Raster", "Vorschauen mit den restlichen Tagen. Aus: Liste nach Löschdatum", p.trashGrid, def = com.multiapp.data.Prefs().trashGrid) {
         setPrefs(p.copy(trashGrid = it))

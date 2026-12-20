@@ -41,4 +41,14 @@ class DateParseTest {
         assertEquals(LocalDate.of(2026, 12, 24), p("Geschenke 24.12.").date)
         assertNull(p("Geschenke 24.12.").time)
     }
+
+    @Test fun germanAmIsNoTime() {
+        val r = p("Paket 2 am Bahnhof")
+        assertNull(r.time)
+        assertEquals("Paket 2 am Bahnhof", r.title)
+        assertEquals(LocalTime.of(9, 30), p("Arzt um 9:30 am Montag").time)
+        assertEquals(LocalTime.of(9, 0), p("Call 9am").time)
+        assertEquals(LocalTime.of(21, 0), p("Call 9 pm").time)
+        assertEquals(LocalTime.of(9, 0), p("Call 9 am").time)
+    }
 }

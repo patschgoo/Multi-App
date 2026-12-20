@@ -83,6 +83,10 @@ import com.multiapp.ui.Nav
 import com.multiapp.ui.fmtDate
 import com.multiapp.ui.fmtSize
 import com.multiapp.ui.toast
+import com.multiapp.data.Store
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Download
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -102,6 +106,7 @@ fun AppsScreen(nav: Nav) {
     androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty()) { selected = emptySet() }
     var detail by remember { mutableStateOf<AppItem?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var pickDir by remember { mutableStateOf(false) }
 
     val list = (apps ?: emptyList())
         .filter { it.system == system }
@@ -122,7 +127,7 @@ fun AppsScreen(nav: Nav) {
             val r = withContext(Dispatchers.IO) { items.map { a -> runCatching { ApkOps.export(ctx, a, bundle) } } }
             busy = false
             val ok = r.count { it.isSuccess }
-            toast(ctx, if (ok == items.size) "$ok gesichert in Download/${ApkOps.FOLDER}" else "$ok von ${items.size} gesichert")
+            toast(ctx, if (ok == items.size) "$ok gesichert in ${ApkOps.targetLabel()}" else "$ok von ${items.size} gesichert")
         }
     }
     fun share(items: List<AppItem>) {
@@ -140,6 +145,8 @@ fun AppsScreen(nav: Nav) {
                 selected.size, onClose = { selected = emptySet() },
                 onShare = { share(sel); selected = emptySet() },
                 onSelectAll = { selected = list.map { it.pkg }.toSet() },
+                onRange = { selected = com.multiapp.ui.fillRange(list.map { it.pkg }, selected) },
+                onInvert = { selected = list.map { it.pkg }.toSet() - selected },
             ) else ModuleTopBar("Apps sichern", nav, actions = {
                 // Sort order as a menu, so the filter row above the list fits on one line
                 var sortMenu by remember { mutableStateOf(false) }
@@ -152,6 +159,18 @@ fun AppsScreen(nav: Nav) {
                         }
                     }
                 }
+                // picked 11A: where „APK sichern“ writes to, remembered
+                var more by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                    DropdownMenu(more, { more = false }) {
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Folder, null) }, text = { Text("Zielordner wählen …") },
+                            onClick = { more = false; pickDir = true })
+                        if (Store.prefs.apkDir.isNotEmpty()) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Download, null) },
+                            text = { Text("Wieder nach Download/${ApkOps.FOLDER}") },
+                            onClick = { more = false; Store.prefs = Store.prefs.copy(apkDir = ""); Store.save(); toast(ctx, "Ziel: Download/${ApkOps.FOLDER}") })
+                    }
+                }
             })
         },
         bottomBar = {
@@ -160,7 +179,7 @@ fun AppsScreen(nav: Nav) {
                 com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "APK sichern") { export(sel); selected = emptySet() },
                 com.multiapp.ui.SelAction(Icons.Rounded.Info, "App-Info", enabled = sel.size == 1) { ApkOps.appInfo(ctx, sel.first().pkg) },
                 com.multiapp.ui.SelAction(Icons.Rounded.Delete, "Deinstallieren", enabled = sel.none { it.system }) { sel.forEach { ApkOps.uninstall(ctx, it.pkg) }; selected = emptySet() },
-            ), title = sel.singleOrNull()?.label ?: "${sel.size} Apps")
+            ), title = sel.singleOrNull()?.label ?: "${sel.size} Apps", kind = "apps")
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -180,7 +199,7 @@ fun AppsScreen(nav: Nav) {
                                 onClick = { if (selected.isNotEmpty()) { selected = if (on) selected - a.pkg else selected + a.pkg } else { detail = a } },
                                 onLongClick = { selected = if (on) selected - a.pkg else selected + a.pkg },
                             )
-                            .then(if (on) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f)) else Modifier)
+                            .then(if (on) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -197,6 +216,11 @@ fun AppsScreen(nav: Nav) {
         }
     }
 
+    if (pickDir) FolderPicker(ApkOps.ownDir()?.takeIf { it.isDirectory } ?: com.multiapp.data.FileOps.root, "Hier sichern", onCancel = { pickDir = false }) { d ->
+        pickDir = false
+        Store.prefs = Store.prefs.copy(apkDir = d.absolutePath); Store.save()
+        toast(ctx, "Ziel: ${ApkOps.targetLabel()}")
+    }
     detail?.let { a ->
         ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = { detail = null }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
@@ -232,7 +256,7 @@ fun AppsScreen(nav: Nav) {
                     TextButton(onClick = { share(listOf(a)); detail = null }) { Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(6.dp)); Text("Teilen") }
                     TextButton(onClick = { ApkOps.appInfo(ctx, a.pkg) }) { Icon(Icons.Rounded.Info, null); Spacer(Modifier.width(6.dp)); Text("App-Info") }
                 }
-                Text("Ziel: Download/${ApkOps.FOLDER}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Ziel: ${ApkOps.targetLabel()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

@@ -1,5 +1,10 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.TextFields
+
 import androidx.compose.ui.draw.scale
 
 import androidx.compose.material.icons.rounded.History
@@ -154,8 +159,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.ui.focus.focusRequester
+import com.multiapp.ui.reorderArea
+import com.multiapp.ui.reorderRow
+import com.multiapp.ui.moved
 
 private const val ALL = "Alle"
+/** the „Archiv“ chip (picked 6C); not a folder name a person can type */
+private const val ARCH = "\u0000Archiv"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -183,7 +195,7 @@ fun NotesScreen(nav: Nav) {
     }
 
     fun create(checklist: Boolean, photos: List<String> = emptyList()) {
-        val n = Note(folder = folder.takeIf { it != ALL }, checklist = checklist, photos = photos, items = if (checklist) listOf(Step("")) else emptyList())
+        val n = Note(folder = folder.takeIf { it != ALL && it != ARCH }, checklist = checklist, photos = photos, items = if (checklist) listOf(Step("")) else emptyList())
         Store.upsertNote(n)
         openId = n.id
     }
@@ -196,6 +208,7 @@ fun NotesScreen(nav: Nav) {
     var picked by remember { mutableStateOf(setOf<Long>()) }
     var pickFolder by remember { mutableStateOf(false) }
     var pickColor by remember { mutableStateOf(false) }
+    var saveFiles by remember { mutableStateOf<List<Note>?>(null) }
     BackHandler(enabled = picked.isNotEmpty() && !fabOpen) { picked = emptySet() }
     // a note opened from elsewhere (Heute card, Kalender, Suche): closing it returns there
     var leaveOnClose by remember { mutableStateOf(false) }
@@ -224,7 +237,7 @@ fun NotesScreen(nav: Nav) {
     val pickTxt = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             val docs = withContext(Dispatchers.IO) { Importers.docsFromFiles(ctx, uris) }
-            toast(ctx, "${Importers.addNotes(docs, folder.takeIf { it != ALL })} Notizen importiert")
+            toast(ctx, "${Importers.addNotes(docs, folder.takeIf { it != ALL && it != ARCH })} Notizen importiert")
         }
     }
     val pickDir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
@@ -244,7 +257,7 @@ fun NotesScreen(nav: Nav) {
             "templates" -> pickTemplate = true
             else -> if (a?.startsWith("text:") == true) {
                 val text = a.removePrefix("text:")
-                val n = Note(title = "", body = text, folder = folder.takeIf { it != ALL })
+                val n = Note(title = "", body = text, folder = folder.takeIf { it != ALL && it != ARCH })
                 Store.upsertNote(n); openId = n.id
             } else if (a?.startsWith("open:") == true) a.removePrefix("open:").toLongOrNull()?.let { id ->
                 leaveOnClose = true
@@ -264,7 +277,8 @@ fun NotesScreen(nav: Nav) {
 
     val q = search?.trim()?.lowercase().orEmpty()
     val list = Store.notes
-        .filter { folder == ALL || it.folder == folder }
+        // archived notes only under „Archiv“, never in „Alle“ or a folder
+        .filter { if (folder == ARCH) it.archived else !it.archived && (folder == ALL || it.folder == folder) }
         .filter { q.isEmpty() || (!it.locked && (it.title + " " + it.body + " " + it.items.joinToString(" ") { s -> s.title }).lowercase().contains(q)) || it.title.lowercase().contains(q) }
         .sortedWith(compareByDescending<Note> { it.pinned }.let { c ->
             when (Store.look.noteSort) { 1 -> c.thenByDescending { it.created }; 2 -> c.thenBy { it.displayTitle.lowercase() }; else -> c.thenByDescending { it.modified } }
@@ -272,11 +286,12 @@ fun NotesScreen(nav: Nav) {
 
     if (pickTemplate) TemplatePicker(onDismiss = { pickTemplate = false }) { t ->
         pickTemplate = false
-        val n = t.toNote(folder.takeIf { it != ALL })
+        val n = t.toNote(folder.takeIf { it != ALL && it != ARCH })
         Store.upsertNote(n); openId = n.id
     }
 
     if (trashView) { NotesTrash { trashView = false }; return }
+    saveFiles?.let { l -> SaveNotesAsFile(l) { saveFiles = null } }
 
     // a note deleted elsewhere drops out of the selection
     if (picked.isNotEmpty() && picked.any { id -> Store.notes.none { it.id == id } }) picked = picked.filter { id -> Store.notes.any { it.id == id } }.toSet()
@@ -289,11 +304,23 @@ fun NotesScreen(nav: Nav) {
                 com.multiapp.ui.SelBar(listOf(
                     com.multiapp.ui.SelAction(Icons.Rounded.FolderOpen, "Ordner") { pickFolder = true },
                     com.multiapp.ui.SelAction(Icons.Rounded.Palette, "Farbe") { pickColor = true },
-                    com.multiapp.ui.SelAction(Icons.Rounded.PushPin, if (allPinned) "Lösen" else "Anheften") {
+                    com.multiapp.ui.SelAction(Icons.Rounded.PushPin, if (allPinned) "Lösen" else "Anheften", key = "pin") {
                         pickedNotes.forEach { Store.upsertNote(it.copy(pinned = !allPinned)) }
                         picked = emptySet()
                     },
-                ), title = pickedNotes.singleOrNull()?.displayTitle ?: "${pickedNotes.size} Notizen")
+                    run {
+                        val allArch = pickedNotes.all { it.archived }
+                        com.multiapp.ui.SelAction(if (allArch) Icons.Rounded.Unarchive else Icons.Rounded.Archive, if (allArch) "Zurückholen" else "Archivieren", key = "arch") {
+                            val ids = pickedNotes.map { it.id }
+                            pickedNotes.forEach { Store.upsertNote(it.copy(archived = !allArch)) }
+                            picked = emptySet()
+                            com.multiapp.ui.Undo.show(if (allArch) "Aus dem Archiv geholt" else if (ids.size == 1) "Archiviert" else "${ids.size} Notizen archiviert") {
+                                ids.forEach { id -> Store.notes.firstOrNull { it.id == id }?.let { Store.upsertNote(it.copy(archived = allArch)) } }
+                            }
+                        }
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.SaveAlt, "Als Datei speichern", key = "save") { saveFiles = pickedNotes; picked = emptySet() },
+                ), title = pickedNotes.singleOrNull()?.displayTitle ?: "${pickedNotes.size} Notizen", kind = "notes")
             }
         },
         topBar = {
@@ -310,6 +337,7 @@ fun NotesScreen(nav: Nav) {
                 },
                 shareEnabled = pickedNotes.any { !it.locked },
                 onSelectAll = { picked = list.map { it.id }.toSet() },
+                onRange = { picked = com.multiapp.ui.fillRange(list.map { it.id }, picked) },
                 onDelete = {
                     val ids = picked.toList()
                     ids.forEach { Store.deleteNote(it) }
@@ -332,7 +360,7 @@ fun NotesScreen(nav: Nav) {
                         onClick = { importMenu = false; pickDir.launch(null) })
                     DropdownMenuItem(text = { Text("Aus anderer App übernehmen …") }, leadingIcon = { Icon(Icons.Rounded.MoveToInbox, null) },
                         onClick = { importMenu = false; foreign = true })
-                    if (Store.noteTrash.isNotEmpty()) DropdownMenuItem(text = { Text("Papierkorb (${Store.noteTrash.size})") },
+                    DropdownMenuItem(text = { Text(if (Store.noteTrash.isEmpty()) "Papierkorb" else "Papierkorb (${Store.noteTrash.size})") },
                         leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { importMenu = false; trashView = true })
                     HelpMenuItem(Mod.NOTIZEN) { importMenu = false }
                 }
@@ -381,7 +409,7 @@ fun NotesScreen(nav: Nav) {
             LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(listOf(ALL) + Store.folders) { f ->
                     // long-press a folder chip: Umbenennen, Löschen (the notes stay)
-                    com.multiapp.ui.LongChip(folder == f, if (f == ALL) f else "$f (${Store.notes.count { it.folder == f }})",
+                    com.multiapp.ui.LongChip(folder == f, if (f == ALL) f else "$f (${Store.notes.count { it.folder == f && !it.archived }})",
                         onLong = if (f == ALL) null else ({ folderMenu = f }),
                         menu = {
                             if (f != ALL) DropdownMenu(folderMenu == f, { folderMenu = null }) {
@@ -394,12 +422,14 @@ fun NotesScreen(nav: Nav) {
                             }
                         }) { folder = f }
                 }
+                val archN = Store.notes.count { it.archived }
+                if (archN > 0 || folder == ARCH) item { com.multiapp.ui.LongChip(folder == ARCH, "Archiv ($archN)", leading = Icons.Rounded.Archive) { folder = ARCH } }
                 item { com.multiapp.ui.LongChip(false, "Ordner", leading = Icons.Rounded.Add) { newFolder = true } }
             }
             if (list.isEmpty()) {
                 if (q.isNotEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.Search, MaterialTheme.colorScheme.primary, "Keine Treffer", "Keine Notiz enthält „${search?.trim()}“.")
                 else com.multiapp.ui.EmptyState(Icons.Rounded.StickyNote2, Mod.NOTIZEN.color, "Noch keine Notizen",
-                    if (folder == ALL) "Tippe auf +, um eine Notiz, Checkliste oder Foto-Notiz anzulegen." else "In „$folder“ liegt noch nichts.")
+                    if (folder == ARCH) "Im Archiv liegt nichts mehr." else if (folder == ALL) "Tippe auf +, um eine Notiz, Checkliste oder Foto-Notiz anzulegen." else "In „$folder“ liegt noch nichts.")
             }
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(if (Store.look.notesView == 0) 2 else 1),
@@ -526,10 +556,11 @@ private fun NoteCard(n: Note, selected: Boolean = false, selecting: Boolean = fa
     val fg = (if (colored) noteFg(n) else null) ?: MaterialTheme.colorScheme.onSurface
     val lines = when (look.notePreview) { 0 -> 1; 1 -> 3; else -> Int.MAX_VALUE }
     val big = look.notesView == 2
+    // picked: smaller with a frame, the same shrink as every grid (SelShrink)
+    com.multiapp.ui.SelShrink(selected, Modifier.fillMaxWidth()) {
     Surface(
         shape = rs(16), color = bg, contentColor = fg,
-        // picked: a bit smaller with a frame, like a picked picture in every grid
-        modifier = Modifier.fillMaxWidth().scale(if (selected) .94f else 1f)
+        modifier = Modifier.fillMaxWidth()
             .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f), rs(16))
             .clip(rs(16)).combinedClickable(onClick = onClick, onLongClick = onLong),
     ) {
@@ -566,9 +597,10 @@ private fun NoteCard(n: Note, selected: Boolean = false, selecting: Boolean = fa
             }
         }
     }
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClose: () -> Unit) {
     val ctx = LocalContext.current
@@ -594,9 +626,15 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
     var delMemo by remember { mutableStateOf(false) }
     var viewPhoto by remember(n.id) { mutableStateOf<String?>(null) }
     var findReplace by remember { mutableStateOf(false) }
+    var fontDlg by remember { mutableStateOf(false) }
+    var saveFile by remember { mutableStateOf(false) }
     val alive = remember(n.id) { java.util.concurrent.atomic.AtomicBoolean(true) }
     val photoScope = rememberCoroutineScope()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    // checklist: the line that gets the keyboard next (after Enter), and the ⠿ order mode
+    var focusAt by remember(n.id) { mutableStateOf(-1) }
+    var arrange by remember(n.id) { mutableStateOf(false) }
+    val reorder = remember(n.id) { com.multiapp.ui.ReorderState() }
     // Undo/redo while editing: snapshots of (title, body, items), taken after a short pause in typing.
     val undo = remember(n.id) { mutableStateListOf<Triple<String, String, List<Step>>>() }
     val redo = remember(n.id) { mutableStateListOf<Triple<String, String, List<Step>>>() }
@@ -633,7 +671,10 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         onDispose { alive.set(false); owner.lifecycle.removeObserver(obs); save() }
     }
     BackHandler { close() }
+    BackHandler(enabled = arrange) { arrange = false }
     if (findReplace) FindReplaceDialog(body, onDismiss = { findReplace = false }) { body = it; findReplace = false }
+    if (fontDlg) NoteFontDialog(n.font, n.textSize, onDismiss = { fontDlg = false }) { f, sz -> fontDlg = false; put(current().copy(font = f, textSize = sz)) }
+    if (saveFile) SaveNotesAsFile(listOf(current())) { saveFile = false }
 
     // more photos: camera (full size) or gallery; on a locked note they are encrypted right after (NoteVault.seal)
     fun addPhotos(paths: List<String>) {
@@ -713,6 +754,15 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                             menu = false; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, text = { Text("In Ordner verschieben") }, onClick = { menu = false; folderDlg = true })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TextFields, null) }, text = { Text("Schrift …") }, onClick = { menu = false; fontDlg = true })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.SaveAlt, null) }, text = { Text("Als Datei speichern") }, onClick = { menu = false; save(); saveFile = true })
+                        DropdownMenuItem(leadingIcon = { Icon(if (n.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive, null) },
+                            text = { Text(if (n.archived) "Aus dem Archiv holen" else "Archivieren") }, onClick = {
+                                menu = false
+                                val arch = !n.archived
+                                put(current().copy(archived = arch))
+                                if (arch) { toast(ctx, "Archiviert: bleibt unter „Archiv“"); close() }
+                            })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Dashboard, null) }, text = { Text("Als Vorlage speichern") }, onClick = { menu = false; saveTpl = current().title.ifBlank { current().displayTitle } })
                         if (Store.prefs.noteVersions && !n.locked) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.History, null) }, text = { Text("Frühere Versionen") }, onClick = { menu = false; versions = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Löschen") }, onClick = { menu = false; confirmDel = true })
@@ -804,30 +854,43 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             if (transcribing) Text("Text zum Sprachmemo wird erkannt …", Modifier.padding(horizontal = 20.dp),
                 style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = .7f))
             TextField(title, { title = it }, Modifier.fillMaxWidth(), placeholder = { Text("Titel") },
-                textStyle = MaterialTheme.typography.headlineSmall, colors = fieldColors)
+                textStyle = noteTextStyle(MaterialTheme.typography.headlineSmall, n.font, 0), colors = fieldColors)
             if (n.checklist) {
-                items.forEachIndexed { i, s ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
-                        androidx.compose.material3.IconToggleButton(checked = s.done,
-                            onCheckedChange = { items = items.toMutableList().also { it[i] = s.copy(done = !s.done) }; save() }) {
-                            Icon(if (s.done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, "Erledigt", tint = fg)
+                // Enter jumps into the new line; long-press a box shows ⠿ to drag lines into another order
+                Column(Modifier.reorderArea(reorder, arrange) { from, to -> items = items.moved(from, to); save() }) {
+                    items.forEachIndexed { i, s ->
+                        val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+                        LaunchedEffect(focusAt, items.size) { if (focusAt == i) { runCatching { fr.requestFocus() }; focusAt = -1 } }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.reorderRow(reorder, i, items.size)
+                            .background(if (reorder.dragging == i) fg.copy(alpha = .12f) else Color.Transparent).padding(start = 4.dp)) {
+                            if (arrange) Icon(Icons.Rounded.DragIndicator, "Verschieben", Modifier.padding(horizontal = 12.dp), tint = fg.copy(alpha = .7f))
+                            else Box(Modifier.size(48.dp).clip(CircleShape).combinedClickable(
+                                onClick = { items = items.toMutableList().also { it[i] = s.copy(done = !s.done) }; save() },
+                                onLongClick = { com.multiapp.data.Feel.tick(ctx); focus.clearFocus(); arrange = true }), contentAlignment = Alignment.Center) {
+                                Icon(if (s.done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, "Erledigt", tint = fg)
+                            }
+                            if (arrange) Text(s.title.ifBlank { "Eintrag" }, Modifier.weight(1f).padding(vertical = 16.dp),
+                                style = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (s.done) TextDecoration.LineThrough else null),
+                                color = if (s.title.isBlank()) fg.copy(alpha = .5f) else fg)
+                            else TextField(
+                                s.title, { v -> items = items.toMutableList().also { it[i] = s.copy(title = v) } }, Modifier.weight(1f).focusRequester(fr),
+                                colors = fieldColors, singleLine = true, placeholder = { Text("Eintrag") },
+                                textStyle = noteTextStyle(MaterialTheme.typography.bodyLarge, n.font, n.textSize).copy(textDecoration = if (s.done) TextDecoration.LineThrough else null),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                keyboardActions = KeyboardActions(onNext = { items = items.toMutableList().also { it.add(i + 1, Step("")) }; focusAt = i + 1 }),
+                            )
+                            if (!arrange) IconButton(onClick = { items = items.toMutableList().also { it.removeAt(i) } }) { Icon(Icons.Rounded.Close, "Entfernen", tint = fg.copy(alpha = .6f)) }
                         }
-                        TextField(
-                            s.title, { v -> items = items.toMutableList().also { it[i] = s.copy(title = v) } }, Modifier.weight(1f),
-                            colors = fieldColors, singleLine = true, placeholder = { Text("Eintrag") },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (s.done) TextDecoration.LineThrough else null),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            keyboardActions = KeyboardActions(onNext = { items = items.toMutableList().also { it.add(i + 1, Step("")) } }),
-                        )
-                        IconButton(onClick = { items = items.toMutableList().also { it.removeAt(i) } }) { Icon(Icons.Rounded.Close, "Entfernen", tint = fg.copy(alpha = .6f)) }
                     }
                 }
-                TextButton(onClick = { items = items + Step("") }, modifier = Modifier.padding(start = 8.dp)) {
+                if (arrange) TextButton(onClick = { arrange = false }, modifier = Modifier.padding(start = 8.dp)) {
+                    Icon(Icons.Rounded.Check, null); Text("Reihenfolge fertig")
+                } else TextButton(onClick = { items = items + Step(""); focusAt = items.lastIndex }, modifier = Modifier.padding(start = 8.dp)) {
                     Icon(Icons.Rounded.Add, null); Text("Eintrag hinzufügen")
                 }
             } else {
                 TextField(body, { body = it }, Modifier.fillMaxWidth().heightIn(min = 400.dp), placeholder = { Text("Notiz") },
-                    colors = fieldColors, textStyle = MaterialTheme.typography.bodyLarge, visualTransformation = readHighlight("note:${n.id}"))
+                    colors = fieldColors, textStyle = noteTextStyle(MaterialTheme.typography.bodyLarge, n.font, n.textSize), visualTransformation = readHighlight("note:${n.id}"))
             }
             Spacer(Modifier.height(40.dp))
         }
@@ -937,6 +1000,7 @@ fun PasswordDialog(title: String, confirm: Boolean, onDismiss: () -> Unit, onOk:
 }
 
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TemplatePicker(onDismiss: () -> Unit, onPick: (NoteTemplate) -> Unit) {
     AlertDialog(
@@ -946,7 +1010,11 @@ private fun TemplatePicker(onDismiss: () -> Unit, onPick: (NoteTemplate) -> Unit
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 val list = remember { com.multiapp.data.ByUse.sort(com.multiapp.data.ByUse.TPL, Templates.all()) { it.name } }
                 list.filter { it in Templates.all() }.forEach { t ->
-                    Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TPL, t.name); onPick(t) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                    // own templates: long-press = menu with Löschen (no button on the row, picked 14A)
+                    var tMenu by remember { mutableStateOf(false) }
+                    Box {
+                    Row(Modifier.fillMaxWidth().clip(rs(12)).combinedClickable(onLongClick = if (t.builtin) null else ({ tMenu = true })) {
+                        com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TPL, t.name); onPick(t) }.padding(vertical = 10.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (t.checklist) Icons.Rounded.Checklist else Icons.Rounded.Edit, null, Modifier.size(20.dp))
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -955,7 +1023,13 @@ private fun TemplatePicker(onDismiss: () -> Unit, onPick: (NoteTemplate) -> Unit
                             Text(preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
-                        if (!t.builtin) IconButton(onClick = { Templates.delete(t) }) { Icon(Icons.Rounded.Delete, "Vorlage löschen") }
+                    }
+                    DropdownMenu(tMenu, { tMenu = false }) {
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Vorlage löschen") }, onClick = {
+                            tMenu = false; Templates.delete(t)
+                            com.multiapp.ui.Undo.show("In den Papierkorb gelegt") { Store.templates.add(t); Store.save() }
+                        })
+                    }
                     }
                 }
                 Text("Eigene Vorlagen: Notiz öffnen › ⋮ › Als Vorlage speichern", style = MaterialTheme.typography.bodySmall,
@@ -1008,44 +1082,25 @@ private fun VersionsSheet(n: Note, onDismiss: () -> Unit, onRestore: (Note) -> U
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotesTrash(onClose: () -> Unit) {
-    var confirmAll by remember { mutableStateOf(false) }
-    var purge by remember { mutableStateOf<Note?>(null) }
-    BackHandler { onClose() }
-    LaunchedEffect(Store.noteTrash.size) { if (Store.noteTrash.isEmpty()) onClose() }
-    Scaffold(topBar = {
-        androidx.compose.material3.TopAppBar(
-            title = { com.multiapp.ui.TitleText("Papierkorb") },
-            navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
-            actions = { TextButton(onClick = { confirmAll = true }) { Text("Leeren") } },
-        )
-    }) { pad ->
-        androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-            item {
-                Text("Wird nach 30 Tagen endgültig gelöscht",
-                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall)
-            }
-            items(Store.noteTrash.toList(), key = { it.first.id }) { (note, t) ->
-                val left = (30 - ((System.currentTimeMillis() - t) / 86_400_000L)).coerceAtLeast(0)
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(note.displayTitle, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(if (note.locked) "Gesperrt · noch $left Tage" else (if (note.checklist) note.items.joinToString(", ") { it.title } else note.body).replace("\n", " ").take(60) + " · noch $left Tage",
-                            maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    }
-                    TextButton(onClick = { Store.restoreNote(note.id) }) { Text("Wiederherstellen") }
-                    IconButton(onClick = { purge = note }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
-                }
+    // the same bin as everywhere (picked 4A–6A): cards like the notes, long-press selects, tap shows the note
+    val recs = Store.noteTrash.toList().map { (note, t) ->
+        val left = (30 - ((System.currentTimeMillis() - t) / 86_400_000L)).coerceAtLeast(0).toInt()
+        BinRecord(note.id, note.displayTitle,
+            if (note.locked) "Gesperrt" else (if (note.checklist) note.items.joinToString(", ") { it.title } else note.body).replace("\n", " ").take(60), t, left)
+    }
+    RecordBin("Papierkorb", recs, onBack = onClose,
+        onRestore = { ids -> ids.forEach { Store.restoreNote(it) } },
+        onForever = { ids -> ids.forEach { Store.purgeNote(it) } },
+    ) { id ->
+        val n = Store.noteTrash.firstOrNull { it.first.id == id }?.first
+        if (n != null) Column {
+            Text(n.displayTitle, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(vertical = 8.dp))
+            when {
+                n.locked -> Text("Gesperrte Notiz: nach dem Wiederherstellen mit dem Passwort öffnen.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                n.checklist -> n.items.forEach { Text((if (it.done) "☑ " else "☐ ") + it.title, Modifier.padding(vertical = 2.dp)) }
+                else -> Text(n.body)
             }
         }
-    }
-    purge?.let { p ->
-        ConfirmDialog("Endgültig löschen?", "„${p.displayTitle}“ kann danach nicht wiederhergestellt werden.", onDismiss = { purge = null }) {
-            Store.purgeNote(p.id); purge = null
-        }
-    }
-    if (confirmAll) ConfirmDialog("Papierkorb leeren?", "${Store.noteTrash.size} Notizen werden endgültig gelöscht.", "Leeren", { confirmAll = false }) {
-        Store.noteTrash.map { it.first.id }.forEach { Store.purgeNote(it) }; confirmAll = false
     }
 }
 

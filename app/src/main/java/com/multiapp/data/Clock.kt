@@ -78,7 +78,8 @@ data class ClockTimer(
     val done: Boolean = false,
 ) {
     val running get() = endAt != null
-    fun remaining(now: Long = System.currentTimeMillis()): Long = endAt?.let { it - now } ?: left
+    /** [endAt] is in [Clock.mono] time, so a changed phone clock doesn't make the timer jump. */
+    fun remaining(now: Long = Clock.mono()): Long = endAt?.let { it - now } ?: left
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("label", label).put("total", total).put("left", left).put("done", done)
         .apply { endAt?.let { put("endAt", it) } }
@@ -105,7 +106,7 @@ object Clock {
     val places = mutableStateListOf<Place>()
 
     // ---- stopwatch ----
-    /** start of the running part (wall clock ms), null = stopped */
+    /** start of the running part ([mono] ms), null = stopped */
     var swStart by mutableStateOf<Long?>(null)
     /** time collected before the running part */
     var swAcc by mutableStateOf(0L)
@@ -147,6 +148,7 @@ object Clock {
     fun load(ctx: Context, force: Boolean = false) {
         if (loaded && !force) return
         loaded = true
+        if (bootWall == null) initBoot(ctx)
         val text = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("json", null)
         val o = text?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
         fromJson(o)
@@ -327,5 +329,32 @@ object Clock {
 
     // ---------------------------------------------------------------- stopwatch
 
-    fun swElapsed(now: Long = System.currentTimeMillis()): Long = swAcc + (swStart?.let { now - it } ?: 0L)
+    fun swElapsed(now: Long = mono()): Long = swAcc + (swStart?.let { now - it } ?: 0L)
+
+    // ---------------------------------------------------------------- time that doesn't jump
+
+    /** Wall clock at boot, kept for this boot, so [mono] runs on even when the phone's clock is set or synced. */
+    private var bootWall: Long? = null
+
+    private fun bootBase(): Long = bootWall ?: (System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime())
+
+    /**
+     * Time for timers and the stopwatch: like the wall clock (ms), but counted from boot, so a time change
+     * (network sync, summer time, set by hand) doesn't make them jump.
+     */
+    fun mono(): Long = bootBase() + android.os.SystemClock.elapsedRealtime()
+
+    /** A [mono] time as elapsedRealtime (for AlarmManager). */
+    fun toElapsed(m: Long): Long = m - bootBase()
+
+    /** A [mono] time as wall clock (for notifications and "fertig um"). */
+    fun toWall(m: Long): Long = m - mono() + System.currentTimeMillis()
+
+    private fun initBoot(ctx: Context) {
+        val sp = ctx.getSharedPreferences(PREFS + "_boot", Context.MODE_PRIVATE)
+        val count = runCatching { android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT) }.getOrDefault(-1)
+        val stored = sp.getLong("wall", Long.MIN_VALUE)
+        bootWall = if (count >= 0 && sp.getInt("count", -2) == count && stored != Long.MIN_VALUE) stored
+        else (System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()).also { sp.edit().putInt("count", count).putLong("wall", it).apply() }
+    }
 }

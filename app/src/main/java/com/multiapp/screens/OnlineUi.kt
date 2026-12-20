@@ -79,6 +79,9 @@ fun OnlineContent() {
     OnlineRow("Titelbilder online suchen", "Für Comics, Manga und Bücher ohne echtes Titelbild in den Dateien: AniList, MangaDex, Open Library, nur im WLAN. Gesendet wird nur der Titel.",
         Store.prefs.coverWeb, false) { setPrefs(Store.prefs.copy(coverWeb = it)); if (!it) com.multiapp.data.OnlineCovers.clear(ctx) }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    OnlineRow("Cloud-Ordner in Dateien", "Eine Karte „Cloud“ in Dateien für Ordner von OneDrive, Dropbox, Nextcloud … Die Verbindung macht die jeweilige App, Multi-App nutzt nur Androids Auswahl.",
+        Store.prefs.cloudOn, false) { setPrefs(Store.prefs.copy(cloudOn = it)) }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
     Text("Texterkennung und QR-Codes laufen immer komplett auf dem Handy. Die Statistik-Meldung der Google-Bibliothek dafür ist ausgebaut: nichts geht ins Internet.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
     Text("Cloud-Sicherung (Google Drive, Dropbox, OneDrive, Nextcloud, eigener Server) richtest du unter Sicherung ein. Sie ist aus, bis du einen Auftrag anlegst.",

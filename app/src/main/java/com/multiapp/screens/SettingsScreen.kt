@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings as SysSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,6 +78,7 @@ fun PermissionsContent() {
     val cal = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++; Store.calVersion++ }
     val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val contacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++; Store.calVersion++ }
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++ }
     androidx.compose.runtime.key(tick) {
             PermRow("Kalender", "Termine lesen und anlegen (synchron mit Google Kalender)", CalendarRepo.canRead(ctx)) {
                 cal.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
@@ -85,7 +87,7 @@ fun PermissionsContent() {
                 contacts.launch(Manifest.permission.READ_CONTACTS)
             }
             PermRow("Alle Dateien", "Für den Dateimanager und Archive", FileOps.hasAccess()) {
-                runCatching { ctx.startActivity(Intent(SysSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))) }
+                FileOps.askAccess(ctx) { files.launch(FileOps.LEGACY_PERMS) }
             }
             PermRow("Updates installieren", "Damit sich Multi-App selbst aktualisieren kann", ctx.packageManager.canRequestPackageInstalls()) {
                 runCatching { ctx.startActivity(Intent(SysSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))) }
@@ -202,13 +204,10 @@ fun BackupSection() {
         FilledTonalButton(onClick = { if (Store.settings.backupPw) askSavePw = true else save.launch(name) }, modifier = Modifier.weight(1f)) { Text("Jetzt sichern") }
         androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { RestoreButton(modifier = Modifier.fillMaxWidth()) }
     }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Mit Passwort schützen")
-            Text("Die ganze Sicherung wird verschlüsselt (AES-256). Ohne Passwort lässt sie sich nicht wiederherstellen.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        androidx.compose.material3.Switch(Store.settings.backupPw, { Store.settings = Store.settings.copy(backupPw = it); Store.save() })
+    // the shared settings row, so long-press gives „Auf Standard zurücksetzen“ and „Was macht das?“ here too
+    Box(Modifier.padding(top = 4.dp)) {
+        PrefSwitch("Mit Passwort schützen", "Die ganze Sicherung wird verschlüsselt (AES-256). Ohne Passwort lässt sie sich nicht wiederherstellen.",
+            Store.settings.backupPw, def = false) { Store.settings = Store.settings.copy(backupPw = it); Store.save() }
     }
     PhoneMoveButton(Modifier.fillMaxWidth().padding(top = 12.dp))
     Text("Multi-App und alle Daten in einer Datei, zum Installieren und Wiederherstellen auf dem neuen Handy.",
@@ -261,13 +260,8 @@ fun LookSection() {
                 SegmentedButtonDefaults.itemShape(i, 3)) { com.multiapp.ui.FitText(l, group = themeFit) }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Tiefschwarz")
-            Text("Schwarzer Hintergrund im dunklen Design, spart Akku bei OLED", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        androidx.compose.material3.Switch(s.black, { set(s.copy(black = it)) })
+    Box(Modifier.padding(top = 4.dp)) {
+        PrefSwitch("Tiefschwarz", "Schwarzer Hintergrund im dunklen Design, spart Akku bei OLED", s.black, def = false) { set(s.copy(black = it)) }
     }
     Text("Akzentfarbe", Modifier.padding(top = 10.dp, bottom = 6.dp))
     // one row across the full width: every circle the same size, equal gaps, nothing left over at the sides

@@ -73,6 +73,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -197,18 +202,71 @@ private fun ZoomImage(m: Media, onTap: () -> Unit) {
     var scale by remember(m) { mutableFloatStateOf(1f) }
     var ox by remember(m) { mutableFloatStateOf(0f) }
     var oy by remember(m) { mutableFloatStateOf(0f) }
-    Box(Modifier.fillMaxSize()
-        .pointerInput(m) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { if (scale > 1f) { scale = 1f; ox = 0f; oy = 0f } else scale = 2.5f }) }
+    var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val shown = bmp ?: preview
+    val shownNow by androidx.compose.runtime.rememberUpdatedState(shown)
+    // the photo as drawn at 1× (fitted into the screen), to keep its edges at the screen border while zoomed (picked 7B)
+    fun fitted(): androidx.compose.ui.geometry.Size {
+        val b = shownNow ?: return androidx.compose.ui.geometry.Size(box.width.toFloat(), box.height.toFloat())
+        if (box.width == 0 || box.height == 0 || b.width == 0 || b.height == 0) return androidx.compose.ui.geometry.Size(box.width.toFloat(), box.height.toFloat())
+        val k = minOf(box.width.toFloat() / b.width, box.height.toFloat() / b.height)
+        return androidx.compose.ui.geometry.Size(b.width * k, b.height * k)
+    }
+    fun clamp() {
+        val f = fitted()
+        val mx = ((f.width * scale - box.width) / 2f).coerceAtLeast(0f)
+        val my = ((f.height * scale - box.height) / 2f).coerceAtLeast(0f)
+        ox = ox.coerceIn(-mx, mx); oy = oy.coerceIn(-my, my)
+    }
+    /** zoom by [z] around [c] (a point on the screen), so what is under the fingers stays under them */
+    fun zoomAt(z: Float, c: androidx.compose.ui.geometry.Offset, min: Float = .7f) {
+        val ns = (scale * z).coerceIn(min, 8f)
+        val cx = c.x - box.width / 2f; val cy = c.y - box.height / 2f
+        ox = cx - (cx - ox) * (ns / scale); oy = cy - (cy - oy) * (ns / scale)
+        scale = ns
+        if (scale >= 1f) clamp()
+    }
+    /** after letting go below 1×, the photo springs back to fit */
+    fun settle() {
+        if (scale >= 1f) { clamp(); return }
+        val s0 = scale; val x0 = ox; val y0 = oy
+        scope.launch {
+            androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(180)) { t, _ ->
+                scale = s0 + (1f - s0) * t; ox = x0 * (1f - t); oy = y0 * (1f - t)
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().onSizeChanged { box = it }
+        .pointerInput(m) {
+            detectTapGestures(onTap = { onTap() }, onDoubleTap = { p ->
+                if (scale > 1f) {
+                    val s0 = scale; val x0 = ox; val y0 = oy
+                    scope.launch {
+                        androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(200)) { t, _ ->
+                            scale = s0 + (1f - s0) * t; ox = x0 * (1f - t); oy = y0 * (1f - t)
+                        }
+                    }
+                } else zoomAt(2f, p)
+            })
+        }
         .then(if (scale > 1f) Modifier.pointerInput(m, scale > 1f) {
-            detectTransformGestures { _, pan, zoom, _ ->
-                scale = (scale * zoom).coerceIn(1f, 8f)
-                if (scale > 1f) { ox += pan.x; oy += pan.y } else { ox = 0f; oy = 0f }
+            // zoomed: one finger moves the photo (up to its edges), two fingers zoom where they are
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                do {
+                    val e = awaitPointerEvent()
+                    val z = e.calculateZoom(); val pan = e.calculatePan()
+                    if (z != 1f) zoomAt(z, e.calculateCentroid(useCurrent = false))
+                    if (pan != androidx.compose.ui.geometry.Offset.Zero) { ox += pan.x; oy += pan.y; if (scale >= 1f) clamp() }
+                    e.changes.forEach { if (it.positionChanged()) it.consume() }
+                } while (e.changes.any { it.pressed })
+                settle()
             }
         } else Modifier.pointerInput(m) {
             // Not zoomed: only pinching is taken, so a swipe still turns the page
-            awaitEachGesture2 { zoom -> scale = (scale * zoom).coerceIn(1f, 8f) }
+            awaitEachGesture2(onZoom = { z, c -> zoomAt(z, c) }, onEnd = { settle() })
         }), contentAlignment = Alignment.Center) {
-        val shown = bmp ?: preview
         if (shown != null) Image(shown.asImageBitmap(), m.name, Modifier.fillMaxSize().graphicsLayer {
             scaleX = scale; scaleY = scale; translationX = ox; translationY = oy
         }, contentScale = ContentScale.Fit)
@@ -216,17 +274,21 @@ private fun ZoomImage(m: Media, onTap: () -> Unit) {
     }
 }
 
-/** Two-finger pinch without taking one-finger drags (those go to the pager). */
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.awaitEachGesture2(onZoom: (Float) -> Unit) {
+/** Two-finger pinch without taking one-finger drags (those go to the pager); [onZoom] gets the zoom and where the fingers are. */
+internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.awaitEachGesture2(
+    onZoom: (Float, androidx.compose.ui.geometry.Offset) -> Unit, onEnd: () -> Unit = {},
+) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
+        var pinched = false
         do {
             val e = awaitPointerEvent()
             if (e.changes.count { it.pressed } >= 2) {
                 val z = e.calculateZoom()
-                if (z != 1f) { onZoom(z); e.changes.forEach { it.consume() } }
+                if (z != 1f) { pinched = true; onZoom(z, e.calculateCentroid(useCurrent = false)); e.changes.forEach { it.consume() } }
             }
         } while (e.changes.any { it.pressed })
+        if (pinched) onEnd()
     }
 }
 

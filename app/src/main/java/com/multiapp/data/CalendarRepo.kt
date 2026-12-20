@@ -21,6 +21,8 @@ data class Ev(
     val allDay: Boolean,
     val location: String,
     val color: Int,
+    /** calendar the event belongs to (0 = unknown, e.g. birthdays) */
+    val calId: Long = 0,
 ) {
     private val zone: ZoneId get() = if (allDay) ZoneOffset.UTC else ZoneId.systemDefault()
     val startDate: LocalDate get() = Instant.ofEpochMilli(begin).atZone(zone).toLocalDate()
@@ -61,7 +63,7 @@ object CalendarRepo {
         val local = LocalCal.events(from.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
             toExclusive.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
             .filter { !it.endDate.isBefore(from) && !it.startDate.isAfter(lastDay) }
-        val birthdays = Birthdays.events(ctx, from, toExclusive) + local
+        val birthdays = Birthdays.events(ctx, from, toExclusive) + local.filter { LocalCal.ID !in Store.prefs.calHidden }
         if (!canRead(ctx) || offlineOnly(ctx)) return birthdays.sortedWith(compareBy({ !it.allDay }, { it.begin }))
         // widen by a day each side so all-day events (stored in UTC) are not missed
         val s = from.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -78,6 +80,7 @@ object CalendarRepo {
             CalendarContract.Instances.ALL_DAY,
             CalendarContract.Instances.EVENT_LOCATION,
             CalendarContract.Instances.DISPLAY_COLOR,
+            CalendarContract.Instances.CALENDAR_ID,
         )
         val out = mutableListOf<Ev>()
         runCatching {
@@ -85,12 +88,13 @@ object CalendarRepo {
                 "${CalendarContract.Instances.BEGIN} ASC")?.use { c ->
                 while (c.moveToNext()) {
                     out.add(Ev(c.getLong(0), c.getString(1) ?: "(Kein Titel)", c.getLong(2), c.getLong(3),
-                        c.getInt(4) == 1, c.getString(5) ?: "", c.getInt(6)))
+                        c.getInt(4) == 1, c.getString(5) ?: "", c.getInt(6), c.getLong(7)))
                 }
             }
         }
         val last = toExclusive.minusDays(1)
-        return (out.filter { !it.endDate.isBefore(from) && !it.startDate.isAfter(last) } + birthdays)
+        val hidden = Store.prefs.calHidden
+        return (out.filter { !it.endDate.isBefore(from) && !it.startDate.isAfter(last) && it.calId !in hidden } + birthdays)
             .sortedWith(compareBy({ !it.allDay }, { it.begin }))
     }
 
@@ -100,13 +104,17 @@ object CalendarRepo {
     /** System calendars the person can write to, then the offline calendar. */
     fun writableCalendars(ctx: Context): List<Cal> = systemCalendars(ctx) + Cal(LocalCal.ID, LocalCal.NAME, "", "local", LocalCal.COLOR, false)
 
-    private fun systemCalendars(ctx: Context): List<Cal> {
+    /** Every calendar shown on the phone (also read-only ones like holidays), then the offline calendar: for „Kalender auswählen“. */
+    fun allCalendars(ctx: Context): List<Cal> = systemCalendars(ctx, writableOnly = false) + Cal(LocalCal.ID, LocalCal.NAME, "", "local", LocalCal.COLOR, false)
+
+    private fun systemCalendars(ctx: Context, writableOnly: Boolean = true): List<Cal> {
         if (!canRead(ctx) || offlineOnly(ctx)) return emptyList()
         val proj = arrayOf(
             CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.ACCOUNT_NAME,
             CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.Calendars.CALENDAR_COLOR, CalendarContract.Calendars.IS_PRIMARY,
         )
-        val sel = "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ${CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR} AND ${CalendarContract.Calendars.VISIBLE} = 1"
+        val sel = if (writableOnly) "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ${CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR} AND ${CalendarContract.Calendars.VISIBLE} = 1"
+        else "${CalendarContract.Calendars.VISIBLE} = 1"
         val out = mutableListOf<Cal>()
         runCatching {
             ctx.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, proj, sel, null, null)?.use { c ->
@@ -139,10 +147,12 @@ object CalendarRepo {
     data class Full(
         val id: Long, val calId: Long, val title: String, val location: String, val description: String,
         val begin: Long, val end: Long, val allDay: Boolean, val rrule: String?, val color: Int?, val colorKey: String?, val reminders: List<Int>,
+        /** time zone the times are kept in (null = the phone's) */
+        val tz: String? = null,
     )
 
     fun load(ctx: Context, id: Long): Full? = LocalCal.find(id)?.let { e ->
-        Full(e.id, LocalCal.ID, e.title, e.location, e.description, e.begin, e.end, e.allDay, e.rrule, e.color, null, e.reminders)
+        Full(e.id, LocalCal.ID, e.title, e.location, e.description, e.begin, e.end, e.allDay, e.rrule, e.color, null, e.reminders, e.tz)
     } ?: loadSystem(ctx, id)
 
     private fun loadSystem(ctx: Context, id: Long): Full? = runCatching {
@@ -150,7 +160,7 @@ object CalendarRepo {
             CalendarContract.Events.CALENDAR_ID, CalendarContract.Events.TITLE, CalendarContract.Events.EVENT_LOCATION,
             CalendarContract.Events.DESCRIPTION, CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND,
             CalendarContract.Events.DURATION, CalendarContract.Events.ALL_DAY, CalendarContract.Events.RRULE,
-            CalendarContract.Events.EVENT_COLOR, CalendarContract.Events.EVENT_COLOR_KEY,
+            CalendarContract.Events.EVENT_COLOR, CalendarContract.Events.EVENT_COLOR_KEY, CalendarContract.Events.EVENT_TIMEZONE,
         )
         ctx.contentResolver.query(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), proj, null, null, null)?.use { c ->
             if (!c.moveToFirst()) return@use null
@@ -159,7 +169,8 @@ object CalendarRepo {
             val rem = ctx.contentResolver.query(CalendarContract.Reminders.CONTENT_URI, arrayOf(CalendarContract.Reminders.MINUTES),
                 "${CalendarContract.Reminders.EVENT_ID} = ?", arrayOf(id.toString()), null)?.use { r -> buildList { while (r.moveToNext()) add(r.getInt(0)) }.distinct().sorted() } ?: emptyList()
             Full(id, c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "", c.getString(3) ?: "", begin, end, c.getInt(7) == 1,
-                c.getString(8), if (c.isNull(9)) null else c.getInt(9), c.getString(10), rem)
+                c.getString(8), if (c.isNull(9)) null else c.getInt(9), c.getString(10), rem,
+                c.getString(11)?.takeIf { c.getInt(7) != 1 && it != ZoneId.systemDefault().id })
         }
     }.getOrNull()
 
@@ -185,11 +196,14 @@ object CalendarRepo {
         ctx: Context, title: String, location: String, date: LocalDate, start: LocalDateTime?, end: LocalDateTime?, allDay: Boolean,
         description: String = "", endDate: LocalDate = date, calId: Long? = null, reminders: List<Int> = emptyList(), rrule: String? = null,
         color: Int? = null, colorKey: String? = null, editId: Long? = null,
+        /** time zone of [start]/[end] (null = the phone's); ignored for all-day events */
+        tz: String? = null,
         /** gets the id of the saved event (for „Rückgängig“) */
         onId: (Long) -> Unit = {},
     ): String? {
+        val tzId = tz?.let { runCatching { ZoneId.of(it) }.getOrNull() }
         if (calId == LocalCal.ID) {
-            val z = if (allDay) ZoneOffset.UTC else ZoneId.systemDefault()
+            val z = if (allDay) ZoneOffset.UTC else tzId ?: ZoneId.systemDefault()
             val s = if (allDay) date.atStartOfDay(z) else (start ?: date.atTime(9, 0)).atZone(z)
             val e = if (allDay) maxOf(endDate, date).plusDays(1).atStartOfDay(z)
             else (end?.takeIf { it.isAfter(start ?: date.atTime(9, 0)) } ?: (start ?: date.atTime(9, 0)).plusHours(1)).atZone(z)
@@ -197,7 +211,8 @@ object CalendarRepo {
             val rule = if (rrule == null) null else LocalCal.normalizeRule(rrule, s.toInstant().toEpochMilli(), allDay) ?: return LocalCal.UNSUPPORTED
             val newId = editId ?: System.nanoTime()
             LocalCal.save(ctx, LocalEvent(newId, title, location, description, s.toInstant().toEpochMilli(),
-                e.toInstant().toEpochMilli(), allDay, rule, color, reminders, editId?.let { LocalCal.find(it)?.uid }))
+                e.toInstant().toEpochMilli(), allDay, rule, color, reminders, editId?.let { LocalCal.find(it)?.uid },
+                if (allDay) null else tzId?.id))
             onId(newId)
             return null
         }
@@ -212,7 +227,7 @@ object CalendarRepo {
             v.put(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
             v.put(CalendarContract.Events.ALL_DAY, 1)
         } else {
-            val z = ZoneId.systemDefault()
+            val z = tzId ?: ZoneId.systemDefault()
             val s = start ?: date.atTime(9, 0)
             val e = end?.takeIf { it.isAfter(s) } ?: s.plusHours(1)
             s0 = s.atZone(z).toInstant().toEpochMilli()

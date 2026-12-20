@@ -83,6 +83,9 @@ fun VideoStudioHost() {
     }
 }
 
+/** From this size on the GIF editor warns before making it. */
+private const val BIG_GIF = 15L * 1024 * 1024
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GifEditor(items: List<Media>, photos: Boolean, onClose: () -> Unit) {
@@ -98,7 +101,9 @@ private fun GifEditor(items: List<Media>, photos: Boolean, onClose: () -> Unit) 
     var busy by remember { mutableStateOf(false) }
     var prog by remember { mutableFloatStateOf(0f) }
     var view by remember { mutableStateOf<VideoView?>(null) }
-    BackHandler { if (!busy) onClose() }
+    // "Abbrechen" while the GIF is made; checked between frames
+    val stop = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    BackHandler { if (busy) stop.set(true) else onClose() }
     val fps = listOf(10, 15, 20)[fpsI]
     val speed = listOf(.5f, 1f, 2f)[speedI]
     val sec = listOf(.5f, 1f, 2f)[secI]
@@ -110,24 +115,26 @@ private fun GifEditor(items: List<Media>, photos: Boolean, onClose: () -> Unit) 
         val v = view ?: return@LaunchedEffect
         v.seekTo(range.start.toInt()); v.start()
         while (true) {
-            if (v.currentPosition >= range.endInclusive) v.seekTo(range.start.toInt())
+            // also when the part ends at the video's end: the player stops there, so start it again
+            if (v.currentPosition >= range.endInclusive || !v.isPlaying) { v.seekTo(range.start.toInt()); v.start() }
             delay(80)
         }
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(4.dp).then(if (photos) Modifier.statusBarsPadding() else Modifier), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (!busy) onClose() }) { Icon(Icons.Rounded.Close, "Schließen", tint = Color.White) }
+            IconButton(onClick = { if (busy) stop.set(true) else onClose() }) { Icon(Icons.Rounded.Close, "Schließen", tint = Color.White) }
             Text(if (photos) "GIF aus ${items.size} Fotos" else "Als GIF", color = Color.White, fontSize = 18.sp, modifier = Modifier.weight(1f))
             Button(enabled = !busy, onClick = {
-                busy = true; prog = 0f
+                busy = true; prog = 0f; stop.set(false)
                 scope.launch {
                     val bytes = withContext(Dispatchers.IO) {
-                        if (photos) GifMaker.fromPhotos(ctx, items.filter { !it.video }.map { it.uri }, w, sec) { prog = it }
-                        else GifMaker.fromVideo(ctx, m.uri, range.start.toLong(), range.endInclusive.toLong(), w, fps, speed) { prog = it }
+                        if (photos) GifMaker.fromPhotos(ctx, items.filter { !it.video }.map { it.uri }, w, sec, { stop.get() }) { prog = it }
+                        else GifMaker.fromVideo(ctx, m.uri, range.start.toLong(), range.endInclusive.toLong(), w, fps, speed, { stop.get() }) { prog = it }
                     }
+                    if (stop.get()) { busy = false; toast(ctx, "Abgebrochen"); return@launch }
                     val uri = bytes?.let { b -> withContext(Dispatchers.IO) { GifMaker.save(ctx, b, m.name.substringBeforeLast('.') + "_${System.currentTimeMillis() % 100000}.gif") } }
                     busy = false
-                    toast(ctx, if (uri != null) "GIF in Bilder › GIFs gespeichert" else "GIF konnte nicht erstellt werden")
+                    toast(ctx, if (uri != null) "GIF in Bilder › GIFs gespeichert" else "GIF konnte nicht erstellt werden. Versuch es kleiner oder kürzer.")
                     if (uri != null) onClose()
                 }
             }, modifier = Modifier.padding(end = 8.dp)) { Text("GIF erstellen") }
@@ -136,9 +143,10 @@ private fun GifEditor(items: List<Media>, photos: Boolean, onClose: () -> Unit) 
             if (!photos) AndroidView({ c -> VideoView(c).apply { setVideoURI(m.uri); setOnPreparedListener { p -> p.setVolume(0f, 0f) }; view = this } }, Modifier.fillMaxSize())
             else Text("${items.size} Fotos, je ${if (sec < 1f) "½" else sec.toInt().toString()} s, in einer Schleife", color = Color.White)
             if (busy) Column(Modifier.background(Color.Black.copy(alpha = .6f)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("GIF wird erstellt …", color = Color.White)
+                Text("GIF wird erstellt … ${(prog * 100).toInt()} %", color = Color.White)
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxWidth(.6f))
+                androidx.compose.material3.TextButton(onClick = { stop.set(true) }) { Text("Abbrechen") }
             }
         }
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)).navigationBarsPadding().padding(16.dp)
@@ -170,6 +178,15 @@ private fun GifEditor(items: List<Media>, photos: Boolean, onClose: () -> Unit) 
             Text("$frames Bilder, ${w} px breit · etwa ${android.text.format.Formatter.formatShortFileSize(ctx, est)}" +
                 if (frames >= GifMaker.MAX_FRAMES) " · höchstens ${GifMaker.MAX_FRAMES} Bilder" else "",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            // a big GIF: say so before it is made, with the size a smaller choice would have
+            if (est > BIG_GIF) {
+                val smaller = if (size > 0) GifMaker.estimate(frames, GifMaker.WIDTHS[size - 1], GifMaker.WIDTHS[size - 1] * h / w.coerceAtLeast(1)) else null
+                Surface(shape = com.multiapp.ui.rs(12), color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Text("Etwa ${android.text.format.Formatter.formatShortFileSize(ctx, est)}. Das ist groß für ein GIF und dauert länger" +
+                        (smaller?.let { "; „${listOf("Klein", "Mittel", "Groß")[size - 1]}“ wäre ca. ${android.text.format.Formatter.formatShortFileSize(ctx, it)}" } ?: "") + ".",
+                        Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                }
+            }
         }
     }
 }

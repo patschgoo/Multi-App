@@ -154,6 +154,8 @@ object Calc {
     fun fromPaste(text: String, pointDecimal: Boolean = false): String? {
         var s = text.trim().replace(Regex("[\\s\u00A0\u202F']"), "")
             .replace('*', '×').replace('/', '÷').replace(':', '÷').replace('-', '−').replace('–', '−')
+        // scientific notation from other apps: "1e5", "2.5E-3" (not Euler's e times a number)
+        s = Regex("([0-9][0-9.,]*)[eE]([+−]?[0-9])").replace(s) { m -> m.groupValues[1] + "E" + m.groupValues[2].removePrefix("+") }
         s = Regex("[0-9][0-9.,]*").replace(s) { m -> pastedNumber(m.value, pointDecimal) }
         return s.takeIf { it.isNotEmpty() && it.any { c -> c.isDigit() } && it.all { c -> c.isDigit() || c in "+−×÷^(),%!πe²√∛E" } }
     }
@@ -458,6 +460,18 @@ object Units {
             ConvUnit("Bit", "bit", 0.125), ConvUnit("Byte", "B", 1.0), ConvUnit("Kilobyte", "KB", 1e3), ConvUnit("Megabyte", "MB", 1e6),
             ConvUnit("Gigabyte", "GB", 1e9), ConvUnit("Terabyte", "TB", 1e12), ConvUnit("Kibibyte", "KiB", 1024.0),
             ConvUnit("Mebibyte", "MiB", 1048576.0), ConvUnit("Gibibyte", "GiB", 1073741824.0), ConvUnit("Tebibyte", "TiB", 1099511627776.0),
+        )),
+        // picked 10A: the two areas Google Rechner has and Multi-App didn't
+        ConvCategory("Frequenz", listOf(
+            ConvUnit("Hertz", "Hz", 1.0), ConvUnit("Kilohertz", "kHz", 1e3), ConvUnit("Megahertz", "MHz", 1e6),
+            ConvUnit("Gigahertz", "GHz", 1e9), ConvUnit("Umdrehungen pro Minute", "U/min", 1.0 / 60),
+        )),
+        ConvCategory("Datenrate", listOf(
+            ConvUnit("Bit pro Sekunde", "bit/s", 1.0), ConvUnit("Kilobit pro Sekunde", "kbit/s", 1e3),
+            ConvUnit("Megabit pro Sekunde", "Mbit/s", 1e6), ConvUnit("Gigabit pro Sekunde", "Gbit/s", 1e9),
+            ConvUnit("Byte pro Sekunde", "B/s", 8.0), ConvUnit("Kilobyte pro Sekunde", "kB/s", 8e3),
+            ConvUnit("Megabyte pro Sekunde", "MB/s", 8e6), ConvUnit("Gigabyte pro Sekunde", "GB/s", 8e9),
+            ConvUnit("Kibibyte pro Sekunde", "KiB/s", 8.0 * 1024), ConvUnit("Mebibyte pro Sekunde", "MiB/s", 8.0 * 1048576),
         )),
         ConvCategory("Energie", listOf(
             ConvUnit("Joule", "J", 1.0), ConvUnit("Kilojoule", "kJ", 1000.0), ConvUnit("Kalorie", "cal", 4.184),

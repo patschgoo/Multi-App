@@ -107,6 +107,25 @@ object FileTrash {
     private fun names(dir: File) = dir.list()?.toList() ?: emptyList()
 
     /**
+     * Puts a copy of [input] (e.g. a photo before it is replaced by an edited version) into the Papierkorb of the storage
+     * [origPath] is on, listed with that original place. Call off the main thread.
+     */
+    fun keepCopy(ctx: Context, input: java.io.InputStream, origPath: String): Boolean {
+        val orig = File(origPath)
+        val dir = trashIn(volumeRoot(ctx, orig)) ?: trashIn(FileOps.root) ?: return false
+        synchronized(lock) {
+            val dest = ArchiveOps.uniqueFile(dir, orig.name)
+            val ok = runCatching { dest.outputStream().use { input.copyTo(it) }; true }.getOrElse { dest.delete(); false }
+            if (ok) {
+                val e = TrashIndex.Entry(dest.name, System.currentTimeMillis(), orig.absolutePath)
+                write(dir, TrashIndex.reconcile(read(dir), names(dir), System.currentTimeMillis()).filter { it.name != dest.name } + e)
+            }
+            post(ctx)
+            return ok
+        }
+    }
+
+    /**
      * Moves [f] into the Papierkorb of its own storage (instant rename). Falls back to a copy only when the rename fails.
      * Call off the main thread.
      */
@@ -115,6 +134,7 @@ object FileTrash {
         synchronized(lock) {
             val dest = ArchiveOps.uniqueFile(dir, f.name)
             val ok = f.renameTo(dest) || (FileOps.copyRec(f, dest) && f.deleteRecursively())
+            if (ok) scan(ctx, f)
             // A copy that is there (also when deleting the original failed half-way) is listed, so it is shown and purged
             if (dest.exists()) {
                 val e = TrashIndex.Entry(dest.name, System.currentTimeMillis(), f.absolutePath)
@@ -187,17 +207,34 @@ object FileTrash {
         return found.count { runCatching { restore(ctx, it) }.getOrDefault(false) }
     }
 
-    /** Puts [item] back where it was (Download folder when unknown). Call off the main thread. */
-    fun restore(ctx: Context, item: TrashItem): Boolean {
+    /** Where [item] goes back to: its old place, or the Download folder when that is unknown. */
+    fun targetOf(item: TrashItem): File = if (item.orig.isNotEmpty()) File(item.orig) else File(ArchiveOps.downloads, item.name)
+
+    /** True when something with the same name is already at [item]'s old place (then the screen asks, picked 7A). */
+    fun clashes(item: TrashItem): Boolean = targetOf(item).exists()
+
+    /** Media files leave or join the phone's photo/music index right away (Galerie, Musik). */
+    private fun scan(ctx: Context, f: File) {
+        if (FileOps.kind(f) in setOf(Kind.IMAGE, Kind.VIDEO, Kind.AUDIO))
+            runCatching { android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.absolutePath), null, null) }
+    }
+
+    /**
+     * Puts [item] back where it was (Download folder when unknown); a missing folder is made again.
+     * When the name is taken there: [replace] true puts the file that is there into the Papierkorb first, false keeps
+     * both („Name (2)“). Call off the main thread.
+     */
+    fun restore(ctx: Context, item: TrashItem, replace: Boolean = false): Boolean {
         synchronized(lock) {
             val src = item.file
             if (!src.exists()) { forget(item); post(ctx); return false }
-            val target = if (item.orig.isNotEmpty()) File(item.orig) else File(ArchiveOps.downloads, item.name)
+            val target = targetOf(item)
             val parent = target.parentFile ?: FileOps.root
             parent.mkdirs()
-            val dest = ArchiveOps.uniqueFile(parent, target.name)
+            if (replace && target.exists()) moveToTrash(ctx, target)
+            val dest = if (replace && !target.exists()) target else ArchiveOps.uniqueFile(parent, target.name)
             val ok = src.renameTo(dest) || (FileOps.copyRec(src, dest) && src.deleteRecursively())
-            if (ok) forget(item)
+            if (ok) { forget(item); scan(ctx, dest) }
             post(ctx)
             return ok
         }

@@ -107,4 +107,11 @@ class CalcTest {
         assertEquals("3,5", Calc.fromPaste("3.5"))
         assertNull(Calc.fromPaste("hallo"))
     }
+
+    @Test fun pastedScientificNotation() {
+        assertEquals("1E5", Calc.fromPaste("1e5"))
+        assertEquals(0, (Calc.calc(Calc.fromPaste("2.5e-3")!!) as Calc.Out.Ok).v.compareTo(java.math.BigDecimal("0.0025")))
+        // Euler's e without a number after it stays e
+        assertEquals("3e", Calc.fromPaste("3e"))
+    }
 }

@@ -72,6 +72,8 @@ import com.multiapp.ui.rememberSpeech
 import com.multiapp.ui.toast
 import java.time.LocalDate
 import java.time.ZoneId
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 
 /** Set by the quick-settings tile „Sprechen“ (via MainActivity): the start page opens [SpeakAddSheet]. */
 object SpeakRequest {
@@ -200,7 +202,7 @@ fun SpeakAddSheet(nav: Nav, onDismiss: () -> Unit) {
             } else {
                 OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Erkannt") })
                 if (g.parsed.found && mode != 0) {
-                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (mode == 2 && !accepted && !keepWords) {
                             val what = listOfNotNull(g.parsed.date?.let { relDay(it) }, g.parsed.time?.de()).joinToString(" · ")
                             AssistChip({ accepted = true }, label = { Text("${what.ifBlank { "Erkannt" }} übernehmen?") },

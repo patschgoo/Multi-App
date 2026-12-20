@@ -20,6 +20,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Healing
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.SelectAll
@@ -96,6 +101,27 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
     // result of „Testen“: true = in Ordnung, false = beschädigt, with the text
     var tested by remember(file) { mutableStateOf<Pair<Boolean, String>?>(null) }
     var testing by remember(file) { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    // picked 8A/9B: change ZIP/7z in place, turn anything into ZIP/7z, rescue damaged ZIPs (only the real file, not one opened from inside)
+    val arch = rememberArchiveActions()
+    val editable = stack.size == 1 && ArchiveOps.canEdit(file)
+    val isZip = stack.size == 1 && file.extension.equals("zip", true)
+    val addPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val copies = withContext(Dispatchers.IO) {
+                val dir = File(ctx.cacheDir, "archive-add/" + System.nanoTime()).apply { mkdirs() }
+                uris.mapIndexedNotNull { i, u ->
+                    runCatching {
+                        val f = ArchiveOps.uniqueFile(dir, com.multiapp.data.SafeName.of(ArchiveOps.displayName(ctx, u), "datei_$i"))
+                        ctx.contentResolver.openInputStream(u)?.use { ins -> f.outputStream().use { ins.copyTo(it) } }
+                        f
+                    }.getOrNull()
+                }
+            }
+            arch.edit(file, password, copies, prefix, emptyList(), entries.orEmpty()) { copies.firstOrNull()?.parentFile?.deleteRecursively(); reload++ }
+        }
+    }
 
     LaunchedEffect(file, reload) {
         entries = null; error = null
@@ -205,6 +231,8 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
             if (selected.isNotEmpty()) com.multiapp.ui.SelTopBar(
                 selected.size, onClose = { selected = emptySet() },
                 onSelectAll = { selected = items.map { it.path }.toSet() },
+                onRange = { selected = com.multiapp.ui.fillRange(items.map { it.path }, selected) },
+                onInvert = { selected = items.map { it.path }.toSet() - selected },
             ) else TopAppBar(
                 navigationIcon = { IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = {
@@ -220,22 +248,36 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
                     }
                     IconButton(enabled = entries != null && !testing, onClick = { test() }) { Icon(Icons.Rounded.FactCheck, "Testen") }
                     TextButton(enabled = entries != null, onClick = { extract(null) }) { Text("Alles entpacken") }
+                    if (stack.size == 1) Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                        androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                            if (editable) androidx.compose.material3.DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Add, null) },
+                                text = { Text(if (prefix.isEmpty()) "Dateien hinzufügen …" else "Dateien hier hinzufügen …") },
+                                enabled = entries != null && !ArchiveJob.running,
+                                onClick = { menu = false; runCatching { addPicker.launch(arrayOf("*/*")) } })
+                            androidx.compose.material3.DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Transform, null) }, text = { Text("Umwandeln in ZIP oder 7z …") },
+                                onClick = { menu = false; arch.askConvert = file to password })
+                            if (isZip) androidx.compose.material3.DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Healing, null) }, text = { Text("Reparieren") },
+                                onClick = { menu = false; arch.repair(file, password) { onExtracted(it) } })
+                        }
+                    }
                 },
             )
         },
         bottomBar = {
             // the main action for picked entries sits below, like in Dateien
             if (selected.isNotEmpty()) com.multiapp.ui.SelBar(listOf(
-                com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "Entpacken") { extract(selected) },
-            ), title = selected.singleOrNull()?.substringAfterLast('/') ?: "${selected.size} Einträge")
+                com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "Entpacken", key = "extract") { extract(selected) },
+            ) + if (editable) listOf(
+                com.multiapp.ui.SelAction(Icons.Rounded.Delete, "Aus dem Archiv entfernen", key = "remove") {
+                    val gone = chosen(selected); selected = emptySet()
+                    arch.edit(file, password, emptyList(), prefix, gone, all) { reload++ }
+                },
+            ) else emptyList(), title = selected.singleOrNull()?.substringAfterLast('/') ?: "${selected.size} Einträge", kind = "archive")
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (ArchiveJob.running) {
-                LinearProgressIndicator(progress = { ArchiveJob.progress }, Modifier.fillMaxWidth())
-                Text(ArchiveJob.detail, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            }
+            ArchiveProgress()
             tested?.let { (ok, text) ->
                 Surface(shape = com.multiapp.ui.rs(16), color = if (ok) Color(0xFF1E5631) else MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -254,6 +296,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
                 error != null -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(error!!, color = MaterialTheme.colorScheme.error)
                     Button(onClick = { extract(null) }, modifier = Modifier.padding(top = 12.dp)) { Text("Trotzdem entpacken") }
+                    if (isZip) TextButton(onClick = { arch.repair(file, password) { onExtracted(it) } }, modifier = Modifier.padding(top = 4.dp)) { Text("Reparieren") }
                 }
                 entries == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (!askPw) CircularProgressIndicator() }
                 items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Leer") }
@@ -294,6 +337,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
         }
     }
 
+    ArchiveDialogs(arch) { onExtracted(it) }
     if (askPw) {
         var pw by remember { mutableStateOf("") }
         AlertDialog(

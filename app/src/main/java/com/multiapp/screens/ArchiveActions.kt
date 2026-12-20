@@ -99,6 +99,54 @@ class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope
             }
         }
     }
+
+    /** archive waiting for the „Umwandeln“ dialog (picked 8A) */
+    var askConvert by mutableStateOf<Pair<File, String?>?>(null)
+
+    /** Turns [f] into a new ZIP or 7z next to it (also RAR); the original stays. */
+    fun convert(f: File, pw: String?, fmt: PackFormat, newPw: String?, done: (File) -> Unit = {}) {
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.convert(ctx, f, pw, fmt, newPw) } }
+            r.onSuccess { d -> toast(ctx, "Umgewandelt: ${d.name}"); done(d) }.onFailure { e ->
+                when (e) {
+                    is NeedsPassword -> askPw = f to { p -> convert(f, p, fmt, newPw, done) }
+                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = f to { p -> convert(f, p, fmt, newPw, done) } }
+                    is com.multiapp.data.ArchiveCancelled -> toast(ctx, "Abgebrochen")
+                    else -> toast(ctx, "Umwandeln fehlgeschlagen: " + ErrorText.of(e))
+                }
+            }
+        }
+    }
+
+    /** Rescues the readable files of a damaged ZIP into „Name (repariert).zip“ (picked 9B). */
+    fun repair(f: File, pw: String? = null, done: (File) -> Unit = {}) {
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.repairZip(f, pw) } }
+            r.onSuccess { (d, n) -> toast(ctx, "$n Dateien gerettet: ${d.name}"); done(d) }.onFailure { e ->
+                when (e) {
+                    is com.multiapp.data.ArchiveCancelled -> toast(ctx, "Abgebrochen")
+                    else -> toast(ctx, "Reparieren ging nicht: " + ErrorText.of(e))
+                }
+            }
+        }
+    }
+
+    /** Adds files to / removes entries from a ZIP or 7z (picked 8A); the old archive is kept in the Papierkorb. */
+    fun edit(f: File, pw: String?, add: List<File>, inside: String, remove: List<ArchiveOps.Entry>, all: List<ArchiveOps.Entry>, done: () -> Unit = {}) {
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.edit(ctx, f, pw, add, inside, remove, all) } }
+            r.onSuccess {
+                toast(ctx, if (add.isNotEmpty()) "Hinzugefügt · alte Fassung im Papierkorb" else "Entfernt · alte Fassung im Papierkorb"); done()
+            }.onFailure { e ->
+                when (e) {
+                    is NeedsPassword -> askPw = f to { p -> edit(f, p, add, inside, remove, all, done) }
+                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = f to { p -> edit(f, p, add, inside, remove, all, done) } }
+                    is com.multiapp.data.ArchiveCancelled -> { toast(ctx, "Abgebrochen"); done() }
+                    else -> toast(ctx, "Ändern fehlgeschlagen: " + ErrorText.of(e))
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -109,10 +157,45 @@ fun rememberArchiveActions(): ArchiveActions {
 }
 
 @Composable
-fun ArchiveDialogs(a: ArchiveActions) {
+fun ArchiveDialogs(a: ArchiveActions, onDone: (File) -> Unit = {}) {
     a.askPw?.let { (f, then) ->
         PasswordDialog("Passwort für ${f.name}", confirm = false, onDismiss = { a.askPw = null }) { pw -> a.askPw = null; then(pw) }
     }
+    a.askConvert?.let { (f, pw) ->
+        ConvertDialog(f, onDismiss = { a.askConvert = null }) { fmt, newPw -> a.askConvert = null; a.convert(f, pw, fmt, newPw, onDone) }
+    }
+}
+
+/** „Umwandeln“: into ZIP or 7z, optionally with a new password. Creating RAR is not possible (no free library can write it). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun ConvertDialog(f: File, onDismiss: () -> Unit, onOk: (PackFormat, String?) -> Unit) {
+    var fmt by remember { mutableStateOf(if (f.extension.equals("zip", true)) PackFormat.SEVEN_Z else PackFormat.ZIP) }
+    var usePw by remember { mutableStateOf(false) }
+    var pw by remember { mutableStateOf("") }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${f.name} umwandeln") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(PackFormat.ZIP, PackFormat.SEVEN_Z).forEach { p ->
+                        androidx.compose.material3.FilterChip(fmt == p, { fmt = p }, label = { Text(p.label) })
+                    }
+                }
+                Text("Das neue Archiv kommt neben das alte: ${ArchiveOps.baseName(f)}.${fmt.ext}. Das alte bleibt.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Mit Passwort schützen", Modifier.weight(1f))
+                    androidx.compose.material3.Switch(usePw, { usePw = it })
+                }
+                if (usePw) androidx.compose.material3.OutlinedTextField(pw, { pw = it }, label = { Text("Passwort") }, singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+            }
+        },
+        confirmButton = { TextButton(enabled = !usePw || pw.isNotEmpty(), onClick = { onOk(fmt, if (usePw) pw else null) }) { Text("Umwandeln") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
 }
 
 /**
@@ -293,5 +376,25 @@ fun archiveTileText(): String {
         e != null && (opened == null || e.time >= opened.value) -> "${e.name} · ${relTimeShort(e.time)}"
         opened != null -> "${File(opened.key).name} · ${relTimeShort(opened.value)}"
         else -> "RAR, 7z, ZIP entpacken"
+    }
+}
+
+
+/** The running unpack / pack / test with its progress and „Abbrechen“ (picked 6A); half-done files are removed. */
+@androidx.compose.runtime.Composable
+fun ArchiveProgress() {
+    if (!ArchiveJob.running) return
+    androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.weight(1f)) {
+            androidx.compose.material3.Text(ArchiveJob.title, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            androidx.compose.material3.LinearProgressIndicator(progress = { ArchiveJob.progress }, modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 4.dp))
+            if (ArchiveJob.detail.isNotEmpty()) androidx.compose.material3.Text(ArchiveJob.detail, style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.material3.TextButton(onClick = { ArchiveJob.cancel() }, enabled = !ArchiveJob.cancelled) {
+            androidx.compose.material3.Text(if (ArchiveJob.cancelled) "Wird abgebrochen …" else "Abbrechen")
+        }
     }
 }

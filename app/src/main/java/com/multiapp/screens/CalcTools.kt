@@ -55,6 +55,10 @@ import java.time.Period
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.text.style.TextAlign
 
 /** Standard VAT rates (and reduced rates) per country, as of 2025/2026. */
 val VAT_RATES: Map<String, List<Double>> = mapOf(
@@ -104,18 +108,31 @@ private fun NumField(label: String, v: String, suffix: String = "", modifier: Mo
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun ResultCard(rows: List<Pair<String, String>>, big: Int = rows.lastIndex) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = rs(18), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             rows.forEachIndexed { i, (k, v) ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // tap or long-press a value to copy it
+                Row(Modifier.fillMaxWidth().clip(rs(8)).combinedClickable(onClick = { copyValue(ctx, v) }, onLongClick = { copyValue(ctx, v) }),
+                    verticalAlignment = Alignment.CenterVertically) {
                     Text(k, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer)
-                    Text(v, fontSize = if (i == big) 24.sp else 17.sp, fontWeight = if (i == big) FontWeight.Bold else FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Box(Modifier.weight(1f)) {
+                        com.multiapp.ui.FitText(v, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = if (i == big) 24.sp else 17.sp, fontWeight = if (i == big) FontWeight.Bold else FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer, textAlign = TextAlign.End)
+                    }
                 }
             }
         }
     }
+}
+
+private fun copyValue(ctx: android.content.Context, v: String) {
+    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+        .setPrimaryClip(android.content.ClipData.newPlainText("Rechner", v))
+    com.multiapp.ui.toast(ctx, "Kopiert: $v")
 }
 
 @Composable
@@ -310,14 +327,20 @@ private fun AgeTool() {
 /** Words in a formula are its inputs: "Strecke / 100 * Verbrauch * Preis" asks for Strecke, Verbrauch, Preis. */
 fun formulaVars(expr: String): List<String> =
     Regex("[A-Za-zÄÖÜäöüß_][A-Za-zÄÖÜäöüß_0-9]*").findAll(expr).map { it.value }
-        .filter { it.lowercase() !in setOf("sin", "cos", "tan", "ln", "log", "sqrt", "pi", "e", "π") }.distinct().toList()
+        .filter { it.lowercase() !in FORMULA_WORDS }.distinct().toList()
+
+/** Words a formula may use that are not inputs. */
+private val FORMULA_WORDS = setOf("sin", "cos", "tan", "asin", "acos", "atan", "abs", "ln", "log", "sqrt", "pi", "e", "π")
 
 fun formulaEval(expr: String, values: Map<String, Double>): Double? {
-    var s = expr
+    // in a formula "1.19" and "1,19" both mean the decimal number (there are no thousands dots in formulas)
+    var s = expr.replace('.', ',')
     formulaVars(expr).sortedByDescending { it.length }.forEach { v ->
         val x = values[v] ?: return null
         s = s.replace(Regex("(?<![A-Za-zÄÖÜäöüß_0-9])${Regex.escape(v)}(?![A-Za-zÄÖÜäöüß_0-9])"), "(" + Calc.format(x).replace(".", "") + ")")
     }
+    val w = "(?<![A-Za-zÄÖÜäöüß_0-9])"
+    s = s.replace(Regex("${w}(?i:sqrt)"), "√").replace(Regex("${w}(?i:pi)(?![A-Za-zÄÖÜäöüß_0-9])"), "π")
     return Calc.eval(s.replace(" ", ""))
 }
 

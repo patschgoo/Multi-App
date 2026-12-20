@@ -66,6 +66,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         com.multiapp.data.Speaker.syncSelectRead(this)
         runCatching { com.multiapp.data.AppIcons.ensure(this) }
         com.multiapp.data.Setup.init(this)
+        // the last queue, title and place come back paused, with the mini player (picked 17B)
+        runCatching { com.multiapp.data.Music.restore(this) }
         com.multiapp.data.CloudBackup.schedule(this)
         Thread { runCatching { com.multiapp.data.FileOps.purgeTrash(applicationContext) } }.start()
         // decrypted Tresor copies and tool work files never outlive an app start

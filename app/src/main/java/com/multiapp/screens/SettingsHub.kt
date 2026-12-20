@@ -111,7 +111,7 @@ private val groups: List<SetGroup> = listOf(
         },
         content = { Section("Kalender") { CalendarPrefs() } }),
     SetGroup("tasks", "Aufgaben und Notizen", Icons.Rounded.TaskAlt, Color(0xFF2E7D5B), "aufgaben",
-        listOf("Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Erledigte Aufgaben löschen", "Papierkorb für Notizen", "Versionen", "Notizen-Ansicht", "Vorschau", "Sortierung"),
+        listOf("Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Erledigte Aufgaben löschen", "Wischen", "Papierkorb für Notizen", "Versionen", "Notizen-Ansicht", "Vorschau", "Sortierung"),
         summary = { "Datum im Titel ${onOff(Store.prefs.dateParse != 0)} · Versionen ${onOff(Store.prefs.noteVersions)}" },
         content = { Section("Aufgaben") { TasksPrefs() }; Section("Notizen") { NotesPrefs() } }),
     SetGroup("files", "Dateien", Icons.Rounded.Folder, Color(0xFFD9622B), "dateien",
@@ -174,6 +174,21 @@ private val groups: List<SetGroup> = listOf(
             }
         }),
 )
+
+/** Settings matching [q] for the start page's search (picked 15A): group key, the matching word, the group's title. */
+internal fun settingsHits(q: String): List<Triple<String, String, String>> {
+    val t = q.trim(); if (t.isEmpty()) return emptyList()
+    val byTerm = groups.flatMap { g -> (listOf(g.title) + g.terms).filter { it.contains(t, true) }.map { Triple(g.key, it, g.title) } }
+    // help tips that lead to a settings page ("Hinführen"), found by their title or text
+    val byHelp = com.multiapp.data.Help.jumps.mapNotNull { (k, v) ->
+        val key = v.second.removePrefix("set:").takeIf { v.second.startsWith("set:") } ?: return@mapNotNull null
+        val g = groups.firstOrNull { it.key == key } ?: return@mapNotNull null
+        val tip = k.substringAfter('/')
+        val text = com.multiapp.data.Help.topics.firstOrNull { it.key == k.substringBefore('/') }?.tips?.firstOrNull { it.first == tip }?.second.orEmpty()
+        if (tip.contains(t, true) || com.multiapp.data.Help.plain(text).contains(t, true)) Triple(g.key, tip, g.title) else null
+    }
+    return (byTerm + byHelp).distinctBy { it.first + "|" + it.second.lowercase() }
+}
 
 /** Opens a settings group from elsewhere (e.g. a "Zur Einstellung" button in the help). */
 object SettingsNav { var page by mutableStateOf<String?>(null) }

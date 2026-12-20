@@ -83,14 +83,14 @@ object CatQuery {
         Cat.DOWNLOADS -> "0" to emptyList()
     }
 
-    /** Files in Download and up to two folders below, newest first (hidden files left out). */
+    /** Files in Download and up to two folders below, newest first (hidden files left out). All of them are sorted, then cut. */
     private fun downloads(limit: Int): List<File> =
         ArchiveOps.downloads.walkTopDown().maxDepth(3).onEnter { !it.name.startsWith(".") }
-            .filter { it.isFile && !it.name.startsWith(".") }.take(5000).toList()
-            .sortedByDescending { it.lastModified() }.take(limit)
+            .filter { it.isFile && !it.name.startsWith(".") }.toList()
+            .map { it to it.lastModified() }.sortedByDescending { it.second }.take(limit).map { it.first }
 
-    /** Files of a category, newest first (largest first for [Cat.LARGE]). App-private folders are left out. */
-    fun files(ctx: Context, c: Cat, limit: Int = 2000): List<File> {
+    /** Files of a category, newest first (largest first for [Cat.LARGE]). App-private folders are left out. All of them unless [limit] (picked 3A). */
+    fun files(ctx: Context, c: Cat, limit: Int = Int.MAX_VALUE): List<File> {
         if (c == Cat.DOWNLOADS) return runCatching { downloads(limit) }.getOrDefault(emptyList())
         val (sel, args) = where(c)
         val order = if (c == Cat.LARGE) "${MediaStore.Files.FileColumns.SIZE} DESC" else "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
@@ -109,7 +109,7 @@ object CatQuery {
     }
 
     fun count(ctx: Context, c: Cat): Int {
-        if (c == Cat.DOWNLOADS) return runCatching { downloads(5000).size }.getOrDefault(0)
+        if (c == Cat.DOWNLOADS) return runCatching { downloads(Int.MAX_VALUE).size }.getOrDefault(0)
         val (sel, args) = where(c)
         return runCatching {
             ctx.contentResolver.query(MediaStore.Files.getContentUri("external"), arrayOf(MediaStore.Files.FileColumns._ID),

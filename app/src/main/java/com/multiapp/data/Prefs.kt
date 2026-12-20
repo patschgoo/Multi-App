@@ -54,6 +54,8 @@ data class Prefs(
     val evCalendar: Long = -1,
     /** Which events: 0 phone calendar, 1 only Multi-App (offline), 2 both; -1 = not chosen yet (see CalendarRepo.mode) */
     val calMode: Int = -1,
+    /** calendars hidden in Multi-App (views, widgets, search); the phone's calendar app is not changed */
+    val calHidden: Set<Long> = emptySet(),
 
     // ---- calculator ----
     val vatCountry: String = Locale.getDefault().country.ifBlank { "DE" },
@@ -69,6 +71,15 @@ data class Prefs(
     val purgeDone: Boolean = false,
     /** task sort per list name: 0 Wichtig+Fällig (default), 1 Fälligkeit, 2 Alphabet, 3 Neueste zuerst, 4 Älteste zuerst */
     val taskSort: Map<String, Int> = emptyMap(),
+    /** swiping a task row (picked 11C): "done", "important", "myday", "trash" or "none" for each direction */
+    val taskSwipeRight: String = "done",
+    val taskSwipeLeft: String = "important",
+    /** colour (ARGB) and emoji per task list name */
+    val listColor: Map<String, Int> = emptyMap(),
+    val listEmoji: Map<String, String> = emptyMap(),
+    /** list groups: list name → group name, and the groups in their order */
+    val listGroup: Map<String, String> = emptyMap(),
+    val taskGroups: List<String> = emptyList(),
 
     // ---- gallery ----
     /** favourite photos and videos (file paths) */
@@ -99,6 +110,9 @@ data class Prefs(
     // ---- behaviour (consistency pass) ----
     /** back from a Dateien category (Audio, Dokumente …) goes straight to the start page instead of the Dateien start */
     val catBackStart: Boolean = false,
+    /** sort of the plain file lists in categories and „Zuletzt“ (0 name, 1 date, 2 size, 3 type); folders keep their own */
+    val catSort: Int = 1,
+    val catDesc: Boolean = true,
     /** Uhr and Rechner open on the tab used last (Audio and Galerie have their own choice) */
     val lastTabs: Boolean = false,
     val clockTab: Int = 0,
@@ -152,6 +166,11 @@ data class Prefs(
     val moveTargets: List<String> = emptyList(),
     /** own front actions of the selection bar per area and kind ("files:vid" -> ["gif", "trim", "move"]) */
     val selBars: Map<String, List<String>> = emptyMap(),
+    /** Apps sichern: own folder for exported APKs (picked 11A); empty = Download/Apps apks */
+    val apkDir: String = "",
+    /** Dateien › Cloud (picked 13A): off until turned on (online is opt-in); folders granted through Android's picker (tree uris) */
+    val cloudOn: Boolean = false,
+    val cloudDirs: List<String> = emptyList(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -162,22 +181,29 @@ data class Prefs(
         .put("schoolHol", schoolHol).put("holOnline", holOnline).put("ownPeriodsOn", ownPeriodsOn)
         .put("periods", JSONArray(periods.map { JSONObject().put("n", it.name).put("f", it.from).put("t", it.to).put("c", it.color) }))
         .put("evRem", JSONArray(evReminders)).put("allDayRem", allDayRem).put("evDur", evDuration).put("evCal", evCalendar).put("calMode", calMode)
+        .put("calHidden", JSONArray(calHidden.map { it.toString() }))
         .put("vatCountry", vatCountry)
         .put("formulas", JSONArray(formulas.map { JSONObject().put("n", it.name).put("e", it.expr) }))
         .put("bookmarks", JSONArray(bookmarks)).put("ownViewers", ownViewers)
         .put("purgeDone", purgeDone)
         .put("taskSort", JSONObject().also { o -> taskSort.forEach { (k, v) -> o.put(k, v) } })
+        .put("taskSwipeRight", taskSwipeRight).put("taskSwipeLeft", taskSwipeLeft)
+        .put("listColor", JSONObject().also { o -> listColor.forEach { (k, v) -> o.put(k, v) } })
+        .put("listEmoji", JSONObject().also { o -> listEmoji.forEach { (k, v) -> o.put(k, v) } })
+        .put("listGroup", JSONObject().also { o -> listGroup.forEach { (k, v) -> o.put(k, v) } })
+        .put("taskGroups", JSONArray(taskGroups))
         .put("galFav", JSONArray(galFav.toList())).put("galHidden", JSONArray(galHidden.toList()))
         .put("galCols", galCols).put("galSort", galSort)
         .put("galStart", galStart).put("galLastTab", galLastTab).put("qrDesign", qrDesign)
         .put("coverWeb", coverWeb).put("coverWebOk", coverWebOk).put("bookPics", bookPics).put("chapterPic", chapterPic)
-        .put("catBackStart", catBackStart).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("calcMem", calcMem).put("showSensitive", showSensitive)
+        .put("catBackStart", catBackStart).put("catSort", catSort).put("catDesc", catDesc).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("calcMem", calcMem).put("showSensitive", showSensitive)
         .put("scan", scan.toJson())
         .put("catAsFiles", JSONArray(catAsFiles.toList())).put("galVideoRow", galVideoRow).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
         .put("shotApps", shotApps).put("shotIcon", shotIcon).put("shotSeen", shotSeen).put("shotRead", shotRead).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
         .put("filesParts", JSONArray(filesParts)).put("filesTiles", JSONArray(filesTiles)).put("filesHidden", JSONArray(filesHidden.toList()))
         .put("filesPerRow", filesPerRow).put("filesTools", filesTools).put("filesRecent", filesRecent).put("filesCounts", filesCounts).put("filesCompact", filesCompact)
         .put("byUse", JSONArray(byUse.toList())).put("moveTargets", JSONArray(moveTargets))
+        .put("apkDir", apkDir).put("cloudOn", cloudOn).put("cloudDirs", JSONArray(cloudDirs))
         .put("selBars", JSONObject().also { o -> selBars.forEach { (k, v) -> o.put(k, JSONArray(v)) } })
         .put("useCount", JSONObject().also { o -> useCount.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
         .put("usePins", JSONObject().also { o -> usePins.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
@@ -215,6 +241,7 @@ data class Prefs(
                 evDuration = o.optInt("evDur", d.evDuration),
                 evCalendar = o.optLong("evCal", d.evCalendar),
                 calMode = o.optInt("calMode", d.calMode),
+                calHidden = strs("calHidden")?.mapNotNull { it.toLongOrNull() }?.toSet() ?: d.calHidden,
                 vatCountry = o.optString("vatCountry", d.vatCountry),
                 formulas = o.optJSONArray("formulas")?.let { a ->
                     (0 until a.length()).map { a.getJSONObject(it) }.map { Formula(it.optString("n"), it.optString("e")) }
@@ -223,6 +250,12 @@ data class Prefs(
                 ownViewers = o.optBoolean("ownViewers", d.ownViewers),
                 purgeDone = o.optBoolean("purgeDone", d.purgeDone),
                 taskSort = o.optJSONObject("taskSort")?.let { t -> t.keys().asSequence().associateWith { t.optInt(it) } } ?: d.taskSort,
+                taskSwipeRight = o.optString("taskSwipeRight", d.taskSwipeRight),
+                taskSwipeLeft = o.optString("taskSwipeLeft", d.taskSwipeLeft),
+                listColor = o.optJSONObject("listColor")?.let { t -> t.keys().asSequence().associateWith { t.optInt(it) } } ?: d.listColor,
+                listEmoji = o.optJSONObject("listEmoji")?.let { t -> t.keys().asSequence().associateWith { t.optString(it) } } ?: d.listEmoji,
+                listGroup = o.optJSONObject("listGroup")?.let { t -> t.keys().asSequence().associateWith { t.optString(it) } } ?: d.listGroup,
+                taskGroups = strs("taskGroups") ?: d.taskGroups,
                 galFav = strs("galFav")?.toSet() ?: d.galFav,
                 galHidden = strs("galHidden")?.toSet() ?: d.galHidden,
                 galCols = o.optInt("galCols", d.galCols).coerceIn(2, 6),
@@ -235,6 +268,8 @@ data class Prefs(
                 bookPics = o.optBoolean("bookPics", d.bookPics),
                 chapterPic = o.optInt("chapterPic", d.chapterPic).coerceIn(0, 1),
                 catBackStart = o.optBoolean("catBackStart", d.catBackStart),
+                catSort = o.optInt("catSort", d.catSort).coerceIn(0, 3),
+                catDesc = o.optBoolean("catDesc", d.catDesc),
                 lastTabs = o.optBoolean("lastTabs", d.lastTabs),
                 clockTab = o.optInt("clockTab", d.clockTab).coerceIn(0, 4),
                 calcTab = o.optInt("calcTab", d.calcTab).coerceIn(0, 3),
@@ -263,6 +298,9 @@ data class Prefs(
                 useCount = intMaps(o.optJSONObject("useCount")),
                 usePins = intMaps(o.optJSONObject("usePins")),
                 moveTargets = strs("moveTargets") ?: d.moveTargets,
+                apkDir = o.optString("apkDir", d.apkDir),
+                cloudOn = o.optBoolean("cloudOn", d.cloudOn),
+                cloudDirs = strs("cloudDirs") ?: d.cloudDirs,
                 selBars = o.optJSONObject("selBars")?.let { a -> a.keys().asSequence().associateWith { k -> a.optJSONArray(k)?.let { j -> (0 until j.length()).map { j.optString(it) } } ?: emptyList() } } ?: d.selBars,
             )
         }

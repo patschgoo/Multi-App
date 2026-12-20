@@ -63,11 +63,23 @@ object CopyJob {
     /** Names in [dir] that clash with [files]. */
     fun conflicts(files: List<File>, dir: File): List<File> = files.filter { File(dir, it.name).exists() && it.parentFile?.canonicalPath != dir.canonicalPath }
 
+    /** Jobs started while another one runs: they wait and run one after the other. */
+    private class Waiting(val files: List<File>, val dir: File, val move: Boolean, val decide: (File) -> Conflict)
+    private val queue = java.util.concurrent.ConcurrentLinkedQueue<Waiting>()
+    /** how many jobs wait after the running one */
+    var queued by mutableIntStateOf(0)
+        private set
+
     fun start(ctx: Context, files: List<File>, dir: File, move: Boolean, decide: (File) -> Conflict) {
-        if (running) return
         val app = ctx.applicationContext
+        // a second copy/move while one runs is queued instead of dropped
+        if (running) { queue.add(Waiting(files, dir, move, decide)); queued = queue.size; return }
+        runJob(app, files, dir, move, decide)
+    }
+
+    private fun runJob(app: Context, files: List<File>, dir: File, move: Boolean, decide: (File) -> Conflict) {
         running = true; paused = false; cancel = false; progress = 0f; done = 0; failed = 0; secondsLeft = null
-        title = "${files.size} Elemente ${if (move) "verschieben" else "kopieren"} nach ${dir.name}"
+        title = "${if (files.size == 1) "1 Element" else "${files.size} Elemente"} ${if (move) "verschieben" else "kopieren"} nach ${dir.name}"
         runCatching { app.startForegroundService(Intent(app, CopyService::class.java)) }
         scope.launch {
             val total = files.sumOf { FileOps.folderSize(it) }.coerceAtLeast(1)
@@ -93,23 +105,35 @@ object CopyJob {
                         // Folders are merged, files replaced safely (see transfer)
                         Conflict.REPLACE, Conflict.MERGE -> {}
                     }
-                } else if (dest.canonicalPath == f.canonicalPath) dest = ArchiveOps.uniqueFile(dir, f.name)
+                } else if (dest.canonicalPath == f.canonicalPath) {
+                    // moving into the folder it is already in: nothing to do (no "(2)" copy); copying there makes a copy
+                    if (move) { done++; tick(FileOps.folderSize(f)); continue }
+                    dest = ArchiveOps.uniqueFile(dir, f.name)
+                }
                 current = f.name
                 val ok = transfer(app, f, dest, move, rule, ::tick)
                 if (ok) done++ else failed++
             }
-            running = false; paused = false; current = ""
-            finished++
-            Store.app.let { a -> a.stopService(Intent(a, CopyService::class.java)) }
+            val wasCancelled = cancel
             val nm = app.getSystemService(NotificationManager::class.java)
-            if (cancel) nm.cancel(CopyService.ID)
+            if (wasCancelled) nm.cancel(CopyService.ID)
             else nm.notify(CopyService.ID + 1, NotificationCompat.Builder(app, CopyService.CH).setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setContentTitle(if (failed == 0) "Fertig: $done Elemente" else "Fertig: $done Elemente, $failed fehlgeschlagen").setContentText(dir.absolutePath)
                 .setAutoCancel(true).build())
+            finished++
+            // the next waiting job (cancelling stops only the running one)
+            val next = queue.poll()
+            queued = queue.size
+            if (next != null) { runJob(app, next.files, next.dir, next.move, next.decide); return@launch }
+            running = false; paused = false; current = ""
+            Store.app.let { a -> a.stopService(Intent(a, CopyService::class.java)) }
         }
     }
 
     fun cancel() { cancel = true; paused = false }
+
+    /** Cancels the running job and every waiting one. */
+    fun cancelAll() { queue.clear(); queued = 0; cancel() }
 
     /** Hidden name next to [dest] that a copy is written to first; only a finished copy gets the real name. */
     private fun partFile(dest: File) = File(dest.parentFile, ".${dest.name}.multiapp-part")

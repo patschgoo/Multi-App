@@ -157,6 +157,8 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     val u = Docs.user
     val vols = remember { runCatching { Volumes.all(ctx) }.getOrDefault(emptyList()) }
     var refresh by remember { mutableIntStateOf(0) }
+    // moved/copied files: the list follows once the job is done
+    LaunchedEffect(com.multiapp.data.CopyJob.finished) { if (com.multiapp.data.CopyJob.finished > 0) refresh++ }
     val raw by produceState<List<File>?>(null, refresh) { value = withContext(Dispatchers.IO) { CatQuery.files(ctx, Cat.DOCS, limit = 5000) } }
     LaunchedEffect(raw) { raw?.let { l -> withContext(Dispatchers.IO) { runCatching { DocIndex.update(ctx, l) } } } }
     val infos by produceState<List<DocInfo>?>(null, raw) {
@@ -178,6 +180,9 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     var menu by remember { mutableStateOf(false) }
     var tagFor by remember { mutableStateOf<File?>(null) }
     var moveTo by remember { mutableStateOf<List<File>?>(null) }
+    var copyTo by remember { mutableStateOf<List<File>?>(null) }
+    var renaming by remember { mutableStateOf<File?>(null) }
+    var details by remember { mutableStateOf<File?>(null) }
     // long-press selects (as in every list); the bars on top and below act on the selection
     var picked by remember { mutableStateOf(setOf<File>()) }
     var askTrash by remember { mutableStateOf(false) }
@@ -218,6 +223,8 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     fun clearFilters() { storage = "Alle"; type = "Alle"; size = "Alle"; sel = SEL_ALL }
     BackHandler(enabled = filtered && search == null && !showAll) { clearFilters() }
 
+    var binOpen by remember { mutableStateOf(false) }
+    if (binOpen) { FileBin(BinScope.DOCS, onBack = { binOpen = false }); return }
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -233,6 +240,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                         if (ok.isNotEmpty()) FileOps.share(ctx, ok)
                     },
                     onSelectAll = { picked = shown.map { it.f }.toSet() },
+                    onRange = { picked = com.multiapp.ui.fillRange(shown.map { it.f }, picked) },
                     onDelete = { askTrash = true },
                     menu = { close ->
                         com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); picked = shown.map { it.f }.toSet() - picked }
@@ -269,6 +277,8 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                                 scope.launch { withContext(Dispatchers.IO) { DocIndex.clear(ctx); raw?.let { DocIndex.update(ctx, it) } } }
                             }
                             DropdownMenuItem(text = { Text("Als Dateiliste") }, leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, onClick = { menu = false; onFiles() })
+                            // this area's part of the one Papierkorb (picked 8A)
+                            com.multiapp.ui.MenuLine("Papierkorb", Icons.Rounded.Delete) { menu = false; binOpen = true }
                             HelpMenuItem(Mod.DATEIEN) { menu = false }
                         }
                     }
@@ -290,11 +300,14 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                     com.multiapp.ui.SelAction(Icons.AutoMirrored.Rounded.Label, "Tags", enabled = one != null, key = "tags") { one?.let { tagFor = it }; picked = emptySet() },
                     com.multiapp.ui.SelAction(Icons.Rounded.Lock, "Tresor") { picked = emptySet(); nav.jump(Mod.TRESOR, "add:" + pl.joinToString("\n") { it.absolutePath }) },
                     com.multiapp.ui.SelAction(Icons.Rounded.DriveFileMove, "Verschieben nach …", key = "move") { moveTo = pl; picked = emptySet() },
+                    com.multiapp.ui.SelAction(Icons.Rounded.FileCopy, "Kopieren nach …", key = "copy") { copyTo = pl; picked = emptySet() },
+                    com.multiapp.ui.SelAction(Icons.Rounded.DriveFileRenameOutline, "Umbenennen", enabled = one != null, key = "rename") { renaming = one; picked = emptySet() },
+                    com.multiapp.ui.SelAction(Icons.Rounded.Info, "Details", enabled = one != null, key = "details") { details = one },
                     com.multiapp.ui.SelAction(Icons.Rounded.FolderOpen, "In Dateien", enabled = one != null, key = "show") { picked = emptySet(); one?.parentFile?.let(onDir) },
-                    if (sens) com.multiapp.ui.SelAction(Icons.Rounded.DoNotDisturbOn, "Nicht sensibel") {
+                    if (sens) com.multiapp.ui.SelAction(Icons.Rounded.DoNotDisturbOn, "Nicht sensibel", key = "sens") {
                         picked = emptySet(); val ps = pl.map { it.absolutePath }
                         Docs.change(ctx) { it.copy(notSensitive = it.notSensitive + ps, markedSensitive = it.markedSensitive - ps.toSet()) }
-                    } else com.multiapp.ui.SelAction(Icons.Rounded.Key, "Als sensibel markieren") {
+                    } else com.multiapp.ui.SelAction(Icons.Rounded.Key, "Als sensibel markieren", key = "sens") {
                         picked = emptySet(); val ps = pl.map { it.absolutePath }
                         Docs.change(ctx) { it.copy(markedSensitive = it.markedSensitive + ps, notSensitive = it.notSensitive - ps.toSet()) }
                     },
@@ -306,6 +319,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            CopyProgress()
             if (DocIndex.building && DocIndex.total > 20) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                     Text("Suchverzeichnis wird aufgebaut … ${DocIndex.done} von ${DocIndex.total}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -405,6 +419,9 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
 
     tagFor?.let { f -> TagDialog(f) { tagFor = null } }
     moveTo?.let { l -> MoveToSheet(l, true, onDismiss = { moveTo = null }) }
+    copyTo?.let { l -> MoveToSheet(l, false, onDismiss = { copyTo = null }) }
+    renaming?.let { f -> RenameFileDialog(f, onDismiss = { renaming = null }) { refresh++ } }
+    details?.let { f -> PropertiesSheet(f) { details = null } }
     // Dokumente asks first, with the same question as Galerie; then „Rückgängig“ as everywhere
     if (askTrash) com.multiapp.ui.TrashAskDialog(picked.size, { askTrash = false }) {
         askTrash = false; val l = picked.toList(); picked = emptySet()

@@ -115,6 +115,8 @@ fun SearchScreen(nav: Nav, start: String = "", onClose: () -> Unit) {
     }
 }
 
+private fun startOfToday(): Long = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
 private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit): List<Hit> {
     val l = q.lowercase()
     val out = mutableListOf<Hit>()
@@ -134,6 +136,44 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
         .sortedBy { it.done }.take(20).forEach { t ->
             out += Hit(Mod.AUFGABEN, t.title, (if (t.done) "Erledigt · " else "") + t.list) { go(Mod.AUFGABEN, "open:${t.id}") }
         }
+    val calAt = out.size
+    // Gewohnheiten, Wecker, Timer, Countdowns, Rechner-Verlauf and Einstellungen (picked 15A); shown after the calendar
+    val extra = mutableListOf<Hit>()
+    // a kind's name ("Wecker", "Timer" …) lists all of that kind, from the third letter on
+    fun kind(w: String) = l.length >= 3 && w.startsWith(l)
+    Store.habits.filter { it.name.lowercase().contains(l) || kind("gewohnheit") }.take(10).forEach { h ->
+        extra += Hit(Mod.AUFGABEN, (h.emoji.takeIf { it.isNotBlank() }?.let { "$it " } ?: "") + h.name,
+            "Gewohnheit" + (if (h.paused) " · pausiert" else "")) { go(Mod.AUFGABEN, "habits") }
+    }
+    runCatching { com.multiapp.data.Clock.load(ctx) }
+    com.multiapp.data.Clock.alarms.filter { a ->
+        a.label.lowercase().contains(l) || "%d:%02d".format(a.hour, a.minute).contains(l) || "%02d:%02d".format(a.hour, a.minute).contains(l) || kind("wecker")
+    }.take(10).forEach { a ->
+        extra += Hit(Mod.UHR, a.label.ifBlank { "Wecker" }, "Wecker · %02d:%02d".format(a.hour, a.minute) + (if (a.on) "" else " · aus")) { go(Mod.UHR, "alarm:${a.id}") }
+    }
+    com.multiapp.data.Clock.timers.filter { t -> t.label.lowercase().contains(l) || kind("timer") }.take(10).forEach { t ->
+        extra += Hit(Mod.UHR, t.label.ifBlank { "Timer" }, "Timer · " + com.multiapp.data.Clock.fmtDuration(t.total) + (if (t.running) " · läuft" else "")) { go(Mod.UHR, "tab:2") }
+    }
+    // the start page's countdowns (trips, holidays, picked events)
+    withContext(Dispatchers.IO) {
+        runCatching { com.multiapp.data.Countdown.items(ctx, Store.settings.countdownIds, 20) }.getOrDefault(emptyList())
+            .filter { it.ev.title.lowercase().contains(l) || kind("countdown") }.forEach { c ->
+                extra += Hit(Mod.KALENDER, "⏳ " + c.ev.title, "Countdown · " + c.label) { go(Mod.KALENDER, "event:${c.ev.id}:${c.ev.begin}") }
+            }
+    }
+    // Rechner-Verlauf: newest first; tapping opens the Rechner
+    Store.calcHistory.asReversed().filter { it.lowercase().contains(l) || com.multiapp.data.Calc.show(it).lowercase().contains(l) }.take(10).forEach { e ->
+        extra += Hit(Mod.RECHNER, com.multiapp.data.Calc.show(e).replace('\n', ' '), "Rechner-Verlauf") { go(Mod.RECHNER, "") }
+    }
+    // Einstellungen by name, search word or help text; opens the matching page
+    settingsHits(q).take(10).forEach { (key, term, title) ->
+        extra += Hit(Mod.EINSTELLUNGEN, term, if (term == title) "Einstellungen" else "Einstellungen › $title") {
+            close(); SettingsNav.page = key; nav.fromSearch(Mod.EINSTELLUNGEN, null, q)
+        }
+    }
+    // Calendar hits (offline calendar, birthdays, the phone's calendar) are put in one list, nearest first:
+    // from now on forward, then the past going back (picked 15A)
+    val cal = mutableListOf<Pair<Long, Hit>>()
     // Offline calendar (Multi-App, nur auf diesem Handy): next date of each matching event, else the last one
     val now0 = System.currentTimeMillis(); val year0 = 365L * 86_400_000L
     val dayFmt = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.GERMANY).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
@@ -143,13 +183,14 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
             val occ = LocalCal.occurrences(e, now0 - year0, now0 + year0)
             val b = occ.firstOrNull { it + (e.end - e.begin) > now0 } ?: occ.lastOrNull() ?: e.begin
             val sub = (if (e.allDay) dayFmt.format(Date(b)) else timeFmt.format(Date(b))) + (e.location.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
-            out += Hit(Mod.KALENDER, e.title.ifBlank { "Termin" }, sub) { go(Mod.KALENDER, "event:${e.id}:$b") }
+            cal += b to Hit(Mod.KALENDER, e.title.ifBlank { "Termin" }, sub) { go(Mod.KALENDER, "event:${e.id}:$b") }
         }
     // Events and files need the content resolver
     withContext(Dispatchers.IO) {
         // Birthdays from the contacts (when shown in the calendar)
         Birthdays.search(ctx, q).take(10).forEach { (name, d) ->
-            out += Hit(Mod.KALENDER, "🎂 $name", "Geburtstag · " + d.format(java.time.format.DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMAN))) {
+            val at = d.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            cal += at to Hit(Mod.KALENDER, "🎂 $name", "Geburtstag · " + d.format(java.time.format.DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMAN))) {
                 go(Mod.KALENDER, "day:${d.toEpochDay()}")
             }
         }
@@ -159,16 +200,24 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
                 ContentUris.appendId(it, now - year); ContentUris.appendId(it, now + year); it.appendPath(q)
             }.build()
             val fmt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.GERMANY)
+            // each event once, at its occurrence nearest to now (the next one, else the last one)
+            val best = LinkedHashMap<Long, Pair<Triple<String, Long, String?>, Long>>()
             ctx.contentResolver.query(uri, arrayOf(CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE,
-                CalendarContract.Instances.BEGIN, CalendarContract.Instances.EVENT_LOCATION), null, null,
-                "${CalendarContract.Instances.BEGIN} DESC")?.use { c ->
-                var n = 0
-                while (c.moveToNext() && n < 20) {
-                    val id = c.getLong(0); n++
-                    out += Hit(Mod.KALENDER, c.getString(1) ?: "Termin", fmt.format(Date(c.getLong(2))) + (c.getString(3)?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")) {
-                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id))) }
-                            .onFailure { toast(ctx, "Keine Kalender-App zum Öffnen gefunden") }
-                    }
+                CalendarContract.Instances.BEGIN, CalendarContract.Instances.EVENT_LOCATION, CalendarContract.Instances.END), null, null,
+                "${CalendarContract.Instances.BEGIN} ASC")?.use { c ->
+                var rows = 0
+                while (c.moveToNext() && rows < 500) {
+                    rows++
+                    val id = c.getLong(0); val old = best[id]
+                    // in time order: a past occurrence gives way to a later one, the first one not over yet stays
+                    if (old == null || old.second <= now) best[id] = Triple(c.getString(1) ?: "Termin", c.getLong(2), c.getString(3)) to c.getLong(4)
+                }
+            }
+            best.forEach { (id, v) ->
+                val (title, b, loc) = v.first
+                cal += b to Hit(Mod.KALENDER, title, fmt.format(Date(b)) + (loc?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")) {
+                    // inside the app: the day in the calendar with the event's menu
+                    go(Mod.KALENDER, "event:$id:$b")
                 }
             }
         }
@@ -180,5 +229,8 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
             }
         }
     }
-    return out
+    // calendar hits after the tasks: coming ones by time, then past ones, newest first
+    val (coming, past) = cal.partition { it.first >= startOfToday() }
+    val calHits = (coming.sortedBy { it.first } + past.sortedByDescending { it.first }).map { it.second }.take(30)
+    return out.subList(0, calAt) + calHits + extra + out.subList(calAt, out.size)
 }

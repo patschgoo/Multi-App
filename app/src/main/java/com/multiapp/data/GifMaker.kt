@@ -21,36 +21,88 @@ object GifMaker {
     val WIDTHS = listOf(240, 360, 480)
     const val MAX_FRAMES = 300
 
-    /** Frames of [uri] from [fromMs] to [toMs]; [fps] frames per second of the GIF, [speed] 0.5 / 1 / 2. */
-    fun fromVideo(ctx: Context, uri: Uri, fromMs: Long, toMs: Long, width: Int, fps: Int, speed: Float, progress: (Float) -> Unit = {}): ByteArray? = runCatching {
+    /** Thrown inside when [cancelled] says stop; the result is then null. */
+    private class Stop : RuntimeException()
+
+    /**
+     * Frames of [uri] from [fromMs] to [toMs]; [fps] frames per second of the GIF, [speed] 0.5 / 1 / 2.
+     * Only one frame is held at a time: the colours come from up to [SAMPLES] frames first, then each frame is
+     * taken, written and dropped. [cancelled] stops it (null comes back).
+     */
+    fun fromVideo(ctx: Context, uri: Uri, fromMs: Long, toMs: Long, width: Int, fps: Int, speed: Float,
+                  cancelled: () -> Boolean = { false }, progress: (Float) -> Unit = {}): ByteArray? {
         val r = MediaMetadataRetriever()
-        r.setDataSource(ctx, uri)
-        val vw = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-        val vh = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-        val rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-        val (sw, sh) = if (rot == 90 || rot == 270) vh to vw else vw to vh
-        val w = minOf(width, sw.coerceAtLeast(16)); val h = if (sw > 0) (w.toLong() * sh / sw).toInt().coerceAtLeast(16) else w
-        val stepMs = 1000f / fps * speed
-        val n = ((toMs - fromMs) / stepMs).toInt().coerceIn(1, MAX_FRAMES)
-        val frames = ArrayList<Bitmap>(n)
-        for (i in 0 until n) {
-            val t = ((fromMs + i * stepMs) * 1000).toLong()
-            val b = r.getScaledFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST, w, h) ?: r.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            if (b != null) frames += fit(b, w, h)
-            progress((i + 1f) / n * .7f)
-        }
-        r.release()
-        if (frames.isEmpty()) return null
-        encode(frames, 100 / fps) { progress(.7f + it * .3f) }.also { frames.forEach { it.recycle() } }
-    }.getOrNull()
+        return try {
+            r.setDataSource(ctx, uri)
+            val vw = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            val vh = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            val (sw, sh) = if (rot == 90 || rot == 270) vh to vw else vw to vh
+            val w = minOf(width, sw.coerceAtLeast(16)); val h = if (sw > 0) (w.toLong() * sh / sw).toInt().coerceAtLeast(16) else w
+            val stepMs = 1000f / fps * speed
+            val n = ((toMs - fromMs) / stepMs).toInt().coerceIn(1, MAX_FRAMES)
+            fun frame(i: Int): Bitmap? {
+                if (cancelled()) throw Stop()
+                val t = ((fromMs + i * stepMs) * 1000).toLong()
+                val b = r.getScaledFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST, w, h) ?: r.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                return b?.let { fit(it, w, h) }
+            }
+            // colours from a few frames spread over the part
+            val sampleIdx = if (n <= SAMPLES) (0 until n).toList() else (0 until SAMPLES).map { it * (n - 1) / (SAMPLES - 1) }.distinct()
+            val hist = IntArray(4096)
+            val px = IntArray(w * h)
+            sampleIdx.forEachIndexed { k, i ->
+                frame(i)?.let { b -> count(b, px, hist); b.recycle() }
+                progress((k + 1f) / sampleIdx.size * .15f)
+            }
+            val (pal, map) = palette(hist)
+            val out = ByteArrayOutputStream()
+            header(out, w, h, pal)
+            val idx = ByteArray(w * h)
+            var wrote = 0
+            for (i in 0 until n) {
+                val b = frame(i) ?: continue
+                try { writeFrame(out, b, map, delayAt(wrote, fps), px, idx) } finally { b.recycle() }
+                wrote++
+                progress(.15f + (i + 1f) / n * .85f)
+            }
+            if (wrote == 0) return null
+            out.write(0x3B)
+            out.toByteArray()
+        } catch (e: Stop) { null } catch (e: Throwable) { null } finally { runCatching { r.release() } }
+    }
+
+    /** Frames for the palette. */
+    private const val SAMPLES = 24
+
+    /**
+     * Delay of frame [i] in 1/100 s: GIF only knows whole hundredths, so 15 frames per second alternate 7 and 6
+     * and play at the right speed on average.
+     */
+    fun delayAt(i: Int, fps: Int): Int = (Math.round((i + 1) * 100.0 / fps) - Math.round(i * 100.0 / fps)).toInt()
 
     /** Photos as a slide show, [secPerPhoto] seconds each; all fitted into the first photo's shape. */
-    fun fromPhotos(ctx: Context, uris: List<Uri>, width: Int, secPerPhoto: Float, progress: (Float) -> Unit = {}): ByteArray? = runCatching {
-        val bits = uris.take(MAX_FRAMES).mapNotNull { u -> decode(ctx, u, width * 2) }
-        if (bits.isEmpty()) return null
-        val w = minOf(width, bits[0].width); val h = (w.toLong() * bits[0].height / bits[0].width).toInt().coerceAtLeast(16)
-        val frames = bits.mapIndexed { i, b -> progress((i + 1f) / bits.size * .5f); fit(b, w, h) }
-        encode(frames, (secPerPhoto * 100).toInt()) { progress(.5f + it * .5f) }.also { frames.forEach { it.recycle() } }
+    fun fromPhotos(ctx: Context, uris: List<Uri>, width: Int, secPerPhoto: Float,
+                   cancelled: () -> Boolean = { false }, progress: (Float) -> Unit = {}): ByteArray? = runCatching {
+        val list = uris.take(MAX_FRAMES)
+        val first = decode(ctx, list.firstOrNull() ?: return null, width * 2) ?: return null
+        val w = minOf(width, first.width); val h = (w.toLong() * first.height / first.width).toInt().coerceAtLeast(16)
+        first.recycle()
+        fun photo(u: Uri): Bitmap? { if (cancelled()) throw Stop(); return decode(ctx, u, width * 2)?.let { fit(it, w, h) } }
+        // colours from all photos (one at a time), then each photo again to write it
+        val hist = IntArray(4096); val px = IntArray(w * h)
+        list.forEachIndexed { i, u -> photo(u)?.let { b -> count(b, px, hist); b.recycle() }; progress((i + 1f) / list.size * .4f) }
+        val (pal, map) = palette(hist)
+        val out = ByteArrayOutputStream()
+        header(out, w, h, pal)
+        val idx = ByteArray(w * h); var wrote = 0
+        list.forEachIndexed { i, u ->
+            photo(u)?.let { b -> try { writeFrame(out, b, map, (secPerPhoto * 100).toInt(), px, idx) } finally { b.recycle() }; wrote++ }
+            progress(.4f + (i + 1f) / list.size * .6f)
+        }
+        if (wrote == 0) return null
+        out.write(0x3B)
+        out.toByteArray()
     }.getOrNull()
 
     /** Saves the GIF to Bilder/GIFs; returns its uri. */
@@ -84,22 +136,20 @@ object GifMaker {
         return out
     }
 
-    /** All frames the same size; [delayCs] in 1/100 s. */
-    fun encode(frames: List<Bitmap>, delayCs: Int, progress: (Float) -> Unit = {}): ByteArray {
-        val w = frames[0].width; val h = frames[0].height
-        val px = IntArray(w * h)
-        // palette: the 256 most used colours (4 bits per channel) over all frames
-        val hist = IntArray(4096)
-        frames.forEach { f ->
-            f.getPixels(px, 0, w, 0, 0, w, h)
-            var i = 0
-            while (i < px.size) { val c = px[i]; hist[((c shr 12) and 0xF00) or ((c shr 8) and 0xF0) or ((c shr 4) and 0xF)]++; i += 3 }
-        }
+    /** Adds the colours of [f] (every third pixel, 4 bits per channel) to [hist]. */
+    private fun count(f: Bitmap, px: IntArray, hist: IntArray) {
+        val w = f.width; val h = f.height
+        f.getPixels(px, 0, w, 0, 0, w, h)
+        var i = 0
+        while (i < w * h) { val c = px[i]; hist[((c shr 12) and 0xF00) or ((c shr 8) and 0xF0) or ((c shr 4) and 0xF)]++; i += 3 }
+    }
+
+    /** The 256 most used colours, and every 4-bit colour to its nearest palette entry. */
+    private fun palette(hist: IntArray): Pair<IntArray, ByteArray> {
         val used = (0 until 4096).filter { hist[it] > 0 }.sortedByDescending { hist[it] }.take(256)
         val pal = IntArray(256)
         used.forEachIndexed { i, k -> pal[i] = (((k shr 8) and 0xF) * 17 shl 16) or (((k shr 4) and 0xF) * 17 shl 8) or ((k and 0xF) * 17) }
         val n = used.size.coerceAtLeast(1)
-        // every 4-bit colour to its nearest palette entry
         val map = ByteArray(4096)
         for (k in 0 until 4096) {
             val r = ((k shr 8) and 0xF) * 17; val g = ((k shr 4) and 0xF) * 17; val b = (k and 0xF) * 17
@@ -111,23 +161,39 @@ object GifMaker {
             }
             map[k] = best.toByte()
         }
-        val out = ByteArrayOutputStream()
+        return pal to map
+    }
+
+    private fun header(out: OutputStream, w: Int, h: Int, pal: IntArray) {
         out.write("GIF89a".toByteArray())
         short(out, w); short(out, h)
         out.write(0xF7); out.write(0); out.write(0)
         for (c in pal) { out.write((c shr 16) and 0xFF); out.write((c shr 8) and 0xFF); out.write(c and 0xFF) }
         // loop for ever
         out.write(byteArrayOf(0x21, 0xFF.toByte(), 0x0B)); out.write("NETSCAPE2.0".toByteArray()); out.write(byteArrayOf(3, 1, 0, 0, 0))
+    }
+
+    private fun writeFrame(out: OutputStream, f: Bitmap, map: ByteArray, delayCs: Int, px: IntArray, idx: ByteArray) {
+        val w = f.width; val h = f.height
+        f.getPixels(px, 0, w, 0, 0, w, h)
+        for (i in 0 until w * h) { val c = px[i]; idx[i] = map[((c shr 12) and 0xF00) or ((c shr 8) and 0xF0) or ((c shr 4) and 0xF)] }
+        out.write(byteArrayOf(0x21, 0xF9.toByte(), 4, 0x04)); short(out, delayCs.coerceAtLeast(2)); out.write(0); out.write(0)
+        out.write(0x2C); short(out, 0); short(out, 0); short(out, w); short(out, h); out.write(0)
+        out.write(8)
+        lzw(if (idx.size == w * h) idx else idx.copyOf(w * h), out)
+    }
+
+    /** All frames the same size; [delayCs] in 1/100 s. */
+    fun encode(frames: List<Bitmap>, delayCs: Int, progress: (Float) -> Unit = {}): ByteArray {
+        val w = frames[0].width; val h = frames[0].height
+        val px = IntArray(w * h)
+        val hist = IntArray(4096)
+        frames.forEach { count(it, px, hist) }
+        val (pal, map) = palette(hist)
+        val out = ByteArrayOutputStream()
+        header(out, w, h, pal)
         val idx = ByteArray(w * h)
-        frames.forEachIndexed { fi, f ->
-            f.getPixels(px, 0, w, 0, 0, w, h)
-            for (i in px.indices) { val c = px[i]; idx[i] = map[((c shr 12) and 0xF00) or ((c shr 8) and 0xF0) or ((c shr 4) and 0xF)] }
-            out.write(byteArrayOf(0x21, 0xF9.toByte(), 4, 0x04)); short(out, delayCs.coerceAtLeast(2)); out.write(0); out.write(0)
-            out.write(0x2C); short(out, 0); short(out, 0); short(out, w); short(out, h); out.write(0)
-            out.write(8)
-            lzw(idx, out)
-            progress((fi + 1f) / frames.size)
-        }
+        frames.forEachIndexed { fi, f -> writeFrame(out, f, map, delayCs, px, idx); progress((fi + 1f) / frames.size) }
         out.write(0x3B)
         return out.toByteArray()
     }

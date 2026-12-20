@@ -38,6 +38,8 @@ data class Task(
     val created: Long = System.currentTimeMillis(),
     /** fields written by a newer app version, kept as they were (JSON object text) */
     val extra: String? = null,
+    /** place in „Eigene Reihenfolge“ (dragged by hand); null = after the ordered ones, by creation */
+    val order: Long? = null,
 ) {
     val dueDate: LocalDate? get() = due?.let { LocalDate.ofEpochDay(it) }
     val inMyDay: Boolean get() = myDay == LocalDate.now().toEpochDay()
@@ -70,6 +72,11 @@ data class Note(
     val extra: String? = null,
     /** voice memo (.m4a next to the photos in files/images), see VoiceMemo */
     val memo: String? = null,
+    /** font: 0 Standard, 1 Serif, 2 Mono, 3 Hand; text size: 0 normal, -1 small, 1 large, 2 very large */
+    val font: Int = 0,
+    val textSize: Int = 0,
+    /** in the Archiv: kept forever, not shown in "Alle" or the folders */
+    val archived: Boolean = false,
 ) {
     val locked get() = passHash != null
     /** The first photo (list cover). */
@@ -448,6 +455,15 @@ object Store {
     }
 
     // ---------- tasks ----------
+    /** „Eigene Reihenfolge“: the tasks with these ids get their place in this order (one save). */
+    fun setTaskOrder(ids: List<Long>) {
+        ids.forEachIndexed { pos, id ->
+            val i = tasks.indexOfFirst { it.id == id }
+            if (i >= 0 && tasks[i].order != pos.toLong()) tasks[i] = tasks[i].copy(order = pos.toLong())
+        }
+        save()
+    }
+
     fun upsertTask(t: Task) {
         val i = tasks.indexOfFirst { it.id == t.id }
         val wasDone = i >= 0 && tasks[i].done
@@ -455,12 +471,22 @@ object Store {
         // Completing a repeating task creates the next one, like Microsoft To Do.
         val rule = RepeatRule.of(t.repeat)
         val plan = if (rule != null && t.done && !wasDone) rule.after(t.dueDate ?: LocalDate.now(), LocalDate.now()) else null
-        if (rule != null && plan != null) {
+        // ticked off, unticked and ticked again: the next one exists already, so no second copy
+        val already = plan != null && tasks.any { o ->
+            o.id != t.id && !o.done && o.title == t.title && o.list == t.list && o.due == plan.first.toEpochDay() && o.repeat != null
+        }
+        if (rule != null && plan != null && !already) {
             val (nextDue, nextRule) = plan
             val base = t.dueDate ?: LocalDate.now()
-            val shift = java.time.temporal.ChronoUnit.DAYS.between(base, nextDue) * 86_400_000L
+            // the reminder keeps its clock time on the new day (also across a summer/winter time change)
+            val zone = java.time.ZoneId.systemDefault()
+            val nextReminder = t.reminder?.let { r ->
+                val at = java.time.Instant.ofEpochMilli(r).atZone(zone)
+                val offset = java.time.temporal.ChronoUnit.DAYS.between(base, at.toLocalDate())
+                nextDue.plusDays(offset).atTime(at.toLocalTime()).atZone(zone).toInstant().toEpochMilli()
+            }
             val next = t.copy(id = System.nanoTime(), done = false, doneAt = null, due = nextDue.toEpochDay(), repeat = nextRule,
-                reminder = t.reminder?.plus(shift), myDay = null, steps = t.steps.map { it.copy(done = false) }, created = System.currentTimeMillis())
+                reminder = nextReminder, myDay = null, steps = t.steps.map { it.copy(done = false) }, created = System.currentTimeMillis())
             tasks.add(next)
             if (::app.isInitialized) Reminders.schedule(app, next)
         }
@@ -495,7 +521,7 @@ object Store {
         if (::app.isInitialized) Reminders.schedule(app, e.first)
     }
 
-    const val TASK_TRASH_DAYS = 7
+    const val TASK_TRASH_DAYS = 30
 
     // ---------- notes ----------
     fun upsertNote(n: Note) {
@@ -557,6 +583,7 @@ object Store {
         .put("imp", t.important).put("myDay", t.myDay ?: JSONObject.NULL).put("due", t.due ?: JSONObject.NULL)
         .put("rem", t.reminder ?: JSONObject.NULL).put("done", t.done).put("doneAt", t.doneAt ?: JSONObject.NULL)
         .put("steps", stepsTo(t.steps)).put("note", t.note).put("created", t.created).put("rep", t.repeat ?: JSONObject.NULL)
+        .put("ord", t.order ?: JSONObject.NULL)
         .withExtra(t.extra)
 
     private fun taskFrom(o: JSONObject) = Task(
@@ -564,7 +591,7 @@ object Store {
         important = o.optBoolean("imp"), myDay = o.optLongOrNull("myDay"), due = o.optLongOrNull("due"),
         reminder = o.optLongOrNull("rem"), done = o.optBoolean("done"), doneAt = o.optLongOrNull("doneAt"),
         steps = stepsFrom(o.optJSONArray("steps")), note = o.optString("note"), created = o.optLong("created"),
-        repeat = o.optStringOrNull("rep"), extra = o.extraKeys(TASK_KEYS),
+        repeat = o.optStringOrNull("rep"), extra = o.extraKeys(TASK_KEYS), order = o.optLongOrNull("ord"),
     )
 
     fun noteTo(n: Note) = JSONObject().put("id", n.id).put("title", n.title).put("body", n.body)
@@ -572,7 +599,7 @@ object Store {
         .put("pass", n.passHash ?: JSONObject.NULL).put("check", n.checklist).put("items", stepsTo(n.items))
         .put("image", n.image ?: JSONObject.NULL).put("photos", JSONArray(n.photos)).put("modified", n.modified).put("rem", n.reminder ?: JSONObject.NULL)
         .put("enc", n.cipher ?: JSONObject.NULL).put("created", n.created)
-        .apply { n.memo?.let { put("memo", it) } }
+        .apply { n.memo?.let { put("memo", it) }; if (n.font != 0) put("font", n.font); if (n.textSize != 0) put("fs", n.textSize); if (n.archived) put("arch", true) }
         .withExtra(n.extra)
 
     fun noteFrom(o: JSONObject) = Note(
@@ -581,11 +608,11 @@ object Store {
         passHash = o.optStringOrNull("pass"), checklist = o.optBoolean("check"), items = stepsFrom(o.optJSONArray("items")),
         photos = o.optJSONArray("photos")?.toStrList() ?: listOfNotNull(o.optStringOrNull("image")), modified = o.optLong("modified"), reminder = o.optLongOrNull("rem"),
         cipher = o.optStringOrNull("enc"), created = o.optLong("created", o.optLong("modified")), extra = o.extraKeys(NOTE_KEYS),
-        memo = o.optStringOrNull("memo"),
+        memo = o.optStringOrNull("memo"), font = o.optInt("font"), textSize = o.optInt("fs"), archived = o.optBoolean("arch"),
     )
 
-    private val TASK_KEYS = setOf("id", "title", "list", "imp", "myDay", "due", "rem", "done", "doneAt", "steps", "note", "created", "rep")
-    private val NOTE_KEYS = setOf("id", "title", "body", "folder", "color", "pinned", "pass", "check", "items", "image", "photos", "modified", "rem", "enc", "created", "memo")
+    private val TASK_KEYS = setOf("id", "title", "list", "imp", "myDay", "due", "rem", "done", "doneAt", "steps", "note", "created", "rep", "ord")
+    private val NOTE_KEYS = setOf("id", "title", "body", "folder", "color", "pinned", "pass", "check", "items", "image", "photos", "modified", "rem", "enc", "created", "memo", "font", "fs", "arch")
 
     /** Keys of [this] not in [known] as JSON text (fields of a newer version), or null. */
     private fun JSONObject.extraKeys(known: Set<String>): String? {

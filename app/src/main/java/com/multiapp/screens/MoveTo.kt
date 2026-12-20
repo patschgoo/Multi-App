@@ -51,6 +51,25 @@ import com.multiapp.ui.toast
 import java.io.File
 
 /**
+ * Progress of copying/moving (with waiting jobs), shown on top of Dateien, Galerie and Dokumente while it runs.
+ */
+@Composable
+fun CopyProgress() {
+    if (!CopyJob.running) return
+    Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(CopyJob.title + if (CopyJob.queued > 0) " · ${CopyJob.queued} ${if (CopyJob.queued == 1) "Auftrag wartet" else "Aufträge warten"}" else "",
+                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOf(if (CopyJob.paused) "Pausiert" else CopyJob.current, CopyJob.timeLeft()).filter { it.isNotBlank() }.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.material3.LinearProgressIndicator(progress = { CopyJob.progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+        }
+        TextButton(onClick = { CopyJob.paused = !CopyJob.paused }) { Text(if (CopyJob.paused) "Weiter" else "Pause") }
+        TextButton(onClick = { CopyJob.cancelAll() }) { Text("Abbrechen") }
+    }
+}
+
+/**
  * „Verschieben nach …“ / „Kopieren nach …“ where no folder is open (categories, Galerie, Dokumente; picked 3A):
  * the target is chosen right away: recent targets, bookmarks, the storages, or a folder picked step by step.
  */
@@ -66,6 +85,7 @@ fun MoveToSheet(files: List<File>, move: Boolean, onDismiss: () -> Unit, onStart
         val p = Store.prefs
         Store.prefs = p.copy(moveTargets = (listOf(dir.absolutePath) + p.moveTargets.filter { it != dir.absolutePath }).take(5)); Store.save()
         val c = CopyJob.conflicts(files, dir)
+        if (CopyJob.running) toast(ctx, "Startet, sobald das laufende Kopieren fertig ist")
         if (c.isEmpty()) { CopyJob.start(ctx, files, dir, move) { Conflict.KEEP_BOTH }; onStarted(); onDismiss() }
         else conflicts = c to dir
     }

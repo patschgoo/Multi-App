@@ -44,9 +44,14 @@ data class RepeatRule(
     val count: Int? = null,
     /** count from the day it was ticked off instead of the due date */
     val fromDone: Boolean = false,
+    /** day of month the series is on (monthly/yearly), so "on the 31st" stays at the month's end after February */
+    val anchor: Int? = null,
 ) {
     fun key(): String = "c|$every|$unit|${days.sorted().joinToString(",")}|" +
-        (until?.let { "d$it" } ?: count?.let { "n$it" } ?: "-") + "|" + (if (fromDone) 1 else 0)
+        (until?.let { "d$it" } ?: count?.let { "n$it" } ?: "-") + "|" + (if (fromDone) 1 else 0) +
+        (anchor?.let { "|a$it" } ?: "")
+
+    private fun onAnchor(d: LocalDate): LocalDate = anchor?.let { d.withDayOfMonth(minOf(it, d.lengthOfMonth())) } ?: d
 
     fun next(base: LocalDate): LocalDate = when (unit) {
         'w' -> if (days.isEmpty()) base.plusWeeks(every.toLong()) else {
@@ -59,17 +64,22 @@ data class RepeatRule(
             }
             d
         }
-        'm' -> base.plusMonths(every.toLong())
-        'y' -> base.plusYears(every.toLong())
+        'm' -> onAnchor(base.plusMonths(every.toLong()))
+        'y' -> onAnchor(base.plusYears(every.toLong()))
         else -> base.plusDays(every.toLong())
     }
 
     /** Next due date and the rule the next task gets, or null when the series has ended. */
     fun after(due: LocalDate, today: LocalDate): Pair<LocalDate, String>? {
-        val n = next(if (fromDone) today else due)
+        // monthly/yearly series remember their day of month (31st stays at the month's end)
+        val r = if ((unit == 'm' || unit == 'y') && anchor == null && !fromDone) copy(anchor = due.dayOfMonth) else this
+        var n = r.next(if (fromDone) today else due)
+        // an overdue task ticked off late: the next one is the first date from today on, not one that is already overdue
+        var guard = 0
+        while (n.isBefore(today) && guard++ < 5000) n = r.next(n)
         if (until != null && n.toEpochDay() > until) return null
-        if (count != null) { if (count <= 1) return null; return n to copy(count = count - 1).key() }
-        return n to key()
+        if (count != null) { if (count <= 1) return null; return n to r.copy(count = count - 1).key() }
+        return n to r.key()
     }
 
     val label: String get() {
@@ -102,6 +112,7 @@ data class RepeatRule(
                 until = if (end.startsWith("d")) end.drop(1).toLongOrNull() else null,
                 count = if (end.startsWith("n")) end.drop(1).toIntOrNull() else null,
                 fromDone = p[5] == "1",
+                anchor = p.getOrNull(6)?.takeIf { it.startsWith("a") }?.drop(1)?.toIntOrNull()?.takeIf { it in 1..31 },
             )
         }
         /** Text for any stored repeat value (old key or custom rule). */

@@ -348,43 +348,54 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
     }
     BackHandler { up() }
 
+    // „Abbrechen“ of the running download or upload
+    val stop = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         val r = remote ?: return@rememberLauncherForActivityResult
         val dir = path ?: return@rememberLauncherForActivityResult
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        stop.set(false)
         scope.launch {
             var n = 0
-            uris.forEach { u ->
+            for (u in uris) {
+                if (stop.get()) break
                 val (name, size) = ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
                     if (c.moveToFirst()) com.multiapp.data.SafeName.of(c.getString(0)) to c.getLong(1) else null
                 } ?: ("Datei" to 0L)
                 job = Triple("↑ $name", 0, size)
                 val ok = withContext(dispatcher) {
-                    runCatching { ctx.contentResolver.openInputStream(u)!!.use { r.upload(it, Remote.join(dir, name)) { d -> job = Triple("↑ $name", d, size) } } }
+                    runCatching { ctx.contentResolver.openInputStream(u)!!.use { r.upload(StopIn(it, stop), Remote.join(dir, name)) { d -> job = Triple("↑ $name", d, size) } } }
                 }
-                ok.onSuccess { n++ }.onFailure { toast(ctx, "$name: ${com.multiapp.data.ErrorText.of(it)}") }
+                ok.onSuccess { n++ }.onFailure {
+                    // a stopped upload leaves a half file on the server: remove it
+                    if (stop.get()) { withContext(dispatcher) { runCatching { r.delete(RFile(name, Remote.join(dir, name), false, 0L, 0L)) } }; toast(ctx, "Abgebrochen") }
+                    else toast(ctx, "$name: ${com.multiapp.data.ErrorText.of(it)}")
+                }
             }
             job = null; toast(ctx, "$n Datei(en) hochgeladen"); tick++
         }
     }
 
-    /** Downloads one file after the other into Download. */
+    /** Downloads one file after the other into Download. „Abbrechen“ stops it; the half-loaded file is removed (picked 6A). */
     fun download(list: List<RFile>) {
         val r = remote ?: return
+        stop.set(false)
         scope.launch {
             var okCount = 0; var last = ""
             for (f in list.filter { !it.dir }) {
+                if (stop.get()) break
                 // The name comes from the server: only its last part, so the file always lands in Download
                 val dest = ArchiveOps.uniqueFile(ArchiveOps.downloads, com.multiapp.data.SafeName.of(f.name, "Download"))
                 job = Triple("↓ ${f.name}", 0, f.size)
                 val ok = withContext(dispatcher) {
-                    runCatching { dest.outputStream().use { o -> r.download(f.path, o) { d -> job = Triple("↓ ${f.name}", d, f.size) } } }
+                    runCatching { dest.outputStream().use { o -> r.download(f.path, StopOut(o, stop)) { d -> job = Triple("↓ ${f.name}", d, f.size) } } }
                 }
                 job = null
                 ok.onSuccess {
                     android.media.MediaScannerConnection.scanFile(ctx, arrayOf(dest.path), null, null)
                     okCount++; last = dest.name
-                }.onFailure { dest.delete(); toast(ctx, "Download fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
+                }.onFailure { dest.delete(); if (stop.get()) toast(ctx, "Abgebrochen") else toast(ctx, "Download fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
+                if (stop.get()) break
             }
             if (okCount == 1) toast(ctx, "In Download gespeichert: $last")
             else if (okCount > 1) toast(ctx, "$okCount Dateien in Download gespeichert")
@@ -400,6 +411,8 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
             if (picked.isNotEmpty()) com.multiapp.ui.SelTopBar(
                 picked.size, onClose = { picked = emptySet() },
                 onSelectAll = { picked = files.orEmpty().map { it.path }.toSet() },
+                onRange = { picked = com.multiapp.ui.fillRange(files.orEmpty().map { it.path }, picked) },
+                onInvert = { picked = files.orEmpty().map { it.path }.toSet() - picked },
                 // deleting on a server is final: it still asks
                 onDelete = { del = pickedFiles },
             ) else
@@ -413,11 +426,14 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         bottomBar = {
             if (picked.isNotEmpty() && job == null) com.multiapp.ui.SelBar(listOf(
                 com.multiapp.ui.SelAction(Icons.Rounded.Download, "Herunterladen", enabled = pickedFiles.any { !it.dir }) { download(pickedFiles); picked = emptySet() },
-            ), title = pickedFiles.singleOrNull()?.name ?: "${pickedFiles.size} Einträge")
+            ), title = pickedFiles.singleOrNull()?.name ?: "${pickedFiles.size} Einträge", kind = "net")
             job?.let { (label, done, total) ->
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp)) {
-                        Row { Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (total > 0) "${done * 100 / total} %" else fmtSize(done)) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (total > 0) "${done * 100 / total} %" else fmtSize(done))
+                            TextButton(onClick = { stop.set(true) }) { Text("Abbrechen") }
+                        }
                         if (total > 0) LinearProgressIndicator(progress = { (done.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                         else LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
                         Text("${fmtSize(done)}${if (total > 0) " von " + fmtSize(total) else ""}", style = MaterialTheme.typography.bodySmall)
@@ -488,3 +504,16 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
     } }
 }
 
+
+
+/** Passes bytes through until [stop] is set, then fails, so a download ends at once. */
+private class StopOut(out: java.io.OutputStream, private val stop: java.util.concurrent.atomic.AtomicBoolean) : java.io.FilterOutputStream(out) {
+    override fun write(b: Int) { if (stop.get()) throw java.io.IOException("Abgebrochen"); out.write(b) }
+    override fun write(b: ByteArray, off: Int, len: Int) { if (stop.get()) throw java.io.IOException("Abgebrochen"); out.write(b, off, len) }
+}
+
+/** Reads until [stop] is set, then fails, so an upload ends at once. */
+private class StopIn(inp: java.io.InputStream, private val stop: java.util.concurrent.atomic.AtomicBoolean) : java.io.FilterInputStream(inp) {
+    override fun read(): Int { if (stop.get()) throw java.io.IOException("Abgebrochen"); return super.read() }
+    override fun read(b: ByteArray, off: Int, len: Int): Int { if (stop.get()) throw java.io.IOException("Abgebrochen"); return super.read(b, off, len) }
+}

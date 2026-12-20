@@ -12,6 +12,7 @@ object ErrorText {
         fun has(vararg s: String) = s.any { text.contains(it, ignoreCase = true) }
         fun isA(vararg names: String) = chain.any { e -> generateSequence<Class<*>>(e.javaClass) { it.superclass }.any { it.name in names } }
         return when {
+            isA("com.multiapp.data.ArchiveCancelled") -> "Abgebrochen"
             has("ENOSPC", "EDQUOT", "No space left", "Disk quota") -> "Kein Speicherplatz mehr frei"
             has("EROFS", "Read-only file system") -> "Der Speicherort ist schreibgeschützt"
             has("EACCES", "EPERM", "Permission denied", "STATUS_ACCESS_DENIED") ||

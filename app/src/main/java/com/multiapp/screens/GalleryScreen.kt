@@ -67,6 +67,9 @@ import androidx.compose.material.icons.rounded.Gif
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FlipToBack
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Share
@@ -96,6 +99,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import com.multiapp.ui.dragSelectGrid
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -119,6 +123,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.multiapp.data.Album
+import com.multiapp.data.CopyJob
+import com.multiapp.data.FileOps
 import com.multiapp.data.Gallery
 import com.multiapp.data.ShotIndex
 import com.multiapp.data.Media
@@ -232,6 +238,10 @@ fun GalleryScreen(
     var viewer by remember { mutableStateOf<Pair<List<Media>, Int>?>(null) }
     var editing by remember { mutableStateOf<Media?>(null) }
     var moveTo by remember { mutableStateOf<List<java.io.File>?>(null) }
+    var copyTo by remember { mutableStateOf<List<java.io.File>?>(null) }
+    var renaming by remember { mutableStateOf<java.io.File?>(null) }
+    var renamingAlbum by remember { mutableStateOf<java.io.File?>(null) }
+    var details by remember { mutableStateOf<java.io.File?>(null) }
     var sel by remember { mutableStateOf(setOf<Long>()) }
     var menu by remember { mutableStateOf(false) }
     var selMenu by remember { mutableStateOf(false) }
@@ -258,7 +268,8 @@ fun GalleryScreen(
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    LaunchedEffect(allowed, tick) {
+    // also reloads when a copy/move ends or a new picture/video was made elsewhere (GIF, Kürzen)
+    LaunchedEffect(allowed, tick, Gallery.version, CopyJob.finished) {
         if (!allowed) return@LaunchedEffect
         all = withContext(Dispatchers.IO) { Gallery.load(ctx) }
     }
@@ -305,10 +316,19 @@ fun GalleryScreen(
         if (done.ok == 0 && done.failed == 0) return
         scope.launch { snackbar.showSnackbar(if (done.failed == 0) what else "$what ${done.failed} konnten nicht geändert werden.") }
     }
-    fun toTrash(items: List<Media>, after: () -> Unit = {}) = runner.run("trash", { Gallery.trash(ctx, items) }) { d ->
-        if (d.ok > 0) { sel = emptySet(); reload(); after() }
-        report(d, if (d.ok == 1) "Element in den Papierkorb verschoben." else "${d.ok} Elemente in den Papierkorb verschoben.")
+    fun toTrash(items: List<Media>, after: () -> Unit = {}) {
+        val inApp = FileOps.hasAccess()
+        val paths = items.map { it.path }.filter { it.isNotBlank() }
+        runner.run("trash", { Gallery.trash(ctx, items) }) { d ->
+            if (d.ok > 0) { sel = emptySet(); reload(); after() }
+            // the app's own Papierkorb: „Rückgängig“ like everywhere (picked 9A, after the same question as Dokumente)
+            if (inApp && d.ok > 0) com.multiapp.ui.Undo.show(if (d.ok == 1) "In den Papierkorb gelegt" else "${d.ok} Elemente in den Papierkorb gelegt") {
+                scope.launch { withContext(Dispatchers.IO) { com.multiapp.data.FileTrash.restorePaths(ctx, paths) }; Gallery.version++; reload() }
+            } else report(d, if (d.ok == 1) "In den Papierkorb gelegt" else "${d.ok} Elemente in den Papierkorb gelegt")
+        }
     }
+    /** The viewer's bin button asks first too (the same question as the grid). */
+    var viewerAsk by remember { mutableStateOf<Media?>(null) }
 
     BackHandler(enabled = sel.isNotEmpty() || view != null) { if (sel.isNotEmpty()) sel = emptySet() else view = null }
     // Search by file or album name over all photos and videos
@@ -328,6 +348,14 @@ fun GalleryScreen(
         else -> embedTitle ?: Mod.GALERIE.title
     }
 
+    // the Galerie's part of the one Papierkorb: only photos and videos (picked 1C), plus what is still in Android's own bin
+    if (view == "trash") {
+        FileBin(BinScope.GALLERY, onBack = { view = null }, legacy = trash.orEmpty(), onLegacy = { ms, back ->
+            if (back) runner.run("restore", { Gallery.restore(ctx, ms) }) { d -> reload(); if (d.ok > 0) toast(ctx, "Wiederhergestellt") }
+            else runner.run("delete", { Gallery.deleteForever(ctx, ms) }) { d -> reload(); if (d.ok > 0) toast(ctx, "Endgültig gelöscht") }
+        })
+        return
+    }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
@@ -364,6 +392,15 @@ fun GalleryScreen(
                     com.multiapp.ui.SelAction(Icons.Rounded.DriveFileMove, "Verschieben nach …", enabled = selected.all { it.path.isNotBlank() }, key = "move") {
                         moveTo = selected.map { java.io.File(it.path) }; sel = emptySet()
                     },
+                    com.multiapp.ui.SelAction(Icons.Rounded.FileCopy, "Kopieren nach …", enabled = selected.all { it.path.isNotBlank() }, key = "copy") {
+                        copyTo = selected.map { java.io.File(it.path) }; sel = emptySet()
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.DriveFileRenameOutline, "Umbenennen", enabled = selected.size == 1 && selected[0].path.isNotBlank(), key = "rename") {
+                        renaming = java.io.File(selected[0].path); sel = emptySet()
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.Info, "Details", enabled = selected.size == 1 && selected[0].path.isNotBlank(), key = "details") {
+                        details = java.io.File(selected[0].path)
+                    },
                     com.multiapp.ui.SelAction(Icons.Rounded.Lock, "In den Tresor", key = "safe") {
                         val paths = selected.mapNotNull { it.path.takeIf { p -> p.isNotBlank() } }
                         if (paths.isNotEmpty()) { sel = emptySet(); nav.jump(Mod.TRESOR, "add:" + paths.joinToString("\n")) }
@@ -379,6 +416,7 @@ fun GalleryScreen(
                     fav = if (inTrash) null else allFav, onFav = { Gallery.toggleFav(selected, !allFav); if (!allFav) toast(ctx, "Zu Favoriten hinzugefügt") },
                     onShare = if (inTrash) null else { { Gallery.share(ctx, selected) } },
                     onSelectAll = { sel = shown.map { it.id }.toSet() },
+                    onRange = { sel = com.multiapp.ui.fillRange(shown.map { it.id }, sel) },
                     onDelete = if (inTrash) null else { {
                         // Galerie asks first, with the same question as Dokumente
                         askTrash = true
@@ -412,6 +450,7 @@ fun GalleryScreen(
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
                             if (view?.startsWith("album:") == true) shown.firstOrNull()?.let { m ->
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) }, text = { Text("Album umbenennen") }, onClick = { menu = false; renamingAlbum = java.io.File(m.folder) })
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Ordner ausblenden") }, onClick = { menu = false; Gallery.setHidden(m.folder, true); view = null })
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Ordner in den Papierkorb") }, onClick = {
                                     menu = false
@@ -423,6 +462,7 @@ fun GalleryScreen(
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ZoomOut, null) }, text = { Text("Kleinere Vorschau") }, enabled = prefs.galCols < 6, onClick = { menu = false; Store.prefs = prefs.copy(galCols = prefs.galCols + 1); Store.save() })
                             }
                             if (tab == 1 && view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.SwapVert, null) }, text = { Text("Alben sortieren") }, onClick = { menu = false; sortDialog = true })
+                            if (view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Papierkorb") }, onClick = { menu = false; view = "trash" })
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Tune, null) }, text = { Text("Ordneroptionen") }, onClick = { menu = false; foldersDialog = true })
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Settings, null) }, text = { Text("Galerie-Einstellungen") }, onClick = { menu = false; settingsDialog = true })
                             if (onFiles != null && view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TableRows, null) }, text = { Text("Als Dateiliste") }, onClick = { menu = false; onFiles() })
@@ -435,6 +475,7 @@ fun GalleryScreen(
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            CopyProgress()
             find?.let { q ->
                 com.multiapp.ui.SearchField(q, { find = it }, "Name oder Album suchen", onClose = { find = null })
             }
@@ -501,6 +542,7 @@ fun GalleryScreen(
                             onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }, head = head) { i -> viewer = shown to i }
                         }
                     } else AlbumsTab(albums, base, onOpen = { view = it }, onHide = { Gallery.setHidden(it.folder, true) },
+                        onRename = { renamingAlbum = java.io.File(it.folder) },
                         onTrash = { a -> confirm = "Alle ${a.count} Elemente von „${a.name}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(a.items) } })
                 }
             }
@@ -510,10 +552,28 @@ fun GalleryScreen(
     viewer?.let { (list, start) ->
         GalleryViewer(list, start,
             onEdit = { m -> editing = m },
-            onTrash = { m -> toTrash(listOf(m)) { val l = list - m; viewer = if (l.isEmpty()) null else l to list.indexOf(m).coerceAtMost(l.lastIndex) } },
+            onTrash = { m -> viewerAsk = m },
         ) { viewer = null }
+        viewerAsk?.let { m ->
+            com.multiapp.ui.TrashAskDialog(1, { viewerAsk = null }) {
+                viewerAsk = null
+                toTrash(listOf(m)) { val l = list - m; viewer = if (l.isEmpty()) null else l to list.indexOf(m).coerceAtMost(l.lastIndex) }
+            }
+        }
     }
     moveTo?.let { l -> MoveToSheet(l, true, onDismiss = { moveTo = null }) { reload() } }
+    copyTo?.let { l -> MoveToSheet(l, false, onDismiss = { copyTo = null }) { reload() } }
+    renaming?.let { f -> RenameFileDialog(f, onDismiss = { renaming = null }) { reload() } }
+    renamingAlbum?.let { d ->
+        FileNameDialog(d, "Album umbenennen") { name ->
+            renamingAlbum = null
+            if (name != null) scope.launch {
+                val err = withContext(Dispatchers.IO) { Gallery.renameAlbum(ctx, d.absolutePath, name) }
+                if (err != null) toast(ctx, err) else { view = null; reload() }
+            }
+        }
+    }
+    details?.let { f -> PropertiesSheet(f) { details = null } }
     editing?.let { m ->
         if (m.video) VideoTrimmer(m) { saved -> editing = null; if (saved) { viewer = null; reload() } }
         else PhotoEditor(m, m.uri) { saved -> editing = null; if (saved != null) { viewer = null; reload() } }
@@ -593,7 +653,27 @@ fun MediaGrid(
     }
     val choosing = sel.isNotEmpty()
     val px = if (cols <= 3) 384 else 256
-    LazyVerticalGrid(GridCells.Fixed(cols), Modifier.fillMaxSize(), contentPadding = PaddingValues(2.dp),
+    // hold a photo, then drag over others: all between get selected (picked 5C); dragging back lets go of them again
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val curSel by androidx.compose.runtime.rememberUpdatedState(sel)
+    val curItems by androidx.compose.runtime.rememberUpdatedState(items)
+    val toggle by androidx.compose.runtime.rememberUpdatedState(onToggle)
+    val drag = remember {
+        val base = arrayOf(emptySet<Long>()); val prev = arrayOf(emptySet<Long>())
+        com.multiapp.ui.DragSel(start = { base[0] = curSel; prev[0] = emptySet() }, range = { a, b ->
+            val l = curItems
+            if (l.isNotEmpty()) {
+                val ids = l.subList(minOf(a, b).coerceIn(0, l.lastIndex), maxOf(a, b).coerceIn(0, l.lastIndex) + 1).map { it.id }.toSet()
+                val add = ids - curSel
+                val drop = prev[0] - ids - base[0]
+                if (add.isNotEmpty()) toggle(add.toList(), true)
+                if (drop.isNotEmpty()) toggle(drop.toList(), false)
+                prev[0] = ids
+            }
+        })
+    }
+    val keyIdx = remember(cells) { cells.mapNotNull { c -> (c as? Cell.Item)?.let { ("m" + it.m.id) to it.index } }.toMap() }
+    LazyVerticalGrid(GridCells.Fixed(cols), Modifier.fillMaxSize().dragSelectGrid(grid, drag) { k -> keyIdx[k] }, state = grid, contentPadding = PaddingValues(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (head != null) item(key = "head", span = { GridItemSpan(maxLineSpan) }) { head() }
         items(cells, key = { c -> if (c is Cell.Head) "h" + c.day else "m" + (c as Cell.Item).m.id },
@@ -612,7 +692,7 @@ fun MediaGrid(
                     val m = c.m
                     val on = m.id in sel
                     Thumb(m, px, Modifier.aspectRatio(1f).combinedClickable(
-                        onLongClick = { onToggle(listOf(m.id), !on) },
+                        onLongClick = { if (!on) onToggle(listOf(m.id), true) },
                         onClick = { if (choosing) onToggle(listOf(m.id), !on) else onOpen(c.index) },
                     ), selected = if (choosing) on else null, badge = badge(m))
                 }
@@ -651,7 +731,7 @@ fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badg
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) -> Unit, onHide: (Album) -> Unit, onTrash: (Album) -> Unit) {
+private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) -> Unit, onHide: (Album) -> Unit, onRename: (Album) -> Unit, onTrash: (Album) -> Unit) {
     val primary = android.os.Environment.getExternalStorageDirectory().path
     LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -673,6 +753,7 @@ private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) ->
                     if (!a.folder.startsWith(primary)) Icon(Icons.Rounded.SdCard, "Ordner ist auf SD-Karte oder USB-Stick", tint = Color.White,
                         modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(20.dp))
                     DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) }, text = { Text("Umbenennen") }, onClick = { menu = false; onRename(a) })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Ausblenden") }, onClick = { menu = false; onHide(a) })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Ordner in den Papierkorb") }, onClick = { menu = false; onTrash(a) })
                     }
