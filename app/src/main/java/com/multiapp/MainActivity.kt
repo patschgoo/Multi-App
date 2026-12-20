@@ -65,6 +65,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         // „Vorlesen“ in other apps' text menus follows the setting (also after a restore)
         com.multiapp.data.Speaker.syncSelectRead(this)
         runCatching { com.multiapp.data.AppIcons.ensure(this) }
+        // shortcuts on the app icon: Scannen, Scan zu Text, Letzter Scan, QR-Code
+        runCatching { com.multiapp.data.scan.ScanShortcuts.publish(this) }
         com.multiapp.data.Setup.init(this)
         // the last queue, title and place come back paused, with the mini player (picked 17B)
         runCatching { com.multiapp.data.Music.restore(this) }

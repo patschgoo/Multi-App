@@ -472,6 +472,24 @@ object Gallery {
      * Saves [bmp] as a new picture next to [m] (or as a replacement when [replace] and allowed).
      * A replacement keeps the format and the photo details, and the old version goes into the Papierkorb first.
      */
+    /**
+     * Without all-files access the app's Papierkorb folder can't be written: the old version then goes into
+     * Android's own Papierkorb (a copy the app owns, trashed at once), which the Galerie bin shows too.
+     */
+    private fun keepInSystemBin(ctx: Context, m: Media): Boolean {
+        if (Build.VERSION.SDK_INT < 30) return false
+        val out = insert(ctx, m.name, m.mime, copyPath(m), m.video) ?: return false
+        val ok = runCatching {
+            ctx.contentResolver.openInputStream(m.uri)!!.use { i -> ctx.contentResolver.openOutputStream(out)!!.use { i.copyTo(it) } }; true
+        }.getOrDefault(false)
+        if (!ok) { runCatching { ctx.contentResolver.delete(out, null, null) }; return false }
+        return runCatching {
+            ctx.contentResolver.update(out, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0); put(MediaStore.MediaColumns.IS_TRASHED, 1)
+            }, null, null) > 0
+        }.getOrDefault(false).also { if (!it) runCatching { ctx.contentResolver.delete(out, null, null) } }
+    }
+
     fun saveEdited(ctx: Context, m: Media?, bmp: Bitmap, replace: Boolean, name: String = "Bild.jpg", target: Uri? = null): Result {
         val fmt = formatOf(m?.mime)
         val exif = readExif(ctx, m)
@@ -485,7 +503,7 @@ object Gallery {
                 val kept = runCatching {
                     (if (direct || (FileOps.hasAccess() && File(m.path).canRead())) File(m.path).inputStream() else ctx.contentResolver.openInputStream(m.uri)!!)
                         .use { FileTrash.keepCopy(ctx, it, m.path) }
-                }.getOrDefault(false)
+                }.getOrDefault(false) || (!FileOps.hasAccess() && keepInSystemBin(ctx, m))
                 if (!kept) return Result.Done(0, 1)
                 val ok = runCatching {
                     if (direct) File(m.path).outputStream().use { bmp.compress(fmt, 95, it) }

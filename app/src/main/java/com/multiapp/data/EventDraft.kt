@@ -21,6 +21,8 @@ data class EventDraft(
     val allDay: Boolean = false,
     /** True when another app asked to add the event: return to it afterwards. */
     val external: Boolean = false,
+    /** Duplizieren: the event whose attachments the copy gets */
+    val attFrom: Long? = null,
 ) {
     companion object {
         /** Handed from MainActivity to the calendar screen. */

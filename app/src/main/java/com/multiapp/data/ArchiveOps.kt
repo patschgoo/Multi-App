@@ -574,7 +574,10 @@ object ArchiveOps {
             if (!file.inputStream().use { FileTrash.keepCopy(ctx, it, file.absolutePath) }) throw IllegalStateException("Sicherungskopie im Papierkorb ging nicht")
             val gone = all.filter { e -> remove.any { r -> e.index == r.index || (r.isDir && e.path.startsWith(r.path + "/")) } }
             if (file.extension.lowercase() in ZIP4J) {
-                val z = ZipFile(file)
+                // changed on a copy: cancelling or an error half-way leaves the ZIP exactly as it was
+                val copy = File(work.apply { mkdirs() }, "neu." + file.extension.lowercase())
+                file.copyTo(copy, overwrite = true)
+                val z = ZipFile(copy)
                 password?.takeIf { it.isNotEmpty() }?.let { z.setPassword(it.toCharArray()) }
                 if (gone.isNotEmpty()) {
                     val headers = z.fileHeaders
@@ -587,6 +590,9 @@ object ArchiveOps {
                     if (f.isDirectory) z.addFolder(f, p) else z.addFile(f, p)
                     ArchiveJob.progress = (i + 1f) / add.size.coerceAtLeast(1)
                 }
+                runCatching { z.close() }
+                ArchiveJob.check()
+                if (!copy.renameTo(file)) copy.copyTo(file, overwrite = true)
             } else {
                 // 7z: unpack all, change, pack again into a new file, then swap
                 val tmp = File(work, "inhalt").apply { mkdirs() }
@@ -661,18 +667,29 @@ object ArchiveOps {
         var saved = 0
         try {
             val buf = ByteArray(64 * 1024)
-            ZipOutputStream(FileOutputStream(dest)).use { out ->
-                net.lingala.zip4j.io.inputstream.ZipInputStream(FileInputStream(file), password?.takeIf { it.isNotEmpty() }?.toCharArray()).use { zin ->
+            val pw = password?.takeIf { it.isNotEmpty() }
+            // a ZIP with a password stays protected: the rescued copy gets the same password (AES)
+            ZipOutputStream(FileOutputStream(dest), pw?.toCharArray()).use { out ->
+                net.lingala.zip4j.io.inputstream.ZipInputStream(FileInputStream(file), pw?.toCharArray()).use { zin ->
                     while (true) {
                         ArchiveJob.check()
                         val h = runCatching { zin.nextEntry }.getOrNull() ?: break
                         ArchiveJob.detail = h.fileName
+                        if (h.isEncrypted && pw == null) throw NeedsPassword()
                         val tmp = File.createTempFile("rep", null)
                         try {
                             // read the whole entry first: a broken one must not end up half in the new ZIP
-                            val ok = runCatching { tmp.outputStream().use { o -> while (true) { val n = zin.read(buf); if (n < 0) break; o.write(buf, 0, n) } } }.isSuccess
-                            if (!ok) break
-                            val p = ZipParameters().also { it.fileNameInZip = h.fileName; it.lastModifiedFileTime = h.lastModifiedTimeEpoch }
+                            val read = runCatching { tmp.outputStream().use { o -> while (true) { val n = zin.read(buf); if (n < 0) break; o.write(buf, 0, n) } } }
+                            val err = read.exceptionOrNull()
+                            if (err != null) {
+                                val wrong = err is net.lingala.zip4j.exception.ZipException && err.type == net.lingala.zip4j.exception.ZipException.Type.WRONG_PASSWORD
+                                if (h.isEncrypted && saved == 0 && wrong) throw WrongPassword()
+                                break
+                            }
+                            val p = ZipParameters().also {
+                                it.fileNameInZip = h.fileName; it.lastModifiedFileTime = h.lastModifiedTimeEpoch
+                                if (pw != null && !h.isDirectory) { it.isEncryptFiles = true; it.encryptionMethod = EncryptionMethod.AES; it.aesKeyStrength = AesKeyStrength.KEY_STRENGTH_256 }
+                            }
                             if (h.isDirectory) { p.compressionMethod = net.lingala.zip4j.model.enums.CompressionMethod.STORE; out.putNextEntry(p); out.closeEntry() }
                             else { out.putNextEntry(p); FileInputStream(tmp).use { it.copyTo(out) }; out.closeEntry(); saved++ }
                         } finally { tmp.delete() }

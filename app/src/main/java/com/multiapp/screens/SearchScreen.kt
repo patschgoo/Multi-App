@@ -178,7 +178,9 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
     val now0 = System.currentTimeMillis(); val year0 = 365L * 86_400_000L
     val dayFmt = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.GERMANY).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
     val timeFmt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.GERMANY)
-    Store.localEvents.filter { e -> e.title.lowercase().contains(l) || e.location.lowercase().contains(l) || e.description.lowercase().contains(l) }
+    // calendars switched off in „Kalender auswählen“ stay out of the search too
+    val hiddenCals = Store.prefs.calHidden
+    Store.localEvents.filter { LocalCal.ID !in hiddenCals }.filter { e -> e.title.lowercase().contains(l) || e.location.lowercase().contains(l) || e.description.lowercase().contains(l) }
         .take(20).forEach { e ->
             val occ = LocalCal.occurrences(e, now0 - year0, now0 + year0)
             val b = occ.firstOrNull { it + (e.end - e.begin) > now0 } ?: occ.lastOrNull() ?: e.begin
@@ -203,11 +205,13 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
             // each event once, at its occurrence nearest to now (the next one, else the last one)
             val best = LinkedHashMap<Long, Pair<Triple<String, Long, String?>, Long>>()
             ctx.contentResolver.query(uri, arrayOf(CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE,
-                CalendarContract.Instances.BEGIN, CalendarContract.Instances.EVENT_LOCATION, CalendarContract.Instances.END), null, null,
+                CalendarContract.Instances.BEGIN, CalendarContract.Instances.EVENT_LOCATION, CalendarContract.Instances.END,
+                CalendarContract.Instances.CALENDAR_ID), "${CalendarContract.Instances.VISIBLE} = 1", null,
                 "${CalendarContract.Instances.BEGIN} ASC")?.use { c ->
                 var rows = 0
                 while (c.moveToNext() && rows < 500) {
                     rows++
+                    if (c.getLong(5) in hiddenCals) continue
                     val id = c.getLong(0); val old = best[id]
                     // in time order: a past occurrence gives way to a later one, the first one not over yet stays
                     if (old == null || old.second <= now) best[id] = Triple(c.getString(1) ?: "Termin", c.getLong(2), c.getString(3)) to c.getLong(4)

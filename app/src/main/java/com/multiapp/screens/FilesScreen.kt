@@ -258,6 +258,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     var leaveOnClose by remember { mutableStateOf(false) }
     // The scanner was opened from another area (Werkzeuge › Scannen)
     var scanFromOutside by remember { mutableStateOf(false) }
+    var scanToText by remember { mutableStateOf(false) }
     fun enter(dir: File, back: FView?) { entry = dir to back; view = FView.Dir(dir) }
     var selected by remember { mutableStateOf(setOf<File>()) }
     // what the open view shows right now, for „Alle auswählen“ and „Auswahl umkehren“ (not state: read only on tap)
@@ -335,6 +336,10 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
         nav.takeFor(com.multiapp.ui.Mod.DATEIEN)?.let { a ->
             if (a.startsWith("dir:")) enter(File(a.removePrefix("dir:")), null)
             if (a == "scan") { scanning = true; scanFromOutside = true }
+            // shortcuts and widget (p6 item 10): "Scan zu Text" opens on the Text tab, "Letzter Scan" opens the last saved one
+            if (a == "scantext") { scanning = true; scanFromOutside = true; scanToText = true }
+            if (a == "lastscan") com.multiapp.data.scan.ScanShortcuts.openLast(ctx) { f -> enter(f.parentFile ?: FileOps.root, null)
+                com.multiapp.screens.viewers.Viewers.kind(f)?.let { k -> com.multiapp.data.Opened.add(ctx, f); viewer = k to f; leaveOnClose = true } }
             if (a == "net") view = FView.Net
             if (a.startsWith("open:")) File(a.removePrefix("open:")).takeIf { it.isFile }?.let { f ->
                 enter(f.parentFile ?: FileOps.root, null)
@@ -359,7 +364,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
         return
     }
     browse?.let { f ->
-        ArchiveBrowser(f, onClose = { browse = null }) { dir -> browse = null; refresh++; view = FView.Dir(dir) }
+        // unpacking gives a folder; „Reparieren“/„Umwandeln“ give a new archive: show the folder it lies in
+        ArchiveBrowser(f, onClose = { browse = null }) { res -> browse = null; refresh++; view = FView.Dir(if (res.isDirectory) res else res.parentFile ?: res) }
         return
     }
     // the one Papierkorb with everything (Galerie, Dokumente, Audio show only their kind from their own ⋮)
@@ -393,8 +399,9 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
         return
     }
     if (scanning) {
-        ScanScreen(onClose = { scanning = false; if (scanFromOutside) { scanFromOutside = false; nav.back() } }) { f ->
+        ScanScreen(onClose = { scanning = false; scanToText = false; if (scanFromOutside) { scanFromOutside = false; nav.back() } }, toText = scanToText) { f ->
             scanning = false
+            scanToText = false
             refresh++
             if (f != null) enter(f.parentFile ?: FileOps.root, if (scanFromOutside) null else FView.Home)
             scanFromOutside = false
@@ -1048,7 +1055,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 n.contains('/') || n == "." || n == ".." -> toast(ctx, "Der Name darf kein „/“ enthalten")
                 // same name in other case: the storage treats it as the same file, so rename directly
                 !n.equals(f.name, ignoreCase = true) && File(f.parentFile, n).exists() -> renameClash = f to n
-                else -> if (f.renameTo(File(f.parentFile, n))) refresh++ else toast(ctx, "Umbenennen fehlgeschlagen")
+                else -> { val to = File(f.parentFile, n); if (f.renameTo(to)) { notifyRenamed(ctx, listOf(f to to)); refresh++ } else toast(ctx, "Umbenennen fehlgeschlagen") }
             }
         }
     }
@@ -1063,7 +1070,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     TextButton(onClick = {
                         renameClash = null
                         val dest = ArchiveOps.uniqueFile(f.parentFile ?: return@TextButton, n)
-                        if (f.renameTo(dest)) refresh++ else toast(ctx, "Umbenennen fehlgeschlagen")
+                        if (f.renameTo(dest)) { notifyRenamed(ctx, listOf(f to dest)); refresh++ } else toast(ctx, "Umbenennen fehlgeschlagen")
                     }) { Text("Beide behalten") }
                     TextButton(onClick = {
                         renameClash = null
@@ -1072,7 +1079,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                                 val old = File(f.parentFile, n)
                                 com.multiapp.data.FileTrash.moveToTrash(ctx, old) && f.renameTo(old)
                             }
-                            if (ok) refresh++ else toast(ctx, "Umbenennen fehlgeschlagen")
+                            if (ok) { notifyRenamed(ctx, listOf(f to File(f.parentFile, n))); refresh++ } else toast(ctx, "Umbenennen fehlgeschlagen")
                         }
                     }) { Text("Ersetzen") }
                 }

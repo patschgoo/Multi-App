@@ -65,7 +65,7 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
     <td width="50%" valign="top"><a href="#user-content-extras"><b>🧩 Widgets and lock</b></a><br><sub>Home screen widgets, quick tiles and an optional lock.</sub></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><a href="#user-content-tools"><b>🛠️ Werkzeuge</b></a><br><sub>PDF merge, split, sign and forms, picture tools, scanner and an in-app QR scanner.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-tools"><b>🛠️ Werkzeuge</b></a><br><sub>PDF merge, split, sign, forms, compress, password, picture and video tools, scanner and an in-app QR scanner.</sub></td>
     <td width="50%" valign="top"><a href="#user-content-safe"><b>🔐 Tresor</b></a><br><sub>An encrypted safe for photos and files, with fingerprint.</sub></td>
   </tr>
 </table>
@@ -123,7 +123,7 @@ Your phone's calendars and an offline calendar inside the app, together in one v
 
 - **Views:** Monat, Woche (hours) and Liste (next 90 days). Week numbers and the first weekday (Mon/Sun/Sat) are adjustable.
 - **New event** opens in a large window with title, time, repeat, place, reminders, calendar and colour. The note field opens on tap and the window grows with it, up to almost the full screen.
-- **Events:** location (route, map, copy), several reminders, calendar, repeat and colour, plus defaults for new events. Events can be edited and moved between calendars.
+- **Events:** location (route, map, copy), several reminders, calendar, repeat and colour, plus defaults for new events. Events can be edited and moved between calendars. Deleting or moving one event of a series asks: only this one, this and the following ones, or all; undo restores exactly that.
 - **Offline calendar:** "Multi-App (nur auf diesem Handy)" works without an account or internet, with reminders and repeats, and is included in backups. The phone's calendars (e.g. Google Calendar) are used as well when the calendar permission is granted.
 - **Holidays for any country and region.** You choose which kinds of days show (legal, Christian, Jewish, Islamic, Hindu, Orthodox, observances), hide single days, and add more countries in their own colour.
 - **Own periods** such as holidays or exam weeks, and optional school holidays (online, off by default).
@@ -200,7 +200,7 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **Copy and move** in the background with progress, pause and cancel. Conflicts can be skipped, replaced, kept as both, or replaced only if newer; folders are merged. Replaced files go to the Papierkorb, and cancelling leaves everything as it was.
 - **Organize:** bookmarks (also on SD and network), folder shortcuts on the home screen, and properties with folder size and checksums.
 - **Clean-up:** a Papierkorb (`.Papierkorb-MultiApp`) on each storage, internal, SD card or USB stick (emptied after 30 days, survives reinstalling) and a storage analysis for big and duplicate files.
-- **Document scanner:** live page outline, auto capture, modes for documents, books (two pages per photo), ID cards (front and back on one sheet) and whiteboards, crop with magnifier, clean-up presets plus "Verbessern" (shadows, wrinkles, fingers, brightness, contrast, sharpness). Scan and Text tabs: tap a line to copy it, or correct the recognised text (on the phone). Save or share as searchable PDF, JPG, PNG, Word or text, in A4, Letter, Legal, A5 or the scan's own size, print, or save to Galerie or any folder. Scans saved as PDF stay editable ("Scan bearbeiten" in the PDF viewer). Defaults in Einstellungen › Dateien › Scanner. Edge detection and clean-up come from [Docs+](https://github.com/patschgoo/docs-).
+- **Document scanner:** live page outline, auto capture, modes for documents, books (two pages per photo), ID cards (front and back on one sheet) and whiteboards, crop with magnifier, clean-up presets plus "Verbessern" (shadows, wrinkles, fingers, brightness, contrast, sharpness). Scan and Text tabs: tap a line to copy it, or correct the recognised text (on the phone). Save or share as searchable PDF, JPG, PNG, Word or text, in A4, Letter, Legal, A5 or the scan's own size, print, or save to Galerie or any folder. Scans saved as PDF stay editable ("Scan bearbeiten" in the PDF viewer), also after renaming or moving them, and their pages are part of the backup. Optional auto-save of every scan (folder and format: PDF, PDF with text, JPG, Word), pages reordered in grid, strip or list view, app icon shortcuts (Scannen, Scan zu Text, Letzter Scan, QR-Code) and a scanner widget. Defaults in Einstellungen › Dateien › Scanner. Edge detection and clean-up come from [Docs+](https://github.com/patschgoo/docs-).
 - **Netzwerk:**
   - Browse and transfer files on a Raspberry Pi or Linux (SFTP), Windows/NAS shares (SMB), FTP and Nextcloud (WebDAV).
   - "Zugriff vom PC" turns the phone into an FTP drive. It and the browser transfer switch themselves off after 30 minutes without use.
@@ -305,9 +305,17 @@ Everyday tools for PDFs and pictures, all on the phone.
 
 - **PDF:** merge several PDFs in any order, split by ranges ("1-3, 5, 8-") or into single pages, reorder, turn and delete pages with previews, sign with a signature drawn by finger, and fill in PDF forms (text, check boxes, lists), optionally flattened.
 - **Pictures:** crop (free or 1:1, 4:3, 3:2, 16:9, 9:16), turn, resize by percent or to at most 1080/1600/2048 px, save as JPG, PNG or WebP with a chosen quality, one or many at once.
+- **More PDF tools:** make smaller (pictures inside are stored smaller, text stays text; or whole pages as pictures), set or remove a password (AES-256), page numbers and a watermark like "KOPIE", PDF → pictures, pictures → PDF, and take out the text (with on-device text recognition for scans).
+- **Pictures › Mehr:** convert the format (HEIC → JPG …), text or watermark in one of 9 places or across the whole picture, pixelate areas, two pictures side by side or one under the other.
+- **Videos › Mehr:** sound as M4A, a copy without sound, rotate (all without quality loss) and make smaller (1080p/720p/480p, re-encoded on the phone).
 - **Before sharing:** remove only the location, or all metadata, without changing the picture.
 - Results go to Dokumente/Multi-App/PDF or Bilder/Multi-App; originals stay untouched.
 - **Dokument scannen** opens the document scanner, **QR-Code** the own QR and barcode scanner with torch, scanning from a picture and a history. The palette button picks one of 12 animated frame designs (Ecken by default; Klassisch, Laser, Neon, Radar, Bunt, Raster, Puls, Pixel, Sucher, Polarlicht, Ziel).
+- **Text:** count words, characters, lines and sentences with reading time; compare two texts with added and removed words highlighted; Base64 and URL encode/decode, upper/lower case; a password generator (length, kinds, easy to read).
+- **QR erstellen:** make a QR code for a link, Wi-Fi (camera apps join it), contact, phone number, e-mail or plain text; save it to Bilder or share it.
+- **Messen:** spirit level (flat or on its edge, set your own zero), on-screen ruler in cm and inches, compass, and a magnifier with zoom, light and freeze.
+- **Lautstärke:** sound level in dB from the microphone with min, average, max and a graph (asks for the microphone first; nothing is recorded).
+- **Arrange:** long-press a card to hide it or move it, or use Einstellungen › Werkzeuge. "Nach Nutzung sortieren" still works and asks before a manual move turns it off.
 
 </details>
 
@@ -319,7 +327,7 @@ Everyday tools for PDFs and pictures, all on the phone.
 A private safe for photos and files.
 
 - Everything inside is encrypted with AES-256 under your Tresor password, file names and thumbnails too. Optionally opens with your fingerprint.
-- Add from the picker or from Dateien, then delete the originals so they leave the gallery.
+- Add from the picker or from Dateien, then delete the originals so they leave the gallery. Deleted originals don't go to the normal Papierkorb: they stay encrypted for 30 days under "Gelöscht" inside the safe and can be put back where they were.
 - Pictures are shown inside the safe; other files open from a short-lived copy that is deleted when the safe closes.
 - Closes itself after 30 seconds in the background or when the app lock locks.
 - Not part of the normal backup: "Tresor sichern" saves it, still encrypted, to move it to a new phone.
@@ -353,7 +361,7 @@ All photos and videos on the phone, offline, like Google Gallery.
 
 Your tasks, notes, events and settings in one file, by hand or automatically.
 
-- **One file:** tasks, notes with photos and earlier versions, offline events, templates and settings in one ZIP, optionally password-protected (AES-256). The lock is not included. Restore from any file, including from Google Drive.
+- **One file:** tasks, notes with photos and earlier versions, offline events, templates and settings in one ZIP, optionally password-protected (AES-256, no size limit). Attachments of events and tasks are included while "Anhänge mitsichern" is on. The lock is not included. Restore from any file, including from Google Drive.
 - **New phone:** Einstellungen › Sicherung › **Neues Handy** packs Multi-App itself (the APK) and all your data into one file, password-protected by default. Send it by Quick Share, Bluetooth, cable, USB stick or mail, no internet needed. On the new phone, tap the APK inside the file to install, then pick the same file under "Aus Sicherung wiederherstellen" at the first start. The lock and Android permissions are set up again there. Other apps' data can't be taken along this way, because Android keeps each app's data private; use Android's own "Copy apps & data" when setting up the new phone for those.
 - **From other apps:** Einstellungen › Sicherung › **Aus anderer App übernehmen** (also in ⋮ of Notes and Tasks) reads the export or backup file of another app, shows what is in it, and takes it over, offline. Notes and tasks that are already there are skipped, so importing twice is safe.
 
@@ -440,7 +448,7 @@ Speak instead of typing, and let the app read to you. Everything runs on the pho
 Small things that make daily use quicker and safer.
 
 - Optional lock for the whole app or only notes, with fingerprint or password. While locked, widgets, the Heute card, reminders and the recent-apps preview show no content. "Passwort vergessen?" unlocks with the phone's own screen lock.
-- Widgets: Heute, Mein Tag, Schnelle Notiz and Lesezeichen, with opacity, colours like the app (theme and accent) or the classic blue, light/dark and text size. Quick settings tiles: new note, new task, calculator, scanner, QR code and (when switched on) Sprechen.
+- Widgets: Heute, Mein Tag, Schnelle Notiz, Lesezeichen and Scanner, with opacity, colours like the app (theme and accent) or the classic blue, light/dark and text size. Quick settings tiles: new note, new task, calculator, scanner, QR code and (when switched on) Sprechen.
 
 </details>
 

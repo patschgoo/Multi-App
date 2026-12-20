@@ -242,7 +242,7 @@ object Store {
         rawParts.clear()
         part { o.keys().forEach { k -> if (k !in KNOWN) unknownTop.put(k, o.get(k)) } }
         objs("tasks") { tasks.add(taskFrom(it)) }
-        strs("taskLists") { taskLists.add(it) }
+        strs("taskLists") { if (it !in taskLists) taskLists.add(it) }
         objs("notes") { notes.add(noteFrom(it)) }
         strs("folders") { folders.add(it) }
         objs("templates") {
@@ -489,6 +489,8 @@ object Store {
                 reminder = nextReminder, myDay = null, steps = t.steps.map { it.copy(done = false) }, created = System.currentTimeMillis())
             tasks.add(next)
             if (::app.isInitialized) Reminders.schedule(app, next)
+            // the next one keeps the attachments (p6 5A)
+            if (::app.isInitialized) { val a = app; Thread { Attachments.copy(a, Attachments.taskKey(t.id), Attachments.taskKey(next.id)) }.start() }
         }
         // ticked anywhere (start page, calendar, notification …): its alarm goes; changed time: set again
         if (::app.isInitialized) Reminders.schedule(app, t)

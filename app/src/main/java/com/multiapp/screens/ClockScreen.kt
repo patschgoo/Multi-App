@@ -234,7 +234,7 @@ fun ClockScreen(nav: Nav) {
                 onDelete = {
                     val gone = pickedAlarms; alarmSel = emptySet()
                     gone.forEach { Clock.delete(ctx, it) }
-                    com.multiapp.ui.Undo.show(if (gone.size == 1) "In den Papierkorb gelegt" else "${gone.size} Wecker in den Papierkorb gelegt") {
+                    com.multiapp.ui.Undo.show(if (gone.size == 1) "Wecker gelöscht" else "${gone.size} Wecker gelöscht") {
                         gone.forEach { Clock.upsert(ctx, it) }
                     }
                 },
@@ -506,7 +506,7 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
                     }
                 OutlinedButton(onClick = {
                     Clock.delete(ctx, start); onClose()
-                    com.multiapp.ui.Undo.show("In den Papierkorb gelegt") { Clock.upsert(ctx, start) }
+                    com.multiapp.ui.Undo.show("Wecker gelöscht") { Clock.upsert(ctx, start) }
                 }, modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.Delete, null); Spacer(Modifier.width(6.dp)); Text("Löschen") }
             }
             Button(onClick = { save() }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Speichern") }
@@ -734,7 +734,7 @@ private fun TimersTab(color: Color, onAsk: () -> Unit) {
                     tMenu = false
                     val left = t.remaining().coerceAtLeast(0)
                     ClockAlarms.deleteTimer(ctx, t)
-                    com.multiapp.ui.Undo.show("In den Papierkorb gelegt") {
+                    com.multiapp.ui.Undo.show("Timer gelöscht") {
                         // comes back paused at the time it had left
                         Clock.timers += t.copy(left = if (t.done) t.total else left, endAt = null, done = false); Clock.save(ctx)
                     }

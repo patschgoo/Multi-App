@@ -345,6 +345,7 @@ fun MediaChooser(
     var preview by remember { mutableStateOf<Int?>(null) }
 
     Column(modifier) {
+        PartialMediaBanner()
         LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             lead?.invoke(this)
             val a = album

@@ -21,11 +21,13 @@ object Backup {
     private const val VERSIONS = "multiapp-versions.json"
     private const val SETTINGS = "multiapp-settings.json"
     private const val IMAGES = "images/"
-    /** Protected backups hold only app data and are decrypted in memory; anything bigger is not one of ours. */
+    /** Old protected backups (ENC1) are decrypted in memory; anything bigger is not one of ours. */
     private const val MAX_ENCRYPTED = 256L * 1024 * 1024
 
-    /** Start of a password-protected backup: magic + AES-GCM data (see Crypto). */
+    /** Start of an old password-protected backup: magic + one AES-GCM block (see Crypto). Still read. */
     private val MAGIC = "MULTIAPP-ENC1\n".toByteArray()
+    /** Start of a password-protected backup since p6 5A: magic + salt + AES-GCM pieces of 1 MB, so there is no size limit. */
+    private val MAGIC2 = "MULTIAPP-ENC2\n".toByteArray()
 
     class NeedPassword : Exception("Diese Sicherung ist mit einem Passwort geschützt")
 
@@ -65,7 +67,9 @@ object Backup {
             FileOutputStream(f).use { o ->
                 write(o, pw, Store.jsonForBackup(), runCatching { NoteVersions.backupText(ctx) }.getOrNull(),
                     runCatching { DeviceSettings.json(ctx) }.getOrNull(),
-                    File(ctx.filesDir, "images").listFiles()?.filter { it.isFile }.orEmpty())
+                    File(ctx.filesDir, "images").listFiles()?.filter { it.isFile &&
+                        // „Anhänge mitsichern“ (p6 5A)
+                        (Store.prefs.backupAtt || !it.name.startsWith(Attachments.PREFIX)) }.orEmpty())
                 o.fd.sync()
             }
             verify(f, pw)
@@ -88,14 +92,95 @@ object Backup {
      */
     fun write(out: OutputStream, pw: String?, json: String, versions: String?, settings: String?, images: List<File>) {
         if (pw.isNullOrEmpty()) { zip(out, json, versions, settings, images); return }
-        val buf = Buf()
-        zip(buf, json, versions, settings, images)
-        out.write(MAGIC)
-        out.write(Crypto.encrypt(pw, buf.bytes()))
+        // written piece by piece, never the whole backup in memory (p6 5A)
+        val salt = Crypto.newSalt()
+        out.write(MAGIC2); out.write(salt)
+        val enc = ChunkOut(out, Crypto.key(pw, salt))
+        zip(enc, json, versions, settings, images)
+        enc.finish()
         out.flush()
     }
 
-    private class Buf : ByteArrayOutputStream() { fun bytes(): ByteArray = if (buf.size == count) buf else toByteArray() }
+    /** Plain size of one encrypted piece. */
+    private const val CHUNK = 1 shl 20
+
+    /** Additional data of piece [i]: its number and whether it is the last one, so pieces can't be swapped or cut off. */
+    private fun aad(i: Long, last: Boolean) = java.nio.ByteBuffer.allocate(9).putLong(i).put(if (last) 1 else 0).array()
+
+    /** Encrypts everything written into pieces: last flag (1) | length (4) | iv (12) | ciphertext+tag. */
+    private class ChunkOut(private val out: OutputStream, private val key: javax.crypto.spec.SecretKeySpec) : OutputStream() {
+        private val buf = ByteArray(CHUNK)
+        private var n = 0
+        private var index = 0L
+        private var done = false
+        override fun write(b: Int) { if (n == buf.size) emit(false); buf[n++] = b.toByte() }
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            var o = off; var l = len
+            while (l > 0) {
+                if (n == buf.size) emit(false)
+                val k = minOf(l, buf.size - n)
+                System.arraycopy(b, o, buf, n, k); n += k; o += k; l -= k
+            }
+        }
+        private fun emit(last: Boolean) {
+            val iv = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+            val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(javax.crypto.Cipher.ENCRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, iv))
+            c.updateAAD(aad(index++, last))
+            val ct = c.doFinal(buf, 0, n)
+            out.write(if (last) 1 else 0)
+            out.write(java.nio.ByteBuffer.allocate(4).putInt(ct.size).array())
+            out.write(iv); out.write(ct)
+            n = 0
+        }
+        /** Writes the last piece (also when empty). The ZIP stream on top must be finished first. */
+        fun finish() { if (!done) { done = true; emit(true) } }
+        override fun flush() { out.flush() }
+        override fun close() { finish() }
+    }
+
+    /** Reads what [ChunkOut] wrote. The first piece that doesn't open means a wrong password. */
+    private class ChunkIn(private val input: InputStream, private val key: javax.crypto.spec.SecretKeySpec) : InputStream() {
+        private var cur = ByteArray(0)
+        private var pos = 0
+        private var index = 0L
+        private var ended = false
+        private fun readFully(b: ByteArray) {
+            var got = 0
+            while (got < b.size) { val r = input.read(b, got, b.size - got); if (r < 0) throw IllegalStateException("Die Sicherung ist unvollständig"); got += r }
+        }
+        private fun next(): Boolean {
+            if (ended) return false
+            val flag = input.read()
+            if (flag < 0) throw IllegalStateException("Die Sicherung ist unvollständig")
+            val lenB = ByteArray(4).also { readFully(it) }
+            val len = java.nio.ByteBuffer.wrap(lenB).int
+            if (len < 16 || len > CHUNK + 16) throw IllegalStateException("Die Sicherung ist beschädigt")
+            val iv = ByteArray(12).also { readFully(it) }
+            val ct = ByteArray(len).also { readFully(it) }
+            val first = index == 0L
+            cur = runCatching {
+                val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+                c.init(javax.crypto.Cipher.DECRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, iv))
+                c.updateAAD(aad(index, flag == 1))
+                c.doFinal(ct)
+            }.getOrElse { if (first) throw NeedPassword() else throw IllegalStateException("Die Sicherung ist beschädigt") }
+            index++; pos = 0
+            if (flag == 1) ended = true
+            return true
+        }
+        override fun read(): Int {
+            while (pos >= cur.size) if (!next()) return -1
+            return cur[pos++].toInt() and 0xFF
+        }
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len == 0) return 0
+            while (pos >= cur.size) if (!next()) return -1
+            val k = minOf(len, cur.size - pos)
+            System.arraycopy(cur, pos, b, off, k); pos += k
+            return k
+        }
+    }
 
     private fun zip(out: OutputStream, json: String, versions: String?, settings: String?, images: List<File>) {
         val z = ZipOutputStream(out)
@@ -105,6 +190,8 @@ object Backup {
         images.forEach { f ->
             z.putNextEntry(ZipEntry(IMAGES + f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry()
         }
+        // scan pages for "Scan bearbeiten" (p6 item 11)
+        runCatching { com.multiapp.data.scan.ScanStore.toZip(z) }
         z.finish()
         z.flush()
     }
@@ -132,7 +219,13 @@ object Backup {
         val head = ByteArray(MAGIC.size)
         var got = 0
         while (got < head.size) { val r = b.read(head, got, head.size - got); if (r < 0) break; got += r }
-        val zipIn: InputStream = if (got == head.size && head.contentEquals(MAGIC)) {
+        val zipIn: InputStream = if (got == head.size && head.contentEquals(MAGIC2)) {
+            if (pw.isNullOrEmpty()) throw NeedPassword()
+            val salt = ByteArray(16)
+            var s = 0
+            while (s < salt.size) { val r = b.read(salt, s, salt.size - s); if (r < 0) throw IllegalStateException("Die Sicherung ist unvollständig"); s += r }
+            ChunkIn(b, Crypto.key(pw, salt))
+        } else if (got == head.size && head.contentEquals(MAGIC)) {
             if (pw.isNullOrEmpty()) throw NeedPassword()
             val raw = readLimited(b, MAX_ENCRYPTED)
             java.io.ByteArrayInputStream(Crypto.decrypt(pw, raw) ?: throw NeedPassword())
@@ -150,6 +243,8 @@ object Backup {
                 e.name == VERSIONS -> versions = z.readBytes().toString(Charsets.UTF_8)
                 e.name == SETTINGS -> settings = z.readBytes().toString(Charsets.UTF_8)
                 e.name == NESTED && json == null && nested == null -> nested = parse(KeepOpen(z), pw, stage)
+                e.name.startsWith(com.multiapp.data.scan.ScanStore.ZIP) && !e.isDirectory && stage != null ->
+                    com.multiapp.data.scan.ScanStore.fromZip(z, e.name, stage)
                 e.name.startsWith(IMAGES) && !e.isDirectory && imgDir != null -> {
                     val name = File(e.name).name
                     if (name.isNotEmpty() && name != "." && name != "..") FileOutputStream(File(imgDir, name)).use { z.copyTo(it) }
@@ -188,6 +283,7 @@ object Backup {
                 val d = File(dir, f.name)
                 if (!f.renameTo(d)) { f.copyTo(d, overwrite = true); f.delete() }
             }
+            c.images?.parentFile?.let { runCatching { com.multiapp.data.scan.ScanStore.restore(ctx, it) } }
         }
         return withContext(Dispatchers.Main) {
             val bad = Store.restore(c.json)

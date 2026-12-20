@@ -150,6 +150,7 @@ object CopyJob {
             val part = partFile(dest)
             part.deleteRecursively()
             if (copyTree(src, part, tick) && part.renameTo(dest)) return !move || src.deleteRecursively()
+            // the original is untouched here (only copied), so the half copy can go
             part.deleteRecursively()
             return false
         }
@@ -179,7 +180,13 @@ object CopyJob {
         if (cancel) { if (renamed) part.renameTo(src) else part.delete(); return false }
         // The replaced file goes to the Papierkorb; when that isn't possible nothing is changed
         if (!FileOps.moveToTrash(app, dest)) { if (renamed) part.renameTo(src) else part.delete(); return false }
-        if (!part.renameTo(dest) && !(FileOps.copyRec(part, dest) && part.delete())) return false
+        if (!part.renameTo(dest) && !(FileOps.copyRec(part, dest) && part.delete())) {
+            // nothing may get lost in a hidden part file: a moved file goes back to where it was (the replaced one is in the Papierkorb)
+            if (dest.exists() && part.exists()) dest.delete()
+            if (renamed && part.exists() && !part.renameTo(src)) part.renameTo(ArchiveOps.uniqueFile(dest.parentFile ?: src.parentFile!!, src.name))
+            else if (!renamed) part.delete()
+            return false
+        }
         if (move && !renamed) src.delete()
         return true
     }

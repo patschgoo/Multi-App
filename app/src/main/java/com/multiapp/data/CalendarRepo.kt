@@ -98,6 +98,12 @@ object CalendarRepo {
             .sortedWith(compareBy({ !it.allDay }, { it.begin }))
     }
 
+    /** The calendar a new event goes to: the chosen default, else the last used, else the first, but never a hidden one. */
+    fun newEventCal(cals: List<Cal>, preferred: Long?): Long? {
+        val shown = cals.filter { it.id !in Store.prefs.calHidden }.ifEmpty { cals }
+        return shown.firstOrNull { it.id == preferred }?.id ?: shown.firstOrNull { it.id == Store.settings.lastCal }?.id ?: shown.firstOrNull()?.id
+    }
+
     data class Cal(val id: Long, val name: String, val account: String, val accountType: String, val color: Int, val primary: Boolean)
 
     /** Calendars the person can add events to (Google accounts, local, Samsung, …). */
@@ -210,9 +216,15 @@ object CalendarRepo {
             // repeat rules the offline calendar can't do are refused instead of silently simplified
             val rule = if (rrule == null) null else LocalCal.normalizeRule(rrule, s.toInstant().toEpochMilli(), allDay) ?: return LocalCal.UNSUPPORTED
             val newId = editId ?: System.nanoTime()
-            LocalCal.save(ctx, LocalEvent(newId, title, location, description, s.toInstant().toEpochMilli(),
-                e.toInstant().toEpochMilli(), allDay, rule, color, reminders, editId?.let { LocalCal.find(it)?.uid },
-                if (allDay) null else tzId?.id))
+            val old = editId?.let { LocalCal.find(it) }
+            val sMs = s.toInstant().toEpochMilli()
+            // single deleted/moved days and the end of a series stay; a moved series takes them along
+            val shift = if (old != null) sMs - old.begin else 0L
+            LocalCal.save(ctx, LocalEvent(newId, title, location, description, sMs,
+                e.toInstant().toEpochMilli(), allDay, rule, color, reminders, old?.uid,
+                if (allDay) null else tzId?.id,
+                ex = if (rule != null && old != null) old.ex.map { it + shift } else emptyList(),
+                until = if (rule != null) old?.until?.let { it + shift } else null))
             onId(newId)
             return null
         }
