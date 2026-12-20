@@ -364,7 +364,7 @@ fun GalleryScreen(
                     onDelete = if (inTrash) null else { {
                         // Galerie asks first, with the same question as Dokumente
                         askTrash = true
-                    } } else null,
+                    } },
                     extra = {
                         if (inTrash) {
                             IconButton(onClick = {
