@@ -57,6 +57,20 @@ class IdeasTest {
         assertEquals(RepeatRule(1, 'w', setOf(1, 2, 3, 4, 5)), RepeatRule.of("weekdays"))
     }
 
+    @Test fun repeatMonthlyStaysAtMonthEnd() {
+        val rule = RepeatRule(1, 'm')
+        val (feb, k1) = rule.after(LocalDate.of(2027, 1, 31), LocalDate.of(2027, 1, 31))!!
+        assertEquals(LocalDate.of(2027, 2, 28), feb)
+        val (mar, _) = RepeatRule.of(k1)!!.after(feb, feb)!!
+        assertEquals(LocalDate.of(2027, 3, 31), mar)
+    }
+
+    @Test fun repeatOverdueCatchesUp() {
+        val (n, _) = RepeatRule(1, 'w').after(today.minusWeeks(3), today)!!
+        assertTrue(!n.isBefore(today))
+        assertEquals(today, n)
+    }
+
     @Test fun easter() {
         assertEquals(LocalDate.of(2026, 4, 5), Holidays.easter(2026))
         assertEquals(LocalDate.of(2027, 3, 28), Holidays.easter(2027))

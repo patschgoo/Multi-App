@@ -323,7 +323,7 @@ object Help {
         HelpTopic("tresor", "Tresor", "Verschlüsselte Fotos und Dateien", listOf(
             "Suchen" to "Im offenen Tresor oben {search} tippen und einen Namen eingeben.",
             "Einrichten" to "Beim ersten Öffnen ein Tresor-Passwort festlegen. Wer es vergisst, kommt nicht mehr an die Dateien; es gibt keine Hintertür.",
-            "Hineinlegen" to "„Hinzufügen“ oder in Dateien lange tippen › {more} › „In den Tresor“. Danach fragt die App, ob die Originale gelöscht werden sollen, damit sie nicht mehr in der Galerie stehen.",
+            "Hineinlegen" to "„Hinzufügen“ oder in Dateien lange tippen › {more} › „In den Tresor“. Danach fragt die App, ob die Originale gelöscht werden sollen, damit sie nicht mehr in der Galerie stehen (nur die, die wirklich im Tresor sind; sie kommen erst in den Papierkorb).",
             "Verschlüsselung" to "AES-256, auch Dateinamen und Vorschaubilder. Ohne Passwort kann niemand die Dateien öffnen, auch nicht über einen PC.",
             "Fingerabdruck" to "{more} › „Mit Fingerabdruck öffnen“. Werden am Handy Fingerabdrücke geändert, geht wieder nur das Passwort.",
             "Ansehen und herausholen" to "Bilder zeigt der Tresor selbst. Andere Dateien öffnen in einer App über eine kurzzeitige Kopie, die beim Schließen gelöscht wird. Lange tippen zum Auswählen, dann „Herausholen“ in einen Ordner oder löschen.",
@@ -369,7 +369,7 @@ object Help {
             "Ordner ausblenden" to "{more} › Ordneroptionen: Haken weg, und der Ordner erscheint nicht mehr in Fotos und Alben. Lange auf ein Album tippen geht auch.",
             "Ansehen" to "Wischen zum nächsten Bild, mit zwei Fingern oder doppeltem Tippen zoomen. Oben der Stern für Favoriten, unter {more} Diashow, Verwenden als (Hintergrund, Kontakt) und In anderer App bearbeiten.",
             "Videos" to "Spielen direkt in der Galerie, mit Position, Pause und Ton aus. „Schneiden“ speichert Anfang bis Ende als neues Video.",
-            "Bearbeiten" to "Zuschneiden (frei oder 1:1, 4:3, 16:9 …), drehen, spiegeln, Automatisch, 11 Filter und Regler für Helligkeit, Kontrast, Farbe und Wärme. „Kopie speichern“ lässt das Original stehen, „Ersetzen“ überschreibt es.",
+            "Bearbeiten" to "Zuschneiden (frei oder 1:1, 4:3, 16:9 …), drehen, spiegeln, Automatisch, 11 Filter und Regler für Helligkeit, Kontrast, Farbe und Wärme. „Kopie speichern“ lässt das Original stehen, „Ersetzen“ überschreibt es in voller Größe mit Datum und Ort; die alte Fassung kommt in den Papierkorb. HEIC-Fotos werden als JPEG-Kopie gespeichert.",
             "Mehrere auswählen" to "Lange auf ein Bild tippen, dann weitere antippen; ein Tipp auf das Datum nimmt den ganzen Tag. Oben Favorit, Teilen, Alle auswählen und Papierkorb (fragt vorher, wie in Dokumente). Unten In Album, Collage (2 bis 9 Fotos), Als PDF und unter „Mehr“ In Album kopieren und In den Tresor.",
             "Info" to "Datum, Größe, Auflösung, Ordner, Kamera und Belichtung. Hat das Foto einen Ort, öffnet ihn deine Karten-App.",
             "Papierkorb" to "Der Papierkorb von Android: 30 Tage, dann ist es weg. Wiederherstellen, endgültig löschen oder Leeren. Auf Android 10 kommt Gelöschtes in den Papierkorb von Dateien.",

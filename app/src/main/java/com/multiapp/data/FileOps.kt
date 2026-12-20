@@ -18,7 +18,24 @@ object FileOps {
     private val ARCHIVE_EXT get() = ArchiveOps.EXTENSIONS - setOf("img", "jar", "001")
     private val ARCHIVE_SCAN = listOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "iso", "cab", "apks")
 
-    fun hasAccess() = Environment.isExternalStorageManager()
+    /** Access to all files: "all files" on Android 11+, the classic storage permission on Android 10. */
+    fun hasAccess(): Boolean =
+        if (android.os.Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else runCatching {
+            androidx.core.content.ContextCompat.checkSelfPermission(Store.app, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
+
+    /** Asks for that access: the system page on Android 11+, else [askLegacy] (a permission request from the screen). */
+    fun askAccess(ctx: Context, askLegacy: () -> Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 30) { askLegacy(); return }
+        runCatching {
+            ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}")))
+        }.onFailure { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } }
+    }
+
+    /** The permissions [askAccess] asks for on Android 10. */
+    val LEGACY_PERMS = arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
 
     fun kind(f: File): Kind = when (f.extension.lowercase()) {
         "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "bmp", "svg", "ico" -> Kind.IMAGE

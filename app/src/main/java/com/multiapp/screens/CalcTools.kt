@@ -310,14 +310,20 @@ private fun AgeTool() {
 /** Words in a formula are its inputs: "Strecke / 100 * Verbrauch * Preis" asks for Strecke, Verbrauch, Preis. */
 fun formulaVars(expr: String): List<String> =
     Regex("[A-Za-zÄÖÜäöüß_][A-Za-zÄÖÜäöüß_0-9]*").findAll(expr).map { it.value }
-        .filter { it.lowercase() !in setOf("sin", "cos", "tan", "ln", "log", "sqrt", "pi", "e", "π") }.distinct().toList()
+        .filter { it.lowercase() !in FORMULA_WORDS }.distinct().toList()
+
+/** Words a formula may use that are not inputs. */
+private val FORMULA_WORDS = setOf("sin", "cos", "tan", "asin", "acos", "atan", "abs", "ln", "log", "sqrt", "pi", "e", "π")
 
 fun formulaEval(expr: String, values: Map<String, Double>): Double? {
-    var s = expr
+    // in a formula "1.19" and "1,19" both mean the decimal number (there are no thousands dots in formulas)
+    var s = expr.replace('.', ',')
     formulaVars(expr).sortedByDescending { it.length }.forEach { v ->
         val x = values[v] ?: return null
         s = s.replace(Regex("(?<![A-Za-zÄÖÜäöüß_0-9])${Regex.escape(v)}(?![A-Za-zÄÖÜäöüß_0-9])"), "(" + Calc.format(x).replace(".", "") + ")")
     }
+    val w = "(?<![A-Za-zÄÖÜäöüß_0-9])"
+    s = s.replace(Regex("${w}(?i:sqrt)"), "√").replace(Regex("${w}(?i:pi)(?![A-Za-zÄÖÜäöüß_0-9])"), "π")
     return Calc.eval(s.replace(" ", ""))
 }
 

@@ -93,7 +93,7 @@ fun CalculatorScreen(nav: Nav) {
     // Opens on the first tab, or on the one used last when "Letzten Reiter merken" is on
     var tab by remember { mutableIntStateOf(com.multiapp.data.Store.prefs.let { if (it.lastTabs) it.calcTab else 0 }) }
     LaunchedEffect(tab) { val p = com.multiapp.data.Store.prefs; if (p.lastTabs && p.calcTab != tab) setPrefs(p.copy(calcTab = tab)) }
-    var expr by remember { mutableStateOf("") }
+    var expr by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     Scaffold(topBar = {
         ModuleTopBar("Rechner", nav) {
             // a spoken calculation becomes the expression (always check it: numbers are easy to mishear)

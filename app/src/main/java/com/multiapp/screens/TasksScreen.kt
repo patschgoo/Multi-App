@@ -526,8 +526,8 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
 @Composable
 private fun QuickAddTask(filter: String, onDone: () -> Unit) {
     val ctx = LocalContext.current
-    var title by remember { mutableStateOf("") }
-    var myDay by remember { mutableStateOf(filter == F_MYDAY) }
+    var title by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var myDay by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(filter == F_MYDAY) }
     var important by remember { mutableStateOf(filter == F_IMPORTANT) }
     var due by remember { mutableStateOf<LocalDate?>(if (filter == F_PLANNED) LocalDate.now() else null) }
     val baseList = if (filter in Store.taskLists || filter == Task.DEFAULT_LIST) filter else Task.DEFAULT_LIST

@@ -552,15 +552,15 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
     val ctx = LocalContext.current
     val z = java.time.ZoneId.systemDefault()
     fun day(ms: Long, allDay: Boolean) = java.time.Instant.ofEpochMilli(ms).atZone(if (allDay) java.time.ZoneOffset.UTC else z).toLocalDate()
-    var title by remember { mutableStateOf(edit?.title ?: prefill?.title.orEmpty()) }
-    var location by remember { mutableStateOf(edit?.location ?: prefill?.location.orEmpty()) }
-    var notes by remember { mutableStateOf(edit?.description ?: prefill?.description.orEmpty()) }
-    var date by remember { mutableStateOf(edit?.let { day(it.begin, it.allDay) } ?: prefill?.date ?: initial) }
-    var endDate by remember { mutableStateOf(edit?.let { day(maxOf(it.begin, it.end - 1), it.allDay) } ?: prefill?.endDate ?: prefill?.date ?: initial) }
-    var allDay by remember { mutableStateOf(edit?.allDay ?: prefill?.allDay ?: false) }
-    var start by remember { mutableStateOf(edit?.let { millisToTime(it.begin) } ?: prefill?.start ?: LocalTime.now().plusHours(1).withMinute(0)) }
+    var title by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.title ?: prefill?.title.orEmpty()) }
+    var location by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.location ?: prefill?.location.orEmpty()) }
+    var notes by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.description ?: prefill?.description.orEmpty()) }
+    var date by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.let { day(it.begin, it.allDay) } ?: prefill?.date ?: initial) }
+    var endDate by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.let { day(maxOf(it.begin, it.end - 1), it.allDay) } ?: prefill?.endDate ?: prefill?.date ?: initial) }
+    var allDay by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.allDay ?: prefill?.allDay ?: false) }
+    var start by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.let { millisToTime(it.begin) } ?: prefill?.start ?: LocalTime.now().plusHours(1).withMinute(0)) }
     val prefs = Store.prefs
-    var end by remember { mutableStateOf(edit?.let { millisToTime(it.end) } ?: prefill?.end ?: start.plusMinutes(prefs.evDuration.toLong())) }
+    var end by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.let { millisToTime(it.end) } ?: prefill?.end ?: start.plusMinutes(prefs.evDuration.toLong())) }
     // several reminders; new events start with the defaults from the settings (timed and all-day differ)
     var remTouched by remember { mutableStateOf(edit != null) }
     var reminders by remember { mutableStateOf(edit?.reminders ?: if (allDay) listOfNotNull(prefs.allDayRem.takeIf { it >= 0 }) else prefs.evReminders) }
@@ -612,8 +612,10 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
             if (err == null) { toast(ctx, "Termin gespeichert"); onDismiss(true) } else toast(ctx, err)
         }
     }
-    // something typed or changed: tapping outside asks first instead of throwing it away
-    val changed = title.isNotBlank() && (edit == null || title != edit.title) || location.isNotBlank() && edit == null || notes.isNotBlank() && edit == null
+    // anything changed (also only date, time, reminder, repeat, calendar or colour): tapping outside asks first
+    fun snapshot() = listOf<Any?>(title, location, notes, date, endDate, allDay, start, end, reminders, rrule, calId, colorIdx)
+    val initialState = remember { snapshot() }
+    val changed = if (edit == null) title.isNotBlank() || location.isNotBlank() || notes.isNotBlank() else snapshot() != initialState
     var askDiscard by remember { mutableStateOf(false) }
     var noteOpen by remember { mutableStateOf(notes.isNotBlank()) }
     val noteFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -739,7 +741,18 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
             }
         }
     }
-    if (askDiscard) com.multiapp.ui.ConfirmDialog("Verwerfen?", "Der Termin ist noch nicht gespeichert.", "Verwerfen", { askDiscard = false }) { onDismiss(false) }
+    if (askDiscard) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { askDiscard = false },
+        title = { Text(if (edit != null) "Änderungen speichern?" else "Termin speichern?") },
+        text = { Text(if (edit != null) "Du hast den Termin geändert." else "Der Termin ist noch nicht gespeichert.") },
+        confirmButton = {
+            Row {
+                androidx.compose.material3.TextButton(onClick = { askDiscard = false; onDismiss(false) }) { Text("Verwerfen") }
+                androidx.compose.material3.TextButton(onClick = { askDiscard = false; save() }, enabled = title.isNotBlank()) { Text("Speichern") }
+            }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { askDiscard = false }) { Text("Abbrechen") } },
+    )
     when (pick) {
         "date" -> DatePick(date, { pick = "" }) { val shift = java.time.temporal.ChronoUnit.DAYS.between(date, endDate); date = it; endDate = it.plusDays(maxOf(0, shift)) }
         "endDate" -> DatePick(endDate, { pick = "" }) { endDate = if (it.isBefore(date)) date else it }

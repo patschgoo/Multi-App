@@ -455,12 +455,22 @@ object Store {
         // Completing a repeating task creates the next one, like Microsoft To Do.
         val rule = RepeatRule.of(t.repeat)
         val plan = if (rule != null && t.done && !wasDone) rule.after(t.dueDate ?: LocalDate.now(), LocalDate.now()) else null
-        if (rule != null && plan != null) {
+        // ticked off, unticked and ticked again: the next one exists already, so no second copy
+        val already = plan != null && tasks.any { o ->
+            o.id != t.id && !o.done && o.title == t.title && o.list == t.list && o.due == plan.first.toEpochDay() && o.repeat != null
+        }
+        if (rule != null && plan != null && !already) {
             val (nextDue, nextRule) = plan
             val base = t.dueDate ?: LocalDate.now()
-            val shift = java.time.temporal.ChronoUnit.DAYS.between(base, nextDue) * 86_400_000L
+            // the reminder keeps its clock time on the new day (also across a summer/winter time change)
+            val zone = java.time.ZoneId.systemDefault()
+            val nextReminder = t.reminder?.let { r ->
+                val at = java.time.Instant.ofEpochMilli(r).atZone(zone)
+                val offset = java.time.temporal.ChronoUnit.DAYS.between(base, at.toLocalDate())
+                nextDue.plusDays(offset).atTime(at.toLocalTime()).atZone(zone).toInstant().toEpochMilli()
+            }
             val next = t.copy(id = System.nanoTime(), done = false, doneAt = null, due = nextDue.toEpochDay(), repeat = nextRule,
-                reminder = t.reminder?.plus(shift), myDay = null, steps = t.steps.map { it.copy(done = false) }, created = System.currentTimeMillis())
+                reminder = nextReminder, myDay = null, steps = t.steps.map { it.copy(done = false) }, created = System.currentTimeMillis())
             tasks.add(next)
             if (::app.isInitialized) Reminders.schedule(app, next)
         }

@@ -157,6 +157,8 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     val u = Docs.user
     val vols = remember { runCatching { Volumes.all(ctx) }.getOrDefault(emptyList()) }
     var refresh by remember { mutableIntStateOf(0) }
+    // moved/copied files: the list follows once the job is done
+    LaunchedEffect(com.multiapp.data.CopyJob.finished) { if (com.multiapp.data.CopyJob.finished > 0) refresh++ }
     val raw by produceState<List<File>?>(null, refresh) { value = withContext(Dispatchers.IO) { CatQuery.files(ctx, Cat.DOCS, limit = 5000) } }
     LaunchedEffect(raw) { raw?.let { l -> withContext(Dispatchers.IO) { runCatching { DocIndex.update(ctx, l) } } } }
     val infos by produceState<List<DocInfo>?>(null, raw) {
@@ -306,6 +308,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            CopyProgress()
             if (DocIndex.building && DocIndex.total > 20) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                     Text("Suchverzeichnis wird aufgebaut … ${DocIndex.done} von ${DocIndex.total}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

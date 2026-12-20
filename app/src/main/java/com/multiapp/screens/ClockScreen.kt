@@ -154,6 +154,13 @@ private fun rememberNow(ms: Long): Long {
     return v
 }
 
+/** Like [rememberNow], in [Clock.mono] time (timers, stopwatch: no jumps when the phone's clock changes). */
+@Composable
+private fun rememberMono(ms: Long): Long {
+    val v by produceState(Clock.mono(), ms) { while (true) { value = Clock.mono(); delay(ms) } }
+    return v
+}
+
 @Composable
 fun ClockScreen(nav: Nav) {
     val ctx = LocalContext.current
@@ -615,7 +622,7 @@ private fun PlacePicker(title: String, onDismiss: () -> Unit, onPick: (Place) ->
 private fun TimersTab(color: Color, onAsk: () -> Unit) {
     val ctx = LocalContext.current
     val running = Clock.timers.any { it.running }
-    val now = rememberNow(if (running) 200 else 2000)
+    val now = rememberMono(if (running) 200 else 2000)
     if (Clock.timers.isEmpty()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             TimerKeypad(color, onAsk = onAsk, onDone = {})
@@ -676,8 +683,8 @@ private fun NewTimerSheet(color: Color, onAsk: () -> Unit, onClose: () -> Unit) 
 @Composable
 private fun TimerKeypad(color: Color, onAsk: () -> Unit, onDone: () -> Unit) {
     val ctx = LocalContext.current
-    var digits by remember { mutableStateOf("") }
-    var label by remember { mutableStateOf("") }
+    var digits by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var label by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val d = digits.padStart(6, '0')
     val h = d.substring(0, 2).toInt(); val m = d.substring(2, 4).toInt(); val s = d.substring(4, 6).toInt()
     val ms = ((h * 3600L) + m * 60L + s) * 1000L
@@ -734,7 +741,7 @@ private fun TimerKeypad(color: Color, onAsk: () -> Unit, onDone: () -> Unit) {
 private fun StopwatchTab(color: Color, onAsk: () -> Unit) {
     val ctx = LocalContext.current
     val running = Clock.swStart != null
-    val now = rememberNow(if (running) 50 else 1000)
+    val now = rememberMono(if (running) 50 else 1000)
     val total = Clock.swElapsed(now)
     val laps = Clock.laps.toList()
     val lapTimes = laps.mapIndexed { i, t -> t - (if (i == 0) 0L else laps[i - 1]) }

@@ -119,6 +119,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.multiapp.data.Album
+import com.multiapp.data.CopyJob
 import com.multiapp.data.Gallery
 import com.multiapp.data.ShotIndex
 import com.multiapp.data.Media
@@ -258,7 +259,8 @@ fun GalleryScreen(
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    LaunchedEffect(allowed, tick) {
+    // also reloads when a copy/move ends or a new picture/video was made elsewhere (GIF, Kürzen)
+    LaunchedEffect(allowed, tick, Gallery.version, CopyJob.finished) {
         if (!allowed) return@LaunchedEffect
         all = withContext(Dispatchers.IO) { Gallery.load(ctx) }
     }
@@ -435,6 +437,7 @@ fun GalleryScreen(
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            CopyProgress()
             find?.let { q ->
                 com.multiapp.ui.SearchField(q, { find = it }, "Name oder Album suchen", onClose = { find = null })
             }

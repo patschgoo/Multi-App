@@ -263,9 +263,15 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
     var wrap by remember { mutableStateOf(true) }
     // the file's own encoding (UTF-8, UTF-16 or Windows-1252), so saving keeps umlauts intact
     var codec by remember { mutableStateOf<com.multiapp.data.TextCodec.Decoded?>(null) }
-    LaunchedEffect(file) {
-        val d = withContext(Dispatchers.IO) { runCatching { com.multiapp.data.TextCodec.decode(file.readBytes()) }.getOrNull() }
-        val t = d?.text ?: ""
+    // a file that can't be read is never shown as empty (saving would overwrite it): error + "Erneut versuchen"
+    var readError by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(file, attempt) {
+        readError = null
+        val r = withContext(Dispatchers.IO) { runCatching { com.multiapp.data.TextCodec.decode(file.readBytes()) } }
+        val d = r.getOrNull()
+        if (d == null) { readError = com.multiapp.data.ErrorText.of(r.exceptionOrNull()); return@LaunchedEffect }
+        val t = d.text
         codec = d; loaded = t; savedText = t; lastSnap = t; value = TextFieldValue(t)
     }
     LaunchedEffect(value.text) {
@@ -352,6 +358,14 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
                     IconButton(onClick = { jump(hit - 1) }) { Icon(Icons.Rounded.KeyboardArrowUp, "Vorheriger") }
                     IconButton(onClick = { jump(hit + 1) }) { Icon(Icons.Rounded.KeyboardArrowDown, "Nächster") }
                 }
+            }
+            readError?.let { err ->
+                Column(Modifier.padding(20.dp)) {
+                    Text("Die Datei konnte nicht gelesen werden.", style = MaterialTheme.typography.titleMedium)
+                    Text(err, Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.material3.Button(onClick = { attempt++ }, modifier = Modifier.padding(top = 12.dp)) { Text("Erneut versuchen") }
+                }
+                return@Column
             }
             if (loaded == null) { Text("Lädt …", Modifier.padding(20.dp)); return@Column }
             val lines = value.text.count { it == '\n' } + 1

@@ -228,8 +228,13 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     var moveTo by remember { mutableStateOf<Pair<List<File>, Boolean>?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var access by remember { mutableStateOf(FileOps.hasAccess()) }
+    // Android 10: the classic storage permission instead of "all files"
+    val legacyAsk = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { access = FileOps.hasAccess(); refresh++ }
     var newFolder by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf<File?>(null) }
+    /** rename target that already exists: (file, new name) */
+    var renameClash by remember { mutableStateOf<Pair<File, String>?>(null) }
     var pack by remember { mutableStateOf<List<File>?>(null) }
     var confirmTrash by remember { mutableStateOf(false) }
     var emptyTrash by remember { mutableStateOf(false) }
@@ -640,9 +645,10 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         Text(clip!!.first.size.let { n -> if (n == 1) "1 Element" else "$n Elemente" } + if (clip!!.second) " verschieben" else " kopieren",
                             Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         TextButton(onClick = { clip = null }) { Text("Abbrechen") }
-                        Button(enabled = !CopyJob.running, onClick = {
+                        Button(onClick = {
                             val (files, move) = clip!!
                             clip = null
+                            if (CopyJob.running) toast(ctx, "Startet, sobald das laufende Kopieren fertig ist")
                             val c = CopyJob.conflicts(files, dir)
                             if (c.isEmpty()) CopyJob.start(ctx, files, dir, move) { Conflict.KEEP_BOTH }
                             else { pending = files; conflicts = Triple(c, dir, move) }
@@ -665,25 +671,12 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     Column(Modifier.padding(14.dp)) {
                         Text("Für den Dateimanager braucht die App Zugriff auf alle Dateien.")
                         Button(modifier = Modifier.padding(top = 8.dp), onClick = {
-                            runCatching {
-                                ctx.startActivity(Intent(SysSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}")))
-                            }.onFailure { ctx.startActivity(Intent(SysSettings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                            FileOps.askAccess(ctx) { legacyAsk.launch(FileOps.LEGACY_PERMS) }
                         }) { Text("Zugriff erlauben") }
                     }
                 }
             }
-            if (CopyJob.running) {
-                Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(CopyJob.title, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(listOf(if (CopyJob.paused) "Pausiert" else CopyJob.current, CopyJob.timeLeft()).filter { it.isNotBlank() }.joinToString(" · "),
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                        LinearProgressIndicator(progress = { CopyJob.progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-                    }
-                    TextButton(onClick = { CopyJob.paused = !CopyJob.paused }) { Text(if (CopyJob.paused) "Weiter" else "Pause") }
-                    TextButton(onClick = { CopyJob.cancel() }) { Text("Abbrechen") }
-                }
-            }
+            CopyProgress()
             if (ArchiveJob.running) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                     Text(ArchiveJob.title, style = MaterialTheme.typography.bodySmall)
@@ -979,10 +972,43 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     rename?.let { f ->
         NameDialog("Umbenennen", f.name) { name ->
             rename = null
-            if (!name.isNullOrBlank() && name != f.name) {
-                if (f.renameTo(File(f.parentFile, name.trim()))) refresh++ else toast(ctx, "Umbenennen fehlgeschlagen")
+            val n = name?.trim().orEmpty()
+            when {
+                n.isEmpty() || n == f.name -> {}
+                n.contains('/') || n == "." || n == ".." -> toast(ctx, "Der Name darf kein „/“ enthalten")
+                // same name in other case: the storage treats it as the same file, so rename directly
+                !n.equals(f.name, ignoreCase = true) && File(f.parentFile, n).exists() -> renameClash = f to n
+                else -> if (f.renameTo(File(f.parentFile, n))) refresh++ else toast(ctx, "Umbenennen fehlgeschlagen")
             }
         }
+    }
+    renameClash?.let { (f, n) ->
+        // never overwrite silently: ask, the replaced file goes to the Papierkorb
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { renameClash = null },
+            title = { Text("„$n“ gibt es schon") },
+            text = { Text("In diesem Ordner gibt es schon eine Datei mit diesem Namen.") },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = {
+                        renameClash = null
+                        val dest = ArchiveOps.uniqueFile(f.parentFile ?: return@TextButton, n)
+                        if (f.renameTo(dest)) refresh++ else toast(ctx, "Umbenennen fehlgeschlagen")
+                    }) { Text("Beide behalten") }
+                    TextButton(onClick = {
+                        renameClash = null
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                val old = File(f.parentFile, n)
+                                com.multiapp.data.FileTrash.moveToTrash(ctx, old) && f.renameTo(old)
+                            }
+                            if (ok) refresh++ else toast(ctx, "Umbenennen fehlgeschlagen")
+                        }
+                    }) { Text("Ersetzen") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { renameClash = null }) { Text("Abbrechen") } },
+        )
     }
     ArchiveDialogs(arch)
     pack?.let { files ->

@@ -107,6 +107,25 @@ object FileTrash {
     private fun names(dir: File) = dir.list()?.toList() ?: emptyList()
 
     /**
+     * Puts a copy of [input] (e.g. a photo before it is replaced by an edited version) into the Papierkorb of the storage
+     * [origPath] is on, listed with that original place. Call off the main thread.
+     */
+    fun keepCopy(ctx: Context, input: java.io.InputStream, origPath: String): Boolean {
+        val orig = File(origPath)
+        val dir = trashIn(volumeRoot(ctx, orig)) ?: trashIn(FileOps.root) ?: return false
+        synchronized(lock) {
+            val dest = ArchiveOps.uniqueFile(dir, orig.name)
+            val ok = runCatching { dest.outputStream().use { input.copyTo(it) }; true }.getOrElse { dest.delete(); false }
+            if (ok) {
+                val e = TrashIndex.Entry(dest.name, System.currentTimeMillis(), orig.absolutePath)
+                write(dir, TrashIndex.reconcile(read(dir), names(dir), System.currentTimeMillis()).filter { it.name != dest.name } + e)
+            }
+            post(ctx)
+            return ok
+        }
+    }
+
+    /**
      * Moves [f] into the Papierkorb of its own storage (instant rename). Falls back to a copy only when the rename fails.
      * Call off the main thread.
      */

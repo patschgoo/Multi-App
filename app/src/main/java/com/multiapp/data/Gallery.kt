@@ -67,7 +67,11 @@ data class Album(val id: Long, val name: String, val folder: String, val relPath
  */
 object Gallery {
     /** Bumped after every change, so screens load again. */
-    @Volatile var version = 0L
+    /** Bumped on every change (new GIF, trimmed video, edit, trash …); the Galerie reloads when it changes. */
+    private val versionState = androidx.compose.runtime.mutableLongStateOf(0L)
+    var version: Long
+        get() = versionState.longValue
+        set(v) { versionState.longValue = v }
 
     /** The last full load, for the start page tile and quick reopen. */
     @Volatile var cache: List<Media> = emptyList()
@@ -376,19 +380,85 @@ object Gallery {
         return "${base}_$tag.$e"
     }
 
-    /** Saves [bmp] as a new picture next to [m] (or as a replacement when [replace] and allowed). */
+    /** Formats an edited picture can be written back in; others (HEIC, …) are saved as a JPEG copy instead. */
+    fun keepsFormat(m: Media?) = (m?.mime ?: "") in setOf("image/jpeg", "image/jpg", "image/png", "image/webp")
+
+    private fun formatOf(mime: String?): Bitmap.CompressFormat = when (mime) {
+        "image/png" -> Bitmap.CompressFormat.PNG
+        "image/webp" -> if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
+        else -> Bitmap.CompressFormat.JPEG
+    }
+
+    /** Photo details kept when a picture is edited: date, place, camera. Orientation and size are set new. */
+    private val EXIF_KEEP = listOf(
+        androidx.exifinterface.media.ExifInterface.TAG_DATETIME, androidx.exifinterface.media.ExifInterface.TAG_DATETIME_ORIGINAL,
+        androidx.exifinterface.media.ExifInterface.TAG_DATETIME_DIGITIZED, androidx.exifinterface.media.ExifInterface.TAG_OFFSET_TIME,
+        androidx.exifinterface.media.ExifInterface.TAG_OFFSET_TIME_ORIGINAL, androidx.exifinterface.media.ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
+        androidx.exifinterface.media.ExifInterface.TAG_SUBSEC_TIME, androidx.exifinterface.media.ExifInterface.TAG_SUBSEC_TIME_ORIGINAL,
+        androidx.exifinterface.media.ExifInterface.TAG_SUBSEC_TIME_DIGITIZED,
+        androidx.exifinterface.media.ExifInterface.TAG_MAKE, androidx.exifinterface.media.ExifInterface.TAG_MODEL,
+        androidx.exifinterface.media.ExifInterface.TAG_LENS_MAKE, androidx.exifinterface.media.ExifInterface.TAG_LENS_MODEL,
+        androidx.exifinterface.media.ExifInterface.TAG_F_NUMBER, androidx.exifinterface.media.ExifInterface.TAG_EXPOSURE_TIME,
+        androidx.exifinterface.media.ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, androidx.exifinterface.media.ExifInterface.TAG_FOCAL_LENGTH,
+        androidx.exifinterface.media.ExifInterface.TAG_FLASH, androidx.exifinterface.media.ExifInterface.TAG_WHITE_BALANCE,
+        androidx.exifinterface.media.ExifInterface.TAG_GPS_LATITUDE, androidx.exifinterface.media.ExifInterface.TAG_GPS_LATITUDE_REF,
+        androidx.exifinterface.media.ExifInterface.TAG_GPS_LONGITUDE, androidx.exifinterface.media.ExifInterface.TAG_GPS_LONGITUDE_REF,
+        androidx.exifinterface.media.ExifInterface.TAG_GPS_ALTITUDE, androidx.exifinterface.media.ExifInterface.TAG_GPS_ALTITUDE_REF,
+        androidx.exifinterface.media.ExifInterface.TAG_GPS_TIMESTAMP, androidx.exifinterface.media.ExifInterface.TAG_GPS_DATESTAMP,
+        androidx.exifinterface.media.ExifInterface.TAG_GPS_PROCESSING_METHOD, androidx.exifinterface.media.ExifInterface.TAG_IMAGE_DESCRIPTION,
+        androidx.exifinterface.media.ExifInterface.TAG_ARTIST, androidx.exifinterface.media.ExifInterface.TAG_COPYRIGHT,
+    )
+
+    private fun readExif(ctx: Context, m: Media?): Map<String, String> {
+        m ?: return emptyMap()
+        return runCatching {
+            (if (FileOps.hasAccess() && File(m.path).canRead()) File(m.path).inputStream() else ctx.contentResolver.openInputStream(m.uri)!!).use { inp ->
+                val e = androidx.exifinterface.media.ExifInterface(inp)
+                EXIF_KEEP.mapNotNull { t -> e.getAttribute(t)?.let { t to it } }.toMap()
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    /** Writes the kept photo details into the saved picture (JPEG, PNG, WebP); upright and with its new size. */
+    private fun writeExif(ctx: Context, uri: Uri, file: File?, tags: Map<String, String>, w: Int, h: Int) {
+        if (tags.isEmpty()) return
+        runCatching {
+            fun fill(e: androidx.exifinterface.media.ExifInterface) {
+                tags.forEach { (k, v) -> e.setAttribute(k, v) }
+                e.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL.toString())
+                e.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_PIXEL_X_DIMENSION, w.toString())
+                e.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_PIXEL_Y_DIMENSION, h.toString())
+                e.saveAttributes()
+            }
+            if (file != null && file.canWrite()) fill(androidx.exifinterface.media.ExifInterface(file.path))
+            else ctx.contentResolver.openFileDescriptor(uri, "rw")!!.use { fill(androidx.exifinterface.media.ExifInterface(it.fileDescriptor)) }
+        }
+    }
+
+    /**
+     * Saves [bmp] as a new picture next to [m] (or as a replacement when [replace] and allowed).
+     * A replacement keeps the format and the photo details, and the old version goes into the Papierkorb first.
+     */
     fun saveEdited(ctx: Context, m: Media?, bmp: Bitmap, replace: Boolean, name: String = "Bild.jpg", target: Uri? = null): Result {
-        val png = (m?.mime ?: "") == "image/png"
-        val fmt = if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+        val fmt = formatOf(m?.mime)
+        val exif = readExif(ctx, m)
         if (target != null) {
             return Result.Done(if (runCatching { ctx.contentResolver.openOutputStream(target, "wt")!!.use { bmp.compress(fmt, 95, it) } }.getOrDefault(false)) 1 else 0)
         }
-        if (replace && m != null) {
+        if (replace && m != null && keepsFormat(m)) {
             fun write(): Result.Done {
+                val direct = FileOps.hasAccess() && Build.VERSION.SDK_INT < 30
+                // the old version goes into the Papierkorb first; without that copy nothing is replaced
+                val kept = runCatching {
+                    (if (direct || (FileOps.hasAccess() && File(m.path).canRead())) File(m.path).inputStream() else ctx.contentResolver.openInputStream(m.uri)!!)
+                        .use { FileTrash.keepCopy(ctx, it, m.path) }
+                }.getOrDefault(false)
+                if (!kept) return Result.Done(0, 1)
                 val ok = runCatching {
-                    if (FileOps.hasAccess() && Build.VERSION.SDK_INT < 30) File(m.path).outputStream().use { bmp.compress(fmt, 95, it) }
+                    if (direct) File(m.path).outputStream().use { bmp.compress(fmt, 95, it) }
                     else ctx.contentResolver.openOutputStream(m.uri, "wt")!!.use { bmp.compress(fmt, 95, it) }
                 }.getOrDefault(false)
+                if (ok) writeExif(ctx, m.uri, if (direct) File(m.path) else null, exif, bmp.width, bmp.height)
                 // Rotation is in the pixels now
                 if (ok) runCatching { ctx.contentResolver.update(m.uri, ContentValues().apply { put(MediaStore.MediaColumns.ORIENTATION, 0) }, null, null) }
                 changed(ctx, listOf(m.path))
@@ -400,10 +470,17 @@ object Gallery {
             }
             return write()
         }
-        val out = insert(ctx, editedName(m?.name ?: name, ext = if (png) "png" else "jpg"), if (png) "image/png" else "image/jpeg",
+        // a copy: same format as the original where possible (HEIC and others become JPEG)
+        val keep = keepsFormat(m)
+        val ext = when { !keep || m == null -> "jpg"; m.mime == "image/png" -> "png"; m.mime == "image/webp" -> "webp"; else -> "jpg" }
+        val mime = when (ext) { "png" -> "image/png"; "webp" -> "image/webp"; else -> "image/jpeg" }
+        val copyFmt = if (keep) fmt else Bitmap.CompressFormat.JPEG
+        val out = insert(ctx, editedName(m?.name ?: name, ext = ext), mime,
             m?.let { copyPath(it) } ?: (Environment.DIRECTORY_PICTURES + "/Multi-App/"), false) ?: return Result.Done(0, 1)
-        val ok = runCatching { ctx.contentResolver.openOutputStream(out)!!.use { bmp.compress(fmt, 95, it) }; publish(ctx, out); true }
+        val ok = runCatching { ctx.contentResolver.openOutputStream(out)!!.use { bmp.compress(copyFmt, 95, it) }; true }
             .getOrElse { ctx.contentResolver.delete(out, null, null); false }
+        if (ok && ext != "webp") writeExif(ctx, out, null, exif, bmp.width, bmp.height)
+        if (ok) publish(ctx, out)
         return Result.Done(if (ok) 1 else 0, if (ok) 0 else 1)
     }
 

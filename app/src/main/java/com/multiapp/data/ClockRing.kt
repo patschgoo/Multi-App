@@ -74,6 +74,15 @@ object ClockAlarms {
         return PendingIntent.getActivity(ctx, code, OwnIntents.sign(ctx, i), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
+    /** Exact wake-up at a [Clock.mono] time (timers): counted from boot, so a changed clock doesn't move it. */
+    private fun exactMono(ctx: Context, at: Long, p: PendingIntent) {
+        val am = am(ctx) ?: return
+        am.cancel(p)
+        val e = Clock.toElapsed(at)
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, e, p)
+        else am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, e, p)
+    }
+
     private fun exact(ctx: Context, at: Long, p: PendingIntent) {
         val am = am(ctx) ?: return
         am.cancel(p)
@@ -120,7 +129,8 @@ object ClockAlarms {
             if (a.snoozeUntil != null && a.snoozeUntil < now) Clock.alarms[i] = a.copy(snoozeUntil = null)
         }
         Clock.alarms.forEach { schedule(ctx, it, fresh = false) }
-        Clock.timers.filter { it.running }.forEach { t -> exact(ctx, t.endAt!!.coerceAtLeast(now + 1000), timerPi(ctx, t.id)) }
+        val m = Clock.mono()
+        Clock.timers.filter { it.running }.forEach { t -> exactMono(ctx, t.endAt!!.coerceAtLeast(m + 1000), timerPi(ctx, t.id)) }
         scheduleBed(ctx)
         Clock.save(ctx)
         updateOngoing(ctx)
@@ -178,11 +188,11 @@ object ClockAlarms {
     // ---------------------------------------------------------------- timers
 
     fun startTimer(ctx: Context, t: ClockTimer) {
-        val now = System.currentTimeMillis()
+        val now = Clock.mono()
         val left = if (t.done || t.left <= 0) t.total else t.left
         val r = t.copy(endAt = now + left, left = left, done = false)
         putTimer(ctx, r)
-        exact(ctx, r.endAt!!, timerPi(ctx, r.id))
+        exactMono(ctx, r.endAt!!, timerPi(ctx, r.id))
         updateOngoing(ctx)
     }
 
@@ -201,7 +211,7 @@ object ClockAlarms {
     fun addMinute(ctx: Context, t: ClockTimer) {
         if (t.running) {
             val r = t.copy(endAt = t.endAt!! + 60_000L, total = t.total + 60_000L)
-            putTimer(ctx, r); exact(ctx, r.endAt!!, timerPi(ctx, r.id))
+            putTimer(ctx, r); exactMono(ctx, r.endAt!!, timerPi(ctx, r.id))
         } else if (t.done) {
             startTimer(ctx, t.copy(left = 60_000L, total = t.total + 60_000L, done = false))
             return
@@ -234,9 +244,9 @@ object ClockAlarms {
 
     // ---------------------------------------------------------------- stopwatch
 
-    fun swStart(ctx: Context) { if (Clock.swStart == null) { Clock.swStart = System.currentTimeMillis(); Clock.save(ctx) }; updateOngoing(ctx) }
+    fun swStart(ctx: Context) { if (Clock.swStart == null) { Clock.swStart = Clock.mono(); Clock.save(ctx) }; updateOngoing(ctx) }
     fun swPause(ctx: Context) {
-        Clock.swStart?.let { s -> Clock.swAcc += System.currentTimeMillis() - s; Clock.swStart = null; Clock.save(ctx) }
+        Clock.swStart?.let { s -> Clock.swAcc += (Clock.mono() - s).coerceAtLeast(0); Clock.swStart = null; Clock.save(ctx) }
         updateOngoing(ctx)
     }
     fun swLap(ctx: Context) { if (Clock.swStart != null) { Clock.laps += Clock.swElapsed(); Clock.save(ctx); updateOngoing(ctx) } }
@@ -260,8 +270,9 @@ object ClockAlarms {
                 .setOnlyAlertOnce(true).setSilent(true)
                 .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             if (t.running) {
-                b.setOngoing(true).setUsesChronometer(true).setChronometerCountDown(true).setWhen(t.endAt!!).setShowWhen(true)
-                    .setContentText("Läuft · fertig um " + java.time.Instant.ofEpochMilli(t.endAt).atZone(ZoneId.systemDefault()).toLocalTime().toString().take(5))
+                val wallEnd = Clock.toWall(t.endAt!!)
+                b.setOngoing(true).setUsesChronometer(true).setChronometerCountDown(true).setWhen(wallEnd).setShowWhen(true)
+                    .setContentText("Läuft · fertig um " + java.time.Instant.ofEpochMilli(wallEnd).atZone(ZoneId.systemDefault()).toLocalTime().toString().take(5))
                     .addAction(0, "Pause", broadcast(ctx, "tpause:${t.id}", code(0x50000000, t.id)))
                     .addAction(0, "+1 Min.", broadcast(ctx, "tadd:${t.id}", code(0x51000000, t.id)))
             } else {
@@ -273,7 +284,7 @@ object ClockAlarms {
         }
         runCatching { sys?.activeNotifications?.filter { it.tag == "timer" && it.id !in keep }?.forEach { nm.cancel("timer", it.id) } }
 
-        val sw = Clock.swElapsed(now)
+        val sw = Clock.swElapsed()
         if (Clock.swStart != null || sw > 0) {
             val running = Clock.swStart != null
             val b = NotificationCompat.Builder(ctx, CH_TIMER)
@@ -282,7 +293,7 @@ object ClockAlarms {
                 .setContentIntent(openPi(ctx, "tab:3", 0x7A03))
                 .setOnlyAlertOnce(true).setSilent(true)
                 .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
-            if (running) b.setOngoing(true).setUsesChronometer(true).setWhen(now - sw).setShowWhen(true)
+            if (running) b.setOngoing(true).setUsesChronometer(true).setWhen(System.currentTimeMillis() - sw).setShowWhen(true)
                 .setContentText(if (Clock.laps.isEmpty()) "Läuft" else "Runde ${Clock.laps.size + 1}")
                 .addAction(0, "Pause", broadcast(ctx, "swpause", 0x7A21))
                 .addAction(0, "Runde", broadcast(ctx, "swlap", 0x7A22))
