@@ -33,13 +33,37 @@ data class Habit(
     val remind: Int? = null,
     val created: Long = LocalDate.now().toEpochDay(),
     val paused: Boolean = false,
+    /** epochDay the current pause began (null for pauses from before this was kept) */
+    val pausedFrom: Long? = null,
+    /** finished pauses, epochDay from..to (both included) */
+    val pauses: List<Pair<Long, Long>> = emptyList(),
 ) {
     fun due(d: LocalDate) = days.isEmpty() || d.dayOfWeek.value in days
     fun doneOn(d: LocalDate) = d.toEpochDay() in done
 
+    /** A paused day (holiday) neither counts nor breaks the streak. */
+    fun pausedOn(d: LocalDate): Boolean {
+        val e = d.toEpochDay()
+        if (pauses.any { e in it.first..it.second }) return true
+        if (!paused) return false
+        // an old pause without its start: the days after the last tick
+        val from = pausedFrom ?: ((done.maxOrNull() ?: (created - 1)) + 1)
+        return e >= from
+    }
+
+    /** Switches the pause on or off [today]; the day it is switched off counts normally again. */
+    fun withPause(on: Boolean, today: LocalDate = LocalDate.now()): Habit {
+        if (on == paused) return this
+        val t = today.toEpochDay()
+        if (on) return copy(paused = true, pausedFrom = t)
+        val from = pausedFrom ?: ((done.maxOrNull() ?: (created - 1)) + 1)
+        return copy(paused = false, pausedFrom = null, pauses = if (from <= t - 1) pauses + (from to t - 1) else pauses)
+    }
+
     fun toJson(): JSONObject = JSONObject().put("id", id).put("n", name).put("e", emoji).put("c", color)
         .put("d", JSONArray(days.sorted())).put("x", JSONArray(done.sorted())).put("r", remind ?: JSONObject.NULL)
-        .put("cr", created).put("p", paused)
+        .put("cr", created).put("p", paused).put("pf", pausedFrom ?: JSONObject.NULL)
+        .put("pz", JSONArray(pauses.map { JSONArray(listOf(it.first, it.second)) }))
 
     companion object {
         fun from(o: JSONObject) = Habit(
@@ -48,6 +72,8 @@ data class Habit(
             done = o.optJSONArray("x")?.let { a -> (0 until a.length()).map { a.getLong(it) }.toSet() } ?: emptySet(),
             remind = if (o.isNull("r") || !o.has("r")) null else o.optInt("r"),
             created = o.optLong("cr", LocalDate.now().toEpochDay()), paused = o.optBoolean("p"),
+            pausedFrom = if (o.isNull("pf") || !o.has("pf")) null else o.optLong("pf"),
+            pauses = o.optJSONArray("pz")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { r -> r.optLong(0) to r.optLong(1) } } } ?: emptyList(),
         )
     }
 }
@@ -65,7 +91,8 @@ object HabitMath {
         val first = LocalDate.ofEpochDay(minOf(h.created, h.done.minOrNull() ?: h.created))
         var guard = 0
         while (!d.isBefore(first) && guard++ < 5000) {
-            if (h.due(d)) { if (h.doneOn(d)) n++ else break }
+            if (h.pausedOn(d)) { if (h.doneOn(d)) n++ } // paused (holiday): never breaks
+            else if (h.due(d)) { if (h.doneOn(d)) n++ else break }
             else if (h.doneOn(d)) n++ // ticked on a free day: counts as a bonus, never breaks
             d = d.minusDays(1)
         }
@@ -80,7 +107,7 @@ object HabitMath {
         var guard = 0
         while (!d.isAfter(today) && guard++ < 20000) {
             if (h.doneOn(d)) { cur++; if (cur > best) best = cur }
-            else if (h.due(d) && d != today) cur = 0
+            else if (h.due(d) && d != today && !h.pausedOn(d)) cur = 0
             d = d.plusDays(1)
         }
         return best
@@ -93,7 +120,7 @@ object HabitMath {
         for (i in 0 until days) {
             val d = today.minusDays(i.toLong())
             if (d.isBefore(created)) break
-            if (!h.due(d)) continue
+            if (!h.due(d) || h.pausedOn(d)) continue
             if (d == today && !h.doneOn(d)) continue
             due++
             if (h.doneOn(d)) done++

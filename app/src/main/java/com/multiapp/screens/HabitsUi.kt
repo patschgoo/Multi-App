@@ -38,6 +38,7 @@ import com.multiapp.ui.de
 import com.multiapp.ui.rs
 import java.time.LocalDate
 import java.time.LocalTime
+import androidx.compose.ui.graphics.luminance
 
 private val HabitColors = listOf(0xFF2E7D5B, 0xFF3755C3, 0xFFD9622B, 0xFFB07D00, 0xFF7B4FBB, 0xFFC2185B, 0xFF00838F, 0xFF5D5E67).map { it.toInt() }
 private val HabitEmojis = listOf("💧", "🏃", "📖", "🧘", "🦷", "💊", "🥗", "😴", "🚭", "✍️", "🎸", "🧹")
@@ -106,7 +107,7 @@ private fun HabitCard(h: Habit, today: LocalDate, onToggle: (LocalDate) -> Unit,
                         onToggle(today)
                         if (!done && Store.habits.filter { !it.paused && it.due(today) }.all { it.id == h.id || it.doneOn(today) }) com.multiapp.data.Feel.celebrate()
                     }, contentAlignment = Alignment.Center) {
-                    if (done) Icon(Icons.Rounded.Check, null, tint = Color.White)
+                    if (done) Icon(Icons.Rounded.Check, null, tint = onColor(c))
                     else if (!dueToday) Text("frei", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -115,7 +116,8 @@ private fun HabitCard(h: Habit, today: LocalDate, onToggle: (LocalDate) -> Unit,
                 (6 downTo 0).forEach { back ->
                     val d = today.minusDays(back.toLong())
                     val done = h.doneOn(d)
-                    val due = h.due(d)
+                    val pausedDay = h.pausedOn(d) && !done
+                    val due = h.due(d) && !pausedDay
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                         Text(DayLetters[d.dayOfWeek.value - 1], style = MaterialTheme.typography.labelSmall,
                             color = if (back == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -123,11 +125,14 @@ private fun HabitCard(h: Habit, today: LocalDate, onToggle: (LocalDate) -> Unit,
                         Box(Modifier.padding(top = 3.dp).size(26.dp).clip(CircleShape)
                             .then(when {
                                 done -> Modifier.background(c)
+                                // paused (holiday): grey, doesn't break the streak
+                                pausedDay -> Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 due -> Modifier.border(1.5.dp, c.copy(alpha = .5f), CircleShape)
                                 else -> Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
                             })
                             .clickable { onToggle(d) }, contentAlignment = Alignment.Center) {
-                            Text("${d.dayOfMonth}", style = MaterialTheme.typography.labelSmall, color = if (done) Color.White else MaterialTheme.colorScheme.onSurface)
+                            Text("${d.dayOfMonth}", style = MaterialTheme.typography.labelSmall,
+                                color = when { done -> onColor(c); pausedDay -> MaterialTheme.colorScheme.outline; else -> MaterialTheme.colorScheme.onSurface })
                         }
                     }
                 }
@@ -182,7 +187,7 @@ fun HabitDialog(start: Habit, onDone: () -> Unit) {
                                 val n = if ((i + 1) in all) all - (i + 1) else all + (i + 1)
                                 days = if (n.size == 7 || n.isEmpty()) emptySet() else n
                             }, contentAlignment = Alignment.Center) {
-                            Text(l, style = MaterialTheme.typography.labelSmall, color = if (on) Color.White else MaterialTheme.colorScheme.onSurface)
+                            Text(l, style = MaterialTheme.typography.labelSmall, color = if (on) onColor(Color(color)) else MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -200,7 +205,7 @@ fun HabitDialog(start: Habit, onDone: () -> Unit) {
                 if (!isNew) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Pausieren")
-                        Text("z. B. im Urlaub: keine Erinnerung", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("z. B. im Urlaub: keine Erinnerung, die Serie bleibt", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(paused, { paused = it })
                 }
@@ -213,7 +218,7 @@ fun HabitDialog(start: Habit, onDone: () -> Unit) {
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
                 val cur = Store.habits.firstOrNull { it.id == start.id } ?: start
-                Habits.upsert(ctx, cur.copy(name = name.trim(), emoji = emoji, color = color, days = days, remind = remind, paused = paused))
+                Habits.upsert(ctx, cur.withPause(paused).copy(name = name.trim(), emoji = emoji, color = color, days = days, remind = remind))
                 if (remind != null) askNotif()
                 onDone()
             }) { Text("Speichern") }
@@ -225,3 +230,6 @@ fun HabitDialog(start: Habit, onDone: () -> Unit) {
         Habits.delete(ctx, start.id); onDone()
     }
 }
+
+/** Dark text/ticks on light habit colours, white on dark ones. */
+private fun onColor(c: Color): Color = if (c.luminance() > 0.5f) Color(0xFF1A1B21) else Color.White

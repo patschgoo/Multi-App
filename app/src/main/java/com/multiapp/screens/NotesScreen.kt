@@ -154,6 +154,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.ui.focus.focusRequester
+import com.multiapp.ui.reorderArea
+import com.multiapp.ui.reorderRow
+import com.multiapp.ui.moved
 
 private const val ALL = "Alle"
 
@@ -570,7 +575,7 @@ private fun NoteCard(n: Note, selected: Boolean = false, selecting: Boolean = fa
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClose: () -> Unit) {
     val ctx = LocalContext.current
@@ -599,6 +604,10 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
     val alive = remember(n.id) { java.util.concurrent.atomic.AtomicBoolean(true) }
     val photoScope = rememberCoroutineScope()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    // checklist: the line that gets the keyboard next (after Enter), and the ⠿ order mode
+    var focusAt by remember(n.id) { mutableStateOf(-1) }
+    var arrange by remember(n.id) { mutableStateOf(false) }
+    val reorder = remember(n.id) { com.multiapp.ui.ReorderState() }
     // Undo/redo while editing: snapshots of (title, body, items), taken after a short pause in typing.
     val undo = remember(n.id) { mutableStateListOf<Triple<String, String, List<Step>>>() }
     val redo = remember(n.id) { mutableStateListOf<Triple<String, String, List<Step>>>() }
@@ -635,6 +644,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         onDispose { alive.set(false); owner.lifecycle.removeObserver(obs); save() }
     }
     BackHandler { close() }
+    BackHandler(enabled = arrange) { arrange = false }
     if (findReplace) FindReplaceDialog(body, onDismiss = { findReplace = false }) { body = it; findReplace = false }
 
     // more photos: camera (full size) or gallery; on a locked note they are encrypted right after (NoteVault.seal)
@@ -808,23 +818,36 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             TextField(title, { title = it }, Modifier.fillMaxWidth(), placeholder = { Text("Titel") },
                 textStyle = MaterialTheme.typography.headlineSmall, colors = fieldColors)
             if (n.checklist) {
-                items.forEachIndexed { i, s ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
-                        androidx.compose.material3.IconToggleButton(checked = s.done,
-                            onCheckedChange = { items = items.toMutableList().also { it[i] = s.copy(done = !s.done) }; save() }) {
-                            Icon(if (s.done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, "Erledigt", tint = fg)
+                // Enter jumps into the new line; long-press a box shows ⠿ to drag lines into another order
+                Column(Modifier.reorderArea(reorder, arrange) { from, to -> items = items.moved(from, to); save() }) {
+                    items.forEachIndexed { i, s ->
+                        val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+                        LaunchedEffect(focusAt, items.size) { if (focusAt == i) { runCatching { fr.requestFocus() }; focusAt = -1 } }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.reorderRow(reorder, i, items.size)
+                            .background(if (reorder.dragging == i) fg.copy(alpha = .12f) else Color.Transparent).padding(start = 4.dp)) {
+                            if (arrange) Icon(Icons.Rounded.DragIndicator, "Verschieben", Modifier.padding(horizontal = 12.dp), tint = fg.copy(alpha = .7f))
+                            else Box(Modifier.size(48.dp).clip(CircleShape).combinedClickable(
+                                onClick = { items = items.toMutableList().also { it[i] = s.copy(done = !s.done) }; save() },
+                                onLongClick = { com.multiapp.data.Feel.tick(ctx); focus.clearFocus(); arrange = true }), contentAlignment = Alignment.Center) {
+                                Icon(if (s.done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, "Erledigt", tint = fg)
+                            }
+                            if (arrange) Text(s.title.ifBlank { "Eintrag" }, Modifier.weight(1f).padding(vertical = 16.dp),
+                                style = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (s.done) TextDecoration.LineThrough else null),
+                                color = if (s.title.isBlank()) fg.copy(alpha = .5f) else fg)
+                            else TextField(
+                                s.title, { v -> items = items.toMutableList().also { it[i] = s.copy(title = v) } }, Modifier.weight(1f).focusRequester(fr),
+                                colors = fieldColors, singleLine = true, placeholder = { Text("Eintrag") },
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (s.done) TextDecoration.LineThrough else null),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                keyboardActions = KeyboardActions(onNext = { items = items.toMutableList().also { it.add(i + 1, Step("")) }; focusAt = i + 1 }),
+                            )
+                            if (!arrange) IconButton(onClick = { items = items.toMutableList().also { it.removeAt(i) } }) { Icon(Icons.Rounded.Close, "Entfernen", tint = fg.copy(alpha = .6f)) }
                         }
-                        TextField(
-                            s.title, { v -> items = items.toMutableList().also { it[i] = s.copy(title = v) } }, Modifier.weight(1f),
-                            colors = fieldColors, singleLine = true, placeholder = { Text("Eintrag") },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (s.done) TextDecoration.LineThrough else null),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            keyboardActions = KeyboardActions(onNext = { items = items.toMutableList().also { it.add(i + 1, Step("")) } }),
-                        )
-                        IconButton(onClick = { items = items.toMutableList().also { it.removeAt(i) } }) { Icon(Icons.Rounded.Close, "Entfernen", tint = fg.copy(alpha = .6f)) }
                     }
                 }
-                TextButton(onClick = { items = items + Step("") }, modifier = Modifier.padding(start = 8.dp)) {
+                if (arrange) TextButton(onClick = { arrange = false }, modifier = Modifier.padding(start = 8.dp)) {
+                    Icon(Icons.Rounded.Check, null); Text("Reihenfolge fertig")
+                } else TextButton(onClick = { items = items + Step(""); focusAt = items.lastIndex }, modifier = Modifier.padding(start = 8.dp)) {
                     Icon(Icons.Rounded.Add, null); Text("Eintrag hinzufügen")
                 }
             } else {

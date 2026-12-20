@@ -134,6 +134,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import androidx.compose.ui.graphics.luminance
 
 private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", DE)
 private val shortMonthFmt = DateTimeFormatter.ofPattern("MMM yyyy", DE)
@@ -180,8 +181,16 @@ fun CalendarScreen(nav: Nav) {
         if (a?.startsWith("event:") == true) {
             val parts = a.removePrefix("event:").split(':')
             val id = parts.getOrNull(0)?.toLongOrNull(); val b = parts.getOrNull(1)?.toLongOrNull()
-            if (id != null && b != null) com.multiapp.data.LocalCal.events(b, b + 1).firstOrNull { it.id == id }?.let { e ->
-                selected = e.startDate; month = YearMonth.from(e.startDate); evMenu = e
+            if (id != null && b != null) {
+                // offline-calendar event first, else the phone's calendar (picked 15A: system hits open here, not in another app)
+                val e = com.multiapp.data.LocalCal.events(b, b + 1).firstOrNull { it.id == id }
+                    ?: withContext(Dispatchers.IO) {
+                        val d = java.time.Instant.ofEpochMilli(b).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                        runCatching { CalendarRepo.events(ctx, d.minusDays(1), d.plusDays(2)) }.getOrDefault(emptyList())
+                            .filter { it.id == id }.minByOrNull { kotlin.math.abs(it.begin - b) }
+                    }
+                if (e != null) { selected = e.startDate; month = YearMonth.from(e.startDate); evMenu = e }
+                else java.time.Instant.ofEpochMilli(b).atZone(java.time.ZoneId.systemDefault()).toLocalDate().let { d -> selected = d; month = YearMonth.from(d) }
             }
         }
     }
@@ -516,7 +525,7 @@ private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.
             }
             evs.take(if (hols.isEmpty()) 2 else 1).forEach { e ->
                 Text(
-                    e.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, color = Color.White,
+                    e.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = evText(e.color),
                     modifier = Modifier.padding(horizontal = 1.dp, vertical = 1.dp).fillMaxWidth()
                         .clip(rs(3)).background(Color(e.color or 0xFF000000.toInt())).padding(horizontal = 2.dp),
                 )
@@ -555,7 +564,7 @@ private fun EventRow(e: Ev, onLong: () -> Unit = {}, onClick: () -> Unit) {
             }
             Box(Modifier.width(4.dp).height(36.dp).clip(rs(2)).background(Color(e.color or 0xFF000000.toInt())))
             Column(Modifier.padding(start = 12.dp)) {
-                Text(e.title, fontWeight = FontWeight.Medium, maxLines = 2)
+                Text(e.title, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (e.location.isNotBlank()) Text(e.location, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -829,11 +838,11 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
             days.forEach { d ->
                 Column(Modifier.weight(1f).padding(horizontal = 1.dp)) {
                     hol[d].orEmpty().take(2).forEach { hd ->
-                        Text(hd.name, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, fontWeight = FontWeight.Medium,
+                        Text(hd.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
                             color = Color(Holidays.KIND_COLORS[hd.kind] ?: 0xFF888888.toInt()), modifier = Modifier.fillMaxWidth().clickable { onDay(d) })
                     }
                     allDay.filter { it.on(d) }.take(3).forEach { e ->
-                        Text(e.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, color = Color.White,
+                        Text(e.title, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = evText(e.color),
                             modifier = Modifier.padding(vertical = 1.dp).fillMaxWidth().clip(rs(3))
                                 .background(Color(e.color or 0xFF000000.toInt())).combinedClickable(onClick = { onEvent(e) }, onLongClick = { onEventLong(e) }).padding(horizontal = 2.dp))
                     }
@@ -874,8 +883,11 @@ private fun WeekView(weekStart: LocalDate, selected: LocalDate, events: List<Ev>
                         val s = hourOf(e.begin)
                         val en = hourOf(e.end)
                         val lane = laneOf[e] ?: 0
-                        Text(e.title, fontSize = 9.sp, lineHeight = 10.sp, color = Color.White, overflow = TextOverflow.Clip,
-                            modifier = Modifier.offset(x = colW / n * lane, y = hourH * s).width(colW / n).height(maxOf(hourH * (en - s), 18.dp))
+                        // readable size; as many whole lines as the block holds, the last one ends with "…"
+                        val blockH = maxOf(hourH * (en - s), 22.dp)
+                        val lines = ((blockH - 6.dp) / with(density) { 13.5.sp.toDp() }).toInt().coerceAtLeast(1)
+                        Text(e.title, fontSize = 11.5.sp, lineHeight = 13.5.sp, color = evText(e.color), maxLines = lines, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.offset(x = colW / n * lane, y = hourH * s).width(colW / n).height(blockH)
                                 .padding(1.dp).clip(rs(4)).background(Color(e.color or 0xFF000000.toInt()))
                                 .combinedClickable(onClick = { onEvent(e) }, onLongClick = { onEventLong(e) }).padding(2.dp))
                     }
@@ -1023,4 +1035,10 @@ private fun moveEvent(ctx: android.content.Context, f: CalendarRepo.Full, to: Lo
     return CalendarRepo.insert(ctx, f.title, f.location, to,
         if (f.allDay) null else b.toLocalDateTime().plusDays(days), if (f.allDay) null else java.time.Instant.ofEpochMilli(f.end).atZone(z).toLocalDateTime().plusDays(days),
         f.allDay, f.description, en.toLocalDate().plusDays(days), f.calId, f.reminders, f.rrule, f.color, f.colorKey, editId = f.id)
+}
+
+/** Text on an event colour: dark on light colours (yellow, light green), white on dark ones. */
+internal fun evText(argb: Int): Color {
+    val c = Color(argb or 0xFF000000.toInt())
+    return if (c.luminance() > 0.5f) Color(0xFF1A1B21) else Color.White
 }

@@ -76,9 +76,8 @@ object DateParse {
         },
         Rule(Regex("$B${opt("(?:am|on)")}(?:(nächsten|naechsten|kommenden|next)\\s+)?($dayNames)$E", RegexOption.IGNORE_CASE)) { m, st ->
             val d = days[m.groupValues[2].lowercase()] ?: return@Rule false
-            var r = st.today.with(TemporalAdjusters.next(d))
-            if (m.groupValues[1].isNotEmpty() && java.time.temporal.ChronoUnit.DAYS.between(st.today, r) < 7 && st.today.dayOfWeek.value >= d.value) Unit
-            if (st.today.dayOfWeek == d && m.groupValues[1].isEmpty()) r = st.today.plusWeeks(1)
+            // "Freitag" and "nächsten Freitag" both mean the coming Friday (on a Friday: a week later)
+            val r = st.today.with(TemporalAdjusters.next(d))
             st.date = r; true
         },
         // 24.12. / 24.12.2027 / 24.12.27
@@ -113,7 +112,8 @@ object DateParse {
             val h = m.groupValues[1].toInt(); if (h > 23) return@Rule false
             st.time = LocalTime.of(h, 0); true
         },
-        Rule(Regex("$B(?:at\\s+)?(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)$E", RegexOption.IGNORE_CASE)) { m, st ->
+        // English am/pm; "am" followed by a word is German ("Paket 2 am Bahnhof", "9:30 am Montag")
+        Rule(Regex("$B(?:at\\s+)?(\\d{1,2})(?::(\\d{2}))?\\s*(am(?!\\s+[\\p{L}\\d])|pm)$E", RegexOption.IGNORE_CASE)) { m, st ->
             var h = m.groupValues[1].toInt(); val mi = m.groupValues[2].toIntOrNull() ?: 0
             if (h > 12 || mi > 59) return@Rule false
             if (m.groupValues[3].equals("pm", true) && h < 12) h += 12

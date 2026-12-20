@@ -121,6 +121,9 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.foundation.verticalScroll
 
 enum class Mod(val title: String, val icon: ImageVector, val color: Color) {
     KALENDER("Kalender", Icons.Rounded.CalendarMonth, Color(0xFF3755C3)),
@@ -370,11 +373,25 @@ fun DatePick(initial: LocalDate?, onDismiss: () -> Unit, onPick: (LocalDate) -> 
 @Composable
 fun TimePick(initial: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
     val st = rememberTimePickerState(initial.hour, initial.minute, is24Hour = true)
+    // dial or typing the time with the keyboard; scrolls when the screen is low (landscape)
+    var dial by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = { onPick(LocalTime.of(st.hour, st.minute)); onDismiss() }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
-        text = { TimePicker(st) },
+        dismissButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.IconButton(onClick = { dial = !dial }) {
+                    androidx.compose.material3.Icon(if (dial) androidx.compose.material.icons.Icons.Rounded.Keyboard else androidx.compose.material.icons.Icons.Rounded.Schedule,
+                        if (dial) "Uhrzeit eintippen" else "Uhrzeit mit Zifferblatt wählen")
+                }
+                TextButton(onClick = onDismiss) { Text("Abbrechen") }
+            }
+        },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (dial) TimePicker(st) else androidx.compose.material3.TimeInput(st)
+            }
+        },
     )
 }
 

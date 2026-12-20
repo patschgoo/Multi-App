@@ -55,6 +55,10 @@ import java.time.Period
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.text.style.TextAlign
 
 /** Standard VAT rates (and reduced rates) per country, as of 2025/2026. */
 val VAT_RATES: Map<String, List<Double>> = mapOf(
@@ -104,18 +108,31 @@ private fun NumField(label: String, v: String, suffix: String = "", modifier: Mo
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun ResultCard(rows: List<Pair<String, String>>, big: Int = rows.lastIndex) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = rs(18), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             rows.forEachIndexed { i, (k, v) ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // tap or long-press a value to copy it
+                Row(Modifier.fillMaxWidth().clip(rs(8)).combinedClickable(onClick = { copyValue(ctx, v) }, onLongClick = { copyValue(ctx, v) }),
+                    verticalAlignment = Alignment.CenterVertically) {
                     Text(k, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer)
-                    Text(v, fontSize = if (i == big) 24.sp else 17.sp, fontWeight = if (i == big) FontWeight.Bold else FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Box(Modifier.weight(1f)) {
+                        com.multiapp.ui.FitText(v, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = if (i == big) 24.sp else 17.sp, fontWeight = if (i == big) FontWeight.Bold else FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer, textAlign = TextAlign.End)
+                    }
                 }
             }
         }
     }
+}
+
+private fun copyValue(ctx: android.content.Context, v: String) {
+    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+        .setPrimaryClip(android.content.ClipData.newPlainText("Rechner", v))
+    com.multiapp.ui.toast(ctx, "Kopiert: $v")
 }
 
 @Composable
