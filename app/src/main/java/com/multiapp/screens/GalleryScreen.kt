@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -733,6 +734,9 @@ fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badg
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) -> Unit, onHide: (Album) -> Unit, onRename: (Album) -> Unit, onTrash: (Album) -> Unit) {
+    // Kachel-Stil: A 3 per row / C 2 per row wide, both with the text on the picture; TODAY = as before
+    val arr = com.multiapp.data.TileStyle.current.albums
+    if (arr != com.multiapp.data.AlbumsArrangement.TODAY) { AlbumsStyled(arr, albums, all, onOpen, onHide, onRename, onTrash); return }
     val primary = android.os.Environment.getExternalStorageDirectory().path
     LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -763,6 +767,66 @@ private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) ->
                 Text(if (a.count == 1) "1 Element" else "${a.count} Elemente", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp))
             }
+        }
+    }
+}
+
+/** Galerie › Alben in the Kachel-Stil: one slim shortcut row, then the albums with name and count on a dark fade over the picture. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun AlbumsStyled(arr: com.multiapp.data.AlbumsArrangement, albums: List<Album>, all: List<Media>, onOpen: (String) -> Unit,
+                         onHide: (Album) -> Unit, onRename: (Album) -> Unit, onTrash: (Album) -> Unit) {
+    val style = com.multiapp.data.TileStyle.current
+    val primary = android.os.Environment.getExternalStorageDirectory().path
+    val gap = style.spacing.gapDp.dp
+    val pad = style.spacing.padDp.dp
+    val corner = style.spacing.corner(14)
+    val wide = arr == com.multiapp.data.AlbumsArrangement.C
+    LazyVerticalGrid(GridCells.Fixed(if (wide) 2 else 3), Modifier.fillMaxSize(), contentPadding = PaddingValues(pad),
+        horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                SlimShortcut(Icons.Rounded.Star, "Favoriten", corner, Modifier.weight(1f)) { onOpen("fav") }
+                SlimShortcut(Icons.Rounded.Straighten, "Große Dateien", corner, Modifier.weight(1f)) { onOpen("large") }
+                SlimShortcut(Icons.Rounded.Delete, "Papierkorb", corner, Modifier.weight(1f)) { onOpen("trash") }
+            }
+        }
+        if (albums.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+            EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Keine Alben", if (all.isEmpty()) "Nimm ein Foto auf." else "Alle Ordner sind ausgeblendet (Ordneroptionen).")
+        }
+        items(albums, key = { it.id }) { a ->
+            var menu by remember { mutableStateOf(false) }
+            Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 1.25f else 0.82f).clip(rs(corner))
+                .combinedClickable(onLongClick = { menu = true }) { onOpen("album:${a.id}") }) {
+                Thumb(a.cover, if (wide) 512 else 384, Modifier.fillMaxSize(), corner = corner)
+                // dark fade at the bottom so the name stays readable on any picture
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.55f)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))))
+                Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    Text(a.name, color = Color.White, style = if (wide) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(if (a.count == 1) "1 Element" else "${a.count} Elemente", color = Color.White.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
+                if (!a.folder.startsWith(primary)) Icon(Icons.Rounded.SdCard, "Ordner ist auf SD-Karte oder USB-Stick", tint = Color.White,
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(18.dp))
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) }, text = { Text("Umbenennen") }, onClick = { menu = false; onRename(a) })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Ausblenden") }, onClick = { menu = false; onHide(a) })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Ordner in den Papierkorb") }, onClick = { menu = false; onTrash(a) })
+                }
+            }
+        }
+    }
+}
+
+/** One slim shortcut (symbol beside the name) for the styled Alben view. */
+@Composable
+private fun SlimShortcut(icon: ImageVector, label: String, corner: Int, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = rs(corner), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.height(40.dp)) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Icon(icon, null, tint = Mod.GALERIE.color, modifier = Modifier.size(18.dp))
+            com.multiapp.ui.FitText(label, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
         }
     }
 }
