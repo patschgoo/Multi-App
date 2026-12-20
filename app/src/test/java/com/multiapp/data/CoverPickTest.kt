@@ -54,6 +54,35 @@ class CoverPickTest {
 
     private fun cut(p: Px, y0: Int, h: Int) = Px(p.w, h, p.p.copyOfRange(y0 * p.w, (y0 + h) * p.w))
 
+    /** A big sound effect: yellow diagonal strokes over dark red, all running the same way. */
+    private fun soundEffect(w: Int, h: Int) = Px(w, h, IntArray(w * h) { i ->
+        val x = i % w; val y = i / w
+        if ((x + y) % 9 < 4) rgb(245, 200, 40) else rgb(150, 30, 35)
+    })
+
+    /** A character: a face (skin, eyes, hair) on a soft blue sky. */
+    private fun character(w: Int, h: Int): Px {
+        val p = IntArray(w * h) { i -> val t = (i / w).toDouble() / h; rgb((140 + 60 * t).toInt(), (180 + 40 * t).toInt(), 235) }
+        val cx = w / 2; val cy = h * 2 / 5; val rx = w / 4; val ry = w * 3 / 10
+        for (y in 0 until h) for (x in 0 until w) {
+            val d = ((x - cx) * (x - cx)).toDouble() / (rx * rx) + ((y - cy) * (y - cy)).toDouble() / (ry * ry)
+            if (d <= 1.0) p[y * w + x] = if (y < cy - ry / 2) rgb(40, 30, 60) else if (d > 0.9) rgb(60, 40, 40) else rgb(240, 200, 170)
+        }
+        for (ex in listOf(cx - rx / 2, cx + rx / 2)) for (y in cy - 3..cy + 3) for (x in ex - 2..ex + 2) p[y * w + x] = rgb(30, 25, 40)
+        for (y in cy + ry until h) for (x in cx - rx - 6 until cx + rx + 6) if (x in 0 until w) p[y * w + x] = rgb(70, 60, 140)
+        return Px(w, h, p)
+    }
+
+    @Test fun aFaceBeatsASoundEffect() {
+        val sfx = CoverPick.stats(soundEffect(W, 144))
+        val face = CoverPick.stats(character(W, 144))
+        assertTrue("lines ${sfx.lines}", sfx.lines > 0.6)
+        assertTrue("skin ${face.skin}", face.skin > 0.08)
+        assertTrue("face ${CoverPick.score(face)} sfx ${CoverPick.score(sfx)}", CoverPick.score(face) > CoverPick.score(sfx))
+        assertFalse(CoverPick.isSkin(245, 200, 40))
+        assertTrue(CoverPick.isSkin(240, 200, 170))
+    }
+
     @Test fun notesAndDrawingsAreToldApart() {
         assertTrue(CoverPick.noteLike(CoverPick.stats(note())))
         assertTrue(CoverPick.noteLike(CoverPick.stats(note(black = true))))

@@ -55,6 +55,14 @@ object Library {
         val sort: Int = 0,
         /** Dateien › E-Books shows the plain file list */
         val asFiles: Boolean = false,
+        /** series hidden from the library (files stay where they are) */
+        val hidden: Set<String> = emptySet(),
+        /** the "Dokumente" part (chip) in the library */
+        val docs: Boolean = true,
+        /** Dokumente as a list instead of a grid of first pages */
+        val docsList: Boolean = false,
+        /** a Dokumente row on "Alle" and documents in "Weiterlesen" */
+        val docsOnAll: Boolean = false,
     )
 
     private var file: File? = null
@@ -95,6 +103,8 @@ object Library {
                     a.optJSONObject(i)?.let { s -> Shelf(s.optString("name"), s.optJSONArray("keys")?.let { k -> (0 until k.length()).map { k.optString(it) } } ?: emptyList()) }
                 } } ?: emptyList(),
                 grid = u.optBoolean("grid"), storage = u.optString("storage", "Alle"), sort = u.optInt("sort"), asFiles = u.optBoolean("asFiles"),
+                hidden = u.optJSONArray("hidden")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet(),
+                docs = u.optBoolean("docs", true), docsList = u.optBoolean("docsList"), docsOnAll = u.optBoolean("docsOnAll"),
             )
         }
         // series from what is known, before the first scan
@@ -257,7 +267,8 @@ object Library {
                     .put("assign", JSONObject(u.assign as Map<*, *>)).put("cover", JSONObject(u.cover as Map<*, *>))
                     .put("fav", JSONArray(u.fav.toList()))
                     .put("shelves", JSONArray(u.shelves.map { JSONObject().put("name", it.name).put("keys", JSONArray(it.keys)) }))
-                    .put("grid", u.grid).put("storage", u.storage).put("sort", u.sort).put("asFiles", u.asFiles))
+                    .put("grid", u.grid).put("storage", u.storage).put("sort", u.sort).put("asFiles", u.asFiles)
+                    .put("hidden", JSONArray(u.hidden.toList())).put("docs", u.docs).put("docsList", u.docsList).put("docsOnAll", u.docsOnAll))
                 .toString()
         }
         io.execute { runCatching { val tmp = File(f.path + ".tmp"); tmp.writeText(json); if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) } } }

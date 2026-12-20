@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -47,7 +48,15 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.RemoveDone
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.ViewDay
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Label
@@ -130,6 +139,8 @@ private const val ALL = "Alle"
 private const val COMICS = "Comics"
 private const val BOOKS = "Bücher"
 private const val FAVS = "Favoriten"
+private const val DOCS = "Dokumente"
+private const val DOCS_READING = "Dokumente weiterlesen"
 
 /**
  * Books and comics as a library: shelves that scroll sideways (Weiterlesen, Neue Kapitel, …), chips for the type,
@@ -157,11 +168,52 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
     var removeShelf by remember { mutableStateOf<String?>(null) }
     val u = Library.user
     val vols = remember { runCatching { Volumes.all(ctx) }.getOrDefault(emptyList()) }
+    val snack = remember { androidx.compose.material3.SnackbarHostState() }
+    var hiddenOpen by remember { mutableStateOf(false) }
+    var docMenu by remember { mutableStateOf<File?>(null) }
+    // a series asked for by a shortcut, opened as soon as the library knows it
+    var wantSeries by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(wantSeries, Library.series) {
+        val w = wantSeries ?: return@LaunchedEffect
+        if (Library.series.any { it.key == w }) { seriesKey = w; wantSeries = null } else if (!Library.scanning && Library.series.isNotEmpty()) wantSeries = null
+    }
+    // documents only load while the part is switched on
+    val docs = rememberLibDocs(u.docs)
+    LaunchedEffect(u.docs) { if (!u.docs && chip == DOCS) chip = ALL }
+
+    /** A short note with "Rückgängig" at the bottom. */
+    fun undoable(msg: String, undo: suspend () -> Unit) {
+        scope.launch {
+            snack.currentSnackbarData?.dismiss()
+            if (snack.showSnackbar(msg, "Rückgängig", duration = androidx.compose.material3.SnackbarDuration.Long) == androidx.compose.material3.SnackbarResult.ActionPerformed) undo()
+        }
+    }
+
+    /** A series or book into the Papierkorb, with "Rückgängig". Runs here, not in the menu, which closes at once. */
+    fun trash(s: Library.Series) {
+        val files = s.items.map { it.file }
+        val paths = files.map { it.absolutePath }
+        scope.launch {
+            val n = withContext(Dispatchers.IO) { files.count { runCatching { com.multiapp.data.FileOps.moveToTrash(ctx, it) }.getOrDefault(false) }.also { runCatching { Library.scan(ctx) } } }
+            if (n == 0) { toast(ctx, "Konnte nicht in den Papierkorb legen"); return@launch }
+            undoable(if (n == 1) "In den Papierkorb gelegt" else "$n Dateien in den Papierkorb gelegt") {
+                withContext(Dispatchers.IO) { com.multiapp.data.FileTrash.restorePaths(ctx, paths); runCatching { Library.scan(ctx) } }
+            }
+        }
+    }
 
     fun open(f: File) {
         com.multiapp.data.Opened.add(ctx, f)
+        if (com.multiapp.data.Docs.isDoc(f)) com.multiapp.data.Docs.opened(ctx, f)
         val k = Viewers.kind(f)
         if (k != null) viewer = k to f else if (!com.multiapp.data.FileOps.open(ctx, f)) toast(ctx, "Keine App zum Öffnen gefunden")
+    }
+
+    // a home-screen shortcut opens its series or book
+    LaunchedEffect(nav?.pending) {
+        val a = nav?.takeFor(Mod.BIBLIOTHEK) ?: return@LaunchedEffect
+        if (a.startsWith("series:")) wantSeries = a.removePrefix("series:")
+        if (a.startsWith("file:")) File(a.removePrefix("file:")).takeIf { it.isFile }?.let { open(it) }
     }
 
     viewer?.let { (k, f) -> ViewerHost(f, k, onClose = { viewer = null }); return }
@@ -181,16 +233,22 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
     // reading progress changes what the shelves show
     val rv = Reading.version
     val all = Library.series
-    val onStorage = remember(all, u.storage, vols) {
-        if (u.storage == ALL) all else all.filter { s -> s.items.any { storageOf(it.file, vols) == u.storage } }
+    val onStorage = remember(all, u.storage, vols, u.hidden) {
+        all.filter { it.key !in u.hidden }.let { l -> if (u.storage == ALL) l else l.filter { s -> s.items.any { storageOf(it.file, vols) == u.storage } } }
     }
+    val docsHere = remember(docs, u.storage, vols) { docs?.let { l -> if (u.storage == ALL) l else l.filter { storageOf(it.f, vols) == u.storage } } }
     val stats = remember(onStorage, rv) { onStorage.associate { it.key to Library.stats(it) } }
 
     seriesKey?.let { k ->
         val s = all.firstOrNull { it.key == k }
         if (s == null) { seriesKey = null; return }
-        SeriesPage(s, onBack = { seriesKey = null }, onOpen = ::open, onEdit = { edit = s.key })
-        edit?.let { ek -> all.firstOrNull { it.key == ek }?.let { es -> EditSheet(es, all, onDismiss = { edit = null }) { seriesKey = it } } }
+        Box(Modifier.fillMaxSize()) {
+            SeriesPage(s, onBack = { seriesKey = null }, onOpen = ::open, onEdit = { edit = s.key })
+            androidx.compose.material3.SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
+        }
+        edit?.let { ek -> all.firstOrNull { it.key == ek }?.let { es ->
+            EditSheet(es, all, onDismiss = { edit = null }, onOpenSeries = { seriesKey = it }, onOpen = ::open, onUndo = ::undoable, onTrash = ::trash, nav = nav)
+        } }
         return
     }
 
@@ -213,6 +271,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
 
     Scaffold(
         containerColor = Color.Transparent,
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snack) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
@@ -245,6 +304,9 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem(text = { Text("Neues Regal") }, leadingIcon = { Icon(Icons.Rounded.Add, null) }, onClick = { menu = false; newShelf = true })
                             if (chip in u.shelves.map { it.name }) DropdownMenuItem(text = { Text("Regal „$chip“ löschen") }, onClick = { menu = false; removeShelf = chip })
+                            com.multiapp.ui.MenuCheck("Dokumente anzeigen", u.docs) { Library.changeUser(ctx, u.copy(docs = !u.docs)) }
+                            if (u.hidden.isNotEmpty()) DropdownMenuItem(text = { Text("Ausgeblendete (${u.hidden.size})") }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
+                                onClick = { menu = false; hiddenOpen = true })
                             DropdownMenuItem(text = { Text("Neu einlesen") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = {
                                 menu = false
                                 scope.launch { withContext(Dispatchers.IO) { runCatching { Library.scan(ctx) } } }
@@ -270,7 +332,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
             // the chip row slides away while scrolling down and comes back as soon as you scroll up
             val hide = com.multiapp.ui.rememberHideOnScroll()
             if (search == null && shelfOpen == null) com.multiapp.ui.ScrollAway(hide) {
-                val chips = listOf(ALL, COMICS, BOOKS) + (if (u.fav.isNotEmpty()) listOf(FAVS) else emptyList()) + u.shelves.map { it.name }
+                val chips = listOf(ALL, COMICS, BOOKS) + (if (u.docs) listOf(DOCS) else emptyList()) + (if (u.fav.isNotEmpty()) listOf(FAVS) else emptyList()) + u.shelves.map { it.name }
                 LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(chips) { c -> FilterChip(chip == c, { chip = c }, label = { Text(c) }, leadingIcon = if (c == FAVS) { { Icon(Icons.Rounded.Star, null, Modifier.size(18.dp)) } } else null) }
                     item { FilterChip(false, { newShelf = true }, label = { Text("Regal") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) }) }
@@ -285,6 +347,8 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                     "EPUB, FB2, CBZ, CBR, DjVu und andere E-Books auf dem Handy erscheinen hier, nach Serien sortiert. Alles bleibt auf dem Handy.")
                 q != null -> SeriesGrid(sorted(onStorage.filter { s -> q.isBlank() || s.title.contains(q, true) || s.author.contains(q, true) || s.items.any { it.name.contains(q, true) } }),
                     stats, onOpen = { s -> if (s.single) open(s.items.first().file) else seriesKey = s.key }, onLong = { edit = it.key })
+                (shelfOpen == DOCS || shelfOpen == null && chip == DOCS) && q == null -> LibDocsView(docsHere, onOpen = ::open, onLong = { docMenu = it })
+                shelfOpen == DOCS_READING && q == null -> LibDocsView(docsHere?.let { LibDocs.reading(it) }, onOpen = ::open, onLong = { docMenu = it })
                 shelfOpen != null -> SeriesGrid(shelf(shelfOpen!!), stats, onOpen = { s -> if (s.single) open(s.items.first().file) else seriesKey = s.key }, onLong = { edit = it.key })
                 chip != ALL -> {
                     val l = shelf(chip)
@@ -302,6 +366,16 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                                 ShelfRow(r, l, stats, onAll = { shelfOpen = r }, onOpen = { s -> if (s.single) open(s.items.first().file) else seriesKey = s.key },
                                     onLong = { edit = it.key }, wide = r == "Weiterlesen")
                             }
+                            // with "Dokumente auch unter Alle": begun documents after Weiterlesen, all documents after Bücher
+                            val d = docsHere
+                            if (u.docs && u.docsOnAll && d != null) {
+                                if (r == "Weiterlesen") LibDocs.reading(d).takeIf { it.isNotEmpty() }?.let { rd ->
+                                    item(key = "row:docsReading") { DocsShelfRow(DOCS_READING, rd, onAll = { shelfOpen = DOCS_READING }, onOpen = ::open, onLong = { docMenu = it }) }
+                                }
+                                if (r == BOOKS && d.isNotEmpty()) item(key = "row:docs") {
+                                    DocsShelfRow(DOCS, LibDocs.sorted(d), onAll = { shelfOpen = DOCS }, onOpen = ::open, onLong = { docMenu = it })
+                                }
+                            }
                         }
                     }
                 }
@@ -310,7 +384,11 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
         }
     }
 
-    edit?.let { ek -> all.firstOrNull { it.key == ek }?.let { es -> EditSheet(es, all, onDismiss = { edit = null }) { seriesKey = it } } }
+    edit?.let { ek -> all.firstOrNull { it.key == ek }?.let { es ->
+        EditSheet(es, all, onDismiss = { edit = null }, onOpenSeries = { seriesKey = it }, onOpen = ::open, onUndo = ::undoable, onTrash = ::trash, nav = nav)
+    } }
+    if (hiddenOpen) HiddenDialog(all.filter { it.key in u.hidden }) { hiddenOpen = false }
+    docMenu?.let { f -> DocMenu(f, onDismiss = { docMenu = null }, onOpen = { docMenu = null; open(f) }, nav = nav) }
     if (newShelf) NameDialog("Neues Regal", "") { n -> newShelf = false; if (!n.isNullOrBlank()) { Library.addShelf(ctx, n); chip = n.trim() } }
     removeShelf?.let { n ->
         com.multiapp.ui.ConfirmDialog("Regal löschen?", "Das Regal „$n“ wird gelöscht. Die Bücher und Comics darin bleiben, wo sie sind.", onDismiss = { removeShelf = null }) {
@@ -557,46 +635,90 @@ private fun ChapterTile(it: Library.Item, st: com.multiapp.data.ReadState?, isNe
 
 // ---------------------------------------------------------------------------------------------- editing a series
 
-/** Long-press on a series: rename, merge, take chapters out, cover, shelves, favourite, mark read, undo changes. */
+/**
+ * Long-press on a series: opens fully. Four quick buttons (Weiterlesen, Favorit, Gelesen, Teilen), then one-line rows:
+ * open, rename, cover, shelves, merge, take out, unread, reading mode, show in Dateien, details, home screen, hide, Papierkorb.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EditSheet(s: Library.Series, all: List<Library.Series>, onDismiss: () -> Unit, onOpenSeries: (String) -> Unit) {
+private fun EditSheet(s: Library.Series, all: List<Library.Series>, onDismiss: () -> Unit, onOpenSeries: (String) -> Unit,
+                      onOpen: (File) -> Unit, onUndo: (String, suspend () -> Unit) -> Unit, onTrash: (Library.Series) -> Unit, nav: Nav?) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val u = Library.user
     var rename by remember { mutableStateOf(false) }
     var merge by remember { mutableStateOf(false) }
     var takeOut by remember { mutableStateOf(false) }
     var cover by remember { mutableStateOf(false) }
     var shelves by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf(false) }
+    var modeAsk by remember { mutableStateOf(false) }
+    val rv = Reading.version
+    val st = remember(s, rv) { Library.stats(s) }
+    val files = s.items.map { it.file }
     val changed = s.key in u.rename || s.key in u.cover || u.merge.containsValue(s.key) || s.items.any { it.file.absolutePath in u.assign }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
-                SeriesCover(s, Modifier.width(48.dp).aspectRatio(2f / 3f).clip(rs(6)))
+    val fav = s.key in u.fav
+    val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp)) {
+                SeriesCover(s, Modifier.width(44.dp).aspectRatio(2f / 3f).clip(rs(6)))
                 Column(Modifier.padding(start = 14.dp)) {
-                    Text(s.title, style = MaterialTheme.typography.titleMedium)
-                    Text(if (s.comic) "${s.items.size} Kapitel" else if (s.single) s.items.first().file.name else "${s.items.size} Bände",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            @Composable fun row(icon: androidx.compose.ui.graphics.vector.ImageVector, t: String, sub: String? = null, onClick: () -> Unit) {
-                Row(Modifier.fillMaxWidth().clip(rs(10)).clickable(onClick = onClick).padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Column(Modifier.padding(start = 16.dp)) {
-                        Text(t)
-                        if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(s.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val sub = when {
+                        s.single -> s.items.first().file.name
+                        else -> (if (s.comic) "${s.items.size} Kapitel" else "${s.items.size} Bände") + " · ${st.read} gelesen"
                     }
+                    Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            // the four things done most, as big buttons of the same width
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val next = st.next ?: s.items.first()
+                QuickButton(Icons.Rounded.PlayArrow, if (st.started && !st.done) "Weiter" else "Lesen", Modifier.weight(1f), on = true) { onDismiss(); onOpen(next.file) }
+                QuickButton(if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Favorit", Modifier.weight(1f), on = fav) { Library.toggleFav(ctx, s) }
+                QuickButton(Icons.Rounded.DoneAll, "Gelesen", Modifier.weight(1f), on = st.done) {
+                    if (st.done) { s.items.forEach { markRead(it, false) }; toast(ctx, "Als ungelesen markiert") }
+                    else { s.items.forEach { markRead(it, true) }; toast(ctx, "Als gelesen markiert") }
+                }
+                QuickButton(Icons.Rounded.Share, "Teilen", Modifier.weight(1f)) { onDismiss(); com.multiapp.data.FileOps.share(ctx, files) }
+            }
+            @Composable fun row(icon: androidx.compose.ui.graphics.vector.ImageVector, t: String, end: String? = null, tint: Color? = null, onClick: () -> Unit) {
+                Row(Modifier.fillMaxWidth().clip(rs(10)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, null, Modifier.size(22.dp), tint = tint ?: MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(t, Modifier.padding(start = 16.dp), color = tint ?: Color.Unspecified, maxLines = 1, softWrap = false)
+                    Spacer(Modifier.weight(1f).width(12.dp))
+                    if (end != null) Text(end, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            @Composable fun gap() = HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
             if (!s.single) row(Icons.Rounded.AutoStories, "Serie öffnen") { onDismiss(); onOpenSeries(s.key) }
             row(Icons.Rounded.Edit, if (s.single) "Umbenennen" else "Serie umbenennen") { rename = true }
-            row(Icons.Rounded.MergeType, "Mit anderer Serie zusammenführen", "z. B. wenn ein Kapitel ohne Serien-Angabe allein steht") { merge = true }
+            row(Icons.Rounded.Image, "Titelbild ändern", if (s.key in u.cover) "eigenes" else null) { cover = true }
+            row(Icons.Rounded.Label, "In Regal legen", u.shelves.filter { s.key in it.keys }.joinToString { it.name }.ifBlank { null }) { shelves = true }
+            row(Icons.Rounded.MergeType, "Mit Serie zusammenführen") { merge = true }
             if (s.items.size > 1) row(Icons.Rounded.CallSplit, "Kapitel herausnehmen") { takeOut = true }
-            row(Icons.Rounded.Image, "Titelbild ändern") { cover = true }
-            row(Icons.Rounded.Label, "In Regal legen", u.shelves.filter { s.key in it.keys }.joinToString { it.name }.ifBlank { "Favoriten und eigene Regale" }) { shelves = true }
-            row(if (s.key in u.fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (s.key in u.fav) "Aus Favoriten entfernen" else "Zu Favoriten") { Library.toggleFav(ctx, s) }
-            row(Icons.Rounded.DoneAll, "Alles als gelesen markieren") { s.items.forEach { markRead(it, true) }; onDismiss() }
-            if (changed) row(Icons.Rounded.RestartAlt, "Änderungen zurücksetzen", "Name, Zusammenführen, Titelbild, herausgenommene Kapitel") { Library.reset(ctx, s); onDismiss() }
+            gap()
+            if (st.started) row(Icons.Rounded.RemoveDone, "Als ungelesen markieren") {
+                s.items.forEach { markRead(it, false) }; toast(ctx, "Als ungelesen markiert"); onDismiss()
+            }
+            if (s.comic) row(Icons.Rounded.ViewDay, "Lesemodus für die Serie", Reading.seriesMode(files)?.let { modeName(it) } ?: "gemischt") { modeAsk = true }
+            row(Icons.Rounded.FolderOpen, "In Dateien zeigen") {
+                onDismiss()
+                val dir = files.first().parentFile
+                if (nav != null && dir != null) nav.jump(Mod.DATEIEN, "dir:${dir.absolutePath}")
+            }
+            row(Icons.Rounded.Info, "Details", com.multiapp.ui.fmtSize(files.sumOf { it.length() })) { details = true }
+            row(Icons.Rounded.Home, "Auf den Startbildschirm") { scope.launch { pinSeriesShortcut(ctx, s) } }
+            gap()
+            row(Icons.Rounded.VisibilityOff, "Aus der Bibliothek ausblenden", "Dateien bleiben") {
+                Library.changeUser(ctx, u.copy(hidden = u.hidden + s.key)); onDismiss()
+                onUndo("„${s.title}“ ausgeblendet") { Library.changeUser(ctx, Library.user.copy(hidden = Library.user.hidden - s.key)) }
+            }
+            row(Icons.Rounded.Delete, "In den Papierkorb", if (s.single) null else "${files.size} Dateien", tint = MaterialTheme.colorScheme.error) {
+                onDismiss(); onTrash(s)
+            }
+            if (changed) row(Icons.Rounded.RestartAlt, "Änderungen zurücksetzen") { Library.reset(ctx, s); onDismiss() }
         }
     }
     if (rename) NameDialog("Umbenennen", s.title) { n -> rename = false; if (!n.isNullOrBlank()) Library.rename(ctx, s, n) }
@@ -616,6 +738,85 @@ private fun EditSheet(s: Library.Series, all: List<Library.Series>, onDismiss: (
         }, confirmButton = { TextButton(onClick = { takeOut = false }) { Text("Abbrechen") } })
     if (cover) CoverSheet(s) { cover = false }
     if (shelves) ShelvesDialog(s) { shelves = false }
+    if (modeAsk) {
+        val now = Reading.seriesMode(files)
+        AlertDialog(onDismissRequest = { modeAsk = false }, title = { Text("Lesemodus für die Serie") },
+            text = {
+                Column {
+                    listOf("pages", "manga", "webtoon", "").forEach { m ->
+                        Row(Modifier.fillMaxWidth().clickable { Reading.setSeriesMode(files, m); modeAsk = false }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(if (m.isEmpty()) false else now == m, null)
+                            Text(if (m.isEmpty()) "Wie eingestellt (${modeName(Reading.prefs.comicMode)})" else modeName(m), Modifier.padding(start = 8.dp))
+                        }
+                    }
+                    Text("Gilt für alle Kapitel, auch für neue im selben Ordner.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }, confirmButton = { TextButton(onClick = { modeAsk = false }) { Text("Schließen") } })
+    }
+    if (details) {
+        val dirs = files.mapNotNull { it.parentFile?.absolutePath }.distinct()
+        val types = files.map { it.extension.uppercase() }.distinct().joinToString()
+        val lines = listOfNotNull(
+            "Dateien" to "${files.size} ($types)",
+            "Größe" to com.multiapp.ui.fmtSize(files.sumOf { it.length() }),
+            "Gelesen" to "${st.read} von ${st.total}",
+            "Neueste Datei" to com.multiapp.ui.fmtDate(files.maxOf { it.lastModified() }),
+            (if (s.author.isNotBlank()) "Autor" to s.author else null),
+            (if (dirs.size == 1) "Ort" to dirs.first() else "Orte" to "${dirs.size} Ordner: " + dirs.joinToString("\n")),
+        )
+        AlertDialog(onDismissRequest = { details = false }, title = { Text(s.title) },
+            text = {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    lines.forEach { (k, v) ->
+                        Text(k, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(v, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { details = false }) { Text("Schließen") } })
+    }
+}
+
+private fun modeName(m: String) = when (m) { "manga" -> "Manga"; "webtoon" -> "Webtoon"; else -> "Seiten" }
+
+/** A big button in the sheet's top row: symbol above a short label, filled when it is on. */
+@Composable
+private fun QuickButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, on: Boolean = false, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Column(modifier.clip(rs(14)).background(if (on) cs.primaryContainer else cs.surfaceContainerHighest).clickable(onClick = onClick).padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, tint = if (on) cs.onPrimaryContainer else cs.onSurfaceVariant)
+        com.multiapp.ui.FitText(label, Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp), style = MaterialTheme.typography.labelMedium,
+            color = if (on) cs.onPrimaryContainer else cs.onSurface)
+    }
+}
+
+/** Pins a shortcut that opens the series (its cover as the symbol; the launcher asks the person to confirm). */
+private suspend fun pinSeriesShortcut(ctx: android.content.Context, s: Library.Series) {
+    val sm = ctx.getSystemService(android.content.pm.ShortcutManager::class.java)
+    if (sm == null || !sm.isRequestPinShortcutSupported) { toast(ctx, "Dein Startbildschirm unterstützt keine Verknüpfungen"); return }
+    val bmp = withContext(Dispatchers.IO) {
+        runCatching {
+            Library.user.cover[s.key]?.let { BitmapFactory.decodeFile(it) }
+                ?: if (s.comic) com.multiapp.data.CoverFinder.series(ctx, s) else com.multiapp.data.CoverFinder.book(ctx, s.items.first().file, s.title)
+        }.getOrNull()?.let { squareIcon(it) }
+    }
+    val intent = android.content.Intent(ctx, com.multiapp.MainActivity::class.java).setAction(android.content.Intent.ACTION_VIEW)
+        .putExtra("open", Mod.BIBLIOTHEK.name).putExtra("action", if (s.single) "file:${s.items.first().file.absolutePath}" else "series:${s.key}")
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    com.multiapp.data.OwnIntents.sign(ctx, intent)
+    val icon = if (bmp != null) android.graphics.drawable.Icon.createWithAdaptiveBitmap(bmp)
+        else android.graphics.drawable.Icon.createWithResource(ctx, com.multiapp.R.drawable.ic_shortcut_folder)
+    val info = android.content.pm.ShortcutInfo.Builder(ctx, "series:" + s.key.hashCode())
+        .setShortLabel(s.title.take(20)).setLongLabel(s.title.take(60)).setIcon(icon).setIntent(intent).build()
+    runCatching { sm.requestPinShortcut(info, null) }.onFailure { toast(ctx, "Verknüpfung nicht möglich") }
+}
+
+/** The cover's top part as a square for an adaptive launcher icon (the outer third may be cut by the icon shape). */
+private fun squareIcon(b: Bitmap): Bitmap {
+    val side = minOf(b.width, b.height)
+    val sq = Bitmap.createBitmap(b, (b.width - side) / 2, 0, side, side)
+    return Bitmap.createScaledBitmap(sq, 324, 324, true)
 }
 
 @Composable
@@ -671,6 +872,51 @@ private fun ShelvesDialog(s: Library.Series, onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
 }
 
+
+/** Bibliothek ⋮ › Ausgeblendete: series hidden from the library, each can come back. */
+@Composable
+private fun HiddenDialog(list: List<Library.Series>, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Ausgeblendet") },
+        text = {
+            Column {
+                Text("Die Dateien liegen weiter an ihrem Ort, nur die Bibliothek zeigt sie nicht.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LazyColumn(Modifier.heightIn(max = 380.dp).padding(top = 8.dp)) {
+                    items(list.sortedBy { it.title.lowercase() }, key = { it.key }) { s ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            SeriesCover(s, Modifier.width(32.dp).aspectRatio(2f / 3f).clip(rs(4)))
+                            Text(s.title, Modifier.weight(1f).padding(start = 12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            TextButton(onClick = {
+                                Library.changeUser(ctx, Library.user.copy(hidden = Library.user.hidden - s.key))
+                                if (Library.user.hidden.isEmpty()) onDismiss()
+                            }) { Text("Einblenden") }
+                        }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } })
+}
+
+/** Long-press on a document in the library. */
+@Composable
+private fun DocMenu(f: File, onDismiss: () -> Unit, onOpen: () -> Unit, nav: Nav?) {
+    val ctx = LocalContext.current
+    val begun = Reading.get(f) != null
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(com.multiapp.data.Docs.tidyName(f.name), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column {
+                com.multiapp.ui.MenuLine("Öffnen", Icons.Rounded.PlayArrow) { onOpen() }
+                com.multiapp.ui.MenuLine("Teilen", Icons.Rounded.Share) { onDismiss(); com.multiapp.data.FileOps.share(ctx, listOf(f)) }
+                com.multiapp.ui.MenuLine("In Dateien zeigen", Icons.Rounded.FolderOpen) {
+                    onDismiss(); f.parentFile?.let { d -> nav?.jump(Mod.DATEIEN, "dir:${d.absolutePath}") }
+                }
+                if (begun) com.multiapp.ui.MenuLine("Aus „Weiterlesen“ nehmen", Icons.Rounded.RemoveDone) { Reading.forget(f); onDismiss() }
+                Text("${com.multiapp.ui.fmtSize(f.length())} · ${f.parent}", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }, confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } })
+}
 
 /** The chip chosen last in the library; kept while the app runs, so leaving and coming back keeps the filter. */
 private object LibChip { var last: String = ALL }

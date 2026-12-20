@@ -24,8 +24,17 @@ object CoverPick {
 
     data class Rect(val x: Int, val y: Int, val w: Int, val h: Int)
 
-    /** How a part of a picture looks. All 0…1 except [colour] (0 grey … ~100 very colourful). */
-    data class Stats(val colour: Double, val flat: Double, val edge: Double, val binary: Double, val dark: Double)
+    /**
+     * How a part of a picture looks. All 0…1 except [colour] (0 grey … ~100 very colourful).
+     * [skin]: share of skin-coloured pixels (people, faces). [lines]: how much the edges all run one way
+     * (speed lines, big sound-effect lettering); a normal drawing has edges in every direction (~0.3).
+     */
+    data class Stats(val colour: Double, val flat: Double, val edge: Double, val binary: Double, val dark: Double,
+                     val skin: Double = 0.0, val lines: Double = 0.3)
+
+    /** Skin tones of drawn and photographed people: warm, light, not too colourful. */
+    fun isSkin(r: Int, g: Int, b: Int): Boolean =
+        r in 150..255 && g in 95..235 && b in 70..215 && r > g && g >= b - 6 && r - b in 25..125 && r - g in 8..75 && (r + g + b) / 3 > 115
 
     /** width all pages are scaled to before they are looked at */
     const val W = 96
@@ -35,7 +44,9 @@ object CoverPick {
     fun stats(px: Px, r: Rect = Rect(0, 0, px.w, px.h)): Stats {
         val x1 = min(px.w, r.x + r.w); val y1 = min(px.h, r.y + r.h)
         var n = 0; var sRg = 0.0; var sYb = 0.0; var qRg = 0.0; var qYb = 0.0
-        var edges = 0; var bin = 0; var dark = 0
+        var edges = 0; var bin = 0; var dark = 0; var skin = 0
+        // edge directions: horizontal, vertical, the two diagonals
+        val dir = IntArray(4)
         var y = r.y
         while (y < y1) {
             var x = r.x
@@ -47,7 +58,14 @@ object CoverPick {
                 val l = (R * 299 + G * 587 + B * 114) / 1000
                 if (l < 40 || l > 215) bin++
                 if (l < 40) dark++
-                if (x + 1 < x1 && y + 1 < y1 && abs(l - px.lum(x + 1, y)) + abs(l - px.lum(x, y + 1)) > 48) edges++
+                if (isSkin(R, G, B)) skin++
+                if (x + 1 < x1 && y + 1 < y1) {
+                    val gx = px.lum(x + 1, y) - l; val gy = px.lum(x, y + 1) - l
+                    if (abs(gx) + abs(gy) > 48) {
+                        edges++
+                        dir[when { abs(gx) > 2 * abs(gy) -> 0; abs(gy) > 2 * abs(gx) -> 1; (gx > 0) == (gy > 0) -> 2; else -> 3 }]++
+                    }
+                }
                 n++
                 x += 2
             }
@@ -70,7 +88,9 @@ object CoverPick {
             }
             by += 4
         }
-        return Stats(colour, if (blocks == 0) 1.0 else flat.toDouble() / blocks, edges.toDouble() / n, bin.toDouble() / n, dark.toDouble() / n)
+        val lines = if (edges < 24) 0.3 else dir.max().toDouble() / edges
+        return Stats(colour, if (blocks == 0) 1.0 else flat.toDouble() / blocks, edges.toDouble() / n, bin.toDouble() / n, dark.toDouble() / n,
+            skin.toDouble() / n, lines)
     }
 
     /** Looks like text on a plain background (notes, ads, "read at …") rather than a drawing. */
@@ -86,7 +106,13 @@ object CoverPick {
         val filled = (1 - s.flat).coerceIn(0.0, 1.0)
         val detail = sqrt(s.edge.coerceIn(0.0, 0.15) + 0.01)
         val text = if (s.binary > 0.85 && s.colour < 14) 0.5 else 1.0
-        return filled.pow(1.5) * (s.colour + 8) * detail * text
+        // very loud colour (sound effects, explosions) no longer wins on colour alone
+        val colour = min(s.colour, 70.0) + 8
+        // people and faces make covers; a part that is mostly skin (a close-up of a hand) gets no extra
+        val person = 1 + 3.5 * min(s.skin, 0.22) - if (s.skin > 0.6) 0.4 else 0.0
+        // speed lines and big lettering: edges that all run one way
+        val oneWay = if (s.lines > 0.5) max(0.4, 1 - (s.lines - 0.5) * 1.8) else 1.0
+        return filled.pow(1.5) * colour * detail * text * person * oneWay
     }
 
     /** Difference hash of the whole picture (64 bits); near-equal pictures differ in only a few bits. */
