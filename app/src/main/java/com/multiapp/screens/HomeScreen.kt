@@ -131,6 +131,17 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.unit.sp
+import com.multiapp.data.StartArrangement
+import com.multiapp.data.LiveContent
+import com.multiapp.data.TileStyle
+import com.multiapp.ui.StyledTile
+import com.multiapp.ui.TileLayout
+import com.multiapp.ui.TileLine
+import com.multiapp.ui.gap
+import com.multiapp.ui.pagePad
 
 /** Order when the person has not moved any tile (the person's own pick, 2026-12-19): all 14, shown at first. */
 val DEFAULT_TILES = listOf(
@@ -193,6 +204,14 @@ fun HomeScreen(nav: Nav) {
     var plusEdit by remember { mutableStateOf(false) }
     var speakSheet by remember { mutableStateOf(false) }
     val settings = Store.settings
+    // Kachel-Stil (Einstellungen › Aussehen und Designs): TODAY keeps the page as it was
+    val ts = TileStyle.current
+    val arr = ts.start
+    val newLook = arr != StartArrangement.TODAY
+    // where the + is: floating (Wie bisher, A, C), in the header (B) or the 15th tile „Neu“ (D)
+    val plusTop = arr == StartArrangement.B
+    val plusFloats = arr == StartArrangement.TODAY || arr == StartArrangement.A || arr == StartArrangement.C
+    val searchBar = arr == StartArrangement.A || arr == StartArrangement.C
     val events by produceState(emptyList<Ev>(), Store.calVersion, today) {
         value = withContext(Dispatchers.IO) { CalendarRepo.events(ctx, today, today.plusDays(1)) }
     }
@@ -240,8 +259,16 @@ fun HomeScreen(nav: Nav) {
                         IconButton(onClick = {
                             (ctx as? android.app.Activity)?.let { a -> com.multiapp.data.QrScanner.start(a) { m -> com.multiapp.ui.toast(ctx, m) } }
                         }) { Icon(Icons.Rounded.QrCodeScanner, "QR-Code scannen") }
-                        IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Suchen") }
+                        if (!searchBar) IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Suchen") }
                         IconButton(onClick = { customize = true }) { Icon(Icons.Rounded.Tune, "Startseite anpassen") }
+                        // Anordnung B: the + sits up here, so it never covers a tile; long-press opens „Plus-Menü anpassen“
+                        if (plusTop) Surface(
+                            shape = rs(13),
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(start = 2.dp, end = 8.dp).size(40.dp).clip(rs(13))
+                                .combinedClickable(onClick = { fabOpen = !fabOpen }, onLongClick = { fabOpen = false; plusEdit = true }),
+                        ) { Box(contentAlignment = Alignment.Center) { Icon(if (fabOpen) Icons.Rounded.Close else Icons.Rounded.Add, if (fabOpen) "Schließen" else "Hinzufügen") } }
                     },
                 )
             },
@@ -250,11 +277,12 @@ fun HomeScreen(nav: Nav) {
             // is behind "+ N weitere"), the tiles share the rest.
             BoxWithConstraints(
                 Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).navigationBarsPadding()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 84.dp),
+                    .then(if (newLook) Modifier.padding(start = ts.pagePad, end = ts.pagePad, bottom = if (searchBar) 16.dp else ts.pagePad)
+                        else Modifier.padding(start = 14.dp, end = 14.dp, bottom = 84.dp)),
             ) {
             val cardMax = maxHeight * .4f
             val fullH = maxHeight
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (newLook) ts.gap.coerceAtLeast(6.dp) else 10.dp)) {
                 Updater.available?.let { rel -> UpdateBanner(rel) { updateDialog = true } }
                 if (settings.showCard) {
                     TodayCard(settings, events, countdown, nav, Modifier.heightIn(max = cardMax), onConnect = {
@@ -274,11 +302,16 @@ fun HomeScreen(nav: Nav) {
                 val room = fullH - (if (settings.showCard) cardMax else 0.dp)
                 fun rowH(c: Int) = room / ((tiles.size + c - 1) / c).coerceAtLeast(1)
                 val cols = when {
+                    // the new arrangements: 2 per row (A, B, C) or 3 per row with „Neu“ (D)
+                    arr == StartArrangement.D -> 3
+                    newLook -> 2
                     chosen == 1 && rowH(1) < 48.dp -> if (rowH(2) < 56.dp) 3 else 2
                     chosen == 2 && rowH(2) < 56.dp -> 3
                     else -> chosen
                 }
-                val gap = if (cols == 1) 8.dp else 10.dp
+                val gap = if (newLook) ts.gap else if (cols == 1) 8.dp else 10.dp
+                // Anordnung D: the + is the last tile „Neu“ (null)
+                val cells: List<Mod?> = if (arr == StartArrangement.D) tiles + listOf<Mod?>(null) else tiles
                 // Long-press: the tile lifts and a ring fills for 1 s. Drag before it is full = move the tile; let it fill = Symbol und Farbe.
                 val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                 val bounds = remember { mutableMapOf<Mod, androidx.compose.ui.geometry.Rect>() }
@@ -302,9 +335,12 @@ fun HomeScreen(nav: Nav) {
                     byUseMove(com.multiapp.data.ByUse.TILES, o, o.indexOf(m.name), o.indexOf(t.name)) { Store.settings = Store.settings.copy(tileOrder = it); Store.save() }
                 }
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                    tiles.chunked(cols).forEach { row ->
-                        Row(Modifier.weight(1f).fillMaxWidth().zIndex(if (lifted in row) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                            row.forEach { m ->
+                    cells.chunked(cols).forEach { row ->
+                        Row(Modifier.weight(1f).fillMaxWidth().zIndex(if (lifted != null && lifted in row) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            row.forEach { cell ->
+                                if (cell == null) NewTile(ts, Modifier.weight(1f).fillMaxHeight(), fabOpen, onLong = { fabOpen = false; plusEdit = true }) { fabOpen = !fabOpen }
+                                else {
+                                val m: Mod = cell
                                 val up = lifted == m
                                 val gesture = Modifier
                                     .onGloballyPositioned { bounds[m] = it.boundsInRoot() }
@@ -313,9 +349,7 @@ fun HomeScreen(nav: Nav) {
                                         if (up) { translationX = off.x; translationY = off.y; scaleX = 1.06f; scaleY = 1.06f }
                                     }
                                     .then(if (over == m) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, rs(20)) else Modifier)
-                                Tile(m, tileInfo(m, events), Modifier.weight(1f).fillMaxHeight().then(gesture), cols,
-                                    ring = if (up && !dragging) ring.value else null, lifted = up,
-                                    press = Modifier.pointerInput(m) {
+                                val press = Modifier.pointerInput(m) {
                                         awaitEachGesture {
                                             val down = awaitFirstDown(requireUnconsumed = false)
                                             val lp = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
@@ -345,11 +379,30 @@ fun HomeScreen(nav: Nav) {
                                             } else if (dragging) drop(m)
                                             lifted = null; dragging = false; off = androidx.compose.ui.geometry.Offset.Zero
                                         }
-                                    }) { nav.open(m) }
+                                    }
+                                if (newLook) StartStyledTile(m, events, ts, arr, Modifier.weight(1f).fillMaxHeight().then(gesture),
+                                    ring = if (up && !dragging) ring.value else null, lifted = up, press = press) { nav.open(m) }
+                                else Tile(m, tileInfo(m, events), Modifier.weight(1f).fillMaxHeight().then(gesture), cols,
+                                    ring = if (up && !dragging) ring.value else null, lifted = up, press = press) { nav.open(m) }
+                                }
                             }
                             repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
+                }
+                // Anordnung A and C: the search field beside the floating +, so the + never covers a tile
+                if (searchBar) Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(onClick = { searching = true }, shape = rs(20), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = androidx.compose.foundation.BorderStroke(1.2.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(11.dp))
+                            Text("Überall suchen", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                    // room for the + (56 dp, 16 dp from the edge)
+                    Spacer(Modifier.width(72.dp + gap - ts.pagePad))
                 }
             }
             }
@@ -363,7 +416,9 @@ fun HomeScreen(nav: Nav) {
             )
         }
         Column(
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+            // with the + in the header (B) the menu opens under it
+            if (plusTop) Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 60.dp, end = 12.dp)
+            else Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -383,7 +438,8 @@ fun HomeScreen(nav: Nav) {
                 }
             }
             // „Halten und sprechen“: hold +, speak, let go; the app decides and offers „Rückgängig“
-            if (com.multiapp.data.Voice.holdPlus) HoldToSpeakFab(fabOpen, onClick = { fabOpen = !fabOpen }) { spoken ->
+            // (Anordnung B: no floating +; D: only while the menu is open, as its close button)
+            if (!plusTop && (plusFloats || fabOpen)) if (com.multiapp.data.Voice.holdPlus) HoldToSpeakFab(fabOpen, onClick = { fabOpen = !fabOpen }) { spoken ->
                 fabOpen = false
                 val done = quickCreate(ctx, nav, spoken)
                 if (done != null) scope.launch {
@@ -511,11 +567,134 @@ private fun Tile(m: Mod, info: String, modifier: Modifier, cols: Int, ring: Floa
     }
 }
 
+/**
+ * A start tile in the Kachel-Stil (arrangements A to D): Werkzeuge look by default, the style's shape, colour,
+ * symbol, spacing and info position, and the live content (short info, one or two live lines).
+ * Keeps the long-press ring, the Archive progress bar and the Musik play button.
+ */
+@Composable
+private fun StartStyledTile(m: Mod, events: List<Ev>, ts: TileStyle, arr: StartArrangement, modifier: Modifier,
+                            ring: Float?, lifted: Boolean, press: Modifier, onClick: () -> Unit) {
+    val tint = m.tint()
+    val short = tileInfo(m, events)
+    val info = if (ts.live == LiveContent.ONE) liveOne(m, events) ?: short else short
+    val lines = if (ts.live == LiveContent.TWO) liveTwo(m, events) else emptyList()
+    val layout = when (arr) { StartArrangement.C -> TileLayout.SIDE; StartArrangement.D -> TileLayout.COLUMN; else -> TileLayout.STACK }
+    StyledTile(m.symbol(), tint, m.title, modifier, info = info, lines = lines, layout = layout, style = ts,
+        nameSize = when (arr) { StartArrangement.B -> 17.5.sp; StartArrangement.D -> 15.5.sp; else -> 16.5.sp },
+        infoSize = when (arr) { StartArrangement.B -> 14.sp; StartArrangement.A -> 13.sp; else -> 12.5.sp },
+        symbolSize = when (arr) { StartArrangement.B -> 32.dp; StartArrangement.C -> 38.dp; StartArrangement.D -> 34.dp; else -> 30.dp },
+        pad = when (arr) { StartArrangement.B -> 11.dp; StartArrangement.D -> 9.dp; else -> 10.dp },
+        markSize = 84.dp, nameLines = if (arr == StartArrangement.D) 1 else 2, infoLines = if (arr == StartArrangement.B) 4 else 3,
+        elevated = lifted, press = press,
+        overlay = {
+            // long-press ring: full = Symbol und Farbe
+            if (ring != null) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(progress = { ring }, modifier = Modifier.fillMaxSize(), strokeWidth = 3.dp, color = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Rounded.Palette, "Symbol und Farbe", Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+            // Archive tile: a thin progress bar while unpacking, packing or testing
+            if (m == Mod.ARCHIVE && (com.multiapp.data.ArchiveJob.running || ArchiveTestAll.running)) {
+                val p = if (ArchiveTestAll.running && ArchiveTestAll.total > 0) ArchiveTestAll.done.toFloat() / ArchiveTestAll.total else com.multiapp.data.ArchiveJob.progress
+                androidx.compose.material3.LinearProgressIndicator(progress = { p }, color = tint,
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(3.dp))
+            }
+            // Musik tile: play/pause right on the tile while something is loaded
+            if (m == Mod.MUSIK && com.multiapp.data.Music.current != null) {
+                IconButton(onClick = { com.multiapp.data.Music.toggle() },
+                    modifier = Modifier.align(if (layout == TileLayout.SIDE) Alignment.CenterEnd else Alignment.TopEnd).padding(2.dp)) {
+                    Icon(if (com.multiapp.data.Music.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (com.multiapp.data.Music.playing) "Pause" else "Abspielen", tint = tint)
+                }
+            }
+        },
+        onClick = onClick)
+}
+
+/** Anordnung D: the + as the last tile „Neu“; long-press opens „Plus-Menü anpassen“. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun NewTile(ts: TileStyle, modifier: Modifier, open: Boolean, onLong: () -> Unit, onClick: () -> Unit) {
+    val shape = ts.spacing.corner(22).let { rs(it) }
+    Box(modifier.clip(shape).background(MaterialTheme.colorScheme.primary, shape).combinedClickable(onLongClick = onLong, onClick = onClick),
+        contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(if (open) Icons.Rounded.Close else Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(40.dp))
+            Text(if (open) "Schließen" else "Neu", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+private fun hhmm(ms: Long): String = millisToTime(ms).de()
+
+/** Title of a note for a live line (locked notes say so, untitled ones show their first line). */
+private fun noteName(n: com.multiapp.data.Note): String = when {
+    n.passHash != null -> "Gesperrte Notiz"
+    n.title.isNotBlank() -> n.title
+    else -> n.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(40) ?: "Notiz"
+}
+
+/** Open tasks in the order a live line names them: today and overdue first, then important, then the rest. */
+private fun nextTasks(): List<com.multiapp.data.Task> = Store.tasks.filter { !it.done }
+    .sortedWith(compareByDescending<com.multiapp.data.Task> { it.forToday }.thenByDescending { it.important }.thenBy { it.due ?: Long.MAX_VALUE })
+
+private fun upcomingEvents(events: List<Ev>): List<Ev> {
+    val now = System.currentTimeMillis()
+    return events.filter { it.end > now }.sortedBy { if (it.allDay) Long.MIN_VALUE else it.begin }
+}
+
+private fun evText(e: Ev): String = if (e.allDay) "Heute: ${e.title}" else "${hhmm(e.begin)} ${e.title}"
+
+private fun alarmText(): String? = com.multiapp.data.Clock.upcoming()?.let { "Wecker " + it.second.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) }
+
+private fun timerText(t: com.multiapp.data.ClockTimer): String {
+    val sec = (t.remaining() / 1000).coerceAtLeast(0)
+    return (if (t.label.isBlank()) "Timer " else t.label + " ") + "%d:%02d".format(sec / 60, sec % 60)
+}
+
+/** Live content, one line (Kachel-Stil „1 Zeile live“); null = the short info. Only real data, nothing made up. */
+private fun liveOne(m: Mod, events: List<Ev>): String? = when (m) {
+    Mod.AUFGABEN -> nextTasks().firstOrNull()?.let { "Nächste: ${it.title}" }
+    Mod.NOTIZEN -> Store.notes.maxByOrNull { it.modified }?.let { "Zuletzt: ${noteName(it)}" }
+    Mod.KALENDER -> upcomingEvents(events).firstOrNull()?.let { evText(it) }
+    Mod.UHR -> com.multiapp.data.Clock.timers.firstOrNull { it.running }?.let { timerText(it) } ?: alarmText()
+    Mod.DATEIEN -> runCatching { "${fmtSize(StatFs(Environment.getExternalStorageDirectory().path).availableBytes)} frei" }.getOrNull()
+    Mod.TRESOR -> if (com.multiapp.data.Safe.open) "Offen" else "Gesperrt"
+    Mod.GALERIE -> com.multiapp.data.Gallery.cache.let { l ->
+        val start = LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val n = l.count { it.time >= start }
+        if (l.isEmpty()) null else if (n == 0) null else if (n == 1) "1 neues Foto heute" else "$n neue Fotos heute"
+    }
+    Mod.MUSIK -> com.multiapp.data.Music.current?.let { f ->
+        "Zuletzt: " + (com.multiapp.data.AudioLib.tracks.firstOrNull { it.file == f }?.title ?: f.nameWithoutExtension)
+    }
+    else -> null
+}
+
+/** Live content, two lines with small symbols (Kachel-Stil „2 Zeilen live“); empty = the short info. */
+private fun liveTwo(m: Mod, events: List<Ev>): List<TileLine> = when (m) {
+    Mod.AUFGABEN -> nextTasks().take(2).map { TileLine(Icons.Rounded.RadioButtonUnchecked, it.title) }
+    Mod.NOTIZEN -> Store.notes.sortedByDescending { it.modified }.take(2).map { TileLine(Icons.Rounded.StickyNote2, noteName(it)) }
+    Mod.KALENDER -> upcomingEvents(events).take(2).map { TileLine(Icons.Rounded.Event, evText(it)) }
+    Mod.UHR -> listOfNotNull(
+        alarmText()?.let { TileLine(Icons.Rounded.Alarm, it) },
+        com.multiapp.data.Clock.timers.firstOrNull { it.running }?.let { TileLine(Icons.Rounded.Timer, timerText(it)) },
+    )
+    Mod.RECHNER -> Store.calcHistory.takeLast(2).reversed().map { TileLine(Icons.Rounded.History, it) }
+    Mod.TRESOR -> listOf(TileLine(Icons.Rounded.Lock, if (com.multiapp.data.Safe.open) "Offen" else "Gesperrt")) +
+        (if (com.multiapp.data.Safe.open) listOf(TileLine(Icons.Rounded.Folder, "${com.multiapp.data.Safe.items.count { !it.inBin }} Dateien")) else emptyList())
+    Mod.MUSIK -> com.multiapp.data.Music.current?.let { f ->
+        val t = com.multiapp.data.AudioLib.tracks.firstOrNull { it.file == f }
+        listOfNotNull(TileLine(Icons.Rounded.MusicNote, t?.title ?: f.nameWithoutExtension), t?.artist?.takeIf { it.isNotBlank() }?.let { TileLine(Icons.Rounded.Person, it) })
+    } ?: emptyList()
+    else -> emptyList()
+}
+
 private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     Mod.KALENDER -> {
         val now = System.currentTimeMillis()
         events.firstOrNull { !it.allDay && it.end > now }?.let { "Nächster: ${millisToTime(it.begin).de()} ${it.title}" }
-            ?: if (events.isEmpty()) "Heute keine Termine" else "${events.size} Termine heute"
+            ?: if (events.isEmpty()) "Heute keine Termine" else if (events.size == 1) "1 Termin heute" else "${events.size} Termine heute"
     }
     Mod.AUFGABEN -> {
         val open = Store.tasks.count { !it.done }
@@ -775,12 +954,28 @@ fun CustomizeContent(scroll: Boolean = true) {
     var editTile by remember { mutableStateOf<Mod?>(null) }
     // In Settings the page itself scrolls; a second scroll inside it crashes.
     Column(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier) {
+        // restyle: the arrangement of the Kachel-Stil; the old switches only apply to „Wie bisher“
+        val ts = TileStyle.current
         Label("Anordnung", 0)
-        ChoiceRow(listOf("2 Spalten", "3 Spalten", "Liste"), l.homeLayout) { setLook(l.copy(homeLayout = it)) }
-        Label("Kachelgröße")
-        ChoiceRow(listOf("Klein", "Mittel", "Groß"), l.tileSize) { setLook(l.copy(tileSize = it)) }
-        Label("Kachelfarben")
-        ChoiceRow(listOf("Neutral", "Getönt"), l.tileStyle) { setLook(l.copy(tileStyle = it)) }
+        ChoiceRow(listOf("Bisher", "Suche", "+ oben", "Leicht", "3er"), ts.start.ordinal) { i ->
+            TileStyle.set(ts.change { copy(start = StartArrangement.entries[i]) })
+        }
+        Text(when (ts.start) {
+            StartArrangement.TODAY -> "Wie bisher: Spalten, Größe und Farben stellst du hier ein."
+            StartArrangement.A -> "2 pro Zeile, Suchfeld neben dem +."
+            StartArrangement.B -> "2 pro Zeile, das + oben neben den Symbolen."
+            StartArrangement.C -> "Leicht: Symbol links, Text rechts."
+            StartArrangement.D -> "3 pro Zeile, das + ist die Kachel „Neu“."
+        } + " Form und Farben der Kacheln: Einstellungen › Aussehen und Designs › Kachel-Stil.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (ts.start == StartArrangement.TODAY) {
+            Label("Spalten")
+            ChoiceRow(listOf("2 Spalten", "3 Spalten", "Liste"), l.homeLayout) { setLook(l.copy(homeLayout = it)) }
+            Label("Kachelgröße")
+            ChoiceRow(listOf("Klein", "Mittel", "Groß"), l.tileSize) { setLook(l.copy(tileSize = it)) }
+            Label("Kachelfarben")
+            ChoiceRow(listOf("Neutral", "Getönt"), l.tileStyle) { setLook(l.copy(tileStyle = it)) }
+        }
         Text("Kachel halten und ziehen: verschieben. Still halten, bis der Ring voll ist (oder hier aufs Symbol tippen): eigene Farbe und eigenes Symbol.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
 

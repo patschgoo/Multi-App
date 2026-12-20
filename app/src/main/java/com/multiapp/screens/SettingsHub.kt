@@ -92,14 +92,15 @@ private fun onOff(b: Boolean) = if (b) "an" else "aus"
 private val groups: List<SetGroup> = listOf(
     SetGroup("look", "Aussehen und Designs", Icons.Rounded.Palette, Color(0xFF6A3FB5), "einstellungen",
         listOf("Design", "Hell", "Dunkel", "Tiefschwarz", "Akzentfarbe", "Eigene Farbe", "Farben vom Hintergrundbild", "Farbstil", "Durchsichtig",
-            "Farbverlauf", "Ecken", "Schrift", "Textgröße", "Designs", "Design teilen", "App-Symbol"),
+            "Farbverlauf", "Ecken", "Schrift", "Textgröße", "Designs", "Design teilen", "App-Symbol",
+            "Kachel-Stil", "Kacheln", "Ruhig", "Bunt", "Kompakt", "Klassisch", "Luftig", "Akzent", "Live", "Leicht", "Raster", "Anordnung"),
         summary = {
             val s = Store.settings
             listOf(listOf("System", "Hell", "Dunkel")[s.themeMode.coerceIn(0, 2)],
                 com.multiapp.ui.Accents.getOrNull(s.accent)?.first ?: "Eigene Farbe",
-                if (s.black) "Tiefschwarz" else null).filterNotNull().joinToString(" · ")
+                if (s.black) "Tiefschwarz" else null, "Kacheln: " + com.multiapp.data.TileStyle.current.shownName).filterNotNull().joinToString(" · ")
         },
-        content = { Section("Aussehen") { LookSection() }; Section("Designs") { DesignsSection() }; Section("App-Symbol") { IconSection() } }),
+        content = { Section("Kachel-Stil") { TileStyleSection() }; Section("Aussehen") { LookSection() }; Section("Designs") { DesignsSection() }; Section("App-Symbol") { IconSection() } }),
     SetGroup("start", "Startseite", Icons.Rounded.Home, Color(0xFF3755C3), "start",
         listOf("Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown", "Plus-Menü", "Plus", "Schnell anlegen"),
         summary = { "Heute-Karte ${onOff(Store.settings.showCard)} · ${com.multiapp.ui.Mod.entries.size - Store.settings.hiddenTiles.size} Kacheln" },

@@ -53,6 +53,7 @@ object Help {
      */
     val jumps: Map<String, Pair<String, String>> = mapOf(
         "start/Heute-Karte" to ("Zur Startseite-Einstellung" to "set:start"),
+        "einstellungen/Kachel-Stil" to ("Zum Kachel-Stil" to "set:look"),
         "start/Kacheln" to ("Zur Startseite-Einstellung" to "set:start"),
         "kalender/Ansichten" to ("Kalender öffnen" to "mod:KALENDER"),
         "kalender/Monatsansicht anpassen" to ("Zur Einstellung" to "set:cal"),
@@ -90,6 +91,7 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Neuer Kachel-Stil: zehn Vorlagen (Ruhig, Bunt, Kompakt, Klassisch, Dunkel, Luftig, Akzent, Live, Leicht, Raster) unter Einstellungen › Aussehen und Designs, dazu „Anpassen …“ für Form, Farbe, Symbol, Abstände, Info-Zeile und Live-Inhalt; Startseite neu mit dem + oben (oder Suchfeld neben dem +, Symbol links, 3 pro Zeile), ganzer Text auf jeder Kachel; Werkzeuge folgen dem Stil; „1 Termin heute“ statt „1 Termine heute“",
         "Werkzeuge sehen aus wie die Startseite: 2 Kacheln pro Reihe, alles auf einer Seite, ganzer Text (kleiner statt abgeschnitten); neue Kachel „Zuletzt erstellt“ mit den Dateien aus den Werkzeugen; Hinweise jetzt unter ⋮",
         "Kalender: einen Termin einer Serie löschen oder verschieben fragt „Nur dieser Termin“, „Dieser und folgende“ oder „Alle Termine“; Rückgängig stellt genau das wieder her",
         "Ehrlich beim Löschen: Wecker, Timer, Vorlagen und Gewohnheiten zeigen „Gelöscht“ mit Rückgängig statt Papierkorb; Gewohnheiten und Listen fragen vorher",
@@ -183,7 +185,7 @@ object Help {
             "Suche" to "Lupe {search} oben: sucht gleichzeitig in Aufgaben, Notizen, Terminen, Gewohnheiten, Weckern, Timern, Countdowns, im Rechner-Verlauf, in den Einstellungen und in Dateinamen. Termine stehen nach Nähe: erst die kommenden, dann die vergangenen. Ein Termin öffnet sich im Kalender der App. Ab drei Buchstaben listet „Wecker“, „Timer“, „Countdown“ oder „Gewohnheit“ alle dieser Art.",
             "QR-Code" to "QR- und Barcodes mit dem eigenen Scanner lesen (auch aus einem Bild, mit Taschenlampe und Verlauf): Links öffnen, WLAN verbinden, Kontakte und Termine speichern oder als Notiz behalten.",
             "Zwischen Bereichen wechseln" to "In jedem Bereich oben das Raster-Symbol {apps}: alle Bereiche als Liste, dazu das runde Fragezeichen für die Hilfe zu dem Bereich, in dem du gerade bist. Mit „Wischen zwischen Bereichen“ (Einstellungen › Bedienung) auch durch Wischen nach links oder rechts.",
-            "Anordnung" to "Regler-Symbol {tune} oben rechts: 2 Spalten, 3 Spalten oder Liste, Kachelgröße, neutrale oder getönte Kacheln.",
+            "Anordnung" to "Regler-Symbol {tune} oben rechts: „+ oben“ (Standard: das + neben den Symbolen, deckt keine Kachel ab), „Suche“ (Suchfeld unten neben dem +), „Leicht“ (Symbol links, Text rechts), „3er“ (3 pro Zeile, das + ist die Kachel „Neu“) oder „Bisher“ mit 2 Spalten, 3 Spalten oder Liste, Kachelgröße und Kachelfarben. Form und Farben: Einstellungen › Aussehen und Designs › Kachel-Stil.",
             "Kachel verschieben" to "Kachel lange drücken: sie hebt sich an. Jetzt ziehen und auf einer anderen Kachel loslassen. Ist „Nach Nutzung sortieren“ an, fragt die App: ausschalten (deine Reihenfolge gilt) oder an lassen (die Kachel bleibt dort angeheftet, der Rest sortiert sich weiter).",
             "Nach Nutzung sortieren" to "Einstellungen › Bedienung › Nach Nutzung sortieren: für Startkacheln, Plus-Menü, Dateien-Kacheln, Umrechner, Werkzeuge und Notiz-Vorlagen je ein eigener Schalter, alle aus, bis du sie einschaltest. Das Meistgenutzte steht dann vorn (im Plus-Menü unten beim Daumen). Verschiebst du etwas von Hand, fragt die App, ob „Nach Nutzung“ aus soll oder ob das Verschobene an dieser Stelle angeheftet bleibt. Angeheftetes zeigt in der Liste eine Stecknadel; Tippen darauf löst es wieder.",
             "Eigene Kachel" to "Kachel lange drücken und still halten, bis der Ring voll ist (oder im Regler-Menü auf ihr Symbol tippen): eigene Farbe und eigenes Symbol. „Zurücksetzen“ stellt das Original wieder her.",
@@ -474,6 +476,7 @@ object Help {
             "Einstellungen finden" to "Einstellungen zeigt Gruppen mit ihrem aktuellen Stand. Oben suchen (z. B. „Tiefschwarz“) und vier Schnellschalter: Dunkel, Sperre, Updates und Sichern. In jeder Gruppe führt das Fragezeichen zur passenden Hilfe.",
             "Hilfe" to "Themen mit Symbolen, Suche nach einzelnen Tipps mit Sprung zur Einstellung, Schritt-für-Schritt-Anleitungen und „Neu in Version …“. Aus jedem Bereich über das Raster-Symbol {apps} › Hilfe zu …",
             "Aussehen" to "System, Hell oder Dunkel, Tiefschwarz für OLED, 8 Akzentfarben oder eine eigene Farbe.",
+            "Kachel-Stil" to "Einstellungen › Aussehen und Designs, ganz oben: zehn Vorlagen, die Form, Farben und Anordnung von Startseite, Werkzeugen, Dateien, Einstellungen, „Wechseln zu“ und Galerie-Alben zusammenstellen (Standard „Ruhig“; „Klassisch“ ist das Aussehen von vorher). „Anpassen …“ ändert einzelne Schalter: Form (Standard mit großem blassem Symbol, Kopfleiste, Seitenleiste, Schlicht), Farbe (Umriss, Dunkel, Getönt), Symbol (Gedämpft, Gefüllt, Kreis), Abstände (Kompakt, Eng, Luftig), Info-Zeile (verteilt, unter dem Namen, mittig), Inhalt der Start-Kacheln (Kurzinfo, 1 oder 2 Zeilen live) und die Anordnung jeder Seite. Danach heißt der Stil „Eigene“; „Zurücksetzen“ stellt die Vorlage wieder her.",
             "Farben vom Hintergrundbild" to "Ab Android 12: Farben aus deinem Hintergrundbild übernehmen. Der Farbstil (Lebhaft, Pastell, Neutral, Mono) gilt für alle Farben.",
             "Durchsichtig" to "Das Hintergrundbild des Handys scheint durch die App. Mit dem Regler stellst du ein, wie stark (bis 70 %, damit Texte lesbar bleiben).",
             "Farbverlauf" to "Optional ein sanfter Farbverlauf hinter der Startseite.",
