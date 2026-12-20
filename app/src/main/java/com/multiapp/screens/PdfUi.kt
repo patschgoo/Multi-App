@@ -54,7 +54,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private val PdfRed = Color(0xFFD32F2F)
+internal val PdfRed = Color(0xFFD32F2F)
 
 /** PDF tools: merge, split, pages (order, turn, delete), sign, fill forms. [handover] = a PDF path from Dateien. */
 @Composable
@@ -80,6 +80,12 @@ fun PdfTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> U
         "pages" -> PdfPages(nav, given, { mode = null }, done)
         "sign" -> PdfSign(nav, given, { mode = null }, done)
         "form" -> PdfForm(nav, given, { mode = null }, done)
+        "compress" -> PdfCompress(nav, given, { mode = null }, done)
+        "password" -> PdfPassword(nav, given, { mode = null }, done)
+        "stamp" -> PdfStamp(nav, given, { mode = null }, done)
+        "toimg" -> PdfToImages(nav, given, { mode = null }, done)
+        "fromimg" -> PdfFromImages(nav, { mode = null }, done)
+        "text" -> PdfText(nav, given, { mode = null }, done)
         else -> Scaffold(topBar = { ToolBar("PDF", nav, onBack) }) { pad ->
             LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (saved.isNotEmpty()) item { SavedCard(saved) { saved = emptyList() } }
@@ -99,6 +105,13 @@ fun PdfTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> U
                 item { ToolAction(Icons.Rounded.ViewModule, "Seiten ordnen", "Verschieben, drehen, löschen", PdfRed) { mode = "pages" } }
                 item { ToolAction(Icons.Rounded.Draw, "Unterschreiben", "Unterschrift zeichnen und auf die Seite setzen", PdfRed) { mode = "sign" } }
                 item { ToolAction(Icons.Rounded.EditNote, "Formular ausfüllen", "Felder ausfüllen, ankreuzen, fixieren", PdfRed) { mode = "form" } }
+                // more PDF tools (picked 12A)
+                item { ToolAction(Icons.Rounded.Compress, "Verkleinern", "Kleinere Datei für E-Mail und Uploads", PdfRed) { mode = "compress" } }
+                item { ToolAction(Icons.Rounded.Lock, "Passwort", "Passwort setzen oder entfernen", PdfRed) { mode = "password" } }
+                item { ToolAction(Icons.Rounded.FormatListNumbered, "Seitenzahlen, Wasserzeichen", "Zahlen unten oder oben, Text wie „KOPIE“ quer über jede Seite", PdfRed) { mode = "stamp" } }
+                item { ToolAction(Icons.Rounded.Image, "PDF → Bilder", "Jede Seite als JPG oder PNG", PdfRed) { mode = "toimg" } }
+                item { ToolAction(Icons.Rounded.PictureAsPdf, "Bilder → PDF", "Fotos oder Bilder als eine PDF, eine Seite pro Bild", PdfRed) { mode = "fromimg" } }
+                item { ToolAction(Icons.Rounded.TextSnippet, "Text herausziehen", "Kopieren, teilen, als .txt speichern; Scans per Texterkennung", PdfRed) { mode = "text" } }
                 item {
                     Text("Ergebnisse landen in Dokumente/Multi-App/PDF, das Original bleibt unverändert.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
@@ -110,7 +123,7 @@ fun PdfTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> U
 
 /** Picks one PDF (or uses [given]) and copies it into the cache. */
 @Composable
-private fun rememberOnePdf(given: File?, onCancel: () -> Unit): Pair<File?, () -> Unit> {
+internal fun rememberOnePdf(given: File?, onCancel: () -> Unit): Pair<File?, () -> Unit> {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var file by remember { mutableStateOf(given) }
@@ -126,13 +139,13 @@ private fun rememberOnePdf(given: File?, onCancel: () -> Unit): Pair<File?, () -
     return file to { pick() }
 }
 
-private fun outName(f: File, suffix: String) = f.name.substringBeforeLast('.') + "-$suffix.pdf"
+internal fun outName(f: File, suffix: String) = f.name.substringBeforeLast('.') + "-$suffix.pdf"
 
-private suspend fun savePdf(ctx: android.content.Context, name: String, write: (java.io.OutputStream) -> Unit) =
+internal suspend fun savePdf(ctx: android.content.Context, name: String, write: (java.io.OutputStream) -> Unit) =
     withContext(Dispatchers.IO) { ToolFiles.save(ctx, false, "PDF", name, "application/pdf", write) }
 
 @Composable
-private fun FileHeader(f: File?, extra: String = "", onChange: () -> Unit) {
+internal fun FileHeader(f: File?, extra: String = "", onChange: () -> Unit) {
     if (f == null) return
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.PictureAsPdf, null, tint = PdfRed)

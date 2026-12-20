@@ -69,6 +69,10 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
     var format by remember { mutableStateOf<ImageOps.Format?>(null) }
     var quality by remember { mutableFloatStateOf(85f) }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
+    // Mehr (picked 13A): format, text, pixelate, side by side
+    var extra by remember { mutableStateOf<ImageExtra?>(null) }
+    var extraFromGallery by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
 
     suspend fun addFiles(files: List<Pair<File, String>>) {
         val l = withContext(Dispatchers.IO) { files.mapNotNull { (f, m) -> runCatching { Pic(f, m, ImageOps.info(f)) }.getOrNull() } }
@@ -156,6 +160,12 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
     }
 
     val gallery = pics.isEmpty() && granted
+    if (more) ImageMoreSheet(chosen.size, onEdit = { useChosen { } }, onPick = { e -> extraFromGallery = true; useChosen { extra = e } }) { more = false }
+    extra?.let { e ->
+        val leave = { if (extraFromGallery) { pics.clear(); extraFromGallery = false }; extra = null }
+        ImageExtraPage(nav, e, pics.map { it.file }, onAdd = { pickPhotos() }, onBack = leave, onSaved = { saved = it; leave() })
+        return
+    }
     Scaffold(topBar = { ToolBar("Bilder", nav, onBack) }, bottomBar = {
         if (gallery && chosen.isNotEmpty() && busy == null) ChosenBar("${chosen.size} ausgewählt", { chosen = emptyList() }, listOf(
             ChosenAction(Icons.Rounded.PhotoSizeSelectLarge, "Verkleinern") { useChosen { sizeChoice = 2 } },
@@ -166,7 +176,7 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
                 if (chosen.size == 1) useChosen { turn = 90 } else toast(ctx, "Drehen geht mit einem Bild")
             },
             ChosenAction(Icons.Rounded.LocationOff, "Standort weg") { useChosen { runAll(false) } },
-            ChosenAction(Icons.Rounded.MoreHoriz, "Mehr") { useChosen { } },
+            ChosenAction(Icons.Rounded.MoreHoriz, "Mehr") { more = true },
         ))
     }) { pad ->
         if (gallery) Column(Modifier.padding(pad).fillMaxSize()) {
@@ -227,6 +237,13 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
                     listOf<Pair<String, Float?>>("Frei" to null, "1:1" to 1f, "4:3" to 4f / 3, "3:2" to 1.5f, "16:9" to 16f / 9, "9:16" to 9f / 16).forEach { (l, a) ->
                         FilterChip(aspect == a, { aspect = a; crop = null }, label = { Text(l) })
                     }
+                }
+            }
+            Text("Mehr", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ImageExtra.entries.filter { e -> when (e) { ImageExtra.PIXEL -> pics.size == 1; ImageExtra.PAIR -> pics.size in 1..2; else -> true } }.forEach { e ->
+                    AssistChip(onClick = { extraFromGallery = false; extra = e }, label = { Text(e.title) },
+                        leadingIcon = { Icon(e.icon(), null, Modifier.size(18.dp)) })
                 }
             }
             Text("Größe", style = MaterialTheme.typography.labelLarge)

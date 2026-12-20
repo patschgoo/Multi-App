@@ -65,7 +65,7 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
     <td width="50%" valign="top"><a href="#user-content-extras"><b>🧩 Widgets and lock</b></a><br><sub>Home screen widgets, quick tiles and an optional lock.</sub></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><a href="#user-content-tools"><b>🛠️ Werkzeuge</b></a><br><sub>PDF merge, split, sign and forms, picture tools, scanner and an in-app QR scanner.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-tools"><b>🛠️ Werkzeuge</b></a><br><sub>PDF merge, split, sign, forms, compress, password, picture and video tools, scanner and an in-app QR scanner.</sub></td>
     <td width="50%" valign="top"><a href="#user-content-safe"><b>🔐 Tresor</b></a><br><sub>An encrypted safe for photos and files, with fingerprint.</sub></td>
   </tr>
 </table>
@@ -305,6 +305,9 @@ Everyday tools for PDFs and pictures, all on the phone.
 
 - **PDF:** merge several PDFs in any order, split by ranges ("1-3, 5, 8-") or into single pages, reorder, turn and delete pages with previews, sign with a signature drawn by finger, and fill in PDF forms (text, check boxes, lists), optionally flattened.
 - **Pictures:** crop (free or 1:1, 4:3, 3:2, 16:9, 9:16), turn, resize by percent or to at most 1080/1600/2048 px, save as JPG, PNG or WebP with a chosen quality, one or many at once.
+- **More PDF tools:** make smaller (pictures inside are stored smaller, text stays text; or whole pages as pictures), set or remove a password (AES-256), page numbers and a watermark like "KOPIE", PDF → pictures, pictures → PDF, and take out the text (with on-device text recognition for scans).
+- **Pictures › Mehr:** convert the format (HEIC → JPG …), text or watermark in one of 9 places or across the whole picture, pixelate areas, two pictures side by side or one under the other.
+- **Videos › Mehr:** sound as M4A, a copy without sound, rotate (all without quality loss) and make smaller (1080p/720p/480p, re-encoded on the phone).
 - **Before sharing:** remove only the location, or all metadata, without changing the picture.
 - Results go to Dokumente/Multi-App/PDF or Bilder/Multi-App; originals stay untouched.
 - **Dokument scannen** opens the document scanner, **QR-Code** the own QR and barcode scanner with torch, scanning from a picture and a history. The palette button picks one of 12 animated frame designs (Ecken by default; Klassisch, Laser, Neon, Radar, Bunt, Raster, Puls, Pixel, Sucher, Polarlicht, Ziel).

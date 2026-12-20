@@ -59,7 +59,7 @@ import kotlinx.coroutines.withContext
 object VideoStudio {
     class Job(val items: List<Media>, val mode: String)
     var job by mutableStateOf<Job?>(null)
-    /** "trim" or "gif"; photos always make a GIF */
+    /** "trim", "gif" or "more" (Ton, Ohne Ton, Verkleinern, Drehen); photos always make a GIF */
     fun open(items: List<Media>, mode: String) { if (items.isNotEmpty()) job = Job(items, mode) }
 }
 
@@ -73,10 +73,11 @@ fun VideoStudioHost() {
         // the status bar space once for everything below (the trimmer's own padding then adds nothing)
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (video) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                ChoiceRow(listOf("Kürzen", "Als GIF"), if (mode == "trim") 0 else 1) { mode = if (it == 0) "trim" else "gif" }
+                ChoiceRow(listOf("Kürzen", "Als GIF", "Mehr"), when (mode) { "trim" -> 0; "more" -> 2; else -> 1 }) { mode = listOf("trim", "gif", "more")[it] }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (video && mode == "trim") VideoTrimmer(j.items[0]) { close() }
+                if (video && mode == "more") VideoMorePanel(j.items[0]) { close() }
+                else if (video && mode == "trim") VideoTrimmer(j.items[0]) { close() }
                 else GifEditor(j.items, !video) { close() }
             }
         }
