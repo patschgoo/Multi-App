@@ -252,10 +252,11 @@ private fun QrHistory(nav: Nav, onClose: () -> Unit, onLeave: () -> Unit) {
                 picked.size, onClose = { picked = emptySet() },
                 onShare = { runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, pickedE.joinToString("\n") { it.raw }), "Teilen")) } },
                 onSelectAll = { picked = QrScanner.history.map { it.time }.toSet() },
+                onInvert = { picked = QrScanner.history.map { it.time }.toSet() - picked },
                 onDelete = {
                     val gone = pickedE; picked = emptySet()
                     QrScanner.forget(ctx, gone)
-                    com.multiapp.ui.Undo.show(if (gone.size == 1) "Aus dem Verlauf gelöscht" else "${gone.size} Scans gelöscht") { QrScanner.restore(ctx, gone) }
+                    com.multiapp.ui.Undo.show(if (gone.size == 1) "In den Papierkorb gelegt" else "${gone.size} Scans in den Papierkorb gelegt") { QrScanner.restore(ctx, gone) }
                 },
             ) else
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -298,7 +299,10 @@ private fun QrHistory(nav: Nav, onClose: () -> Unit, onLeave: () -> Unit) {
                                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, e.raw), "Teilen")) }
                                 })
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.StickyNote2, null) }, text = { Text("Als Notiz speichern") }, onClick = { menu = false; onLeave(); nav.jump(Mod.NOTIZEN, "text:" + e.raw) })
-                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Aus dem Verlauf löschen") }, onClick = { menu = false; QrScanner.forget(ctx, e) })
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Aus dem Verlauf löschen") }, onClick = {
+                                    menu = false; QrScanner.forget(ctx, e)
+                                    com.multiapp.ui.Undo.show("In den Papierkorb gelegt") { QrScanner.restore(ctx, listOf(e)) }
+                                })
                             }
                         }
                     }
@@ -307,7 +311,7 @@ private fun QrHistory(nav: Nav, onClose: () -> Unit, onLeave: () -> Unit) {
             if (picked.isNotEmpty()) com.multiapp.ui.SelBar(listOf(
                 com.multiapp.ui.SelAction(Icons.Rounded.ContentCopy, "Kopieren") { copy(pickedE.joinToString("\n") { it.raw }); picked = emptySet() },
                 com.multiapp.ui.SelAction(Icons.Rounded.StickyNote2, "Als Notiz") { val t = pickedE.joinToString("\n") { it.raw }; picked = emptySet(); onLeave(); nav.jump(Mod.NOTIZEN, "text:" + t) },
-            ), title = if (pickedE.size == 1) pickedE[0].kind else "${pickedE.size} Scans")
+            ), title = if (pickedE.size == 1) pickedE[0].kind else "${pickedE.size} Scans", kind = "qr")
         }
     }
     if (confirm) com.multiapp.ui.ConfirmDialog("Verlauf leeren?", "Alle gespeicherten Scans werden gelöscht.", onDismiss = { confirm = false }) { QrScanner.clearHistory(ctx) }

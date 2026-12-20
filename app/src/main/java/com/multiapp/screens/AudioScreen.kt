@@ -312,6 +312,14 @@ private fun AudioSelBottom(actions: TrackActions, playlist: String? = null, plTr
     val one = sel.singleOrNull()
     val books = sel.filter { AudioLib.kind(it) != AudioLib.Kind.MUSIC }
     val plIndex = if (playlist != null && one != null) plTracks.indexOfFirst { it.path == one.path } else -1
+    // Kopieren nach, Umbenennen, Details as in Galerie and Dokumente (picked 13A); the selection stays until they're done
+    var copyTo by remember { mutableStateOf<List<File>?>(null) }
+    var renaming by remember { mutableStateOf<File?>(null) }
+    var details by remember { mutableStateOf<File?>(null) }
+    fun rescan() { kotlin.concurrent.thread { runCatching { AudioLib.scan(ctx) } } }
+    copyTo?.let { l -> MoveToSheet(l, false, onDismiss = { copyTo = null; AudioSel.clear() }) { rescan() } }
+    renaming?.let { f -> RenameFileDialog(f, onDismiss = { renaming = null; AudioSel.clear() }) { rescan() } }
+    details?.let { f -> PropertiesSheet(f) { details = null } }
     com.multiapp.ui.SelBar(listOfNotNull(
         com.multiapp.ui.SelAction(Icons.Rounded.PlayArrow, "Abspielen") { AudioSel.clear(); Music.playQueue(ctx, files, 0) },
         com.multiapp.ui.SelAction(Icons.AutoMirrored.Rounded.QueueMusic, "Warteschlange") { AudioSel.clear(); Music.enqueue(ctx, files); toast(ctx, "Zur Warteschlange hinzugefügt") },
@@ -319,7 +327,7 @@ private fun AudioSelBottom(actions: TrackActions, playlist: String? = null, plTr
         com.multiapp.ui.SelAction(Icons.Rounded.SkipNext, "Als Nächstes abspielen") { AudioSel.clear(); Music.playNext(ctx, files); toast(ctx, "Wird als Nächstes gespielt") },
         if (books.isNotEmpty()) {
             val done = books.all { it.path in AudioLib.user.done }
-            com.multiapp.ui.SelAction(Icons.Rounded.CheckCircle, if (done) "Als ungehört markieren" else "Als gehört markieren") { AudioSel.clear(); books.forEach { AudioLib.setDone(ctx, it, !done) } }
+            com.multiapp.ui.SelAction(Icons.Rounded.CheckCircle, if (done) "Als ungehört markieren" else "Als gehört markieren", key = "heard") { AudioSel.clear(); books.forEach { AudioLib.setDone(ctx, it, !done) } }
         } else null,
         if (one != null) actions.onAlbum?.let { go -> com.multiapp.ui.SelAction(Icons.Rounded.Album, "Zum Album") { AudioSel.clear(); go(one.file) } } else null,
         if (plIndex > 0) com.multiapp.ui.SelAction(Icons.Rounded.ArrowUpward, "Nach oben") { AudioLib.movePl(ctx, playlist!!, plIndex, plIndex - 1) } else null,
@@ -327,7 +335,10 @@ private fun AudioSelBottom(actions: TrackActions, playlist: String? = null, plTr
         if (playlist != null && AudioLib.user.playlists.any { it.name == playlist }) com.multiapp.ui.SelAction(Icons.Rounded.RemoveCircleOutline, "Aus Playlist entfernen") {
             AudioSel.clear(); sel.forEach { AudioLib.removeFrom(ctx, playlist, it.path) }
         } else null,
-    ), title = one?.title ?: "${sel.size} Titel")
+        com.multiapp.ui.SelAction(Icons.Rounded.FileCopy, "Kopieren nach …", key = "copy") { copyTo = files },
+        com.multiapp.ui.SelAction(Icons.Rounded.DriveFileRenameOutline, "Umbenennen", enabled = one != null, key = "rename") { renaming = one?.file },
+        com.multiapp.ui.SelAction(Icons.Rounded.Info, "Details", enabled = one != null, key = "details") { details = one?.file },
+    ), title = one?.title ?: "${sel.size} Titel", kind = "audio")
 }
 
 // ------------------------------------------------------------------------------------------------ Start

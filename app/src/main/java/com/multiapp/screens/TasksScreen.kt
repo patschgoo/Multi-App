@@ -225,35 +225,36 @@ fun TasksScreen(nav: Nav) {
                 val hs = Store.habits.filter { it.id in HabitSel.picked }
                 val allPaused = hs.isNotEmpty() && hs.all { it.paused }
                 com.multiapp.ui.SelBar(listOf(
-                    com.multiapp.ui.SelAction(if (allPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (allPaused) "Fortsetzen" else "Pausieren") {
+                    com.multiapp.ui.SelAction(if (allPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (allPaused) "Fortsetzen" else "Pausieren", key = "pause") {
                         hs.forEach { com.multiapp.data.Habits.upsert(ctx, it.copy(paused = !allPaused)) }; HabitSel.picked = emptySet()
                     },
-                ), title = hs.singleOrNull()?.name ?: "${hs.size} Gewohnheiten")
+                ), title = hs.singleOrNull()?.name ?: "${hs.size} Gewohnheiten", kind = "habits")
             } else if (picked.isNotEmpty()) {
                 val allDone = pickedTasks.all { it.done }
                 val allDay = pickedTasks.all { it.inMyDay }
                 com.multiapp.ui.SelBar(listOf(
-                    com.multiapp.ui.SelAction(Icons.Rounded.TaskAlt, if (allDone) "Offen" else "Erledigt") {
+                    com.multiapp.ui.SelAction(Icons.Rounded.TaskAlt, if (allDone) "Offen" else "Erledigt", key = "done") {
                         updAll { it.copy(done = !allDone, doneAt = System.currentTimeMillis()) }
                         if (!allDone) com.multiapp.data.Feel.tick(ctx)
                     },
                     com.multiapp.ui.SelAction(Icons.Rounded.Event, "Datum") { pickDate = true },
                     com.multiapp.ui.SelAction(Icons.Rounded.SwapVert, "Liste") { pickList = true },
-                    com.multiapp.ui.SelAction(Icons.Rounded.LightMode, if (allDay) "Aus Mein Tag" else "Mein Tag") {
+                    com.multiapp.ui.SelAction(Icons.Rounded.LightMode, if (allDay) "Aus Mein Tag" else "Mein Tag", key = "myday") {
                         updAll { it.copy(myDay = if (allDay) null else today) }
                     },
-                ), title = pickedTasks.singleOrNull()?.title ?: "${pickedTasks.size} Aufgaben")
+                ), title = pickedTasks.singleOrNull()?.title ?: "${pickedTasks.size} Aufgaben", kind = "tasks")
             }
         },
         topBar = {
             if (habits && HabitSel.on) com.multiapp.ui.SelTopBar(
                 HabitSel.picked.size, onClose = { HabitSel.picked = emptySet() },
                 onSelectAll = { HabitSel.picked = Store.habits.map { it.id }.toSet() },
+                onInvert = { HabitSel.picked = Store.habits.map { it.id }.toSet() - HabitSel.picked },
                 onDelete = {
                     val gone = Store.habits.filter { it.id in HabitSel.picked }
                     gone.forEach { com.multiapp.data.Habits.delete(ctx, it.id) }
                     HabitSel.picked = emptySet()
-                    com.multiapp.ui.Undo.show(if (gone.size == 1) "Gewohnheit gelöscht" else "${gone.size} Gewohnheiten gelöscht") {
+                    com.multiapp.ui.Undo.show(if (gone.size == 1) "In den Papierkorb gelegt" else "${gone.size} Gewohnheiten in den Papierkorb gelegt") {
                         gone.forEach { com.multiapp.data.Habits.upsert(ctx, it) }
                     }
                 },

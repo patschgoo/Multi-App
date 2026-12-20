@@ -67,6 +67,9 @@ import androidx.compose.material.icons.rounded.Gif
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FlipToBack
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Share
@@ -233,6 +236,9 @@ fun GalleryScreen(
     var viewer by remember { mutableStateOf<Pair<List<Media>, Int>?>(null) }
     var editing by remember { mutableStateOf<Media?>(null) }
     var moveTo by remember { mutableStateOf<List<java.io.File>?>(null) }
+    var copyTo by remember { mutableStateOf<List<java.io.File>?>(null) }
+    var renaming by remember { mutableStateOf<java.io.File?>(null) }
+    var details by remember { mutableStateOf<java.io.File?>(null) }
     var sel by remember { mutableStateOf(setOf<Long>()) }
     var menu by remember { mutableStateOf(false) }
     var selMenu by remember { mutableStateOf(false) }
@@ -309,7 +315,7 @@ fun GalleryScreen(
     }
     fun toTrash(items: List<Media>, after: () -> Unit = {}) = runner.run("trash", { Gallery.trash(ctx, items) }) { d ->
         if (d.ok > 0) { sel = emptySet(); reload(); after() }
-        report(d, if (d.ok == 1) "Element in den Papierkorb verschoben." else "${d.ok} Elemente in den Papierkorb verschoben.")
+        report(d, if (d.ok == 1) "In den Papierkorb gelegt" else "${d.ok} Elemente in den Papierkorb gelegt")
     }
 
     BackHandler(enabled = sel.isNotEmpty() || view != null) { if (sel.isNotEmpty()) sel = emptySet() else view = null }
@@ -365,6 +371,15 @@ fun GalleryScreen(
                     com.multiapp.ui.SelAction(Icons.Rounded.ContentCopy, "In Album kopieren", key = "albumCopy") { pickAlbum = false },
                     com.multiapp.ui.SelAction(Icons.Rounded.DriveFileMove, "Verschieben nach …", enabled = selected.all { it.path.isNotBlank() }, key = "move") {
                         moveTo = selected.map { java.io.File(it.path) }; sel = emptySet()
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.FileCopy, "Kopieren nach …", enabled = selected.all { it.path.isNotBlank() }, key = "copy") {
+                        copyTo = selected.map { java.io.File(it.path) }; sel = emptySet()
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.DriveFileRenameOutline, "Umbenennen", enabled = selected.size == 1 && selected[0].path.isNotBlank(), key = "rename") {
+                        renaming = java.io.File(selected[0].path); sel = emptySet()
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.Info, "Details", enabled = selected.size == 1 && selected[0].path.isNotBlank(), key = "details") {
+                        details = java.io.File(selected[0].path)
                     },
                     com.multiapp.ui.SelAction(Icons.Rounded.Lock, "In den Tresor", key = "safe") {
                         val paths = selected.mapNotNull { it.path.takeIf { p -> p.isNotBlank() } }
@@ -517,6 +532,9 @@ fun GalleryScreen(
         ) { viewer = null }
     }
     moveTo?.let { l -> MoveToSheet(l, true, onDismiss = { moveTo = null }) { reload() } }
+    copyTo?.let { l -> MoveToSheet(l, false, onDismiss = { copyTo = null }) { reload() } }
+    renaming?.let { f -> RenameFileDialog(f, onDismiss = { renaming = null }) { reload() } }
+    details?.let { f -> PropertiesSheet(f) { details = null } }
     editing?.let { m ->
         if (m.video) VideoTrimmer(m) { saved -> editing = null; if (saved) { viewer = null; reload() } }
         else PhotoEditor(m, m.uri) { saved -> editing = null; if (saved != null) { viewer = null; reload() } }

@@ -140,6 +140,7 @@ fun AppsScreen(nav: Nav) {
                 selected.size, onClose = { selected = emptySet() },
                 onShare = { share(sel); selected = emptySet() },
                 onSelectAll = { selected = list.map { it.pkg }.toSet() },
+                onInvert = { selected = list.map { it.pkg }.toSet() - selected },
             ) else ModuleTopBar("Apps sichern", nav, actions = {
                 // Sort order as a menu, so the filter row above the list fits on one line
                 var sortMenu by remember { mutableStateOf(false) }
@@ -160,7 +161,7 @@ fun AppsScreen(nav: Nav) {
                 com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "APK sichern") { export(sel); selected = emptySet() },
                 com.multiapp.ui.SelAction(Icons.Rounded.Info, "App-Info", enabled = sel.size == 1) { ApkOps.appInfo(ctx, sel.first().pkg) },
                 com.multiapp.ui.SelAction(Icons.Rounded.Delete, "Deinstallieren", enabled = sel.none { it.system }) { sel.forEach { ApkOps.uninstall(ctx, it.pkg) }; selected = emptySet() },
-            ), title = sel.singleOrNull()?.label ?: "${sel.size} Apps")
+            ), title = sel.singleOrNull()?.label ?: "${sel.size} Apps", kind = "apps")
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -180,7 +181,7 @@ fun AppsScreen(nav: Nav) {
                                 onClick = { if (selected.isNotEmpty()) { selected = if (on) selected - a.pkg else selected + a.pkg } else { detail = a } },
                                 onLongClick = { selected = if (on) selected - a.pkg else selected + a.pkg },
                             )
-                            .then(if (on) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f)) else Modifier)
+                            .then(if (on) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

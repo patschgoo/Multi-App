@@ -205,6 +205,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
             if (selected.isNotEmpty()) com.multiapp.ui.SelTopBar(
                 selected.size, onClose = { selected = emptySet() },
                 onSelectAll = { selected = items.map { it.path }.toSet() },
+                onInvert = { selected = items.map { it.path }.toSet() - selected },
             ) else TopAppBar(
                 navigationIcon = { IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = {
@@ -227,7 +228,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
             // the main action for picked entries sits below, like in Dateien
             if (selected.isNotEmpty()) com.multiapp.ui.SelBar(listOf(
                 com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "Entpacken") { extract(selected) },
-            ), title = selected.singleOrNull()?.substringAfterLast('/') ?: "${selected.size} Einträge")
+            ), title = selected.singleOrNull()?.substringAfterLast('/') ?: "${selected.size} Einträge", kind = "archive")
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {

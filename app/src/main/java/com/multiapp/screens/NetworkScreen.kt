@@ -400,6 +400,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
             if (picked.isNotEmpty()) com.multiapp.ui.SelTopBar(
                 picked.size, onClose = { picked = emptySet() },
                 onSelectAll = { picked = files.orEmpty().map { it.path }.toSet() },
+                onInvert = { picked = files.orEmpty().map { it.path }.toSet() - picked },
                 // deleting on a server is final: it still asks
                 onDelete = { del = pickedFiles },
             ) else
@@ -413,7 +414,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         bottomBar = {
             if (picked.isNotEmpty() && job == null) com.multiapp.ui.SelBar(listOf(
                 com.multiapp.ui.SelAction(Icons.Rounded.Download, "Herunterladen", enabled = pickedFiles.any { !it.dir }) { download(pickedFiles); picked = emptySet() },
-            ), title = pickedFiles.singleOrNull()?.name ?: "${pickedFiles.size} Einträge")
+            ), title = pickedFiles.singleOrNull()?.name ?: "${pickedFiles.size} Einträge", kind = "net")
             job?.let { (label, done, total) ->
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp)) {

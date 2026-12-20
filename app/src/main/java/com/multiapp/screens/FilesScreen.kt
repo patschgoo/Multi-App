@@ -236,7 +236,6 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     /** rename target that already exists: (file, new name) */
     var renameClash by remember { mutableStateOf<Pair<File, String>?>(null) }
     var pack by remember { mutableStateOf<List<File>?>(null) }
-    var confirmTrash by remember { mutableStateOf(false) }
     var emptyTrash by remember { mutableStateOf(false) }
     var forever by remember { mutableStateOf<com.multiapp.data.TrashItem?>(null) }
     var trashBusy by remember { mutableStateOf(false) }
@@ -698,7 +697,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         onLong = { selected = selected.toggle(it) })
                 }
                 FView.Net -> NetworkHome { remoteConf = it }
-                FView.Analysis -> StorageAnalysis(refresh, onFile = { openFile(it) }) { refresh++ }
+                FView.Analysis -> StorageAnalysis(refresh, selected, onToggle = { f -> selected = if (f in selected) selected - f else selected + f },
+                    onShown = { shownRef[0] = it }, onFile = { openFile(it) })
                 is FView.Dir -> {
                     val vr = volRoot(v.dir)
                     // the folder path slides away while scrolling down and comes back when scrolling up
@@ -1021,16 +1021,6 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.packFiles(files, dest, pw, fmt) } }
                 toast(ctx, r.fold({ "${dest.name} erstellt" }, { "Packen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}" })); refresh++
             }
-        }
-    }
-    if (confirmTrash) ConfirmDialog("In den Papierkorb?", "${selected.size} Elemente werden in den Papierkorb verschoben. Du kannst sie dort wiederherstellen.",
-        "Verschieben", { confirmTrash = false }) {
-        val files = selected.toList()
-        selected = emptySet()
-        scope.launch {
-            val failed = withContext(Dispatchers.IO) { files.count { !FileOps.moveToTrash(ctx, it) } }
-            if (failed > 0) toast(ctx, "$failed Elemente konnten nicht verschoben werden")
-            refresh++
         }
     }
     if (emptyTrash) ConfirmDialog("Papierkorb leeren?", "${com.multiapp.data.FileTrash.items.size} Elemente werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
@@ -1417,23 +1407,17 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
     }
 }
 
-/** Big files and duplicates, each with a button to move it to the Papierkorb. */
+/** Big files and duplicates. Long-press selects (as in every list); the selection bar puts them into the Papierkorb with „Rückgängig“. */
 @Composable
-private fun StorageAnalysis(refresh: Int, onFile: (File) -> Unit, onChanged: () -> Unit) {
+private fun StorageAnalysis(refresh: Int, selected: Set<File>, onToggle: (File) -> Unit, onShown: (List<File>) -> Unit, onFile: (File) -> Unit) {
     val ctx = LocalContext.current
     var tab by remember { mutableStateOf(0) }
-    var gone by remember { mutableStateOf(setOf<String>()) }
     val big by produceState<List<Pair<File, Long>>?>(null, refresh) { value = withContext(Dispatchers.IO) { FileOps.largest(ctx) } }
     val dups by produceState<List<List<File>>?>(null, refresh, tab) {
-        if (tab == 1 && value == null) value = withContext(Dispatchers.IO) { FileOps.duplicates(ctx) }
+        if (tab == 1) value = withContext(Dispatchers.IO) { FileOps.duplicates(ctx) }
     }
-    val scope = rememberCoroutineScope()
-    fun trash(f: File) {
-        scope.launch {
-            val ok = withContext(Dispatchers.IO) { runCatching { FileOps.moveToTrash(ctx, f) }.getOrDefault(false) }
-            if (ok) { gone = gone + f.absolutePath; onChanged() } else toast(ctx, "Konnte nicht verschoben werden")
-        }
-    }
+    val selecting = selected.isNotEmpty()
+    fun tap(f: File) { if (selecting) onToggle(f) else onFile(f) }
     Column {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(tab == 0, { tab = 0 }, label = { Text("Große Dateien") })
@@ -1442,41 +1426,53 @@ private fun StorageAnalysis(refresh: Int, onFile: (File) -> Unit, onChanged: () 
         if (tab == 0) {
             val list = big
             if (list == null) Text("Suche große Dateien …", Modifier.padding(20.dp))
-            else LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-                item { Text("${list.size} Dateien über 10 MB · zusammen ${fmtSize(list.sumOf { it.second })}", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                items(list.filter { it.first.absolutePath !in gone }, key = { it.first.absolutePath }) { (f, size) -> AnalysisRow(f, "${fmtSize(size)} · ${f.parentFile?.name}", { onFile(f) }) { trash(f) } }
+            else {
+                val shown = list.filter { it.first.exists() }
+                onShown(shown.map { it.first })
+                LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                    item { Text("${shown.size} Dateien über 10 MB · zusammen ${fmtSize(shown.sumOf { it.second })} · lange drücken zum Auswählen", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    items(shown, key = { it.first.absolutePath }) { (f, size) ->
+                        AnalysisRow(f, "${fmtSize(size)} · ${f.parentFile?.name}", f in selected, selecting, { tap(f) }) { onToggle(f) }
+                    }
+                }
             }
         } else {
-            val groups = dups
+            val groups = dups?.map { g -> g.filter { it.exists() } }?.filter { it.size > 1 }
             if (groups == null) Text("Vergleiche Dateien … das kann einen Moment dauern.", Modifier.padding(20.dp))
             else if (groups.isEmpty()) Text("Keine doppelten Dateien gefunden.", Modifier.padding(20.dp))
-            else LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-                item {
-                    val waste = groups.sumOf { g -> g.first().length() * (g.size - 1) }
-                    Text("${groups.size} Gruppen · ${fmtSize(waste)} könnten frei werden. Die erste Datei jeder Gruppe bleibt am besten.",
-                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                groups.forEachIndexed { gi, g ->
-                    item(key = "h$gi") {
-                        Text("${g.size}× ${fmtSize(g.first().length())}", Modifier.padding(start = 16.dp, top = 10.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+            else {
+                onShown(groups.flatten())
+                LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                    item {
+                        val waste = groups.sumOf { g -> g.first().length() * (g.size - 1) }
+                        Text("${groups.size} Gruppen · ${fmtSize(waste)} könnten frei werden. Die erste Datei jeder Gruppe bleibt am besten. Lange drücken zum Auswählen.",
+                            Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    items(g.filter { it.absolutePath !in gone }, key = { "d$gi" + it.absolutePath }) { f -> AnalysisRow(f, f.parent ?: "", { onFile(f) }) { trash(f) } }
+                    groups.forEachIndexed { gi, g ->
+                        item(key = "h$gi") {
+                            Text("${g.size}× ${fmtSize(g.first().length())}", Modifier.padding(start = 16.dp, top = 10.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                        }
+                        items(g, key = { "d$gi" + it.absolutePath }) { f -> AnalysisRow(f, f.parent ?: "", f in selected, selecting, { tap(f) }) { onToggle(f) } }
+                    }
                 }
             }
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun AnalysisRow(f: File, sub: String, onOpen: () -> Unit, onTrash: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun AnalysisRow(f: File, sub: String, sel: Boolean, selecting: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong)
+        .then(if (sel) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
+        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         val (ic, c) = kindIcon(FileOps.kind(f))
         IconTile(ic, c, 36.dp)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton(onClick = onTrash) { Icon(Icons.Rounded.Delete, "In den Papierkorb") }
+        if (selecting) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 10.dp))
     }
 }
 
