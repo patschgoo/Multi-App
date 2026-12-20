@@ -351,6 +351,24 @@ object Gallery {
         if (m.path.startsWith(Environment.getExternalStorageDirectory().path) && m.relPath.isNotEmpty()) m.relPath
         else (if (m.video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/Multi-App/"
 
+    /** A [Media] for a file or a picked uri (Dateien, Werkzeuge), so the video tools can work on it. */
+    fun mediaOf(ctx: Context, uri: Uri, name: String, video: Boolean, path: String = ""): Media {
+        var dur = 0L; var w = 0; var h = 0
+        if (video) runCatching {
+            val r = MediaMetadataRetriever(); r.setDataSource(ctx, uri)
+            dur = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            r.release()
+        }
+        val root = Environment.getExternalStorageDirectory().path + "/"
+        val rel = if (path.startsWith(root)) path.removePrefix(root).substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" } else ""
+        return Media(0, uri, path, name, video, System.currentTimeMillis(), 0, w, h, dur, 0, "", rel, if (video) "video/mp4" else "image/jpeg")
+    }
+
+    fun mediaOf(ctx: Context, f: java.io.File): Media =
+        mediaOf(ctx, Uri.fromFile(f), f.name, FileOps.kind(f) == Kind.VIDEO, f.absolutePath)
+
     /** "IMG_1234.jpg" -> "IMG_1234_bearbeitet.jpg" */
     fun editedName(name: String, tag: String = "bearbeitet", ext: String? = null): String {
         val base = name.substringBeforeLast('.')

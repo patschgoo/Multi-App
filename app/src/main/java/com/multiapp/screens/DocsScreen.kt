@@ -22,6 +22,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -175,6 +177,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     var search by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var tagFor by remember { mutableStateOf<File?>(null) }
+    var moveTo by remember { mutableStateOf<List<File>?>(null) }
     // long-press selects (as in every list); the bars on top and below act on the selection
     var picked by remember { mutableStateOf(setOf<File>()) }
     var askTrash by remember { mutableStateOf(false) }
@@ -279,10 +282,15 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                 val pl = picked.toList()
                 val one = pl.singleOrNull()
                 val sens = pl.all { f -> all.firstOrNull { it.f == f }?.sens == true }
+                val pdfs = pl.filter { it.extension.equals("pdf", true) }
                 com.multiapp.ui.SelBar(listOfNotNull(
-                    com.multiapp.ui.SelAction(Icons.AutoMirrored.Rounded.Label, "Tags", enabled = one != null) { one?.let { tagFor = it }; picked = emptySet() },
+                    if (pdfs.size >= 2 && pdfs.size == pl.size) com.multiapp.ui.SelAction(Icons.Rounded.Layers, "Zusammenfügen", key = "merge") {
+                        picked = emptySet(); nav.jump(Mod.WERKZEUGE, "pdf:" + pdfs.joinToString("\n") { it.absolutePath })
+                    } else null,
+                    com.multiapp.ui.SelAction(Icons.AutoMirrored.Rounded.Label, "Tags", enabled = one != null, key = "tags") { one?.let { tagFor = it }; picked = emptySet() },
                     com.multiapp.ui.SelAction(Icons.Rounded.Lock, "Tresor") { picked = emptySet(); nav.jump(Mod.TRESOR, "add:" + pl.joinToString("\n") { it.absolutePath }) },
-                    com.multiapp.ui.SelAction(Icons.Rounded.FolderOpen, "In Dateien", enabled = one != null) { picked = emptySet(); one?.parentFile?.let(onDir) },
+                    com.multiapp.ui.SelAction(Icons.Rounded.DriveFileMove, "Verschieben nach …", key = "move") { moveTo = pl; picked = emptySet() },
+                    com.multiapp.ui.SelAction(Icons.Rounded.FolderOpen, "In Dateien", enabled = one != null, key = "show") { picked = emptySet(); one?.parentFile?.let(onDir) },
                     if (sens) com.multiapp.ui.SelAction(Icons.Rounded.DoNotDisturbOn, "Nicht sensibel") {
                         picked = emptySet(); val ps = pl.map { it.absolutePath }
                         Docs.change(ctx) { it.copy(notSensitive = it.notSensitive + ps, markedSensitive = it.markedSensitive - ps.toSet()) }
@@ -293,7 +301,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                     one?.takeIf { it.extension.equals("pdf", true) }?.let { f ->
                         com.multiapp.ui.SelAction(Icons.Rounded.Build, "Mit Werkzeugen bearbeiten") { picked = emptySet(); nav.jump(Mod.WERKZEUGE, "pdf:" + f.absolutePath) }
                     },
-                ), title = one?.name ?: "${pl.size} Dokumente")
+                ), title = one?.name ?: "${pl.size} Dokumente", kind = "docs:doc")
             } else if (com.multiapp.data.Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() }
         },
     ) { pad ->
@@ -396,6 +404,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     }
 
     tagFor?.let { f -> TagDialog(f) { tagFor = null } }
+    moveTo?.let { l -> MoveToSheet(l, true, onDismiss = { moveTo = null }) }
     // Dokumente asks first, with the same question as Galerie; then „Rückgängig“ as everywhere
     if (askTrash) com.multiapp.ui.TrashAskDialog(picked.size, { askTrash = false }) {
         askTrash = false; val l = picked.toList(); picked = emptySet()

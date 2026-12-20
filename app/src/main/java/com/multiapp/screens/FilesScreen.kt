@@ -44,6 +44,10 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Gif
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
@@ -220,6 +224,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     // what the open view shows right now, for „Alle auswählen“ and „Auswahl umkehren“ (not state: read only on tap)
     val shownRef = remember { arrayOf<List<File>>(emptyList()) }
     var clip by remember { mutableStateOf<Pair<List<File>, Boolean>?>(null) } // files, move
+    // „Verschieben/Kopieren nach …“ outside folders: the target sheet
+    var moveTo by remember { mutableStateOf<Pair<List<File>, Boolean>?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var access by remember { mutableStateOf(FileOps.hasAccess()) }
     var newFolder by remember { mutableStateOf(false) }
@@ -535,36 +541,85 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 val one = sel.singleOrNull()?.takeIf { it.isFile }
                 val ext = one?.extension?.lowercase()
                 val toolsOk = ext == "pdf" || ext in listOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp")
-                val acts = buildList {
-                    when {
-                        archives -> add(com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "Entpacken") {
+                // the bar fits the kind of file (picked 4C): own actions first, copy/move with a target list outside folders (3A)
+                val inFolder = view is FView.Dir
+                val kinds = sel.map { if (it.isDirectory) null else com.multiapp.data.FileOps.kind(it) }.toSet()
+                val k1 = kinds.singleOrNull()
+                val pdfs = sel.filter { it.isFile && it.extension.equals("pdf", true) }
+                val kind = when {
+                    archives -> "arc"; apks -> "apk"
+                    k1 == com.multiapp.data.Kind.IMAGE -> "img"; k1 == com.multiapp.data.Kind.VIDEO -> "vid"
+                    k1 == com.multiapp.data.Kind.DOC -> "doc"; k1 == com.multiapp.data.Kind.AUDIO -> "aud"
+                    else -> "mix"
+                }
+                fun media() = sel.map { com.multiapp.data.Gallery.mediaOf(ctx, it) }
+                val own = buildList {
+                    if (archives) {
+                        add(com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "Entpacken", key = "extract") {
                             selected = emptySet(); sel.forEach { f -> arch.extract(f) { d -> refresh++; if (sel.size == 1) enter(d, view) } }
                         })
-                        apks -> add(com.multiapp.ui.SelAction(Icons.Rounded.InstallMobile, "Installieren") {
-                            selected = emptySet(); sel.forEach { f -> Installers.install(ctx, f)?.let { toast(ctx, it) } }
+                        add(com.multiapp.ui.SelAction(Icons.Rounded.FactCheck, "Testen", key = "test") {
+                            selected = emptySet(); if (sel.size == 1) arch.test(sel[0]) else ArchiveTestAll.start(sel)
                         })
-                        toolsOk -> add(com.multiapp.ui.SelAction(Icons.Rounded.Build, "Bearbeiten") {
-                            selected = emptySet(); nav.jump(Mod.WERKZEUGE, (if (ext == "pdf") "pdf:" else "bild:") + one!!.absolutePath)
+                        add(com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "Entpacken nach …", enabled = sel.size == 1, key = "extractTo") {
+                            val f = sel[0]; selected = emptySet(); extractTo = f; enter(f.parentFile ?: FileOps.root, view); toast(ctx, "Ordner wählen, dann „Hier“")
                         })
                     }
-                    add(com.multiapp.ui.SelAction(Icons.Rounded.ContentCopy, "Kopieren") { clip = sel to false; selected = emptySet() })
-                    add(com.multiapp.ui.SelAction(Icons.Rounded.ContentCut, "Verschieben") { clip = sel to true; selected = emptySet() })
-                    if (sel.size == 1) add(com.multiapp.ui.SelAction(Icons.Rounded.DriveFileRenameOutline, "Umbenennen") { rename = sel.first(); selected = emptySet() })
-                    if (archives) add(com.multiapp.ui.SelAction(Icons.Rounded.FactCheck, "Testen") {
-                        selected = emptySet(); if (sel.size == 1) arch.test(sel[0]) else ArchiveTestAll.start(sel)
+                    if (apks) add(com.multiapp.ui.SelAction(Icons.Rounded.InstallMobile, "Installieren", key = "install") {
+                        selected = emptySet(); sel.forEach { f -> Installers.install(ctx, f)?.let { toast(ctx, it) } }
                     })
-                    if (archives && sel.size == 1) add(com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "Entpacken nach …") {
-                        val f = sel[0]; selected = emptySet(); extractTo = f; enter(f.parentFile ?: FileOps.root, view); toast(ctx, "Ordner wählen, dann „Hier“")
+                    if (kind == "vid") {
+                        add(com.multiapp.ui.SelAction(Icons.Rounded.Gif, "Als GIF", enabled = sel.size == 1, key = "gif") { selected = emptySet(); VideoStudio.open(media(), "gif") })
+                        add(com.multiapp.ui.SelAction(Icons.Rounded.ContentCut, "Kürzen", enabled = sel.size == 1, key = "trim") { selected = emptySet(); VideoStudio.open(media(), "trim") })
+                    }
+                    if (toolsOk) add(com.multiapp.ui.SelAction(Icons.Rounded.Build, "Bearbeiten", key = "edit") {
+                        selected = emptySet(); nav.jump(Mod.WERKZEUGE, (if (ext == "pdf") "pdf:" else "bild:") + one!!.absolutePath)
                     })
-                    add(com.multiapp.ui.SelAction(Icons.Rounded.FolderZip, "Packen") { pack = sel; selected = emptySet() })
-                    if (sel.all { it.isFile }) add(com.multiapp.ui.SelAction(Icons.Rounded.Lock, "In den Tresor") {
-                        selected = emptySet(); nav.jump(Mod.TRESOR, "add:" + sel.joinToString("\n") { it.absolutePath })
-                    })
-                    if (view !is FView.Dir && sel.size == 1) add(com.multiapp.ui.SelAction(Icons.Rounded.FolderOpen, "In Dateien zeigen") {
-                        selected = emptySet(); sel[0].parentFile?.let { enter(it, view) }
+                    if (kind == "img") {
+                        add(com.multiapp.ui.SelAction(Icons.Rounded.PictureAsPdf, "Als PDF", key = "pdf") {
+                            selected = emptySet()
+                            scope.launch {
+                                toast(ctx, "PDF wird vorbereitet")
+                                val f = withContext(Dispatchers.IO) { com.multiapp.data.Gallery.pdf(ctx, media()) }
+                                if (f != null) FileOps.share(ctx, listOf(f)) else toast(ctx, "PDF konnte nicht erstellt werden")
+                            }
+                        })
+                        add(com.multiapp.ui.SelAction(Icons.Rounded.Dashboard, "Collage", enabled = sel.size in 2..9, key = "collage") {
+                            selected = emptySet()
+                            scope.launch {
+                                val u = withContext(Dispatchers.IO) { com.multiapp.data.Gallery.collage(ctx, media()) }
+                                toast(ctx, if (u != null) "Collage in Bilder › Collagen gespeichert" else "Collage konnte nicht erstellt werden")
+                            }
+                        })
+                        add(com.multiapp.ui.SelAction(Icons.Rounded.Gif, "Als GIF", enabled = sel.size >= 2, key = "gif") { selected = emptySet(); VideoStudio.open(media(), "gif") })
+                    }
+                    if (pdfs.size >= 2 && pdfs.size == sel.size) add(com.multiapp.ui.SelAction(Icons.Rounded.Layers, "Zusammenfügen", key = "merge") {
+                        selected = emptySet(); nav.jump(Mod.WERKZEUGE, "pdf:" + pdfs.joinToString("\n") { it.absolutePath })
                     })
                 }
-                com.multiapp.ui.SelBar(acts, title = if (sel.size == 1) sel[0].name else "${sel.size} Elemente")
+                val copy = com.multiapp.ui.SelAction(Icons.Rounded.ContentCopy, if (inFolder) "Kopieren" else "Kopieren nach …", key = "copy") {
+                    selected = emptySet(); if (inFolder) clip = sel to false else moveTo = sel to false
+                }
+                val move = com.multiapp.ui.SelAction(if (inFolder) Icons.Rounded.ContentCut else Icons.Rounded.DriveFileMove, if (inFolder) "Verschieben" else "Verschieben nach …", key = "move") {
+                    selected = emptySet(); if (inFolder) clip = sel to true else moveTo = sel to true
+                }
+                val common = listOf(
+                    com.multiapp.ui.SelAction(Icons.Rounded.DriveFileRenameOutline, "Umbenennen", enabled = sel.size == 1, key = "rename") { rename = sel.first(); selected = emptySet() },
+                    com.multiapp.ui.SelAction(Icons.Rounded.FolderZip, "Packen", key = "pack") { pack = sel; selected = emptySet() },
+                    com.multiapp.ui.SelAction(Icons.Rounded.Lock, "In den Tresor", enabled = sel.all { it.isFile }, key = "safe") {
+                        selected = emptySet(); nav.jump(Mod.TRESOR, "add:" + sel.joinToString("\n") { it.absolutePath })
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.FolderOpen, "In Dateien zeigen", enabled = !inFolder && sel.size == 1, key = "show") {
+                        selected = emptySet(); sel[0].parentFile?.let { enter(it, view) }
+                    },
+                )
+                val fits = own.filter { it.enabled }
+                // in a folder copy and move come right after the first own action; elsewhere after all own actions
+                val acts = if (inFolder) fits.take(1) + listOf(copy, move) + fits.drop(1) + common
+                    else if (fits.isEmpty()) listOf(move, copy, common[1]) + common
+                    else fits + listOf(move, copy) + common
+                com.multiapp.ui.SelBar(acts.distinctBy { it.key }, title = if (sel.size == 1) sel[0].name else "${sel.size} Elemente",
+                    kind = "files:" + kind + if (inFolder) "-dir" else "")
             } else if (extractTo != null && view is FView.Dir) {
                 val dir = (view as FView.Dir).dir
                 val f = extractTo!!
@@ -582,7 +637,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 val dir = (view as FView.Dir).dir
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${clip!!.first.size} Elemente ${if (clip!!.second) "verschieben" else "kopieren"}", Modifier.weight(1f))
+                        Text(clip!!.first.size.let { n -> if (n == 1) "1 Element" else "$n Elemente" } + if (clip!!.second) " verschieben" else " kopieren",
+                            Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         TextButton(onClick = { clip = null }) { Text("Abbrechen") }
                         Button(enabled = !CopyJob.running, onClick = {
                             val (files, move) = clip!!
@@ -906,6 +962,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     }
 
     props?.let { f -> PropertiesSheet(f) { props = null } }
+    moveTo?.let { (l, mv) -> MoveToSheet(l, mv, onDismiss = { moveTo = null }) { refresh++ } }
     conflicts?.let { (c, dir, move) ->
         ConflictDialog(c, dir, onCancel = { conflicts = null }) { choice ->
             conflicts = null

@@ -380,7 +380,7 @@ fun TasksScreen(nav: Nav) {
                             }
                         }) { filter = n }
                 }
-                item { FilterChip(false, { newList = true }, label = { Text("+ Liste") }) }
+                item { com.multiapp.ui.LongChip(false, "Liste", leading = Icons.Rounded.Add) { newList = true } }
             }
             if (habits) HabitsPane(Modifier.weight(1f)) { habitEdit = it }
             else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {

@@ -62,14 +62,20 @@ fun PdfTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> U
     val ctx = LocalContext.current
     var mode by remember { mutableStateOf<String?>(null) }
     var given by remember { mutableStateOf<File?>(null) }
+    // several PDFs from a selection: „Zusammenfügen“ opens with all of them
+    var many by remember { mutableStateOf<List<File>>(emptyList()) }
     var saved by remember { mutableStateOf<List<ToolFiles.Saved>>(emptyList()) }
     LaunchedEffect(handover) {
-        handover?.let { p -> File(p).takeIf { it.isFile }?.let { given = it }; onHandled() }
+        handover?.let { p ->
+            val l = p.split('\n').map(::File).filter { it.isFile }
+            if (l.size > 1) { many = l; mode = "merge" } else l.firstOrNull()?.let { given = it }
+            onHandled()
+        }
     }
     BackHandler(enabled = mode != null) { mode = null }
     val done: (List<ToolFiles.Saved>) -> Unit = { saved = it; mode = null }
     when (mode) {
-        "merge" -> PdfMerge(nav, given, { mode = null }, done)
+        "merge" -> PdfMerge(nav, given, { mode = null; many = emptyList() }, done, many)
         "split" -> PdfSplit(nav, given, { mode = null }, done)
         "pages" -> PdfPages(nav, given, { mode = null }, done)
         "sign" -> PdfSign(nav, given, { mode = null }, done)
@@ -139,10 +145,10 @@ private fun FileHeader(f: File?, extra: String = "", onChange: () -> Unit) {
 
 // ---------- merge ----------
 @Composable
-private fun PdfMerge(nav: Nav, given: File?, onBack: () -> Unit, done: (List<ToolFiles.Saved>) -> Unit) {
+private fun PdfMerge(nav: Nav, given: File?, onBack: () -> Unit, done: (List<ToolFiles.Saved>) -> Unit, many: List<File> = emptyList()) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val files = remember { mutableStateListOf<File>().apply { given?.let { add(it) } } }
+    val files = remember { mutableStateListOf<File>().apply { if (many.isNotEmpty()) addAll(many) else given?.let { add(it) } } }
     var busy by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("Zusammengefügt") }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l: List<Uri> ->

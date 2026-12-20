@@ -347,7 +347,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                                 }
                             }) { chip = c }
                     }
-                    item { FilterChip(false, { newShelf = true }, label = { Text("Regal") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) }) }
+                    item { com.multiapp.ui.LongChip(false, "Regal", leading = Icons.Rounded.Add) { newShelf = true } }
                 }
             }
             val q = search
