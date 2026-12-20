@@ -1,6 +1,7 @@
 package com.multiapp.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
