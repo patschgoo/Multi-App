@@ -90,6 +90,8 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Rechner: lange Rechnungen auf bis zu 3 Zeilen ohne Überlappen, Tausenderpunkte beim Tippen, Cursor per Tippen und ◀ ▶ (auch ganz vorne einfügen), nach „=“ Ergebnis groß mit Rechnung darüber, Hinweis bei Fehlern (z. B. durch 0)",
+        "Rechner rechnet exakt (34 Stellen, auch große Zahlen) und richtig: −2^2 = −4, 2e, (2)3 und √4√9; neue Tasten ±, 1/x, ∛, |x|, nCr, nPr, Speicher MC MR M+ M−, INV für eˣ, 10ˣ, x², ʸ√x; Anzeige lange drücken: kopieren und einfügen",
         "Nach Nutzung sortieren jetzt auch für Dateien-Kacheln, Umrechner, Werkzeuge und Notiz-Vorlagen (Einstellungen › Bedienung, alles aus, bis du es einschaltest). Von Hand verschieben fragt: ausschalten oder an dieser Stelle anheften",
         "Plus-Menü der Startseite: neu Dokument scannen, QR-Code, Timer und Wecker; schmalere Knöpfe; „Menü anpassen …“ (auch + lange drücken) zum Aus- und Einblenden und Sortieren, auf Wunsch nach Nutzung",
         "Auswahl überall gleich: Kreis rechts an jeder Zeile, oben rechts auf Bildern und Kacheln; gewählte Bilder und Kacheln werden etwas kleiner (Videolänge jetzt unten rechts)",
@@ -332,7 +334,7 @@ object Help {
         )),
         HelpTopic("rechner", "Rechner", "Rechnen, Umrechnen und Werkzeuge", listOf(
             "Verlauf" to "Eine Rechnung im Verlauf antippen übernimmt das Ergebnis; lange drücken: Ergebnis kopieren, Rechnung kopieren oder Löschen (mit Rückgängig).",
-            "Rechner" to "Grundrechenarten, Klammern, Prozent und wissenschaftliche Funktionen (sin, cos, tan, ln, log, Wurzel, Potenz, DEG/RAD). Die letzten drei Rechnungen stehen über der Anzeige.",
+            "Rechner" to "Grundrechenarten, Klammern, Prozent und wissenschaftliche Funktionen (Pfeil ⌄: sin, cos, tan, ln, log, Wurzel, Potenz, !, ±, 1/x, ∛, |x|, nCr, nPr, DEG/RAD; INV macht daraus asin, eˣ, 10ˣ, x², ʸ√x). Gerechnet wird exakt mit 34 Stellen. Tippe in die Rechnung, um den Cursor dorthin zu setzen, oder schiebe ihn mit ◀ ▶ neben DEG; Tasten fügen dort ein. Speicher: MC löscht, M+ und M− zählen das Ergebnis dazu oder ab, MR fügt ihn ein. Anzeige lange drücken: Ergebnis oder Rechnung kopieren, Einfügen. Stimmt etwas nicht (z. B. durch 0), steht der Grund unter der Rechnung. Die letzten drei Rechnungen stehen über der Anzeige.",
             "Verlauf" to "Alle Rechnungen zum erneuten Verwenden.",
             "Umrechner" to "15 Kategorien wie Länge, Gewicht, Temperatur und Datenmenge. Währungen mit Kursen der EZB: einmal laden oder automatisch (Online-Funktion, standardmäßig aus).",
             "Werkzeuge" to "Mehrwertsteuer für jedes Land, Rabatt, Rechnung teilen, Prozent, Datum und Arbeitstage, Alter und eigene Formeln.",

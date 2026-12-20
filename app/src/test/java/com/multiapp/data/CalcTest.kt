@@ -52,4 +52,59 @@ class CalcTest {
         assertNull(Calc.eval("1÷0"))
         assertNull(Calc.eval("2+"))
     }
+
+    private fun plain(s: String) = (Calc.calc(s) as Calc.Out.Ok).v.let { Calc.plain(it) }
+
+    @Test fun fixedMistakes() {
+        assertEquals(-4.0, ev("−2^2"), 1e-12)
+        assertEquals(4.0, ev("(−2)^2"), 1e-12)
+        assertEquals(2 * Math.E, ev("2e"), 1e-12)
+        assertEquals(6.0, ev("(2)3"), 1e-12)
+        assertEquals(6.0, ev("√4√9"), 1e-12)
+        assertEquals(512.0, ev("2^3^2"), 1e-12)
+        assertEquals(0.5, ev("2^−1"), 1e-12)
+    }
+
+    @Test fun exact() {
+        assertEquals("100000000000000000", plain("99999999999999999+1"))
+        assertEquals("1", plain("1÷3×3"))
+        assertEquals("0,3", plain("0,1+0,2"))
+        assertEquals("5560", plain("83400000÷15000"))
+        assertEquals("3E25", plain("1,5E25×2"))
+    }
+
+    @Test fun newKeys() {
+        assertEquals("25", plain("5²"))
+        assertEquals("0,2", plain("5⁻¹"))
+        assertEquals("2", plain("3ʸ√8"))
+        assertEquals("−3", plain("∛−27"))
+        assertEquals("3", plain("abs(−3)"))
+        assertEquals("10", plain("5C2"))
+        assertEquals("20", plain("5P2"))
+        assertEquals("1000", plain("10^(3)"))
+    }
+
+    @Test fun reasons() {
+        assertEquals(Calc.Out.Bad("Durch 0 teilen geht nicht"), Calc.calc("12÷0"))
+        assertEquals(true, Calc.calc("√−1") is Calc.Out.Bad)
+        assertEquals(true, Calc.calc("171,5!") is Calc.Out.Bad)
+        assertEquals(Calc.Out.Open, Calc.calc("12+"))
+    }
+
+    @Test fun grouping() {
+        assertEquals("83.400.000÷15.000×1,19+250", Calc.group("83400000÷15000×1,19+250"))
+        assertEquals("1,5E25+1.234,5678", Calc.group("1,5E25+1234,5678"))
+        val (g, map) = Calc.groupMap("1234")
+        assertEquals("1.234", g)
+        assertEquals(2, map[1])
+        assertEquals(listOf(0, 4, 5, 6, 7), Calc.stops("sin(30)"))
+    }
+
+    @Test fun paste() {
+        assertEquals("1234,56", Calc.fromPaste("1.234,56"))
+        assertEquals("1234,56", Calc.fromPaste("1,234.56"))
+        assertEquals("2×(3−1)", Calc.fromPaste("2 * (3 - 1)"))
+        assertEquals("3,5", Calc.fromPaste("3.5"))
+        assertNull(Calc.fromPaste("hallo"))
+    }
 }

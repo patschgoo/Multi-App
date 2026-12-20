@@ -103,6 +103,8 @@ data class Prefs(
     val lastTabs: Boolean = false,
     val clockTab: Int = 0,
     val calcTab: Int = 0,
+    /** Rechner memory (MC MR M+ M−), German number text, empty = nothing stored */
+    val calcMem: String = "",
     /** show files that look like passwords or keys normally (text preview) instead of a lock */
     val showSensitive: Boolean = false,
     /** scanner settings (Einstellungen › Dateien › Scanner) */
@@ -165,7 +167,7 @@ data class Prefs(
         .put("galCols", galCols).put("galSort", galSort)
         .put("galStart", galStart).put("galLastTab", galLastTab).put("qrDesign", qrDesign)
         .put("coverWeb", coverWeb).put("coverWebOk", coverWebOk).put("bookPics", bookPics).put("chapterPic", chapterPic)
-        .put("catBackStart", catBackStart).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("showSensitive", showSensitive)
+        .put("catBackStart", catBackStart).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("calcMem", calcMem).put("showSensitive", showSensitive)
         .put("scan", scan.toJson())
         .put("catAsFiles", JSONArray(catAsFiles.toList())).put("galVideoRow", galVideoRow).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
         .put("shotApps", shotApps).put("shotIcon", shotIcon).put("shotSeen", shotSeen).put("shotRead", shotRead).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
@@ -231,6 +233,7 @@ data class Prefs(
                 lastTabs = o.optBoolean("lastTabs", d.lastTabs),
                 clockTab = o.optInt("clockTab", d.clockTab).coerceIn(0, 4),
                 calcTab = o.optInt("calcTab", d.calcTab).coerceIn(0, 3),
+                calcMem = o.optString("calcMem", d.calcMem),
                 showSensitive = o.optBoolean("showSensitive", d.showSensitive),
                 scan = com.multiapp.data.scan.ScanSet.from(o.optJSONObject("scan")),
                 catAsFiles = o.optJSONArray("catAsFiles")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: d.catAsFiles,
