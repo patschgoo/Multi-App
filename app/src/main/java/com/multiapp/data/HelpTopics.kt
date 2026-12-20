@@ -90,6 +90,7 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Werkzeuge sehen aus wie die Startseite: 2 Kacheln pro Reihe, alles auf einer Seite, ganzer Text (kleiner statt abgeschnitten); neue Kachel „Zuletzt erstellt“ mit den Dateien aus den Werkzeugen; Hinweise jetzt unter ⋮",
         "Kalender: einen Termin einer Serie löschen oder verschieben fragt „Nur dieser Termin“, „Dieser und folgende“ oder „Alle Termine“; Rückgängig stellt genau das wieder her",
         "Ehrlich beim Löschen: Wecker, Timer, Vorlagen und Gewohnheiten zeigen „Gelöscht“ mit Rückgängig statt Papierkorb; Gewohnheiten und Listen fragen vorher",
         "Tresor: gelöschte Originale liegen 30 Tage verschlüsselt unter „Gelöscht“ im Tresor statt im normalen Papierkorb; Chips Alle, Fotos und Videos, Dokumente",

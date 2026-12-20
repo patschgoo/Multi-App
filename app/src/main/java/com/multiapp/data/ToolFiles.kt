@@ -61,7 +61,7 @@ object ToolFiles {
             while (f.exists()) f = File(dir, if (ext.isEmpty()) "$stem ($n)" else "$stem ($n).$ext").also { n++ }
             try { FileOutputStream(f).use { write(it); it.fd.sync() } } catch (e: Throwable) { f.delete(); throw e }
             android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.path), arrayOf(mime), null)
-            return Saved(f, FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f), shown, f.name, mime)
+            return Saved(f, FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f), shown, f.name, mime).also { ToolRecent.add(ctx, it) }
         }
         val v = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, base)
@@ -72,7 +72,7 @@ object ToolFiles {
         val uri = ctx.contentResolver.insert(coll, v) ?: error("Speichern nicht möglich")
         try { (ctx.contentResolver.openOutputStream(uri) ?: error("Speichern nicht möglich")).use { write(it) } }
         catch (e: Throwable) { runCatching { ctx.contentResolver.delete(uri, null, null) }; throw e }
-        return Saved(null, uri, shown, base, mime)
+        return Saved(null, uri, shown, base, mime).also { ToolRecent.add(ctx, it) }
     }
 
     fun open(ctx: Context, s: Saved) = runCatching {

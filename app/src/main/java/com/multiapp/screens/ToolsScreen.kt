@@ -23,7 +23,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.ui.unit.sp
 import com.multiapp.data.ToolFiles
+import com.multiapp.data.ToolRecent
 import com.multiapp.data.Media
 import kotlinx.coroutines.launch
 import com.multiapp.ui.IconTile
@@ -36,15 +40,16 @@ import com.multiapp.ui.toast
 
 /** The areas of "Werkzeuge". */
 enum class ToolPart(val key: String, val title: String, val info: String, val icon: ImageVector, val color: Color) {
-    PDF("pdf", "PDF", "Zusammenfügen, teilen, Seiten ordnen, unterschreiben, Formulare", Icons.Rounded.PictureAsPdf, Color(0xFFD32F2F)),
-    BILD("bild", "Bilder", "Verkleinern, zuschneiden, drehen, Standort entfernen", Icons.Rounded.Image, Color(0xFF0277BD)),
-    SCAN("scan", "Dokument scannen", "Kamera, Ränder finden, Text erkennen, als PDF", Icons.Rounded.DocumentScanner, Color(0xFFD9622B)),
-    QR("qr", "QR-Code", "QR- und Barcodes lesen, auch aus Bildern, mit Verlauf", Icons.Rounded.QrCodeScanner, Color(0xFF2E7D5B)),
-    VIDEO("video", "Videos", "Kürzen, als GIF, auch GIF aus mehreren Fotos", Icons.Rounded.Movie, Color(0xFF7B1FA2)),
-    TEXT("text", "Text", "Wörter zählen, Texte vergleichen, Base64/URL, Passwort erzeugen", Icons.Rounded.TextFields, Color(0xFF5D4037)),
-    QRMAKE("qrmake", "QR erstellen", "Link, WLAN, Kontakt, Telefon, E-Mail oder Text als QR-Code", Icons.Rounded.QrCode2, Color(0xFF00897B)),
-    MESSEN("messen", "Messen", "Wasserwaage, Lineal, Kompass, Lupe mit Licht", Icons.Rounded.Straighten, Color(0xFF3949AB)),
-    LAUT("laut", "Lautstärke", "Lärm in dB messen, mit Min, Ø und Max", Icons.Rounded.GraphicEq, Color(0xFFEF6C00)),
+    PDF("pdf", "PDF", "Zusammenfügen, teilen, verkleinern, Passwort, unterschreiben", Icons.Rounded.PictureAsPdf, Color(0xFFD32F2F)),
+    BILD("bild", "Bilder", "Verkleinern, zuschneiden, umwandeln, verpixeln", Icons.Rounded.Image, Color(0xFF0277BD)),
+    SCAN("scan", "Dokument scannen", "Kamera, Text erkennen, als PDF", Icons.Rounded.DocumentScanner, Color(0xFFD9622B)),
+    QR("qr", "QR-Code", "Codes lesen, auch aus Bildern, mit Verlauf", Icons.Rounded.QrCodeScanner, Color(0xFF2E7D5B)),
+    VIDEO("video", "Videos", "Kürzen, als GIF, Ton, verkleinern, drehen", Icons.Rounded.Movie, Color(0xFF7B1FA2)),
+    TEXT("text", "Text", "Zählen, vergleichen, umwandeln, Passwort", Icons.Rounded.TextFields, Color(0xFF5D4037)),
+    QRMAKE("qrmake", "QR erstellen", "Link, WLAN, Kontakt, Telefon, E-Mail, Text", Icons.Rounded.QrCode2, Color(0xFF00897B)),
+    MESSEN("messen", "Messen", "Wasserwaage, Lineal, Kompass, Lupe", Icons.Rounded.Straighten, Color(0xFF3949AB)),
+    LAUT("laut", "Lautstärke", "Lärm in dB messen, Min, Ø und Max", Icons.Rounded.GraphicEq, Color(0xFFEF6C00)),
+    RECENT("recent", "Zuletzt erstellt", "Dateien aus den Werkzeugen", Icons.Rounded.History, Color(0xFF546E7A)),
 }
 
 /** Werkzeuge: PDF, Bilder, document scanner and QR scanner, each opened from a big card. */
@@ -92,66 +97,96 @@ fun ToolsScreen(nav: Nav) {
         ToolPart.QRMAKE -> QrMakeTool(nav, back)
         ToolPart.MESSEN -> MeasureTool(nav, back)
         ToolPart.LAUT -> SoundMeterTool(nav, back)
+        ToolPart.RECENT -> RecentTools(nav, back)
         ToolPart.SCAN, ToolPart.QR -> part = null
         null -> Scaffold(topBar = {
             if (arrange) TopAppBar(title = { Text("Werkzeuge anordnen") },
                 navigationIcon = { IconButton(onClick = { arrange = false }) { Icon(Icons.Rounded.Close, "Anordnen beenden") } },
                 actions = { TextButton(onClick = { arrange = false }) { Text("Fertig") } })
-            else ModuleTopBar("Werkzeuge", nav)
+            else ModuleTopBar("Werkzeuge", nav) {
+                // the hints moved here from under the tiles, so the tiles get the whole page
+                var menu by remember { mutableStateOf(false) }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Anordnen und ausblenden") }, leadingIcon = { Icon(Icons.Rounded.SwapVert, null) },
+                        onClick = { menu = false; arrange = true })
+                    DropdownMenuItem(text = { Text("Hilfe zu Werkzeugen") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, null) },
+                        onClick = { menu = false; com.multiapp.data.Help.open(com.multiapp.data.Help.forModule[Mod.WERKZEUGE.name] ?: "start") })
+                }
+            }
         }) { pad ->
-            Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // own order and hidden cards (Einstellungen › Werkzeuge, or long-press here); by use when that is on
-                val all = ToolsLayout.arranged(Store.prefs)
-                val parts = if (arrange) all else all.filter { it.key !in Store.prefs.toolsHidden }
+            // own order and hidden tiles (Einstellungen › Werkzeuge, or long-press here); by use when that is on
+            val all = ToolsLayout.arranged(Store.prefs)
+            val parts = if (arrange) all else all.filter { it.key !in Store.prefs.toolsHidden }
+            val recentCount = remember(cur) { ToolRecent.today(ctx) }
+            fun open(p: ToolPart) {
+                com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TOOLS, p.key)
+                when (p) {
+                    ToolPart.SCAN -> nav.jump(Mod.DATEIEN, "scan")
+                    ToolPart.QR -> com.multiapp.data.QrScanner.scanning = true
+                    // the newest videos right on the page (picked 5A); Android's picker when Multi-App may not read them
+                    ToolPart.VIDEO -> {
+                        if (com.multiapp.data.Gallery.hasPermission(ctx)) { part = p.key }
+                        else { pickVideo.launch(androidx.activity.result.PickVisualMediaRequest(
+                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+                    }
+                    else -> part = p.key
+                }
+            }
+            // Like the start page: 2 tiles per row sharing the whole height, no scrolling (arrange mode scrolls).
+            // An odd number: the last tile takes the full width.
+            val col = if (arrange) Modifier.verticalScroll(rememberScrollState()) else Modifier
+            Column(Modifier.padding(pad).fillMaxSize().then(col).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (arrange) Text("Mit dem Auge ein- und ausblenden, mit den Pfeilen verschieben.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
-                parts.chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
+                if (parts.isEmpty()) Text("Alle Werkzeuge sind ausgeblendet. ⋮ › „Anordnen und ausblenden“ blendet sie wieder ein.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
+                val rows = parts.chunked(2)
+                rows.forEach { row ->
+                    val rowMod = if (arrange) Modifier.height(150.dp) else Modifier.weight(1f).heightIn(max = 130.dp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = rowMod.fillMaxWidth()) {
                         row.forEach { p ->
                             val idx = all.indexOf(p)
                             val hid = p.key in Store.prefs.toolsHidden
+                            val info = if (p == ToolPart.RECENT && recentCount > 0) "$recentCount ${if (recentCount == 1) "Datei" else "Dateien"} heute" else p.info
                             Surface(shape = rs(20), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                shadowElevation = if (Store.look.seeThrough) 0.dp else 1.dp,
                                 modifier = Modifier.weight(1f).fillMaxHeight().alpha(if (arrange && hid) 0.45f else 1f).clip(rs(20))
-                                    .combinedClickable(onLongClick = { if (!arrange) arrange = true }) {
-                                if (arrange) return@combinedClickable
-                                com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TOOLS, p.key)
-                                when (p) {
-                                    ToolPart.SCAN -> nav.jump(Mod.DATEIEN, "scan")
-                                    ToolPart.QR -> com.multiapp.data.QrScanner.scanning = true
-                                    // the newest videos right on the page (picked 5A); Android's picker when Multi-App may not read them
-                                    ToolPart.VIDEO -> {
-                                        if (com.multiapp.data.Gallery.hasPermission(ctx)) { part = p.key }
-                                        else { pickVideo.launch(androidx.activity.result.PickVisualMediaRequest(
-                                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
-                                    }
-                                    else -> part = p.key
-                                }
-                            }) {
-                                Column(Modifier.padding(16.dp)) {
-                                    if (arrange) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    .combinedClickable(onLongClick = { if (!arrange) arrange = true }) { if (!arrange) open(p) }) {
+                                Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+                                    if (arrange) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                                         IconButton(enabled = idx > 0, onClick = { ToolsLayout.move(idx, idx - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Nach vorn") }
                                         IconButton(onClick = { ToolsLayout.toggle(p) }, modifier = Modifier.size(36.dp)) {
                                             Icon(if (hid) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hid) "Einblenden" else "Ausblenden")
                                         }
                                         IconButton(enabled = idx < all.lastIndex, onClick = { ToolsLayout.move(idx, idx + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Nach hinten") }
                                     }
-                                    IconTile(p.icon, p.color, 44.dp)
-                                    Text(p.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
-                                    Text(partInfo(p), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconTile(p.icon, p.color, 40.dp)
+                                        Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                                            // the whole name and line, shrunk where needed instead of cut
+                                            ShrinkText(p.title, MaterialTheme.typography.titleMedium, 1, FontWeight.Medium)
+                                            ShrinkText(info, MaterialTheme.typography.bodySmall, 3, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
                                 }
                             }
                         }
-                        if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
-                if (parts.isEmpty()) Text("Alle Werkzeuge sind ausgeblendet. Einstellungen › Werkzeuge blendet sie wieder ein.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
-                if (!arrange) Text("Alles läuft offline auf dem Handy. Karte lange drücken, um anzuordnen oder auszublenden. Tipp: In Dateien eine PDF oder ein Bild lange antippen, dann ⋮ › „Mit Werkzeugen bearbeiten“.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
             }
         }
     }
+}
+
+/** Text that keeps all of [text] within [lines] lines: the font gets smaller (down to 9 sp) instead of cutting it. */
+@Composable
+private fun ShrinkText(text: String, style: androidx.compose.ui.text.TextStyle, lines: Int, weight: FontWeight? = null, color: Color = Color.Unspecified) {
+    val base = if (style.fontSize.isSpecified) style.fontSize else 14.sp
+    var size by remember(text, base) { mutableStateOf(base) }
+    Text(text, style = style, fontSize = size, lineHeight = size * 1.2f, fontWeight = weight, color = color, maxLines = lines,
+        overflow = TextOverflow.Clip, softWrap = lines > 1,
+        onTextLayout = { r -> if ((r.hasVisualOverflow || r.didOverflowWidth) && size.value > 9f) size = (size.value * 0.92f).sp })
 }
 
 private fun partInfo(p: ToolPart): String = p.info
