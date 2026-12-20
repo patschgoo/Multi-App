@@ -171,6 +171,9 @@ data class Prefs(
     /** Dateien › Cloud (picked 13A): off until turned on (online is opt-in); folders granted through Android's picker (tree uris) */
     val cloudOn: Boolean = false,
     val cloudDirs: List<String> = emptyList(),
+    // p6-w5: Werkzeuge cards, own order and hidden ones (like start tiles and Dateien)
+    val toolsOrder: List<String> = emptyList(),
+    val toolsHidden: Set<String> = emptySet(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -203,6 +206,7 @@ data class Prefs(
         .put("filesParts", JSONArray(filesParts)).put("filesTiles", JSONArray(filesTiles)).put("filesHidden", JSONArray(filesHidden.toList()))
         .put("filesPerRow", filesPerRow).put("filesTools", filesTools).put("filesRecent", filesRecent).put("filesCounts", filesCounts).put("filesCompact", filesCompact)
         .put("byUse", JSONArray(byUse.toList())).put("moveTargets", JSONArray(moveTargets))
+        .put("toolsOrder", JSONArray(toolsOrder)).put("toolsHidden", JSONArray(toolsHidden.toList())) // p6-w5
         .put("apkDir", apkDir).put("cloudOn", cloudOn).put("cloudDirs", JSONArray(cloudDirs))
         .put("selBars", JSONObject().also { o -> selBars.forEach { (k, v) -> o.put(k, JSONArray(v)) } })
         .put("useCount", JSONObject().also { o -> useCount.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
@@ -301,6 +305,8 @@ data class Prefs(
                 apkDir = o.optString("apkDir", d.apkDir),
                 cloudOn = o.optBoolean("cloudOn", d.cloudOn),
                 cloudDirs = strs("cloudDirs") ?: d.cloudDirs,
+                toolsOrder = strs("toolsOrder") ?: d.toolsOrder, // p6-w5
+                toolsHidden = strs("toolsHidden")?.toSet() ?: d.toolsHidden,
                 selBars = o.optJSONObject("selBars")?.let { a -> a.keys().asSequence().associateWith { k -> a.optJSONArray(k)?.let { j -> (0 until j.length()).map { j.optString(it) } } ?: emptyList() } } ?: d.selBars,
             )
         }

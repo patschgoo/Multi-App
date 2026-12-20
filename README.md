@@ -308,6 +308,11 @@ Everyday tools for PDFs and pictures, all on the phone.
 - **Before sharing:** remove only the location, or all metadata, without changing the picture.
 - Results go to Dokumente/Multi-App/PDF or Bilder/Multi-App; originals stay untouched.
 - **Dokument scannen** opens the document scanner, **QR-Code** the own QR and barcode scanner with torch, scanning from a picture and a history. The palette button picks one of 12 animated frame designs (Ecken by default; Klassisch, Laser, Neon, Radar, Bunt, Raster, Puls, Pixel, Sucher, Polarlicht, Ziel).
+- **Text:** count words, characters, lines and sentences with reading time; compare two texts with added and removed words highlighted; Base64 and URL encode/decode, upper/lower case; a password generator (length, kinds, easy to read).
+- **QR erstellen:** make a QR code for a link, Wi-Fi (camera apps join it), contact, phone number, e-mail or plain text; save it to Bilder or share it.
+- **Messen:** spirit level (flat or on its edge, set your own zero), on-screen ruler in cm and inches, compass, and a magnifier with zoom, light and freeze.
+- **Lautstärke:** sound level in dB from the microphone with min, average, max and a graph (asks for the microphone first; nothing is recorded).
+- **Arrange:** long-press a card to hide it or move it, or use Einstellungen › Werkzeuge. "Nach Nutzung sortieren" still works and asks before a manual move turns it off.
 
 </details>
 

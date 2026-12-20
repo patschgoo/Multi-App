@@ -11,6 +11,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import com.multiapp.data.Store
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -34,9 +40,14 @@ enum class ToolPart(val key: String, val title: String, val info: String, val ic
     SCAN("scan", "Dokument scannen", "Kamera, Ränder finden, Text erkennen, als PDF", Icons.Rounded.DocumentScanner, Color(0xFFD9622B)),
     QR("qr", "QR-Code", "QR- und Barcodes lesen, auch aus Bildern, mit Verlauf", Icons.Rounded.QrCodeScanner, Color(0xFF2E7D5B)),
     VIDEO("video", "Videos", "Kürzen, als GIF, auch GIF aus mehreren Fotos", Icons.Rounded.Movie, Color(0xFF7B1FA2)),
+    TEXT("text", "Text", "Wörter zählen, Texte vergleichen, Base64/URL, Passwort erzeugen", Icons.Rounded.TextFields, Color(0xFF5D4037)),
+    QRMAKE("qrmake", "QR erstellen", "Link, WLAN, Kontakt, Telefon, E-Mail oder Text als QR-Code", Icons.Rounded.QrCode2, Color(0xFF00897B)),
+    MESSEN("messen", "Messen", "Wasserwaage, Lineal, Kompass, Lupe mit Licht", Icons.Rounded.Straighten, Color(0xFF3949AB)),
+    LAUT("laut", "Lautstärke", "Lärm in dB messen, mit Min, Ø und Max", Icons.Rounded.GraphicEq, Color(0xFFEF6C00)),
 }
 
 /** Werkzeuge: PDF, Bilder, document scanner and QR scanner, each opened from a big card. */
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ToolsScreen(nav: Nav) {
     val ctx = LocalContext.current
@@ -69,18 +80,39 @@ fun ToolsScreen(nav: Nav) {
         if (handedFrom != null && nav.from == handedFrom) { handedFrom = null; nav.back() } else handedFrom = null
     }
     BackHandler(enabled = cur != null) { back() }
+    // long-press a card: arrange the cards right here (p6 note 15)
+    var arrange by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = cur == null && arrange) { arrange = false }
     when (cur) {
         ToolPart.PDF -> PdfTools(nav, handover, { handover = null }, back)
         ToolPart.BILD -> ImageTools(nav, handover, { handover = null }, back)
         ToolPart.VIDEO -> VideoTools(nav, back)
+        ToolPart.TEXT -> TextTools(nav, back)
+        ToolPart.QRMAKE -> QrMakeTool(nav, back)
+        ToolPart.MESSEN -> MeasureTool(nav, back)
+        ToolPart.LAUT -> SoundMeterTool(nav, back)
         ToolPart.SCAN, ToolPart.QR -> part = null
-        null -> Scaffold(topBar = { ModuleTopBar("Werkzeuge", nav) }) { pad ->
+        null -> Scaffold(topBar = {
+            if (arrange) TopAppBar(title = { Text("Werkzeuge anordnen") },
+                navigationIcon = { IconButton(onClick = { arrange = false }) { Icon(Icons.Rounded.Close, "Anordnen beenden") } },
+                actions = { TextButton(onClick = { arrange = false }) { Text("Fertig") } })
+            else ModuleTopBar("Werkzeuge", nav)
+        }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val parts = remember { com.multiapp.data.ByUse.sort(com.multiapp.data.ByUse.TOOLS, ToolPart.entries) { it.key } }
+                // own order and hidden cards (Einstellungen › Werkzeuge, or long-press here); by use when that is on
+                val all = ToolsLayout.arranged(Store.prefs)
+                val parts = if (arrange) all else all.filter { it.key !in Store.prefs.toolsHidden }
+                if (arrange) Text("Mit dem Auge ein- und ausblenden, mit den Pfeilen verschieben.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
                 parts.chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
                         row.forEach { p ->
-                            Surface(onClick = {
+                            val idx = all.indexOf(p)
+                            val hid = p.key in Store.prefs.toolsHidden
+                            Surface(shape = rs(20), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                modifier = Modifier.weight(1f).fillMaxHeight().alpha(if (arrange && hid) 0.45f else 1f).clip(rs(20))
+                                    .combinedClickable(onLongClick = { if (!arrange) arrange = true }) {
+                                if (arrange) return@combinedClickable
                                 com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TOOLS, p.key)
                                 when (p) {
                                     ToolPart.SCAN -> nav.jump(Mod.DATEIEN, "scan")
@@ -93,9 +125,15 @@ fun ToolsScreen(nav: Nav) {
                                     }
                                     else -> part = p.key
                                 }
-                            }, shape = rs(20), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            }) {
                                 Column(Modifier.padding(16.dp)) {
+                                    if (arrange) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        IconButton(enabled = idx > 0, onClick = { ToolsLayout.move(idx, idx - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Nach vorn") }
+                                        IconButton(onClick = { ToolsLayout.toggle(p) }, modifier = Modifier.size(36.dp)) {
+                                            Icon(if (hid) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hid) "Einblenden" else "Ausblenden")
+                                        }
+                                        IconButton(enabled = idx < all.lastIndex, onClick = { ToolsLayout.move(idx, idx + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Nach hinten") }
+                                    }
                                     IconTile(p.icon, p.color, 44.dp)
                                     Text(p.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
                                     Text(partInfo(p), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -103,9 +141,12 @@ fun ToolsScreen(nav: Nav) {
                                 }
                             }
                         }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
-                Text("Alles läuft offline auf dem Handy. Tipp: In Dateien eine PDF oder ein Bild lange antippen, dann ⋮ › „Mit Werkzeugen bearbeiten“.",
+                if (parts.isEmpty()) Text("Alle Werkzeuge sind ausgeblendet. Einstellungen › Werkzeuge blendet sie wieder ein.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
+                if (!arrange) Text("Alles läuft offline auf dem Handy. Karte lange drücken, um anzuordnen oder auszublenden. Tipp: In Dateien eine PDF oder ein Bild lange antippen, dann ⋮ › „Mit Werkzeugen bearbeiten“.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
             }
         }
