@@ -40,7 +40,13 @@ data class Task(
     val extra: String? = null,
     /** place in „Eigene Reihenfolge“ (dragged by hand); null = after the ordered ones, by creation */
     val order: Long? = null,
+    /** priority (features 10C): 0 none, 1 niedrig (blue), 2 mittel (orange), 3 hoch (red) */
+    val prio: Int = 0,
 ) {
+    /** @tags typed into the title (features 10C), e.g. „Druckerpapier @büro“ -> [büro], lower case */
+    val tags: List<String> get() = TaskTags.of(title)
+    /** the title without its @tags (they show as small chips) */
+    val plainTitle: String get() = TaskTags.strip(title)
     val dueDate: LocalDate? get() = due?.let { LocalDate.ofEpochDay(it) }
     val inMyDay: Boolean get() = myDay == LocalDate.now().toEpochDay()
     val overdue: Boolean get() = !done && due != null && due < LocalDate.now().toEpochDay()
@@ -604,6 +610,7 @@ object Store {
         .put("rem", t.reminder ?: JSONObject.NULL).put("done", t.done).put("doneAt", t.doneAt ?: JSONObject.NULL)
         .put("steps", stepsTo(t.steps)).put("note", t.note).put("created", t.created).put("rep", t.repeat ?: JSONObject.NULL)
         .put("ord", t.order ?: JSONObject.NULL)
+        .apply { if (t.prio != 0) put("pr", t.prio) }
         .withExtra(t.extra)
 
     private fun taskFrom(o: JSONObject) = Task(
@@ -612,6 +619,7 @@ object Store {
         reminder = o.optLongOrNull("rem"), done = o.optBoolean("done"), doneAt = o.optLongOrNull("doneAt"),
         steps = stepsFrom(o.optJSONArray("steps")), note = o.optString("note"), created = o.optLong("created"),
         repeat = o.optStringOrNull("rep"), extra = o.extraKeys(TASK_KEYS), order = o.optLongOrNull("ord"),
+        prio = o.optInt("pr", 0).coerceIn(0, 3),
     )
 
     fun noteTo(n: Note) = JSONObject().put("id", n.id).put("title", n.title).put("body", n.body)
@@ -631,7 +639,7 @@ object Store {
         memo = o.optStringOrNull("memo"), font = o.optInt("font"), textSize = o.optInt("fs"), archived = o.optBoolean("arch"),
     )
 
-    private val TASK_KEYS = setOf("id", "title", "list", "imp", "myDay", "due", "rem", "done", "doneAt", "steps", "note", "created", "rep", "ord")
+    private val TASK_KEYS = setOf("id", "title", "list", "imp", "myDay", "due", "rem", "done", "doneAt", "steps", "note", "created", "rep", "ord", "pr")
     private val NOTE_KEYS = setOf("id", "title", "body", "folder", "color", "pinned", "pass", "check", "items", "image", "photos", "modified", "rem", "enc", "created", "memo", "font", "fs", "arch")
 
     /** Keys of [this] not in [known] as JSON text (fields of a newer version), or null. */

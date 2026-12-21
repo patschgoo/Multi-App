@@ -313,7 +313,7 @@ data class Prefs(
                 catSort = o.optInt("catSort", d.catSort).coerceIn(0, 3),
                 catDesc = o.optBoolean("catDesc", d.catDesc),
                 lastTabs = o.optBoolean("lastTabs", d.lastTabs),
-                clockTab = o.optInt("clockTab", d.clockTab).coerceIn(0, 4),
+                clockTab = o.optInt("clockTab", d.clockTab).coerceIn(0, 5),
                 calcTab = o.optInt("calcTab", d.calcTab).coerceIn(0, 3),
                 calcMem = o.optString("calcMem", d.calcMem),
                 showSensitive = o.optBoolean("showSensitive", d.showSensitive),

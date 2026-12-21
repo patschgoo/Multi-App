@@ -147,10 +147,14 @@ object Reminders {
     fun snooze(ctx: Context, kind: String, id: Long, title: String, minutes: Int = 10) =
         set(ctx, System.currentTimeMillis() + minutes * 60_000L, pi(ctx, kind, id, title), true)
 
-    private fun action(ctx: Context, what: String, kind: String, id: Long, title: String): PendingIntent {
-        val i = Intent(ctx, ReminderReceiver::class.java).setAction("$what:$kind:$id")
-            .putExtra("id", id).putExtra("title", title).putExtra("kind", kind).putExtra("do", what)
-        return PendingIntent.getBroadcast(ctx, ("$what$kind$id").hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    /** Snooze until [at] (features 13A: the snooze buttons you choose, e.g. „Morgen 9:00“). */
+    fun snoozeAt(ctx: Context, kind: String, id: Long, title: String, at: Long) =
+        set(ctx, at.coerceAtLeast(System.currentTimeMillis() + 30_000L), pi(ctx, kind, id, title), true)
+
+    private fun action(ctx: Context, what: String, kind: String, id: Long, title: String, key: String = ""): PendingIntent {
+        val i = Intent(ctx, ReminderReceiver::class.java).setAction("$what:$kind:$id:$key")
+            .putExtra("id", id).putExtra("title", title).putExtra("kind", kind).putExtra("do", what).putExtra("key", key)
+        return PendingIntent.getBroadcast(ctx, ("$what$kind$id$key").hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     fun notifId(id: Long) = (id % Int.MAX_VALUE).toInt()
@@ -277,6 +281,9 @@ object Reminders {
     // ---------- missed reminders (phone off, app ended by Android or by „Beenden“) ----------
     private const val MISSED_ID = 0x5160
 
+    /** A reminder that rang full screen counts as shown (no „Verpasst“ later). */
+    fun markRung(ctx: Context, kind: String, id: Long) = markShown(ctx, kind, id)
+
     /** Remembers that the reminder of [kind]/[id] was shown now (the newest 300 are kept). */
     private fun markShown(ctx: Context, kind: String, id: Long) {
         val sp = ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE)
@@ -386,8 +393,14 @@ object Reminders {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .apply { if (!note && !event) addAction(0, "Erledigt", action(ctx, "done", kind, id, title)) }
-            .addAction(0, "10 Min. später", action(ctx, "snooze", kind, id, title))
+            .apply {
+                if (!note && !event) addAction(0, "Erledigt", action(ctx, "done", kind, id, title))
+                // the snooze buttons you chose (features 13A); Android shows at most three buttons
+                TaskMore.ensure(ctx)
+                TaskMore.snooze.take(if (!note && !event) 2 else 3).forEach { k ->
+                    addAction(0, TaskMore.label(k), action(ctx, "snooze", kind, id, title, k))
+                }
+            }
             .build()
         runCatching { NotificationManagerCompat.from(ctx).notify(notifId(id), n) }
     }
@@ -423,7 +436,8 @@ class ReminderReceiver : BroadcastReceiver() {
             }
             "snooze" -> {
                 NotificationManagerCompat.from(ctx).cancel(Reminders.notifId(id))
-                Reminders.snooze(ctx, kind, id, title)
+                val key = intent.getStringExtra("key").orEmpty()
+                if (key.isNotEmpty()) Reminders.snoozeAt(ctx, kind, id, title, TaskMore.at(key)) else Reminders.snooze(ctx, kind, id, title)
                 return
             }
         }
@@ -435,6 +449,15 @@ class ReminderReceiver : BroadcastReceiver() {
             else -> Store.tasks.firstOrNull { it.id == id }?.takeIf { !it.done }?.title
         } ?: return
         val shown = current.ifBlank { title.ifBlank { if (kind == "note") "Notiz" else "Aufgabe" } }
+        // „Wie ein Wecker erinnern“ (features 13A): full screen, rings like an alarm
+        TaskMore.ensure(ctx)
+        if (kind != "note" && TaskMore.rings(kind, id)) {
+            Reminders.markRung(ctx, kind, id)
+            RingWake.hold(ctx)
+            RingService.start(ctx, kind, id)
+            if (kind == "event") LocalCal.find(id)?.let { e -> LocalCal.scheduleNext(ctx, e) }
+            return
+        }
         Reminders.show(ctx, kind, id, shown)
         // „Erinnerungen ansagen“: the title said aloud (only „Erinnerung“ while the Sperre hides it)
         Voice.load(ctx)

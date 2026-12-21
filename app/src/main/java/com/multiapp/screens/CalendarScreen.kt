@@ -852,6 +852,15 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
                                 }
                             }
                         }
+                        // „Wie ein Wecker erinnern“ (features 13A): offline events in Multi-App, once saved
+                        if (edit != null && edit.calId == com.multiapp.data.LocalCal.ID && reminders.isNotEmpty()) {
+                            var ring by remember(edit.id) { mutableStateOf(com.multiapp.data.TaskMore.rings("event", edit.id)) }
+                            Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { ring = !ring; com.multiapp.data.TaskMore.setRing("event", edit.id, ring) }.padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text("Wie ein Wecker erinnern", Modifier.weight(1f))
+                                Switch(ring, { ring = it; com.multiapp.data.TaskMore.setRing("event", edit.id, it) })
+                            }
+                        }
                         if (reminders.size < 4) Box {
                             Text(if (reminders.isEmpty()) "Erinnerung hinzufügen" else "Weitere Erinnerung", color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.fillMaxWidth().clip(rs(8)).clickable { menu = "rem" }.padding(vertical = 10.dp))

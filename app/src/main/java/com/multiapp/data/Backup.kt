@@ -28,7 +28,9 @@ object Backup {
     /** filesDir files that go along as [EXTRA] entries; "qr-history.json" is the QR history from its preferences. */
     val EXTRAS = listOf("library.json", "reading.json", "audio.json", "docs.json", "opened.json", "tool_recent.json", "music_last.json",
         // Verknüpfungen (Zusammenspiel 14A) and Aufräum-Regeln (17A)
-        Links.FILE, Tidy.FILE)
+        Links.FILE, Tidy.FILE,
+        // features 10C/13A: own task views, snooze buttons, „Wie ein Wecker erinnern“
+        TaskMore.FILE)
     const val QR_HISTORY = "qr-history.json"
     /** Old protected backups (ENC1) are decrypted in memory; anything bigger is not one of ours. */
     private const val MAX_ENCRYPTED = 256L * 1024 * 1024
@@ -407,5 +409,6 @@ object Backup {
         if ("opened.json" in names) runCatching { Opened.reload(ctx) }
         if (Links.FILE in names) runCatching { Links.reload(ctx) }
         if (Tidy.FILE in names) runCatching { Tidy.reload(ctx) }
+        if (TaskMore.FILE in names) runCatching { TaskMore.reload(ctx) }
     }
 }
