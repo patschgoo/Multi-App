@@ -239,7 +239,10 @@ object PhotoMore {
 
     // ------------------------------------------------------------------------------------------------ labels
 
-    /** German names for the labels of ML Kit's built-in model (the rest stays English). */
+    /**
+     * German names for the English labels of ML Kit's model, used up to index version 2 (photos read before keep them
+     * until read again). New labels come in German from [ImageLabels] and pass through unchanged.
+     */
     private val DE = mapOf(
         "Dog" to "Hund", "Cat" to "Katze", "Bird" to "Vogel", "Horse" to "Pferd", "Fish" to "Fisch", "Insect" to "Insekt", "Butterfly" to "Schmetterling",
         "Bear" to "Bär", "Cattle" to "Rind", "Pet" to "Haustier", "Duck" to "Ente", "Turtle" to "Schildkröte", "Shell" to "Muschel", "Bee" to "Biene",
@@ -272,7 +275,7 @@ object PhotoMore {
     private val PEOPLE = setOf("Selfie", "Lächeln", "Baby", "Menschenmenge", "Gruppe", "Braut", "Bart", "Haare", "Wimpern", "Ohr", "Kind", "Person", "Tanz", "Hand")
     private val ANIMALS = setOf("Hund", "Katze", "Vogel", "Pferd", "Fisch", "Insekt", "Schmetterling", "Bär", "Rind", "Haustier", "Ente", "Schildkröte", "Biene")
 
-    fun labelGroup(de: String): Group = when (de) { in PEOPLE -> Group.PEOPLE; in ANIMALS -> Group.ANIMALS; else -> Group.THINGS }
+    fun labelGroup(de: String): Group = when (de) { in PEOPLE -> Group.PEOPLE; in ANIMALS, in ImageLabels.animals -> Group.ANIMALS; else -> Group.THINGS }
 
     /** Personen, Tiere, Dinge (17 follow-up A) */
     fun groupName(g: Group): String = when (g) { Group.PEOPLE -> "Personen"; Group.ANIMALS -> "Tiere"; Group.THINGS -> "Dinge" }

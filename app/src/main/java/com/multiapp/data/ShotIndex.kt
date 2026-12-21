@@ -281,7 +281,7 @@ object ShotIndex {
         synchronized(reader) {
             val todo = files.filter { textOf(it) == null }.sortedByDescending { it.lastModified() }
             if (todo.isEmpty()) return
-            val scanner = runCatching { com.google.mlkit.vision.barcode.BarcodeScanning.getClient() }.getOrNull()
+            val scanner = runCatching { CodeReader.still() }.getOrNull()
             try {
                 var done = files.size - todo.size
                 todo.forEachIndexed { i, f ->
@@ -294,12 +294,11 @@ object ShotIndex {
                 saveTexts(files)
             } finally {
                 reading = null
-                runCatching { scanner?.close() }
             }
         }
     }
 
-    private fun read(f: File, scanner: com.google.mlkit.vision.barcode.BarcodeScanner?): Text {
+    private fun read(f: File, scanner: zxingcpp.BarcodeReader?): Text {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(f.absolutePath, o)
         var sample = 1
@@ -308,9 +307,7 @@ object ShotIndex {
             ?: return Text(f.lastModified(), "", emptySet())
         try {
             val text = runCatching { com.multiapp.data.scan.Ocr.read(b).text }.getOrDefault("")
-            val code = scanner != null && runCatching {
-                com.google.android.gms.tasks.Tasks.await(scanner.process(com.google.mlkit.vision.common.InputImage.fromBitmap(b, 0))).isNotEmpty()
-            }.getOrDefault(false)
+            val code = scanner != null && runCatching { CodeReader.read(scanner, b).isNotEmpty() }.getOrDefault(false)
             val t = text.take(3000)
             return Text(f.lastModified(), t, ShotApps.kinds(t, appOf(f).label, code))
         } finally { b.recycle() }

@@ -26,6 +26,9 @@
 -keep class com.google.zxing.** { *; }
 # jaudiotagger finds its frame classes by name (FrameBody + id)
 -keep class org.jaudiotagger.** { *; }
+# zxing-cpp: JNI creates its Result/Options/Position classes by name (its own consumer rule says the same)
+-keep class zxingcpp.** { *; }
+# ML Kit text recognition (scanner, screenshots, notes)
 -keep class com.google.mlkit.** { *; }
 -keep class com.google.android.gms.internal.mlkit_** { *; }
 

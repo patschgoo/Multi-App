@@ -547,7 +547,7 @@ Everything works without internet. There is no account, no tracking and no ads. 
 
 Crash reports stay on the phone too: after a crash or a hang the app shows "Multi-App wurde unerwartet beendet · Bericht" once, and Einstellungen › Hilfe und Über › Fehlerberichte lists them (error, version, area and the last 20 steps, never your content) to read, copy or share yourself. Copied passwords and Wi-Fi keys are marked as secret, so Android shows dots in its clipboard preview and keyboards don't keep them. Downloads and uploads that break off (cloud folders, PC access, Wi-Fi transfer) are never kept under their real name.
 
-Text and QR recognition (ML Kit) always runs on the phone. The usage statistics Google's library would send are removed from the app, and every build checks that they stay removed.
+Text recognition (ML Kit), QR and barcode reading (zxing-cpp) and what is in a photo or who (OpenCV with two small models in the app) always run on the phone. The usage statistics Google's library would send are removed from the app, and every build checks that they stay removed.
 
 ## Install
 
@@ -588,8 +588,8 @@ suggests library updates once a week.
 
 Built with Kotlin 2.0 and Jetpack Compose (Material 3), compile and target SDK 36, minimum SDK 29.
 Libraries: 7-Zip-JBinding, zip4j, Commons Compress, XZ, PdfBox-Android, OpenCV, CameraX, Media3
-(ExoPlayer, Transformer), ML Kit text, barcode, image-label and face recognition (bundled, offline,
-without its usage statistics), ZXing, commonmark, AndroidSVG, jaudiotagger, JSch, smbj, Commons Net,
+(ExoPlayer, Transformer), ML Kit text recognition (bundled, offline, without its usage statistics),
+zxing-cpp (QR and barcode reading), OpenCV dnn with MobileNetV2 and YuNet from opencv_zoo (things and faces in photos), ZXing, commonmark, AndroidSVG, jaudiotagger, JSch, smbj, Commons Net,
 OkHttp and WorkManager.
 
 </details>

@@ -111,14 +111,14 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
     implementation("org.opencv:opencv:4.10.0")
-    // QR and barcode scanner inside the app: ML Kit with the model bundled in the APK (offline, no Play services screen)
-    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    // QR and barcode reading (scanner, wake-up task, screenshots): zxing-cpp, native, offline (picked 4A, replaces ML Kit's
+    // barcode model). 2.3.0 on purpose: 3.0+ is built with Kotlin 2.2+ (this project: 2.0.21) and 3.2+ needs compileSdk 37;
+    // the app's code uses only API that 3.x has too, so moving up later is a one-line change.
+    implementation("io.github.zxing-cpp:android:2.3.0")
     // Text recognition for scans (on the device, no internet)
     implementation("com.google.mlkit:text-recognition:16.0.1")
-    // what is in a photo (Hund, Auto, Essen …) for the Galerie search, bundled model, offline (features 17C)
-    implementation("com.google.mlkit:image-labeling:17.0.9")
-    // faces for „Gleiche Person“ in the Galerie (off until switched on), bundled model, offline
-    implementation("com.google.mlkit:face-detection:16.1.7")
+    // what is in a photo (Hund, Auto, Essen …) and faces for „Gleiche Person“ in the Galerie: OpenCV dnn with small models in
+    // assets/models (MobileNetV2 ImageNet int8, YuNet), offline (picks 6B, 7A; replace ML Kit image-labeling and face-detection)
     // Network: SFTP (Raspberry Pi, Linux), SMB (Windows/NAS shares), FTP, WebDAV (Nextcloud)
     implementation("com.github.mwiede:jsch:0.2.20")
     implementation("com.hierynomus:smbj:0.13.0")

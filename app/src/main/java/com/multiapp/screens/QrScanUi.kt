@@ -57,10 +57,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
 import com.multiapp.data.QrScanner
 import com.multiapp.ui.Mod
 import com.multiapp.ui.Nav
@@ -88,18 +84,18 @@ fun QrScanScreen(nav: Nav) {
     var design by remember { mutableIntStateOf(com.multiapp.data.Store.prefs.qrDesign.coerceIn(0, QR_DESIGNS.lastIndex)) }
     val outerTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val outerBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val scanner = remember { BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS).build()) }
+    val scanner = remember { runCatching { com.multiapp.data.CodeReader.camera() }.getOrNull() }
     val exec = remember { Executors.newSingleThreadExecutor() }
     val found = remember { AtomicBoolean(false) }
-    DisposableEffect(Unit) { onDispose { runCatching { scanner.close() }; exec.shutdown() } }
+    DisposableEffect(Unit) { onDispose { exec.shutdown() } }
     LaunchedEffect(torch, camera) { camera?.cameraControl?.enableTorch(torch) }
     fun close() { QrScanner.scanning = false; QrScanner.consumer = null }
-    fun hit(b: Barcode) {
+    fun hit(b: com.multiapp.data.Code) {
         if (!found.compareAndSet(false, true)) return
         com.multiapp.data.Feel.tick(ctx)
         QrScanner.consumer?.let { take ->
             close()
-            take(b.rawValue ?: b.displayValue ?: "")
+            take(b.raw)
             return
         }
         QrScanner.remember(ctx, b)
@@ -108,11 +104,18 @@ fun QrScanScreen(nav: Nav) {
     }
     val pickImage = rememberMediaPicker(Pickers.Kind.IMAGES, 1) { l ->
         val u: Uri? = l.firstOrNull()
-        if (u != null) runCatching {
-            scanner.process(InputImage.fromFilePath(ctx, u))
-                .addOnSuccessListener { l -> l.firstOrNull()?.let { hit(it) } ?: toast(ctx, "Kein Code in diesem Bild gefunden") }
-                .addOnFailureListener { toast(ctx, "Bild konnte nicht gelesen werden") }
-        }.onFailure { toast(ctx, "Bild konnte nicht gelesen werden") }
+        if (u != null) runCatching { exec.execute {
+            // own reader: the camera's one may be busy on the analysis thread at the same moment
+            val bmp = com.multiapp.data.CodeReader.load(ctx, u)
+            val code = bmp?.let { b -> runCatching { com.multiapp.data.CodeReader.read(com.multiapp.data.CodeReader.still(), b) }.getOrNull().also { b.recycle() } }
+            ContextCompat.getMainExecutor(ctx).execute {
+                when {
+                    code == null -> toast(ctx, "Bild konnte nicht gelesen werden")
+                    code.isEmpty() -> toast(ctx, "Kein Code in diesem Bild gefunden")
+                    else -> hit(code.first())
+                }
+            }
+        } }
     }
     Dialog(onDismissRequest = { close() }, properties = DialogProperties(dismissOnBackPress = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         BackHandler { if (showHistory) showHistory = false else if (showDesigns) showDesigns = false else close() }
@@ -126,11 +129,9 @@ fun QrScanScreen(nav: Nav) {
                         val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
                         val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
                         analysis.setAnalyzer(exec) { img ->
-                            val media = img.image
-                            if (media == null || found.get()) { img.close(); return@setAnalyzer }
-                            scanner.process(InputImage.fromMediaImage(media, img.imageInfo.rotationDegrees))
-                                .addOnSuccessListener { l -> l.firstOrNull { !it.rawValue.isNullOrEmpty() }?.let { b -> ContextCompat.getMainExecutor(c).execute { hit(b) } } }
-                                .addOnCompleteListener { img.close() }
+                            if (scanner == null || found.get()) { img.close(); return@setAnalyzer }
+                            val b = try { runCatching { com.multiapp.data.CodeReader.read(scanner, img) }.getOrNull()?.firstOrNull() } finally { img.close() }
+                            if (b != null) ContextCompat.getMainExecutor(c).execute { hit(b) }
                         }
                         runCatching {
                             provider.unbindAll()
