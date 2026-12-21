@@ -68,6 +68,8 @@ jobs:
         run: |
           # OpenCV's optional Kotlin helpers (MatAt.kt …) crash this Kotlin compiler and aren't used
           find opencv-sdk/java/src -name '*.kt' -print -delete
+          # its camera preview widgets need OpenCV's own resources; the app uses CameraX instead
+          find opencv-sdk/java/src/org/opencv/android \( -name '*Camera*.java' -o -name 'FpsMeter.java' \) -print -delete
           echo "OPENCV_SDK=$GITHUB_WORKSPACE/opencv-sdk" >> "$GITHUB_ENV"
 
       - name: Load release key
@@ -180,6 +182,8 @@ jobs:
         run: |
           # OpenCV's optional Kotlin helpers (MatAt.kt …) crash this Kotlin compiler and aren't used
           find opencv-sdk/java/src -name '*.kt' -print -delete
+          # its camera preview widgets need OpenCV's own resources; the app uses CameraX instead
+          find opencv-sdk/java/src/org/opencv/android \( -name '*Camera*.java' -o -name 'FpsMeter.java' \) -print -delete
           echo "OPENCV_SDK=$GITHUB_WORKSPACE/opencv-sdk" >> "$GITHUB_ENV"
 
       - name: Enable KVM
