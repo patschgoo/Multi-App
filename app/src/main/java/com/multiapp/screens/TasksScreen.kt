@@ -1,5 +1,10 @@
 package com.multiapp.screens
 
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.draw.drawWithContent
@@ -999,103 +1004,115 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
         }
     }) { pad ->
         val stepScroll = rememberScrollState()
-        Column(Modifier.padding(pad).fillMaxSize().reorderViewport(stepOrder).verticalScroll(stepScroll).padding(horizontal = 12.dp).imePadding()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundCheck(t.done) { if (!t.done) com.multiapp.data.Feel.tick(ctx); upd(t.copy(done = !t.done, doneAt = System.currentTimeMillis())) }
-                TextField(title, { title = it }, Modifier.weight(1f), textStyle = MaterialTheme.typography.titleLarge, colors = clearColors())
-                IconButton(onClick = { upd(t.copy(important = !t.important)) }) {
-                    Icon(if (t.important) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Wichtig",
-                        tint = if (t.important) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+        Column(Modifier.padding(pad).fillMaxSize().reorderViewport(stepOrder).verticalScroll(stepScroll).padding(horizontal = 12.dp).imePadding(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // picked 6A: three cards. 1) title with steps
+            DetailCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RoundCheck(t.done, size = 28.dp) { if (!t.done) com.multiapp.data.Feel.tick(ctx); upd(t.copy(done = !t.done, doneAt = System.currentTimeMillis())) }
+                    TextField(title, { title = it }, Modifier.weight(1f), textStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp), colors = clearColors())
+                    IconButton(onClick = { upd(t.copy(important = !t.important)) }) {
+                        Icon(if (t.important) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Wichtig",
+                            tint = if (t.important) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                    }
                 }
-            }
-            // tap a step to change its text; long-press shows ⠿ to drag steps into another order
-            Column(Modifier.reorderArea(stepOrder, arrangeSteps, stepScroll) { from, to -> upd(cur().copy(steps = cur().steps.moved(from, to))) }) {
-                t.steps.forEachIndexed { i, s ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.reorderRow(stepOrder, i, t.steps.size)
-                        .background(if (stepOrder.dragging == i) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                        .padding(start = 12.dp)) {
-                        if (arrangeSteps) Icon(Icons.Rounded.DragIndicator, "Verschieben", Modifier.reorderHandle(stepOrder, i).padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        else RoundCheck(s.done, size = 18.dp) { upd(t.copy(steps = t.steps.toMutableList().also { it[i] = s.copy(done = !s.done) })) }
-                        if (editStep == i && !arrangeSteps) {
-                            val fr = remember { androidx.compose.ui.focus.FocusRequester() }
-                            LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
-                            fun done() {
-                                val v = stepText.trim()
-                                if (v.isNotEmpty() && v != s.title) upd(cur().copy(steps = cur().steps.toMutableList().also { l -> if (i in l.indices) l[i] = l[i].copy(title = v) }))
-                                editStep = -1
-                            }
-                            OutlinedTextField(stepText, { stepText = it }, Modifier.weight(1f).focusRequester(fr), singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done() }),
-                                trailingIcon = { IconButton(onClick = { done() }) { Icon(Icons.Rounded.Check, "Übernehmen") } })
-                        } else Text(s.title, Modifier.weight(1f).combinedClickable(
-                                onClick = { if (!arrangeSteps) { editStep = i; stepText = s.title } },
-                                onLongClick = { com.multiapp.data.Feel.tick(ctx); editStep = -1; arrangeSteps = true })
-                            .padding(vertical = 12.dp), textDecoration = if (s.done) TextDecoration.LineThrough else null)
-                        if (!arrangeSteps && editStep != i) {
-                            // a step that grew: becomes a task of its own in the same list (the step goes)
-                            if (!s.done) IconButton(onClick = {
-                                Store.upsertTask(Task(title = s.title, list = t.list, due = t.due, myDay = t.myDay))
-                                upd(t.copy(steps = t.steps.toMutableList().also { it.removeAt(i) }))
-                                com.multiapp.ui.toast(ctx, "„${s.title}“ ist jetzt eine eigene Aufgabe")
-                            }) { Icon(Icons.Rounded.Upgrade, "Zur eigenen Aufgabe machen", Modifier.size(18.dp)) }
-                            IconButton(onClick = { upd(t.copy(steps = t.steps.toMutableList().also { it.removeAt(i) })) }) {
-                                Icon(Icons.Rounded.Close, "Schritt entfernen", Modifier.size(18.dp))
+                // tap a step to change its text; long-press shows ⠿ to drag steps into another order
+                Column(Modifier.reorderArea(stepOrder, arrangeSteps, stepScroll) { from, to -> upd(cur().copy(steps = cur().steps.moved(from, to))) }) {
+                    t.steps.forEachIndexed { i, s ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.reorderRow(stepOrder, i, t.steps.size)
+                            .background(if (stepOrder.dragging == i) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                            .padding(start = 12.dp)) {
+                            if (arrangeSteps) Icon(Icons.Rounded.DragIndicator, "Verschieben", Modifier.reorderHandle(stepOrder, i).padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            else RoundCheck(s.done, size = 18.dp) { upd(t.copy(steps = t.steps.toMutableList().also { it[i] = s.copy(done = !s.done) })) }
+                            if (editStep == i && !arrangeSteps) {
+                                val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+                                LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+                                fun done() {
+                                    val v = stepText.trim()
+                                    if (v.isNotEmpty() && v != s.title) upd(cur().copy(steps = cur().steps.toMutableList().also { l -> if (i in l.indices) l[i] = l[i].copy(title = v) }))
+                                    editStep = -1
+                                }
+                                OutlinedTextField(stepText, { stepText = it }, Modifier.weight(1f).focusRequester(fr), singleLine = true,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done() }),
+                                    trailingIcon = { IconButton(onClick = { done() }) { Icon(Icons.Rounded.Check, "Übernehmen") } })
+                            } else Text(s.title, Modifier.weight(1f).combinedClickable(
+                                    onClick = { if (!arrangeSteps) { editStep = i; stepText = s.title } },
+                                    onLongClick = { com.multiapp.data.Feel.tick(ctx); editStep = -1; arrangeSteps = true })
+                                .padding(vertical = 12.dp), textDecoration = if (s.done) TextDecoration.LineThrough else null)
+                            if (!arrangeSteps && editStep != i) {
+                                // a step that grew: becomes a task of its own in the same list (the step goes)
+                                if (!s.done) IconButton(onClick = {
+                                    Store.upsertTask(Task(title = s.title, list = t.list, due = t.due, myDay = t.myDay))
+                                    upd(t.copy(steps = t.steps.toMutableList().also { it.removeAt(i) }))
+                                    com.multiapp.ui.toast(ctx, "„${s.title}“ ist jetzt eine eigene Aufgabe")
+                                }) { Icon(Icons.Rounded.Upgrade, "Zur eigenen Aufgabe machen", Modifier.size(18.dp)) }
+                                IconButton(onClick = { upd(t.copy(steps = t.steps.toMutableList().also { it.removeAt(i) })) }) {
+                                    Icon(Icons.Rounded.Close, "Schritt entfernen", Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
                 }
+                if (arrangeSteps) TextButton(onClick = { arrangeSteps = false }, modifier = Modifier.padding(start = 12.dp)) {
+                    Icon(Icons.Rounded.Check, null); Text("Reihenfolge fertig")
+                }
+                TextField(
+                    newStep, { newStep = it }, Modifier.fillMaxWidth().padding(start = 4.dp).heightIn(min = 44.dp),
+                    placeholder = { Text("+ Schritt") }, singleLine = true, colors = clearColors(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        if (newStep.isNotBlank()) { upd(cur().copy(steps = cur().steps + Step(newStep.trim()))); newStep = "" }
+                    }),
+                )
             }
-            if (arrangeSteps) TextButton(onClick = { arrangeSteps = false }, modifier = Modifier.padding(start = 12.dp)) {
-                Icon(Icons.Rounded.Check, null); Text("Reihenfolge fertig")
+            // 2) Planen: label left, value right in primary, ✕ to clear
+            DetailCard("Planen") {
+                PlanRow(Icons.Rounded.LightMode, "Mein Tag", if (t.inMyDay) "Heute" else null, onClear = { upd(t.copy(myDay = null)) }) {
+                    upd(t.copy(myDay = LocalDate.now().toEpochDay()))
+                }
+                PlanDivider()
+                PlanRow(Icons.Rounded.Event, "Fällig", t.dueDate?.let { relDay(it) }, onClear = { upd(t.copy(due = null)) }) { pick = "due" }
+                PlanDivider()
+                PlanRow(Icons.Rounded.Notifications, "Erinnerung", t.reminder?.let { "${relDay(millisToDate(it))}, ${millisToTime(it).de()}" },
+                    onClear = { upd(t.copy(reminder = null)) }) { askNotif(); pick = "remDate" }
+                PlanDivider()
+                Box {
+                    PlanRow(Icons.Rounded.Repeat, "Wiederholen", com.multiapp.data.RepeatRule.labelOf(t.repeat), onClear = { upd(t.copy(repeat = null)) }) { repeatMenu = true }
+                    DropdownMenu(repeatMenu, { repeatMenu = false }) {
+                        Repeat.entries.forEach { r ->
+                            DropdownMenuItem(text = { Text(r.label) }, onClick = {
+                                repeatMenu = false
+                                upd(cur().copy(repeat = r.key, due = cur().due ?: LocalDate.now().toEpochDay()))
+                            })
+                        }
+                        DropdownMenuItem(text = { Text("Benutzerdefiniert …") }, onClick = { repeatMenu = false; customRepeat = true })
+                    }
+                }
             }
-            OutlinedTextField(
-                newStep, { newStep = it }, Modifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp),
-                placeholder = { Text("+ Schritt hinzufügen") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = {
-                    if (newStep.isNotBlank()) { upd(cur().copy(steps = cur().steps + Step(newStep.trim()))); newStep = "" }
-                }),
+            // 3) Mehr: list, attachments, note
+            DetailCard("Mehr") {
+                Box {
+                    PlanRow(Icons.AutoMirrored.Rounded.List, "Liste", TaskListMeta.label(t.list), clearable = false, onClear = {}) { listMenu = true }
+                    DropdownMenu(listMenu, { listMenu = false }) {
+                        TaskListMeta.all().forEach { l ->
+                            DropdownMenuItem(text = { Text(TaskListMeta.group(l)?.let { "$it › " }.orEmpty() + TaskListMeta.label(l)) }, onClick = { listMenu = false; upd(t.copy(list = l)) })
+                        }
+                    }
+                }
+                PlanDivider()
+                // attachments (picked 5B): photos and files, copied into the app and opened with its own viewers
+                Row(Modifier.padding(horizontal = 2.dp, vertical = 4.dp)) {
+                    Icon(AttachIcon, null, Modifier.padding(top = 10.dp).size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.weight(1f).padding(start = 16.dp)) { AttachmentList(com.multiapp.data.Attachments.taskKey(t.id)) }
+                }
+                PlanDivider()
+                TextField(note, { note = it }, Modifier.fillMaxWidth().heightIn(min = 96.dp), placeholder = { Text("Notiz hinzufügen") }, colors = clearColors())
+            }
+            Text(
+                (if (t.done && t.doneAt != null) "Erledigt ${relDay(millisToDate(t.doneAt))}" else "Erstellt ${relDay(millisToDate(t.created))}"),
+                Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(12.dp))
-            DetailRow(Icons.Rounded.LightMode, if (t.inMyDay) "Zu „Mein Tag“ hinzugefügt" else "Zu „Mein Tag“ hinzufügen", t.inMyDay,
-                onClear = { upd(t.copy(myDay = null)) }) { upd(t.copy(myDay = LocalDate.now().toEpochDay())) }
-            DetailRow(Icons.Rounded.Notifications,
-                t.reminder?.let { "Erinnerung: ${relDay(millisToDate(it))}, ${millisToTime(it).de()}" } ?: "Erinnerung",
-                t.reminder != null, onClear = { upd(t.copy(reminder = null)) }) {
-                askNotif()
-                pick = "remDate"
-            }
-            DetailRow(Icons.Rounded.Event, t.dueDate?.let { "Fällig: ${relDay(it)}" } ?: "Fälligkeitsdatum hinzufügen", t.due != null,
-                onClear = { upd(t.copy(due = null)) }) { pick = "due" }
-            Box {
-                DetailRow(Icons.Rounded.Repeat, com.multiapp.data.RepeatRule.labelOf(t.repeat)?.let { "Wiederholen: $it" } ?: "Wiederholen", t.repeat != null,
-                    onClear = { upd(t.copy(repeat = null)) }) { repeatMenu = true }
-                DropdownMenu(repeatMenu, { repeatMenu = false }) {
-                    Repeat.entries.forEach { r ->
-                        DropdownMenuItem(text = { Text(r.label) }, onClick = {
-                            repeatMenu = false
-                            upd(cur().copy(repeat = r.key, due = cur().due ?: LocalDate.now().toEpochDay()))
-                        })
-                    }
-                    DropdownMenuItem(text = { Text("Benutzerdefiniert …") }, onClick = { repeatMenu = false; customRepeat = true })
-                }
-            }
-            Row {
-                DetailRow(Icons.AutoMirrored.Rounded.List, "Liste: ${TaskListMeta.label(t.list)}", false, onClear = {}) { listMenu = true }
-                DropdownMenu(listMenu, { listMenu = false }) {
-                    TaskListMeta.all().forEach { l ->
-                        DropdownMenuItem(text = { Text(TaskListMeta.group(l)?.let { "$it › " }.orEmpty() + TaskListMeta.label(l)) }, onClick = { listMenu = false; upd(t.copy(list = l)) })
-                    }
-                }
-            }
-            // attachments (picked 5B): photos and files, copied into the app and opened with its own viewers
-            Surface(shape = rs(12), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-                    Icon(AttachIcon, null, Modifier.padding(top = 10.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Column(Modifier.weight(1f).padding(start = 14.dp)) { AttachmentList(com.multiapp.data.Attachments.taskKey(t.id)) }
-                }
-            }
-            OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().padding(top = 8.dp).height(140.dp), placeholder = { Text("Notiz hinzufügen") })
             Spacer(Modifier.height(40.dp))
         }
     }
@@ -1111,16 +1128,32 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
         onDismiss = { customRepeat = false }) { rule -> customRepeat = false; upd(cur().copy(repeat = rule.key(), due = cur().due ?: LocalDate.now().toEpochDay())) }
 }
 
+/** A card of the opened task (picked 6A): rs(18), surfaceContainerLowest, optional small title. */
 @Composable
-private fun DetailRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, onClear: () -> Unit, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = rs(12), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(label, Modifier.weight(1f).padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
-                color = if (active) MaterialTheme.colorScheme.primary else Color.Unspecified)
-            if (active) IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, "Entfernen") }
-        }
+private fun DetailCard(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(rs(18)).background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 10.dp, vertical = 8.dp)) {
+        if (title != null) Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 2.dp))
+        content()
+    }
+}
+
+@Composable
+private fun PlanDivider() = HorizontalDivider(Modifier.padding(start = 46.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
+
+/** One "Planen" row: 52dp, icon, label, the value on the right in primary, ✕ to clear it. */
+@Composable
+private fun PlanRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String?, clearable: Boolean = true,
+                    onClear: () -> Unit, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(24.dp), tint = if (value != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, Modifier.weight(1f).padding(start = 18.dp))
+        Text(value ?: "Hinzufügen", color = if (value != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium, maxLines = 1, modifier = Modifier.padding(start = 8.dp).widthIn(max = 180.dp),
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (value != null && clearable) IconButton(onClick = onClear, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Close, "Entfernen", Modifier.size(18.dp)) }
+        else Spacer(Modifier.width(8.dp))
     }
 }
 

@@ -102,7 +102,7 @@ Tap a topic to open it. The tiles above jump to their topic.
 
 The app opens on one screen that never scrolls: the Heute card on top, then a tile for every area.
 
-- Heute card with today's events, tasks, a pinned note and countdowns. Each part can be switched on or off, or the whole card hidden. It takes at most 40 % of the height; on busy days "+ N weitere" opens the whole day.
+- Heute card with today's events, tasks, a pinned note and countdowns. Each part can be switched on or off, or the whole card hidden. It takes at most 40 % of the height; on busy days "+ N weitere" opens the whole day. Each part has a small header (TERMINE, AUFGABEN, WEITER …); events show their calendar colour, times, countdowns and progress sit in small pills on the right.
 - Tiles for every module, all 14 shown on a new install (the setup asks which you want). You can reorder and hide them (or switch on „Nach Nutzung sortieren“, off by default and asked in the setup), and they always fit on one screen without scrolling; with many tiles the page moves to one more column by itself.
 - Global search across tasks, notes, events and file names.
 - QR and barcode scanner inside the app (camera, torch, from a picture, history; offline): open links, join Wi-Fi, save contacts and events, or keep any code as a note.
@@ -150,7 +150,8 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 - Repeats: daily, weekly, monthly, yearly, every N days/weeks/months, chosen weekdays, with an end date or counted from completion.
 - Tasks can be imported from text or the share menu, and taken over from Google Tasks (Takeout), Todoist, TickTick and any CSV list (see Backup › From other apps). Pasting several lines into the input makes one task per line.
 - Sort each list on its own (important first, due date, A–Z, newest, oldest), share a list as text, and turn a step into its own task.
-- **Habits (Gewohnheiten):** tick once a day or on chosen weekdays, with streak 🔥, best streak and 30-day rate, the last 7 days to fix, and an optional daily reminder with "Erledigt".
+- **Habits (Gewohnheiten):** tick once a day or on chosen weekdays, with streak 🔥, best streak and 30-day rate, the last 7 days to fix, and an optional daily reminder with "Erledigt". Setting "Gewohnheit antippen öffnet": nothing new (default), a full page (streak, record, strength curve, month calendar to tick past days, half-year heatmap) or a simple page (month calendar and longest streaks).
+- A task opens as three cards: title with check, star and steps; "Planen" (Mein Tag, Fällig, Erinnerung, Wiederholen); "Mehr" (Liste, attachments, note); created/done date at the bottom.
 - Long-press selects several tasks: important, share, select all, Papierkorb on top; done, date, list and Mein Tag below.
 - Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 7 days under ⋮ › Papierkorb. ⋮ › Erledigte aufräumen moves all done tasks of the list there at once; optionally they move there by themselves after 90 days.
 
@@ -165,7 +166,7 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 
 Quick notes and checklists that save as you type and can't get lost.
 
-- Notes and checklists with folders, colours, photos and pinning. Everything saves automatically.
+- Notes and checklists with folders, colours, photos and pinning. Everything saves automatically. In dark mode, "Notizfarben im Dunkeln" picks how colours look: Kräftig (bright pastels), Dunkel (dark shades with a thin outline), Streifen (a stripe on the left) or Zart (soft tint, outline and colour dot; default).
 - Search field always at the top. The + button opens a small menu: Notiz, Checkliste, Aus Vorlage, Foto-Notiz.
 - The editor has a toolbar at the bottom: colour, reminder, pin, lock and share.
 - Locked notes are encrypted with their password (AES-256): title, text, checklist, photos and voice memo.

@@ -498,8 +498,6 @@ fun NotesScreen(nav: Nav) {
     }
 }
 
-private fun noteFg(n: Note): Color? = if (n.color > 0) Color(0xFF1A1B21) else null
-
 /** List view: colour strip, title, first line, date. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -537,8 +535,10 @@ private fun NoteCard(n: Note, selected: Boolean = false, selecting: Boolean = fa
     val look = Store.look
     if (look.notesView == 1) { NoteRow(n, selected, selecting, onLong, onClick); return }
     val colored = n.color > 0 && look.noteColors
-    val bg = if (colored) NoteColors[n.color] else MaterialTheme.colorScheme.surfaceContainerLowest
-    val fg = (if (colored) noteFg(n) else null) ?: MaterialTheme.colorScheme.onSurface
+    // light: pastel card; dark: the person's choice of Notizfarben im Dunkeln (picked 1, default Zart)
+    val tone = com.multiapp.ui.noteTone(n.color, MaterialTheme.colorScheme.surfaceContainerLowest, colored)
+    val bg = tone.bg
+    val fg = tone.fg
     val lines = when (look.notePreview) { 0 -> 1; 1 -> 3; else -> Int.MAX_VALUE }
     val big = look.notesView == 2
     // picked: smaller with a frame, the same shrink as every grid (SelShrink)
@@ -546,10 +546,12 @@ private fun NoteCard(n: Note, selected: Boolean = false, selecting: Boolean = fa
     Surface(
         shape = rs(16), color = bg, contentColor = fg,
         modifier = Modifier.fillMaxWidth()
-            .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f), rs(16))
+            .border(if (selected) 2.dp else tone.borderWidth.dp, if (selected) MaterialTheme.colorScheme.primary else tone.border ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f), rs(16))
             .clip(rs(16)).combinedClickable(onClick = onClick, onLongClick = onLong),
     ) {
-        Column {
+        Row(Modifier.height(IntrinsicSize.Min)) {
+        tone.stripe?.let { Box(Modifier.width(6.dp).fillMaxHeight().background(it)) }
+        Column(Modifier.weight(1f)) {
             if (n.image != null && !n.locked) {
                 val path = n.image!!
                 val bmp by produceState<Bitmap?>(null, path) { value = withContext(Dispatchers.IO) { NotePhotos.load(n.id, path, 720) } }
@@ -577,9 +579,13 @@ private fun NoteCard(n: Note, selected: Boolean = false, selecting: Boolean = fa
                     }
                     else -> Text(n.body, color = sub, style = if (big) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 }
-                Text(relDay(millisToDate(n.modified)) + (n.folder?.let { " · $it" } ?: ""), color = sub.copy(alpha = .6f),
-                    style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    tone.dot?.let { Box(Modifier.padding(end = 6.dp).size(10.dp).clip(CircleShape).background(it)) }
+                    Text(relDay(millisToDate(n.modified)) + (n.folder?.let { " · $it" } ?: ""), color = sub.copy(alpha = .6f),
+                        style = MaterialTheme.typography.labelSmall)
+                }
             }
+        }
         }
     }
     }
@@ -680,8 +686,9 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         if (uris.isNotEmpty()) photoScope.launch { addPhotos(withContext(Dispatchers.IO) { uris.mapNotNull { NotePhotos.import(ctx, it) } }) }
     }
 
-    val bg = if (n.color > 0) NoteColors[n.color] else MaterialTheme.colorScheme.surface
-    val fg = noteFg(n) ?: MaterialTheme.colorScheme.onSurface
+    val tone = com.multiapp.ui.noteTone(n.color, MaterialTheme.colorScheme.surface)
+    val bg = tone.bg
+    val fg = tone.fg
     val fieldColors = TextFieldDefaults.colors(
         focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
@@ -816,6 +823,8 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
     ) { pad ->
         val noteScroll = rememberScrollState()
         Column(Modifier.padding(pad).fillMaxSize().reorderViewport(reorder).verticalScroll(noteScroll)) {
+            // "Streifen" in dark mode: the note's colour as a thin bar under the top bar
+            tone.stripe?.let { Box(Modifier.fillMaxWidth().height(4.dp).background(it)) }
             if (palette) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     NoteColors.forEachIndexed { i, c ->

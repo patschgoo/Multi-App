@@ -137,6 +137,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.unit.sp
 import com.multiapp.data.StartArrangement
@@ -798,6 +799,13 @@ private fun CappedLines(lines: List<CardLine>, modifier: Modifier = Modifier, mo
     }
 }
 
+/** small pill on the right of a Heute-card row: time, countdown or progress */
+@Composable
+private fun CardPill(text: String, onP: Color, bold: Boolean = false) {
+    Text(text, color = onP, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+        modifier = Modifier.padding(start = 8.dp).clip(rs(11)).background(onP.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 3.dp))
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiapp.data.Countdown.Item>, nav: Nav, modifier: Modifier = Modifier,
@@ -830,10 +838,9 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
             countdown.map { c ->
                 CardLine {
                     Row(Modifier.fillMaxWidth().clickable { nav.open(Mod.KALENDER) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("⏳", modifier = Modifier.width(24.dp))
-                        Text(c.ev.title, Modifier.weight(1f), color = onP, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(c.label, color = onP, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(start = 8.dp).clip(rs(10)).background(onP.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 2.dp))
+                        Icon(Icons.Rounded.HourglassTop, null, tint = onP.copy(alpha = .85f), modifier = Modifier.padding(end = 8.dp).size(20.dp))
+                        Text(c.ev.title, Modifier.weight(1f), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        CardPill(c.label, onP, bold = true)
                     }
                 }
             }
@@ -850,9 +857,14 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
             }) else events.map { e ->
                 CardLine {
                     Row(Modifier.fillMaxWidth().clickable { nav.open(Mod.KALENDER) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (e.allDay) "Ganzt." else millisToTime(e.begin).de(), color = onP.copy(alpha = .8f),
-                            modifier = Modifier.width(56.dp), style = MaterialTheme.typography.bodyMedium)
-                        Text(e.title, color = onP, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // calendar colour bar instead of the time column; time as a pill on the right
+                        Box(Modifier.width(28.dp)) {
+                            Box(Modifier.size(width = 4.dp, height = 20.dp).clip(RoundedCornerShape(2.dp))
+                                .background(if (e.color != 0) Color(e.color or 0xFF000000.toInt()) else onP)
+                                .border(1.dp, onP.copy(alpha = .3f), RoundedCornerShape(2.dp)))
+                        }
+                        Text(e.title, Modifier.weight(1f), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        CardPill(if (e.allDay) "Ganzt." else millisToTime(e.begin).de(), onP)
                     }
                 }
             }
@@ -867,8 +879,11 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                     Box {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()
                             .combinedClickable(onClick = { nav.open(Mod.AUFGABEN) }, onLongClick = { m = true })) {
-                            RoundCheck(false, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis())) }
-                            Text(t.title, color = onP, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Box(Modifier.width(28.dp)) {
+                                RoundCheck(false, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis())) }
+                            }
+                            Text(t.title, Modifier.weight(1f), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (t.important) Icon(Icons.Rounded.Star, "Wichtig", tint = onP.copy(alpha = .85f), modifier = Modifier.size(16.dp))
                         }
                         androidx.compose.material3.DropdownMenu(m, { m = false }) {
                             androidx.compose.material3.DropdownMenuItem(text = { Text("Erledigt") }, leadingIcon = { Icon(Icons.Rounded.TaskAlt, null) }, onClick = {
@@ -891,10 +906,10 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                 CardLine {
                     Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { nav.open(Mod.DATEIEN, "open:${r.path}") }.padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (r.kind == "comic") "💬" else "📖", modifier = Modifier.width(24.dp))
-                        Text(r.title, Modifier.weight(1f), color = onP, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${(r.progress * 100).toInt()} %", color = onP, style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(start = 8.dp).clip(rs(10)).background(onP.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 2.dp))
+                        Icon(if (r.kind == "comic") Icons.Rounded.ChatBubble else Icons.AutoMirrored.Rounded.MenuBook, null,
+                            tint = onP.copy(alpha = .85f), modifier = Modifier.padding(end = 8.dp).size(20.dp))
+                        Text(r.title, Modifier.weight(1f), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        CardPill("${(r.progress * 100).toInt()} %", onP)
                     }
                 }
             }
@@ -915,9 +930,13 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
             })
         }),
     )
+    val heads = mapOf("cd" to "COUNTDOWN", "ev" to "TERMINE", "tk" to "AUFGABEN", "rd" to "WEITER", "nt" to "NOTIZ")
     val lines = buildList {
-        look.cardOrder.mapNotNull { k -> parts[k]?.takeIf { it.first }?.second?.invoke() }.filter { it.isNotEmpty() }.forEachIndexed { i, part ->
-            if (i > 0) add(CardLine(counts = false) { HorizontalDivider(Modifier.padding(vertical = 10.dp), color = onP.copy(alpha = .3f)) })
+        look.cardOrder.mapNotNull { k -> parts[k]?.takeIf { it.first }?.second?.invoke()?.let { k to it } }.filter { it.second.isNotEmpty() }.forEachIndexed { i, (k, part) ->
+            if (i > 0) add(CardLine(counts = false) { HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 6.dp), thickness = 0.5.dp, color = onP.copy(alpha = .2f)) })
+            heads[k]?.let { h -> add(CardLine(counts = false) {
+                Text(h, color = onP.copy(alpha = .7f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 4.dp))
+            }) }
             addAll(part)
         }
     }

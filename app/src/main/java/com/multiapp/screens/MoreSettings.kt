@@ -134,6 +134,9 @@ fun TasksPrefs() {
     PrefChoice("Nach links wischen", "Auf einer Aufgabe in der Liste", names, keys.indexOf(p.taskSwipeLeft).coerceAtLeast(0), def = keys.indexOf(d.taskSwipeLeft)) {
         setPrefs(Store.prefs.copy(taskSwipeLeft = keys[it]))
     }
+    // Gewohnheiten: what tapping a habit opens (picked 7: today is the default, both pages selectable)
+    PrefChoice("Gewohnheit antippen öffnet", "In Aufgaben › Gewohnheiten", listOf("Nichts Neues", "Ausführliche Seite", "Einfache Seite"),
+        Store.look.habitTap, def = com.multiapp.data.Look().habitTap) { setLook(Store.look.copy(habitTap = it)) }
 }
 
 @Composable
@@ -147,6 +150,16 @@ fun NotesPrefs() {
     Label("Vorschau")
     ChoiceRow(listOf("1 Zeile", "3 Zeilen", "Alles"), l.notePreview) { setLook(l.copy(notePreview = it)) }
     PrefSwitch("Farben der Notizen", "Aus: alle Karten in der neutralen Farbe", l.noteColors, def = com.multiapp.data.Look().noteColors) { setLook(l.copy(noteColors = it)) }
+    if (l.noteColors) {
+        Label("Notizfarben im Dunkeln")
+        ChoiceRow(com.multiapp.ui.NoteDarkNames, l.noteDark) { setLook(Store.look.copy(noteDark = it)) }
+        Text(when (l.noteDark) {
+            0 -> "Helle Pastellfarben wie im hellen Modus"
+            1 -> "Dunkle Töne derselben Farben mit dünnem Rand"
+            2 -> "Karte bleibt dunkel, die Farbe als Streifen links"
+            else -> "Zarter Farbton mit Rand und Farbpunkt vor dem Datum"
+        }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     Label("Sortieren")
     ChoiceRow(listOf("Geändert", "Erstellt", "A–Z"), l.noteSort) { setLook(l.copy(noteSort = it)) }
 }

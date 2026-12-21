@@ -131,6 +131,45 @@ object HabitMath {
         return if (due == 0) 0f else done.toFloat() / due
     }
 
+    /**
+     * "Stärke" like Loop Habit Tracker: a slowly moving score 0..1 over the due days (paused days skipped).
+     * Returns the value for every day from [from] to [today].
+     */
+    fun strengthSeries(h: Habit, from: LocalDate, today: LocalDate = LocalDate.now()): List<Float> {
+        val start = LocalDate.ofEpochDay(minOf(h.created, h.done.minOrNull() ?: h.created))
+        var s = 0f
+        val out = ArrayList<Float>()
+        var d = start
+        var guard = 0
+        while (!d.isAfter(today) && guard++ < 20000) {
+            val counts = !h.pausedOn(d) && (h.due(d) || h.doneOn(d)) && !(d == today && !h.doneOn(d))
+            if (counts) s = s * .95f + (if (h.doneOn(d)) .05f else 0f)
+            if (!d.isBefore(from)) out.add(s)
+            d = d.plusDays(1)
+        }
+        // days before the habit existed show as 0
+        val missing = (today.toEpochDay() - from.toEpochDay() + 1).toInt() - out.size
+        return if (missing > 0) List(missing) { 0f } + out else out
+    }
+
+    fun strength(h: Habit, today: LocalDate = LocalDate.now()): Float = strengthSeries(h, today, today).lastOrNull() ?: 0f
+
+    /** The longest runs, longest first: (length, first day, last day). */
+    fun bestRuns(h: Habit, today: LocalDate = LocalDate.now(), top: Int = 3): List<Triple<Int, LocalDate, LocalDate>> {
+        val start = LocalDate.ofEpochDay(minOf(h.created, h.done.minOrNull() ?: h.created))
+        val runs = ArrayList<Triple<Int, LocalDate, LocalDate>>()
+        var cur = 0; var first: LocalDate? = null; var last: LocalDate? = null
+        var d = start
+        var guard = 0
+        while (!d.isAfter(today) && guard++ < 20000) {
+            if (h.doneOn(d)) { if (cur == 0) first = d; cur++; last = d }
+            else if (h.due(d) && d != today && !h.pausedOn(d)) { if (cur > 0) runs.add(Triple(cur, first!!, last!!)); cur = 0 }
+            d = d.plusDays(1)
+        }
+        if (cur > 0) runs.add(Triple(cur, first!!, last!!))
+        return runs.sortedByDescending { it.first }.take(top)
+    }
+
     fun toggle(h: Habit, d: LocalDate): Habit {
         val e = d.toEpochDay()
         return h.copy(done = if (e in h.done) h.done - e else h.done + e)

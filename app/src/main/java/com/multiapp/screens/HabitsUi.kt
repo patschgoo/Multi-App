@@ -58,6 +58,9 @@ object HabitSel {
 fun HabitsPane(modifier: Modifier, onEdit: (Habit) -> Unit) {
     val ctx = LocalContext.current
     val today = LocalDate.now()
+    // picked 7: tapping can open a detail page (Einstellungen › Aufgaben › Gewohnheit antippen öffnet)
+    var detail by remember { mutableStateOf<Long?>(null) }
+    detail?.let { id -> Store.habits.firstOrNull { it.id == id }?.let { h -> HabitDetail(h, full = Store.look.habitTap == 1, onEdit = { detail = null; onEdit(h) }) { detail = null } } }
     val list = Store.habits.sortedWith(compareBy<Habit>({ it.paused }, { !it.due(today) || it.doneOn(today) }, { it.name.lowercase() }))
     LazyColumn(modifier, contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp)) {
         if (list.isEmpty()) item {
@@ -68,7 +71,7 @@ fun HabitsPane(modifier: Modifier, onEdit: (Habit) -> Unit) {
             val done = list.count { !it.paused && it.due(today) && it.doneOn(today) }
             com.multiapp.ui.SectionHeader(if (due == 0) "Heute ist nichts fällig" else "Heute $done von $due erledigt")
         }
-        items(list, key = { it.id }) { h -> HabitCard(h, today, Modifier.listMove(this), { Habits.toggleToday(ctx, h.id, it) }) { if (HabitSel.on) HabitSel.toggle(h.id) else onEdit(h) } }
+        items(list, key = { it.id }) { h -> HabitCard(h, today, Modifier.listMove(this), { Habits.toggleToday(ctx, h.id, it) }) { if (HabitSel.on) HabitSel.toggle(h.id) else if (Store.look.habitTap == 0) onEdit(h) else detail = h.id } }
     }
 }
 
@@ -234,4 +237,4 @@ fun HabitDialog(start: Habit, onDone: () -> Unit) {
 }
 
 /** Dark text/ticks on light habit colours, white on dark ones. */
-private fun onColor(c: Color): Color = if (c.luminance() > 0.5f) Color(0xFF1A1B21) else Color.White
+internal fun onColor(c: Color): Color = if (c.luminance() > 0.5f) Color(0xFF1A1B21) else Color.White
