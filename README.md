@@ -330,7 +330,8 @@ A private safe for photos and files.
 - Add from the picker or from Dateien, then delete the originals so they leave the gallery. Deleted originals don't go to the normal Papierkorb: they stay encrypted for 30 days under "Gelöscht" inside the safe and can be put back where they were.
 - Pictures are shown inside the safe; other files open from a short-lived copy that is deleted when the safe closes.
 - Closes itself after 30 seconds in the background or when the app lock locks.
-- Not part of the normal backup: "Tresor sichern" saves it, still encrypted, to move it to a new phone.
+- Part of the backup and of "Neues Handy", still encrypted; it opens on the new phone with your Tresor password. If the phone already has a Tresor, restore asks whether to keep yours or take the backup's (yours is kept until the new one has been opened once).
+- "Tresor sichern" saves it on its own. "Tresor wiederherstellen" only goes into an empty Tresor; the file is fully unpacked and checked first, so your current Tresor is never touched by a broken file.
 
 </details>
 
@@ -361,7 +362,7 @@ All photos and videos on the phone, offline, like Google Gallery.
 
 Your tasks, notes, events and settings in one file, by hand or automatically.
 
-- **One file:** tasks, notes with photos and earlier versions, offline events, templates and settings in one ZIP, optionally password-protected (AES-256, no size limit). Attachments of events and tasks are included while "Anhänge mitsichern" is on. The lock is not included. Restore from any file, including from Google Drive.
+- **One file:** tasks, notes with photos and earlier versions, offline events, templates and settings in one ZIP, optionally password-protected (AES-256, no size limit). Attachments of events and tasks are included while "Anhänge mitsichern" is on. Also the library, reading positions, playlists, document tags, recently opened, QR history and the Tresor (encrypted); "Was mitkommt" lists them. The lock is not included. Restore from any file, including from Google Drive. Tasks, notes and events are replaced; library, positions, playlists and QR history are merged (what is on the phone stays, missing entries are added). Attachments of phone-calendar events find their event again after a move.
 - **New phone:** Einstellungen › Sicherung › **Neues Handy** packs Multi-App itself (the APK) and all your data into one file, password-protected by default. Send it by Quick Share, Bluetooth, cable, USB stick or mail, no internet needed. On the new phone, tap the APK inside the file to install, then pick the same file under "Aus Sicherung wiederherstellen" at the first start. The lock and Android permissions are set up again there. Other apps' data can't be taken along this way, because Android keeps each app's data private; use Android's own "Copy apps & data" when setting up the new phone for those.
 - **From other apps:** Einstellungen › Sicherung › **Aus anderer App übernehmen** (also in ⋮ of Notes and Tasks) reads the export or backup file of another app, shows what is in it, and takes it over, offline. Notes and tasks that are already there are skipped, so importing twice is safe.
 
@@ -379,14 +380,14 @@ Your tasks, notes, events and settings in one file, by hand or automatically.
   | Notion, Obsidian | Markdown ZIP or folder | one note per page, folders, `- [ ]` checklists |
 
   Microsoft To Do has no export file (share a list as text into "Aus Text importieren"), and Samsung Notes only shares PDF or text.
-- **Daily safety copies:** the app keeps the last 7 days on the phone (Einstellungen › Sicherung › Frühere Stände). If the data file is ever damaged, the app offers the last good state at start instead of starting empty.
+- **Daily safety copies:** the app keeps the last 7 days on the phone (Einstellungen › Sicherung › Frühere Stände). If the data file is ever damaged, the app offers the last good state at start instead of starting empty. Side files (library, positions, playlists and so on) are saved safely too; a damaged one loads its last good state and is kept aside, never overwritten empty.
 - **No Google cloud backup:** app data stays out of Android's Google backup; a direct phone-to-phone transfer still takes it along.
 - **Backup jobs** for app data and chosen folders. Targets:
   - Google Drive, Dropbox or OneDrive (one ZIP via their apps)
   - a folder (SD card, USB stick, Nextcloud app; mirrored)
   - a server (SFTP/SMB/FTP/WebDAV; mirrored)
 
-  Jobs run by hand, daily or weekly, optionally only on Wi-Fi. Mirroring never deletes anything at the target. A new backup is built and checked before it replaces the old one.
+  Jobs run by hand, daily or weekly, optionally only on Wi-Fi. Mirroring never deletes anything at the target. A new backup is uploaded under a new name and its size checked before it replaces the old one; the previous one stays as `Multi-App-Sicherung.vorher.zip`. If the target can't rename, the job says so.
 
 </details>
 

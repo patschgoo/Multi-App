@@ -38,6 +38,13 @@ object QrScanner {
         }
     }
 
+    /** Reads the history again (after a Sicherung was merged into it). Main thread. */
+    fun reloadHistory(ctx: android.content.Context) {
+        history.clear()
+        loaded = false
+        loadHistory(ctx)
+    }
+
     private fun saveHistory(ctx: android.content.Context) {
         val a = org.json.JSONArray(history.map { org.json.JSONObject().put("r", it.raw).put("k", it.kind).put("t", it.time) })
         ctx.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString("history", a.toString()).apply()

@@ -40,6 +40,8 @@ interface Remote : AutoCloseable {
     fun upload(input: InputStream, path: String, progress: (Long) -> Unit)
     fun mkdir(path: String)
     fun delete(f: RFile)
+    /** Renames a file in the same folder; the target name must not exist yet. */
+    fun rename(from: String, to: String)
 
     companion object {
         /**
@@ -126,6 +128,7 @@ class SftpRemote private constructor(private val session: com.jcraft.jsch.Sessio
     override fun upload(input: InputStream, path: String, progress: (Long) -> Unit) = ch.put(input, path, mon(progress))
     override fun mkdir(path: String) = ch.mkdir(path)
     override fun delete(f: RFile) { if (f.dir) ch.rmdir(f.path) else ch.rm(f.path) }
+    override fun rename(from: String, to: String) = ch.rename(from, to)
     override fun close() { runCatching { ch.disconnect() }; runCatching { session.disconnect() } }
 }
 
@@ -176,6 +179,7 @@ class FtpRemote(c: ServerConf, pw: String) : Remote {
     }
     override fun mkdir(path: String) { if (!ftp.makeDirectory(path)) error(ftp.replyString.trim()) }
     override fun delete(f: RFile) { if (!(if (f.dir) ftp.removeDirectory(f.path) else ftp.deleteFile(f.path))) error(ftp.replyString.trim()) }
+    override fun rename(from: String, to: String) { if (!ftp.rename(from, to)) error(ftp.replyString.trim()) }
     override fun close() { runCatching { ftp.logout() }; runCatching { ftp.disconnect() } }
 }
 
@@ -208,6 +212,10 @@ class SmbRemote(c: ServerConf, pw: String) : Remote {
     }
     override fun mkdir(path: String) = share.mkdir(p(path))
     override fun delete(f: RFile) { if (f.dir) share.rmdir(p(f.path), true) else share.rm(p(f.path)) }
+    override fun rename(from: String, to: String) {
+        share.open(p(from), EnumSet.of(AccessMask.DELETE, AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null)
+            .use { it.rename(p(to)) }
+    }
     override fun close() { runCatching { share.close() }; runCatching { session.close() }; runCatching { conn.close() }; runCatching { client.close() } }
 }
 
@@ -273,5 +281,9 @@ class DavRemote(c: ServerConf, pw: String) : Remote {
 
     override fun mkdir(path: String) { http.newCall(req(path).method("MKCOL", null).build()).execute().use { if (!it.isSuccessful) error("Server antwortet ${it.code}") } }
     override fun delete(f: RFile) { http.newCall(req(f.path).delete().build()).execute().use { if (!it.isSuccessful) error("Server antwortet ${it.code}") } }
+    override fun rename(from: String, to: String) {
+        http.newCall(req(from).header("Destination", url(to)).header("Overwrite", "F").method("MOVE", null).build()).execute()
+            .use { if (!it.isSuccessful) error("Server antwortet ${it.code}") }
+    }
     override fun close() {}
 }

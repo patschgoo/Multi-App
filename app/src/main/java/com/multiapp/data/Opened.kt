@@ -22,14 +22,12 @@ object Opened {
     var all by mutableStateOf<Map<String, Long>>(emptyMap())
         private set
 
+    @Synchronized
     fun load(ctx: Context) {
         if (file != null) return
         val f = File(ctx.filesDir, "opened.json")
         file = f
-        all = runCatching {
-            val o = JSONObject(f.readText())
-            o.keys().asSequence().associateWith { o.optLong(it) }
-        }.getOrDefault(emptyMap())
+        all = SideFiles.readObject(f, "Zuletzt geöffnet", ctx)?.let { o -> o.keys().asSequence().associateWith { o.optLong(it) } } ?: emptyMap()
     }
 
     /** Records that [f] was opened now (documents also go to the Dokumente overview). */
@@ -56,6 +54,10 @@ object Opened {
     private fun save() {
         val f = file ?: return
         val text = JSONObject(all).toString()
-        io.execute { runCatching { val t = File(f.parentFile, f.name + ".tmp"); t.writeText(text); t.renameTo(f) } }
+        io.execute { SideFiles.write(f, text) }
     }
+
+    /** Reads opened.json again (after a Sicherung was merged into it). */
+    @Synchronized
+    fun reload(ctx: Context) { file = null; load(ctx) }
 }

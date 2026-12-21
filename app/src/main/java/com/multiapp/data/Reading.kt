@@ -87,7 +87,7 @@ object Reading {
         if (file != null) return
         cacheDir = ctx.cacheDir
         val f = File(ctx.filesDir, "reading.json").also { file = it }
-        val o = runCatching { JSONObject(f.readText()) }.getOrNull() ?: return
+        val o = SideFiles.readObject(f, "Lese-Positionen", ctx) ?: return
         prefs = ReaderPrefs.from(o.optJSONObject("prefs"))
         o.optJSONObject("series")?.let { s -> s.keys().forEach { k -> series[k] = s.optString(k) } }
         o.optJSONArray("items")?.let { a ->
@@ -180,7 +180,18 @@ object Reading {
         version++
         val f = file ?: return
         val json = snapshot()
-        io.execute { runCatching { val tmp = File(f.path + ".tmp"); tmp.writeText(json); if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) } } }
+        io.execute { SideFiles.write(f, json) }
+    }
+
+    /** Reads reading.json again (after a Sicherung was merged into it). */
+    @Synchronized
+    fun reload(ctx: Context) {
+        file = null
+        states.clear()
+        series.clear()
+        prefs = ReaderPrefs()
+        load(ctx)
+        version++
     }
 
     @Synchronized

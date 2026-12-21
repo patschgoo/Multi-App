@@ -71,7 +71,9 @@ object PhoneMove {
         Multi-App: Umzug auf ein neues Handy (Version $version)
 
         Diese Datei enthält Multi-App selbst und alle deine Daten: Aufgaben, Notizen mit Fotos,
-        Termine im Multi-App-Kalender, Vorlagen, Server und Einstellungen.
+        Termine im Multi-App-Kalender, Vorlagen, Server, Einstellungen, Bibliothek (Regale, Favoriten),
+        Lese-Positionen, Playlists, Dokumente-Schlagwörter, QR-Verlauf und den Tresor.
+        Der Tresor bleibt verschlüsselt und öffnet sich auf dem neuen Handy mit deinem Tresor-Passwort.
 
         So geht's auf dem neuen Handy:
         1. Diese ZIP-Datei öffnen, z. B. in der App „Dateien“, und „$APK“ antippen.

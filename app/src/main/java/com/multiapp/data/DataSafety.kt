@@ -109,3 +109,95 @@ object TaskCleanup {
         return tasks.filter { it.done && it.doneAt != null && it.doneAt < cut }
     }
 }
+
+/**
+ * The smaller data files next to data.json (Bibliothek, Lese-Positionen, Musik, Dokumente, Zuletzt geöffnet …), p17 3A:
+ * written like data.json ([SafeFile.write]: temp file, flushed, renamed), and a file that can't be read is never
+ * written over with an empty state: it is kept aside as "<name>.broken-…" and the last good state ("<name>.good",
+ * copied each time the file was read fine) is loaded instead.
+ */
+object SideFiles {
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "sidefiles").apply { isDaemon = true } }
+
+    /** Says once that a file was damaged (on the main thread, as a short message). */
+    private fun tell(ctx: android.content.Context?, label: String, recovered: Boolean) {
+        val c = ctx?.applicationContext ?: return
+        val text = if (recovered) "$label-Daten waren beschädigt. Der letzte gute Stand wurde geladen."
+        else "$label-Daten waren beschädigt und wurden beiseitegelegt."
+        android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { android.widget.Toast.makeText(c, text, android.widget.Toast.LENGTH_LONG).show() } }
+    }
+
+    fun good(f: File) = File(f.absoluteFile.parentFile, f.name + ".good")
+
+    /** Reads [f] as a JSON object; null when there is no file (or nothing could be recovered). */
+    fun readObject(f: File, label: String, ctx: android.content.Context? = null): org.json.JSONObject? = read(f, label, ctx) { org.json.JSONObject(it) }
+
+    /** Reads [f] as a JSON array; null when there is no file (or nothing could be recovered). */
+    fun readArray(f: File, label: String, ctx: android.content.Context? = null): org.json.JSONArray? = read(f, label, ctx) { org.json.JSONArray(it) }
+
+    private fun <T> read(f: File, label: String, ctx: android.content.Context?, parse: (String) -> T): T? {
+        if (!f.exists()) return null
+        runCatching { parse(f.readText()) }.getOrNull()?.let { v ->
+            // the copy of a good state is made in the background, it is only needed when the file breaks later
+            io.execute { runCatching { SafeFile.copy(f, good(f)) } }
+            return v
+        }
+        SafeFile.keepBroken(f)
+        val g = good(f)
+        val back = if (g.exists()) runCatching { parse(g.readText()) }.getOrNull() else null
+        if (back != null) runCatching { SafeFile.copy(g, f) }
+        tell(ctx, label, back != null)
+        return back
+    }
+
+    /** Writes [text] to [f] crash-safely. Errors leave the old file as it was. */
+    fun write(f: File, text: String) { runCatching { SafeFile.write(f, text.toByteArray()) } }
+}
+
+/**
+ * Merging a file from a Sicherung into the one on the phone (p17 2A): what is on the phone stays, what only the
+ * Sicherung has is added. Objects are merged key by key; lists of objects are matched by their id field
+ * ([ID_KEYS]), other lists by value. Pure (unit-tested).
+ */
+object JsonMerge {
+    private val ID_KEYS = listOf("u", "p", "path", "name", "id", "r")
+
+    fun merge(phone: Any?, backup: Any?): Any? = when {
+        phone == null || phone == org.json.JSONObject.NULL -> backup
+        backup == null || backup == org.json.JSONObject.NULL -> phone
+        phone is org.json.JSONObject && backup is org.json.JSONObject -> {
+            val out = org.json.JSONObject(phone.toString())
+            backup.keys().forEach { k -> out.put(k, merge(if (phone.has(k)) phone.get(k) else null, backup.get(k))) }
+            out
+        }
+        phone is org.json.JSONArray && backup is org.json.JSONArray -> mergeArrays(phone, backup)
+        else -> phone
+    }
+
+    private fun idOf(o: Any?): String? {
+        if (o !is org.json.JSONObject) return o?.toString()
+        val k = ID_KEYS.firstOrNull { o.has(it) } ?: return o.toString()
+        return k + "=" + o.opt(k)
+    }
+
+    private fun mergeArrays(phone: org.json.JSONArray, backup: org.json.JSONArray): org.json.JSONArray {
+        val out = org.json.JSONArray()
+        val seen = HashMap<String, Int>()
+        for (i in 0 until phone.length()) { val v = phone.get(i); idOf(v)?.let { seen[it] = out.length() }; out.put(v) }
+        for (i in 0 until backup.length()) {
+            val v = backup.get(i)
+            val id = idOf(v)
+            val at = id?.let { seen[it] }
+            if (at == null) { id?.let { seen[it] = out.length() }; out.put(v) }
+            else if (v is org.json.JSONObject && out.get(at) is org.json.JSONObject) out.put(at, merge(out.get(at), v))
+        }
+        return out
+    }
+
+    /** Merges two JSON texts (object or array); the phone text wins when the backup can't be read. */
+    fun mergeText(phone: String?, backup: String): String {
+        val b = runCatching { org.json.JSONTokener(backup).nextValue() }.getOrNull() ?: return phone ?: backup
+        val p = phone?.let { runCatching { org.json.JSONTokener(it).nextValue() }.getOrNull() }
+        return merge(p, b).toString()
+    }
+}

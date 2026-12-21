@@ -174,10 +174,16 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     val restoreFrom = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? ->
         if (u != null) scope.launch {
             busy = "Tresor wird wiederhergestellt …"
-            val ok = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(u)?.use { Safe.importZip(ctx, it) } ?: false }.getOrDefault(false) }
+            val r = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(u)?.use { Safe.importZip(ctx, it) } ?: Safe.Import.NOT_TRESOR }.getOrDefault(Safe.Import.INCOMPLETE) }
             busy = null
             exists = Safe.exists(ctx)
-            toast(ctx, if (ok) "Tresor wiederhergestellt. Mit dem Passwort dieses Tresors öffnen." else "Das ist keine Tresor-Sicherung")
+            when (r) {
+                Safe.Import.OK -> toast(ctx, "Tresor wiederhergestellt. Mit dem Passwort dieses Tresors öffnen.")
+                Safe.Import.NOT_TRESOR -> toast(ctx, "Das ist keine Tresor-Sicherung")
+                // p17 5B: only into an empty Tresor
+                Safe.Import.NOT_EMPTY -> dialog = "notEmpty"
+                Safe.Import.INCOMPLETE -> toast(ctx, "Wiederherstellen fehlgeschlagen (Datei unvollständig oder Speicher voll). Dein bisheriger Tresor ist unverändert.")
+            }
         }
     }
 
@@ -395,10 +401,15 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         "wipe" -> ConfirmDialog("Ganzen Tresor löschen?", "Alle Dateien im Tresor werden endgültig gelöscht. Das geht auch ohne Passwort (falls du es vergessen hast).", onDismiss = { dialog = "" }) {
             Safe.wipe(ctx); exists = false
         }
-        "restore" -> ConfirmDialog("Tresor wiederherstellen?", "Eine Tresor-Sicherung ersetzt den Tresor auf diesem Handy" +
-            if (exists) " mit allen Dateien darin." else ".", confirm = "Datei wählen", onDismiss = { dialog = "" }) {
-            restoreFrom.launch(arrayOf("application/zip", "application/octet-stream"))
+        "restore" -> {
+            val n = remember { Safe.fileCount(ctx) }
+            if (n > 0) NotEmptyDialog(n, onBackup = { dialog = ""; backupTo.launch("Multi-App-Tresor-${LocalDate.now()}.zip") }) { dialog = "" }
+            else ConfirmDialog("Tresor wiederherstellen?", "Eine Tresor-Sicherung kommt in deinen leeren Tresor. Sie öffnet sich mit dem Passwort, das sie hatte.",
+                confirm = "Datei wählen", onDismiss = { dialog = "" }) {
+                restoreFrom.launch(arrayOf("application/zip", "application/octet-stream"))
+            }
         }
+        "notEmpty" -> NotEmptyDialog(remember { Safe.fileCount(ctx) }, onBackup = { dialog = ""; backupTo.launch("Multi-App-Tresor-${LocalDate.now()}.zip") }) { dialog = "" }
         "pw" -> PasswordDialog("Neues Tresor-Passwort", confirm = true, onDismiss = { dialog = "" }) { pw ->
             dialog = ""
             scope.launch {
@@ -524,3 +535,13 @@ private fun SafeViewer(item: Safe.Item, onDismiss: () -> Unit) {
             dismissButton = { TextButton(onClick = { rename = false }) { Text("Abbrechen") } })
     }
 }
+
+/** p17 5B: a Tresor file can only be restored into an empty Tresor. */
+@Composable
+private fun NotEmptyDialog(count: Int, onBackup: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Tresor ist nicht leer") },
+    text = { Text("Leere zuerst deinen Tresor ($count ${if (count == 1) "Datei" else "Dateien"}) oder sichere ihn, dann kannst du die Datei wiederherstellen.") },
+    confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+    dismissButton = { TextButton(onClick = onBackup) { Text("Tresor sichern") } },
+)

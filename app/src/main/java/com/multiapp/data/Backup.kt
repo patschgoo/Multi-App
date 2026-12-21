@@ -21,6 +21,13 @@ object Backup {
     private const val VERSIONS = "multiapp-versions.json"
     private const val SETTINGS = "multiapp-settings.json"
     private const val IMAGES = "images/"
+    /** Smaller data files next to data.json (p17 2A), merged into the phone's ones on restore. */
+    private const val EXTRA = "extra/"
+    /** The Tresor, as it is on the phone: encrypted, opened by its own password (p17 1A). */
+    private const val TRESOR = "tresor/"
+    /** filesDir files that go along as [EXTRA] entries; "qr-history.json" is the QR history from its preferences. */
+    val EXTRAS = listOf("library.json", "reading.json", "audio.json", "docs.json", "opened.json", "tool_recent.json", "music_last.json")
+    const val QR_HISTORY = "qr-history.json"
     /** Old protected backups (ENC1) are decrypted in memory; anything bigger is not one of ours. */
     private const val MAX_ENCRYPTED = 256L * 1024 * 1024
 
@@ -35,7 +42,16 @@ object Backup {
      * A backup that was read: the app data, the note history and the phone settings (when the backup has them),
      * and the note photos unpacked into the folder [images] (null when not unpacked).
      */
-    class Content(val json: String, val versions: String?, val settings: String?, val images: File?)
+    class Content(
+        val json: String, val versions: String?, val settings: String?, val images: File?,
+        /** extra data files by name ([EXTRAS], [QR_HISTORY]) */
+        val extras: Map<String, String> = emptyMap(),
+        /** the Tresor unpacked into the cache (null = the backup has none) */
+        val tresor: File? = null,
+    ) {
+        /** encrypted files of the Tresor in this backup */
+        val tresorFiles: Int get() = tresor?.listFiles()?.count { it.isFile && Regex("""\d+\.bin""").matches(it.name) } ?: 0
+    }
 
     /** Writes the backup (encrypted when [pw] is given); returns how many notes and tasks it holds. */
     fun export(ctx: Context, uri: Uri, pw: String? = null): String {
@@ -54,6 +70,38 @@ object Backup {
 
     fun summary(pw: String?) = "${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben" + if (pw.isNullOrEmpty()) "" else ", mit Passwort"
 
+    /** One part of the Sicherung, as listed in Einstellungen › Sicherung (p17 2A). */
+    data class Part(val icon: String, val text: String, val count: String)
+
+    /** What the next Sicherung holds, with counts. Reads files: call off the main thread. */
+    fun parts(ctx: Context): List<Part> {
+        fun obj(n: String) = File(ctx.filesDir, n).takeIf { it.isFile }?.let { runCatching { org.json.JSONObject(it.readText()) }.getOrNull() }
+        val out = mutableListOf(Part("checklist", "Notizen, Aufgaben, Termine", "${Store.notes.size} · ${Store.tasks.size}"))
+        obj("library.json")?.optJSONObject("user")?.let { u ->
+            out += Part("auto_stories", "Bibliothek: Regale, Favoriten", "${u.optJSONArray("shelves")?.length() ?: 0} Regale")
+        }
+        obj("reading.json")?.let { out += Part("bookmark", "Lese-Positionen, Lesezeichen", "${it.optJSONArray("items")?.length() ?: 0} Bücher") }
+        obj("audio.json")?.let { out += Part("queue_music", "Playlists, Hörbuch-Stellen", "${it.optJSONArray("playlists")?.length() ?: 0} Playlists") }
+        obj("docs.json")?.let { out += Part("description", "Dokumente: Schlagwörter, Favoriten", "${it.optJSONObject("tags")?.length() ?: 0} Schlagwörter") }
+        val qr = qrHistory(ctx)?.let { runCatching { org.json.JSONArray(it).length() }.getOrNull() } ?: 0
+        if (qr > 0) out += Part("qr_code", "QR-Verlauf", "$qr")
+        if (File(ctx.filesDir, "opened.json").isFile || File(ctx.filesDir, "tool_recent.json").isFile) out += Part("history", "Zuletzt geöffnet, Werkzeuge", "")
+        val t = Safe.fileCount(ctx)
+        if (t > 0) out += Part("lock", "Tresor (bleibt verschlüsselt)", "$t ${if (t == 1) "Datei" else "Dateien"} · ${android.text.format.Formatter.formatShortFileSize(ctx, Safe.diskSize(ctx))}")
+        return out
+    }
+
+    private fun qrHistory(ctx: Context): String? =
+        ctx.getSharedPreferences("qr", Context.MODE_PRIVATE).getString("history", null)
+
+    /** The extra data files as they are on the phone now (name → text). */
+    private fun extras(ctx: Context): Map<String, String> {
+        val m = LinkedHashMap<String, String>()
+        EXTRAS.forEach { n -> File(ctx.filesDir, n).takeIf { it.isFile }?.let { f -> runCatching { f.readText() }.getOrNull()?.let { m[n] = it } } }
+        qrHistory(ctx)?.let { m[QR_HISTORY] = it }
+        return m
+    }
+
     /** Folder in the app's cache for backups being built or read. */
     fun workDir(ctx: Context) = File(ctx.cacheDir, "backup").apply { mkdirs() }
 
@@ -69,7 +117,8 @@ object Backup {
                     runCatching { DeviceSettings.json(ctx) }.getOrNull(),
                     File(ctx.filesDir, "images").listFiles()?.filter { it.isFile &&
                         // „Anhänge mitsichern“ (p6 5A)
-                        (Store.prefs.backupAtt || !it.name.startsWith(Attachments.PREFIX)) }.orEmpty())
+                        (Store.prefs.backupAtt || !it.name.startsWith(Attachments.PREFIX)) }.orEmpty(),
+                    extras(ctx), Safe.backupFiles(ctx))
                 o.fd.sync()
             }
             verify(f, pw)
@@ -90,13 +139,14 @@ object Backup {
      * Writes a backup ZIP to [out] (not closed): app data, note history, phone settings, photos.
      * With [pw] the ZIP is encrypted (MAGIC + salt | iv | AES-GCM), the same format as always.
      */
-    fun write(out: OutputStream, pw: String?, json: String, versions: String?, settings: String?, images: List<File>) {
-        if (pw.isNullOrEmpty()) { zip(out, json, versions, settings, images); return }
+    fun write(out: OutputStream, pw: String?, json: String, versions: String?, settings: String?, images: List<File>,
+              extras: Map<String, String> = emptyMap(), tresor: List<File> = emptyList()) {
+        if (pw.isNullOrEmpty()) { zip(out, json, versions, settings, images, extras, tresor); return }
         // written piece by piece, never the whole backup in memory (p6 5A)
         val salt = Crypto.newSalt()
         out.write(MAGIC2); out.write(salt)
         val enc = ChunkOut(out, Crypto.key(pw, salt))
-        zip(enc, json, versions, settings, images)
+        zip(enc, json, versions, settings, images, extras, tresor)
         enc.finish()
         out.flush()
     }
@@ -182,13 +232,21 @@ object Backup {
         }
     }
 
-    private fun zip(out: OutputStream, json: String, versions: String?, settings: String?, images: List<File>) {
+    private fun zip(out: OutputStream, json: String, versions: String?, settings: String?, images: List<File>,
+                    extras: Map<String, String>, tresor: List<File>) {
         val z = ZipOutputStream(out)
         z.putNextEntry(ZipEntry(DATA)); z.write(json.toByteArray()); z.closeEntry()
         if (versions != null) { z.putNextEntry(ZipEntry(VERSIONS)); z.write(versions.toByteArray()); z.closeEntry() }
         if (settings != null) { z.putNextEntry(ZipEntry(SETTINGS)); z.write(settings.toByteArray()); z.closeEntry() }
         images.forEach { f ->
             z.putNextEntry(ZipEntry(IMAGES + f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry()
+        }
+        extras.forEach { (n, text) -> z.putNextEntry(ZipEntry(EXTRA + n)); z.write(text.toByteArray()); z.closeEntry() }
+        // the Tresor is encrypted already: stored without packing, which would only cost time
+        if (tresor.isNotEmpty()) {
+            z.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
+            tresor.forEach { f -> z.putNextEntry(ZipEntry(TRESOR + f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry() }
+            z.setLevel(java.util.zip.Deflater.DEFAULT_COMPRESSION)
         }
         // scan pages for "Scan bearbeiten" (p6 item 11)
         runCatching { com.multiapp.data.scan.ScanStore.toZip(z) }
@@ -234,6 +292,8 @@ object Backup {
         var versions: String? = null
         var settings: String? = null
         var nested: Content? = null
+        val extras = LinkedHashMap<String, String>()
+        var tresorDir: File? = null
         val imgDir = stage?.let { File(it, "images").apply { mkdirs() } }
         val z = ZipInputStream(zipIn)
         while (true) {
@@ -245,6 +305,17 @@ object Backup {
                 e.name == NESTED && json == null && nested == null -> nested = parse(KeepOpen(z), pw, stage)
                 e.name.startsWith(com.multiapp.data.scan.ScanStore.ZIP) && !e.isDirectory && stage != null ->
                     com.multiapp.data.scan.ScanStore.fromZip(z, e.name, stage)
+                e.name.startsWith(EXTRA) && !e.isDirectory -> {
+                    val n = e.name.removePrefix(EXTRA)
+                    if (n in EXTRAS || n == QR_HISTORY) extras[n] = z.readBytes().toString(Charsets.UTF_8)
+                }
+                e.name.startsWith(TRESOR) && !e.isDirectory && stage != null -> {
+                    val n = e.name.removePrefix(TRESOR)
+                    if (n.isNotEmpty() && !n.contains('/') && !n.contains("..")) {
+                        val d = tresorDir ?: File(stage, "tresor").apply { deleteRecursively(); mkdirs() }.also { tresorDir = it }
+                        FileOutputStream(File(d, n)).use { z.copyTo(it) }
+                    }
+                }
                 e.name.startsWith(IMAGES) && !e.isDirectory && imgDir != null -> {
                     val name = File(e.name).name
                     if (name.isNotEmpty() && name != "." && name != "..") FileOutputStream(File(imgDir, name)).use { z.copyTo(it) }
@@ -252,7 +323,7 @@ object Backup {
             }
         }
         if (json == null) nested?.let { return it }
-        return Content(json ?: throw IllegalStateException("Das ist keine Multi-App-Sicherung"), versions, settings, imgDir)
+        return Content(json ?: throw IllegalStateException("Das ist keine Multi-App-Sicherung"), versions, settings, imgDir, extras, tresorDir)
     }
 
     private fun readLimited(i: InputStream, max: Long): ByteArray {
@@ -276,21 +347,59 @@ object Backup {
      * Puts a read backup in place: photos, then app data, note history and phone settings. Returns how many
      * entries of the app data could not be read (0 = all).
      */
-    suspend fun apply(ctx: Context, c: Content): Int {
+    suspend fun apply(ctx: Context, c: Content, replaceTresor: Boolean = true): Int {
         withContext(Dispatchers.IO) {
+            // extra files: merged into the phone's ones (what is on the phone stays, p17 2A), then read again
+            c.extras.forEach { (n, text) -> runCatching { mergeExtra(ctx, n, text) } }
+            if (c.extras.isNotEmpty()) reloadExtras(ctx, c.extras.keys)
+            // the Tresor (p17 1A): into an empty one always, over one with files only when the person said so;
+            // the old one stays aside until the new one was opened once
+            c.tresor?.let { t ->
+                if (Safe.fileCount(ctx) == 0 || replaceTresor) runCatching { Safe.install(ctx, t, keepOld = Safe.fileCount(ctx) > 0) }
+                t.deleteRecursively()
+            }
             val dir = File(ctx.filesDir, "images").apply { mkdirs() }
             c.images?.listFiles()?.forEach { f ->
                 val d = File(dir, f.name)
                 if (!f.renameTo(d)) { f.copyTo(d, overwrite = true); f.delete() }
             }
             c.images?.parentFile?.let { runCatching { com.multiapp.data.scan.ScanStore.restore(ctx, it) } }
+            // event attachments find their events by identity, not by this phone's numbers (p17 6A)
+            if (File(ctx.filesDir, "images").listFiles()?.any { it.name.startsWith(Attachments.PREFIX) } == true) Attachments.markRestored(ctx)
         }
-        return withContext(Dispatchers.Main) {
+        val result = withContext(Dispatchers.Main) {
             val bad = Store.restore(c.json)
             c.versions?.let { NoteVersions.restore(ctx, it) }
             c.settings?.let { DeviceSettings.apply(ctx, it) }
+            if (QR_HISTORY in c.extras) runCatching { QrScanner.reloadHistory(ctx) }
             Reminders.rescheduleAll(ctx)
             bad
         }
+        // the calendar of a new phone may still be syncing: whatever isn't found now is tried again at each start
+        withContext(Dispatchers.IO) { runCatching { Attachments.remap(ctx) } }
+        return result
+    }
+
+    /** Merges one extra file of a backup into the phone's file. */
+    private fun mergeExtra(ctx: Context, name: String, text: String) {
+        if (name == QR_HISTORY) {
+            val p = ctx.getSharedPreferences("qr", Context.MODE_PRIVATE)
+            p.edit().putString("history", JsonMerge.mergeText(p.getString("history", null), text)).commit()
+            return
+        }
+        val f = File(ctx.filesDir, name)
+        val phone = if (f.isFile) runCatching { f.readText() }.getOrNull() else null
+        // the music queue is one state, not a list of things: only taken when the phone has none
+        val merged = if (name == "music_last.json") phone ?: text else JsonMerge.mergeText(phone, text)
+        SideFiles.write(f, merged)
+    }
+
+    /** Lets the parts that keep these files in memory read them again. */
+    private fun reloadExtras(ctx: Context, names: Set<String>) {
+        if ("library.json" in names) runCatching { Library.reload(ctx) }
+        if ("reading.json" in names) runCatching { Reading.reload(ctx) }
+        if ("audio.json" in names) runCatching { AudioLib.reload(ctx) }
+        if ("docs.json" in names) runCatching { Docs.reload(ctx) }
+        if ("opened.json" in names) runCatching { Opened.reload(ctx) }
     }
 }

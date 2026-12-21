@@ -85,7 +85,7 @@ object Library {
     fun load(ctx: Context) {
         if (file != null) return
         val f = File(ctx.filesDir, "library.json").also { file = it }
-        val o = runCatching { JSONObject(f.readText()) }.getOrNull() ?: return
+        val o = SideFiles.readObject(f, "Bibliothek", ctx) ?: return
         o.optJSONArray("meta")?.let { a ->
             for (i in 0 until a.length()) runCatching {
                 val x = a.getJSONObject(i)
@@ -271,7 +271,17 @@ object Library {
                     .put("hidden", JSONArray(u.hidden.toList())).put("docs", u.docs).put("docsList", u.docsList).put("docsOnAll", u.docsOnAll))
                 .toString()
         }
-        io.execute { runCatching { val tmp = File(f.path + ".tmp"); tmp.writeText(json); if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) } } }
+        io.execute { SideFiles.write(f, json) }
+    }
+
+    /** Reads library.json again (after a Sicherung was merged into it). */
+    @Synchronized
+    fun reload(ctx: Context) {
+        file = null
+        metas.clear()
+        lastFiles = null
+        user = User()
+        load(ctx)
     }
 
     // ------------------------------------------------------------------------------------------ reading state

@@ -10,6 +10,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.multiapp.data.net.RFile
 import com.multiapp.data.net.Remote
 import com.multiapp.data.net.Secret
 import kotlinx.coroutines.Dispatchers
@@ -139,9 +140,14 @@ object CloudBackup {
             f
         }
         try {
-            val out = Backup.openTruncating(ctx, Uri.parse(job.uri))
+            val target = Uri.parse(job.uri)
+            val out = Backup.openTruncating(ctx, target)
                 ?: throw IllegalStateException("Ziel-Datei nicht erreichbar. Bitte neu auswählen.")
             out.use { o -> tmp.inputStream().use { it.copyTo(o) } }
+            // p17 4A: a single picked file can't get a second file next to it, so at least the size is checked
+            val got = sizeOf(ctx, target)
+            if (got != null && got > 0 && got != tmp.length())
+                throw IllegalStateException("Hochladen unvollständig ($got von ${tmp.length()} Bytes). Bitte erneut sichern; ein Ziel-Ordner behält zusätzlich die vorige Sicherung.")
         } finally { tmp.delete() }
         if (job.folders.isEmpty()) return "App-Daten gesichert (${Backup.summary(pw)})"
         return listOfNotNull(if (job.appData) "App-Daten" else null, "$files Dateien").joinToString(" + ") + " gesichert"
@@ -159,6 +165,7 @@ object CloudBackup {
     }
 
     private fun toTree(ctx: Context, job: BackupJob, pw: String?): String {
+        var swapNote = ""
         val root = DocumentFile.fromTreeUri(ctx, Uri.parse(job.uri))?.takeIf { it.canWrite() }
             ?: throw IllegalStateException("Ziel-Ordner nicht erreichbar. Bitte neu auswählen.")
         fun write(dir: DocumentFile, name: String, mime: String, block: (OutputStream) -> Unit) {
@@ -168,14 +175,7 @@ object CloudBackup {
         if (job.appData) {
             // New backup built and checked first, written next to the old one, and only then put in its place.
             val tmp = Backup.build(ctx, pw)
-            try {
-                val neu = "Multi-App-Sicherung-neu.zip"
-                root.findFile(neu)?.delete()
-                val nf = root.createFile("application/zip", neu) ?: throw IllegalStateException("$neu konnte nicht angelegt werden")
-                (Backup.openTruncating(ctx, nf.uri) ?: throw IllegalStateException("$neu nicht schreibbar")).use { o -> tmp.inputStream().use { it.copyTo(o) } }
-                val old = root.findFile(Backup.NESTED)
-                if (old == null || old.delete()) nf.renameTo(Backup.NESTED)
-            } finally { tmp.delete() }
+            try { swapNote = putTree(ctx, root, tmp) } finally { tmp.delete() }
         }
         var copied = 0; var same = 0
         job.folders.forEach { path ->
@@ -198,10 +198,11 @@ object CloudBackup {
                 ?: throw IllegalStateException("Ordner ${src.name} konnte nicht angelegt werden")
             mirror(src, top)
         }
-        return result(job, copied, same)
+        return result(job, copied, same) + swapNote
     }
 
     private fun toServer(ctx: Context, job: BackupJob, pw: String?): String {
+        var swapNote = ""
         val conf = Store.servers.firstOrNull { it.id == job.serverId } ?: throw IllegalStateException("Server wurde gelöscht")
         // The server key is checked before the password is sent; a server never opened before is learned and kept
         val (remote, learned) = Remote.open(conf, Secret.open(conf.pass), acceptNew = true)
@@ -216,7 +217,7 @@ object CloudBackup {
             if (job.appData) {
                 // Built and checked before anything is sent.
                 val tmp = Backup.build(ctx, pw)
-                try { tmp.inputStream().use { r.upload(it, Remote.join(base, Backup.NESTED)) {} } } finally { tmp.delete() }
+                try { swapNote = putServer(r, base, tmp) } finally { tmp.delete() }
             }
             job.folders.forEach { path ->
                 val src = File(path)
@@ -237,7 +238,68 @@ object CloudBackup {
                 mirror(src, Remote.join(base, src.name))
             }
         }
-        return result(job, copied, same)
+        return result(job, copied, same) + swapNote
+    }
+
+    // ---- p17 4A: the last good backup is never written over ----
+    /** Name of the new backup while it is being uploaded. */
+    const val NEW_NAME = "Multi-App-Sicherung.neu.zip"
+    /** The backup before the last one, kept at the target. */
+    const val PREV_NAME = "Multi-App-Sicherung.vorher.zip"
+
+    private fun sizeOf(ctx: Context, uri: Uri): Long? = runCatching {
+        ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+        }
+    }.getOrNull()
+
+    /**
+     * Folder target: uploads as [NEW_NAME], checks the size, keeps the current one as [PREV_NAME] and renames the new
+     * one into place. Where the provider can't rename, the new file is also written under the normal name and the
+     * complete copy stays as [NEW_NAME]; the returned note says so.
+     */
+    private fun putTree(ctx: Context, root: DocumentFile, tmp: File): String {
+        root.findFile(NEW_NAME)?.delete()
+        val nf = root.createFile("application/zip", NEW_NAME) ?: throw IllegalStateException("$NEW_NAME konnte nicht angelegt werden")
+        (Backup.openTruncating(ctx, nf.uri) ?: throw IllegalStateException("$NEW_NAME nicht schreibbar")).use { o -> tmp.inputStream().use { it.copyTo(o) } }
+        val got = root.findFile(NEW_NAME)?.length() ?: nf.length()
+        if (got > 0 && got != tmp.length()) { nf.delete(); throw IllegalStateException("Hochladen unvollständig ($got von ${tmp.length()} Bytes). Die vorige Sicherung ist unverändert.") }
+        val old = root.findFile(Backup.NESTED)
+        if (old != null) {
+            root.findFile(PREV_NAME)?.delete()
+            old.renameTo(PREV_NAME)
+        }
+        // an old leftover of the earlier way of swapping
+        val swapped = root.findFile(Backup.NESTED) == null && nf.renameTo(Backup.NESTED)
+        if (swapped) { root.findFile("Multi-App-Sicherung-neu.zip")?.delete(); return if (old != null) " (vorige als $PREV_NAME)" else "" }
+        // the provider can't rename: written once more under the normal name, the checked copy stays
+        val f = root.findFile(Backup.NESTED) ?: root.createFile("application/zip", Backup.NESTED)
+            ?: throw IllegalStateException("${Backup.NESTED} konnte nicht angelegt werden")
+        (Backup.openTruncating(ctx, f.uri) ?: throw IllegalStateException("${Backup.NESTED} nicht schreibbar")).use { o -> tmp.inputStream().use { it.copyTo(o) } }
+        return " (Ziel kann nicht umbenennen: vollständige Kopie zusätzlich als $NEW_NAME)"
+    }
+
+    /** Server target: the same as [putTree] with the server's own rename. */
+    private fun putServer(r: Remote, base: String, tmp: File): String {
+        val neu = Remote.join(base, NEW_NAME)
+        val cur = Remote.join(base, Backup.NESTED)
+        val prev = Remote.join(base, PREV_NAME)
+        tmp.inputStream().use { r.upload(it, neu) {} }
+        val listed = runCatching { r.list(base) }.getOrDefault(emptyList())
+        val got = listed.firstOrNull { it.name == NEW_NAME }?.size
+        if (got != null && got > 0 && got != tmp.length()) {
+            runCatching { r.delete(RFile(NEW_NAME, neu, false, got, 0)) }
+            throw IllegalStateException("Hochladen unvollständig ($got von ${tmp.length()} Bytes). Die vorige Sicherung ist unverändert.")
+        }
+        val hadOld = listed.any { it.name == Backup.NESTED }
+        if (hadOld) {
+            listed.firstOrNull { it.name == PREV_NAME }?.let { runCatching { r.delete(it) } }
+            runCatching { r.rename(cur, prev) }
+        }
+        val swapped = runCatching { r.rename(neu, cur) }.isSuccess
+        if (swapped) return if (hadOld) " (vorige als $PREV_NAME)" else ""
+        tmp.inputStream().use { r.upload(it, cur) {} }
+        return " (Server kann nicht umbenennen: vollständige Kopie zusätzlich als $NEW_NAME)"
     }
 
     private fun result(job: BackupJob, copied: Int, same: Int) = buildString {

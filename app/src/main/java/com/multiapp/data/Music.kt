@@ -424,8 +424,7 @@ object Music {
                     val o = org.json.JSONObject()
                         .put("queue", org.json.JSONArray(q)).put("plain", org.json.JSONArray(pl))
                         .put("index", i).put("pos", pos).put("dur", dur).put("shuffle", sh).put("repeat", rp)
-                    val tmp = File(target.parentFile, target.name + ".tmp")
-                    tmp.writeText(o.toString()); tmp.renameTo(target)
+                    SideFiles.write(target, o.toString())
                 }
             }
         }
