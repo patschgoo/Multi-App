@@ -73,12 +73,10 @@ object Library {
     var user: User
         get() { ensure(); return userState }
         private set(v) { userState = v }
-        private set
     private var seriesState by mutableStateOf<List<Series>>(emptyList())
     var series: List<Series>
         get() { ensure(); return seriesState }
         private set(v) { seriesState = v }
-        private set
     var scanning by mutableStateOf(false)
         private set
     var scanDone by mutableStateOf(0)

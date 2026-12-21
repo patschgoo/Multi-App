@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterTransition
 import android.os.Bundle
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -61,7 +62,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // App start (picked 1B): Android's splash stays up only while data.json is read, on a background thread
-        val splash = androidx.core.splashscreen.SplashScreen.installSplashScreen(this)
+        val splash = installSplashScreen()
         // „Durchsichtig“ (picked 4A): only then the window carries the wallpaper layer (a copy of the setting is kept
         // outside data.json, so the right window comes up before the data is read)
         themeSee = getSharedPreferences(WIN_PREFS, MODE_PRIVATE).getBoolean("see", false)
