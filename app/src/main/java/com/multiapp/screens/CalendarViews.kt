@@ -135,6 +135,8 @@ internal fun EventSheet(
     }
     val color = Color(e.color or 0xFF000000.toInt())
     var more by remember { mutableStateOf(false) }
+    var shareAsk by remember { mutableStateOf(false) }
+    if (shareAsk) EventShareDialog(e, e.title + "\n" + eventTimeText(e) + (if (e.location.isNotBlank()) "\n" + e.location else "")) { shareAsk = false }
     val pinned = e.id in Store.settings.countdownIds
     val auto = com.multiapp.data.Countdown.isAuto(e)
     val isLocal = LocalCal.find(e.id) != null
@@ -191,6 +193,8 @@ internal fun EventSheet(
                 }
                 // attachments (picked 4C): only in Multi-App, the phone's calendar app doesn't see them
                 SheetRow(Icons.Rounded.Attachment) { AttachmentList(Attachments.eventKey(e.id)) }
+                // photos taken during the event (picked together 15A)
+                EventPhotosRow(e)
                 SheetRow(Icons.Rounded.HourglassBottom) {
                     Column(Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -210,10 +214,8 @@ internal fun EventSheet(
                 SheetAction(Icons.Rounded.Edit, "Bearbeiten", cs.onSurface, Modifier.weight(1f)) { withFull { onEdit(it) } }
                 SheetAction(Icons.Rounded.ContentCopy, "Duplizieren", cs.onSurface, Modifier.weight(1f)) { withFull { onDraft(draftOf(it)) } }
                 SheetAction(Icons.Rounded.EditCalendar, "Verschieben", cs.onSurface, Modifier.weight(1f)) { onMove() }
-                SheetAction(Icons.Rounded.Share, "Teilen", cs.onSurface, Modifier.weight(1f)) {
-                    val text = e.title + "\n" + eventTimeText(e) + (if (e.location.isNotBlank()) "\n" + e.location else "")
-                    runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Termin teilen")) }
-                }
+                // Teilen asks: as text or as a calendar file (picked together 11A)
+                SheetAction(Icons.Rounded.Share, "Teilen", cs.onSurface, Modifier.weight(1f)) { shareAsk = true }
                 SheetAction(Icons.Rounded.Delete, "Löschen", cs.error, Modifier.weight(1f)) { onDelete() }
             }
         }

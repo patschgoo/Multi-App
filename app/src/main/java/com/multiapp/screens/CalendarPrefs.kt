@@ -227,6 +227,8 @@ fun CalendarPrefs() {
             periodEdit = -1 to Period("Urlaub", t, t + 6, PERIOD_COLORS[p.periods.size % PERIOD_COLORS.size])
         }) { Icon(Icons.Rounded.Add, null); Text("Zeitraum hinzufügen") }
     }
+    // picked together 8A / 20A / 15A
+    TogetherCalendarPrefs()
     HorizontalDivider(Modifier.padding(vertical = 10.dp))
 
     Text("Neue Termine", fontWeight = FontWeight.Medium)
@@ -257,9 +259,11 @@ fun CalendarPrefs() {
 
     periodEdit?.let { (i, per) -> PeriodDialog(per, i >= 0, onDismiss = { periodEdit = null }, onDelete = {
         setPrefs(Store.prefs.copy(periods = Store.prefs.periods.filterIndexed { k, _ -> k != i })); periodEdit = null
+        awayChanged(ctx)
     }) { np ->
         val l = Store.prefs.periods
         setPrefs(Store.prefs.copy(periods = if (i < 0) l + np else l.mapIndexed { k, o -> if (k == i) np else o }))
+        awayChanged(ctx)
         periodEdit = null
     } }
 }
@@ -301,4 +305,11 @@ private fun PeriodDialog(p: Period, existing: Boolean, onDismiss: () -> Unit, on
         "from" -> DatePick(from, { pick = "" }) { from = it; if (to.isBefore(it)) to = it; pick = "" }
         "to" -> DatePick(to, { pick = "" }) { to = it; pick = "" }
     }
+}
+
+/** Own Urlaub periods changed: alarms with „Nicht im Urlaub“ and habit reminders are set again (picked together 8A). */
+private fun awayChanged(ctx: android.content.Context) {
+    com.multiapp.data.Away.refresh(ctx, force = true)
+    runCatching { if (com.multiapp.data.Clock.alarms.any { it.noVacation }) com.multiapp.data.ClockAlarms.rescheduleAll(ctx) }
+    runCatching { com.multiapp.data.Habits.scheduleAll(ctx) }
 }

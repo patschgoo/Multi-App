@@ -59,14 +59,31 @@ class AlarmActivity : ComponentActivity() {
             (if (Build.VERSION.SDK_INT < 27) WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON else 0))
         com.multiapp.data.Store.load(this)
         Clock.load(this)
+        morning.value = intent?.getBooleanExtra("morning", false) == true
+        if (morning.value) androidx.core.app.NotificationManagerCompat.from(this).cancel("morning", 1)
         setContent {
             val r = RingService.current
-            LaunchedEffect(r) { if (r == null) finish() }
-            if (r != null) RingPage(r, onSnooze = { send("snooze") }, onDismiss = { send("dismiss") }, onAdd = { send("add1") })
+            val showMorning = morning.value
+            LaunchedEffect(r, showMorning) { if (r == null && !showMorning) finish() }
+            if (showMorning) com.multiapp.ui.MultiTheme { com.multiapp.screens.MorningPage(onClose = { finish() }) }
+            else if (r != null) RingPage(r, onSnooze = { send("snooze") }, onDismiss = { send("dismiss") }, onAdd = { send("add1") })
         }
     }
 
-    private fun send(what: String) { RingService.command(this, what); finish() }
+    /** „Guten Morgen“ instead of the ringing page (alarm with „Nach dem Ausschalten: Meinen Tag zeigen“). */
+    private val morning = androidx.compose.runtime.mutableStateOf(false)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra("morning", false)) morning.value = true
+    }
+
+    private fun send(what: String) {
+        val r = RingService.current
+        val showDay = what == "dismiss" && r?.kind == "alarm" && Clock.alarm(r.id)?.after == 1
+        RingService.command(this, what, fromPage = true)
+        if (showDay) morning.value = true else finish()
+    }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {

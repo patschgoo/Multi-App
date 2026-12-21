@@ -91,6 +91,7 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Bereiche zusammen: Wecker „Nach dem Ausschalten“ (Nichts, Meinen Tag zeigen, Tag vorlesen) und „Nicht im Urlaub“; Gewohnheiten pausieren im Urlaub; Schlafenszeit nennt den ersten Termin morgen und warnt ohne Wecker davor; Geburtstags-Erinnerungen mit Gratulieren und Geschenk-Aufgabe; Termine als .ics teilen und exportieren; Fotos von diesem Termin und Termin-Namen über den Tagen der Galerie; Listen aus Vorlagen mit Daten (Umzug, Reise …) und Termin-Vorlagen; Tagesnotiz im Kalender",
         "Neue Bildschirme: Notizfarben im Dunkeln wählbar (Kräftig, Dunkel, Streifen, Zart – Standard Zart) unter Einstellungen › Notizen; eine Aufgabe zeigt drei Karten (Titel und Schritte, Planen, Mehr); „Gewohnheit antippen öffnet“ eine ausführliche oder einfache Seite mit Kalender zum Nachtragen (Einstellungen › Aufgaben); Heute-Karte mit kleinen Überschriften (TERMINE, AUFGABEN, WEITER …), Kalenderfarbe und Uhrzeit rechts",
         "Kalender: Monat mit Ziehgriff (hoch = nur diese Woche, runter = großes Raster mit Terminbalken); Termin antippen oder lange drücken öffnet ein Fenster von unten mit Ort, Erinnerungen, Notiz, Anhängen und Bearbeiten, Duplizieren, Verschieben, Teilen, Löschen; Woche und Tag zeigen Uhrzeit und Ort im Block, Stundenhöhe einstellbar und mit zwei Fingern zoomen; neue Ansicht „Jahr“",
         "Bildschirme nach Wahl: Wecker mit Wochentag-Kreisen zum Antippen und „Nächster Wecker“ (oder Karten, Kompakt, 2 pro Reihe, Uhr-Einstellungen); Galerie-Betrachter mit Fotostreifen und Runterziehen zum Schließen (oder nur Positionslinie); PDF-Werkzeuge kompakt in Gruppen mit „Zuletzt benutzt“ (Einstellungen › Werkzeuge › Werkzeug-Listen)",
@@ -227,6 +228,12 @@ object Help {
             "Aus anderen Apps" to "Multi-App erscheint bei „Zum Kalender hinzufügen“. Buchungen (Flug, Zug, Hotel) über „Teilen › Als Termin“ werden zu einem vorausgefüllten Termin.",
             ".ics-Dateien" to "Eine .ics-Datei in Dateien antippen oder teilen, um die Termine zu übernehmen.",
             "Countdown" to "Reisen und Urlaub zählen auf der Heute-Karte herunter. Andere Termine im Termin über „Countdown“ markieren.",
+            "Geburtstags-Erinnerungen" to "{more} › Geburtstags-Erinnerungen: an oder aus, am Tag oder bis eine Woche vorher, mit Uhrzeit. Die Meldung hat „Gratulieren“ (öffnet den Kontakt) und „Geschenk-Aufgabe“ (fällig am Tag davor).",
+            ".ics teilen und exportieren" to "Termin › Teilen fragt: als Text oder als Kalenderdatei (.ics). {more} › Exportieren (.ics) speichert die gewählten Kalender in einem Zeitraum als eine Datei, Serien mit ihrer Regel.",
+            "Fotos von diesem Termin" to "Ein vergangener Termin zeigt die Fotos, die in seiner Zeit aufgenommen wurden. In der Galerie stehen Termin-Namen über den Tagen; nach einer Reise bietet eine Karte „Album erstellen“ und „Collage“. Alles auf dem Gerät; Einstellungen › Kalender › Fotos zu Terminen.",
+            "Vorlagen" to "Neuer Termin: oben die Vorlagen (Dauer, Erinnerung, Farbe, Wiederholung) und „Als Vorlage“. {more} › Termin aus Vorlage. Aufgaben: + lange drücken › Liste aus Vorlage, mit Stichtag werden die Fälligkeiten zurückgerechnet; eine Liste lange drücken › Als Vorlage speichern.",
+            "Tagesnotiz" to "In Tag und Liste oben: die Notiz des Tages im Ordner „Tagebuch“ mit den Fotos des Tages. Antippen schreibt. Einstellungen › Kalender › Tagesnotiz.",
+            "Urlaub" to "Eigene Zeiträume und ganztägige Termine namens „Urlaub“ zählen als Urlaub: Wecker mit „Nicht im Urlaub“ bleiben still, Gewohnheiten pausieren (Einstellungen › Kalender).",
         )),
         HelpTopic("aufgaben", "Aufgaben", "Mein Tag, Listen, Erinnerungen und Wiederholungen", listOf(
             "Listen umbenennen" to "Den Chip einer Liste lange drücken: Umbenennen, Farbe und Symbol …, In Gruppe … oder Liste löschen. Auf der Heute-Karte der Startseite öffnet eine Aufgabe lange gedrückt: Erledigt, Auf morgen, Öffnen. Gewohnheiten lange drücken wählt sie aus: Pausieren oder Löschen.",
@@ -439,7 +446,8 @@ object Help {
             "Weltuhr" to "Uhrzeit hier und an beliebig vielen Orten, ganz ohne Internet. Antippen eines Orts zeigt groß Uhrzeit, Datum und Zeitunterschied; lange drücken: sortieren, als Heimatzeit, entfernen (mit Rückgängig). Auf Reisen zeigt sie automatisch „Zuhause“.",
             "Timer" to "Ziffern tippen wie bei der Mikrowelle (1, 3, 0 = 1:30) oder eine Schnellwahl. Mehrere Timer gleichzeitig, mit Namen, Pause und +1 Min., auch in der Benachrichtigung. Einen Timer lange drücken: Löschen (mit Rückgängig).",
             "Stoppuhr" to "Start, Runde, Pause, Zurücksetzen (mit „Rückgängig“). Schnellste Runde grün, langsamste rot. Runden teilen oder als CSV speichern. Läuft weiter, wenn die App zu ist.",
-            "Schlafenszeit" to "Erinnerung vor dem Schlafengehen, Weckzeit mit Schlafdauer, optional „Nicht stören“ bis zum Wecker. Einschlafgeräusche (Rauschen, Wellen, Regen) werden auf dem Handy erzeugt und am Ende leiser.",
+            "Schlafenszeit" to "Erinnerung vor dem Schlafengehen, Weckzeit mit Schlafdauer, optional „Nicht stören“ bis zum Wecker. Die Erinnerung nennt den ersten Termin am Morgen („Morgen 7:30 Zahnarzt · Wecker 6:30 an“); klingelt vorher kein Wecker, kommt „Kein Wecker vor deinem ersten Termin“ mit einem Knopf, der einen stellt. Einschlafgeräusche (Rauschen, Wellen, Regen) werden auf dem Handy erzeugt und am Ende leiser.",
+            "Nach dem Ausschalten" to "Im Wecker: Nichts (Standard), „Meinen Tag zeigen“ (Guten Morgen mit Terminen, Aufgaben und Gewohnheiten, Vorlesen und „Plane deinen Tag“) oder „Tag vorlesen“. „Nicht im Urlaub“ lässt ihn an Urlaubstagen still.",
             "Nachtuhr" to "Das Mond-Symbol oben zeigt eine große, gedimmte Uhr für den Nachttisch. Antippen schließt sie.",
             "Andere Apps" to "„Wecker stellen“ und „Timer stellen“ aus anderen Apps oder dem Assistenten können Multi-App Uhr wählen. Widget „Uhr“: Uhrzeit, nächster Wecker und bis zu drei Orte.",
         )),

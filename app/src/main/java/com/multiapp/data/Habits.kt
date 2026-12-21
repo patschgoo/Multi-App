@@ -48,6 +48,8 @@ data class Habit(
     fun pausedOn(d: LocalDate): Boolean {
         val e = d.toEpochDay()
         if (pauses.any { e in it.first..it.second }) return true
+        // own Urlaub days (Einstellungen › Kalender: „Gewohnheiten im Urlaub pausieren“)
+        if (Away.pausesHabit(e)) return true
         if (!paused) return false
         // an old pause without its start: the days after the last tick
         val from = pausedFrom ?: ((done.maxOrNull() ?: (created - 1)) + 1)
@@ -194,7 +196,7 @@ object Habits {
     }
 
     /** Habits due today and not ticked yet. */
-    fun openToday(): Int { val d = LocalDate.now(); return Store.habits.count { !it.paused && it.due(d) && !it.doneOn(d) } }
+    fun openToday(): Int { val d = LocalDate.now(); return Store.habits.count { !it.paused && it.due(d) && !it.doneOn(d) && !Away.pausesHabit(d.toEpochDay()) } }
 
     fun toggleToday(ctx: Context, id: Long, day: LocalDate = LocalDate.now()) {
         val h = Store.habits.firstOrNull { it.id == id } ?: return
@@ -215,7 +217,7 @@ object Habits {
         for (i in 0..14) {
             val d = now.toLocalDate().plusDays(i.toLong())
             val at = d.atTime(t)
-            if (at.isAfter(now) && h.due(d) && !h.doneOn(d)) return at
+            if (at.isAfter(now) && h.due(d) && !h.doneOn(d) && !Away.pausesHabit(d.toEpochDay())) return at
         }
         return null
     }
@@ -231,7 +233,7 @@ object Habits {
 
     fun cancel(ctx: Context, h: Habit) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, h.id)) }
 
-    fun scheduleAll(ctx: Context) { Store.habits.forEach { runCatching { schedule(ctx, it) } } }
+    fun scheduleAll(ctx: Context) { Away.refresh(ctx); Store.habits.forEach { runCatching { schedule(ctx, it) } } }
 
     fun notifId(id: Long) = 0x0A000000 + (id % 100_000).toInt()
 
@@ -268,7 +270,8 @@ class HabitReceiver : BroadcastReceiver() {
                 Store.flushSync()
             }
             else -> {
-                if (h.due(LocalDate.now()) && !h.doneOn(LocalDate.now()) && !h.paused) Habits.show(ctx, h)
+                Away.refresh(ctx)
+                if (h.due(LocalDate.now()) && !h.doneOn(LocalDate.now()) && !h.paused && !Away.pausesHabit(LocalDate.now().toEpochDay())) Habits.show(ctx, h)
                 Habits.schedule(ctx, h)
             }
         }

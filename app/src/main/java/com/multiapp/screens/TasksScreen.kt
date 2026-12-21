@@ -26,6 +26,8 @@ import com.multiapp.ui.anz
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.CreateNewFolder
 
 import androidx.compose.material.icons.rounded.Pause
@@ -189,6 +191,9 @@ fun TasksScreen(nav: Nav) {
     var renameList by remember { mutableStateOf<String?>(null) }
     // list colour/emoji and groups (picked 5B)
     var styleList by remember { mutableStateOf<String?>(null) }
+    // task lists from templates with dates (picked together 16C)
+    var tplList by remember { mutableStateOf(false) }
+    var saveTpl by remember { mutableStateOf<String?>(null) }
     var groupList by remember { mutableStateOf<String?>(null) }
     var groupMenu by remember { mutableStateOf<String?>(null) }
     var renameGroup by remember { mutableStateOf<String?>(null) }
@@ -458,6 +463,7 @@ fun TasksScreen(nav: Nav) {
                                     if (n != Task.DEFAULT_LIST) DropdownMenuItem(text = { Text("Umbenennen") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { listMenu = null; renameList = n })
                                     DropdownMenuItem(text = { Text("Farbe und Symbol …") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) }, onClick = { listMenu = null; styleList = n })
                                     DropdownMenuItem(text = { Text("In Gruppe …") }, leadingIcon = { Icon(Icons.Rounded.Folder, null) }, onClick = { listMenu = null; groupList = n })
+                                    DropdownMenuItem(text = { Text("Als Vorlage speichern") }, leadingIcon = { Icon(Icons.Rounded.BookmarkAdd, null) }, onClick = { listMenu = null; saveTpl = n })
                                     if (n != Task.DEFAULT_LIST) DropdownMenuItem(text = { Text("Liste löschen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { listMenu = null; listAsk = n })
                                 }
                             }) { filter = n }
@@ -468,6 +474,7 @@ fun TasksScreen(nav: Nav) {
                         DropdownMenu(addMenu, { addMenu = false }) {
                             DropdownMenuItem(text = { Text("Neue Liste") }, leadingIcon = { Icon(Icons.Rounded.Add, null) }, onClick = { addMenu = false; newList = true })
                             DropdownMenuItem(text = { Text("Neue Gruppe") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) }, onClick = { addMenu = false; newGroup = true })
+                            DropdownMenuItem(text = { Text("Liste aus Vorlage …") }, leadingIcon = { Icon(Icons.Rounded.Bookmarks, null) }, onClick = { addMenu = false; tplList = true })
                         }
                     }) { newList = true }
                 }
@@ -597,6 +604,8 @@ fun TasksScreen(nav: Nav) {
         }
     }
     styleList?.let { l -> ListStyleDialog(l) { styleList = null } }
+    if (tplList) ListFromTemplateDialog(onDismiss = { tplList = false }) { name -> filter = name }
+    saveTpl?.let { l -> SaveListTemplateDialog(l) { saveTpl = null } }
     groupList?.let { l -> ListGroupDialog(l) { groupList = null } }
     renameGroup?.let { old ->
         NameDialog("Gruppe umbenennen", old) { name ->

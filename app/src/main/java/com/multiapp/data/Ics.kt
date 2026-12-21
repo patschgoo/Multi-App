@@ -15,6 +15,8 @@ data class IcsEvent(
     val uid: String? = null,
     /** start times of cancelled or moved occurrences of a series (EXDATE / RECURRENCE-ID) */
     val exdates: List<Long> = emptyList(),
+    /** reminders in minutes before the start (written as VALARM; not read back) */
+    val alarms: List<Int> = emptyList(),
 )
 
 /**
@@ -106,4 +108,74 @@ object Ics {
 
     /** EXDATE value for Android's calendar: UTC times, comma separated (null if none). */
     fun exdateValue(e: IcsEvent): String? = e.exdates.takeIf { it.isNotEmpty() }?.joinToString(",") { exFmt.format(java.time.Instant.ofEpochMilli(it)) }
+
+    // ---------------------------------------------------------------- writing (picked together 11A)
+
+    private val utcFmt = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
+    private val localFmt = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
+    private val dateFmt = DateTimeFormatter.BASIC_ISO_DATE
+
+    private fun escape(s: String) = s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+        .replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\n")
+
+    /** Folds a content line at 75 bytes (RFC 5545 3.1), never inside a UTF-8 character. */
+    private fun fold(line: String, out: StringBuilder) {
+        var bytes = 0
+        var limit = 75
+        var i = 0
+        while (i < line.length) {
+            val cp = line.codePointAt(i)
+            val n = String(Character.toChars(cp)).toByteArray(Charsets.UTF_8).size
+            if (bytes + n > limit) { out.append("\r\n "); bytes = 1; limit = 75 }
+            out.appendCodePoint(cp)
+            bytes += n
+            i += Character.charCount(cp)
+        }
+        out.append("\r\n")
+    }
+
+    /**
+     * An .ics file (VCALENDAR) with [events]. All-day events as dates; series with a time zone keep it (TZID) so they stay
+     * at the same wall time over summer time, everything else in UTC. Reminders become VALARMs.
+     */
+    fun write(events: List<IcsEvent>, now: Long = System.currentTimeMillis(), name: String? = null): String {
+        val sb = StringBuilder()
+        fun l(s: String) = fold(s, sb)
+        l("BEGIN:VCALENDAR"); l("VERSION:2.0"); l("PRODID:-//Multi-App//Kalender//DE"); l("CALSCALE:GREGORIAN"); l("METHOD:PUBLISH")
+        if (!name.isNullOrBlank()) l("X-WR-CALNAME:" + escape(name))
+        for (e in events) {
+            l("BEGIN:VEVENT")
+            l("UID:" + (e.uid?.substringBefore('#')?.takeIf { it.isNotBlank() } ?: "${e.start}-${(e.title + e.location).hashCode().toUInt()}@multi-app"))
+            l("DTSTAMP:" + utcFmt.format(java.time.Instant.ofEpochMilli(now)))
+            val zone = e.tz.takeIf { !e.allDay && e.rrule != null && it.isNotBlank() && it != "UTC" }
+                ?.let { runCatching { ZoneId.of(it) }.getOrNull() }
+            fun time(prop: String, ms: Long): String = when {
+                e.allDay -> "$prop;VALUE=DATE:" + dateFmt.format(java.time.Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate())
+                zone != null -> "$prop;TZID=${zone.id}:" + localFmt.format(java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDateTime())
+                else -> "$prop:" + utcFmt.format(java.time.Instant.ofEpochMilli(ms))
+            }
+            l(time("DTSTART", e.start))
+            l(time("DTEND", maxOf(e.end, e.start + if (e.allDay) 86_400_000L else 0L)))
+            l("SUMMARY:" + escape(e.title))
+            if (e.location.isNotBlank()) l("LOCATION:" + escape(e.location))
+            if (e.description.isNotBlank()) l("DESCRIPTION:" + escape(e.description))
+            e.rrule?.takeIf { it.isNotBlank() }?.let { r ->
+                l("RRULE:" + r.removePrefix("RRULE:"))
+                if (e.exdates.isNotEmpty()) {
+                    val head = time("EXDATE", e.exdates.first()).substringBefore(':')
+                    l(head + ":" + e.exdates.sorted().joinToString(",") { time("EXDATE", it).substringAfter(':') })
+                }
+            }
+            e.alarms.distinct().sorted().forEach { m ->
+                l("BEGIN:VALARM"); l("ACTION:DISPLAY"); l("DESCRIPTION:" + escape(e.title.ifBlank { "Erinnerung" }))
+                l("TRIGGER:" + if (m <= 0) "PT0M" else "-PT${m}M"); l("END:VALARM")
+            }
+            l("END:VEVENT")
+        }
+        l("END:VCALENDAR")
+        return sb.toString()
+    }
+
+    /** A file name for [title]: „Zahnarzt.ics“. */
+    fun fileName(title: String): String = SafeName.of(title.trim().ifBlank { "Termin" }, "Termin").take(60) + ".ics"
 }
