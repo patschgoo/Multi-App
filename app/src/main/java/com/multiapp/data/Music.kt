@@ -121,9 +121,20 @@ object Music {
             override fun onSkipToPrevious() { prev() }
             override fun onStop() { stop() }
             override fun onSeekTo(pos: Long) { seek(pos.toInt()) }
+            // Android Auto (features 5A): a playlist, album or title picked in the car
+            override fun onPlayFromMediaId(mediaId: String?, extras: android.os.Bundle?) { if (mediaId != null) MusicAuto.play(app, mediaId) }
         })
         isActive = true
     }.also { session = it }
+
+    /** set while Android Auto is connected ([MusicBrowserService]) */
+    @Volatile var keepSession = false
+
+    /** The media session for Android Auto (made when the car asks, before anything plays). */
+    fun sessionFor(ctx: Context): MediaSessionCompat {
+        if (!::app.isInitialized) app = ctx.applicationContext
+        return ensureSession()
+    }
 
     /** Title and artist from the tags (file name if there are none). */
     fun titleOf(f: File?): String = f?.let { AudioLib.trackOrGuess(it).title } ?: "Musik"
@@ -394,15 +405,20 @@ object Music {
         handler.removeCallbacks(tick)
         if (::app.isInitialized) {
             setNoisy(false); abandonFocus()
-            session?.let { runCatching { it.isActive = false; it.release() } }; session = null
+            // the car (Android Auto) keeps its connection to the session: only stopped, not thrown away
+            if (keepSession) session?.let { runCatching { updateSession() } }
+            else { session?.let { runCatching { it.isActive = false; it.release() } }; session = null }
             app.stopService(Intent(app, MusicService::class.java))
             // stopped on purpose: nothing to bring back next time
             runCatching { lastFile(app).delete() }
+            runCatching { MoreWidgets.musicChanged(app) }
         }
     }
 
     private fun refresh() {
         updateSession()
+        // the player widget (features 5A)
+        if (::app.isInitialized) runCatching { MoreWidgets.musicChanged(app) }
         if (::app.isInitialized && mp != null) runCatching { app.startForegroundService(Intent(app, MusicService::class.java)) }
     }
 
@@ -466,6 +482,8 @@ class MusicService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "stop") { Music.stop(); stopSelf(); return START_NOT_STICKY }
+        // from the player widget after a restart: the remembered queue first
+        if (Music.current == null) runCatching { Music.restore(this) }
         // Android needs startForeground soon after startForegroundService, even when nothing is left to play.
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CH, "Musik", NotificationManager.IMPORTANCE_LOW))
         startForeground(ID, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)

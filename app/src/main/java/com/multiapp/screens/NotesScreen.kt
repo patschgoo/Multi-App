@@ -757,6 +757,22 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Link, null) }, text = { Text("Verknüpfen …") }, onClick = { menu = false; save(); linking = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TextFields, null) }, text = { Text("Schrift …") }, onClick = { menu = false; fontDlg = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.SaveAlt, null) }, text = { Text("Als Datei speichern") }, onClick = { menu = false; save(); saveFile = true })
+                        // features 3A: this note as a widget on the home screen, or pinned in the status bar
+                        if (!n.locked) {
+                            DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Dashboard, null) }, text = { Text("Auf Startbildschirm") }, onClick = {
+                                menu = false; save()
+                                if (!com.multiapp.data.MoreWidgets.pinNote(ctx, n.id))
+                                    toast(ctx, "Dein Startbildschirm kann das nicht. Lege das Widget „Schnelle Notiz“ von Hand an und wähle dort die Notiz.")
+                            })
+                            val inBar = remember(menu) { com.multiapp.data.NotePin.isPinned(ctx, n.id) }
+                            DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
+                                text = { Text(if (inBar) "Aus Statusleiste lösen" else "In Statusleiste anheften") }, onClick = {
+                                    menu = false; save()
+                                    com.multiapp.data.Store.notes.firstOrNull { it.id == n.id }?.let { com.multiapp.data.NotePin.set(ctx, it, !inBar) }
+                                    if (!inBar && !androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled())
+                                        toast(ctx, "Mitteilungen für Multi-App sind aus. Schalte sie in den Android-Einstellungen ein, dann erscheint die Notiz.")
+                                })
+                        }
                         // picked together 2A: one thing into another; the note stays as it is
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.AddTask, null) }, text = { Text("Als Aufgaben …") }, onClick = {
                             menu = false; save()

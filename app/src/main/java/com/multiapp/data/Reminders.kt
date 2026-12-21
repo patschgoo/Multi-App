@@ -468,6 +468,8 @@ class BootReceiver : BroadcastReceiver() {
                 Store.load(ctx); Reminders.rescheduleAll(ctx)
                 // reminders whose time passed while the phone was off: one „Verpasst“ notification
                 runCatching { Reminders.checkMissed(ctx) }
+                // notes pinned in the status bar come back after a restart (features 3A)
+                runCatching { NotePin.refresh(ctx) }
             }
             // travel or a changed clock: alarms are set again (task and note reminders keep their clock time)
             Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED -> {

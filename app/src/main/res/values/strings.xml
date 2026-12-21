@@ -5,5 +5,12 @@
     <string name="widget_note">Schnelle Notiz</string>
     <string name="widget_scan">Scanner: Scannen, Scan zu Text, letzter Scan</string>
     <string name="widget_clock">Uhr: Uhrzeit, nächster Wecker und Weltuhr</string>
+    <string name="widget_tasklist">Aufgabenliste: scrollen, abhaken, neue Aufgabe</string>
+    <string name="widget_quicktask">Aufgabe hinzufügen (1×1)</string>
+    <string name="widget_agenda">Termine der nächsten Tage</string>
+    <string name="widget_month">Monat: Tag antippen öffnet ihn</string>
+    <string name="widget_week">Diese Woche: 7 Tage mit Anzahl Termine</string>
+    <string name="widget_habits">Gewohnheiten: mit einem Tipp abhaken</string>
+    <string name="widget_music">Musik: Titel, Titelbild, ⏮ ⏯ ⏭</string>
     <string name="widget_bookmarks">Lesezeichen: Ordner mit einem Tipp öffnen</string>
 </resources>
