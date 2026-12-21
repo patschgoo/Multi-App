@@ -1,5 +1,6 @@
 package com.multiapp.data
 
+import com.multiapp.data.NotifLook.look
 import com.multiapp.ui.anz
 
 import android.app.AlarmManager
@@ -205,7 +206,7 @@ object Habits {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val streak = HabitMath.streak(h)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
+            .look(com.multiapp.data.NotifLook.Kind.HABIT)
             .setContentTitle(if (hide) "Gewohnheit" else listOf(h.emoji, h.name).filter { it.isNotBlank() }.joinToString(" "))
             .setContentText(if (streak > 0) "Heute noch offen · ${anz(streak, "Tag")} in Folge" else "Heute noch offen")
             .setContentIntent(open)

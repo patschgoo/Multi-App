@@ -1,5 +1,6 @@
 package com.multiapp.data
 
+import com.multiapp.data.NotifLook.look
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -138,7 +139,7 @@ object ClockAlarms {
         channels(ctx)
         val at = Clock.next(a) ?: return
         val n = NotificationCompat.Builder(ctx, CH_PRE)
-            .setSmallIcon(R.drawable.tile_alarm)
+            .look(com.multiapp.data.NotifLook.Kind.ALARM)
             .setContentTitle("Bevorstehender Wecker")
             .setContentText(at.toLocalTime().toString().take(5) + (if (a.label.isNotBlank()) " · ${a.label}" else "") +
                 (if (at.toLocalDate() != LocalDate.now()) " (morgen)" else ""))
@@ -262,7 +263,7 @@ object ClockAlarms {
         Clock.timers.filter { (it.running || it.left < it.total) && !it.done }.forEach { t ->
             val nid = t.id.toInt(); keep += nid
             val b = NotificationCompat.Builder(ctx, CH_TIMER)
-                .setSmallIcon(R.drawable.tile_timer)
+                .look(com.multiapp.data.NotifLook.Kind.TIMER)
                 .setContentTitle(t.label.ifBlank { "Timer " + Clock.fmtDuration(t.total) })
                 .setContentIntent(openPi(ctx, "tab:2", 0x7A02))
                 .setOnlyAlertOnce(true).setSilent(true)
@@ -286,7 +287,7 @@ object ClockAlarms {
         if (Clock.swStart != null || sw > 0) {
             val running = Clock.swStart != null
             val b = NotificationCompat.Builder(ctx, CH_TIMER)
-                .setSmallIcon(R.drawable.tile_timer)
+                .look(com.multiapp.data.NotifLook.Kind.TIMER)
                 .setContentTitle("Stoppuhr")
                 .setContentIntent(openPi(ctx, "tab:3", 0x7A03))
                 .setOnlyAlertOnce(true).setSilent(true)
@@ -335,7 +336,7 @@ object ClockAlarms {
         val wake = Clock.alarm(Clock.wakeAlarm)?.let { Clock.next(it, bed) }
         val sleep = wake?.let { java.time.Duration.between(bed, it) }
         val n = NotificationCompat.Builder(ctx, CH_BED)
-            .setSmallIcon(R.drawable.tile_alarm)
+            .look(com.multiapp.data.NotifLook.Kind.ALARM)
             .setContentTitle(if (Clock.bedRemind == 0) "Schlafenszeit" else "Schlafenszeit um ${bed.toLocalTime().toString().take(5)}")
             .setContentText(if (wake != null && sleep != null) "Wecker ${wake.toLocalTime().toString().take(5)} · ${sleep.toHours()} Std. ${sleep.toMinutesPart()} Min. Schlaf"
                 else "Zeit, langsam zur Ruhe zu kommen")
@@ -489,7 +490,7 @@ class RingService : Service() {
         val full = PendingIntent.getActivity(this, 0x7A40, Intent(this, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(this, ClockAlarms.CH_ALARM)
-            .setSmallIcon(if (kind == "timer") R.drawable.tile_timer else R.drawable.tile_alarm)
+            .look(if (kind == "timer") com.multiapp.data.NotifLook.Kind.TIMER else com.multiapp.data.NotifLook.Kind.ALARM)
             .setContentTitle(title)
             .setContentText(sub)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -578,7 +579,7 @@ class RingService : Service() {
         val r = current ?: return
         ClockAlarms.channels(this)
         val n = NotificationCompat.Builder(this, ClockAlarms.CH_MISSED)
-            .setSmallIcon(R.drawable.tile_alarm)
+            .look(com.multiapp.data.NotifLook.Kind.ALARM)
             .setContentTitle(if (r.kind == "alarm") "Verpasster Wecker" else "Verpasster Timer")
             .setContentText("${r.title} · ${java.time.Instant.ofEpochMilli(r.since).atZone(ZoneId.systemDefault()).toLocalTime().toString().take(5)}, nach ${Clock.silenceMin} Min. stumm geschaltet")
             .setContentIntent(ClockAlarms.openPi(this, if (r.kind == "alarm") "tab:0" else "tab:2", 0x7A05))

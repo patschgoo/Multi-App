@@ -1,5 +1,6 @@
 package com.multiapp.data
 
+import com.multiapp.data.NotifLook.look
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -485,7 +486,7 @@ class MusicService : Service() {
         val open = PendingIntent.getActivity(this, 0x3A2, OwnIntents.sign(this, Intent(this, MainActivity::class.java).putExtra("open", "DATEIEN")
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, CH)
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .look(com.multiapp.data.NotifLook.Kind.MUSIC)
             .setContentTitle(Music.titleOf(Music.current))
             .setContentText(Music.artistOf(Music.current).ifBlank { "${Music.index + 1} von ${Music.queue.size}" })
             .setOngoing(Music.playing).setOnlyAlertOnce(true).setContentIntent(open).setSilent(true)

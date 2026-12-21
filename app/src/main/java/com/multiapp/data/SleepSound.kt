@@ -1,5 +1,6 @@
 package com.multiapp.data
 
+import com.multiapp.data.NotifLook.look
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -103,7 +104,7 @@ class SleepSoundService : Service() {
         nm.createNotificationChannel(NotificationChannel("sleep", "Einschlafgeräusche", NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 0x7A50, Intent(this, SleepSoundService::class.java).setAction("stop"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(this, "sleep")
-            .setSmallIcon(R.drawable.tile_alarm)
+            .look(com.multiapp.data.NotifLook.Kind.SLEEP)
             .setContentTitle(SleepSound.KINDS[kind])
             .setContentText("Einschlafgeräusch läuft")
             .setContentIntent(ClockAlarms.openPi(this, "tab:4", 0x7A06))

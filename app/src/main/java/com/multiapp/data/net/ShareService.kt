@@ -1,5 +1,6 @@
 package com.multiapp.data.net
 
+import com.multiapp.data.NotifLook.look
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -177,7 +178,7 @@ class ShareService : Service() {
             web?.let { if (webLocked) "Browser: zu viele falsche Codes – neu einschalten" else "Browser: http://$ip:${it.port}" },
         )
         return NotificationCompat.Builder(this, "share")
-            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
+            .look(com.multiapp.data.NotifLook.Kind.TRANSFER)
             .setContentTitle("Dateiübertragung ist an")
             .setSubText("Aus nach 30 Min. ohne Nutzung")
             .setContentText(lines.joinToString(" · ").ifEmpty { "Startet …" })
@@ -196,7 +197,7 @@ class ShareService : Service() {
                 stopSelf()
                 runCatching {
                     getSystemService(NotificationManager::class.java).notify(8, NotificationCompat.Builder(this@ShareService, "share")
-                        .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
+                        .look(com.multiapp.data.NotifLook.Kind.TRANSFER)
                         .setContentTitle("Dateiübertragung ausgeschaltet")
                         .setContentText("30 Minuten lang nicht benutzt. In Dateien › Netzwerk wieder einschalten.")
                         .setAutoCancel(true).build())

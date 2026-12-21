@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.thingOuter
 import com.multiapp.ui.anz
 
 import androidx.compose.foundation.combinedClickable
@@ -594,10 +595,8 @@ private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun EventRow(e: Ev, onLong: () -> Unit = {}, onClick: () -> Unit) {
-    Surface(
-        shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(rs(14)).combinedClickable(onClick = onClick, onLongClick = onLong),
-    ) {
+    Box(Modifier.fillMaxWidth().thingOuter()) {
+    com.multiapp.ui.ThingSurface(false, modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLong)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(52.dp)) {
                 if (e.allDay) Text("Ganzt.", style = MaterialTheme.typography.bodySmall)
@@ -612,6 +611,7 @@ private fun EventRow(e: Ev, onLong: () -> Unit = {}, onClick: () -> Unit) {
                 if (e.location.isNotBlank()) Text(e.location, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
     }
 }
 

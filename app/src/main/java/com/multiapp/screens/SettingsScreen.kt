@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import com.multiapp.ui.anz
 
 import com.multiapp.ui.choice
@@ -201,7 +203,7 @@ private fun mergedText(names: Set<String>): String? {
 
 @Composable
 internal fun Section(title: String, content: @Composable () -> Unit) {
-    Text(title, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
+    Text(title, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp).semantics { heading() })
     Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) { content() }
     }
@@ -344,6 +346,7 @@ fun LookSection() {
         set(Store.settings.copy(accent = com.multiapp.ui.Accents.size, customAccent = c))
     }
     LookExtras()
+    ListAndNotifLook()
 }
 
 /** Own accent colour: hue, saturation and brightness sliders, hex field and a live preview. */

@@ -24,6 +24,8 @@ private class Bit(val x: Float, val vx: Float, val vy: Float, val color: Color, 
 fun Confetti() {
     val start = Feel.confettiAt
     if (start == 0L) return
+    // "Animationen entfernen" on the phone (or Animationen: Aus): no confetti
+    if (com.multiapp.ui.Motion.factor(androidx.compose.ui.platform.LocalContext.current) == 0f) { androidx.compose.runtime.SideEffect { Feel.confettiAt = 0L }; return }
     val bits = remember(start) {
         val cs = listOf(0xFFFFD54F, 0xFFFF8A65, 0xFFA5D6A7, 0xFF90CAF9, 0xFFCE93D8, 0xFFF48FB1).map { Color(it) }
         List(90) { Bit(Random.nextFloat(), (Random.nextFloat() - .5f) * .5f, -(.6f + Random.nextFloat() * .7f), cs.random(), Random.nextFloat() * 720f - 360f, 6f + Random.nextFloat() * 8f) }

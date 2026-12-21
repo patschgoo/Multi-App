@@ -1,5 +1,20 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import com.multiapp.ui.ThingSurface
+import com.multiapp.ui.listCards
+import com.multiapp.ui.thingOuter
+import com.multiapp.ui.thingShape
+import com.multiapp.ui.listMove
+import com.multiapp.ui.appear
 import com.multiapp.ui.anz
 
 import androidx.compose.material.icons.rounded.Edit
@@ -201,7 +216,10 @@ fun TasksScreen(nav: Nav) {
 
     openId?.let { id ->
         val t = Store.tasks.firstOrNull { it.id == id }
-        if (t != null) { TaskDetail(t, nav, onDeleted = { justDeleted = it }) { openId = null; if (leaveOnClose) { leaveOnClose = false; nav.back() } }; return }
+        if (t != null) {
+            Box(Modifier.fillMaxSize().appear()) { TaskDetail(t, nav, onDeleted = { justDeleted = it }) { openId = null; if (leaveOnClose) { leaveOnClose = false; nav.back() } } }
+            return
+        }
     }
 
     // the tasks' own Papierkorb, shown like every bin (picked 4A–6A)
@@ -474,16 +492,16 @@ fun TasksScreen(nav: Nav) {
                             }
                         }
                     }
-                } else items(open, key = { it.id }) { t -> TaskRow(t, filter, t.id in picked, picked.isNotEmpty(), { toggle(t) }) { if (picked.isNotEmpty()) toggle(t) else openId = t.id } }
+                } else items(open, key = { it.id }) { t -> TaskRow(t, filter, t.id in picked, picked.isNotEmpty(), { toggle(t) }, Modifier.listMove(this)) { if (picked.isNotEmpty()) toggle(t) else openId = t.id } }
                 if (done.isNotEmpty() && !arrangeTasks) {
                     item {
                         Row(Modifier.fillMaxWidth().clickable { showDone = !showDone }.padding(horizontal = 20.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Icon(if (showDone) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
-                            Text("Erledigt (${done.size})", Modifier.padding(start = 8.dp), fontWeight = FontWeight.Medium)
+                            Text("Erledigt (${done.size})", Modifier.padding(start = 8.dp).semantics { heading() }, fontWeight = FontWeight.Medium)
                         }
                     }
-                    if (showDone) items(done, key = { it.id }) { t -> TaskRow(t, filter, t.id in picked, picked.isNotEmpty(), { toggle(t) }) { if (picked.isNotEmpty()) toggle(t) else openId = t.id } }
+                    if (showDone) items(done, key = { it.id }) { t -> TaskRow(t, filter, t.id in picked, picked.isNotEmpty(), { toggle(t) }, Modifier.listMove(this)) { if (picked.isNotEmpty()) toggle(t) else openId = t.id } }
                 }
             }
         }
@@ -615,8 +633,8 @@ private fun swipeIcon(a: String) = when (a) {
     "done" -> Icons.Rounded.TaskAlt; "important" -> Icons.Rounded.Star; "myday" -> Icons.Rounded.LightMode; else -> Icons.Rounded.Delete
 }
 
-private fun swipeColor(a: String) = when (a) {
-    "done" -> Color(0xFF2E7D5B); "important" -> Color(0xFFB8860B); "myday" -> Color(0xFF3F6FD8); else -> Color(0xFFB3261E)
+private fun swipeStatus(a: String) = when (a) {
+    "done" -> com.multiapp.ui.Status.GUT; "important" -> com.multiapp.ui.Status.ACHTUNG; "myday" -> com.multiapp.ui.Status.INFO; else -> com.multiapp.ui.Status.FEHLER
 }
 
 /** Runs a swipe action on [t]; deleting shows „Rückgängig“. */
@@ -638,7 +656,7 @@ private fun swipeDo(ctx: android.content.Context, a: String, t: Task) {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boolean, onLong: () -> Unit, onOpen: () -> Unit) {
+private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boolean, onLong: () -> Unit, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val ctx = LocalContext.current
     val right = Store.prefs.taskSwipeRight
     val left = Store.prefs.taskSwipeLeft
@@ -654,41 +672,74 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
         }
         false
     })
+    // ticked: the title strikes through first (200 ms), then the task moves to "Erledigt"
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var ticking by remember(t.id) { mutableStateOf(false) }
+    val shownDone = t.done || ticking
+    val strike by androidx.compose.animation.core.animateFloatAsState(if (shownDone) 1f else 0f,
+        com.multiapp.ui.motionSpec(200), label = "strike")
+    fun toggle() {
+        val n = t.copy(done = !t.done, doneAt = System.currentTimeMillis())
+        fun commit() {
+            Store.upsertTask(n); Reminders.schedule(ctx, n)
+            if (n.done) { com.multiapp.data.Feel.tick(ctx); if (Store.tasks.none { !it.done && it.list == n.list }) com.multiapp.data.Feel.celebrate() }
+        }
+        val wait = com.multiapp.ui.Motion.ms(ctx, 200)
+        if (n.done && wait > 0) { ticking = true; scope.launch { kotlinx.coroutines.delay(wait.toLong()); ticking = false; commit() } } else commit()
+    }
+    val due = t.dueDate?.let { if (t.overdue) "überfällig, ${relDay(it)}" else "fällig ${relDay(it)}" }
+    val spoken = listOfNotNull(t.title, if (t.done) "erledigt" else "nicht erledigt", if (t.important) "wichtig" else null, due,
+        t.reminder?.let { "Erinnerung ${millisToTime(it).de()}" }, if (filter != t.list) "Liste ${t.list}" else null).joinToString(", ")
     androidx.compose.material3.SwipeToDismissBox(
         state = state,
         enableDismissFromStartToEnd = !selecting && right != "none",
         enableDismissFromEndToStart = !selecting && left != "none",
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+        modifier = modifier.thingOuter(),
         backgroundContent = {
             val toRight = state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd
             val a = if (toRight) right else left
             if (state.dismissDirection != androidx.compose.material3.SwipeToDismissBoxValue.Settled) Row(
-                Modifier.fillMaxSize().clip(rs(14)).background(swipeColor(a)).padding(horizontal = 20.dp),
+                Modifier.fillMaxSize().clip(thingShape()).background(swipeStatus(a).bg()).padding(horizontal = 20.dp),
                 horizontalArrangement = if (toRight) Arrangement.Start else Arrangement.End, verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(swipeIcon(a), null, tint = Color.White)
-                Text(SWIPE_ACTIONS.firstOrNull { it.first == a }?.second.orEmpty(), color = Color.White, fontWeight = FontWeight.Medium,
+                Icon(swipeIcon(a), null, tint = swipeStatus(a).on())
+                Text(SWIPE_ACTIONS.firstOrNull { it.first == a }?.second.orEmpty(), color = swipeStatus(a).on(), fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(start = 8.dp))
             }
         },
     ) {
-    Surface(
-        shape = rs(14), color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.fillMaxWidth().clip(rs(14))
-            .combinedClickable(onClick = onOpen, onLongClick = onLong),
+    ThingSurface(
+        selected,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else if (listCards()) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.background,
+        modifier = Modifier.combinedClickable(onClick = onOpen, onLongClick = onLong)
+            // TalkBack reads the row as one ("Milch kaufen, nicht erledigt, fällig morgen") and offers the actions
+            .clearAndSetSemantics {
+                contentDescription = spoken
+                onClick("Öffnen") { onOpen(); true }
+                onLongClick("Auswählen") { onLong(); true }
+                customActions = listOf(
+                    CustomAccessibilityAction(if (t.done) "Nicht erledigt" else "Erledigt") { toggle(); true },
+                    CustomAccessibilityAction(if (t.important) "Nicht mehr wichtig" else "Wichtig") { swipeDo(ctx, "important", t); true },
+                    CustomAccessibilityAction("Verschieben …") { onLong(); true },
+                    CustomAccessibilityAction("In den Papierkorb") { swipeDo(ctx, "trash", t); true },
+                )
+            },
     ) {
         Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundCheck(t.done) {
-                val n = t.copy(done = !t.done, doneAt = System.currentTimeMillis())
-                Store.upsertTask(n); Reminders.schedule(ctx, n)
-                if (n.done) { com.multiapp.data.Feel.tick(ctx); if (Store.tasks.none { !it.done && it.list == n.list }) com.multiapp.data.Feel.celebrate() }
-            }
+            RoundCheck(shownDone) { toggle() }
             Column(Modifier.weight(1f).padding(vertical = 10.dp, horizontal = 0.dp).padding(end = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Wichtig: a small yellow star before the title, also while selecting (picked 9A; no star button on the row, 14A)
                     if (t.important) Icon(Icons.Rounded.Star, "Wichtig", Modifier.padding(end = 4.dp).size(17.dp), tint = Color(0xFFF6C344))
-                    Text(t.title, textDecoration = if (t.done) TextDecoration.LineThrough else null,
-                        color = if (t.done) MaterialTheme.colorScheme.outline else Color.Unspecified)
+                    val lineColor = MaterialTheme.colorScheme.outline
+                    Text(t.title, textDecoration = if (t.done && strike >= .999f) TextDecoration.LineThrough else null,
+                        color = if (shownDone) MaterialTheme.colorScheme.outline else Color.Unspecified,
+                        modifier = Modifier.drawWithContent {
+                            drawContent()
+                            // the strike line grows from left to right while the tick happens
+                            if (strike > 0.001f && !(t.done && strike >= .999f)) drawLine(lineColor,
+                                androidx.compose.ui.geometry.Offset(0f, size.height / 2), androidx.compose.ui.geometry.Offset(size.width * strike, size.height / 2), 1.5.dp.toPx())
+                        })
                 }
                 val parts = buildList {
                     if (filter != t.list) add(t.list)

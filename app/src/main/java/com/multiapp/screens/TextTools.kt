@@ -177,7 +177,7 @@ private fun ComparePart() {
     val pieces = remember(a, b) { TextKit.diff(a, b) }
     val added = pieces.filter { it.op == TextKit.Op.ADD }.sumOf { Regex("\\S+").findAll(it.text).count() }
     val removed = pieces.filter { it.op == TextKit.Op.DEL }.sumOf { Regex("\\S+").findAll(it.text).count() }
-    val addC = Color(0xFF2E7D32); val delC = Color(0xFFC62828)
+    val addC = com.multiapp.ui.Status.GUT.fg(); val delC = com.multiapp.ui.Status.FEHLER.fg()
     Text(if (added == 0 && removed == 0) "Beide Texte sind gleich." else "$added Wörter neu, $removed entfernt",
         fontWeight = FontWeight.Medium)
     val shown: AnnotatedString = buildAnnotatedString {

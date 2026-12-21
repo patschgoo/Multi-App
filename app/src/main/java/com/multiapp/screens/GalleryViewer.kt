@@ -133,7 +133,8 @@ fun GalleryViewer(
             if (m.video) VideoPage(m, active = page == pager.currentPage, chrome = chrome) { chrome = !chrome }
             else ZoomImage(m) { chrome = !chrome }
         }
-        if (chrome) {
+        // bars fade in and out (150 ms) instead of popping
+        androidx.compose.animation.AnimatedVisibility(chrome, Modifier.fillMaxSize(), enter = com.multiapp.ui.fadeEnter(), exit = com.multiapp.ui.fadeExit()) { Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .5f)).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück", tint = Color.White) }
                 Column(Modifier.weight(1f)) {
@@ -167,7 +168,7 @@ fun GalleryViewer(
                 ViewerAction(Icons.Rounded.Info, "Info") { info = true }
                 if (onTrash != null && known) ViewerAction(Icons.Rounded.Delete, "Papierkorb") { onTrash(cur) }
             }
-        }
+        } }
     }
     if (info) ModalBottomSheet(onDismissRequest = { info = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
         MediaInfo(cur)

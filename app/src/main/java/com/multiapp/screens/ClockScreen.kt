@@ -2,6 +2,7 @@
 
 package com.multiapp.screens
 
+import com.multiapp.ui.listMove
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -327,14 +328,16 @@ private fun AlarmsTab(color: Color, selected: Set<Long>, onToggle: (Long) -> Uni
     val ctx = LocalContext.current
     val now = rememberNow(30_000)
     val sorted = Clock.alarms.sortedWith(compareBy({ it.hour }, { it.minute }))
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { PermissionHints() }
+    // Listen-Stil: cards with gaps, or flat full-width rows with thin lines (Einstellungen › Aussehen)
+    val cards = com.multiapp.ui.listCards()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = if (cards) 14.dp else 0.dp, end = if (cards) 14.dp else 0.dp, top = 12.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(if (cards) 10.dp else 0.dp)) {
+        item { Box(Modifier.padding(horizontal = if (cards) 0.dp else 14.dp)) { PermissionHints() } }
         val up = Clock.upcoming(LocalDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneId.systemDefault()))
         if (up != null) item {
             val ms = up.second.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
             Text("Nächster Wecker: " + up.second.format(fShortDay) + ". " + up.second.toLocalTime().toString().take(5) + " · " + Clock.inText(ms - now),
-                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = if (cards) 4.dp else 18.dp, vertical = if (cards) 0.dp else 6.dp))
         }
         if (sorted.isEmpty()) item {
             EmptyState(Icons.Rounded.Alarm, color, "Keine Wecker", "Tippe auf +, um einen Wecker zu stellen. Er klingelt auch im Lautlos-Modus.")
@@ -342,8 +345,9 @@ private fun AlarmsTab(color: Color, selected: Set<Long>, onToggle: (Long) -> Uni
         items(sorted, key = { it.id }) { a ->
             val next = Clock.next(a)
             val on = a.id in selected
-            Card(shape = rs(20), colors = CardDefaults.cardColors(containerColor = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.clip(rs(20)).combinedClickable(onLongClick = { onToggle(a.id) }) { if (selected.isNotEmpty()) onToggle(a.id) else onEdit(a) }) {
+            Box(Modifier.listMove(this)) {
+            com.multiapp.ui.ThingSurface(on, color = if (on) MaterialTheme.colorScheme.secondaryContainer else if (cards) MaterialTheme.colorScheme.surfaceContainerLow else androidx.compose.ui.graphics.Color.Transparent,
+                modifier = Modifier.combinedClickable(onLongClick = { onToggle(a.id) }) { if (selected.isNotEmpty()) onToggle(a.id) else onEdit(a) }) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(a.time, fontSize = 44.sp, fontWeight = FontWeight.Light,
@@ -368,6 +372,7 @@ private fun AlarmsTab(color: Color, selected: Set<Long>, onToggle: (Long) -> Uni
                         if (on) Clock.nextMillis(upd)?.let { toast(ctx, "Wecker klingelt " + Clock.inText(it - System.currentTimeMillis())) }
                     })
                 }
+            }
             }
         }
     }
@@ -877,7 +882,7 @@ private fun StopwatchTab(color: Color, onAsk: () -> Unit) {
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(laps.indices.reversed().toList()) { i ->
-                    val c = when (i) { best -> Color(0xFF2E7D32); worst -> Color(0xFFC62828); else -> MaterialTheme.colorScheme.onSurface }
+                    val c = when (i) { best -> com.multiapp.ui.Status.GUT.fg(); worst -> com.multiapp.ui.Status.FEHLER.fg(); else -> MaterialTheme.colorScheme.onSurface }
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 4.dp)) {
                         Text("Runde ${i + 1}", modifier = Modifier.weight(1f), color = c)
                         Text(Clock.fmtDuration(lapTimes[i], tenths = true), modifier = Modifier.weight(1f), textAlign = TextAlign.End, color = c)

@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.fileSelected
+import com.multiapp.ui.appear
 import com.multiapp.ui.anz
 
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -141,7 +143,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
     var newList by remember { mutableStateOf<List<String>?>(null) }
     var addTo by remember { mutableStateOf<List<String>?>(null) }
 
-    if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
+    if (Music.fullOpen && Music.current != null) { Box(Modifier.fillMaxSize().appear(fromBelow = true, base = 300)) { FullPlayer() }; return }
 
     BackHandler(enabled = page != null || search != null) { if (page != null) page = null else search = null }
     // then the filters (Speicher, Art), then out — the same in every area
@@ -463,7 +465,7 @@ private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = nu
     val sel = t.path in AudioSel.paths
     // no buttons on the row: long-press selects, the bars on top and below do the rest
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (selecting) AudioSel.toggle(t.path) else onClick() }, onLongClick = { AudioSel.toggle(t.path) })
-        .then(if (sel) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .6f)) else Modifier)
+        .fileSelected(sel)
         .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (number != null) Text(if (number > 0) "$number" else "–", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -482,7 +484,7 @@ private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = nu
             if (book && prog > 0f && prog < 1f) LinearProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxWidth(.7f).padding(top = 4.dp))
         }
         if (t.path in AudioLib.user.fav) Icon(Icons.Rounded.Favorite, "Favorit", Modifier.size(16.dp), tint = Color(0xFFE05D8C))
-        if (book && t.path in AudioLib.user.done) Icon(Icons.Rounded.CheckCircle, "Gehört", Modifier.padding(start = 6.dp).size(20.dp), tint = Color(0xFF6FCF97))
+        if (book && t.path in AudioLib.user.done) Icon(Icons.Rounded.CheckCircle, "Gehört", Modifier.padding(start = 6.dp).size(20.dp), tint = com.multiapp.ui.Status.GUT.fg())
         else if (t.duration > 0) Text(mmss(t.duration), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (selecting) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 10.dp))
     }
@@ -550,7 +552,7 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
     val files = tracks.map { it.file }
     AudioSel.shown = tracks
     val resume = if (book) tracks.indexOfFirst { it.path !in AudioLib.user.done }.takeIf { it >= 0 } else null
-    if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
+    if (Music.fullOpen && Music.current != null) { Box(Modifier.fillMaxSize().appear(fromBelow = true, base = 300)) { FullPlayer() }; return }
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -643,7 +645,7 @@ private fun ArtistPage(name: String, base: List<AudioLib.Track>, onBack: () -> U
     val ctx = LocalContext.current
     BackHandler(onBack = onBack)
     BackHandler(enabled = AudioSel.on) { AudioSel.clear() }
-    if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
+    if (Music.fullOpen && Music.current != null) { Box(Modifier.fillMaxSize().appear(fromBelow = true, base = 300)) { FullPlayer() }; return }
     val tracks = remember(base, name) { base.filter { !it.tone && it.artist.ifBlank { "Unbekannter Künstler" } == name }.sortedBy { it.title.lowercase() } }
     val albums = remember(tracks) { AudioLib.albums(tracks) }
     AudioSel.shown = tracks
@@ -727,7 +729,7 @@ private fun PlaylistPage(name: String, base: List<AudioLib.Track>, onBack: () ->
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
+    if (Music.fullOpen && Music.current != null) { Box(Modifier.fillMaxSize().appear(fromBelow = true, base = 300)) { FullPlayer() }; return }
     val own = AudioLib.user.playlists.any { it.name == name }
     val tracks = playlistTracks(name, base)
     val files = tracks.map { it.file }

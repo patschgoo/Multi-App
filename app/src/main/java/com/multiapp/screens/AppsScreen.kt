@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.fileSelected
 import com.multiapp.ui.anz
 
 import com.multiapp.ui.rs
@@ -201,8 +202,8 @@ fun AppsScreen(nav: Nav) {
                                 onClick = { if (selected.isNotEmpty()) { selected = if (on) selected - a.pkg else selected + a.pkg } else { detail = a } },
                                 onLongClick = { selected = if (on) selected - a.pkg else selected + a.pkg },
                             )
-                            .then(if (on) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .fileSelected(on)
+                            .padding(horizontal = if (on && com.multiapp.ui.listCards()) 8.dp else 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AppIcon(a.pkg, 44)
