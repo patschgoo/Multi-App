@@ -277,17 +277,8 @@ fun SettingsScreen(nav: Nav) {
     Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) { PartStyleMenu(com.multiapp.data.TilePart.SETTINGS) } }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
-                TextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), singleLine = true,
-                    placeholder = { Text("Einstellungen durchsuchen") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    trailingIcon = {
-                        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Rounded.Close, "Leeren") }
-                            if (com.multiapp.data.Voice.micFields) com.multiapp.ui.MicButton(q, { q = it }, replace = true)
-                        }
-                    },
-                    shape = rs(28), colors = TextFieldDefaults.colors(
-                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh))
+                // the app's one search field (picked 7A)
+                com.multiapp.ui.SearchBox(q, { q = it }, "Einstellungen durchsuchen")
             }
             val t = q.trim()
             if (t.isNotEmpty()) {

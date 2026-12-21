@@ -23,8 +23,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
@@ -192,45 +194,28 @@ fun shareIcs(ctx: android.content.Context, events: List<IcsEvent>, name: String)
     ctx.startActivity(Intent.createChooser(i, "Termin teilen").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
-/** „Termin teilen“: as text (as before) or as a calendar file (.ics) other calendar apps can open. */
+/** „Termin teilen“: as text (as before) or as a calendar file (.ics) other calendar apps can open. From the bottom, one tap (picked 2A). */
 @Composable
 fun EventShareDialog(e: Ev, text: String, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var ics by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Termin teilen") },
-        text = {
-            Column {
-                Row(Modifier.fillMaxWidth().selectable(!ics) { ics = false }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(!ics, null); Text("Als Text", Modifier.padding(start = 8.dp))
-                }
-                Row(Modifier.fillMaxWidth().selectable(ics) { ics = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(ics, null); Text("Als Kalenderdatei (.ics)", Modifier.padding(start = 8.dp))
-                }
-                Text("Andere Kalender-Apps können die Datei öffnen.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+    com.multiapp.ui.ChoiceSheet("Termin teilen", listOf(
+        com.multiapp.ui.Choice(false, "Als Text", Icons.Rounded.TextFields),
+        com.multiapp.ui.Choice(true, "Als Kalenderdatei (.ics)", Icons.Rounded.Event, sub = "Andere Kalender-Apps können die Datei öffnen."),
+    ), selected = null, onDismiss = onDismiss) { ics ->
+        if (!ics) runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Termin teilen")) }
+        // not tied to the sheet: it closes right away, the file is written after
+        else kotlinx.coroutines.MainScope().launch {
+            // this one appointment (also when it belongs to a series), with its note and reminders
+            val ev = withContext(Dispatchers.IO) {
+                val f = CalendarRepo.toIcs(ctx, e.id)
+                val fu = f?.uid
+                val uid = if (fu == null) null else if (f?.rrule != null) "$fu-${e.begin}" else fu
+                IcsEvent(e.title, e.location, f?.description ?: "", e.begin, e.end, e.allDay, f?.tz ?: "UTC", null,
+                    uid = uid, alarms = f?.alarms ?: emptyList())
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (!ics) {
-                    runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Termin teilen")) }
-                    onDismiss()
-                } else scope.launch {
-                    // this one appointment (also when it belongs to a series), with its note and reminders
-                    val ev = withContext(Dispatchers.IO) {
-                        val f = CalendarRepo.toIcs(ctx, e.id)
-                        val fu = f?.uid
-                        val uid = if (fu == null) null else if (f?.rrule != null) "$fu-${e.begin}" else fu
-                        IcsEvent(e.title, e.location, f?.description ?: "", e.begin, e.end, e.allDay, f?.tz ?: "UTC", null,
-                            uid = uid, alarms = f?.alarms ?: emptyList())
-                    }
-                    runCatching { shareIcs(ctx, listOf(ev), e.title) }.onFailure { toast(ctx, "Teilen nicht möglich") }
-                    onDismiss()
-                }
-            }) { Text("Teilen") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
+            runCatching { shareIcs(ctx, listOf(ev), e.title) }.onFailure { toast(ctx, "Teilen nicht möglich") }
+        }
+    }
 }
 
 /** Kalender ⋮ › Exportieren (.ics): chosen calendars and a date range into one file. */

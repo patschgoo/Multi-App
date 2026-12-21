@@ -265,7 +265,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                         DropdownMenu(menu, { menu = false }) {
                             Text("Ansicht", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                             listOf("Übersicht", "Liste", "Raster").forEachIndexed { i, l ->
-                                DropdownMenuItem(text = { Text(l) }, leadingIcon = { RadioButton(u.view == i, null) }, onClick = { menu = false; Docs.change(ctx) { it.copy(view = i) } })
+                                DropdownMenuItem(text = { Text(l) }, leadingIcon = { com.multiapp.ui.MenuTick(u.view == i) }, onClick = { menu = false; Docs.change(ctx) { it.copy(view = i) } })
                             }
                             HorizontalDivider()
                             // one line each: the menu gets wider instead of breaking the words

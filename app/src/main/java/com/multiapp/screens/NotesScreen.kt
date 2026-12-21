@@ -103,6 +103,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -203,14 +205,6 @@ fun NotesScreen(nav: Nav) {
     var renameFolder by remember { mutableStateOf<String?>(null) }
     var pickTemplate by remember { mutableStateOf(false) }
     var trashView by remember { mutableStateOf(false) }
-    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
-    var undoFor by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(undoFor) {
-        val id = undoFor ?: return@LaunchedEffect
-        val r = snackbar.showSnackbar("In den Papierkorb verschoben", actionLabel = "Rückgängig", duration = androidx.compose.material3.SnackbarDuration.Long)
-        if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) Store.restoreNote(id)
-        undoFor = null
-    }
 
     fun create(checklist: Boolean, photos: List<String> = emptyList()) {
         val n = Note(folder = realFolder(folder), checklist = checklist, photos = photos, items = if (checklist) listOf(Step("")) else emptyList())
@@ -308,7 +302,7 @@ fun NotesScreen(nav: Nav) {
             // an unlocked locked note: protected from screenshots and the „Letzte Apps“ preview (setting, on by default)
             if (n.locked) com.multiapp.ui.SecureWhileShown()
             Box(Modifier.fillMaxSize().appear()) {
-                NoteEditor(n, nav, onTrashed = { undoFor = it }, onOpenNote = { id ->
+                NoteEditor(n, nav, onTrashed = { id -> com.multiapp.ui.Undo.show("In den Papierkorb verschoben") { Store.restoreNote(id) } }, onOpenNote = { id ->
                     // [[Verweis]] or „Verlinkt von“ (features 7A): the other note opens instead (this one is saved when it closes)
                     val o = Store.notes.firstOrNull { it.id == id }
                     if (o?.locked == true && !NoteVault.isOpen(o.id)) { openId = null; unlockFor = o } else openId = id
@@ -347,7 +341,6 @@ fun NotesScreen(nav: Nav) {
     if (picked.isNotEmpty() && picked.any { id -> Store.notes.none { it.id == id } }) picked = picked.filter { id -> Store.notes.any { it.id == id } }.toSet()
     val pickedNotes = Store.notes.filter { it.id in picked }
     Scaffold(
-        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         bottomBar = {
             if (picked.isNotEmpty()) {
                 val allPinned = pickedNotes.all { it.pinned }
@@ -495,26 +488,27 @@ fun NotesScreen(nav: Nav) {
             }
         }
     }
-    if (pickFolder) AlertDialog(onDismissRequest = { pickFolder = false }, title = { Text("In Ordner") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                (listOf<String?>(null) + Store.folders).forEach { f ->
-                    Row(Modifier.fillMaxWidth().clip(rs(12)).clickable {
-                        pickFolder = false
-                        pickedNotes.forEach { Store.upsertNote(it.copy(folder = f)) }
-                        picked = emptySet()
-                    }.padding(vertical = 12.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (f == null) Icons.Rounded.Close else Icons.Rounded.FolderOpen, null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(14.dp)); Text(f ?: "Kein Ordner")
-                    }
-                }
-                Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { pickFolder = false; newFolder = true }
-                    .padding(vertical = 12.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(14.dp)); Text("Neuer Ordner …")
+    // from the bottom, one tap (picked 2A); „Rückgängig“ puts the notes back where they were (picked 12A)
+    if (pickFolder) {
+        val inFolders = pickedNotes.map { it.folder }.distinct()
+        com.multiapp.ui.ChoiceSheet("In Ordner verschieben",
+            (listOf<String?>(null) + Store.folders).map { f -> com.multiapp.ui.Choice(f ?: "", f ?: "Kein Ordner", if (f == null) Icons.Rounded.Close else Icons.Rounded.FolderOpen) },
+            selected = if (inFolders.size == 1) inFolders[0] ?: "" else null,
+            onDismiss = { pickFolder = false },
+            actions = listOf(com.multiapp.ui.ChoiceAction("Neuer Ordner …", Icons.Rounded.Add) { pickFolder = false; newFolder = true })) { v ->
+            val f = v.ifEmpty { null }
+            val before = pickedNotes.associate { it.id to it.folder }
+            val moved = pickedNotes.filter { it.folder != f }
+            moved.forEach { Store.upsertNote(it.copy(folder = f)) }
+            picked = emptySet()
+            if (moved.isNotEmpty()) {
+                val what = if (moved.size == 1) "Notiz" else com.multiapp.ui.anz(moved.size, "Notiz")
+                com.multiapp.ui.Undo.show(if (f == null) "$what aus dem Ordner genommen" else "$what nach „$f“ verschoben") {
+                    moved.forEach { m -> Store.notes.firstOrNull { it.id == m.id }?.let { cur -> Store.upsertNote(cur.copy(folder = before[m.id])) } }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { pickFolder = false }) { Text("Abbrechen") } })
+        }
+    }
     if (pickColor) AlertDialog(onDismissRequest = { pickColor = false }, title = { Text("Farbe") },
         text = {
             // evenly spaced circles over the whole width
@@ -655,6 +649,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onOpen
     var palette by remember { mutableStateOf(false) }
     var lockDlg by remember { mutableStateOf(false) }
     var folderDlg by remember { mutableStateOf(false) }
+    var newFolderDlg by remember { mutableStateOf(false) }
     var saveTpl by remember { mutableStateOf<String?>(null) }
     var confirmDel by remember { mutableStateOf(false) }
     var remPick by remember { mutableStateOf("") }
@@ -1037,19 +1032,20 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onOpen
             dismissButton = { TextButton(onClick = { saveTpl = null }) { Text("Abbrechen") } },
         )
     }
-    if (folderDlg) AlertDialog(
-        onDismissRequest = { folderDlg = false },
-        title = { Text("Ordner wählen") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                (listOf<String?>(null) + Store.folders).forEach { f ->
-                    Text(f ?: "Kein Ordner", Modifier.fillMaxWidth().clickable { put(current().copy(folder = f)); folderDlg = false }.padding(vertical = 12.dp),
-                        fontWeight = if (f == n.folder) FontWeight.Bold else FontWeight.Normal)
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { folderDlg = false }) { Text("Schließen") } },
-    )
+    if (folderDlg) com.multiapp.ui.ChoiceSheet("In Ordner verschieben",
+        (listOf<String?>(null) + Store.folders).map { f -> com.multiapp.ui.Choice(f ?: "", f ?: "Kein Ordner", if (f == null) Icons.Rounded.Close else Icons.Rounded.FolderOpen) },
+        selected = current().folder ?: "", onDismiss = { folderDlg = false },
+        actions = listOf(com.multiapp.ui.ChoiceAction("Neuer Ordner …", Icons.Rounded.Add) { folderDlg = false; newFolderDlg = true })) { v ->
+        put(current().copy(folder = v.ifEmpty { null }))
+    }
+    if (newFolderDlg) NameDialog("Neuer Ordner", "") { name ->
+        newFolderDlg = false
+        val t = name?.trim().orEmpty()
+        if (t.isNotEmpty()) {
+            if (t !in Store.folders) { Store.folders.add(t); Store.save() }
+            put(current().copy(folder = t))
+        }
+    }
     when (remPick) {
         "date" -> DatePick(java.time.LocalDate.now(), { if (remDate == null) remPick = "" }) { remDate = it; remPick = "time" }
         "time" -> TimePick(java.time.LocalTime.now().plusHours(1).withMinute(0), { remPick = ""; remDate = null }) { time ->
@@ -1176,24 +1172,25 @@ fun PasswordDialog(title: String, confirm: Boolean, onDismiss: () -> Unit, error
 }
 
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+// from the bottom like every other picker (picked 2A): one tap on a row creates the note
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun TemplatePicker(onDismiss: () -> Unit, onPick: (NoteTemplate) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Aus Vorlage") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = rs(28)) {
+            Text("Aus Vorlage", style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp).semantics { heading() })
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 16.dp)) {
                 val list = remember { com.multiapp.data.ByUse.sort(com.multiapp.data.ByUse.TPL, Templates.all()) { it.name } }
                 list.filter { it in Templates.all() }.forEach { t ->
                     // own templates: long-press = menu with Löschen (no button on the row, picked 14A)
                     var tMenu by remember { mutableStateOf(false) }
                     Box {
                     Row(Modifier.fillMaxWidth().clip(rs(12)).combinedClickable(onLongClick = if (t.builtin) null else ({ tMenu = true })) {
-                        com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TPL, t.name); onPick(t) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                        com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TPL, t.name); onPick(t) }.heightIn(min = 52.dp).padding(vertical = 8.dp, horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (t.checklist) Icons.Rounded.Checklist else Icons.Rounded.Edit, null, Modifier.size(20.dp))
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Icon(if (t.checklist) Icons.Rounded.Checklist else Icons.Rounded.Edit, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.weight(1f).padding(start = 16.dp)) {
                             Text(t.name, fontWeight = FontWeight.Medium)
                             val preview = if (t.checklist) t.items.take(4).joinToString(", ") else t.body.lineSequence().filter { it.isNotBlank() }.take(3).joinToString(" · ")
                             Text(preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
@@ -1209,11 +1206,9 @@ private fun TemplatePicker(onDismiss: () -> Unit, onPick: (NoteTemplate) -> Unit
                     }
                 }
                 Text("Eigene Vorlagen: Notiz öffnen › ⋮ › Als Vorlage speichern", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, top = 8.dp))
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
-    )
+    }
 }
 
 

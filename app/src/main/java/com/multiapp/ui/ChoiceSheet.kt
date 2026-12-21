@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,7 +68,10 @@ fun <T> ChoiceSheet(
     }
 }
 
-/** The same sheet for picking several: ✓ toggles, „Fertig“ applies. */
+/**
+ * The same sheet for picking several: ✓ toggles, „Fertig“ applies. [actions] work like in [ChoiceSheet]; values that
+ * come into [selected] later (e.g. a just-made „Neues Regal …“) get ticked without losing the other ticks.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> MultiChoiceSheet(
@@ -75,11 +79,16 @@ fun <T> MultiChoiceSheet(
     options: List<Choice<T>>,
     selected: Set<T>,
     onDismiss: () -> Unit,
+    actions: List<ChoiceAction> = emptyList(),
     onDone: (Set<T>) -> Unit,
 ) {
     var picked by remember { mutableStateOf(selected) }
+    val before = remember { arrayOf(selected) }
+    LaunchedEffect(selected) {
+        if (selected != before[0]) { picked = picked + (selected - before[0]); before[0] = selected }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = options.size > 7), shape = rs(28)) {
-        ChoiceBody(title, options, { it in picked }, multi = true, onDismiss = onDismiss) { v -> picked = if (v in picked) picked - v else picked + v }
+        ChoiceBody(title, options, { it in picked }, multi = true, actions = actions, onDismiss = onDismiss) { v -> picked = if (v in picked) picked - v else picked + v }
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onDismiss) { Text("Abbrechen") }

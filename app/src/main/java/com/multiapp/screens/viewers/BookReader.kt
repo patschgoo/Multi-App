@@ -404,12 +404,13 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                     )
                     search?.let { q ->
                         Row(Modifier.padding(horizontal = 8.dp).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(q, { v ->
+                            // the app's one search field (picked 7A); ✕ at the end of the row closes the search
+                            com.multiapp.ui.SearchBox(q, { v ->
                                 search = v
                                 web?.setFindListener { a, n, _ -> hits = (if (n > 0) a + 1 else 0) to n }
                                 if (v.isBlank()) web?.clearMatches() else web?.findAllAsync(v)
-                            }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Im Kapitel suchen") },
-                                suffix = { Text("${hits.first}/${hits.second}") })
+                            }, "Im Kapitel suchen", Modifier.weight(1f), onSearch = { web?.findNext(true) },
+                                suffix = { Text("${hits.first}/${hits.second}") }, outer = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp), trailing = {})
                             IconButton(onClick = { web?.findNext(false) }) { Icon(Icons.Rounded.KeyboardArrowUp, "Vorheriger Treffer", tint = onBar) }
                             IconButton(onClick = { web?.findNext(true) }) { Icon(Icons.Rounded.KeyboardArrowDown, "Nächster Treffer", tint = onBar) }
                             IconButton(onClick = { search = null; web?.clearMatches() }) { Icon(Icons.Rounded.Close, "Suche schließen", tint = onBar) }

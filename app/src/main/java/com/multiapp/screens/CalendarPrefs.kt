@@ -70,7 +70,7 @@ fun CountryPicker(title: String, allowNone: Boolean = false, onDismiss: () -> Un
         title = { Text(title) },
         text = {
             Column {
-                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text("Land suchen") }, singleLine = true)
+                com.multiapp.ui.SearchBox(q, { q = it }, "Land suchen", outer = androidx.compose.foundation.layout.PaddingValues(0.dp))
                 Text("Länder mit „online“ haben keine eingebauten Regeln: ihre Feiertage kommen einmal pro Jahr aus dem Internet (date.nager.at), wenn du das erlaubst. Alle anderen funktionieren offline.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
                 LazyColumn(Modifier.heightIn(max = 380.dp)) {

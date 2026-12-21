@@ -119,10 +119,6 @@ import com.multiapp.data.Updater
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.LaunchedEffect
 import com.multiapp.ui.Mod
 import com.multiapp.ui.ModIcon
@@ -231,8 +227,6 @@ fun HomeScreen(nav: Nav) {
     var updateDialog by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var whatsNew by remember { mutableStateOf<Release?>(null) }
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     // With auto-updates on: look for a new GitHub release when the start page opens (at most every 6 hours).
     LaunchedEffect(Unit) {
         // "Nur im WLAN" also applies here, not only to the background check
@@ -242,8 +236,7 @@ fun HomeScreen(nav: Nav) {
     LaunchedEffect(Updater.justUpdated) {
         val rel = Updater.justUpdated ?: return@LaunchedEffect
         Updater.justUpdated = null
-        val r = snackbar.showSnackbar("Aktualisiert auf ${rel.name}", actionLabel = "Was ist neu", duration = SnackbarDuration.Long)
-        if (r == SnackbarResult.ActionPerformed) whatsNew = rel
+        com.multiapp.ui.Undo.showAction("Aktualisiert auf ${rel.name}", "Was ist neu") { whatsNew = rel }
     }
 
     DayAutoRead()
@@ -252,7 +245,6 @@ fun HomeScreen(nav: Nav) {
         0f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = .75f), .45f to Color.Transparent)) else Modifier)) {
         Scaffold(
             containerColor = if (grad) Color.Transparent else MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 80.dp)) },
             topBar = {
                 TopAppBar(
                     colors = if (grad) androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent) else androidx.compose.material3.TopAppBarDefaults.topAppBarColors(),
@@ -298,9 +290,8 @@ fun HomeScreen(nav: Nav) {
                     }, onHide = {
                         val before = Store.settings
                         Store.settings = before.copy(showCard = false); Store.save()
-                        scope.launch {
-                            val r = snackbar.showSnackbar("Ausgeblendet. Wieder einblenden: Einstellungen › Startseite", actionLabel = "Rückgängig", duration = SnackbarDuration.Long)
-                            if (r == SnackbarResult.ActionPerformed) { Store.settings = Store.settings.copy(showCard = true); Store.save() }
+                        com.multiapp.ui.Undo.show("Ausgeblendet. Wieder einblenden: Einstellungen › Startseite") {
+                            Store.settings = Store.settings.copy(showCard = true); Store.save()
                         }
                     })
                 }
@@ -463,10 +454,7 @@ fun HomeScreen(nav: Nav) {
             if (!plusTop && (plusFloats || fabOpen)) if (com.multiapp.data.Voice.holdPlus) HoldToSpeakFab(fabOpen, onClick = { fabOpen = !fabOpen }) { spoken ->
                 fabOpen = false
                 val done = quickCreate(ctx, nav, spoken)
-                if (done != null) scope.launch {
-                    val r = snackbar.showSnackbar(done.first, actionLabel = "Rückgängig", duration = SnackbarDuration.Long)
-                    if (r == SnackbarResult.ActionPerformed) done.second()
-                }
+                if (done != null) com.multiapp.ui.Undo.show(done.first) { done.second() }
             } else Surface(
                 // like a FloatingActionButton, plus: long-press opens „Plus-Menü anpassen“
                 shape = rs(16),

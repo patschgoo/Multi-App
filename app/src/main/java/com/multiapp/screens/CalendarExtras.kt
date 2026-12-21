@@ -318,8 +318,7 @@ fun TimeZonePick(current: String?, onDismiss: () -> Unit, onPick: (String?) -> U
         title = { Text("Zeitzone") },
         text = {
             Column {
-                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text("Stadt oder Region suchen") }, singleLine = true,
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) })
+                com.multiapp.ui.SearchBox(q, { q = it }, "Stadt oder Region suchen", outer = androidx.compose.foundation.layout.PaddingValues(0.dp))
                 LazyColumn(Modifier.heightIn(max = 380.dp).padding(top = 6.dp)) {
                     if (q.isBlank()) item {
                         ZoneRow("Wie das Handy (${ZoneId.systemDefault().id.replace('_', ' ')})", current == null) { onPick(null) }

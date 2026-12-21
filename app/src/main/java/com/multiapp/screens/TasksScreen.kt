@@ -221,7 +221,6 @@ fun TasksScreen(nav: Nav) {
     var suggest by remember { mutableStateOf(false) }
     var trashView by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
-    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     /** Deleted in the details: show "Rückgängig" once back in the list. */
     var justDeleted by remember { mutableStateOf<Task?>(null) }
@@ -421,7 +420,6 @@ fun TasksScreen(nav: Nav) {
             else if (habits) com.multiapp.ui.AddFab("Gewohnheit", { habitEdit = com.multiapp.data.Habit(name = "") })
             else com.multiapp.ui.AddFab("Aufgabe", { adding = true })
         },
-        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             find?.let { q ->

@@ -87,13 +87,10 @@ fun SearchScreen(nav: Nav, start: String = "", onClose: () -> Unit) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }
-                TextField(q, { q = it }, Modifier.weight(1f).focusRequester(focus), singleLine = true,
-                    placeholder = { Text("Überall suchen") },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
-                if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Rounded.Close, "Leeren") }
-                if (com.multiapp.data.Voice.micFields) com.multiapp.ui.MicButton(q, { q = it }, replace = true)
+                // the app's one search field (picked 7A); „Suchen“ on the keyboard just closes it, results come while typing
+                val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+                com.multiapp.ui.SearchBox(q, { q = it }, "Überall suchen", Modifier.weight(1f).focusRequester(focus),
+                    onSearch = { keys?.hide() }, outer = PaddingValues(start = 0.dp, end = 8.dp, top = 4.dp, bottom = 4.dp))
             }
             if (searching) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             else if (q.trim().length >= 2 && hits.isEmpty()) Text("Nichts gefunden", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

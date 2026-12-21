@@ -684,13 +684,25 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
  * fields, which show their own ✕ only while there is text.
  */
 @Composable
-fun SearchBox(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {
+fun SearchBox(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier,
+    /** set: the keyboard shows „Suchen“ and runs this (readers, Überall suchen) */
+    onSearch: (() -> Unit)? = null,
+    /** small text at the end, e.g. „2/7“ hits */
+    suffix: (@Composable () -> Unit)? = null,
+    /** outer padding; 14 dp at the sides under a top bar, less inside a row or sheet */
+    outer: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+    trailing: @Composable () -> Unit = {
     if (value.isNotEmpty()) IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Close, "Leeren") }
 }) {
     androidx.compose.material3.TextField(value, onChange,
-        modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).heightIn(min = 48.dp), singleLine = true,
+        modifier.fillMaxWidth().padding(outer).heightIn(min = 48.dp), singleLine = true,
         shape = rs(24),
         placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        suffix = suffix,
+        keyboardOptions = if (onSearch != null) androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search)
+            else androidx.compose.foundation.text.KeyboardOptions.Default,
+        keyboardActions = if (onSearch != null) androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch?.invoke() })
+            else androidx.compose.foundation.text.KeyboardActions.Default,
         leadingIcon = { Icon(Icons.Rounded.Search, null) },
         trailingIcon = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -734,6 +746,17 @@ fun MenuCheck(text: String, on: Boolean, onClick: () -> Unit) {
         Text(text, maxLines = 1, softWrap = false, style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.weight(1f).width(16.dp))
         androidx.compose.material3.Checkbox(on, null)
+    }
+}
+
+/**
+ * The mark of a one-of-several choice in a dropdown menu (picked 3B): a ✓ in front of the chosen row, an empty slot of
+ * the same width on the others, so the texts line up. Use as the menu item's leadingIcon.
+ */
+@Composable
+fun MenuTick(on: Boolean) {
+    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        if (on) Icon(Icons.Rounded.Check, "ausgewählt", tint = MaterialTheme.colorScheme.primary)
     }
 }
 
