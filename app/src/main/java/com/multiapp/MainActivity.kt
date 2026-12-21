@@ -266,6 +266,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             f?.let { n.jump(Mod.DATEIEN, "open:" + it.path) }
                         }
                     }
+                    // „Scan verworfen · Rückgängig“: the scanner again with the discarded pages, over every screen
+                    com.multiapp.screens.ScanUndo.reopen?.let { h ->
+                        if (!lockShown) androidx.compose.runtime.key(h) {
+                            com.multiapp.screens.ScanScreen(onClose = { com.multiapp.screens.ScanUndo.reopen = null }, restored = h) { f ->
+                                com.multiapp.screens.ScanUndo.reopen = null
+                                f?.let { n.jump(Mod.DATEIEN, "open:" + it.path) }
+                            }
+                        }
+                    }
                     // own choosers for photos, videos and files, over every screen (also over sheets and dialogs)
                     if (!lockShown) com.multiapp.screens.PickerHost()
                     if (lockShown)
