@@ -78,7 +78,7 @@ object ScanShortcuts {
 
     /** The widget's three buttons. */
     fun views(ctx: Context): RemoteViews {
-        val v = RemoteViews(ctx.packageName, R.layout.widget_scan)
+        val v = Widgets.rv(ctx, R.layout.widget_scan)
         v.setOnClickPendingIntent(R.id.scan_new, Widgets.open(ctx, 71, "DATEIEN", "scan"))
         v.setOnClickPendingIntent(R.id.scan_text, Widgets.open(ctx, 72, "DATEIEN", "scantext"))
         v.setOnClickPendingIntent(R.id.scan_last, Widgets.open(ctx, 73, "DATEIEN", "lastscan"))

@@ -1,10 +1,10 @@
 <resources>
     <string name="app_name">Multi-App</string>
-    <string name="widget_today">Heute: Termine und Aufgaben</string>
-    <string name="widget_tasks">Aufgaben für heute</string>
-    <string name="widget_note">Schnelle Notiz</string>
+    <string name="widget_today">Heute: nächste Termine und Aufgaben für heute</string>
+    <string name="widget_tasks">Aufgaben: eine Liste zum Abhaken</string>
+    <string name="widget_note">Notiz: eine Notiz oder Checkliste, Häkchen setzen</string>
     <string name="widget_scan">Scanner: Scannen, Scan zu Text, letzter Scan</string>
-    <string name="widget_clock">Uhr: Uhrzeit, nächster Wecker und Weltuhr</string>
+    <string name="widget_clock">Uhr: digital, analog oder groß, mit Wecker, Weltuhr und Timer</string>
     <string name="widget_tasklist">Aufgabenliste: scrollen, abhaken, neue Aufgabe</string>
     <string name="widget_quicktask">Aufgabe hinzufügen (1×1)</string>
     <string name="widget_agenda">Termine der nächsten Tage</string>

@@ -85,7 +85,9 @@ object MoreWidgets {
         v.setEmptyView(R.id.list, R.id.empty)
     }
 
-    fun views(ctx: Context, c: Class<*>, id: Int): RemoteViews = when (c) {
+    fun views(ctx: Context, c: Class<*>, id: Int): RemoteViews = Widgets.forWidget(id) { build(ctx, c, id) }
+
+    private fun build(ctx: Context, c: Class<*>, id: Int): RemoteViews = when (c) {
         TasksWidget::class.java -> taskLines(ctx, id)
         TaskListWidget::class.java -> taskList(ctx, id)
         QuickTaskWidget::class.java -> quickTask(ctx, id)
@@ -123,15 +125,16 @@ object MoreWidgets {
     // ---------- Aufgaben ----------
     /** Six lines with a circle to tick (picked C); list chosen per widget, „Mein Tag“ as before. */
     private fun taskLines(ctx: Context, id: Int): RemoteViews {
-        val v = RemoteViews(ctx.packageName, R.layout.widget_tasks)
+        val v = Widgets.rv(ctx, R.layout.widget_tasks)
         val sel = WCfg.str(ctx, id, "list") ?: WTasks.MYDAY
         val hidden = AppLock.hidesAll(ctx)
         val tk = if (hidden) emptyList() else WTasks.tasks(sel, WCfg.bool(ctx, id, "done", false))
         val open = tk.count { !it.done }
         v.setTextViewText(R.id.title, WTasks.label(sel) + if (open > 0) " · $open" else "")
         val lines = listOf(R.id.t1, R.id.t2, R.id.t3, R.id.t4, R.id.t5, R.id.t6)
+        val fit = Widgets.rowsThatFit(ctx, id, head = 60, row = 26, max = lines.size)
         lines.forEachIndexed { i, lid ->
-            val t = tk.getOrNull(i)
+            val t = tk.getOrNull(i)?.takeIf { i < fit }
             when {
                 hidden && i == 0 -> { v.setTextViewText(lid, LOCKED); v.setViewVisibility(lid, View.VISIBLE); v.setOnClickPendingIntent(lid, Widgets.open(ctx, code(id, 1), "AUFGABEN")) }
                 t == null -> v.setViewVisibility(lid, View.GONE)
@@ -153,7 +156,7 @@ object MoreWidgets {
 
     /** Scrolling list with ticks and + (picked A). */
     private fun taskList(ctx: Context, id: Int): RemoteViews {
-        val v = RemoteViews(ctx.packageName, R.layout.widget_list)
+        val v = Widgets.rv(ctx, R.layout.widget_list)
         val sel = WCfg.str(ctx, id, "list") ?: WTasks.MYDAY
         val hidden = AppLock.hidesAll(ctx)
         val open = if (hidden) 0 else WTasks.tasks(sel, false).size
@@ -170,7 +173,7 @@ object MoreWidgets {
 
     /** 1×1 „Aufgabe“: a new task in one tap (picked C). */
     private fun quickTask(ctx: Context, id: Int): RemoteViews {
-        val v = RemoteViews(ctx.packageName, R.layout.widget_quick_task)
+        val v = Widgets.rv(ctx, R.layout.widget_quick_task)
         v.setOnClickPendingIntent(R.id.root, Widgets.open(ctx, code(id, 3), "AUFGABEN", "new"))
         v.setOnClickPendingIntent(R.id.icon, Widgets.open(ctx, code(id, 3), "AUFGABEN", "new"))
         return Widgets.styled(ctx, v, listOf(R.id.icon to 24f) to 2, listOf(R.id.label to 12f) to 0, chips = listOf(R.id.icon))
@@ -185,7 +188,7 @@ object MoreWidgets {
 
     // ---------- Kalender ----------
     private fun agenda(ctx: Context, id: Int): RemoteViews {
-        val v = RemoteViews(ctx.packageName, R.layout.widget_list)
+        val v = Widgets.rv(ctx, R.layout.widget_list)
         v.setTextViewText(R.id.title, "Termine")
         v.setTextViewText(R.id.empty, if (AppLock.hidesAll(ctx)) LOCKED else "Keine Termine in den nächsten 30 Tagen")
         listAdapter(ctx, v, "agenda", id)
@@ -214,7 +217,7 @@ object MoreWidgets {
     }
 
     private fun month(ctx: Context, id: Int): RemoteViews {
-        val v = RemoteViews(ctx.packageName, R.layout.widget_month)
+        val v = Widgets.rv(ctx, R.layout.widget_month)
         val p = Widgets.pal(ctx)
         val today = LocalDate.now()
         val ym = YearMonth.from(today).plusMonths(WCfg.int(ctx, id, "off", 0).toLong())
@@ -223,11 +226,11 @@ object MoreWidgets {
         val start = first.minusDays((first.dayOfWeek.value - 1).toLong())
         val counts = countByDay(ctx, start, start.plusDays(42))
         v.removeAllViews(R.id.grid)
-        val size = 13f * Store.look.wText
+        val size = 13f * Widgets.textScale(ctx)
         // weekday names
-        val head = RemoteViews(ctx.packageName, R.layout.widget_month_row)
+        val head = Widgets.rv(ctx, R.layout.widget_month_row)
         listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So").forEach { n ->
-            val c = RemoteViews(ctx.packageName, R.layout.widget_cell)
+            val c = Widgets.rv(ctx, R.layout.widget_cell)
             c.setTextViewText(R.id.cell, n); c.setTextColor(R.id.cell, p.text[1])
             c.setTextViewTextSize(R.id.cell, android.util.TypedValue.COMPLEX_UNIT_SP, size * 0.85f)
             head.addView(R.id.rowbox, c)
@@ -235,10 +238,10 @@ object MoreWidgets {
         v.addView(R.id.grid, head)
         val weeks = if (start.plusDays(35).month == ym.month) 6 else 5
         for (w in 0 until weeks) {
-            val row = RemoteViews(ctx.packageName, R.layout.widget_month_row)
+            val row = Widgets.rv(ctx, R.layout.widget_month_row)
             for (k in 0 until 7) {
                 val d = start.plusDays((w * 7 + k).toLong())
-                val c = RemoteViews(ctx.packageName, R.layout.widget_cell)
+                val c = Widgets.rv(ctx, R.layout.widget_cell)
                 val n = counts[d] ?: 0
                 val txt = d.dayOfMonth.toString() + if (n > 0) "\n" + (if (n > 3) "•••" else "•".repeat(n)) else ""
                 c.setTextViewText(R.id.cell, if (d == today) bold(txt) else txt)
@@ -259,7 +262,7 @@ object MoreWidgets {
     }
 
     private fun week(ctx: Context, id: Int): RemoteViews {
-        val v = RemoteViews(ctx.packageName, R.layout.widget_week)
+        val v = Widgets.rv(ctx, R.layout.widget_week)
         val p = Widgets.pal(ctx)
         val today = LocalDate.now()
         val mon = today.minusDays((today.dayOfWeek.value - 1).toLong())
@@ -269,12 +272,12 @@ object MoreWidgets {
         val names = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
         for (k in 0 until 7) {
             val d = mon.plusDays(k.toLong())
-            val c = RemoteViews(ctx.packageName, R.layout.widget_cell)
+            val c = Widgets.rv(ctx, R.layout.widget_cell)
             val n = counts[d] ?: 0
             val txt = "${names[k]}\n${d.dayOfMonth}\n" + (if (n > 0) n.toString() else "–")
             c.setTextViewText(R.id.cell, if (d == today) bold(txt) else txt)
             c.setTextColor(R.id.cell, if (d == today) p.text[2] else if (d.isBefore(today)) p.text[1] else p.text[0])
-            c.setTextViewTextSize(R.id.cell, android.util.TypedValue.COMPLEX_UNIT_SP, 13f * Store.look.wText)
+            c.setTextViewTextSize(R.id.cell, android.util.TypedValue.COMPLEX_UNIT_SP, 13f * Widgets.textScale(ctx))
             if (d == today) Widgets.chip(c, R.id.cell, p)
             c.setOnClickPendingIntent(R.id.cell, Widgets.open(ctx, code(id, 8 + k), "KALENDER", "day:${d.toEpochDay()}"))
             v.addView(R.id.cells, c)
@@ -292,7 +295,7 @@ object MoreWidgets {
     }
 
     private fun note(ctx: Context, id: Int): RemoteViews {
-        val v = RemoteViews(ctx.packageName, R.layout.widget_note_pick)
+        val v = Widgets.rv(ctx, R.layout.widget_note_pick)
         val n = noteFor(ctx, id)
         val hidden = n != null && AppLock.hidesNotes(ctx)
         v.setViewVisibility(R.id.list, View.GONE)
@@ -351,7 +354,7 @@ object MoreWidgets {
 
     // ---------- Gewohnheiten ----------
     private fun habits(ctx: Context, id: Int): RemoteViews {
-        val v = RemoteViews(ctx.packageName, R.layout.widget_habits)
+        val v = Widgets.rv(ctx, R.layout.widget_habits)
         val p = Widgets.pal(ctx)
         val d = LocalDate.now()
         val hidden = AppLock.hidesAll(ctx)
@@ -360,12 +363,12 @@ object MoreWidgets {
         v.setTextViewText(R.id.title, if (list.isEmpty()) "Gewohnheiten" else "Gewohnheiten · $done von ${list.size}")
         v.removeAllViews(R.id.cells)
         list.forEach { h ->
-            val c = RemoteViews(ctx.packageName, R.layout.widget_habit_cell)
+            val c = Widgets.rv(ctx, R.layout.widget_habit_cell)
             val on = h.doneOn(d)
             c.setTextViewText(R.id.circle, if (on) "✓" else h.emoji.ifBlank { h.name.take(1).uppercase() })
             c.setTextViewText(R.id.hname, h.name)
             c.setTextColor(R.id.hname, p.text[0])
-            c.setTextViewTextSize(R.id.hname, android.util.TypedValue.COMPLEX_UNIT_SP, 12f * Store.look.wText)
+            c.setTextViewTextSize(R.id.hname, android.util.TypedValue.COMPLEX_UNIT_SP, 12f * Widgets.textScale(ctx))
             if (on && android.os.Build.VERSION.SDK_INT >= 31) {
                 c.setInt(R.id.circle, "setBackgroundResource", R.drawable.widget_chip_white)
                 c.setColorStateList(R.id.circle, "setBackgroundTintList", android.content.res.ColorStateList.valueOf(h.color or (0xFF shl 24)))
@@ -386,7 +389,7 @@ object MoreWidgets {
 
     // ---------- Musik ----------
     private fun music(ctx: Context, id: Int): RemoteViews {
-        val v = RemoteViews(ctx.packageName, R.layout.widget_music)
+        val v = Widgets.rv(ctx, R.layout.widget_music)
         val p = Widgets.pal(ctx)
         val cur = Music.current
         if (cur == null) {
@@ -478,7 +481,7 @@ object MoreWidgets {
                 if (!n.checklist) return emptyList()
                 n.items.mapIndexed { i, s -> Row((if (s.done) "☑  " else "☐  ") + s.title, fill = Intent().putExtra("item", i), done = s.done) }
             }
-            else -> emptyList()
+            else -> Widgets.extraRows(ctx, kind, id)
         }
     }
 }
@@ -557,14 +560,16 @@ private class WidgetRows(val ctx: Context, val kind: String, val id: Int) : Remo
     override fun onCreate() {}
     override fun onDataSetChanged() {
         rows = runCatching { MoreWidgets.rows(ctx, kind, id) }.getOrDefault(emptyList())
-        colors = runCatching { Widgets.pal(ctx).text }.getOrDefault(colors)
-        scale = Store.look.wText
+        Widgets.forWidget(id) {
+            colors = runCatching { Widgets.pal(ctx).text }.getOrDefault(colors)
+            scale = Widgets.textScale(ctx)
+        }
     }
     override fun onDestroy() { rows = emptyList() }
     override fun getCount() = rows.size
     override fun getViewAt(position: Int): RemoteViews {
-        val r = rows.getOrNull(position) ?: return RemoteViews(ctx.packageName, R.layout.widget_row)
-        val v = RemoteViews(ctx.packageName, if (r.head) R.layout.widget_row_head else R.layout.widget_row)
+        val r = rows.getOrNull(position) ?: return Widgets.rv(ctx, R.layout.widget_row)
+        val v = Widgets.forWidget(id) { Widgets.rv(ctx, if (r.head) R.layout.widget_row_head else R.layout.widget_row) }
         v.setTextViewText(R.id.row, r.text)
         v.setTextColor(R.id.row, if (r.head) colors[2] else if (r.done) colors[1] else colors[0])
         v.setTextViewTextSize(R.id.row, android.util.TypedValue.COMPLEX_UNIT_SP, (if (r.head) 12f else 15f) * scale)
@@ -594,6 +599,8 @@ class TasksWidget : AppWidgetProvider() {
     }
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, TasksWidget::class.java, ids)
     override fun onDeleted(ctx: Context, ids: IntArray) = WCfg.forget(ctx, ids)
+    override fun onAppWidgetOptionsChanged(ctx: Context, m: AppWidgetManager, id: Int, o: android.os.Bundle) =
+        Widgets.updateAsync(this, ctx, m, TasksWidget::class.java, intArrayOf(id))
 }
 
 class TaskListWidget : AppWidgetProvider() {
@@ -605,14 +612,22 @@ class TaskListWidget : AppWidgetProvider() {
     }
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, TaskListWidget::class.java, ids)
     override fun onDeleted(ctx: Context, ids: IntArray) = WCfg.forget(ctx, ids)
+    override fun onAppWidgetOptionsChanged(ctx: Context, m: AppWidgetManager, id: Int, o: android.os.Bundle) =
+        Widgets.updateAsync(this, ctx, m, TaskListWidget::class.java, intArrayOf(id))
 }
 
 class QuickTaskWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, QuickTaskWidget::class.java, ids)
+    override fun onAppWidgetOptionsChanged(ctx: Context, m: AppWidgetManager, id: Int, o: android.os.Bundle) =
+        Widgets.updateAsync(this, ctx, m, QuickTaskWidget::class.java, intArrayOf(id))
+    override fun onDeleted(ctx: Context, ids: IntArray) = WCfg.forget(ctx, ids)
 }
 
 class AgendaWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, AgendaWidget::class.java, ids)
+    override fun onAppWidgetOptionsChanged(ctx: Context, m: AppWidgetManager, id: Int, o: android.os.Bundle) =
+        Widgets.updateAsync(this, ctx, m, AgendaWidget::class.java, intArrayOf(id))
+    override fun onDeleted(ctx: Context, ids: IntArray) = WCfg.forget(ctx, ids)
 }
 
 class MonthWidget : AppWidgetProvider() {
@@ -628,10 +643,15 @@ class MonthWidget : AppWidgetProvider() {
     }
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, MonthWidget::class.java, ids)
     override fun onDeleted(ctx: Context, ids: IntArray) = WCfg.forget(ctx, ids)
+    override fun onAppWidgetOptionsChanged(ctx: Context, m: AppWidgetManager, id: Int, o: android.os.Bundle) =
+        Widgets.updateAsync(this, ctx, m, MonthWidget::class.java, intArrayOf(id))
 }
 
 class WeekWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, WeekWidget::class.java, ids)
+    override fun onAppWidgetOptionsChanged(ctx: Context, m: AppWidgetManager, id: Int, o: android.os.Bundle) =
+        Widgets.updateAsync(this, ctx, m, WeekWidget::class.java, intArrayOf(id))
+    override fun onDeleted(ctx: Context, ids: IntArray) = WCfg.forget(ctx, ids)
 }
 
 class NoteWidget : AppWidgetProvider() {
@@ -656,6 +676,8 @@ class NoteWidget : AppWidgetProvider() {
     }
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, NoteWidget::class.java, ids)
     override fun onDeleted(ctx: Context, ids: IntArray) = WCfg.forget(ctx, ids)
+    override fun onAppWidgetOptionsChanged(ctx: Context, m: AppWidgetManager, id: Int, o: android.os.Bundle) =
+        Widgets.updateAsync(this, ctx, m, NoteWidget::class.java, intArrayOf(id))
 }
 
 class HabitWidget : AppWidgetProvider() {
@@ -670,8 +692,14 @@ class HabitWidget : AppWidgetProvider() {
         } else super.onReceive(ctx, intent)
     }
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, HabitWidget::class.java, ids)
+    override fun onAppWidgetOptionsChanged(ctx: Context, m: AppWidgetManager, id: Int, o: android.os.Bundle) =
+        Widgets.updateAsync(this, ctx, m, HabitWidget::class.java, intArrayOf(id))
+    override fun onDeleted(ctx: Context, ids: IntArray) = WCfg.forget(ctx, ids)
 }
 
 class MusicWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, MusicWidget::class.java, ids)
+    override fun onAppWidgetOptionsChanged(ctx: Context, m: AppWidgetManager, id: Int, o: android.os.Bundle) =
+        Widgets.updateAsync(this, ctx, m, MusicWidget::class.java, intArrayOf(id))
+    override fun onDeleted(ctx: Context, ids: IntArray) = WCfg.forget(ctx, ids)
 }
