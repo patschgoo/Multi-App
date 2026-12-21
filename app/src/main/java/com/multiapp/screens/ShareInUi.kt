@@ -66,9 +66,9 @@ fun ShareInHost(nav: Nav) {
     fun done() { ShareIn.clear(ctx); step = null }
 
     when (step) {
-        null -> ChoiceSheet(
+        null -> ChoiceSheet<String>(
             title = "$what empfangen",
-            options = buildList {
+            options = buildList<Choice<String>> {
                 if (photos.isNotEmpty() || ShareIn.text.isNotBlank()) add(Choice("note", "In Notiz", Icons.Rounded.StickyNote2,
                     sub = if (others > 0) "Nur die Fotos kommen in die Notiz" else null))
                 add(Choice("safe", "In den Tresor", Icons.Rounded.Lock, sub = "Verschlüsselt, nur mit deinem Passwort zu sehen"))
