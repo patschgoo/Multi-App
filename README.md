@@ -125,6 +125,7 @@ Your phone's calendars and an offline calendar inside the app, together in one v
 - **Month grid with a handle:** drag up to shrink the grid to the current week (more room for the day's list), drag down for a full-height grid with coloured event bars; a day then opens its list from below. The last size is remembered.
 - **One event sheet** for tap and long-press: colour bar, title, time and calendar, then place (route, map), reminders, repeat, note, attachments and the Countdown switch; at the bottom Bearbeiten, Duplizieren, Verschieben, Teilen and Löschen. Packliste and "In der Kalender-App öffnen" sit under ⋮.
 - **Week, 3 days and day:** blocks show title, time and place as far as they fit, thin hour lines, a now-line with a dot and a tinted today column. Hour height Klein / Normal / Groß in the settings, or pinch with two fingers (remembered).
+- **Sideways (or on a tablet):** the month grid and the day list sit side by side; the week shows title, time and place in each block.
 - **Year view:** all 12 months on one screen, or bigger months two per row (default); holidays green, Ferien and own periods blue, days with events shaded; tap a month to open it.
 - **New event** opens in a large window with title, time, repeat, place, reminders, calendar and colour. The note field opens on tap and the window grows with it, up to almost the full screen.
 - **Events:** location (route, map, copy), several reminders, calendar, repeat and colour, plus defaults for new events. Events can be edited and moved between calendars. Deleting or moving one event of a series asks: only this one, this and the following ones, or all; undo restores exactly that.
@@ -263,7 +264,7 @@ Open almost any archive and look inside before you extract.
 A calculator with a tape, a converter and small everyday tools.
 
 - Exact decimal maths (34 digits), thousands dots while typing, long sums on up to three lines, a cursor you place by tapping or with ◀ ▶, and a plain hint when something can't be worked out.
-- Scientific functions (sin/cos/tan with INV, ln, log, eˣ, 10ˣ, roots, powers, ±, 1/x, |x|, nCr/nPr, DEG/RAD), memory (MC MR M+ M−), copy and paste on the display, a short tape of the last calculations, and a history.
+- Scientific functions (sin/cos/tan with INV, ln, log, eˣ, 10ˣ, roots, powers, ±, 1/x, |x|, nCr/nPr, DEG/RAD), memory (MC MR M+ M−), copy and paste on the display, a short tape of the last calculations, and a history. Held sideways, the display sits on the left with all scientific keys and the number keys next to it at once.
 - Converter with 15 categories. Currency uses ECB rates, either loaded once or automatically (opt-in).
 - Tools: VAT for any country, discount, split a bill, percent, date and working days, age, and your own formulas.
 - Settings: round, square or flat keys, vibration and key sound, comma or point as decimal separator, number of decimals.
@@ -397,7 +398,7 @@ Your tasks, notes, events and settings in one file, by hand or automatically.
   - a folder (SD card, USB stick, Nextcloud app; mirrored)
   - a server (SFTP/SMB/FTP/WebDAV; mirrored)
 
-  Jobs run by hand, daily or weekly, optionally only on Wi-Fi. Mirroring never deletes anything at the target. A new backup is uploaded under a new name and its size checked before it replaces the old one; the previous one stays as `Multi-App-Sicherung.vorher.zip`. If the target can't rename, the job says so.
+  Jobs run by hand, daily or weekly, optionally only on Wi-Fi or only while charging ("Nur beim Laden"). Automatic jobs wait for enough battery and storage (and a network for servers); a missed run catches up at the next possible moment. Mirroring never deletes anything at the target. A new backup is uploaded under a new name and its size checked before it replaces the old one; the previous one stays as `Multi-App-Sicherung.vorher.zip`. If the target can't rename, the job says so.
 
 </details>
 

@@ -365,70 +365,9 @@ fun CalendarScreen(nav: Nav) {
                     if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e
                 }
             } else {
-            val kwW = 22.dp
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                if (prefs.showKw) Text("KW", Modifier.width(kwW), textAlign = TextAlign.Center, fontSize = 9.sp, color = MaterialTheme.colorScheme.outline)
-                val wd = listOf("M", "D", "M", "D", "F", "S", "S")
-                (0..6).map { wd[(ws - 1 + it) % 7] }.forEach {
-                    Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            // grid size (picked 2B): 0 normal, 1 only this week, 2 big grid that fills the screen; the handle below changes it
-            val mg = monthGrid
-            val selWeek = if (selected.isBefore(gridStart) || !selected.isBefore(gridEnd)) 0
-                else (java.time.temporal.ChronoUnit.DAYS.between(gridStart, selected) / 7).toInt()
-            val shownWeeks = if (mg == 1) listOf(selWeek) else (0 until weeks).toList()
-            // normal size: the grid grows (with event labels) when the selected day is empty
-            val bigCells = mg == 2 || (mg == 0 && empty)
-            val cellH = when (mg) { 2 -> androidx.compose.ui.unit.Dp.Unspecified; 1 -> 52.dp; else -> if (empty) 78.dp else 46.dp }
-            Column(
-                Modifier.padding(horizontal = 8.dp).animateContentSize()
-                    .then(when {
-                        mg == 2 -> Modifier.weight(1f)
-                        mg == 0 && empty -> Modifier.weight(1f).verticalScroll(rememberScrollState())
-                        else -> Modifier
-                    }),
-            ) {
-                for (w in shownWeeks) {
-                    Row(Modifier.fillMaxWidth().then(if (mg == 2) Modifier.weight(1f) else Modifier)) {
-                        if (prefs.showKw) {
-                            val thu = (0..6).map { gridStart.plusDays(w * 7L + it) }.first { it.dayOfWeek == DayOfWeek.THURSDAY }
-                            Text("${thu.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)}", Modifier.width(kwW).padding(top = 9.dp),
-                                textAlign = TextAlign.Center, fontSize = 10.sp, color = MaterialTheme.colorScheme.outline)
-                        }
-                        for (d in 0 until 7) {
-                            val day = gridStart.plusDays(w * 7L + d)
-                            val evs = events.filter { it.on(day) }
-                            val hasTask = Store.tasks.any { it.dueDate == day && !it.done }
-                            DayCell(day, month, day == selected, cellH, bigCells, evs, hasTask, Modifier.weight(1f), hol[day].orEmpty(), bands(day).map { it.first },
-                                onLong = { selected = day; showNew = true }) {
-                                selected = day
-                                if (YearMonth.from(day) != month) month = YearMonth.from(day)
-                                if (mg == 2) daySheet = true
-                            }
-                        }
-                    }
-                }
-            }
-            // drag handle: up = smaller (normal → only this week), down = bigger (week → normal → big grid); tap cycles
-            var dragY by remember { mutableStateOf(0f) }
-            Box(Modifier.fillMaxWidth().height(22.dp)
-                .pointerInput(mg) {
-                    detectVerticalDragGestures(
-                        onDragStart = { dragY = 0f },
-                        onDragEnd = {
-                            val lim = 24.dp.toPx()
-                            if (dragY < -lim) setMonthGrid(when (mg) { 2 -> 0; else -> 1 })
-                            else if (dragY > lim) setMonthGrid(when (mg) { 1 -> 0; else -> 2 })
-                            dragY = 0f
-                        },
-                    ) { ch, dy -> ch.consume(); dragY += dy }
-                }
-                .clickable(onClickLabel = "Raster größer oder kleiner") { setMonthGrid(when (mg) { 0 -> 2; 2 -> 1; else -> 0 }) },
-                contentAlignment = Alignment.Center) {
-                Box(Modifier.width(32.dp).height(4.dp).clip(rs(2)).background(MaterialTheme.colorScheme.outlineVariant))
-            }
+            // sideways (picked 12B): month grid left, the day list right, both always visible
+            val conf = androidx.compose.ui.platform.LocalConfiguration.current
+            val sideways = conf.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE || conf.screenWidthDp >= 600
             @Composable
             fun DayItems(modifier: Modifier) {
                 LazyColumn(modifier) {
@@ -456,6 +395,89 @@ fun CalendarScreen(nav: Nav) {
                         style = MaterialTheme.typography.bodySmall)
                 }
             }
+            @Composable
+            fun androidx.compose.foundation.layout.ColumnScope.MonthCells(mg: Int, side: Boolean) {
+                val kwW = 22.dp
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                    if (prefs.showKw) Text("KW", Modifier.width(kwW), textAlign = TextAlign.Center, fontSize = 9.sp, color = MaterialTheme.colorScheme.outline)
+                    val wd = listOf("M", "D", "M", "D", "F", "S", "S")
+                    (0..6).map { wd[(ws - 1 + it) % 7] }.forEach {
+                        Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                // grid size (picked 2B): 0 normal, 1 only this week, 2 big grid that fills the screen; the handle below changes it
+                val selWeek = if (selected.isBefore(gridStart) || !selected.isBefore(gridEnd)) 0
+                    else (java.time.temporal.ChronoUnit.DAYS.between(gridStart, selected) / 7).toInt()
+                val shownWeeks = if (mg == 1) listOf(selWeek) else (0 until weeks).toList()
+                // normal size: the grid grows (with event labels) when the selected day is empty
+                val bigCells = mg == 2 || (mg == 0 && empty)
+                val cellH = when (mg) { 2 -> androidx.compose.ui.unit.Dp.Unspecified; 1 -> 52.dp; else -> if (empty) 78.dp else 46.dp }
+                Column(
+                    Modifier.padding(horizontal = 8.dp).animateContentSize()
+                        .then(when {
+                            mg == 2 -> Modifier.weight(1f)
+                            mg == 0 && empty -> Modifier.weight(1f).verticalScroll(rememberScrollState())
+                            else -> Modifier
+                        }),
+                ) {
+                    for (w in shownWeeks) {
+                        Row(Modifier.fillMaxWidth().then(if (mg == 2) Modifier.weight(1f) else Modifier)) {
+                            if (prefs.showKw) {
+                                val thu = (0..6).map { gridStart.plusDays(w * 7L + it) }.first { it.dayOfWeek == DayOfWeek.THURSDAY }
+                                Text("${thu.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)}", Modifier.width(kwW).padding(top = 9.dp),
+                                    textAlign = TextAlign.Center, fontSize = 10.sp, color = MaterialTheme.colorScheme.outline)
+                            }
+                            for (d in 0 until 7) {
+                                val day = gridStart.plusDays(w * 7L + d)
+                                val evs = events.filter { it.on(day) }
+                                val hasTask = Store.tasks.any { it.dueDate == day && !it.done }
+                                DayCell(day, month, day == selected, cellH, bigCells, evs, hasTask, Modifier.weight(1f), hol[day].orEmpty(), bands(day).map { it.first },
+                                    onLong = { selected = day; showNew = true }) {
+                                    selected = day
+                                    if (YearMonth.from(day) != month) month = YearMonth.from(day)
+                                    if (mg == 2 && !side) daySheet = true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (sideways) {
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.weight(1.15f).fillMaxHeight()) { MonthCells(2, true) }
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        DayHead()
+                        if (empty) {
+                            dayHols.forEach { HolidayRow(it) }
+                            dayBands.forEach { BandRow(it.first, it.second) }
+                            Text("${selected.deLong()}: keine Termine. Tippe auf +, um einen anzulegen.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                        } else DayItems(Modifier.weight(1f))
+                    }
+                }
+            } else {
+            val mg = monthGrid
+            MonthCells(mg, false)
+            // drag handle: up = smaller (normal → only this week), down = bigger (week → normal → big grid); tap cycles
+            var dragY by remember { mutableStateOf(0f) }
+            Box(Modifier.fillMaxWidth().height(22.dp)
+                .pointerInput(mg) {
+                    detectVerticalDragGestures(
+                        onDragStart = { dragY = 0f },
+                        onDragEnd = {
+                            val lim = 24.dp.toPx()
+                            if (dragY < -lim) setMonthGrid(when (mg) { 2 -> 0; else -> 1 })
+                            else if (dragY > lim) setMonthGrid(when (mg) { 1 -> 0; else -> 2 })
+                            dragY = 0f
+                        },
+                    ) { ch, dy -> ch.consume(); dragY += dy }
+                }
+                .clickable(onClickLabel = "Raster größer oder kleiner") { setMonthGrid(when (mg) { 0 -> 2; 2 -> 1; else -> 0 }) },
+                contentAlignment = Alignment.Center) {
+                Box(Modifier.width(32.dp).height(4.dp).clip(rs(2)).background(MaterialTheme.colorScheme.outlineVariant))
+            }
             if (mg == 2) {
                 if (daySheet) DaySheet({ daySheet = false }) {
                     DayHead()
@@ -476,6 +498,7 @@ fun CalendarScreen(nav: Nav) {
             } else {
                 DayHead()
                 DayItems(Modifier.weight(1f))
+            }
             }
             }
             }
@@ -890,7 +913,9 @@ private fun WeekView(days: List<LocalDate>, selected: LocalDate, events: List<Ev
     // hour height from the setting (Klein 40 / Normal 56 / Groß 72), pinch with two fingers changes it (picked 4C)
     var hourDp by remember { mutableStateOf(Store.prefs.hourH.toFloat()) }
     val hourH = hourDp.dp
-    val wide = days.size <= 3
+    // sideways (picked 12B): when each day column is wide enough, the week shows the full blocks (title, time, place) like 3 Tage
+    val conf = androidx.compose.ui.platform.LocalConfiguration.current
+    val wide = days.size <= 3 || (conf.screenWidthDp - 34) / days.size >= 110
     var drag by remember { mutableStateOf<EvDrag?>(null) }
     val haptic = LocalHapticFeedback.current
     val gutter = 34.dp
