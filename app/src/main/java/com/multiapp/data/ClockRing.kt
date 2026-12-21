@@ -94,6 +94,7 @@ object ClockAlarms {
     /** [fresh]: just set or changed by the person, so a ring within 2 hours shows its notice at once. */
     fun schedule(ctx: Context, a: Alarm, fresh: Boolean = true) {
         val am = am(ctx) ?: return
+        if (a.noVacation) Away.refresh(ctx)
         val ring = ringPi(ctx, a.id)
         val pre = prePi(ctx, a.id)
         am.cancel(ring); am.cancel(pre)
@@ -121,6 +122,7 @@ object ClockAlarms {
     /** After a restart, a restore or a changed clock: all alarms, timers and Schlafenszeit again. */
     fun rescheduleAll(ctx: Context) {
         Clock.load(ctx)
+        if (Clock.alarms.any { it.noVacation }) Away.refresh(ctx, force = true)
         val now = System.currentTimeMillis()
         // A snooze that passed while the phone was off is dropped
         for (i in Clock.alarms.indices) {
@@ -335,15 +337,53 @@ object ClockAlarms {
         val bed = nextBed(LocalDateTime.now().minusMinutes(1)) ?: return
         val wake = Clock.alarm(Clock.wakeAlarm)?.let { Clock.next(it, bed) }
         val sleep = wake?.let { java.time.Duration.between(bed, it) }
+        // the first appointment of the next morning and whether any alarm rings before it (picked together 8A)
+        val day = if (bed.hour < 12) bed.toLocalDate() else bed.toLocalDate().plusDays(1)
+        val first = runCatching { CalendarRepo.events(ctx, day, day.plusDays(1)) }.getOrDefault(emptyList())
+            .filter { !it.allDay && it.startDate == day && it.begin > System.currentTimeMillis() }.minByOrNull { it.begin }
+        val firstT = first?.let { java.time.Instant.ofEpochMilli(it.begin).atZone(ZoneId.systemDefault()).toLocalDateTime() }
+        val ringsBefore = firstT?.let { t -> Clock.alarms.mapNotNull { Clock.next(it, bed) }.filter { it.isBefore(t) }.minOrNull() }
+        val hide = AppLock.hidesAll(ctx)
+        val firstText = if (first != null && firstT != null) "Morgen ${hm(firstT)} " + (if (hide) "Termin" else first.title) else null
+        val text = when {
+            firstText != null && ringsBefore != null -> "$firstText · Wecker ${hm(ringsBefore)} an"
+            wake != null && sleep != null -> "Wecker ${wake.toLocalTime().toString().take(5)} · ${sleep.toHours()} Std. ${sleep.toMinutesPart()} Min. Schlaf"
+            else -> "Zeit, langsam zur Ruhe zu kommen"
+        }
         val n = NotificationCompat.Builder(ctx, CH_BED)
             .look(com.multiapp.data.NotifLook.Kind.ALARM)
             .setContentTitle(if (Clock.bedRemind == 0) "Schlafenszeit" else "Schlafenszeit um ${bed.toLocalTime().toString().take(5)}")
-            .setContentText(if (wake != null && sleep != null) "Wecker ${wake.toLocalTime().toString().take(5)} · ${sleep.toHours()} Std. ${sleep.toMinutesPart()} Min. Schlaf"
-                else "Zeit, langsam zur Ruhe zu kommen")
+            .setContentText(text)
             .setContentIntent(openPi(ctx, "tab:4", 0x7A04))
             .setAutoCancel(true)
             .build()
         runCatching { NotificationManagerCompat.from(ctx).notify("bed", 1, n) }
+        // no alarm before the first appointment: warn, with a one-tap alarm an hour before it
+        if (firstText != null && firstT != null && ringsBefore == null) {
+            val suggest = firstT.minusHours(1).let { if (it.isBefore(bed)) firstT.minusMinutes(30) else it }
+            val code = (suggest.toLocalDate().toEpochDay() * 1440 + suggest.hour * 60 + suggest.minute)
+            val w = NotificationCompat.Builder(ctx, CH_BED)
+                .look(com.multiapp.data.NotifLook.Kind.ALARM)
+                .setContentTitle("Kein Wecker vor deinem ersten Termin")
+                .setContentText(firstText)
+                .setContentIntent(openPi(ctx, "tab:0", 0x7A05))
+                .setAutoCancel(true)
+                .addAction(0, "Wecker ${hm(suggest)} stellen", broadcast(ctx, "setwake:$code", 0x7A06))
+                .build()
+            runCatching { NotificationManagerCompat.from(ctx).notify("bedwarn", 1, w) }
+        }
+    }
+
+    private fun hm(t: LocalDateTime) = "%d:%02d".format(t.hour, t.minute)
+
+    /** „Wecker 6:30 stellen“ from the bedtime warning: a one-time alarm at that minute ([code]: epochDay * 1440 + minute of day). */
+    fun setWake(ctx: Context, code: Long) {
+        val day = LocalDate.ofEpochDay(code / 1440)
+        val m = (code % 1440).toInt()
+        val a = Alarm(Clock.newId(), m / 60, m % 60, date = day.toEpochDay(), label = "Vor dem ersten Termin")
+        Clock.upsert(ctx, a)
+        NotificationManagerCompat.from(ctx).cancel("bedwarn", 1)
+        com.multiapp.ui.toast(ctx, "Wecker ${a.time} gestellt")
     }
 
     /** Nicht stören on at bedtime (only alarms get through), off again after the wake-up alarm. */
@@ -393,6 +433,7 @@ class ClockReceiver : BroadcastReceiver() {
                 if (a.on && at - System.currentTimeMillis() <= 2 * 3_600_000L + 120_000L) ClockAlarms.showPre(ctx, a)
             }
             "skip" -> Clock.alarm(id)?.let { ClockAlarms.skipNext(ctx, it) }
+            "setwake" -> ClockAlarms.setWake(ctx, act.substringAfter(':').toLongOrNull() ?: return)
             "timer" -> ClockAlarms.timerDone(ctx, id)
             "tpause" -> Clock.timers.firstOrNull { it.id == id }?.let { ClockAlarms.pauseTimer(ctx, it) }
             "tstart" -> Clock.timers.firstOrNull { it.id == id }?.let { ClockAlarms.startTimer(ctx, it) }
@@ -429,14 +470,14 @@ class RingService : Service() {
             runCatching { if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i) }
         }
 
-        /** snooze, dismiss or add1 for what rings now. */
-        fun command(ctx: Context, what: String) {
+        /** snooze, dismiss or add1 for what rings now. [fromPage]: from the full-screen page, which shows „Guten Morgen“ itself. */
+        fun command(ctx: Context, what: String, fromPage: Boolean = false) {
             val r = current
             if (r == null) {
                 // the service is gone (e.g. the app was closed): do the change without it
                 return
             }
-            runCatching { ctx.startService(Intent(ctx, RingService::class.java).setAction(what)) }
+            runCatching { ctx.startService(Intent(ctx, RingService::class.java).setAction(what).putExtra("fromPage", fromPage)) }
         }
     }
 
@@ -455,7 +496,10 @@ class RingService : Service() {
             "snooze" -> current?.let { r -> if (r.kind == "alarm") ClockAlarms.snooze(this, r.id); stopRing() } ?: stopIfIdle()
             "dismiss" -> current?.let { r ->
                 if (r.kind == "timer") Clock.timers.firstOrNull { it.id == r.id }?.let { ClockAlarms.resetTimer(this, it) }
-                else Clock.alarm(r.id)?.let { a -> if (a.snoozeUntil != null) Clock.upsert(this, a.copy(snoozeUntil = null)) }
+                else Clock.alarm(r.id)?.let { a ->
+                    if (a.snoozeUntil != null) Clock.upsert(this, a.copy(snoozeUntil = null))
+                    afterDismiss(a, intent?.getBooleanExtra("fromPage", false) == true)
+                }
                 stopRing()
             } ?: stopIfIdle()
             "add1" -> current?.let { r ->
@@ -468,6 +512,31 @@ class RingService : Service() {
     }
 
     private fun stopIfIdle() { if (current == null) { stopForegroundCompat(); stopSelf() } }
+
+    /** „Nach dem Ausschalten“ of the alarm (picked together 7): show the day or read it aloud. */
+    private fun afterDismiss(a: Alarm, fromPage: Boolean) {
+        when (a.after) {
+            2 -> {
+                // a moment later, so the alarm sound has stopped (this service is gone by then)
+                val app = applicationContext
+                Handler(Looper.getMainLooper()).postDelayed({
+                    runCatching { app.startForegroundService(Intent(app, ReadService::class.java).setAction("day")) }
+                }, 600)
+            }
+            1 -> if (!fromPage) {
+                // switched off in the notification: the day comes as a notification that opens the page
+                val open = PendingIntent.getActivity(this, 0x7A44, Intent(this, AlarmActivity::class.java).putExtra("morning", true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                val n = NotificationCompat.Builder(this, ClockAlarms.CH_BED)
+                    .look(com.multiapp.data.NotifLook.Kind.ALARM)
+                    .setContentTitle("Guten Morgen")
+                    .setContentText("Dein Tag: Termine, Aufgaben und Gewohnheiten")
+                    .setContentIntent(open).setAutoCancel(true)
+                    .build()
+                runCatching { NotificationManagerCompat.from(this).notify("morning", 1, n) }
+            }
+        }
+    }
 
     private fun ring(kind: String, id: Long) {
         // Something else still rings: it counts as dismissed (a timer) or snoozed (an alarm), the new one takes over

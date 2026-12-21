@@ -380,6 +380,7 @@ private fun AlarmsTab(color: Color, selected: Set<Long>, onToggle: (Long) -> Uni
                             if (a.label.isNotBlank()) add(a.label)
                             add(Clock.daysLabel(a))
                             if (a.noHolidays) add("nicht an Feiertagen")
+                            if (a.noVacation) add("nicht im Urlaub")
                         }.joinToString(" · ")
                         Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (a.on && a.snoozeUntil != null && a.snoozeUntil > System.currentTimeMillis())
@@ -433,9 +434,10 @@ private fun AlarmRowLook(a: Alarm, look: Int, color: Color, on: Boolean, selecti
                 Text(a.label, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (selecting) com.multiapp.ui.SelCircle(on, Modifier.padding(start = 10.dp)) else Switch(a.on, { setAlarmOn(ctx, a, it) })
             }
-            if (a.date != null || a.noHolidays) Text(buildList {
+            if (a.date != null || a.noHolidays || a.noVacation) Text(buildList {
                 if (a.date != null) add(Clock.daysLabel(a))
                 if (a.noHolidays) add("nicht an Feiertagen")
+                if (a.noVacation) add("nicht im Urlaub")
             }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (a.date == null) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 DAY_LETTERS.forEachIndexed { i, l ->
@@ -626,6 +628,20 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
             SwitchRow("Vibrieren", on = a.vibrate, pad = 0.dp) { a = a.copy(vibrate = it) }
             SwitchRow("Langsam lauter", "Wird in der ersten Minute lauter", a.rise, pad = 0.dp) { a = a.copy(rise = it) }
             SwitchRow("Nicht an Feiertagen", "Land und Region aus Einstellungen › Kalender und Feiertage", a.noHolidays, pad = 0.dp) { a = a.copy(noHolidays = it) }
+            SwitchRow("Nicht im Urlaub", "Eigene Zeiträume und ganztägige Termine namens „Urlaub“", a.noVacation, pad = 0.dp) {
+                a = a.copy(noVacation = it); if (it) com.multiapp.data.Away.refresh(ctx, force = true)
+            }
+            if (a.noVacation) {
+                val away = com.multiapp.data.Away.days.filter { it >= LocalDate.now().toEpochDay() }.minOrNull()
+                Text(away?.let { "Nächster Urlaubstag: " + LocalDate.ofEpochDay(it).format(java.time.format.DateTimeFormatter.ofPattern("EE, d. MMM", java.util.Locale.GERMANY)) }
+                    ?: "Kein Urlaub eingetragen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            ChoiceRow("Nach dem Ausschalten", listOf(0 to "Nichts", 1 to "Meinen Tag zeigen", 2 to "Tag vorlesen"), a.after) { a = a.copy(after = it) }
+            Text(when (a.after) {
+                1 -> "Nach „Aus“: Termine, Aufgaben und Gewohnheiten von heute, mit Vorlesen und „Plane deinen Tag“."
+                2 -> "Nach „Aus“ liest Multi-App deinen Tag vor, auf dem Gerät."
+                else -> "Nach „Aus“ passiert nichts weiter."
+            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val next = Clock.next(a.copy(on = true))

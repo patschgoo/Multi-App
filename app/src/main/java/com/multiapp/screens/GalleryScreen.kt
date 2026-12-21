@@ -135,6 +135,7 @@ import com.multiapp.data.Gallery
 import com.multiapp.data.ShotIndex
 import com.multiapp.data.Media
 import com.multiapp.data.Store
+import com.multiapp.data.EventPhotos
 import com.multiapp.ui.EmptyState
 import com.multiapp.ui.Mod
 import com.multiapp.ui.Nav
@@ -285,6 +286,21 @@ fun GalleryScreen(
         if (view == "trash" && allowed) trash = withContext(Dispatchers.IO) { Gallery.load(ctx, trashed = true) }
     }
     fun reload() { tick++ }
+    // photos and the calendar (picked together 15A): event names over the days, and the card after a trip
+    var tripTick by remember { mutableIntStateOf(0) }
+    var galEvents by remember { mutableStateOf<List<com.multiapp.data.Ev>>(emptyList()) }
+    LaunchedEffect(all, prefs.evPhotos, Store.calVersion) {
+        val list = all
+        galEvents = if (!prefs.evPhotos || list.isNullOrEmpty()) emptyList() else withContext(Dispatchers.IO) {
+            val today = LocalDate.now()
+            val oldest = millisToDate(list.minOf { it.time }).let { if (it.isBefore(today.minusYears(3))) today.minusYears(3) else it }
+            runCatching { com.multiapp.data.CalendarRepo.events(ctx, oldest, today.plusDays(1)) }.getOrDefault(emptyList())
+        }
+    }
+    val evDays = remember(galEvents) { EventPhotos.dayTitles(galEvents) }
+    val trips = remember(galEvents, all, tripTick) {
+        if (galEvents.isEmpty()) emptyList() else EventPhotos.finishedTrips(galEvents, all.orEmpty(), dismissed = EventPhotos.dismissed(ctx))
+    }
 
     val base = remember(all) { all.orEmpty().let { l -> if (onlyVideo == null) l else l.filter { it.video == onlyVideo } } }
     val visible = remember(base, prefs.galHidden) { base.filter { it.folder !in prefs.galHidden } }
@@ -548,11 +564,36 @@ fun GalleryScreen(
                         }
                         val vids = remember(visible) { visible.filter { it.video } }
                         // the video row is part of the grid, so it scrolls with it
-                        val head: (@Composable () -> Unit)? = if (onlyVideo == null && filter == 0 && prefs.galVideoRow && vids.isNotEmpty()) { { Column { VideoRow(vids) { i -> viewer = vids to i } } } } else null
+                        val showVids = onlyVideo == null && filter == 0 && prefs.galVideoRow && vids.isNotEmpty()
+                        // a trip that just ended (picked together 15A): make an album or a collage of its photos
+                        val trip = if (onlyVideo == null && filter == 0) trips.firstOrNull() else null
+                        val head: (@Composable () -> Unit)? = if (showVids || trip != null) { {
+                            Column {
+                                if (trip != null) TripCard(trip,
+                                    onAlbum = {
+                                        val items = trip.photos
+                                        runner.run("move", { Gallery.move(ctx, items, Gallery.newAlbumPath(trip.ev.title)) }) { d ->
+                                            if (d.ok > 0) { EventPhotos.dismiss(ctx, trip.key); tripTick++; reload() }
+                                            report(d, "Album „${trip.ev.title.trim()}“ mit ${anz(d.ok, "Element")} erstellt.")
+                                        }
+                                    },
+                                    onCollage = {
+                                        scope.launch {
+                                            val pics = trip.photos.filter { !it.video }
+                                            val pick = if (pics.size <= 9) pics else (0 until 9).map { pics[it * (pics.size - 1) / 8] }
+                                            val uri = withContext(Dispatchers.IO) { Gallery.collage(ctx, pick) }
+                                            if (uri != null) { reload(); snackbar.showSnackbar("Collage im Ordner „Collagen“ gespeichert") }
+                                            else toast(ctx, "Collage konnte nicht erstellt werden")
+                                        }
+                                    },
+                                    onClose = { EventPhotos.dismiss(ctx, trip.key); tripTick++ })
+                                if (showVids) VideoRow(vids) { i -> viewer = vids to i }
+                            }
+                        } } else null
                         Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
                         if (shown.isEmpty()) EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Noch nichts hier", if (filter == 0 && onlyVideo == null) "Nimm ein Foto auf. Fotos und Videos werden hier angezeigt." else "Für diesen Filter gibt es nichts.")
                         else MediaGrid(shown, prefs.galCols, headers = true, sel, badge = { null },
-                            onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }, head = head) { i -> viewer = shown to i }
+                            onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }, head = head, dayLabel = { evDays[it] }) { i -> viewer = shown to i }
                         }
                     } else AlbumsTab(albums, base, onOpen = { view = it }, onHide = { Gallery.setHidden(it.folder, true) },
                         onRename = { renamingAlbum = java.io.File(it.folder) },
@@ -629,6 +670,24 @@ private fun dayTitle(d: LocalDate): String {
     }
 }
 
+/** „Urlaub Kroatien ist vorbei · 214 Fotos“ with Album erstellen / Collage (picked together 15A). */
+@Composable
+private fun TripCard(t: EventPhotos.Trip, onAlbum: () -> Unit, onCollage: () -> Unit, onClose: () -> Unit) {
+    androidx.compose.material3.Surface(shape = rs(16), color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${t.ev.title.trim()} ist vorbei · ${anz(t.photos.size, "Foto")}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                androidx.compose.material3.IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Ausblenden") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.FilledTonalButton(onClick = onAlbum) { Text("Album erstellen") }
+                if (t.photos.count { !it.video } >= 2) androidx.compose.material3.OutlinedButton(onClick = onCollage) { Text("Collage") }
+            }
+        }
+    }
+}
+
 /**
  * Photos in a grid, by day with a heading when [headers]. Tap opens, long press starts choosing;
  * while choosing a tap adds or removes, and a tap on a day's heading takes the whole day.
@@ -640,6 +699,8 @@ fun MediaGrid(
     badge: (Media) -> String?,
     onToggle: (List<Long>, Boolean) -> Unit,
     head: (@Composable () -> Unit)? = null,
+    /** the name of that day's event next to the date (picked together 15A) */
+    dayLabel: (LocalDate) -> String? = { null },
     onOpen: (Int) -> Unit,
 ) {
     val cells = remember(items, headers) {
@@ -686,7 +747,9 @@ fun MediaGrid(
                     val allIn = choosing && c.ids.all { it in sel }
                     Row(Modifier.fillMaxWidth().clip(rs(8)).clickable(enabled = choosing) { onToggle(c.ids, !allIn) }
                         .padding(start = 10.dp, end = 6.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(dayTitle(c.day), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        val evName = dayLabel(c.day)
+                        Text(if (evName == null) dayTitle(c.day) else dayTitle(c.day) + " · " + evName, style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         if (choosing) Icon(if (allIn) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                             if (allIn) "Tag abwählen" else "Ganzen Tag auswählen", tint = if (allIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                     }

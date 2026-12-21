@@ -6,6 +6,9 @@ import com.multiapp.ui.anz
 import androidx.compose.foundation.combinedClickable
 
 import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.EditCalendar
@@ -192,6 +195,10 @@ fun CalendarScreen(nav: Nav) {
     var calQ by remember { mutableStateOf<String?>(null) }
     androidx.activity.compose.BackHandler(calQ != null) { calQ = null }
     var calsOpen by remember { mutableStateOf(false) }
+    var exportOpen by remember { mutableStateOf(false) }
+    var tplPick by remember { mutableStateOf(false) }
+    var tplNew by remember { mutableStateOf<com.multiapp.data.EventTpl?>(null) }
+    var bdayRemind by remember { mutableStateOf(false) }
     // calendars whose events may be dragged (offline calendar, writable phone calendars)
     val writable by produceState(setOf(LocalCal.ID), Store.calVersion) {
         value = withContext(Dispatchers.IO) {
@@ -285,6 +292,9 @@ fun CalendarScreen(nav: Nav) {
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, text = { Text(".ics-Datei importieren") }, onClick = {
                         importMenu = false; pickIcs.launch(arrayOf("text/calendar", "text/x-vcalendar", "application/ics", "application/octet-stream", "text/plain"))
                     })
+                    // picked together 11A / 16C / 9A
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.IosShare, null) }, text = { Text("Exportieren (.ics)") }, onClick = { importMenu = false; exportOpen = true })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Bookmarks, null) }, text = { Text("Termin aus Vorlage …") }, onClick = { importMenu = false; tplPick = true })
                     key(bdayTick) {
                         val on = Birthdays.enabled(ctx) && Birthdays.allowed(ctx)
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Cake, null) }, text = { Text(if (on) "Geburtstage ausblenden" else "Geburtstage aus Kontakten anzeigen") }, onClick = {
@@ -295,6 +305,10 @@ fun CalendarScreen(nav: Nav) {
                                 else -> contactsPerm.launch(Manifest.permission.READ_CONTACTS)
                             }
                         })
+                    }
+                    key(bdayTick) {
+                        if (Birthdays.enabled(ctx) && Birthdays.allowed(ctx))
+                            DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.NotificationsActive, null) }, text = { Text("Geburtstags-Erinnerungen …") }, onClick = { importMenu = false; bdayRemind = true })
                     }
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Visibility, null) }, text = { Text("Kalender auswählen …") }, onClick = { importMenu = false; calsOpen = true })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Settings, null) }, text = { Text("Kalender-Einstellungen") }, onClick = { importMenu = false; SettingsNav.page = "cal"; nav.jump(Mod.EINSTELLUNGEN) })
@@ -346,6 +360,8 @@ fun CalendarScreen(nav: Nav) {
             // swipe left/right = the arrows, in every view (picked 1A)
             Column(Modifier.weight(1f).fillMaxWidth().swipeSteps { step(it) }) {
             if (view == 1 || view == 3 || view == 4) {
+                // Tagesnotiz on top of Tag (picked together 20A)
+                if (view == 4) DayNoteCard(selected, nav)
                 val days = when (view) { 1 -> (0..6).map { weekStart.plusDays(it.toLong()) }; 3 -> (0..2).map { selected.plusDays(it.toLong()) }; else -> listOf(selected) }
                 WeekView(days, selected, events, hol,
                     onDay = { if (view == 1) selected = it },
@@ -361,6 +377,8 @@ fun CalendarScreen(nav: Nav) {
                     month = m; selected = if (YearMonth.from(LocalDate.now()) == m) LocalDate.now() else m.atDay(1); setView(0)
                 }
             } else if (view == 2) {
+                // Tagesnotiz on top of Liste (picked together 20A)
+                DayNoteCard(selected, nav)
                 AgendaView(selected, events, hol, nav, onEventLong = { longEv(it) }) { e ->
                     if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e
                 }
@@ -507,6 +525,10 @@ fun CalendarScreen(nav: Nav) {
 
 
     if (calsOpen) CalendarsDialog { calsOpen = false }
+    if (exportOpen) IcsExportDialog { exportOpen = false }
+    if (bdayRemind) BirthdayRemindDialog { bdayRemind = false }
+    if (tplPick) EventTemplatePicker(onDismiss = { tplPick = false }) { t -> tplPick = false; tplNew = t }
+    tplNew?.let { t -> key(t) { EventDialog(selected, tpl = t, onReminderSaved = askNotif, onDismiss = { tplNew = null }) } }
     icsEvents?.let { IcsImportDialog(it, onOfflineImported = askNotif) { icsEvents = null } }
     if (showNew) EventDialog(selected, onReminderSaved = askNotif, onDismiss = { showNew = false })
     // one sheet for tap and long-press (picked 3A)
@@ -656,6 +678,8 @@ val reminderChoices = listOf(null to "Keine", 0 to "Zur Startzeit", 5 to "5 Min.
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarRepo.Full? = null, onReminderSaved: () -> Unit = {},
+                /** start from this event template (Kalender ⋮ › Termin aus Vorlage, picked together 16C) */
+                tpl: com.multiapp.data.EventTpl? = null,
                 onDismiss: (saved: Boolean) -> Unit) {
     val ctx = LocalContext.current
     val z = java.time.ZoneId.systemDefault()
@@ -695,6 +719,17 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r.values.all { it }) toast(ctx, "Kalender verbunden. Tippe noch einmal auf Speichern.")
     }
+    // an event template: title, length, reminders, colour, repeat (picked together 16C)
+    fun applyTpl(t: com.multiapp.data.EventTpl) {
+        title = t.title
+        if (t.location.isNotBlank()) location = t.location
+        allDay = t.allDay
+        if (!t.allDay) end = start.plusMinutes(t.minutes.toLong().coerceAtLeast(5))
+        reminders = t.reminders; remTouched = true
+        rrule = t.rrule
+        colorIdx = t.color?.let { c -> colors.indexOfFirst { it.color == c } } ?: -1
+    }
+    LaunchedEffect(tpl) { if (tpl != null && edit == null) applyTpl(tpl) }
 
     @Composable
     fun Line(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: @Composable () -> Unit, onClick: () -> Unit) {
@@ -765,6 +800,10 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
                     TextField(title, { title = it }, Modifier.fillMaxWidth().padding(start = 40.dp), placeholder = { Text("Titel") }, singleLine = true,
                         textStyle = MaterialTheme.typography.headlineSmall, colors = bare,
                         trailingIcon = if (com.multiapp.data.Voice.micFields) { { com.multiapp.ui.MicButton(title, { title = it }) } } else null)
+                    if (edit == null && prefill?.external != true) EventTemplateRow(canSave = title.isNotBlank(), current = {
+                        val mins = if (allDay) 60 else java.time.Duration.between(date.atTime(start), (if (endDate.isBefore(date)) date else endDate).atTime(end)).toMinutes().toInt().coerceIn(5, 24 * 60)
+                        com.multiapp.data.EventTpl(title.trim(), title.trim(), mins, allDay, reminders, colors.getOrNull(colorIdx)?.color, location.trim(), rrule)
+                    }) { applyTpl(it) }
                     androidx.compose.material3.HorizontalDivider()
                     @Composable fun Sect(icon: androidx.compose.ui.graphics.vector.ImageVector, divider: Boolean = true, content: @Composable () -> Unit) {
                         if (divider) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))

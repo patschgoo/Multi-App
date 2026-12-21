@@ -292,4 +292,79 @@ object CalendarRepo {
     fun delete(ctx: Context, id: Long): Boolean = if (LocalCal.find(id) != null) LocalCal.delete(ctx, id) else runCatching {
         ctx.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null) > 0
     }.getOrDefault(false).also { if (it) Store.calVersion++ }
+
+    // ---------------------------------------------------------------- .ics export (picked together 11A)
+
+    /** One event as it is written to an .ics file (series with their rule and left-out days). */
+    fun toIcs(ctx: Context, id: Long): IcsEvent? {
+        LocalCal.find(id)?.let { return localIcs(it) }
+        val f = load(ctx, id) ?: return null
+        return IcsEvent(f.title, f.location, f.description, f.begin, f.end, f.allDay,
+            if (f.allDay) "UTC" else f.tz ?: ZoneId.systemDefault().id, f.rrule, alarms = f.reminders)
+    }
+
+    private fun localIcs(e: LocalEvent): IcsEvent {
+        val until = LocalCal.untilMs(e)
+        val rule = e.rrule?.let { r ->
+            if (until == null || r.contains("UNTIL=") || r.contains("COUNT=")) r
+            else r + ";UNTIL=" + java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
+                .format(Instant.ofEpochMilli(until - 1000))
+        }
+        return IcsEvent(e.title, e.location, e.description, e.begin, e.end, e.allDay,
+            if (e.allDay) "UTC" else e.tz ?: ZoneId.systemDefault().id, rule, uid = e.uid ?: "local-${e.id}@multi-app",
+            exdates = if (e.rrule != null) LocalCal.exMs(e) else emptyList(), alarms = e.reminders)
+    }
+
+    /**
+     * Events of the calendars [calIds] for Kalender ⋮ › Exportieren (.ics), between [from] and [to] (both null = everything).
+     * Series are written once with their rule, so they count if any part of them falls into the range.
+     */
+    fun exportEvents(ctx: Context, calIds: Set<Long>, from: LocalDate?, to: LocalDate?): List<IcsEvent> {
+        val zone = ZoneId.systemDefault()
+        val fromMs = from?.atStartOfDay(zone)?.toInstant()?.toEpochMilli() ?: Long.MIN_VALUE
+        val toMs = to?.plusDays(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli() ?: Long.MAX_VALUE
+        val out = mutableListOf<IcsEvent>()
+        if (LocalCal.ID in calIds) Store.localEvents.forEach { e ->
+            val until = LocalCal.untilMs(e)
+            val inRange = e.begin < toMs && (if (e.rrule != null) (until == null || until > fromMs) else e.end > fromMs)
+            if (inRange) out += localIcs(e)
+        }
+        val sys = calIds - LocalCal.ID
+        if (sys.isNotEmpty() && canRead(ctx) && !offlineOnly(ctx)) runCatching {
+            val proj = arrayOf(
+                CalendarContract.Events.TITLE, CalendarContract.Events.EVENT_LOCATION, CalendarContract.Events.DESCRIPTION,
+                CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND, CalendarContract.Events.DURATION,
+                CalendarContract.Events.ALL_DAY, CalendarContract.Events.RRULE, CalendarContract.Events.EXDATE,
+                CalendarContract.Events.EVENT_TIMEZONE, CalendarContract.Events.UID_2445, CalendarContract.Events._ID,
+                CalendarContract.Events.LAST_DATE,
+            )
+            val sel = "${CalendarContract.Events.CALENDAR_ID} IN (${sys.joinToString(",")}) AND ${CalendarContract.Events.DELETED} = 0"
+            ctx.contentResolver.query(CalendarContract.Events.CONTENT_URI, proj, sel, null, "${CalendarContract.Events.DTSTART} ASC")?.use { c ->
+                while (c.moveToNext()) {
+                    val begin = c.getLong(3)
+                    val end = if (!c.isNull(4) && c.getLong(4) > 0) c.getLong(4) else begin + durationMs(c.getString(5))
+                    val allDay = c.getInt(6) == 1
+                    val rrule = c.getString(7)?.takeIf { it.isNotBlank() }
+                    val last = if (c.isNull(12)) null else c.getLong(12)
+                    val inRange = begin < toMs && (if (rrule != null) (last == null || last > fromMs) else end > fromMs)
+                    if (!inRange) continue
+                    out += IcsEvent(c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2) ?: "", begin, end, allDay,
+                        if (allDay) "UTC" else c.getString(9) ?: zone.id, rrule,
+                        uid = c.getString(10)?.takeIf { it.isNotBlank() } ?: "cal-${c.getLong(11)}@multi-app",
+                        exdates = c.getString(8)?.let { exdates(it) } ?: emptyList())
+                }
+            }
+        }
+        return out.sortedBy { it.start }
+    }
+
+    /** Android's EXDATE text ("20270112T170000Z,20270119T170000Z" or dates) → epoch ms. */
+    private fun exdates(v: String): List<Long> = v.split(',', '\n').mapNotNull { raw ->
+        val t = raw.trim().substringAfter(':')
+        runCatching {
+            if (t.length == 8) LocalDate.parse(t, java.time.format.DateTimeFormatter.BASIC_ISO_DATE).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            else LocalDateTime.parse(t.take(15), java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"))
+                .atZone(if (t.endsWith("Z")) ZoneOffset.UTC else ZoneId.systemDefault()).toInstant().toEpochMilli()
+        }.getOrNull()
+    }
 }

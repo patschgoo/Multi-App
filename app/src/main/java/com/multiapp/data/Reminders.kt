@@ -356,6 +356,7 @@ object Reminders {
         Store.tasks.filter { it.reminder != null && !it.done }.forEach { schedule(ctx, it) }
         Store.notes.filter { it.reminder != null }.forEach { schedule(ctx, it) }
         Habits.scheduleAll(ctx)
+        runCatching { Birthdays.scheduleRemind(ctx) }
     }
 
     fun show(ctx: Context, kind: String, id: Long, title: String) {

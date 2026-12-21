@@ -33,6 +33,10 @@ data class Alarm(
     val skip: Long? = null,
     /** snoozed: rings again at this moment (ms) */
     val snoozeUntil: Long? = null,
+    /** not on own Urlaub days (own periods and events called „Urlaub“, see [Away]) */
+    val noVacation: Boolean = false,
+    /** after „Aus“: 0 nothing, 1 show my day („Guten Morgen“), 2 read my day aloud */
+    val after: Int = 0,
 ) {
     val time: String get() = "%02d:%02d".format(hour, minute)
 
@@ -40,6 +44,7 @@ data class Alarm(
         .put("id", id).put("hour", hour).put("minute", minute)
         .put("days", JSONArray(days.sorted()))
         .put("label", label).put("on", on).put("vibrate", vibrate).put("rise", rise).put("noHolidays", noHolidays)
+        .put("noVacation", noVacation).put("after", after)
         .apply {
             date?.let { put("date", LocalDate.ofEpochDay(it).toString()) }
             sound?.let { put("sound", it) }
@@ -60,6 +65,8 @@ data class Alarm(
                 sound = if (o.has("sound") && !o.isNull("sound")) o.optString("sound") else null,
                 vibrate = o.optBoolean("vibrate", true), rise = o.optBoolean("rise", true),
                 noHolidays = o.optBoolean("noHolidays", false),
+                noVacation = o.optBoolean("noVacation", false),
+                after = o.optInt("after", 0).coerceIn(0, 2),
                 skip = if (o.has("skip")) o.optLong("skip") else null,
                 snoozeUntil = if (o.has("snoozeUntil")) o.optLong("snoozeUntil") else null,
             )
@@ -236,7 +243,8 @@ object Clock {
     }
 
     /** Next moment [a] rings after [now], or null when it is off or will not ring again. */
-    fun next(a: Alarm, now: LocalDateTime = LocalDateTime.now(), isHoliday: (LocalDate) -> Boolean = { holiday(it) }): LocalDateTime? {
+    fun next(a: Alarm, now: LocalDateTime = LocalDateTime.now(), isHoliday: (LocalDate) -> Boolean = { holiday(it) },
+             isAway: (LocalDate) -> Boolean = { Away.on(it.toEpochDay()) }): LocalDateTime? {
         if (!a.on) return null
         val zone = ZoneId.systemDefault()
         a.snoozeUntil?.let { s ->
@@ -253,7 +261,8 @@ object Clock {
             val ok = t.isAfter(now) &&
                 (a.days.isEmpty() || d.dayOfWeek.value in a.days) &&
                 a.skip != d.toEpochDay() &&
-                !(a.noHolidays && isHoliday(d))
+                !(a.noHolidays && isHoliday(d)) &&
+                !(a.noVacation && isAway(d))
             if (ok) return t
             d = d.plusDays(1)
         }
