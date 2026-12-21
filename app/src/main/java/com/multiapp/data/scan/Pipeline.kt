@@ -43,7 +43,7 @@ enum class PaperSize(val label: String, val widthMm: Float, val heightMm: Float)
 }
 
 /** What the camera is set up for. Book splits an open book into two pages, ID card puts front and back on one page. */
-enum class ScanMode(val label: String) { DOC("Dokument"), BOOK("Buch"), ID("Ausweis"), BOARD("Whiteboard") }
+enum class ScanMode(val label: String) { DOC("Dokument"), BOOK("Buch"), ID("Ausweis"), BOARD("Whiteboard"), CARD("Visitenkarte") }
 
 /** How one page is cleaned up (the "Verbessern" sheet). */
 data class Enhance(

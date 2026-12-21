@@ -144,6 +144,16 @@ fun NotesPrefs() {
     val p = Store.prefs
     PrefSwitch("Papierkorb für Notizen", "Gelöschte Notizen bleiben 30 Tage und lassen sich wiederherstellen", p.noteTrash, def = com.multiapp.data.Prefs().noteTrash) { setPrefs(p.copy(noteTrash = it)) }
     PrefSwitch("Frühere Versionen", "Den Stand jedes Tages aufheben (bis 30 je Notiz, nicht bei gesperrten Notizen)", p.noteVersions, def = com.multiapp.data.Prefs().noteVersions) { setPrefs(p.copy(noteVersions = it)) }
+    // features 6 and 8
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.multiapp.data.NoteExtras.load(ctx) } }
+    Label("Formatierung")
+    ChoiceRow(listOf("Beim Schreiben", "Volle Formatierung"), com.multiapp.data.NoteExtras.format) { com.multiapp.data.NoteExtras.setFormat(ctx, it) }
+    Text(if (com.multiapp.data.NoteExtras.format == 0) "Fett, kursiv, Überschriften, Listen und Häkchen über der Tastatur. Gespeichert als Markdown, Export bleibt reiner Text."
+        else "Dazu unterstrichen, Farben und Größen. Beim Teilen und als .txt fallen diese weg.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    PrefSwitch("Text in Fotos lesen", "Text in Notizfotos auf dem Handy erkennen, damit die Suche ihn findet (nicht bei gesperrten Notizen)",
+        com.multiapp.data.NoteExtras.photoText, def = true) { com.multiapp.data.NoteExtras.setPhotoText(ctx, it) }
     val l = Store.look
     Label("Ansicht")
     ChoiceRow(listOf("Kacheln", "Liste", "Groß"), l.notesView) { setLook(l.copy(notesView = it)) }

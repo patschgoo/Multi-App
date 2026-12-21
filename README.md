@@ -178,7 +178,9 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 Quick notes and checklists that save as you type and can't get lost.
 
 - Notes and checklists with folders, colours, photos and pinning. Everything saves automatically. In dark mode, "Notizfarben im Dunkeln" picks how colours look: Kräftig (bright pastels), Dunkel (dark shades with a thin outline), Streifen (a stripe on the left) or Zart (soft tint, outline and colour dot; default).
-- Search field always at the top. The + button opens a small menu: Notiz, Checkliste, Aus Vorlage, Foto-Notiz.
+- Search field always at the top. The + button opens a small menu: Notiz, Checkliste, Aus Vorlage, Zeichnung, Foto-Notiz.
+- Formatting while typing (bold, italic, headings, lists, ticks, [[links]]) from a bar over the keyboard, stored as Markdown; "Volle Formatierung" adds underline, colours and sizes. #tags become chips next to the folders, [[Title]] links to another note, which shows "Verlinkt von".
+- Photos in notes: "Text übernehmen" puts the photo's text into the note, and the search finds text in photos (read on the phone, offline; can be switched off). "Markieren" draws circles, arrows and marks on a photo; "Zeichnung" notes with pen, marker, eraser and 8 colours stay editable. The scanner has a "Visitenkarte" mode that fills in a new contact.
 - The editor has a toolbar at the bottom: colour, reminder, pin, lock and share.
 - Locked notes are encrypted with their password (AES-256): title, text, checklist, photos and voice memo.
 - Templates (packing list, shopping, moving, meeting, week plan, recipe) and your own templates.
