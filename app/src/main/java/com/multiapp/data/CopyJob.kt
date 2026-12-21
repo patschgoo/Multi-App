@@ -1,5 +1,6 @@
 package com.multiapp.data
 
+import com.multiapp.data.NotifLook.look
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -122,8 +123,8 @@ object CopyJob {
             val wasCancelled = cancel
             val nm = app.getSystemService(NotificationManager::class.java)
             if (wasCancelled) nm.cancel(CopyService.ID)
-            else nm.notify(CopyService.ID + 1, NotificationCompat.Builder(app, CopyService.CH).setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle(if (failed == 0) "Fertig: $done Elemente" else "Fertig: $done Elemente, $failed fehlgeschlagen").setContentText(dir.absolutePath)
+            else nm.notify(CopyService.ID + 1, NotificationCompat.Builder(app, CopyService.CH).look(com.multiapp.data.NotifLook.Kind.COPY)
+                .setContentTitle(if (failed == 0) "Fertig: ${com.multiapp.ui.anz(done, "Element")}" else "Fertig: ${com.multiapp.ui.anz(done, "Element")}, $failed fehlgeschlagen").setContentText(dir.absolutePath)
                 .setAutoCancel(true).build())
             finished++
             // the next waiting job (cancelling stops only the running one)
@@ -265,7 +266,7 @@ class CopyService : Service() {
         val open = PendingIntent.getActivity(this, 0x60D, OwnIntents.sign(this, Intent(this, MainActivity::class.java).putExtra("open", "DATEIEN")
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, CH)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .look(com.multiapp.data.NotifLook.Kind.COPY)
             .setContentTitle(CopyJob.title.ifBlank { "Kopieren" })
             .setContentText(listOf(if (CopyJob.paused) "Pausiert" else CopyJob.current, CopyJob.timeLeft()).filter { it.isNotBlank() }.joinToString(" · "))
             .setProgress(100, (CopyJob.progress * 100).toInt(), false)

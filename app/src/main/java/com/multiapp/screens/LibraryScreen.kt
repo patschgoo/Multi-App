@@ -757,7 +757,7 @@ private fun ChapterRow(it: Library.Item, st: com.multiapp.data.ReadState?, isNew
         when {
             isNew -> Text("neu", Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 8.dp, vertical = 2.dp),
                 color = MaterialTheme.colorScheme.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            done -> Icon(Icons.Rounded.CheckCircle, "Gelesen", tint = Color(0xFF6FCF97))
+            done -> Icon(Icons.Rounded.CheckCircle, "Gelesen", tint = com.multiapp.ui.Status.GUT.fg())
         }
         if (sel != null) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 10.dp))
     }
@@ -778,7 +778,7 @@ private fun ChapterTile(it: Library.Item, st: com.multiapp.data.ReadState?, isNe
         Box(Modifier.fillMaxSize().clip(rs(8)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
             bmp?.let { b -> Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (done) .45f else 1f) }
             if (isNew) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-            if (done) Icon(Icons.Rounded.CheckCircle, "Gelesen", Modifier.align(Alignment.Center), tint = Color(0xFF6FCF97))
+            if (done) Icon(Icons.Rounded.CheckCircle, "Gelesen", Modifier.align(Alignment.Center), tint = com.multiapp.ui.Status.GUT.fg())
             if (st != null && !done && st.total > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = .5f))) {
                 Box(Modifier.fillMaxWidth(st.progress).height(3.dp).background(MaterialTheme.colorScheme.primary))
             }

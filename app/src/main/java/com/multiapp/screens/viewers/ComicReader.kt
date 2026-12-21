@@ -327,7 +327,7 @@ private fun ComicChapter(file: File, o: Open, onClose: () -> Unit, onNext: (File
 private fun ChapterDivider(done: String, next: String) {
     Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
         Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF2D2E34)).padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.CheckCircle, null, Modifier.size(18.dp), tint = Color(0xFF6FCF97))
+            Icon(Icons.Rounded.CheckCircle, null, Modifier.size(18.dp), tint = com.multiapp.ui.Status.GUT.fg())
             Text(" ${done.substringBefore(" · ")} gelesen · weiter mit ", color = Color.White, fontSize = 13.sp)
             Text(next.substringBefore(" · "), color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
@@ -341,7 +341,7 @@ private fun EndCard(file: File, next: Library.Item?, onNext: () -> Unit, onClose
     Box(Modifier.fillMaxWidth().then(if (next == null) Modifier.height(420.dp) else Modifier.fillMaxSize()), contentAlignment = Alignment.Center) {
         Column(Modifier.padding(24.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF2D2E34)).padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Rounded.CheckCircle, null, Modifier.size(40.dp), tint = Color(0xFF6FCF97))
+            Icon(Icons.Rounded.CheckCircle, null, Modifier.size(40.dp), tint = com.multiapp.ui.Status.GUT.fg())
             Text("${Library.nameOf(file).substringBefore(" · ")} fertig", color = Color.White, fontSize = 19.sp, modifier = Modifier.padding(top = 6.dp))
             Text("Als gelesen markiert", color = Color.White.copy(alpha = .7f), fontSize = 13.sp, modifier = Modifier.padding(bottom = 14.dp))
             if (next != null) {

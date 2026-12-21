@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.fileSelected
 import com.multiapp.ui.anz
 
 import androidx.activity.compose.BackHandler
@@ -362,12 +363,12 @@ private fun BinTile(e: BinEntry, selecting: Boolean, picked: Boolean, modifier: 
 /** File bin row: preview, name, „aus Documents · noch 29 Tage“, circle at the end while selecting (3A, no row buttons). */
 @Composable
 private fun BinRow(e: BinEntry, selecting: Boolean, picked: Boolean, modifier: Modifier) {
-    Row(modifier.fillMaxWidth().then(if (picked) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
-        .padding(start = 16.dp, end = 14.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().fileSelected(picked)
+        .padding(start = if (picked && com.multiapp.ui.listCards()) 8.dp else 16.dp, end = 14.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(10)), contentAlignment = Alignment.Center) {
             when {
                 e.media != null -> Thumb(e.media, 160, Modifier.fillMaxSize(), corner = 10)
-                e.isDir -> com.multiapp.ui.IconTile(Icons.Rounded.Folder, Color(0xFFD9622B), 42.dp)
+                e.isDir -> com.multiapp.ui.IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 42.dp)
                 else -> Thumb(e.trash!!.file, 42.dp, fill = e.kind == Kind.IMAGE || e.kind == Kind.VIDEO)
             }
         }
@@ -414,7 +415,7 @@ private fun BinPreview(e: BinEntry, busy: Boolean, onClose: () -> Unit, onRestor
                             }
                         }
                         f != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (f.isDirectory) com.multiapp.ui.IconTile(Icons.Rounded.Folder, Color(0xFFD9622B), 96.dp) else Thumb(f, 96.dp)
+                            if (f.isDirectory) com.multiapp.ui.IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 96.dp) else Thumb(f, 96.dp)
                             Text(e.name, Modifier.padding(top = 14.dp, start = 24.dp, end = 24.dp), color = Color.White, style = MaterialTheme.typography.titleMedium)
                             Text(if (f.isDirectory) "Ordner · " + anz(f.list()?.size ?: 0, "Element") else android.text.format.Formatter.formatShortFileSize(ctx, f.length()),
                                 color = Color(0xFFBBBBBB), style = MaterialTheme.typography.bodyMedium)

@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.fileSelected
 import com.multiapp.ui.anz
 
 import androidx.compose.material.icons.rounded.TableRows
@@ -1197,11 +1198,11 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
             val sel = f in selected
             Row(
                 Modifier.fillMaxWidth().combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })
-                    .then(if (sel) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .6f)) else Modifier)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .fileSelected(sel)
+                    .padding(horizontal = if (sel && com.multiapp.ui.listCards()) 8.dp else 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (f.isDirectory) IconTile(Icons.Rounded.Folder, Color(0xFFF2B134), 38.dp)
+                if (f.isDirectory) IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 38.dp)
                 else Thumb(f, 38.dp)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(f.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1878,7 +1879,7 @@ private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> 
                 val media = FileOps.kind(f).let { it == Kind.IMAGE || it == Kind.VIDEO } ||
                     f.extension.lowercase() in setOf("epub", "pdf", "cbz", "cbr", "cb7", "cbt", "fb2", "fbz")
                 com.multiapp.ui.SelShrink(sel, Modifier.fillMaxSize()) {
-                if (f.isDirectory) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IconTile(Icons.Rounded.Folder, Color(0xFFF2B134), 48.dp) }
+                if (f.isDirectory) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 48.dp) }
                 else if (media) Thumb(f, 48.dp, fill = true)
                 else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Thumb(f, 48.dp) }
                 Text(f.name, Modifier.align(Alignment.BottomStart).fillMaxWidth()

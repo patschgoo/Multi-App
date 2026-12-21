@@ -33,6 +33,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
+import androidx.compose.runtime.remember
 import androidx.core.view.WindowCompat
 import com.multiapp.data.ColorMath
 import com.multiapp.data.Look
@@ -181,9 +182,23 @@ fun currentScheme(): ColorScheme {
         scheme = scheme.copy(background = bg, surface = bg, surfaceContainerLowest = up(.04f), surfaceContainerLow = up(.05f),
             surfaceContainer = up(.07f), surfaceContainerHigh = up(.11f), surfaceContainerHighest = up(.15f))
     }
+    // the wallpaper's main colour, read once: used to keep text on see-through cards readable
+    val wall = remember(l.seeThrough) {
+        if (!l.seeThrough) null else runCatching {
+            android.app.WallpaperManager.getInstance(ctx).getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb()
+        }.getOrNull()
+    }
     if (l.seeThrough) {
         val a = seeAlpha()
-        val c = (a + .25f).coerceAtMost(.95f)
+        var c = (a + .25f).coerceAtMost(.95f)
+        // Contrast check (handling pick 13C): when the text would get too faint on a card over this wallpaper,
+        // the card gets more solid until it reads at 4.5 : 1 or more
+        if (wall != null) {
+            val page = ColorUtils.blendARGB(wall, scheme.background.toArgb(), a)
+            val card = scheme.surfaceContainerLowest.toArgb()
+            val text = scheme.onSurface.toArgb()
+            while (c < 1f && com.multiapp.data.ColorMath.contrast(ColorUtils.blendARGB(page, card, c), text) < 4.5) c = (c + .05f).coerceAtMost(1f)
+        }
         // The page background is painted once, by MultiTheme; screens and bars on top of it stay clear,
         // so the % in Einstellungen is what you see
         scheme = scheme.copy(

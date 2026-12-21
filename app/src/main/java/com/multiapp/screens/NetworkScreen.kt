@@ -484,7 +484,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
                                 else if (f.dir) path = f.path else download(f)
                             }.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            if (f.dir) IconTile(Icons.Rounded.Folder, Color(0xFFF2B134), 38.dp)
+                            if (f.dir) IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 38.dp)
                             else { val (ic, c) = kindIcon(com.multiapp.data.FileOps.kind(File(f.name))); IconTile(ic, c, 38.dp) }
                             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                 Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)

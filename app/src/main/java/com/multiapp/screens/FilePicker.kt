@@ -252,7 +252,7 @@ internal fun FilePickerScreen(req: Pickers.FileReq) {
                                 .background(if (picked) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .45f) else Color.Transparent)
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                if (e.dir) IconTile(Icons.Rounded.Folder, Color(0xFFD9622B), 40.dp) else Thumb(e.file, 40.dp)
+                                if (e.dir) IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 40.dp) else Thumb(e.file, 40.dp)
                                 Column(Modifier.weight(1f)) {
                                     Text(e.file.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
                                     Text(e.info, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

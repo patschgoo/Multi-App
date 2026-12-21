@@ -190,7 +190,7 @@ fun InstallerCards(files: List<File>, infos: Map<String, ApkInfo?>, selected: Se
                 sub = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (info != null) when (info.status) {
-                            ApkInfo.Status.NEWER -> Pill("Update", Color(0xFF7BD88F), Color(0xFF7BD88F).copy(alpha = .16f))
+                            ApkInfo.Status.NEWER -> Pill("Update", com.multiapp.ui.Status.GUT.fg(), com.multiapp.ui.Status.GUT.bg())
                             ApkInfo.Status.SAME -> Pill("Installiert")
                             ApkInfo.Status.OLDER -> Pill("Älter")
                             ApkInfo.Status.NOT_INSTALLED -> Pill("Nicht installiert", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary.copy(alpha = .14f))

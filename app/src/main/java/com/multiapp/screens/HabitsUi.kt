@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.thingOuter
+import com.multiapp.ui.listMove
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -57,29 +59,28 @@ fun HabitsPane(modifier: Modifier, onEdit: (Habit) -> Unit) {
     val ctx = LocalContext.current
     val today = LocalDate.now()
     val list = Store.habits.sortedWith(compareBy<Habit>({ it.paused }, { !it.due(today) || it.doneOn(today) }, { it.name.lowercase() }))
-    LazyColumn(modifier, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(modifier, contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp)) {
         if (list.isEmpty()) item {
             EmptyState(Icons.Rounded.LocalFireDepartment, Color(0xFFD9622B), "Neue Gewohnheit",
                 "Wasser trinken, lesen, laufen: einmal am Tag abhaken und die Serie wachsen sehen. Tippe auf „Gewohnheit“.")
         } else item {
             val due = list.count { !it.paused && it.due(today) }
             val done = list.count { !it.paused && it.due(today) && it.doneOn(today) }
-            Text(if (due == 0) "Heute ist nichts fällig" else "Heute $done von $due erledigt", color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 2.dp))
+            com.multiapp.ui.SectionHeader(if (due == 0) "Heute ist nichts fällig" else "Heute $done von $due erledigt")
         }
-        items(list, key = { it.id }) { h -> HabitCard(h, today, { Habits.toggleToday(ctx, h.id, it) }) { if (HabitSel.on) HabitSel.toggle(h.id) else onEdit(h) } }
+        items(list, key = { it.id }) { h -> HabitCard(h, today, Modifier.listMove(this), { Habits.toggleToday(ctx, h.id, it) }) { if (HabitSel.on) HabitSel.toggle(h.id) else onEdit(h) } }
     }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun HabitCard(h: Habit, today: LocalDate, onToggle: (LocalDate) -> Unit, onOpen: () -> Unit) {
+private fun HabitCard(h: Habit, today: LocalDate, modifier: Modifier = Modifier, onToggle: (LocalDate) -> Unit, onOpen: () -> Unit) {
     val ctx = LocalContext.current
     val c = Color(h.color)
     val streak = HabitMath.streak(h, today)
     val sel = h.id in HabitSel.picked
-    Surface(shape = rs(16), color = if (sel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.clip(rs(16)).combinedClickable(onClick = onOpen, onLongClick = { HabitSel.toggle(h.id) })) {
+    Box(modifier.thingOuter()) {
+    com.multiapp.ui.ThingSurface(sel, modifier = Modifier.combinedClickable(onClick = onOpen, onLongClick = { HabitSel.toggle(h.id) })) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(c.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
@@ -138,6 +139,7 @@ private fun HabitCard(h: Habit, today: LocalDate, onToggle: (LocalDate) -> Unit,
                 }
             }
         }
+    }
     }
 }
 

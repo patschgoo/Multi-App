@@ -1,5 +1,6 @@
 package com.multiapp.data
 
+import com.multiapp.data.NotifLook.look
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -257,7 +258,7 @@ object Reminders {
         val take = PendingIntent.getBroadcast(ctx, PLAN_ID + 1, Intent(ctx, PlanReceiver::class.java).setAction("take"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(ctx, PLAN_CHANNEL)
-            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
+            .look(com.multiapp.data.NotifLook.Kind.REMINDER)
             .setContentTitle("Plane deinen Tag")
             .setContentText(parts.joinToString(" · ").ifBlank { "Was möchtest du heute erledigen?" })
             .setContentIntent(open).setAutoCancel(true)
@@ -330,7 +331,7 @@ object Reminders {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val taskIds = list.filter { it.first == "task" }.map { it.second }.toLongArray()
         val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
+            .look(if (onlyNotes) com.multiapp.data.NotifLook.Kind.NOTE_REMINDER else com.multiapp.data.NotifLook.Kind.REMINDER)
             .setContentTitle(if (list.size == 1) "Verpasst: 1 Erinnerung" else "Verpasst: ${list.size} Erinnerungen")
             .setContentText(lines.joinToString(" · "))
             .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
@@ -372,7 +373,7 @@ object Reminders {
         // Sperre: no title or details while the lock covers them (Ganze App: all, Nur Notizen: notes)
         val hide = if (note) AppLock.hidesNotes(ctx) else AppLock.hidesAll(ctx)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
+            .look(if (note) com.multiapp.data.NotifLook.Kind.NOTE_REMINDER else com.multiapp.data.NotifLook.Kind.REMINDER)
             .setContentTitle(if (hide) "Gesperrt" else title)
             .setContentText(if (hide) (if (event) "Termin" else if (note) "Erinnerung an eine Notiz" else "Erinnerung aus deinen Aufgaben") else when {
                 event -> LocalCal.find(id)?.let { e -> if (e.allDay) "Termin" else "Termin um " + java.time.Instant.ofEpochMilli(

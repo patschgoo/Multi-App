@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.appear
 import com.multiapp.ui.anz
 
 import androidx.compose.material.icons.rounded.Archive
@@ -280,7 +281,9 @@ fun NotesScreen(nav: Nav) {
         else if (n != null) {
             // an unlocked locked note: protected from screenshots and the „Letzte Apps“ preview (setting, on by default)
             if (n.locked) com.multiapp.ui.SecureWhileShown()
-            NoteEditor(n, nav, onTrashed = { undoFor = it }) { openId = null; if (leaveOnClose) { leaveOnClose = false; nav.back() } }; return }
+            Box(Modifier.fillMaxSize().appear()) { NoteEditor(n, nav, onTrashed = { undoFor = it }) { openId = null; if (leaveOnClose) { leaveOnClose = false; nav.back() } } }
+            return
+        }
     }
 
     val q = search?.trim()?.lowercase().orEmpty()

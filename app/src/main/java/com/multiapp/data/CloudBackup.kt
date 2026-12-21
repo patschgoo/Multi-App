@@ -1,5 +1,6 @@
 package com.multiapp.data
 
+import com.multiapp.data.NotifLook.look
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -338,7 +339,7 @@ class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val nm = applicationContext.getSystemService(android.app.NotificationManager::class.java)
         nm.createNotificationChannel(android.app.NotificationChannel("backup", "Sicherung", android.app.NotificationManager.IMPORTANCE_LOW))
         val n = androidx.core.app.NotificationCompat.Builder(applicationContext, "backup")
-            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder).setContentTitle("Sicherung läuft").setOngoing(true).build()
+            .look(com.multiapp.data.NotifLook.Kind.BACKUP).setContentTitle("Sicherung läuft").setOngoing(true).build()
         return androidx.work.ForegroundInfo(0x5AFE, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     }
 

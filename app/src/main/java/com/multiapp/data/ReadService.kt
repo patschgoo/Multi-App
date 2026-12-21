@@ -1,5 +1,6 @@
 package com.multiapp.data
 
+import com.multiapp.data.NotifLook.look
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -41,7 +42,7 @@ class ReadService : Service() {
             val on = Speaker.playing
             val n = Speaker.pieces.size
             return NotificationCompat.Builder(ctx, CH)
-                .setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
+                .look(com.multiapp.data.NotifLook.Kind.READ)
                 .setContentTitle(Speaker.title.ifBlank { "Vorlesen" })
                 .setContentText(if (n == 0) "Vorlesen …" else "Satz ${Speaker.index + 1} von $n")
                 .setOngoing(on).setOnlyAlertOnce(true).setSilent(true).setContentIntent(open)

@@ -89,6 +89,10 @@ data class Look(
     val hapticStrength: Int = 1,
     val swipeModules: Boolean = false,
     val confetti: Boolean = false,
+    /** list rows: 0 Flach (thin lines, default), 1 Karten */
+    val listStyle: Int = 0,
+    /** notification colour: 0 the area's tile colour, 1 the accent colour */
+    val notifColor: Int = 0,
     /** own saved designs */
     val designs: List<Design> = emptyList(),
 ) {
@@ -103,6 +107,7 @@ data class Look(
         .put("wAlpha", wAlpha.toDouble()).put("wTheme", wTheme).put("wColors", wColors).put("wText", wText.toDouble())
         .put("keyStyle", keyStyle).put("keyVibrate", keyVibrate).put("keySound", keySound).put("decimalPoint", decimalPoint).put("decimals", decimals)
         .put("anim", anim).put("haptics", haptics).put("hapticStrength", hapticStrength).put("swipeModules", swipeModules).put("confetti", confetti)
+        .put("listStyle", listStyle).put("notifColor", notifColor)
         .put("designs", JSONArray(designs.map { it.toJson() }))
 
     companion object {
@@ -136,6 +141,7 @@ data class Look(
                 decimalPoint = o.optBoolean("decimalPoint", d.decimalPoint), decimals = o.optInt("decimals", d.decimals),
                 anim = o.optInt("anim", d.anim), haptics = o.optBoolean("haptics", d.haptics), hapticStrength = o.optInt("hapticStrength", d.hapticStrength),
                 swipeModules = o.optBoolean("swipeModules", d.swipeModules), confetti = o.optBoolean("confetti", d.confetti),
+                listStyle = o.optInt("listStyle", d.listStyle), notifColor = o.optInt("notifColor", d.notifColor),
                 designs = o.optJSONArray("designs")?.let { a -> (0 until a.length()).mapNotNull { runCatching { Design.from(a.getJSONObject(it)) }.getOrNull() } } ?: d.designs,
             )
         }

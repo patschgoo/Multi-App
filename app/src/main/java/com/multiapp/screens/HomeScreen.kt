@@ -1,5 +1,8 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import com.multiapp.ui.anz
 
 import com.multiapp.ui.choice
@@ -336,6 +339,13 @@ fun HomeScreen(nav: Nav) {
                     // while the app sorts by use, moving by hand asks first (off, or keep on and pin the tile there)
                     byUseMove(com.multiapp.data.ByUse.TILES, o, o.indexOf(m.name), o.indexOf(t.name)) { Store.settings = Store.settings.copy(tileOrder = it); Store.save() }
                 }
+                // TalkBack: "Nach vorne" / "Nach hinten" move a tile without dragging
+                fun step(m: Mod, by: Int) {
+                    val o = orderedTiles(Store.settings).map { it.name }
+                    val i = o.indexOf(m.name); val j = i + by
+                    if (i < 0 || j !in o.indices) return
+                    byUseMove(com.multiapp.data.ByUse.TILES, o, i, j) { Store.settings = Store.settings.copy(tileOrder = it); Store.save() }
+                }
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
                     cells.chunked(cols).forEach { row ->
                         Row(Modifier.weight(1f).fillMaxWidth().zIndex(if (lifted != null && lifted in row) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -351,6 +361,12 @@ fun HomeScreen(nav: Nav) {
                                         if (up) { translationX = off.x; translationY = off.y; scaleX = 1.06f; scaleY = 1.06f }
                                     }
                                     .then(if (over == m) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, rs(20)) else Modifier)
+                                    .semantics {
+                                        customActions = listOf(
+                                            CustomAccessibilityAction("Nach vorne") { step(m, -1); true },
+                                            CustomAccessibilityAction("Nach hinten") { step(m, 1); true },
+                                        )
+                                    }
                                 val press = Modifier.pointerInput(m) {
                                         awaitEachGesture {
                                             val down = awaitFirstDown(requireUnconsumed = false)

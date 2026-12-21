@@ -283,14 +283,14 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
         Column(Modifier.padding(pad).fillMaxSize()) {
             ArchiveProgress()
             tested?.let { (ok, text) ->
-                Surface(shape = com.multiapp.ui.rs(16), color = if (ok) Color(0xFF1E5631) else MaterialTheme.colorScheme.errorContainer,
+                Surface(shape = com.multiapp.ui.rs(16), color = if (ok) com.multiapp.ui.Status.GUT.bg() else MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                     Row(Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (ok) Icons.Rounded.Verified else Icons.Rounded.Error, null, tint = if (ok) Color(0xFF8BE0A8) else MaterialTheme.colorScheme.onErrorContainer)
+                        Icon(if (ok) Icons.Rounded.Verified else Icons.Rounded.Error, null, tint = if (ok) com.multiapp.ui.Status.GUT.fg() else MaterialTheme.colorScheme.onErrorContainer)
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                             Text(if (ok) "Archiv ist in Ordnung" else "Archiv ist beschädigt", fontWeight = FontWeight.Medium,
-                                color = if (ok) Color.White else MaterialTheme.colorScheme.onErrorContainer)
-                            Text(text, style = MaterialTheme.typography.bodySmall, color = if (ok) Color(0xFFD5EEDC) else MaterialTheme.colorScheme.onErrorContainer)
+                                color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onErrorContainer)
+                            Text(text, style = MaterialTheme.typography.bodySmall, color = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onErrorContainer)
                         }
                         IconButton(onClick = { tested = null }) { Icon(Icons.Rounded.Close, "Schließen", tint = if (ok) Color.White else MaterialTheme.colorScheme.onErrorContainer) }
                     }
