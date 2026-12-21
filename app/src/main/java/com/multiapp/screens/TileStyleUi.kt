@@ -271,8 +271,27 @@ private fun OwnStyleDialog(o: TileStyle, onEdit: () -> Unit, onClose: () -> Unit
         confirmButton = { TextButton(onClick = {
             if (name.trim() == o.name || TileStyle.rename(o.name, name)) onClose() else taken = true
         }) { Text("Fertig") } },
-        dismissButton = { TextButton(onClick = { TileStyle.delete(o.name); onClose() }) { Text("Löschen", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { deleteOwnStyle(o); onClose() }) { Text("Löschen", color = MaterialTheme.colorScheme.error) } },
     )
+}
+
+/** Deletes an own tile style with „Stil gelöscht · Rückgängig“ (bugs 18A): Rückgängig puts it back where it was used. */
+private fun deleteOwnStyle(o: TileStyle) {
+    val before = Store.prefs
+    val at = before.ownTileStyles.indexOfFirst { it.name == o.name }
+    TileStyle.delete(o.name)
+    val after = Store.prefs.tileStyle
+    com.multiapp.ui.Undo.show("Stil „${o.name}“ gelöscht") {
+        val now = Store.prefs
+        if (at < 0 || now.ownTileStyles.any { it.name == o.name }) return@show
+        val back = before.ownTileStyles[at]
+        Store.prefs = now.copy(
+            ownTileStyles = now.ownTileStyles.toMutableList().apply { add(at.coerceAtMost(size), back) },
+            // the style in use comes back only if nothing else was picked meanwhile
+            tileStyle = if (now.tileStyle == after) before.tileStyle else now.tileStyle,
+            partStyles = before.partStyles.filterValues { it == "own:${o.name}" } + now.partStyles,
+        ); Store.save()
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

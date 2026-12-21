@@ -138,13 +138,36 @@ object Recordings {
         return f
     }
 
-    /** Stops and throws the recording away. */
-    fun cancel(ctx: Context) {
-        val r = rec ?: return
-        runCatching { r.stop() }; runCatching { r.release() }
-        current?.delete()
+    /** A discarded recording waiting out its „Rückgängig“ (bugs 2B); hidden from the list meanwhile. */
+    @Volatile private var discarded: File? = null
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    /**
+     * Stops and throws the recording away. The file stays for [keepMs] (the message bar's „Rückgängig“);
+     * the returned function keeps it as a normal recording, null when nothing usable was recorded.
+     */
+    fun cancel(ctx: Context, keepMs: Long = 7000L): (() -> Unit)? {
+        val r = rec ?: return null
+        val f = current
+        val m = marks
+        val ok = runCatching { r.stop(); true }.getOrDefault(false)
+        runCatching { r.release() }
         rec = null; current = null; active = false; paused = false; marks = emptyList()
         RecorderService.end(ctx)
+        if (f == null || !ok || f.length() == 0L) { f?.delete(); return null }
+        // an earlier one still waiting goes now
+        discarded?.let { if (it != f) it.delete() }
+        discarded = f
+        val app = ctx.applicationContext
+        main.postDelayed({ if (discarded == f) { discarded = null; f.delete(); version++ } }, keepMs)
+        return {
+            if (discarded == f && f.exists()) {
+                discarded = null
+                if (m.isNotEmpty()) setMarks(app, f, m)
+                runCatching { android.media.MediaScannerConnection.scanFile(app, arrayOf(f.absolutePath), null, null) }
+                version++
+            }
+        }
     }
 
     // ---------------------------------------------------------------- list and marks
@@ -168,7 +191,7 @@ object Recordings {
     /** All recordings, newest first (reads lengths: call off the main thread). */
     fun list(ctx: Context): List<Rec> {
         val o = readMarks(ctx)
-        val files = dir(ctx).listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("m4a", "mp3", "aac", "ogg", "wav", "3gp", "amr", "opus") && it != current }
+        val files = dir(ctx).listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("m4a", "mp3", "aac", "ogg", "wav", "3gp", "amr", "opus") && it != current && it != discarded }
             ?: emptyList()
         return files.sortedByDescending { it.lastModified() }.map { f ->
             Rec(f, VoiceMemo.durationMs(f.absolutePath), o.optJSONArray(f.name)?.let { a -> (0 until a.length()).map { a.optLong(it) } } ?: emptyList())

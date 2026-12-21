@@ -4,8 +4,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
-/** A date range of your own (holidays, company closing) shown in the calendar. */
-data class Period(val name: String, val from: Long, val to: Long, val color: Int = 0xFF6D5E0F.toInt())
+/**
+ * A date range of your own (holidays, company closing) shown in the calendar.
+ * [away] is its „Zählt als Urlaub“ switch (bugs 15A/B); null = decided by the name (periods saved before the switch).
+ */
+data class Period(val name: String, val from: Long, val to: Long, val color: Int = 0xFF6D5E0F.toInt(), val away: Boolean? = null)
 
 /** A saved formula for the calculator's Werkzeuge tab, e.g. "Strecke / 100 * Verbrauch * Preis". */
 data class Formula(val name: String, val expr: String)
@@ -45,6 +48,8 @@ data class Prefs(
     val holOnline: Boolean = false,
     val ownPeriodsOn: Boolean = true,
     val periods: List<Period> = emptyList(),
+    /** Urlaubs-Wörter for events and periods without the switch (bugs 15B); null = Away.DEFAULT_WORDS */
+    val awayWords: List<String>? = null,
     /** default reminders for new events, minutes before start */
     val evReminders: List<Int> = listOf(30),
     /** all-day events: minutes before midnight of the day (e.g. 360 = 18:00 the day before) */
@@ -65,6 +70,8 @@ data class Prefs(
 
     // ---- calculator ----
     val vatCountry: String = Locale.getDefault().country.ifBlank { "DE" },
+    /** own VAT rate remembered per country (bugs 14B), e.g. "US" to 8.875 */
+    val vatOwn: Map<String, Double> = emptyMap(),
     val formulas: List<Formula> = listOf(Formula("Spritkosten", "Strecke / 100 * Verbrauch * Preis")),
 
     // ---- files ----
@@ -96,9 +103,9 @@ data class Prefs(
     val galCols: Int = 4,
     /** album order: 0 zuletzt, 1 A–Z, 2 Z–A, 3 Größe, 4 Anzahl */
     val galSort: Int = 0,
-    /** tab shown when Galerie opens: 0 Fotos, 1 Alben, 2 the one used last */
+    /** tab shown when Galerie opens: 0 Fotos, 1 Alben, 2 the one used last, 3 Entdecken */
     val galStart: Int = 0,
-    /** last Galerie tab (for galStart = 2) */
+    /** last Galerie tab (for galStart = 2): 0 Fotos, 1 Alben, 2 Entdecken */
     val galLastTab: Int = 0,
     /** look of the QR scanner frame, see QR_DESIGNS */
     val qrDesign: Int = 1,
@@ -227,10 +234,12 @@ data class Prefs(
         .put("holKinds", JSONArray(holKinds.toList())).put("holHidden", JSONArray(holHidden.toList()))
         .put("holExtra", JSONArray(holExtra)).put("showKw", showKw).put("monthGrid", monthGrid).put("hourH", hourH).put("yearLayout", yearLayout).put("weekStart", weekStart)
         .put("schoolHol", schoolHol).put("holOnline", holOnline).put("ownPeriodsOn", ownPeriodsOn)
-        .put("periods", JSONArray(periods.map { JSONObject().put("n", it.name).put("f", it.from).put("t", it.to).put("c", it.color) }))
+        .put("periods", JSONArray(periods.map { JSONObject().put("n", it.name).put("f", it.from).put("t", it.to).put("c", it.color).also { o -> it.away?.let { a -> o.put("a", a) } } }))
+        .also { o -> awayWords?.let { o.put("awayWords", JSONArray(it)) } }
         .put("evRem", JSONArray(evReminders)).put("allDayRem", allDayRem).put("evDur", evDuration).put("evCal", evCalendar).put("calMode", calMode)
         .put("calHidden", JSONArray(calHidden.map { it.toString() }))
         .put("vatCountry", vatCountry)
+        .put("vatOwn", JSONObject().also { o -> vatOwn.forEach { (k, v) -> o.put(k, v) } })
         .put("formulas", JSONArray(formulas.map { JSONObject().put("n", it.name).put("e", it.expr) }))
         .put("bookmarks", JSONArray(bookmarks)).put("ownViewers", ownViewers)
         .put("purgeDone", purgeDone)
@@ -294,7 +303,7 @@ data class Prefs(
                 holOnline = o.optBoolean("holOnline", d.holOnline),
                 ownPeriodsOn = o.optBoolean("ownPeriodsOn", d.ownPeriodsOn),
                 periods = o.optJSONArray("periods")?.let { a ->
-                    (0 until a.length()).map { a.getJSONObject(it) }.map { Period(it.optString("n"), it.optLong("f"), it.optLong("t"), it.optInt("c", 0xFF6D5E0F.toInt())) }
+                    (0 until a.length()).map { a.getJSONObject(it) }.map { Period(it.optString("n"), it.optLong("f"), it.optLong("t"), it.optInt("c", 0xFF6D5E0F.toInt()), if (it.has("a")) it.optBoolean("a") else null) }
                 } ?: d.periods,
                 evReminders = o.optJSONArray("evRem")?.let { a -> (0 until a.length()).map { a.getInt(it) } } ?: d.evReminders,
                 allDayRem = o.optInt("allDayRem", d.allDayRem),
@@ -302,7 +311,9 @@ data class Prefs(
                 evCalendar = o.optLong("evCal", d.evCalendar),
                 calMode = o.optInt("calMode", d.calMode),
                 calHidden = strs("calHidden")?.mapNotNull { it.toLongOrNull() }?.toSet() ?: d.calHidden,
+                awayWords = strs("awayWords") ?: d.awayWords,
                 vatCountry = o.optString("vatCountry", d.vatCountry),
+                vatOwn = o.optJSONObject("vatOwn")?.let { m -> m.keys().asSequence().mapNotNull { k -> m.optDouble(k).takeIf { !it.isNaN() && it >= 0 && it < 100 }?.let { k to it } }.toMap() } ?: d.vatOwn,
                 formulas = o.optJSONArray("formulas")?.let { a ->
                     (0 until a.length()).map { a.getJSONObject(it) }.map { Formula(it.optString("n"), it.optString("e")) }
                 } ?: d.formulas,
@@ -320,8 +331,8 @@ data class Prefs(
                 galHidden = strs("galHidden")?.toSet() ?: d.galHidden,
                 galCols = o.optInt("galCols", d.galCols).coerceIn(2, 6),
                 galSort = o.optInt("galSort", d.galSort),
-                galStart = o.optInt("galStart", d.galStart).coerceIn(0, 2),
-                galLastTab = o.optInt("galLastTab", d.galLastTab).coerceIn(0, 1),
+                galStart = o.optInt("galStart", d.galStart).coerceIn(0, 3),
+                galLastTab = o.optInt("galLastTab", d.galLastTab).coerceIn(0, 2),
                 qrDesign = o.optInt("qrDesign", d.qrDesign),
                 coverWeb = o.optBoolean("coverWeb", d.coverWeb),
                 coverWebOk = o.optBoolean("coverWebOk", d.coverWebOk),
@@ -332,7 +343,7 @@ data class Prefs(
                 catDesc = o.optBoolean("catDesc", d.catDesc),
                 lastTabs = o.optBoolean("lastTabs", d.lastTabs),
                 clockTab = o.optInt("clockTab", d.clockTab).coerceIn(0, 5),
-                calcTab = o.optInt("calcTab", d.calcTab).coerceIn(0, 3),
+                calcTab = o.optInt("calcTab", d.calcTab).coerceIn(0, 4),
                 calcMem = o.optString("calcMem", d.calcMem),
                 showSensitive = o.optBoolean("showSensitive", d.showSensitive),
                 secureShots = o.optBoolean("secureShots", d.secureShots),

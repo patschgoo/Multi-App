@@ -125,6 +125,8 @@ import com.multiapp.data.scan.Preset
 import com.multiapp.data.scan.Pt
 import com.multiapp.data.scan.ScanPage
 import com.multiapp.ui.toast
+import com.multiapp.ui.Undo
+import com.multiapp.ui.anz
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -149,6 +151,51 @@ object ScanEdit {
 }
 
 /**
+ * „Scan verworfen · Rückgängig“ (bugs 1B): the pages of a discarded scan are kept for the 6 s of the message bar,
+ * „Rückgängig“ opens the scanner with them again (MainActivity shows it while [reopen] is set).
+ */
+object ScanUndo {
+    class Held(val pages: List<ScanPage>, val paper: PaperSize, val name: String)
+    var reopen by mutableStateOf<Held?>(null)
+    private var held: Held? = null
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    private fun keepDir(ctx: android.content.Context) = File(ctx.cacheDir, "scan-undo")
+
+    /** Moves the photos out of the scanner's folder (which is emptied on close) and offers „Rückgängig“. */
+    fun discard(ctx: android.content.Context, pages: List<ScanPage>, paper: PaperSize, name: String) {
+        val keep = keepDir(ctx)
+        // an older discarded scan, not taken back, goes now
+        held = null
+        keep.deleteRecursively()
+        keep.mkdirs()
+        val moved = pages.map { p ->
+            val t = File(keep, p.original.name)
+            if (p.original.renameTo(t)) p.copy(original = t) else p
+        }
+        val h = Held(moved, paper, name)
+        held = h
+        Undo.show("Scan verworfen (${anz(pages.size, "Seite")})") { if (held === h) { held = null; reopen = h } }
+        // a bit longer than the bar, then the photos are really gone
+        main.postDelayed({
+            if (held === h) { held = null; runCatching { keep.deleteRecursively() } }
+        }, 7000L)
+    }
+
+    /** Puts the photos back into the scanner's folder, so they are cleaned up like new ones. */
+    fun take(dir: File, h: Held): List<ScanPage> {
+        return h.pages.mapNotNull { p ->
+            val t = File(dir, p.original.name)
+            when {
+                p.original.renameTo(t) -> p.copy(original = t)
+                p.original.exists() -> p
+                else -> null
+            }
+        }
+    }
+}
+
+/**
  * Document scanner (camera with live page outline, auto capture, modes, crop, clean-up, text, save and share).
  * Detection and clean-up come from Docs+. [editId] opens a saved scan to change it.
  * [toText] opens the review on the Text tab ("Scan zu Text" shortcut).
@@ -156,17 +203,41 @@ object ScanEdit {
  */
 @Composable
 fun ScanScreen(onClose: () -> Unit, editId: String? = null, toText: Boolean = false, photos: List<File> = emptyList(),
-               toSafe: ((List<File>) -> Unit)? = null, onSaved: (File?) -> Unit) {
+               toSafe: ((List<File>) -> Unit)? = null, restored: ScanUndo.Held? = null, onSaved: (File?) -> Unit) {
     val ctx = LocalContext.current
     val set = Store.prefs.scan
     val editing = remember(editId) { editId?.let { ScanStore.load(ctx, it) } }
-    val pages = remember { mutableStateListOf<ScanPage>().apply { editing?.let { addAll(it.pages) } } }
-    var stage by remember { mutableStateOf(if (editing != null && editing.pages.isNotEmpty()) "review" else if (photos.isNotEmpty()) "load" else "camera") }
-    var cropIndex by remember { mutableIntStateOf(-1) }
-    var paper by remember { mutableStateOf(editing?.paper ?: set.startPaper(Store.prefs.holCountry)) }
-    var mode by remember { mutableStateOf(set.startMode()) }
-    val startName = remember { editing?.name ?: ("Scan " + SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.GERMANY).format(Date())) }
     val dir = remember { File(ctx.cacheDir, "scan").apply { mkdirs() } }
+    // a scan taken back with „Rückgängig“ (bugs 1B)
+    val back = remember { restored?.let { ScanUndo.take(dir, it) }.orEmpty() }
+    val pages = remember { mutableStateListOf<ScanPage>().apply { editing?.let { addAll(it.pages) }; addAll(back) } }
+    var stage by remember { mutableStateOf(if (pages.isNotEmpty()) "review" else if (photos.isNotEmpty()) "load" else "camera") }
+    var cropIndex by remember { mutableIntStateOf(-1) }
+    var paper by remember { mutableStateOf(editing?.paper ?: restored?.paper ?: set.startPaper(Store.prefs.holCountry)) }
+    var mode by remember { mutableStateOf(set.startMode()) }
+    val startName = remember { editing?.name ?: restored?.name ?: ("Scan " + SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.GERMANY).format(Date())) }
+    // ✕ with pages asks first (bugs 1A), then „Scan verworfen · Rückgängig“ (1B); a saved scan being changed just closes
+    var askDiscard by remember { mutableStateOf(false) }
+    fun close() {
+        if (editing == null && pages.isNotEmpty()) askDiscard = true else onClose()
+    }
+    if (askDiscard) {
+        val n = pages.size
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askDiscard = false },
+            title = { androidx.compose.material3.Text("${anz(n, "Seite")} verwerfen?") },
+            text = { androidx.compose.material3.Text(if (n == 1) "Die gescannte Seite wird nicht gespeichert." else "Die gescannten Seiten werden nicht gespeichert.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    askDiscard = false
+                    // in the Tresor the photos are deleted at once: nothing of it waits outside for „Rückgängig“
+                    if (toSafe == null) ScanUndo.discard(ctx, pages.toList(), paper, startName)
+                    onClose()
+                }) { androidx.compose.material3.Text("Verwerfen") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { askDiscard = false }) { androidx.compose.material3.Text("Weiter scannen") } },
+        )
+    }
     DisposableEffect(Unit) {
         Pipeline.ensureCv()
         runCatching { ScanStore.purge(ctx) }
@@ -214,14 +285,14 @@ fun ScanScreen(onClose: () -> Unit, editId: String? = null, toText: Boolean = fa
         stage == "review" && pages.isNotEmpty() -> {
             BackHandler { if (editing != null) onClose() else stage = "camera" }
             ReviewView(pages, paper, onPaper = { paper = it }, startName = startName, editing = editing,
-                onAddMore = { stage = "camera" }, onCrop = { cropIndex = it; stage = "crop" }, onClose = onClose,
+                onAddMore = { stage = "camera" }, onCrop = { cropIndex = it; stage = "crop" }, onClose = { close() },
                 onSaved = { f -> onSaved(f) }, startTab = if (toText) 1 else 0, toSafe = toSafe)
         }
         else -> {
             BackHandler { if (pages.isNotEmpty()) stage = "review" else onClose() }
             CameraView(dir, pages.size, pages.count { it.card }, mode, set.auto,
                 onMode = { m -> mode = m; val p = Store.prefs; setPrefs(p.copy(scan = p.scan.copy(lastMode = m.name))) },
-                newEnhance = { newEnhance(it) }, onClose = onClose, onDone = { stage = "review" }) { pages.addAll(it) }
+                newEnhance = { newEnhance(it) }, onClose = { close() }, onDone = { stage = "review" }) { pages.addAll(it) }
         }
     }
 }

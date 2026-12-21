@@ -93,6 +93,9 @@ object AppLock {
     fun hasPassword() = hash != null
 
     /** Milliseconds the person still has to wait before the next try (0 = may try now). */
+    /** Wrong passwords still allowed before the first wait (shown under the field, bugs 16A). */
+    fun triesBeforeWait(): Int = (5 - fails).coerceAtLeast(0)
+
     fun waitLeft() = if (waitUntil <= 0L) 0L else (waitUntil - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
 
     private fun bootCount(ctx: Context): Int = runCatching {
@@ -138,7 +141,8 @@ object AppLock {
     /** The phone has no screen lock and no fingerprint any more: switch the Sperre off instead of locking the person out. */
     fun switchOffNoDeviceLock(ctx: Context) {
         configureHashed(ctx, Scope.OFF, method, null)
-        android.widget.Toast.makeText(ctx, "Sperre ausgeschaltet: Auf dem Handy ist keine Displaysperre eingerichtet.", android.widget.Toast.LENGTH_LONG).show()
+        // in the app's message bar (bugs 16A), an Android toast only while the app is in the background
+        com.multiapp.ui.toast(ctx, "Sperre ausgeschaltet: Auf dem Handy ist keine Displaysperre eingerichtet.")
     }
 
     /**
@@ -152,7 +156,7 @@ object AppLock {
                 fails = 0; waitUntil = 0L; waitMs = 0L
                 saveWait(app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
                 locked = false
-                android.widget.Toast.makeText(activity, "Entsperrt. Ein neues Passwort legst du in Einstellungen › Sperre fest.", android.widget.Toast.LENGTH_LONG).show()
+                com.multiapp.ui.toast(activity, "Entsperrt. Ein neues Passwort legst du in Einstellungen › Sperre fest.")
             }
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 if (!deviceSecure(activity) && !biometricAvailable(activity)) switchOffNoDeviceLock(activity)

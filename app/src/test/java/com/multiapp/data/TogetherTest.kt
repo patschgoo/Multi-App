@@ -52,6 +52,23 @@ class TogetherTest {
         assertEquals(setOf(from, from + 1, from + 2, LocalDate.of(2027, 8, 1).toEpochDay(), LocalDate.of(2027, 8, 2).toEpochDay()), days)
     }
 
+    @Test fun awayWordsInSeveralLanguagesAndOwnSwitch() {
+        assertTrue(Away.isAwayName("Sommerferien"))
+        assertTrue(Away.isAwayName("Holiday Spain"))
+        assertTrue(Away.isAwayName("Vacances à Nice"))
+        assertTrue(Away.isAwayName("Kesä loma"))
+        assertTrue(Away.isAwayName("Отпуск"))
+        // short words only at the start of a word
+        assertFalse(Away.isAwayName("Paloma Geburtstag"))
+        // an own list replaces the built-in one
+        assertTrue(Away.isAwayName("Auszeit Harz", listOf("Auszeit")))
+        assertFalse(Away.isAwayName("Urlaub", listOf("Auszeit")))
+        // the period's switch wins over its name
+        val from = LocalDate.of(2027, 7, 10).toEpochDay()
+        val days = Away.daysOf(listOf(Triple("Auszeit", from, from), Triple("Urlaub", from + 5, from + 5)), emptyList()) { i -> i == 0 }
+        assertEquals(setOf(from), days)
+    }
+
     @Test fun alarmSkipsUrlaubDays() {
         val a = Alarm(1L, 6, 30, days = (1..7).toSet(), noVacation = true)
         val now = LocalDate.of(2027, 7, 9).atTime(20, 0)

@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -160,6 +161,8 @@ fun DesignsSection() {
     var loading by remember { mutableStateOf(false) }
     val l = Store.look
     Text("Ein Tipp stellt Hintergrund, Farbe, Ecken und Schrift zusammen um.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (l.designs.isNotEmpty()) Text("Eigene Designs: lange drücken zum Umbenennen, Teilen oder Löschen.", style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
     val all = Design.builtins.map { it to false } + l.designs.map { it to true }
     all.chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -213,14 +216,53 @@ fun applyDesign(d: Design) {
     setLook(Store.look.copy(dynamic = false, bg = d.bg, colorStyle = d.colorStyle, corners = d.corners, font = d.font, tileStyle = d.tileStyle, gradient = d.gradient))
 }
 
+/** Deletes an own design with „Design gelöscht · Rückgängig“ (bugs 18A); Rückgängig puts it back at its place. */
+private fun deleteDesign(d: Design) {
+    val before = Store.look.designs
+    val i = before.indexOf(d)
+    if (i < 0) return
+    setLook(Store.look.copy(designs = before - d))
+    com.multiapp.ui.Undo.show("Design „${d.name}“ gelöscht") {
+        val now = Store.look.designs
+        if (d !in now) setLook(Store.look.copy(designs = now.toMutableList().apply { add(i.coerceAtMost(size), d) }))
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun DesignCard(d: Design, own: Boolean, modifier: Modifier) {
+    val ctx = LocalContext.current
     val bg = if (d.bg != 0) Color(d.bg) else if (d.black) Color.Black else Color(0xFF121318)
     val acc = Color(d.accent)
     val card = Color(androidx.core.graphics.ColorUtils.blendARGB(if (d.bg != 0) d.bg else 0xFF121318.toInt(), 0xFFFFFFFF.toInt(), .07f))
     val selected = currentDesign(d.name).copy(name = d.name) == d
-    Column(modifier.clip(RoundedCornerShape(16.dp)).border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-        .clickable { applyDesign(d) }) {
+    // own designs: long-press opens Anwenden, Umbenennen, Teilen, Löschen, like the tile styles (bugs 18A; no more 28 dp bin)
+    var menu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    if (renaming) {
+        var name by remember { mutableStateOf(d.name) }
+        AlertDialog(onDismissRequest = { renaming = false }, title = { Text("Design umbenennen") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") }) },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
+                val n = d.copy(name = name.trim())
+                setLook(Store.look.copy(designs = Store.look.designs.map { if (it == d) n else it }))
+                renaming = false
+            }) { Text("Speichern") } },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Abbrechen") } })
+    }
+    Box(modifier) {
+    androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+        androidx.compose.material3.DropdownMenuItem(text = { Text("Anwenden") }, onClick = { menu = false; applyDesign(d) })
+        androidx.compose.material3.DropdownMenuItem(text = { Text("Umbenennen") }, onClick = { menu = false; renaming = true })
+        androidx.compose.material3.DropdownMenuItem(text = { Text("Teilen") }, onClick = {
+            menu = false
+            ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_TEXT, d.code()), "Design teilen"))
+        })
+        androidx.compose.material3.DropdownMenuItem(text = { Text("Löschen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { menu = false; deleteDesign(d) })
+    }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+        .combinedClickable(onLongClick = if (own) ({ menu = true }) else null, onLongClickLabel = if (own) "Menü" else null) { applyDesign(d) }) {
         Column(Modifier.fillMaxWidth().background(bg).padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 listOf(Icons.Rounded.CalendarMonth, Icons.Rounded.TaskAlt).forEach {
@@ -235,8 +277,8 @@ private fun DesignCard(d: Design, own: Boolean, modifier: Modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
             Text(d.name, Modifier.weight(1f).padding(start = 2.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, fontFamily = fontFamily(d.font))
-            if (own) IconButton(onClick = { setLook(Store.look.copy(designs = Store.look.designs - d)) }, Modifier.size(28.dp)) { Icon(Icons.Rounded.Delete, "Löschen", Modifier.size(16.dp)) }
         }
+    }
     }
 }
 
