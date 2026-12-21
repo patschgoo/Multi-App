@@ -4,4 +4,7 @@
     android:minResizeWidth="110dp" android:minResizeHeight="60dp"
     android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
     android:updatePeriodMillis="0" android:initialLayout="@layout/widget_habits"
-    android:previewLayout="@layout/widget_habits" android:description="@string/widget_habits" />
+    android:previewLayout="@layout/widget_prev_habits" android:previewImage="@drawable/widget_prev_habits" android:description="@string/widget_habits"
+    android:targetCellWidth="4" android:targetCellHeight="1"
+    android:configure="com.multiapp.screens.WidgetSetupActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

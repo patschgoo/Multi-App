@@ -74,6 +74,10 @@ data class Look(
     /** 0 the app's colours (Hell/Dunkel and accent), 1 as before (phone's light/dark, blue) */
     val wColors: Int = 0,
     val wText: Float = 1f,
+    /** default style of new widgets: 0 Fläche, 1 Glas, 2 Ohne Hintergrund, 3 Kontur, 4 Farben vom Hintergrundbild */
+    val wStyle: Int = 1,
+    /** corners of the widgets: -1 like Einstellungen › Aussehen › Ecken, else 0 Eckig, 2 Leicht, 4 Rund (pick 4A + note) */
+    val wCorner: Int = -1,
     // Calculator
     /** 0 round, 1 square, 2 flat */
     val keyStyle: Int = 0,
@@ -109,7 +113,7 @@ data class Look(
         .put("greet", greet).put("name", name).put("iconShape", iconShape).put("iconStyle", iconStyle).put("iconColor", iconColor)
         .put("calMarks", calMarks).put("weekendTint", weekendTint).put("dimPast", dimPast)
         .put("notesView", notesView).put("notePreview", notePreview).put("noteColors", noteColors).put("noteSort", noteSort)
-        .put("wAlpha", wAlpha.toDouble()).put("wTheme", wTheme).put("wColors", wColors).put("wText", wText.toDouble())
+        .put("wAlpha", wAlpha.toDouble()).put("wTheme", wTheme).put("wColors", wColors).put("wText", wText.toDouble()).put("wStyle", wStyle).put("wCorner", wCorner)
         .put("keyStyle", keyStyle).put("keyVibrate", keyVibrate).put("keySound", keySound).put("decimalPoint", decimalPoint).put("decimals", decimals)
         .put("anim", anim).put("haptics", haptics).put("hapticStrength", hapticStrength).put("swipeModules", swipeModules).put("confetti", confetti)
         .put("listStyle", listStyle).put("notifColor", notifColor).put("noteDark", noteDark).put("habitTap", habitTap)
@@ -141,7 +145,7 @@ data class Look(
                 calMarks = o.optInt("calMarks", d.calMarks), weekendTint = o.optBoolean("weekendTint", d.weekendTint), dimPast = o.optBoolean("dimPast", d.dimPast),
                 notesView = o.optInt("notesView", d.notesView), notePreview = o.optInt("notePreview", d.notePreview),
                 noteColors = o.optBoolean("noteColors", d.noteColors), noteSort = o.optInt("noteSort", d.noteSort),
-                wAlpha = f("wAlpha", d.wAlpha), wTheme = o.optInt("wTheme", d.wTheme), wColors = o.optInt("wColors", d.wColors), wText = f("wText", d.wText),
+                wAlpha = f("wAlpha", d.wAlpha), wTheme = o.optInt("wTheme", d.wTheme), wColors = o.optInt("wColors", d.wColors), wText = f("wText", d.wText), wStyle = o.optInt("wStyle", d.wStyle), wCorner = o.optInt("wCorner", d.wCorner),
                 keyStyle = o.optInt("keyStyle", d.keyStyle), keyVibrate = o.optBoolean("keyVibrate", d.keyVibrate), keySound = o.optBoolean("keySound", d.keySound),
                 decimalPoint = o.optBoolean("decimalPoint", d.decimalPoint), decimals = o.optInt("decimals", d.decimals),
                 anim = o.optInt("anim", d.anim), haptics = o.optBoolean("haptics", d.haptics), hapticStrength = o.optInt("hapticStrength", d.hapticStrength),
