@@ -54,6 +54,7 @@ import com.multiapp.ui.rs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.material.icons.rounded.Description
 
 /**
  * What is selected in the Bibliothek (picked 8A: long-press selects, like every list): series by key, documents by path.
@@ -124,7 +125,7 @@ fun LibDocsView(list: List<LibDoc>?, onOpen: (File) -> Unit, onLong: (File) -> U
             Icon(if (asList) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.List, if (asList) "Als Raster" else "Als Liste")
         }
     }
-    if (l.isEmpty()) { header(); Text("Keine Dokumente gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    if (l.isEmpty()) { header(); com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.Description, MaterialTheme.colorScheme.primary, "Keine Dokumente gefunden", "Mit einem anderen Filter oder Suchwort versuchen."); return }
     if (asList) LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
         item { header() }
         items(l, key = { it.f.absolutePath }) { d ->

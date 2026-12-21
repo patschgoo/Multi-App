@@ -37,7 +37,7 @@ import java.io.File
 @Composable
 fun RenameFileDialog(f: File, onDismiss: () -> Unit, onDone: (File) -> Unit) {
     val ctx = LocalContext.current
-    FileNameDialog(f) { name ->
+    FileNameDialog(f, blockTaken = true) { name ->
         onDismiss()
         val n = name?.trim().orEmpty()
         if (n.isEmpty() || n == f.name) return@FileNameDialog
@@ -56,7 +56,7 @@ fun RenameFileDialog(f: File, onDismiss: () -> Unit, onDone: (File) -> Unit) {
  * and a hint warns when the ending changes, because the file may then not open any more. Folders get the whole name selected.
  */
 @Composable
-fun FileNameDialog(f: File, title: String = "Umbenennen", onResult: (String?) -> Unit) {
+fun FileNameDialog(f: File, title: String = "Umbenennen", blockTaken: Boolean = false, onResult: (String?) -> Unit) {
     val name = f.name
     val dot = if (f.isDirectory) -1 else name.lastIndexOf('.').takeIf { it > 0 } ?: -1
     var v by remember { mutableStateOf(TextFieldValue(name, TextRange(0, if (dot > 0) dot else name.length))) }
@@ -66,14 +66,23 @@ fun FileNameDialog(f: File, title: String = "Umbenennen", onResult: (String?) ->
     val t = v.text.trim()
     val newExt = t.lastIndexOf('.').takeIf { it > 0 }?.let { t.substring(it + 1) } ?: ""
     val extChanged = !f.isDirectory && oldExt.isNotEmpty() && !newExt.equals(oldExt, ignoreCase = true)
+    // what's wrong with the name, right under the field (picked 6C)
+    val err = when {
+        t.isEmpty() || t == name -> null
+        t.contains('/') -> "Der Name darf kein „/“ enthalten"
+        t == "." || t == ".." -> "Dieser Name geht nicht"
+        blockTaken && !t.equals(name, ignoreCase = true) && File(f.parentFile, t).exists() -> "„$t“ gibt es hier schon"
+        else -> null
+    }
     AlertDialog(
         onDismissRequest = { onResult(null) },
         title = { Text(title) },
         text = {
             Column {
                 OutlinedTextField(v, { v = it }, Modifier.focusRequester(focus), singleLine = true,
+                    isError = err != null, supportingText = err?.let { e -> { Text(e) } },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { if (t.isNotEmpty()) onResult(t) }))
+                    keyboardActions = KeyboardActions(onDone = { if (t.isNotEmpty() && err == null) onResult(t) }))
                 if (extChanged) Text(
                     if (newExt.isEmpty()) "Die Endung „.$oldExt“ fehlt. Die Datei lässt sich dann vielleicht nicht mehr öffnen."
                     else "Die Endung ändert sich von „.$oldExt“ zu „.$newExt“. Die Datei lässt sich dann vielleicht nicht mehr öffnen.",
@@ -81,7 +90,7 @@ fun FileNameDialog(f: File, title: String = "Umbenennen", onResult: (String?) ->
                     modifier = Modifier.padding(top = 6.dp))
             }
         },
-        confirmButton = { TextButton(onClick = { onResult(t) }, enabled = t.isNotEmpty()) { Text("OK") } },
+        confirmButton = { TextButton(onClick = { onResult(t) }, enabled = t.isNotEmpty() && err == null) { Text("OK") } },
         dismissButton = { TextButton(onClick = { onResult(null) }) { Text("Abbrechen") } },
     )
 }

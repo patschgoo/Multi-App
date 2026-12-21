@@ -124,7 +124,7 @@ object SideFiles {
         val c = ctx?.applicationContext ?: return
         val text = if (recovered) "$label-Daten waren beschädigt. Der letzte gute Stand wurde geladen."
         else "$label-Daten waren beschädigt und wurden beiseitegelegt."
-        android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { android.widget.Toast.makeText(c, text, android.widget.Toast.LENGTH_LONG).show() } }
+        android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { com.multiapp.ui.toast(c, text) } }
     }
 
     fun good(f: File) = File(f.absoluteFile.parentFile, f.name + ".good")

@@ -262,8 +262,8 @@ fun CloudBrowser(tree: String, onClose: () -> Unit) {
             when {
                 root == null -> Text("Ordner nicht erreichbar.", Modifier.padding(pad).padding(24.dp))
                 list == null || busy -> Row(Modifier.padding(pad).fillMaxWidth().padding(32.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center) { CircularProgressIndicator() }
-                list.isEmpty() -> Text("Leer. Mit dem Wolken-Pfeil oben lädst du Dateien vom Handy hoch.", Modifier.padding(pad).padding(24.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                list.isEmpty() -> com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.Cloud, MaterialTheme.colorScheme.primary, "Der Ordner ist leer",
+                    "Lade Dateien vom Handy hoch.", Modifier.padding(pad), action = if (canWrite) "Hochladen" else null, onAction = { upload.launch(arrayOf("*/*")) })
                 else -> LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
                     items(list, key = { it.doc.uri.toString() }) { item ->
                         val d = item.doc

@@ -68,6 +68,10 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.SortByAlpha
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -493,42 +497,21 @@ fun TasksScreen(nav: Nav) {
     if (pickDate) com.multiapp.ui.DatePick(pickedTasks.firstOrNull()?.dueDate, { pickDate = false }) { d ->
         pickDate = false; updAll { it.copy(due = d.toEpochDay()) }
     }
-    if (pickList) AlertDialog(
-        onDismissRequest = { pickList = false },
-        title = { Text("In Liste verschieben") },
-        text = {
-            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                TaskListMeta.grouped().forEach { (g, lists) ->
-                    if (g != null && lists.isNotEmpty()) Text(g, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    lists.forEach { l ->
-                        Row(Modifier.fillMaxWidth().clickable { pickList = false; updAll { it.copy(list = l) } }.padding(vertical = 10.dp, horizontal = if (g != null) 8.dp else 0.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(pickedTasks.isNotEmpty() && pickedTasks.all { it.list == l }, null)
-                            Text(TaskListMeta.label(l), Modifier.padding(start = 8.dp))
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { pickList = false }) { Text("Abbrechen") } },
-    )
-    if (sortMenu) AlertDialog(
-        onDismissRequest = { sortMenu = false },
-        title = { Text("„$filter“ sortieren") },
-        text = {
-            Column {
-                listOf("Wichtige, dann nach Fälligkeit", "Nach Fälligkeit", "Alphabetisch", "Neueste zuerst", "Älteste zuerst", "Eigene Reihenfolge").forEachIndexed { i, l ->
-                    Row(Modifier.fillMaxWidth().clickable {
-                        Store.prefs = Store.prefs.copy(taskSort = Store.prefs.taskSort + (filter to i)); Store.save(); sortMenu = false
-                    }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(sortMode == i, null)
-                        Text(l, Modifier.padding(start = 8.dp))
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { sortMenu = false }) { Text("Schließen") } },
-    )
+    if (pickList) {
+        // one choice sheet (picked 5A): the list the selected tasks are in is ticked
+        val now = pickedTasks.map { it.list }.distinct().singleOrNull()
+        com.multiapp.ui.ChoiceSheet("In Liste verschieben",
+            TaskListMeta.grouped().flatMap { (g, lists) -> lists.mapIndexed { i, l ->
+                com.multiapp.ui.Choice(l, TaskListMeta.label(l), Icons.Rounded.Checklist, header = if (i == 0) g else null) } },
+            now, onDismiss = { pickList = false }) { l -> updAll { it.copy(list = l) } }
+    }
+    if (sortMenu) com.multiapp.ui.ChoiceSheet("„$filter“ sortieren",
+        listOf("Wichtige, dann nach Fälligkeit" to Icons.Rounded.Star, "Nach Fälligkeit" to Icons.Rounded.Event, "Alphabetisch" to Icons.Rounded.SortByAlpha,
+            "Neueste zuerst" to Icons.Rounded.ArrowDownward, "Älteste zuerst" to Icons.Rounded.ArrowUpward, "Eigene Reihenfolge" to Icons.Rounded.DragIndicator)
+            .mapIndexed { i, (l, ic) -> com.multiapp.ui.Choice(i, l, ic) },
+        sortMode, onDismiss = { sortMenu = false }) { i ->
+        Store.prefs = Store.prefs.copy(taskSort = Store.prefs.taskSort + (filter to i)); Store.save()
+    }
     habitEdit?.let { h -> HabitDialog(h) { habitEdit = null } }
     if (suggest) SuggestSheet { suggest = false }
     if (newList) NameDialog("Neue Liste", "") { name ->
@@ -817,7 +800,8 @@ private fun SuggestSheet(onDone: () -> Unit) {
                 if (y.isNotEmpty() || o.isNotEmpty()) TextButton(onClick = { Reminders.takeOver() }) { Text("Alle übernehmen") }
             }
             if (y.isEmpty() && o.isEmpty() && soon.isEmpty())
-                Text("Keine Vorschläge. Alles erledigt oder geplant.", Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                com.multiapp.ui.EmptyState(Icons.Rounded.TaskAlt, MaterialTheme.colorScheme.tertiary, "Keine Vorschläge",
+                    "Alles erledigt oder geplant.", Modifier.padding(vertical = 12.dp), size = com.multiapp.ui.EmptySize.SECTION)
             listOf("Von gestern" to y, "Überfällig" to o, "Bald fällig" to soon).forEach { (h, l) ->
                 if (l.isEmpty()) return@forEach
                 Text(h, Modifier.padding(top = 14.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
@@ -1096,7 +1080,7 @@ fun clearColors() = TextFieldDefaults.colors(
 )
 
 @Composable
-fun NameDialog(title: String, initial: String, onResult: (String?) -> Unit) {
+fun NameDialog(title: String, initial: String, check: (String) -> String? = { null }, onResult: (String?) -> Unit) {
     // the keyboard opens right away and the old name is selected, so typing replaces it
     var v by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(initial, androidx.compose.ui.text.TextRange(0, initial.length))) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -1104,10 +1088,14 @@ fun NameDialog(title: String, initial: String, onResult: (String?) -> Unit) {
     AlertDialog(
         onDismissRequest = { onResult(null) },
         title = { Text(title) },
-        text = { OutlinedTextField(v, { v = it }, Modifier.focusRequester(focus), singleLine = true,
+        // problems with the name show right under the field while typing (picked 6C)
+        text = {
+            val err = if (v.text.isBlank()) null else check(v.text.trim())
+            OutlinedTextField(v, { v = it }, Modifier.focusRequester(focus), singleLine = true,
+            isError = err != null, supportingText = err?.let { e -> { Text(e) } },
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (v.text.isNotBlank()) onResult(v.text) })) },
-        confirmButton = { TextButton(onClick = { onResult(v.text) }, enabled = v.text.isNotBlank()) { Text("OK") } },
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (v.text.isNotBlank() && err == null) onResult(v.text) })) },
+        confirmButton = { TextButton(onClick = { onResult(v.text) }, enabled = v.text.isNotBlank() && check(v.text.trim()) == null) { Text("OK") } },
         dismissButton = { TextButton(onClick = { onResult(null) }) { Text("Abbrechen") } },
     )
 }

@@ -19,6 +19,7 @@ import com.multiapp.ui.rs
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -424,7 +425,15 @@ fun fmtSize(bytes: Long): String {
     return DecimalFormat(if (v >= 100) "#,##0" else "#,##0.##", DecimalFormatSymbols(DE)).format(v) + " " + units[i]
 }
 
-fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+/**
+ * A short message. While the app is on screen it shows in the app's own message bar (icon by [kind], picked 6C);
+ * in the background it is an Android toast.
+ */
+fun toast(ctx: Context, msg: String, kind: MsgKind = Msg.kindOf(msg)) {
+    if (Msg.hostActive) Msg.show(msg, kind)
+    else if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+    else android.os.Handler(android.os.Looper.getMainLooper()).post { Toast.makeText(ctx.applicationContext, msg, Toast.LENGTH_SHORT).show() }
+}
 
 // ---------- pickers ----------
 @OptIn(ExperimentalMaterial3Api::class)
@@ -483,14 +492,53 @@ fun ConfirmDialog(title: String, text: String, confirm: String = "Löschen", onD
 
 /** Friendly empty screen: a large round symbol, a short headline and one line of text. */
 @Composable
-fun EmptyState(icon: ImageVector, color: Color, title: String, text: String, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(88.dp).clip(CircleShape).background(color.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(46.dp), tint = color)
+fun EmptyState(icon: ImageVector, color: Color, title: String, text: String, modifier: Modifier = Modifier,
+               size: EmptySize = EmptySize.PAGE, action: String? = null, onAction: (() -> Unit)? = null, onSearchAll: (() -> Unit)? = null) {
+    val cs = MaterialTheme.colorScheme
+    when (size) {
+        // a part of a page: a card with the circle on the left
+        EmptySize.SECTION -> androidx.compose.material3.Surface(shape = rs(16), color = cs.surfaceContainerLow,
+            modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Row(Modifier.padding(12.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(56.dp).clip(CircleShape).background(color.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, Modifier.size(28.dp), tint = color)
+                }
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+                if (action != null && onAction != null) TextButton(onClick = onAction) { Text(action) }
+            }
         }
-        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 6.dp))
+        else -> Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(if (size == EmptySize.SEARCH) 72.dp else 88.dp).clip(CircleShape).background(color.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(if (size == EmptySize.SEARCH) 36.dp else 46.dp), tint = color)
+            }
+            Text(title, style = if (size == EmptySize.SEARCH) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
+            if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp))
+            if (action != null && onAction != null) androidx.compose.material3.FilledTonalButton(onClick = onAction, shape = rs(20),
+                modifier = Modifier.padding(top = 16.dp).heightIn(min = 40.dp)) { Text(action) }
+            if (onSearchAll != null) androidx.compose.material3.AssistChip(onClick = onSearchAll, modifier = Modifier.padding(top = 12.dp),
+                leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Search, null, Modifier.size(18.dp)) },
+                label = { Text("In allen Bereichen suchen") })
+        }
+    }
+}
+
+/** How big an [EmptyState] is (picked 7A): a whole page, a part of a page, or a search without hits. */
+enum class EmptySize { PAGE, SECTION, SEARCH }
+
+/** „In allen Bereichen suchen“: the start page's search with the same words. */
+fun Nav.searchEverywhere(words: String) { home(); searchAgain = words }
+
+/** Grey box of the final size while a picture loads; [loaded] fades the picture in over it (picked 7A). */
+@Composable
+fun ImagePlaceholder(loaded: Boolean, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = rs(10), content: @Composable () -> Unit) {
+    val a by androidx.compose.animation.core.animateFloatAsState(if (loaded) 1f else 0f, androidx.compose.animation.core.tween(150), label = "ph")
+    Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        if (loaded) Box(Modifier.fillMaxSize().alpha(a)) { content() }
     }
 }
 

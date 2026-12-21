@@ -148,6 +148,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     val pickMedia = rememberMediaPicker(Pickers.Kind.BOTH, 100) { takeIn(it) }
     val pickFiles = rememberFilePicker("In den Tresor") { takeIn(it) }
     var addMenu by remember { mutableStateOf(false) }
+    var safeErr by remember { mutableStateOf<String?>(null) }
     val exportTo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree: Uri? ->
         if (tree == null) return@rememberLauncherForActivityResult
         val list = Safe.items.filter { it.id in selected }
@@ -285,12 +286,13 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                     }
                 }
                 !Safe.open -> SafeUnlock(
+                    error = safeErr, onTyped = { safeErr = null },
                     bio = Safe.bioEnabled(ctx) && bioPossible(ctx) && act != null,
                     onBio = {
                         val c = Safe.bioCipher(ctx, forOpen = true)
-                        if (c == null || act == null) toast(ctx, "Fingerabdruck geht nicht mehr, bitte das Passwort eingeben")
+                        if (c == null || act == null) { safeErr = "Fingerabdruck geht nicht mehr, bitte das Passwort eingeben" }
                         else bioPrompt(act, "Tresor öffnen", c) { ok ->
-                            scope.launch { val r = withContext(Dispatchers.IO) { Safe.unlockBio(ctx, ok) }; if (!r) toast(ctx, "Hat nicht geklappt") }
+                            scope.launch { val r = withContext(Dispatchers.IO) { Safe.unlockBio(ctx, ok) }; if (!r) { safeErr = "Mit Fingerabdruck hat es nicht geklappt. Bitte das Passwort eingeben." } }
                         }
                     },
                 ) { pw ->
@@ -298,7 +300,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                         busy = "Wird geöffnet …"
                         val ok = withContext(Dispatchers.IO) { runCatching { Safe.unlock(ctx, pw) }.getOrDefault(false) }
                         busy = null
-                        if (!ok) toast(ctx, "Falsches Passwort")
+                        safeErr = if (ok) null else "Falsches Passwort. Bitte noch einmal."
                     }
                 }
                 Safe.items.isEmpty() -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -455,13 +457,15 @@ private fun SafeCreate(onRestore: () -> Unit, onCreate: (String) -> Unit) {
 }
 
 @Composable
-private fun SafeUnlock(bio: Boolean, onBio: () -> Unit, onPw: (String) -> Unit) {
+private fun SafeUnlock(error: String? = null, onTyped: () -> Unit = {}, bio: Boolean, onBio: () -> Unit, onPw: (String) -> Unit) {
     var pw by remember { mutableStateOf("") }
     LaunchedEffect(bio) { if (bio) onBio() }
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Rounded.Lock, null, Modifier.size(64.dp), tint = SafeViolet)
         Text("Tresor ist verschlossen", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(vertical = 12.dp))
-        OutlinedTextField(pw, { pw = it }, label = { Text("Tresor-Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        // wrong password and other problems right under the field (picked 6C)
+        OutlinedTextField(pw, { pw = it; onTyped() }, label = { Text("Tresor-Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+            isError = error != null, supportingText = error?.let { e -> { Text(e) } }, modifier = Modifier.fillMaxWidth())
         Button(enabled = pw.isNotEmpty(), onClick = { onPw(pw); pw = "" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Öffnen") }
         if (bio) OutlinedButton(onClick = onBio, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Fingerprint, null); Spacer(Modifier.width(8.dp)); Text("Mit Fingerabdruck")

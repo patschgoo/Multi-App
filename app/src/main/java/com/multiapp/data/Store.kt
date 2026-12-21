@@ -358,7 +358,7 @@ object Store {
                     val now = System.currentTimeMillis()
                     if (now - lastSaveError > 60_000L && ::app.isInitialized) {
                         lastSaveError = now
-                        Toast.makeText(app, "Speichern fehlgeschlagen – ist der Speicher voll?", Toast.LENGTH_LONG).show()
+                        com.multiapp.ui.toast(app, "Speichern fehlgeschlagen – ist der Speicher voll?")
                     }
                 }
             }

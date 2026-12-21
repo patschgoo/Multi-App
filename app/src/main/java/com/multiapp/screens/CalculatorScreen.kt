@@ -86,6 +86,7 @@ import com.multiapp.ui.ModuleTopBar
 import com.multiapp.ui.Nav
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.rounded.History
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -535,7 +536,7 @@ private fun CalcLineMenu(h: String, open: Boolean, onClose: () -> Unit) {
 @Composable
 private fun History(onPick: (String) -> Unit) {
     if (Store.calcHistory.isEmpty()) {
-        Text("Noch keine Berechnungen.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.History, MaterialTheme.colorScheme.primary, "Noch keine Berechnungen", "Was du ausrechnest, steht hier. Antippen übernimmt es wieder.")
         return
     }
     Column {

@@ -654,35 +654,34 @@ fun AnalogClock(t: LocalTime, color: Color, modifier: Modifier, small: Boolean =
     }
 }
 
+/** Picking a place: the one choice sheet from the bottom (picked 5A) with a search field on top. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun PlacePicker(title: String, onDismiss: () -> Unit, onPick: (Place) -> Unit) {
     var q by remember { mutableStateOf("") }
     val list = remember(q) { Cities.search(q).take(200) }
     val now = rememberNow(30_000)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                OutlinedTextField(q, { q = it }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Stadt oder Zeitzone") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                    items(list, key = { it.name + it.zone }) { p ->
-                        Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { onPick(p); onDismiss() }.padding(vertical = 10.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(p.name)
-                                Text(p.zone.replace('_', ' '), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Text(Instant.ofEpochMilli(now).atZone(ZoneId.of(p.zone)).toLocalTime().toString().take(5), style = MaterialTheme.typography.titleMedium)
-                        }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = rs(28)) {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
+        OutlinedTextField(q, { q = it }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Stadt oder Zeitzone") },
+            singleLine = true, shape = rs(24), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
+            items(list, key = { it.name + it.zone }) { p ->
+                Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(min = 52.dp).clip(rs(12)).clickable { onPick(p); onDismiss() }
+                    .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, style = MaterialTheme.typography.bodyLarge)
+                        Text(p.zone.replace('_', ' '), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Text(Instant.ofEpochMilli(now).atZone(ZoneId.of(p.zone)).toLocalTime().toString().take(5), style = MaterialTheme.typography.titleMedium)
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } },
-    )
+            if (list.isEmpty()) item { com.multiapp.ui.EmptyState(Icons.Rounded.Search, MaterialTheme.colorScheme.primary, "Nichts gefunden für „$q“", "Anders schreiben oder die Zeitzone eingeben, z. B. „Europe“.", size = com.multiapp.ui.EmptySize.SEARCH) }
+            item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
 }
 
 // ============================================================ Timer

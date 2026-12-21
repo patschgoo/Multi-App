@@ -81,6 +81,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.material.icons.rounded.SearchOff
 
 // ------------------------------------------------------------------------------------------------ swipe (picked 1A)
 
@@ -278,7 +279,7 @@ fun CalendarSearchDialog(onDismiss: () -> Unit, onPick: (Ev) -> Unit) {
                     l == null -> Text("Termine werden geladen …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     q.isBlank() -> Text("Titel oder Ort eingeben. Gesucht wird ein Jahr zurück und zwei Jahre voraus.", Modifier.padding(20.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    hits.isEmpty() -> Text("Nichts gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    hits.isEmpty() -> com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „${q.trim()}“", "Gesucht wird in Titel und Ort, ein Jahr zurück und zwei Jahre voraus.", size = com.multiapp.ui.EmptySize.SEARCH)
                     else -> LazyColumn(Modifier.fillMaxSize()) {
                         val firstPast = hits.indexOfFirst { it.end < now }
                         hits.forEachIndexed { i, e ->

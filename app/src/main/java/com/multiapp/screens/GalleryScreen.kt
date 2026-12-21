@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -144,6 +145,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import androidx.compose.material.icons.rounded.SearchOff
 
 // ------------------------------------------------------------------------------------------------ system questions
 
@@ -485,7 +487,8 @@ fun GalleryScreen(
             if (allowed) PartialMediaBanner()
             when {
                 found != null && allowed && all != null -> {
-                    if (found.isEmpty()) Text("Nichts gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (found.isEmpty()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „${find.orEmpty().trim()}“", "Gesucht wird in Datei- und Albumnamen.", size = com.multiapp.ui.EmptySize.SEARCH,
+                        onSearchAll = find?.trim()?.takeIf { it.isNotEmpty() }?.let { w -> { nav.searchEverywhere(w) } })
                     else MediaGrid(found, prefs.galCols, headers = true, sel, badge = { null },
                         onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }) { i -> viewer = found to i }
                 }
@@ -592,21 +595,9 @@ fun GalleryScreen(
     }
     if (foldersDialog) HiddenFoldersDialog(Gallery.albums(all.orEmpty(), 1)) { foldersDialog = false }
     if (settingsDialog) GallerySettingsDialog { settingsDialog = false }
-    if (sortDialog) AlertDialog(
-        onDismissRequest = { sortDialog = false },
-        title = { Text("Alben sortieren") },
-        text = {
-            Column {
-                listOf("Zuletzt geändert", "Name (A–Z)", "Name (Z–A)", "Größe", "Anzahl").forEachIndexed { i, s ->
-                    Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { Store.prefs = Store.prefs.copy(galSort = i); Store.save(); sortDialog = false },
-                        verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(prefs.galSort == i, null); Spacer(Modifier.width(8.dp)); Text(s)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { sortDialog = false }) { Text("Fertig") } },
-    )
+    if (sortDialog) com.multiapp.ui.ChoiceSheet("Alben sortieren",
+        listOf("Zuletzt geändert", "Name (A–Z)", "Name (Z–A)", "Größe", "Anzahl").mapIndexed { i, l -> com.multiapp.ui.Choice(i, l) },
+        prefs.galSort, onDismiss = { sortDialog = false }) { i -> Store.prefs = Store.prefs.copy(galSort = i); Store.save() }
     if (askTrash) com.multiapp.ui.TrashAskDialog(selected.size, { askTrash = false }) { askTrash = false; toTrash(selected) }
     confirm?.let { (text, action) ->
         com.multiapp.ui.ConfirmDialog("Sicher?", text, "Ja", { confirm = null }) { confirm = null; action() }
@@ -711,9 +702,11 @@ fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badg
     val bmp by produceState<Bitmap?>(Gallery.cachedThumb(m, px), m.id, m.time, px) {
         if (value == null) value = withContext(Dispatchers.IO) { Gallery.thumb(ctx, m, px) }
     }
-    Box(modifier.clip(rs(corner)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+    // grey box of the final size while loading, then the picture fades in (picked 7A)
+    val fade by androidx.compose.animation.core.animateFloatAsState(if (bmp != null) 1f else 0f, androidx.compose.animation.core.tween(150), label = "thumb")
+    Box(modifier.clip(rs(corner)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         val pad = if (selected == true) 10.dp else 0.dp
-        bmp?.let { Image(it.asImageBitmap(), m.name, Modifier.fillMaxSize().padding(pad).clip(rs(if (selected == true) 10 else corner)), contentScale = ContentScale.Crop) }
+        bmp?.let { Image(it.asImageBitmap(), m.name, Modifier.fillMaxSize().padding(pad).clip(rs(if (selected == true) 10 else corner)).graphicsLayer { alpha = fade }, contentScale = ContentScale.Crop) }
         if (m.id >= 0 && Gallery.isFav(m)) Icon(Icons.Rounded.Star, "Favorit", tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).size(16.dp))
         // bottom right: size or days left, then the video length (top right is the selection circle, like every grid)
         Column(Modifier.align(Alignment.BottomEnd).padding(4.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {

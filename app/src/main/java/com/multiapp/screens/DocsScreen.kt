@@ -515,7 +515,7 @@ private fun DocList(list: List<DocInfo>, u: Docs.User, head: LazyListScope.() ->
                 item("ah") { Header("Alle · ${list.size}") }
             }
         }
-        if (list.isEmpty()) item("none") { Text("Keine Dokumente für diesen Filter.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (list.isEmpty()) item("none") { com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.FilterAltOff, MaterialTheme.colorScheme.primary, "Keine Dokumente für diesen Filter", "Oben einen anderen Typ oder Filter wählen.") }
         if (u.groupFolders) {
             list.groupBy { it.f.parentFile?.absolutePath ?: "" }.toList().sortedBy { Docs.folderName(File(it.first)).lowercase() }.forEach { (dir, l) ->
                 val open = dir !in u.collapsed
@@ -688,8 +688,7 @@ private fun DocSearch(q: String, all: List<DocInfo>, onOpen: (File) -> Unit) {
             } else {
                 val h = hits
                 if (h == null) item { Text("Suche …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                else if (h.isEmpty()) item { Text("Nichts gefunden." + if (DocIndex.building) " Das Suchverzeichnis wird noch aufgebaut." else "", Modifier.padding(20.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                else if (h.isEmpty()) item { com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „$q“", if (DocIndex.building) "Das Suchverzeichnis wird noch aufgebaut." else "Anders schreiben oder „Im Namen“ wählen.", size = com.multiapp.ui.EmptySize.SEARCH) }
                 else items(h.size) { i ->
                     val hit = h[i]
                     Row(Modifier.fillMaxWidth().clickable { onOpen(hit.file) }.padding(horizontal = 16.dp, vertical = 8.dp)) {

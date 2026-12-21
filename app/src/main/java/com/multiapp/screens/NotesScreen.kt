@@ -181,6 +181,7 @@ fun NotesScreen(nav: Nav) {
     var folder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ALL) }
     var openId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     var unlockFor by remember { mutableStateOf<Note?>(null) }
+    var unlockErr by remember { mutableStateOf<String?>(null) }
     // a locked note open before a rotation or restart must be unlocked again (checked once, when the screen is rebuilt)
     remember { openId?.let { id -> if (Store.notes.firstOrNull { it.id == id }?.locked == true) openId = null }; 0 }
     var search by remember { mutableStateOf<String?>(null) }
@@ -457,12 +458,12 @@ fun NotesScreen(nav: Nav) {
     }
 
     unlockFor?.let { n ->
-        PasswordDialog("„${n.displayTitle}“ entsperren", confirm = false, onDismiss = { unlockFor = null }) { pw ->
-            unlockFor = null
+        PasswordDialog("„${n.displayTitle}“ entsperren", confirm = false, onDismiss = { unlockFor = null; unlockErr = null }, error = unlockErr) { pw ->
+            unlockFor = null; unlockErr = null
             // The key is derived off the main thread (slow on purpose); older notes get encrypted right away.
             scope.launch {
                 val ok = withContext(Dispatchers.Default) { NoteVault.unlock(n, pw) }
-                if (ok) { NoteVault.encryptOld(n.id); openId = n.id } else { toast(ctx, "Falsches Passwort"); unlockFor = n }
+                if (ok) { NoteVault.encryptOld(n.id); openId = n.id } else { unlockErr = "Falsches Passwort. Bitte noch einmal."; unlockFor = n }
             }
         }
     }
@@ -989,15 +990,18 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
 }
 
 @Composable
-fun PasswordDialog(title: String, confirm: Boolean, onDismiss: () -> Unit, onOk: (String) -> Unit) {
+fun PasswordDialog(title: String, confirm: Boolean, onDismiss: () -> Unit, error: String? = null, onOk: (String) -> Unit) {
     var a by remember { mutableStateOf("") }
     var b by remember { mutableStateOf("") }
+    // a wrong password shows right under the field (picked 6C), until you type again
+    var shownError by remember(error) { mutableStateOf(error) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(a, { a = it }, label = { Text("Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(a, { a = it; shownError = null }, label = { Text("Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    isError = shownError != null, supportingText = shownError?.let { e -> { Text(e) } })
                 if (confirm) OutlinedTextField(b, { b = it }, label = { Text("Passwort bestätigen") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), isError = b.isNotEmpty() && a != b)
             }
@@ -1063,8 +1067,8 @@ private fun VersionsSheet(n: Note, onDismiss: () -> Unit, onRestore: (Note) -> U
             Text("Frühere Versionen", style = MaterialTheme.typography.titleLarge)
             Text("Für jeden Tag mit Änderungen wird der letzte Stand aufbewahrt (bis zu 30).",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
-            if (list.isEmpty()) Text("Noch keine früheren Versionen. Sie entstehen, wenn du die Notiz an einem anderen Tag änderst.",
-                Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (list.isEmpty()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.History, MaterialTheme.colorScheme.primary,
+                "Noch keine früheren Versionen", "Sie entstehen, wenn du die Notiz an einem anderen Tag änderst.", size = com.multiapp.ui.EmptySize.SECTION)
             val p = preview
             if (p != null) {
                 Text(whenOf(p), fontWeight = FontWeight.Bold)

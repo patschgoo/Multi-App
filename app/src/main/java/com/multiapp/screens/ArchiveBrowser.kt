@@ -77,6 +77,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.material.icons.rounded.FolderZip
 
 /** One row in the browser: a file, or a folder made up of the entries below it. */
 private data class Item(val name: String, val path: String, val isDir: Boolean, val size: Long, val entry: ArchiveOps.Entry?)
@@ -95,6 +96,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
     val file = stack.last()
     var password by remember(file) { mutableStateOf<String?>(null) }
     var askPw by remember(file) { mutableStateOf(false) }
+    var pwWrong by remember(file) { mutableStateOf(false) }
     var entries by remember(file) { mutableStateOf<List<ArchiveOps.Entry>?>(null) }
     var error by remember(file) { mutableStateOf<String?>(null) }
     var prefix by remember(file) { mutableStateOf("") }
@@ -131,7 +133,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
         r.onSuccess { entries = it }.onFailure { e ->
             when (e) {
                 is NeedsPassword -> askPw = true
-                is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = true }
+                is WrongPassword -> { pwWrong = true; askPw = true }
                 else -> error = com.multiapp.data.ErrorText.of(e).takeIf { it != com.multiapp.data.ErrorText.UNKNOWN } ?: "Archiv kann nicht gelesen werden"
             }
         }
@@ -188,7 +190,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
                 .onFailure { e ->
                     when (e) {
                         is NeedsPassword -> askPw = true
-                        is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = true }
+                        is WrongPassword -> { pwWrong = true; askPw = true }
                         else -> toast(ctx, "Fehler: " + com.multiapp.data.ErrorText.of(e))
                     }
                 }
@@ -203,7 +205,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
             r.onSuccess { tested = true to it.removePrefix("Getestet · ") }.onFailure { e ->
                 when (e) {
                     is NeedsPassword -> askPw = true
-                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = true }
+                    is WrongPassword -> { pwWrong = true; askPw = true }
                     else -> tested = false to com.multiapp.data.ErrorText.of(e)
                 }
             }
@@ -221,7 +223,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
             }.onFailure { ex ->
                 when (ex) {
                     is NeedsPassword -> askPw = true
-                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = true }
+                    is WrongPassword -> { pwWrong = true; askPw = true }
                     else -> toast(ctx, "Fehler: " + com.multiapp.data.ErrorText.of(ex))
                 }
             }
@@ -301,7 +303,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
                     if (isZip) TextButton(onClick = { arch.repair(file, password) { onExtracted(it) } }, modifier = Modifier.padding(top = 4.dp)) { Text("Reparieren") }
                 }
                 entries == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (!askPw) CircularProgressIndicator() }
-                items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Leer") }
+                items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.FolderZip, MaterialTheme.colorScheme.primary, "Leer", "In diesem Ordner des Archivs liegt nichts.") }
                 else -> {
                     val files = all.count { !it.isDir }
                     Text("$files ${if (files == 1) "Datei" else "Dateien"} · ${fmtSize(all.sumOf { it.size.coerceAtLeast(0) })} entpackt · Lange drücken zum Auswählen",
@@ -345,9 +347,10 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
         AlertDialog(
             onDismissRequest = { askPw = false; if (entries == null) back() },
             title = { Text("Passwort") },
-            text = { OutlinedTextField(pw, { pw = it }, label = { Text("Passwort für ${file.name}") }, singleLine = true, visualTransformation = PasswordVisualTransformation()) },
-            confirmButton = { TextButton(onClick = { askPw = false; password = pw; if (entries == null) reload++ }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { askPw = false; if (entries == null) back() }) { Text("Abbrechen") } },
+            text = { OutlinedTextField(pw, { pw = it; pwWrong = false }, label = { Text("Passwort für ${file.name}") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                isError = pwWrong, supportingText = if (pwWrong) ({ Text("Falsches Passwort. Bitte noch einmal.") }) else null) },
+            confirmButton = { TextButton(onClick = { askPw = false; pwWrong = false; password = pw; if (entries == null) reload++ }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { askPw = false; pwWrong = false; if (entries == null) back() }) { Text("Abbrechen") } },
         )
     }
 }

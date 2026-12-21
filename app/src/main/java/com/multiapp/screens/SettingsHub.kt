@@ -85,6 +85,7 @@ import com.multiapp.ui.StyleSymbol
 import com.multiapp.ui.gap
 import com.multiapp.ui.tileBack
 import com.multiapp.ui.tileShape
+import androidx.compose.material.icons.rounded.SearchOff
 
 /**
  * One group of settings: an entry on the overview with its current state, and its own page.
@@ -262,8 +263,8 @@ fun SettingsScreen(nav: Nav) {
             if (t.isNotEmpty()) {
                 val hits = searchHits(t)
                 if (hits.isEmpty()) item {
-                    Text("Nichts gefunden. In der Hilfe suchen?", Modifier.clickable { Help.open(); Help.query = t }.padding(20.dp),
-                        color = MaterialTheme.colorScheme.primary)
+                    com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „$t“", "Keine Einstellung heißt so.", size = com.multiapp.ui.EmptySize.SEARCH,
+                        action = "In der Hilfe suchen", onAction = { Help.open(); Help.query = t })
                 }
                 items(hits) { (term, g) -> GroupRow(g, term, g.title) }
             } else {
@@ -296,8 +297,8 @@ private fun TiledOverview(arr: com.multiapp.data.SettingsArrangement, q: String,
             val hits = searchHits(t)
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (hits.isEmpty()) item {
-                    Text("Nichts gefunden. In der Hilfe suchen?", Modifier.clickable { Help.open(); Help.query = t }.padding(20.dp),
-                        color = MaterialTheme.colorScheme.primary)
+                    com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „$t“", "Keine Einstellung heißt so.", size = com.multiapp.ui.EmptySize.SEARCH,
+                        action = "In der Hilfe suchen", onAction = { Help.open(); Help.query = t })
                 }
                 items(hits) { (term, g) -> GroupRow(g, term, g.title) }
             }

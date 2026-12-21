@@ -457,6 +457,13 @@ Small things that make daily use quicker and safer.
 
 </details>
 
+### Calm handling
+
+- Picking one thing (sort order, "In Liste verschieben", world clock place, reading mode, gallery sort and more) opens one bottom sheet with a tick on the chosen row; tap applies and closes. Picking several has a "Fertig" button. Dialogs are only used for questions (delete? discard?) and typing.
+- Messages show inside the app where the undo bar sits: an icon by kind (✓ done, ⚠ note, ✕ error), up to two lines, optional button, 3 s (6 s with a button), swipe down to close. Android toasts are only used while the app is in the background.
+- Errors appear right at the field in red: wrong Tresor, notes, archive or backup password, a folder or file name that is taken or not allowed.
+- Empty pages explain themselves with a symbol, a line and a button that helps; empty searches offer "In allen Bereichen suchen". Thumbnails show a grey placeholder of the final size and fade in.
+
 ## Offline by default
 
 Everything works without internet. There is no account, no tracking and no ads. These online features stay off until you switch them on (Einstellungen › Online-Funktionen, or the first-start setup):
