@@ -30,7 +30,7 @@ object Backup {
         // Verknüpfungen (Zusammenspiel 14A) and Aufräum-Regeln (17A)
         Links.FILE, Tidy.FILE,
         // abonnierte Kalender (features 14B) and the photo switches (16A, 17C, 18)
-        CalSubs.FILE, PhotoMore.FILE)
+        CalSubs.FILE, PhotoMore.FILE, Faces.FILE)
     const val QR_HISTORY = "qr-history.json"
     /** Old protected backups (ENC1) are decrypted in memory; anything bigger is not one of ours. */
     private const val MAX_ENCRYPTED = 256L * 1024 * 1024

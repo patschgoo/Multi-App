@@ -117,6 +117,8 @@ dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // what is in a photo (Hund, Auto, Essen …) for the Galerie search, bundled model, offline (features 17C)
     implementation("com.google.mlkit:image-labeling:17.0.9")
+    // faces for „Gleiche Person“ in the Galerie (off until switched on), bundled model, offline
+    implementation("com.google.mlkit:face-detection:16.1.7")
     // Network: SFTP (Raspberry Pi, Linux), SMB (Windows/NAS shares), FTP, WebDAV (Nextcloud)
     implementation("com.github.mwiede:jsch:0.2.20")
     implementation("com.hierynomus:smbj:0.13.0")

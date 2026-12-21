@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.multiapp.data.Ev
 import com.multiapp.data.Media
+import com.multiapp.data.Store
 import com.multiapp.data.PhotoIndex
 import com.multiapp.data.PhotoMore
 import com.multiapp.ui.anz
@@ -242,10 +243,183 @@ fun PhotoMorePrefs() {
         Text("Suche in Fotos (beim Laden, alles auf dem Handy)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
         PrefSwitch("Orte", "Aus den Standortdaten der Fotos, mit einer eingebauten Ortsliste (GeoNames).", s.places, true) { set(s.copy(places = it)) }
         PrefSwitch("Text in Fotos", null, s.text, true) { set(s.copy(text = it)) }
-        PrefSwitch("Dinge in Fotos", "Hund, Auto, Essen … erkennt das Handy selbst. Keine Gesichter.", s.things, true) { set(s.copy(things = it)) }
+        PrefSwitch("Personen, Tiere und Dinge", "Person, Hund, Auto, Essen … erkennt das Handy selbst, für die Suche und „Entdecken“. Wer jemand ist, weiß es dabei nicht.", s.things, true) { set(s.copy(things = it)) }
+        PrefSwitch("Gleiche Person", "Gesichter derselben Person werden zu einer Gruppe, du gibst ihr einmal einen Namen und findest sie danach in der Suche. Alles auf dem Handy. Gruppen können falsch sein: zusammenführen oder Fotos herausnehmen geht in „Entdecken“. Ausschalten löscht Gesichter und Namen.", s.faces, false) { set(s.copy(faces = it)) }
         PhotoIndex.reading?.let { Text("Wird gelesen: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         androidx.compose.material3.TextButton(onClick = { PhotoIndex.forget(ctx); com.multiapp.ui.toast(ctx, "Wird beim nächsten Laden neu gelesen") }) {
             Text("Gelesenes vergessen")
         }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ Entdecken (17 follow-up A+B+C)
+
+private class Discover(
+    val people: List<com.multiapp.data.Faces.Person>,
+    val peopleAll: List<Media>,
+    val animals: List<Pair<String, List<Media>>>,
+    val things: List<Pair<String, List<Media>>>,
+)
+
+/** What is open in „Entdecken“: a title and its photos; [person] = a face group that can be named, merged and cleaned. */
+private data class DiscoverOpen(val title: String, val items: List<Media>, val person: Int? = null)
+
+/**
+ * The „Entdecken“ tab of Galerie: rows of circles for Personen, Tiere and Dinge, all read on the phone while it charges.
+ * With „Gleiche Person“ on, Personen shows one circle per person (named once with „+ Name“).
+ */
+@Composable
+fun DiscoverTab(all: List<Media>, onShow: (List<Media>, Int) -> Unit) {
+    val ctx = LocalContext.current
+    val photos = remember(all) { all.filter { !it.video } }
+    val faces = PhotoMore.settings.faces
+    val data by produceState<Discover?>(null, photos, PhotoIndex.version, com.multiapp.data.Faces.version, faces) {
+        value = withContext(Dispatchers.Default) {
+            Discover(
+                if (faces) com.multiapp.data.Faces.people(ctx, photos) else emptyList(),
+                PhotoMore.groupPhotos(ctx, photos, PhotoMore.Group.PEOPLE),
+                PhotoMore.labelsOf(ctx, photos, PhotoMore.Group.ANIMALS),
+                PhotoMore.labelsOf(ctx, photos, PhotoMore.Group.THINGS).take(24),
+            )
+        }
+    }
+    var open by remember { mutableStateOf<DiscoverOpen?>(null) }
+    BackHandler(enabled = open != null) { open = null }
+    val d = data
+    open?.let { o ->
+        // a person's photos follow the changes (named, merged, photos taken out)
+        val person = o.person?.let { id -> d?.people?.firstOrNull { it.id == id } }
+        val items = person?.photos ?: o.items
+        DiscoverGrid(o.copy(title = person?.name?.ifBlank { "Ohne Namen" } ?: o.title, items = items), d?.people.orEmpty(), onClose = { open = null }, onShow = onShow)
+        return
+    }
+    if (d == null) { Busy("Wird zusammengestellt …"); return }
+    if (d.peopleAll.isEmpty() && d.animals.isEmpty() && d.things.isEmpty() && d.people.isEmpty()) {
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Noch nichts zu entdecken", style = MaterialTheme.typography.titleMedium)
+            Text("Das Handy liest die Fotos, während es lädt. Danach stehen hier Personen, Tiere und Dinge. Alles bleibt auf dem Handy.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            PhotoIndex.reading?.let { Text("Wird gelesen: $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
+        }
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item(key = "p") {
+            DiscoverHead("Personen")
+            LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (faces) items(d.people.take(30), key = { "g" + it.id }) { p ->
+                    DiscoverCircle(p.photos.first(), p.name.ifBlank { "+ Name" }, p.photos.size) { open = DiscoverOpen(p.name, p.photos, p.id) }
+                }
+                if (d.peopleAll.isNotEmpty()) item(key = "all") {
+                    DiscoverCircle(d.peopleAll.first(), if (faces) "Alle" else "Personen", d.peopleAll.size) { open = DiscoverOpen("Personen", d.peopleAll) }
+                }
+            }
+            if (!faces) Text("Gleiche Personen zusammenfassen und benennen: Galerie-Einstellungen › „Gleiche Person“.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
+        }
+        if (d.animals.isNotEmpty()) item(key = "a") {
+            DiscoverHead("Tiere")
+            LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(d.animals, key = { it.first }) { (n, l) -> DiscoverCircle(l.first(), n, l.size) { open = DiscoverOpen(n, l) } }
+            }
+        }
+        if (d.things.isNotEmpty()) item(key = "t") {
+            DiscoverHead("Dinge")
+            LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(d.things, key = { it.first }) { (n, l) -> DiscoverCircle(l.first(), n, l.size) { open = DiscoverOpen(n, l) } }
+            }
+        }
+        PhotoIndex.reading?.let { r -> item(key = "r") {
+            Text("Wird noch gelesen: $r", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp))
+        } }
+    }
+}
+
+@Composable
+private fun DiscoverHead(t: String) {
+    Text(t, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, fontSize = 14.sp, modifier = Modifier.padding(start = 18.dp, top = 14.dp, bottom = 4.dp))
+}
+
+@Composable
+private fun DiscoverCircle(m: Media, label: String, count: Int, onClick: () -> Unit) {
+    Column(Modifier.width(78.dp).clip(rs(12)).clickable(onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Thumb(m, 200, Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape))
+        Text(label, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+        Text("$count", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The photos of one circle; for a person also „Name“, „Zusammenführen“ and „Fotos herausnehmen“. */
+@Composable
+private fun DiscoverGrid(o: DiscoverOpen, people: List<com.multiapp.data.Faces.Person>, onClose: () -> Unit, onShow: (List<Media>, Int) -> Unit) {
+    val ctx = LocalContext.current
+    var naming by remember { mutableStateOf(false) }
+    var merging by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
+    var last by remember { mutableStateOf<Long?>(null) }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }
+            Text(o.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(anz(o.items.size, "Foto"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
+        }
+        if (o.person != null) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(false, { naming = true }, { Text(if (o.title == "Ohne Namen") "+ Name" else "Name ändern", maxLines = 1) })
+                FilterChip(false, { merging = true }, { Text("Zusammenführen …", maxLines = 1) }, enabled = people.size > 1)
+                FilterChip(removing, { removing = !removing; last = null }, { Text("Fotos herausnehmen", maxLines = 1) })
+            }
+            if (removing) Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Antippen nimmt ein Foto aus dieser Gruppe, die Person wird darin nicht mehr gesucht.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                last?.let { id -> androidx.compose.material3.TextButton(onClick = { com.multiapp.data.Faces.restore(ctx, o.person, id); last = null }) { Text("Rückgängig") } }
+            }
+        }
+        if (o.items.isEmpty()) { Text("Keine Fotos mehr in dieser Gruppe", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp)); return@Column }
+        MediaGrid(o.items, Store.prefs.galCols, headers = true, emptySet(), badge = { null }, onToggle = { _, _ -> }) { i ->
+            val m = o.items.getOrNull(i) ?: return@MediaGrid
+            if (removing && o.person != null) { com.multiapp.data.Faces.remove(ctx, o.person, m.id); last = m.id }
+            else onShow(o.items, i)
+        }
+    }
+    if (naming && o.person != null) {
+        var name by remember { mutableStateOf(if (o.title == "Ohne Namen") "" else o.title) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { naming = false },
+            title = { Text("Wer ist das?") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { com.multiapp.data.Faces.rename(ctx, o.person, name); naming = false }) { Text("Speichern") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { naming = false }) { Text("Abbrechen") } },
+        )
+    }
+    if (merging && o.person != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { merging = false },
+            title = { Text("Mit wem zusammenführen?") },
+            text = {
+                LazyColumn(Modifier.height(360.dp)) {
+                    items(people.filter { it.id != o.person }, key = { it.id }) { p ->
+                        Row(Modifier.fillMaxWidth().clip(rs(10)).clickable {
+                            // the one with a name keeps it
+                            if (o.title == "Ohne Namen" && p.name.isNotBlank()) com.multiapp.data.Faces.merge(ctx, p.id, o.person)
+                            else com.multiapp.data.Faces.merge(ctx, o.person, p.id)
+                            merging = false
+                            if (o.title == "Ohne Namen" && p.name.isNotBlank()) onClose()
+                        }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Thumb(p.photos.first(), 160, Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape))
+                            Column(Modifier.padding(start = 12.dp)) {
+                                Text(p.name.ifBlank { "Ohne Namen" })
+                                Text(anz(p.photos.size, "Foto"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { merging = false }) { Text("Abbrechen") } },
+        )
     }
 }

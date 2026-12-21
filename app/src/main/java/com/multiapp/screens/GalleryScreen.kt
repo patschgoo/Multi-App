@@ -600,8 +600,12 @@ fun GalleryScreen(
                     TabRow(tab) {
                         Tab(tab == 0, { tab = 0; sel = emptySet(); if (!embedded) rememberTab(0) }, text = { Text("Fotos") })
                         Tab(tab == 1, { tab = 1; sel = emptySet(); if (!embedded) rememberTab(1) }, text = { Text("Alben") })
+                        // Personen, Tiere, Dinge as circles (17 follow-up C)
+                        if (!embedded && onlyVideo == null) Tab(tab == 2, { tab = 2; sel = emptySet(); rememberTab(2) }, text = { Text("Entdecken") })
                     }
-                    if (tab == 0) {
+                    if (tab == 2 && !embedded && onlyVideo == null) {
+                        DiscoverTab(remember(base, prefs.galHidden) { base.filter { it.folder !in prefs.galHidden } }) { list, i -> viewerPlay = false; viewer = list to i }
+                    } else if (tab == 0) {
                         // the chip row slides away while scrolling down and comes back as soon as you scroll up
                         val hide = com.multiapp.ui.rememberHideOnScroll()
                         com.multiapp.ui.ScrollAway(hide) {

@@ -32,6 +32,8 @@ object PhotoMore {
         val places: Boolean = true,
         val text: Boolean = true,
         val things: Boolean = true,
+        /** „Gleiche Person“: group faces of the same person (17 follow-up B), off until switched on */
+        val faces: Boolean = false,
     )
 
     var settings by mutableStateOf(Settings())
@@ -46,7 +48,7 @@ object PhotoMore {
             if (f.exists()) {
                 val o = JSONObject(f.readText()); val d = Settings()
                 settings = Settings(o.optBoolean("memGallery", d.memGallery), o.optBoolean("memHeute", d.memHeute), o.optBoolean("similar", d.similar),
-                    o.optBoolean("blurry", d.blurry), o.optBoolean("places", d.places), o.optBoolean("text", d.text), o.optBoolean("things", d.things))
+                    o.optBoolean("blurry", d.blurry), o.optBoolean("places", d.places), o.optBoolean("text", d.text), o.optBoolean("things", d.things), o.optBoolean("faces", d.faces))
             }
         }
         return settings
@@ -56,9 +58,11 @@ object PhotoMore {
         load(ctx)
         settings = s
         val o = JSONObject().put("memGallery", s.memGallery).put("memHeute", s.memHeute).put("similar", s.similar).put("blurry", s.blurry)
-            .put("places", s.places).put("text", s.text).put("things", s.things)
+            .put("places", s.places).put("text", s.text).put("things", s.things).put("faces", s.faces)
         runCatching { SafeFile.write(File(ctx.filesDir, FILE), o.toString().toByteArray()) }
         PhotoIndex.schedule(ctx)
+        // switched off: the faces and names are forgotten (nothing about faces stays on the phone)
+        if (!s.faces) Faces.forget(ctx)
     }
 
     private fun day(m: Media): LocalDate = Instant.ofEpochMilli(m.time).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -139,7 +143,9 @@ object PhotoMore {
     }
 
     /** kinds of search hits; the chips of the search are built from these in [searchChips] */
-    enum class Kind(val chip: String) { NAME("📁 Name"), PLACE("📍 Orte"), DATE("📅 Datum"), TEXT("🔤 Text"), THING("🐶 Dinge") }
+    enum class Kind(val chip: String) {
+        NAME("📁 Name"), PERSON("👤 Personen"), ANIMAL("🐾 Tiere"), THING("📦 Dinge"), PLACE("📍 Orte"), DATE("📅 Datum"), TEXT("🔤 Text")
+    }
 
     data class Hit(val kind: Kind, val title: String, val items: List<Media>)
 
@@ -147,7 +153,7 @@ object PhotoMore {
      * The chips over the search results. One place, so the follow-up about Personen/Tiere/Dinge only has to change this
      * (and [labelGroup]).
      */
-    fun searchChips(hits: List<Hit>): List<Kind> = listOf(Kind.PLACE, Kind.DATE, Kind.TEXT, Kind.THING).filter { k -> hits.any { it.kind == k } }
+    fun searchChips(hits: List<Hit>): List<Kind> = listOf(Kind.PERSON, Kind.ANIMAL, Kind.THING, Kind.PLACE, Kind.DATE, Kind.TEXT).filter { k -> hits.any { it.kind == k } }
         .let { if (hits.any { it.kind == Kind.NAME } && it.isNotEmpty()) listOf(Kind.NAME) + it else it }
 
     /** Everything [q] finds in [all]: names and albums, places, a date, text in photos, things in photos. */
@@ -178,12 +184,42 @@ object PhotoMore {
                     val de = labelDe(l)
                     if (fold(de).contains(low) || fold(l).contains(low)) byLabel.getOrPut(de) { mutableListOf() }.add(m)
                 } }
-                byLabel.entries.sortedByDescending { it.value.size }.take(6).forEach { (de, l) ->
-                    out += Hit(Kind.THING, "${groupName(labelGroup(de))}: $de", l.distinct().sortedByDescending { it.time })
+                byLabel.entries.sortedByDescending { it.value.size }.take(8).forEach { (de, l) ->
+                    val g = labelGroup(de)
+                    out += Hit(kindOf(g), "${groupName(g)}: $de", l.distinct().sortedByDescending { it.time })
                 }
+            }
+            // „Personen“, „Tiere“, „Dinge“ as words find the whole group (17 follow-up A)
+            WORDS[low]?.let { g -> groupPhotos(ctx, photos, g).takeIf { it.isNotEmpty() }?.let { out += Hit(kindOf(g), groupName(g), it) } }
+            // named people (17 follow-up B, only when switched on)
+            if (settings.faces) Faces.people(ctx, photos).filter { it.name.isNotBlank() && fold(it.name).contains(low) }.forEach { p ->
+                out.add(0, Hit(Kind.PERSON, p.name, p.photos))
             }
         }
         return out
+    }
+
+    private val WORDS = mapOf("personen" to Group.PEOPLE, "person" to Group.PEOPLE, "menschen" to Group.PEOPLE, "leute" to Group.PEOPLE,
+        "tiere" to Group.ANIMALS, "tier" to Group.ANIMALS, "dinge" to Group.THINGS)
+
+    fun kindOf(g: Group): Kind = when (g) { Group.PEOPLE -> Kind.PERSON; Group.ANIMALS -> Kind.ANIMAL; Group.THINGS -> Kind.THING }
+
+    /** All photos of one group: people also from found faces when „Gleiche Person“ is on. */
+    fun groupPhotos(ctx: Context, photos: List<Media>, g: Group): List<Media> {
+        val idx = PhotoIndex.load(ctx)
+        val faceIds = if (g == Group.PEOPLE && settings.faces) Faces.withFaces(ctx) else emptySet()
+        return photos.filter { m -> m.id in faceIds || idx[m.id]?.labels?.any { labelGroup(labelDe(it.first)) == g } == true }.sortedByDescending { it.time }
+    }
+
+    /** For „Entdecken“: the kinds in one group (Hund, Katze …) with their photos, most photos first. */
+    fun labelsOf(ctx: Context, photos: List<Media>, g: Group): List<Pair<String, List<Media>>> {
+        val idx = PhotoIndex.load(ctx)
+        val by = HashMap<String, MutableList<Media>>()
+        photos.forEach { m -> idx[m.id]?.labels?.forEach { (l, _) ->
+            val de = labelDe(l)
+            if (labelGroup(de) == g) by.getOrPut(de) { mutableListOf() }.add(m)
+        } }
+        return by.map { (k, v) -> k to v.distinctBy { it.id }.sortedByDescending { it.time } }.sortedByDescending { it.second.size }
     }
 
     private fun fold(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
@@ -226,8 +262,8 @@ object PhotoMore {
 
     fun labelGroup(de: String): Group = when (de) { in PEOPLE -> Group.PEOPLE; in ANIMALS -> Group.ANIMALS; else -> Group.THINGS }
 
-    /** For now everything is shown as „Dinge“ (picked 17C); the follow-up decides on own names per group. */
-    fun groupName(@Suppress("UNUSED_PARAMETER") g: Group): String = "Dinge"
+    /** Personen, Tiere, Dinge (17 follow-up A) */
+    fun groupName(g: Group): String = when (g) { Group.PEOPLE -> "Personen"; Group.ANIMALS -> "Tiere"; Group.THINGS -> "Dinge" }
 
     // ------------------------------------------------------------------------------------------------ similar and blurry (18)
 

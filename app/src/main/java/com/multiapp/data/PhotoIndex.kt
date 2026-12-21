@@ -167,7 +167,11 @@ object PhotoIndex {
         val photos = all.filter { !it.video && !it.mime.contains("gif") }
         val m = load(ctx)
         val todo = photos.filter { m[it.id]?.mtime != it.time }.sortedByDescending { it.time }
-        if (todo.isEmpty()) { save(ctx, photos.mapTo(HashSet()) { it.id }); return }
+        if (todo.isEmpty()) {
+            save(ctx, photos.mapTo(HashSet()) { it.id })
+            if (PhotoMore.settings.faces && !stop()) Faces.readAll(ctx, photos, stop)
+            return
+        }
         val labeler = runCatching {
             com.google.mlkit.vision.label.ImageLabeling.getClient(com.google.mlkit.vision.label.defaults.ImageLabelerOptions.DEFAULT_OPTIONS)
         }.getOrNull()
@@ -188,6 +192,8 @@ object PhotoIndex {
             reading = null
             runCatching { labeler?.close() }
         }
+        // „Gleiche Person“ (17 follow-up B): faces after the rest, only when switched on
+        if (PhotoMore.settings.faces && !stop()) runCatching { Faces.readAll(ctx, photos, stop) }
     }
 
     private fun read(ctx: Context, m: Media, labeler: com.google.mlkit.vision.label.ImageLabeler?, doText: Boolean): Info {
@@ -254,7 +260,7 @@ object PhotoIndex {
         runCatching {
             val wm = WorkManager.getInstance(ctx)
             val s = PhotoMore.load(ctx)
-            if (!s.places && !s.text && !s.things && !s.blurry) { wm.cancelUniqueWork(WORK); return }
+            if (!s.places && !s.text && !s.things && !s.blurry && !s.faces) { wm.cancelUniqueWork(WORK); return }
             wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP,
                 PeriodicWorkRequestBuilder<PhotoIndexWorker>(6, TimeUnit.HOURS)
                     .setConstraints(Constraints.Builder().setRequiresCharging(true).build()).build())
