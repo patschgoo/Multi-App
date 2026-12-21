@@ -78,26 +78,26 @@ android {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2025.04.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
-    implementation("androidx.core:core-splashscreen:1.0.1")
-    implementation("androidx.core:core-ktx:1.16.0")
+    implementation("androidx.core:core-splashscreen:1.2.0")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.work:work-runtime-ktx:2.10.0")
-    implementation("androidx.documentfile:documentfile:1.0.1")
-    implementation("androidx.media:media:1.7.0")
-    implementation("androidx.biometric:biometric:1.1.0")
-    implementation("androidx.fragment:fragment-ktx:1.8.5")
-    implementation("net.lingala.zip4j:zip4j:2.11.5")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
+    implementation("androidx.documentfile:documentfile:1.1.0")
+    implementation("androidx.media:media:1.8.0")
+    implementation("androidx.biometric:biometric:1.4.0")
+    implementation("androidx.fragment:fragment-ktx:1.9.2")
+    implementation("net.lingala.zip4j:zip4j:2.12.0")
     // 7-Zip: RAR 4/5, 7z, TAR, GZ, BZ2, ISO, CAB, ARJ, LZH, … (native, arm only below)
     implementation("com.sorrowblue.sevenzipjbinding:7-Zip-JBinding-4Android:16.02-2.4")
-    implementation("org.apache.commons:commons-compress:1.27.1")
-    implementation("org.tukaani:xz:1.10")
+    implementation("org.apache.commons:commons-compress:1.28.0")
+    implementation("org.tukaani:xz:1.13")
     // PDF tools (merge, split, pages, signature, forms), offline
     implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
         // Bouncy Castle comes with the network clients already (bcprov-jdk18on from smbj/jsch has the same classes)
@@ -110,7 +110,7 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
-    implementation("org.opencv:opencv:4.10.0")
+    implementation("org.opencv:opencv:5.1.0")
     // QR and barcode scanner inside the app: ML Kit with the model bundled in the APK (offline, no Play services screen)
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     // Text recognition for scans (on the device, no internet)
@@ -120,10 +120,10 @@ dependencies {
     // faces for „Gleiche Person“ in the Galerie (off until switched on), bundled model, offline
     implementation("com.google.mlkit:face-detection:16.1.7")
     // Network: SFTP (Raspberry Pi, Linux), SMB (Windows/NAS shares), FTP, WebDAV (Nextcloud)
-    implementation("com.github.mwiede:jsch:0.2.20")
-    implementation("com.hierynomus:smbj:0.13.0")
-    implementation("commons-net:commons-net:3.11.1")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.github.mwiede:jsch:2.28.9")
+    implementation("com.hierynomus:smbj:0.15.0")
+    implementation("commons-net:commons-net:3.13.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
     // Readers and viewers (all offline): video player with subtitles, PDF text search, Markdown, SVG, ticket barcodes
     val media3 = "1.5.1"
@@ -132,17 +132,17 @@ dependencies {
     // Werkzeuge › Videos › Verkleinern (picked 14A): re-encode offline with the phone's own encoder
     implementation("androidx.media3:media3-transformer:$media3")
     implementation("androidx.media3:media3-effect:$media3")
-    val commonmark = "0.21.0"
+    val commonmark = "0.33.0"
     implementation("org.commonmark:commonmark:$commonmark")
     implementation("org.commonmark:commonmark-ext-gfm-tables:$commonmark")
     implementation("org.commonmark:commonmark-ext-gfm-strikethrough:$commonmark")
     implementation("org.commonmark:commonmark-ext-task-list-items:$commonmark")
     implementation("com.caverock:androidsvg-aar:1.4")
-    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.zxing:core:3.5.4")
     // Musik › „Infos bearbeiten“ and lyrics in the song (features 22B): reads and writes the tags of MP3, M4A, FLAC, OGG …
     implementation("net.jthink:jaudiotagger:3.0.1")
 
     testImplementation("junit:junit:4.13.2")
     // real org.json for parser tests (Android's is only a stub in unit tests)
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20261213")
 }
