@@ -995,7 +995,10 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
         "mm" to ((com.multiapp.data.PhotoMore.settings.memHeute && memToday != null) to {
             listOfNotNull(memToday?.let { m ->
                 CardLine {
-                    val sub = remember(m) { com.multiapp.data.PhotoMore.memorySub(ctx, m, emptyList()) }
+                    // the date at once, the place when the photo index was read (in the background; same one line)
+                    val sub by produceState(com.multiapp.data.PhotoMore.memoryDateSub(m), m) {
+                        value = withContext(Dispatchers.IO) { runCatching { com.multiapp.data.PhotoMore.memorySub(ctx, m, emptyList()) }.getOrDefault(value) }
+                    }
                     Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { nav.open(Mod.GALERIE, "memory:${m.years}") }.padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Thumb(m.items[m.items.size / 2], 160, Modifier.size(40.dp), corner = 10)

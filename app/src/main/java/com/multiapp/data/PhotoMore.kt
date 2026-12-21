@@ -101,9 +101,13 @@ object PhotoMore {
         val ev = events.firstOrNull { e -> m.items.any { it.time in e.begin..e.end } }?.title?.trim()
         val place = if (ev == null) m.items.mapNotNull { PhotoIndex.info(ctx, it)?.place?.takeIf { p -> p >= 0 } }
             .groupingBy { it }.eachCount().maxByOrNull { it.value }?.key?.let { PhotoIndex.placeName(ctx, it)?.substringBefore(',') } else null
-        val what = ev ?: place ?: "%d. %s %d".format(m.day.dayOfMonth, MONTHS[m.day.monthValue - 1].take(3) + ".", m.day.year)
-        return "$what · ${com.multiapp.ui.anz(m.items.size, "Foto")}"
+        return (ev ?: place ?: dateOf(m)) + " · " + com.multiapp.ui.anz(m.items.size, "Foto")
     }
+
+    /** "23. Dez. 2025 · 23 Fotos": shown at once while [memorySub] looks for the place (it reads the photo index). */
+    fun memoryDateSub(m: Memory): String = dateOf(m) + " · " + com.multiapp.ui.anz(m.items.size, "Foto")
+
+    private fun dateOf(m: Memory) = "%d. %s %d".format(m.day.dayOfMonth, MONTHS[m.day.monthValue - 1].take(3) + ".", m.day.year)
 
     // ------------------------------------------------------------------------------------------------ search (17C)
 

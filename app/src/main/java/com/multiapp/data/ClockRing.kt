@@ -117,7 +117,7 @@ object ClockAlarms {
     }
 
     /** Nothing extra: each alarm is its own alarm clock with Android, which shows the next one. */
-    fun refreshSystem(ctx: Context) { Widgets.requestUpdate(ctx) }
+    fun refreshSystem(ctx: Context) { Widgets.requestUpdate(ctx, setOf(Widgets.Kind.CLOCK)) }
 
     /** After a restart, a restore or a changed clock: all alarms, timers and Schlafenszeit again. */
     fun rescheduleAll(ctx: Context) {

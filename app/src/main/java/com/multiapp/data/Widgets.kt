@@ -34,30 +34,77 @@ object Widgets {
 
     private fun todayTasks() = Store.tasks.filter { it.forToday }.sortedWith(compareBy({ !it.important }, { it.due ?: Long.MAX_VALUE }))
 
+    /**
+     * What changed (speed pick 1C), so only the widgets that show it are drawn again. [Kind.LOOK] means every widget.
+     * Fotorahmen and Countdown are not drawn after data changes: at a new day, after their own setup, their own setting
+     * (the start page's countdown choice) or a new look.
+     */
+    enum class Kind { TASKS, NOTES, HABITS, CALENDAR, SETTINGS, CLOCK, SCAN, COUNTDOWN, LOOK }
+
+    val EVERYTHING: Set<Kind> = setOf(Kind.LOOK)
+    /** Store's data when it cannot say what changed. */
+    val DATA: Set<Kind> = setOf(Kind.TASKS, Kind.NOTES, Kind.HABITS, Kind.CALENDAR, Kind.SETTINGS)
+
+    /** Which kinds each widget shows (besides its look). */
+    private val shows: Map<Class<*>, Set<Kind>> by lazy {
+        val tasks = setOf(Kind.TASKS, Kind.SETTINGS)
+        val cal = setOf(Kind.CALENDAR, Kind.SETTINGS)
+        val notes = setOf(Kind.NOTES, Kind.SETTINGS)
+        mapOf(TodayWidget::class.java to setOf(Kind.TASKS, Kind.CALENDAR, Kind.SETTINGS),
+            TodayWeekWidget::class.java to setOf(Kind.TASKS, Kind.CALENDAR, Kind.SETTINGS),
+            BookmarksWidget::class.java to setOf(Kind.SETTINGS),
+            ClockWidget::class.java to setOf(Kind.CLOCK), com.multiapp.data.scan.ScanWidget::class.java to setOf(Kind.SCAN),
+            TasksWidget::class.java to tasks, TaskListWidget::class.java to tasks, QuickTaskWidget::class.java to tasks,
+            AgendaWidget::class.java to cal, MonthWidget::class.java to cal, WeekWidget::class.java to cal,
+            NoteWidget::class.java to notes, NoteListWidget::class.java to notes, HabitWidget::class.java to setOf(Kind.HABITS, Kind.SETTINGS),
+            // Musik follows the player itself (MoreWidgets.musicChanged), Schnellstart only its setup and look
+            MusicWidget::class.java to emptySet<Kind>(), LaunchWidget::class.java to emptySet<Kind>(),
+            TimerWidget::class.java to setOf(Kind.CLOCK),
+            CountdownWidget::class.java to setOf(Kind.COUNTDOWN), PhotoWidget::class.java to emptySet<Kind>())
+    }
+
+    private fun wanted(c: Class<*>, kinds: Set<Kind>) = Kind.LOOK in kinds || shows[c].orEmpty().any { it in kinds }
+
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var pending: Runnable? = null
+    private val waiting = HashSet<Kind>()
+    /** Store changed something: what, is found out when the update is due ([Store.widgetKinds]). */
+    private var askStore = false
 
-    /** Refreshes the widgets shortly after data changed (debounced, off the main thread). */
-    fun requestUpdate(ctx: Context) {
+    /**
+     * Refreshes the widgets that show [kinds] shortly after data changed (debounced, off the main thread);
+     * null = Store's data, it says itself what changed. Without [kinds]: every widget.
+     */
+    fun requestUpdate(ctx: Context, kinds: Set<Kind>? = EVERYTHING) {
         val app = ctx.applicationContext
-        pending?.let { handler.removeCallbacks(it) }
-        pending = Runnable { io.execute { runCatching { updateAll(app) } } }.also { handler.postDelayed(it, 1500) }
+        synchronized(waiting) {
+            if (kinds == null) askStore = true else waiting += kinds
+            pending?.let { handler.removeCallbacks(it) }
+            pending = Runnable {
+                // on the main thread, where Store's data is changed
+                val ask = synchronized(waiting) { askStore.also { askStore = false } }
+                val fromStore = if (ask) runCatching { Store.widgetKinds() }.getOrDefault(DATA) else emptySet()
+                val k = synchronized(waiting) { (waiting + fromStore).also { waiting.clear() } }
+                if (k.isNotEmpty()) io.execute { runCatching { updateAll(app, k) } }
+            }.also { handler.postDelayed(it, 1500) }
+        }
     }
 
     private val all: List<Class<*>> = listOf(TodayWidget::class.java, TodayWeekWidget::class.java, BookmarksWidget::class.java,
         ClockWidget::class.java, com.multiapp.data.scan.ScanWidget::class.java) + MoreWidgets.classes + ExtraWidgets.classes
 
-    fun updateAll(ctx: Context) {
+    /** Draws again the widgets on the home screen that show one of [kinds] (all of them for [Kind.LOOK]). */
+    fun updateAll(ctx: Context, kinds: Set<Kind> = EVERYTHING) {
         val m = AppWidgetManager.getInstance(ctx)
         all.forEach { c ->
+            if (!wanted(c, kinds)) return@forEach
             val ids = m.getAppWidgetIds(ComponentName(ctx, c))
             if (ids.isNotEmpty()) update(ctx, m, c, ids)
         }
         // notes pinned in the status bar follow their note (features 3A)
-        runCatching { NotePin.refresh(ctx) }
+        if (Kind.LOOK in kinds || Kind.NOTES in kinds || Kind.SETTINGS in kinds) runCatching { NotePin.refresh(ctx) }
         scheduleRefresh(ctx)
-        publishPreviews(ctx)
     }
 
     /**
@@ -72,11 +119,26 @@ object Widgets {
         }
     }
 
-    /** The one refresh alarm (picked 5A) went off: all widgets again, then the next alarm. */
+    /**
+     * The one refresh alarm (picked 5A) went off: at a new day all widgets again (Fotorahmen and Countdown too), at the
+     * start or end of an appointment only the calendar ones; then the next alarm.
+     */
     fun onRefresh(r: AppWidgetProvider, ctx: Context) {
         val app = ctx.applicationContext
         val done = r.goAsync()
-        io.execute { try { runCatching { updateAll(app) } } finally { done.finish() } }
+        io.execute {
+            try {
+                runCatching {
+                    val sp = app.getSharedPreferences("widget_cfg", Context.MODE_PRIVATE)
+                    val day = LocalDate.now().toEpochDay()
+                    val newDay = sp.getLong("w.day", Long.MIN_VALUE) != day
+                    if (newDay) sp.edit().putLong("w.day", day).apply()
+                    updateAll(app, if (newDay) EVERYTHING else setOf(Kind.CALENDAR))
+                    // examples in the widget list that Android refused earlier (at most once an hour)
+                    if (newDay) publishPreviews(app)
+                }
+            } finally { done.finish() }
+        }
     }
 
     const val REFRESH = "com.multiapp.WIDGET_REFRESH"
@@ -532,7 +594,8 @@ object Widgets {
 
     /**
      * Android 15 and newer: the widget list shows each widget with example content in the look of
-     * Einstellungen › Widgets (pick 1C). Android limits how often this may be done, so only when that look changed.
+     * Einstellungen › Widgets (pick 1C). Android limits how often this may be done, so only once per app version and
+     * look (speed 1C); widgets whose example Android refused are tried again, alone, at most once an hour (B12).
      */
     fun publishPreviews(ctx: Context) {
         if (Build.VERSION.SDK_INT < 35) return
@@ -540,17 +603,24 @@ object Widgets {
         io.execute {
             runCatching {
                 Store.load(app)
-                val key = defaultLook().toString() + Store.look.corners + Store.settings.themeMode + Store.settings.accent
+                @Suppress("DEPRECATION")
+                val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode }.getOrDefault(0L)
+                val key = "$version/" + defaultLook().toString() + Store.look.corners + Store.settings.themeMode + Store.settings.accent
                 val sp = app.getSharedPreferences("widget_cfg", Context.MODE_PRIVATE)
-                if (sp.getString("previews", null) == key) return@runCatching
+                val same = sp.getString("previews", null) == key
+                val ok = HashSet(if (same) sp.getStringSet("previews.ok", null).orEmpty() else emptySet<String>())
+                val left = previewLayouts.keys.filter { it.name !in ok }
+                if (left.isEmpty()) return@runCatching
+                val now = System.currentTimeMillis()
+                if (same && now - sp.getLong("previews.at", 0L) in 0L until 3_600_000L) return@runCatching
                 val m = AppWidgetManager.getInstance(app)
-                var ok = true
-                previewLayouts.keys.forEach { c ->
-                    val v = forWidget(0) { example(app, c, defaultLook()) } ?: return@forEach
-                    ok = runCatching { m.setWidgetPreview(ComponentName(app, c), android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, v) }
-                        .getOrDefault(false) && ok
+                left.forEach { c ->
+                    val v = forWidget(0) { example(app, c, defaultLook()) }
+                    if (v == null) { ok += c.name; return@forEach }
+                    if (runCatching { m.setWidgetPreview(ComponentName(app, c), android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, v) }
+                            .getOrDefault(false)) ok += c.name
                 }
-                if (ok) sp.edit().putString("previews", key).apply()
+                sp.edit().putString("previews", key).putStringSet("previews.ok", ok).putLong("previews.at", now).apply()
             }
         }
     }

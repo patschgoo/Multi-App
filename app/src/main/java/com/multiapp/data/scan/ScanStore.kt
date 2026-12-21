@@ -83,7 +83,11 @@ object ScanStore {
     }.getOrNull()
 
     /** "Letzter Scan" (shortcut and widget): the last saved scan, a file path or a content URI. */
-    fun markLast(ctx: Context, where: String) { runCatching { File(root(ctx), "last.txt").writeText(where) } }
+    fun markLast(ctx: Context, where: String) {
+        runCatching { File(root(ctx), "last.txt").writeText(where) }
+        // the Scanner widget shows the last scan
+        com.multiapp.data.Widgets.requestUpdate(ctx, setOf(com.multiapp.data.Widgets.Kind.SCAN))
+    }
     fun last(ctx: Context): String? = runCatching { File(root(ctx), "last.txt").readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
 
     /** The scan pages go into the backup ZIP under this folder. */
