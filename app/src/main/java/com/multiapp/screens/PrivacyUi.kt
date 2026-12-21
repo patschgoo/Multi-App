@@ -35,6 +35,12 @@ fun PrivacySection() {
     val p = Store.prefs
     PrefSwitch("Tresor und gesperrte Notizen schützen", "Keine Bildschirmfotos, leere Vorschau in „Letzte Apps“. Nur solange ein Tresor-Inhalt oder eine entsperrte gesperrte Notiz zu sehen ist, sonst sind Bildschirmfotos überall möglich.",
         p.secureShots, def = com.multiapp.data.Prefs().secureShots) { setPrefs(p.copy(secureShots = it)) }
+    // features 21C: Zugangsdaten from the Tresor in other apps, off until switched on
+    val ctx = LocalContext.current
+    var dlg by remember { mutableStateOf(false) }
+    PrefValue("Autofill aus dem Tresor", if (com.multiapp.SafeAutofill.isOn(ctx)) "An" else "Aus",
+        "Zugangsdaten beim Anmelden in anderen Apps einsetzen, nach Fingerabdruck") { dlg = true }
+    if (dlg) SafeAutofillDialog { dlg = false }
 }
 
 /** Einstellungen › Hilfe und Über › Fehlerberichte (picked 19C): only on the phone, never sent. */

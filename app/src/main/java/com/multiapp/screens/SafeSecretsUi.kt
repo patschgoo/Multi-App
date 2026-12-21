@@ -1,0 +1,293 @@
+package com.multiapp.screens
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Password
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.multiapp.data.SafeSecrets
+import com.multiapp.ui.ConfirmDialog
+import com.multiapp.ui.rememberTicker
+import com.multiapp.ui.rs
+import com.multiapp.ui.toast
+
+/** A steady colour per name, for the letter square in front of a login or code. */
+private fun letterColor(s: String): Color {
+    val cs = listOf(0xFFD32F2F, 0xFFEF6C00, 0xFF1E66D0, 0xFF2E7D32, 0xFF6A1B9A, 0xFF00838F, 0xFF5D4037, 0xFF455A64)
+    return Color(cs[(s.lowercase().hashCode() and 0x7fffffff) % cs.size])
+}
+
+@Composable
+private fun Letter(name: String) {
+    Box(Modifier.size(40.dp).clip(rs(12)).background(letterColor(name)), contentAlignment = Alignment.Center) {
+        Text(name.trim().take(1).uppercase().ifBlank { "?" }, color = Color.White, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Zugangsdaten list (Tresor chip „Zugangsdaten“, features 21A). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SafeLogins(find: String?, onEdit: (SafeSecrets.Login) -> Unit) {
+    val ctx = LocalContext.current
+    val q = find?.trim().orEmpty()
+    val list = SafeSecrets.logins.filter { q.isEmpty() || it.site.contains(q, true) || it.user.contains(q, true) || it.url.contains(q, true) }
+        .sortedBy { it.site.lowercase() }
+    var del by remember { mutableStateOf<SafeSecrets.Login?>(null) }
+    if (list.isEmpty()) {
+        com.multiapp.ui.EmptyState(Icons.Rounded.Key, Color(0xFF5E35B1), if (q.isEmpty()) "Noch keine Zugangsdaten" else "Nichts gefunden",
+            if (q.isEmpty()) "Mit „Hinzufügen“ › „Zugangsdaten“ Benutzer und Passwort einer Seite oder App sicher ablegen." else "Kein Eintrag passt zu „$q“.")
+        return
+    }
+    LazyColumn(contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(list, key = { it.id }) { l ->
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()
+                    .clip(rs(16)).combinedClickable(onClick = { onEdit(l) }, onLongClick = { menu = true })) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Letter(l.site.ifBlank { l.user })
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(l.site.ifBlank { "Ohne Namen" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(listOf(l.user, "Passwort ••••••").filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        IconButton(onClick = { SafeSecrets.copySecret(ctx, l.pw) }) { Icon(Icons.Rounded.ContentCopy, "Passwort kopieren") }
+                    }
+                }
+                DropdownMenu(menu, { menu = false }) {
+                    if (l.user.isNotBlank()) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, text = { Text("Benutzer kopieren") },
+                        onClick = { menu = false; com.multiapp.ui.copyText(ctx, l.user, "Benutzer") })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Password, null) }, text = { Text("Passwort kopieren") },
+                        onClick = { menu = false; SafeSecrets.copySecret(ctx, l.pw) })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Edit, null) }, text = { Text("Bearbeiten") }, onClick = { menu = false; onEdit(l) })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Löschen") }, onClick = { menu = false; del = l })
+                }
+            }
+        }
+    }
+    del?.let { l ->
+        ConfirmDialog("Zugangsdaten löschen?", "„${l.site.ifBlank { l.user }}“ wird endgültig aus dem Tresor gelöscht.", onDismiss = { del = null }) {
+            SafeSecrets.remove(ctx, setOf(l.id), emptySet()); del = null
+        }
+    }
+}
+
+/** Bestätigungscodes (2FA, features 21B): 6-digit codes with a countdown ring, tap copies. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SafeCodes(find: String?, onScan: () -> Unit) {
+    val ctx = LocalContext.current
+    val q = find?.trim().orEmpty()
+    val list = SafeSecrets.codes.filter { q.isEmpty() || it.issuer.contains(q, true) || it.account.contains(q, true) }
+    val now = rememberTicker(1000L, list.isNotEmpty())
+    var del by remember { mutableStateOf<SafeSecrets.Code?>(null) }
+    if (list.isEmpty()) {
+        com.multiapp.ui.EmptyState(Icons.Rounded.QrCodeScanner, Color(0xFF5E35B1), if (q.isEmpty()) "Noch keine Bestätigungscodes" else "Nichts gefunden",
+            if (q.isEmpty()) "Auf der Webseite die Zwei-Faktor-Anmeldung mit einer Authenticator-App einschalten und den QR-Code hier einlesen. Alles bleibt offline im Tresor." else "Kein Code passt zu „$q“.",
+            action = if (q.isEmpty()) "QR scannen" else null, onAction = if (q.isEmpty()) onScan else null)
+        return
+    }
+    LazyColumn(contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(list, key = { it.id }) { c ->
+            var menu by remember { mutableStateOf(false) }
+            val code = SafeSecrets.code(c, now)
+            val left = SafeSecrets.secondsLeft(c, now)
+            Box {
+                Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clip(rs(16))
+                    .combinedClickable(onClick = { code?.let { SafeSecrets.copySecret(ctx, it, "Code kopiert") } }, onLongClick = { menu = true })) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Letter(c.issuer.ifBlank { c.account })
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(listOf(c.issuer, c.account).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(code?.let { it.chunked(3).joinToString(" ") } ?: "Schlüssel ungültig", fontSize = 26.sp, letterSpacing = 2.sp,
+                                fontFamily = FontFamily.Monospace, color = if (code == null) MaterialTheme.colorScheme.error else if (left <= 5) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                        }
+                        Box(contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(progress = { left / c.period.toFloat() }, modifier = Modifier.size(30.dp), strokeWidth = 3.dp)
+                            Text("$left", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, text = { Text("Code kopieren") },
+                        onClick = { menu = false; code?.let { SafeSecrets.copySecret(ctx, it, "Code kopiert") } })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Löschen") }, onClick = { menu = false; del = c })
+                }
+            }
+        }
+    }
+    del?.let { c ->
+        ConfirmDialog("Code löschen?", "Ohne diesen Code kommst du bei „${c.issuer.ifBlank { c.account }}“ vielleicht nicht mehr hinein. Schalte die Zwei-Faktor-Anmeldung dort vorher um.",
+            onDismiss = { del = null }) { SafeSecrets.remove(ctx, emptySet(), setOf(c.id)); del = null }
+    }
+}
+
+/** New or changed Zugangsdaten; the key button opens the generator. */
+@Composable
+fun LoginDialog(start: SafeSecrets.Login?, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var site by remember { mutableStateOf(start?.site.orEmpty()) }
+    var user by remember { mutableStateOf(start?.user.orEmpty()) }
+    var pw by remember { mutableStateOf(start?.pw.orEmpty()) }
+    var url by remember { mutableStateOf(start?.url.orEmpty()) }
+    var note by remember { mutableStateOf(start?.note.orEmpty()) }
+    var show by remember { mutableStateOf(false) }
+    var gen by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (start == null) "Neue Zugangsdaten" else "Zugangsdaten") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(site, { site = it }, label = { Text("Name (z. B. Sparkasse)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(user, { user = it }, label = { Text("Benutzer oder E-Mail") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                OutlinedTextField(pw, { pw = it }, label = { Text("Passwort") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        Row {
+                            IconButton(onClick = { show = !show }) { Icon(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (show) "Verbergen" else "Zeigen") }
+                            IconButton(onClick = { gen = true }) { Icon(Icons.Rounded.Password, "Passwort erzeugen") }
+                        }
+                    })
+                OutlinedTextField(url, { url = it }, label = { Text("Webseite oder App (für Autofill)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                OutlinedTextField(note, { note = it }, label = { Text("Notiz") }, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = (site.isNotBlank() || user.isNotBlank()) && pw.isNotEmpty(), onClick = {
+                SafeSecrets.put(ctx, SafeSecrets.Login(start?.id ?: 0L, site.trim(), user.trim(), pw, url.trim(), note.trim()))
+                toast(ctx, "Im Tresor gespeichert")
+                onDismiss()
+            }) { Text("Speichern") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+    if (gen) PasswordGenDialog(onUse = { pw = it; show = true; gen = false }) { gen = false }
+}
+
+/** „Passwort erzeugen“: length and kinds of characters; [onUse] null = only copy. */
+@Composable
+fun PasswordGenDialog(onUse: ((String) -> Unit)? = null, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var len by remember { mutableFloatStateOf(16f) }
+    var upper by remember { mutableStateOf(true) }
+    var digits by remember { mutableStateOf(true) }
+    var symbols by remember { mutableStateOf(true) }
+    var pw by remember { mutableStateOf(SafeSecrets.generate()) }
+    fun again() { pw = SafeSecrets.generate(len.toInt(), upper, digits, symbols) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Passwort erzeugen") },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(pw, Modifier.weight(1f), fontFamily = FontFamily.Monospace, fontSize = 18.sp)
+                    IconButton(onClick = { again() }) { Icon(Icons.Rounded.Refresh, "Neu") }
+                }
+                Text("Länge: ${len.toInt()}", style = MaterialTheme.typography.bodySmall)
+                Slider(len, { len = it; again() }, valueRange = 8f..40f, steps = 31)
+                listOf(Triple("Großbuchstaben", upper) { v: Boolean -> upper = v }, Triple("Ziffern", digits) { v: Boolean -> digits = v },
+                    Triple("Sonderzeichen", symbols) { v: Boolean -> symbols = v }).forEach { (t, on, set) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(on, { set(it); again() }); Text(t) }
+                }
+            }
+        },
+        confirmButton = {
+            if (onUse != null) TextButton(onClick = { onUse(pw) }) { Text("Übernehmen") }
+            else TextButton(onClick = { SafeSecrets.copySecret(ctx, pw); onDismiss() }) { Text("Kopieren") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(if (onUse != null) "Abbrechen" else "Schließen") } },
+    )
+}
+
+/** Starts the app's own QR scanner; an otpauth code goes straight (and only) into the Tresor. */
+fun scanCodeIntoSafe(ctx: android.content.Context) {
+    com.multiapp.data.QrScanner.result = null
+    com.multiapp.data.QrScanner.consumer = { raw ->
+        val c = SafeSecrets.parseOtpAuth(raw)
+        if (c == null) toast(ctx, "Das ist kein Code für die Zwei-Faktor-Anmeldung")
+        else if (!com.multiapp.data.Safe.open) toast(ctx, "Der Tresor ist zu, bitte noch einmal")
+        else if (SafeSecrets.codes.any { it.secret == c.secret }) toast(ctx, "Diesen Code gibt es schon")
+        else { SafeSecrets.putCode(ctx, c); toast(ctx, "Code für ${c.issuer} im Tresor") }
+    }
+    com.multiapp.data.QrScanner.scanning = true
+}
+
+/** Tresor › ⋮ › „Autofill in anderen Apps“ (features 21C): off until switched on. */
+@Composable
+fun SafeAutofillDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(com.multiapp.SafeAutofill.isOn(ctx)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Autofill in anderen Apps") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Beim Anmelden in anderen Apps und im Browser schlägt die Tastatur „Multi-App Tresor“ vor. Erst nach Fingerabdruck oder Tresor-Passwort werden Benutzer und Passwort eingesetzt. Nichts geht ins Internet.",
+                    style = MaterialTheme.typography.bodyMedium)
+                PrefSwitch("Autofill einschalten", if (on) "Android fragt einmal, ob Multi-App der Autofill-Dienst sein soll" else "Aus", on) { v ->
+                    com.multiapp.SafeAutofill.set(ctx, v); on = com.multiapp.SafeAutofill.isOn(ctx)
+                }
+                if (on && !com.multiapp.SafeAutofill.isChosen(ctx)) TextButton(onClick = { com.multiapp.SafeAutofill.openSystemChoice(ctx) }) { Text("Bei Android auswählen …") }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },
+    )
+}

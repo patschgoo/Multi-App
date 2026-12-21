@@ -131,6 +131,8 @@ object Safe {
     private var leftAt = 0L
 
     fun dir(ctx: Context) = File(ctx.filesDir, "tresor").apply { mkdirs() }
+    /** The open Tresor's key, for [SafeSecrets] (Zugangsdaten and Codes are encrypted with it). null = closed. */
+    internal fun key(): SecretKeySpec? = master
     /** Decrypted copies handed to other apps for viewing; emptied whenever the Tresor closes. */
     fun openDir(ctx: Context) = File(ctx.cacheDir, "tresor-open").apply { mkdirs() }
 
@@ -150,6 +152,7 @@ object Safe {
         master = SecretKeySpec(raw, "AES")
         items.clear()
         saveIndex(ctx)
+        SafeSecrets.load(ctx)
         open = true
     }
 
@@ -158,6 +161,7 @@ object Safe {
         val raw = Crypto.decrypt(pw, unb64(keyJson(ctx).getString("pw"))) ?: return false
         master = SecretKeySpec(raw, "AES")
         loadIndex(ctx)
+        SafeSecrets.load(ctx)
         open = true
         dropOld(ctx)
         return true
@@ -173,6 +177,7 @@ object Safe {
         master = null
         open = false
         items.clear()
+        SafeSecrets.clear()
         ctx?.let { c -> runCatching { openDir(c).listFiles()?.forEach { it.delete() } } }
     }
 
@@ -223,6 +228,7 @@ object Safe {
         val raw = c.doFinal(unb64(keyJson(ctx).getJSONObject("bio").getString("k")))
         master = SecretKeySpec(raw, "AES")
         loadIndex(ctx)
+        SafeSecrets.load(ctx)
         open = true
         dropOld(ctx)
         true
@@ -414,7 +420,7 @@ object Safe {
     private val BLOB = Regex("""\d+\.bin""")
 
     /** How many encrypted files the Tresor holds (0 = empty or no Tresor). Works while it is closed. */
-    fun fileCount(ctx: Context): Int = File(ctx.filesDir, "tresor").listFiles()?.count { it.isFile && BLOB.matches(it.name) } ?: 0
+    fun fileCount(ctx: Context): Int = File(ctx.filesDir, "tresor").listFiles()?.count { it.isFile && (BLOB.matches(it.name) || it.name == SafeSecrets.FILE) } ?: 0
 
     /** Size of all Tresor files on the phone (encrypted). */
     fun diskSize(ctx: Context): Long = File(ctx.filesDir, "tresor").listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L

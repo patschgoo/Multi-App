@@ -183,6 +183,12 @@ fun FilesPrefs() {
     PrefSwitch("Eigene Betrachter verwenden", "Bilder, Textdateien und Musik direkt in der App öffnen (aus = mit anderen Apps)", p.ownViewers, def = com.multiapp.data.Prefs().ownViewers) {
         setPrefs(p.copy(ownViewers = it))
     }
+    // features 19A: tabs above the folder path, each remembers its folder
+    val tabCtx = androidx.compose.ui.platform.LocalContext.current
+    var tabsOn by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.multiapp.data.FileTabs.isOn(tabCtx)) }
+    PrefSwitch("Tabs in Ordnern", "Mehrere Ordner offen halten, jeder Tab merkt sich seinen Ordner; „In Tab kopieren/verschieben“ in der Auswahl", tabsOn, def = true) {
+        com.multiapp.data.FileTabs.setOn(tabCtx, it); tabsOn = it
+    }
     if (p.bookmarks.isNotEmpty()) PrefValue("Lesezeichen", "${p.bookmarks.size} · alle entfernen") { setPrefs(p.copy(bookmarks = emptyList())) }
     PrefSwitch("Passwort- und Schlüsseldateien normal zeigen", "Aus: Dateien, die nach Passwörtern oder Schlüsseln aussehen, zeigen ein Schloss statt ihres Textes", p.showSensitive, def = com.multiapp.data.Prefs().showSensitive) {
         setPrefs(p.copy(showSensitive = it))
