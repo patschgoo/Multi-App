@@ -5,7 +5,7 @@
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg">
     <ImageView android:id="@+id/photo" android:layout_width="match_parent" android:layout_height="match_parent"
         android:scaleType="centerCrop" android:contentDescription="Foto" />
-    <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom"
+    <TextView android:id="@+id/caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom"
         android:padding="10dp" android:textColor="#FFFFFFFF" android:textSize="12sp" android:maxLines="1" android:ellipsize="end"
         android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDy="1" />
 </FrameLayout>
