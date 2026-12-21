@@ -15,6 +15,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -333,8 +336,19 @@ private fun AlarmsTab(color: Color, selected: Set<Long>, onToggle: (Long) -> Uni
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = if (cards) 14.dp else 0.dp, end = if (cards) 14.dp else 0.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(if (cards) 10.dp else 0.dp)) {
         item { Box(Modifier.padding(horizontal = if (cards) 0.dp else 14.dp)) { PermissionHints() } }
+        val look = com.multiapp.data.Store.prefs.alarmView
         val up = Clock.upcoming(LocalDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneId.systemDefault()))
-        if (up != null) item {
+        if (up != null && look == 1) item(key = "next") {
+            // picked screens 8A: the next alarm as a tonal card with the time left
+            val ms = up.second.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            Surface(shape = rs(16), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = if (cards) 0.dp else 14.dp)) {
+                Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.NotificationsActive, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Text(up.second.format(fShortDay) + ". " + up.second.toLocalTime().toString().take(5) + " · " + Clock.inText(ms - now),
+                        Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+            }
+        } else if (up != null) item {
             val ms = up.second.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
             Text("Nächster Wecker: " + up.second.format(fShortDay) + ". " + up.second.toLocalTime().toString().take(5) + " · " + Clock.inText(ms - now),
                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = if (cards) 4.dp else 18.dp, vertical = if (cards) 0.dp else 6.dp))
@@ -342,7 +356,18 @@ private fun AlarmsTab(color: Color, selected: Set<Long>, onToggle: (Long) -> Uni
         if (sorted.isEmpty()) item {
             EmptyState(Icons.Rounded.Alarm, color, "Keine Wecker", "Tippe auf +, um einen Wecker zu stellen. Er klingelt auch im Lautlos-Modus.")
         }
-        items(sorted, key = { it.id }) { a ->
+        if (look == 3) items(sorted.chunked(2), key = { it.first().id }) { pair ->
+            // picked screens 8C: two per row, days as small dots
+            Row(Modifier.fillMaxWidth().padding(horizontal = if (cards) 0.dp else 14.dp, vertical = if (cards) 0.dp else 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { a -> AlarmTile(a, color, a.id in selected, selected.isNotEmpty(), onToggle, onEdit, Modifier.weight(1f)) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        } else items(sorted, key = { it.id }) { a ->
+            if (look == 1 || look == 2) {
+                Box(Modifier.listMove(this)) {
+                    AlarmRowLook(a, look, color, a.id in selected, selected.isNotEmpty(), cards, onToggle, onEdit)
+                }
+            } else {
             val next = Clock.next(a)
             val on = a.id in selected
             Box(Modifier.listMove(this)) {
@@ -373,6 +398,99 @@ private fun AlarmsTab(color: Color, selected: Set<Long>, onToggle: (Long) -> Uni
                     })
                 }
             }
+            }
+            }
+        }
+    }
+}
+
+/** Switching an alarm on or off, as the card's switch does. */
+private fun setAlarmOn(ctx: android.content.Context, a: Alarm, on: Boolean) {
+    val upd = a.copy(on = on, snoozeUntil = null, skip = null, date = if (on && a.date != null && a.date < LocalDate.now().toEpochDay()) null else a.date)
+    Clock.upsert(ctx, upd)
+    if (on) Clock.nextMillis(upd)?.let { toast(ctx, "Wecker klingelt " + Clock.inText(it - System.currentTimeMillis())) }
+}
+
+private val DAY_LETTERS = listOf("M", "D", "M", "D", "F", "S", "S")
+
+/** Wecker-Ansicht 1 (weekday circles you can tap) and 2 (compact 64 dp rows). */
+@Composable
+private fun AlarmRowLook(a: Alarm, look: Int, color: Color, on: Boolean, selecting: Boolean, cards: Boolean,
+                         onToggle: (Long) -> Unit, onEdit: (Alarm) -> Unit) {
+    val ctx = LocalContext.current
+    com.multiapp.ui.ThingSurface(on, color = if (on) MaterialTheme.colorScheme.secondaryContainer else if (cards) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent,
+        modifier = Modifier.alpha(if (a.on || on) 1f else 0.55f)
+            .combinedClickable(onLongClick = { onToggle(a.id) }) { if (selecting) onToggle(a.id) else onEdit(a) }) {
+        if (look == 2) Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(a.time, Modifier.width(86.dp), fontSize = 28.sp, fontWeight = FontWeight.Light)
+            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                if (a.label.isNotBlank()) Text(a.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(shortDays(a), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            if (selecting) com.multiapp.ui.SelCircle(on, Modifier.padding(start = 10.dp)) else Switch(a.on, { setAlarmOn(ctx, a, it) })
+        } else Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(a.time, fontSize = 40.sp, fontWeight = FontWeight.Light)
+                Text(a.label, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (selecting) com.multiapp.ui.SelCircle(on, Modifier.padding(start = 10.dp)) else Switch(a.on, { setAlarmOn(ctx, a, it) })
+            }
+            if (a.date != null || a.noHolidays) Text(buildList {
+                if (a.date != null) add(Clock.daysLabel(a))
+                if (a.noHolidays) add("nicht an Feiertagen")
+            }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (a.date == null) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                DAY_LETTERS.forEachIndexed { i, l ->
+                    val d = i + 1
+                    val act = d in a.days
+                    Box(Modifier.size(28.dp).clip(CircleShape)
+                        .background(if (act) color else Color.Transparent)
+                        .border(if (act) 0.dp else 1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                        .clickable(enabled = !selecting) {
+                            // tap a day to switch it directly (picked screens 8A)
+                            val days = if (act) a.days - d else a.days + d
+                            Clock.upsert(ctx, a.copy(days = days, skip = null, snoozeUntil = null))
+                        }
+                        .semantics { contentDescription = DOW_LONG[i] + if (act) ", an" else ", aus" },
+                        contentAlignment = Alignment.Center) {
+                        Text(l, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium,
+                            color = if (act) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val DOW_LONG = listOf("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
+
+/** „Mo–Fr“, „Sa, So“, „Täglich“ … for the compact looks. */
+private fun shortDays(a: Alarm): String {
+    val n = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+    val d = a.days.sorted()
+    return when {
+        a.date != null || d.isEmpty() -> Clock.daysLabel(a)
+        d.size == 7 -> "Täglich"
+        d.size >= 3 && d.last() - d.first() == d.size - 1 -> n[d.first() - 1] + "–" + n[d.last() - 1]
+        else -> d.joinToString(", ") { n[it - 1] }
+    }
+}
+
+/** Wecker-Ansicht 3: two per row, days as small dots. */
+@Composable
+private fun AlarmTile(a: Alarm, color: Color, on: Boolean, selecting: Boolean, onToggle: (Long) -> Unit, onEdit: (Alarm) -> Unit, modifier: Modifier) {
+    val ctx = LocalContext.current
+    Surface(shape = rs(20), color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.height(110.dp).alpha(if (a.on || on) 1f else 0.55f).clip(rs(20))
+            .combinedClickable(onLongClick = { onToggle(a.id) }) { if (selecting) onToggle(a.id) else onEdit(a) }) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(a.time, fontSize = 32.sp, fontWeight = FontWeight.Light, maxLines = 1)
+            Text(a.label.ifBlank { shortDays(a) }, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (1..7).forEach { d -> Box(Modifier.size(6.dp).clip(CircleShape).background(if (d in a.days) color else MaterialTheme.colorScheme.outlineVariant)) }
+                }
+                if (selecting) com.multiapp.ui.SelCircle(on) else Switch(a.on, { setAlarmOn(ctx, a, it) }, Modifier.height(28.dp))
             }
         }
     }
@@ -1030,6 +1148,9 @@ private fun ClockSettings(onClose: () -> Unit) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Uhr-Einstellungen", style = MaterialTheme.typography.titleLarge)
+            ChoiceRow("Wecker-Ansicht", listOf(1 to "Wochentage", 0 to "Karten", 2 to "Kompakt", 3 to "2 pro Reihe"), com.multiapp.data.Store.prefs.alarmView) {
+                com.multiapp.data.Store.prefs = com.multiapp.data.Store.prefs.copy(alarmView = it); com.multiapp.data.Store.save()
+            }
             ChoiceRow("Schlummern", listOf(5, 10, 15, 20, 30).map { it to "$it Min." }, Clock.snoozeMin) { Clock.snoozeMin = it; save() }
             ChoiceRow("Wecker verstummt nach", listOf(5, 10, 15, 30, 0).map { it to if (it == 0) "Nie" else "$it Min." }, Clock.silenceMin) { Clock.silenceMin = it; save() }
             ChoiceRow("Lautstärketasten beim Klingeln", listOf(0 to "Nichts", 1 to "Schlummern", 2 to "Ausschalten"), Clock.volumeKeys) { Clock.volumeKeys = it; save() }

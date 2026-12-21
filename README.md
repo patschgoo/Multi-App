@@ -281,6 +281,7 @@ Alarms, world clock, timers and stopwatch in one place, all offline.
 - A notice two hours before lets you skip just this one. Alarms that ring too long stop by themselves and leave a "missed" note.
 - Alarms ring after a restart even before the phone is unlocked. ⋮ › "Wecker zuverlässig?" checks notifications, full-screen alarms, exact alarms and battery optimisation (with "Ausnehmen") and gives the autostart hint for Samsung, Xiaomi, Huawei, Oppo/OnePlus and vivo; when the first alarm is set and something is missing, the app asks once.
 - **Export and import** all alarms as a JSON file; they are also in the normal backup and the "Neues Handy" file.
+- **Wecker-Ansicht** (Uhr settings): Wochentage (default: seven day circles per alarm, tap one to switch that day on or off, off alarms faded, a "Nächster Wecker" card with the time left), Karten (the old cards), Kompakt (64 dp rows, days as "Mo–Fr") or 2 pro Reihe (days as dots).
 - **World clock** for any number of places (offline list of cities plus every time zone), digital or analog, with "Zuhause" while you travel.
 - **Timers**: several at once, typed like a microwave or picked from quick buttons, with names, pause and +1 min, also from the notification.
 - **Stopwatch** with laps (fastest green, slowest red), share the laps or save them as CSV. Keeps running when the app is closed.
@@ -322,6 +323,7 @@ Everyday tools for PDFs and pictures, all on the phone.
 - **Messen:** spirit level (flat or on its edge, set your own zero), on-screen ruler in cm and inches, compass, and a magnifier with zoom, light and freeze.
 - **Lautstärke:** sound level in dB from the microphone with min, average, max and a graph (asks for the microphone first; nothing is recorded).
 - **Arrange:** long-press a card to hide it or move it, or use Einstellungen › Werkzeuge. "Nach Nutzung sortieren" still works and asks before a manual move turns it off.
+- **Werkzeug-Listen** (Einstellungen › Werkzeuge): the PDF tools as Kompakt gruppiert (default: Zusammenstellen, Bearbeiten, Umwandeln, last used tool marked), groups two per row, three per row, or the old list with a sentence. Long-press a tool to see what it does.
 
 </details>
 
@@ -358,6 +360,7 @@ All photos and videos on the phone, offline, like Google Gallery.
 - **Papierkorb:** Android's own, 30 days, restore or delete for good, empty it.
 - **For other apps:** the camera's preview (and any app that opens a photo or video) can open Multi-App Galerie; pick „Immer“ to make it the standard. Other apps can also edit or choose photos through it. Whether the camera lets you choose depends on the camera app (Samsung's always opens its own gallery).
 - **Fotos or Alben first:** ⋮ › Galerie-Einstellungen › „Beim Öffnen zeigen“ (Fotos, Alben or the one you used last).
+- **Viewer:** fading gradient bars, drag a picture down to close it (it shrinks as you drag); Galerie-Einstellungen › Betrachter picks a thumbnail strip above the actions (default) or a thin position line.
 - With „Medien verwalten“ (Android 12+) or all-files access, Android doesn't ask each time you trash or move.
 
 </details>

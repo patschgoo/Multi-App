@@ -935,6 +935,15 @@ fun GallerySettingsDialog(onDismiss: () -> Unit) {
                     androidx.compose.material3.Switch(Store.prefs.galVideoRow, { Store.prefs = Store.prefs.copy(galVideoRow = it); Store.save() })
                 }
                 Spacer(Modifier.height(8.dp))
+                Text("Betrachter", style = MaterialTheme.typography.titleSmall)
+                Text("Fotostreifen: kleine Vorschauen über den Knöpfen. Positionslinie: nur eine dünne Linie unten. Nach unten ziehen schließt bei beiden.", style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Fotostreifen", "Positionslinie").forEachIndexed { i, t ->
+                        FilterChip(Store.prefs.viewerStyle == i, { Store.prefs = Store.prefs.copy(viewerStyle = i); Store.save() },
+                            { Text(t, maxLines = 1) }, modifier = Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 Text("Als Standard-Galerie", style = MaterialTheme.typography.titleSmall)
                 Text("Öffne die Kamera, tippe auf das kleine Vorschaubild und wähle „Multi-App Galerie“ und dann „Immer“. " +
                     "Fotos und Videos aus anderen Apps öffnen sich dann auch hier. Ob das geht, entscheidet die Kamera-App: " +

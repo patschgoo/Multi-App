@@ -135,6 +135,14 @@ data class Prefs(
     val catAsFiles: Set<String> = emptySet(),
     /** Galerie: videos as a row of wide previews above the photos (under „Alle“) */
     val galVideoRow: Boolean = false,
+    // screens w9: Wecker-Ansicht 0 Karten (wie bisher), 1 Wochentage (Standard), 2 Kompakt, 3 Zwei pro Reihe
+    val alarmView: Int = 1,
+    /** Galerie-Betrachter: 0 Fotostreifen (Standard), 1 nur Positionslinie */
+    val viewerStyle: Int = 0,
+    /** Werkzeug-Listen (PDF, Bilder, Text, Videos): 0 Liste wie bisher, 1 Gruppen 2 pro Reihe, 2 kompakt gruppiert (Standard), 3 drei pro Reihe */
+    val toolList: Int = 2,
+    /** zuletzt benutztes Werkzeug je Werkzeug-Seite ("PDF" -> Titel) */
+    val toolLast: Map<String, String> = emptyMap(),
     /** Dateien › Groß as blocks by kind instead of size bars */
     val largeBlocks: Boolean = false,
     /** Dateien › Papierkorb as a grid of previews instead of the list by day */
@@ -214,7 +222,9 @@ data class Prefs(
         .put("coverWeb", coverWeb).put("coverWebOk", coverWebOk).put("bookPics", bookPics).put("chapterPic", chapterPic)
         .put("catBackStart", catBackStart).put("catSort", catSort).put("catDesc", catDesc).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("calcMem", calcMem).put("showSensitive", showSensitive).put("secureShots", secureShots)
         .put("scan", scan.toJson())
-        .put("catAsFiles", JSONArray(catAsFiles.toList())).put("galVideoRow", galVideoRow).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
+        .put("catAsFiles", JSONArray(catAsFiles.toList())).put("galVideoRow", galVideoRow)
+        .put("alarmView", alarmView).put("viewerStyle", viewerStyle).put("toolList", toolList)
+        .put("toolLast", JSONObject().also { o -> toolLast.forEach { (k, v) -> o.put(k, v) } }).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
         .put("shotApps", shotApps).put("shotIcon", shotIcon).put("shotSeen", shotSeen).put("shotRead", shotRead).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
         .put("filesParts", JSONArray(filesParts)).put("filesTiles", JSONArray(filesTiles)).put("filesHidden", JSONArray(filesHidden.toList()))
         .put("filesPerRow", filesPerRow).put("filesTools", filesTools).put("filesRecent", filesRecent).put("filesCounts", filesCounts).put("filesCompact", filesCompact)
@@ -301,6 +311,10 @@ data class Prefs(
                 scan = com.multiapp.data.scan.ScanSet.from(o.optJSONObject("scan")),
                 catAsFiles = o.optJSONArray("catAsFiles")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: d.catAsFiles,
                 galVideoRow = o.optBoolean("galVideoRow", d.galVideoRow),
+                alarmView = o.optInt("alarmView", d.alarmView).coerceIn(0, 3),
+                viewerStyle = o.optInt("viewerStyle", d.viewerStyle).coerceIn(0, 1),
+                toolList = o.optInt("toolList", d.toolList).coerceIn(0, 3),
+                toolLast = o.optJSONObject("toolLast")?.let { a -> a.keys().asSequence().associateWith { a.optString(it) } } ?: d.toolLast,
                 largeBlocks = o.optBoolean("largeBlocks", d.largeBlocks),
                 trashGrid = o.optBoolean("trashGrid", d.trashGrid),
                 shotApps = o.optBoolean("shotApps", d.shotApps),

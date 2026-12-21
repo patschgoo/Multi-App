@@ -8,6 +8,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -120,22 +123,46 @@ fun GalleryViewer(
     var info by remember { mutableStateOf(false) }
     var slideshow by remember { mutableStateOf(false) }
     var favTick by remember { mutableIntStateOf(0) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     BackHandler { onClose() }
     LaunchedEffect(slideshow) {
         while (slideshow) { delay(3500); pager.animateScrollToPage((pager.currentPage + 1) % items.size) }
     }
     val cur = items.getOrNull(pager.currentPage) ?: items.first()
     val known = cur.id >= 0
+    // Galerie-Einstellungen › Betrachter (picked screens 9): 0 photo strip (standard), 1 thin position line
+    val look = com.multiapp.data.Store.prefs.viewerStyle
+    // drag down to close (both looks): the photo follows the finger and shrinks, the black fades
+    var dragY by remember { mutableFloatStateOf(0f) }
+    var height by remember { mutableIntStateOf(1) }
+    val closeAt = with(androidx.compose.ui.platform.LocalDensity.current) { 120.dp.toPx() }
+    val dragScope = androidx.compose.runtime.rememberCoroutineScope()
+    val dragK = (dragY / height.coerceAtLeast(1)).coerceIn(0f, 1f)
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), key = { items.getOrNull(it)?.uri?.toString() ?: it }) { page ->
+    Box(Modifier.fillMaxSize().onSizeChanged { height = it.height }.background(Color.Black.copy(alpha = 1f - dragK * 0.8f))
+        .pointerInput(Unit) {
+            detectVerticalDragGestures(
+                onDragEnd = {
+                    if (dragY > closeAt) onClose()
+                    else { val y0 = dragY; dragScope.launch { androidx.compose.animation.core.animate(y0, 0f, animationSpec = androidx.compose.animation.core.tween(180)) { v, _ -> dragY = v } } }
+                },
+                onDragCancel = { dragY = 0f },
+            ) { ch, dy -> if (dy > 0 || dragY > 0) { dragY = (dragY + dy).coerceAtLeast(0f); ch.consume() } }
+        }) {
+        HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer {
+            val k = 1f - dragK * 0.35f
+            scaleX = k; scaleY = k; translationY = dragY * 0.6f
+            if (dragY > 0f) { clip = true; shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp) }
+        }, key = { items.getOrNull(it)?.uri?.toString() ?: it }) { page ->
             val m = items[page]
             if (m.video) VideoPage(m, active = page == pager.currentPage, chrome = chrome) { chrome = !chrome }
             else ZoomImage(m) { chrome = !chrome }
         }
         // bars fade in and out (150 ms) instead of popping
-        androidx.compose.animation.AnimatedVisibility(chrome, Modifier.fillMaxSize(), enter = com.multiapp.ui.fadeEnter(), exit = com.multiapp.ui.fadeExit()) { Box(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .5f)).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.animation.AnimatedVisibility(chrome && dragY == 0f, Modifier.fillMaxSize(), enter = com.multiapp.ui.fadeEnter(), exit = com.multiapp.ui.fadeExit()) { Box(Modifier.fillMaxSize()) {
+            // soft gradients instead of flat black bars (picked screens 9)
+            Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .6f), Color.Transparent)))
+                .statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 28.dp), verticalAlignment = Alignment.Top) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück", tint = Color.White) }
                 Column(Modifier.weight(1f)) {
                     if (cur.time > 0) {
@@ -160,18 +187,52 @@ fun GalleryViewer(
                     }
                 }
             }
-            if (!secure) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .5f)).navigationBarsPadding().padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly) {
-                ViewerAction(Icons.Rounded.Share, "Teilen") { Gallery.share(ctx, listOf(cur)) }
-                if (onEdit != null) ViewerAction(if (cur.video) Icons.Rounded.ContentCut else Icons.Rounded.Edit, if (cur.video) "Kürzen" else "Bearbeiten") { onEdit(cur) }
-                if (cur.video) ViewerAction(Icons.Rounded.Gif, "Als GIF") { VideoStudio.open(listOf(cur), "gif") }
-                ViewerAction(Icons.Rounded.Info, "Info") { info = true }
-                if (onTrash != null && known) ViewerAction(Icons.Rounded.Delete, "Papierkorb") { onTrash(cur) }
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .7f))))
+                .navigationBarsPadding().padding(top = 36.dp, bottom = 4.dp)) {
+                if (look == 0 && items.size > 1) ThumbStrip(items, pager.currentPage) { i -> scope.launch { pager.animateScrollToPage(i) } }
+                if (!secure) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    ViewerAction(Icons.Rounded.Share, "Teilen") { Gallery.share(ctx, listOf(cur)) }
+                    if (onEdit != null) ViewerAction(if (cur.video) Icons.Rounded.ContentCut else Icons.Rounded.Edit, if (cur.video) "Kürzen" else "Bearbeiten") { onEdit(cur) }
+                    if (cur.video) ViewerAction(Icons.Rounded.Gif, "Als GIF") { VideoStudio.open(listOf(cur), "gif") }
+                    ViewerAction(Icons.Rounded.Info, "Info") { info = true }
+                    if (onTrash != null && known) ViewerAction(Icons.Rounded.Delete, "Papierkorb") { onTrash(cur) }
+                }
+                if (look == 1 && items.size > 1) Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(2.dp).background(Color.White.copy(alpha = .2f))) {
+                    // thin line: where you are in the row of photos
+                    val w = (1f / items.size).coerceAtLeast(0.03f)
+                    val cp = pager.currentPage
+                    Box(Modifier.fillMaxWidth(w).height(2.dp).graphicsLayer {
+                        translationX = size.width * (1f / w - 1f) * cp / (items.size - 1).coerceAtLeast(1)
+                    }.background(Color.White))
+                }
             }
         } }
     }
     if (info) ModalBottomSheet(onDismissRequest = { info = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
         MediaInfo(cur)
+    }
+}
+
+/** Row of small photos above the buttons, following the pager; the current one is bigger with a white edge (picked screens 9A). */
+@Composable
+private fun ThumbStrip(list: List<Media>, current: Int, onPick: (Int) -> Unit) {
+    val ctx = LocalContext.current
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(current) { runCatching { state.animateScrollToItem((current - 3).coerceAtLeast(0)) } }
+    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth().height(60.dp).padding(bottom = 4.dp), state = state,
+        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
+        items(list.size, key = { list[it].uri.toString() }) { i ->
+            val m = list[i]
+            val sel = i == current
+            val bmp by produceState(Gallery.cachedThumb(m), m) { if (value == null) value = withContext(Dispatchers.IO) { runCatching { Gallery.thumb(ctx, m) }.getOrNull() } }
+            Box(Modifier.padding(horizontal = if (sel) 4.dp else 0.dp).size(if (sel) 56.dp else 44.dp).clip(com.multiapp.ui.rs(6))
+                .then(if (sel) Modifier.border(2.dp, Color.White, com.multiapp.ui.rs(6)) else Modifier)
+                .background(Color.White.copy(alpha = .12f)).clickable { onPick(i) }) {
+                bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            }
+        }
     }
 }
 

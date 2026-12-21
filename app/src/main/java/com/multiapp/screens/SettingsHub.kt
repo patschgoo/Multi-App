@@ -141,7 +141,7 @@ private val groups: List<SetGroup> = listOf(
     SetGroup("tools", "Werkzeuge", Icons.Rounded.Handyman, Color(0xFFC2185B), "werkzeuge",
         listOf("Werkzeuge anpassen", "Karten", "Ausblenden", "Reihenfolge", "PDF", "Bilder", "Videos", "Text", "QR erstellen", "Messen", "Lautstärke"),
         summary = { val n = Store.prefs.toolsHidden.size; "${ToolPart.entries.size - n} Karten" + if (n > 0) " · $n ausgeblendet" else "" },
-        content = { Section("Werkzeuge") { ToolsLayoutPref(); ByUseSwitch(com.multiapp.data.ByUse.TOOLS, onText = "Meistgenutzte Karten oben.") } }),
+        content = { Section("Werkzeuge") { ToolsLayoutPref(); ByUseSwitch(com.multiapp.data.ByUse.TOOLS, onText = "Meistgenutzte Karten oben."); Spacer(Modifier.height(8.dp)); ToolListLookPicker() } }),
     SetGroup("feel", "Bedienung", Icons.Rounded.TouchApp, Color(0xFFC2185B), "einstellungen",
         listOf("Animationen", "Vibration", "Wischen zwischen Bereichen", "Konfetti", "Zurück", "Zurück-Geste", "Reiter", "Tabs",
             "Nach Nutzung sortieren", "Meistgenutzt", "Anheften", "Umrechner", "Werkzeuge", "Vorlagen", "Kacheln", "Plus-Menü"),
