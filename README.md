@@ -62,7 +62,7 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="#user-content-voice"><b>🎙️ Voice</b></a><br><sub>Speak to add and dictate, have notes and your day read aloud. Offline, off until you switch it on.</sub></td>
-    <td width="50%" valign="top"><a href="#user-content-extras"><b>🧩 Widgets and lock</b></a><br><sub>Home screen widgets, quick tiles and an optional lock.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-extras"><b>🧩 Widgets and lock</b></a><br><sub>19 home screen widgets, each in its own look, quick tiles and an optional lock.</sub></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="#user-content-tools"><b>🛠️ Werkzeuge</b></a><br><sub>PDF merge, split, sign, forms, compress, password, picture and video tools, scanner and an in-app QR scanner.</sub></td>
@@ -507,10 +507,12 @@ Speak instead of typing, and let the app read to you. Everything runs on the pho
 <a name="extras"></a>
 <br>
 
+<p align="center"><img src="docs/readme/widgets.png" width="420" alt="All 19 widgets"> <img src="docs/readme/widget-list.png" width="200" alt="The phone's widget list shows each widget with example content"></p>
+
 Small things that make daily use quicker and safer.
 
 - Optional lock for the whole app or only notes, with fingerprint or password. While locked, widgets, the Heute card, reminders and the recent-apps preview show no content. "Passwort vergessen?" unlocks with the phone's own screen lock.
-- Widgets (19): Heute (tap events, tick tasks, countdown), Heute + Woche, Mein Tag / any list (with due times), a scrolling task list with +, a 1×1 „Aufgabe“, Termine, Monat, Woche, Schnelle Notiz (each widget its own note, checklists tickable; a note can also be pinned in the status bar), Notizliste, Gewohnheiten, Musik, Uhr (digital, analog or big), Scanner (with a picture of the last scan), Lesezeichen (icons or text, chosen folders), Countdown, Timer and stopwatch, Fotorahmen (a photo a day from an album) and Schnellstart (up to 8 buttons). The phone's widget list shows every widget with example content. Every widget can have its own look (hold it › settings): Glas (default), filled, no background, outline or wallpaper colours, opacity (also on Android 10/11), colours, light/dark, text size and corners. Music also shows in Android Auto (playlists, albums, artists). Quick settings tiles: new note, new task, calculator, scanner, QR code and (when switched on) Sprechen. Also "PC-Zugriff" and "WLAN-Übertragung" as switches that show the address while on, and "Timer" that starts the length used last.
+- Widgets (19): Heute (tap events, tick tasks, countdown), Heute + Woche, Mein Tag / any list (with due times), a scrolling task list with +, a 1×1 „Aufgabe“, Termine, Monat, Woche, Schnelle Notiz (each widget its own note, checklists tickable; a note can also be pinned in the status bar), Notizliste, Gewohnheiten, Musik, Uhr (digital, analog or big), Scanner (with a picture of the last scan), Lesezeichen (icons or text, chosen folders), Countdown, Timer and stopwatch, Fotorahmen (a photo a day from an album) and Schnellstart (up to 8 buttons). The phone's widget list shows every widget with example content. When placed, a widget asks what to show (list, note, album, folders, buttons, date) and how it should look. Every widget can have its own look (hold it › settings): Glas (default), filled, no background, outline or wallpaper colours, opacity (also on Android 10/11), colours, light/dark, text size and corners. Music also shows in Android Auto (playlists, albums, artists). Quick settings tiles: new note, new task, calculator, scanner, QR code and (when switched on) Sprechen. Also "PC-Zugriff" and "WLAN-Übertragung" as switches that show the address while on, and "Timer" that starts the length used last.
 
 </details>
 
