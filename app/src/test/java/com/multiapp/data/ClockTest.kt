@@ -58,4 +58,60 @@ class ClockTest {
         assertEquals("Werktags", Clock.daysLabel(a(7, 0, setOf(1, 2, 3, 4, 5))))
         assertEquals("Mo, Mi", Clock.daysLabel(a(7, 0, setOf(1, 3))))
     }
+
+    // features 12: other repeat types through Clock.next (skip, holidays, Urlaub, summer time)
+    @Test fun repeatTypes() {
+        val noAway: (LocalDate) -> Boolean = { false }
+        val start = LocalDate.of(2026, 12, 14).toEpochDay() // Monday, the week before
+        // Mo every 2 weeks from the week of 14.12. → not 21.12., but 28.12.
+        val w = a(6, 0, setOf(1)).copy(repeat = AlarmRepeat.WEEKS, every = 2, from = start)
+        assertEquals(LocalDateTime.of(2026, 12, 28, 6, 0), Clock.next(w, now, noHol, noAway))
+        // skip 28.12. → 11.01.
+        assertEquals(LocalDateTime.of(2027, 1, 11, 6, 0),
+            Clock.next(w.copy(skip = LocalDate.of(2026, 12, 28).toEpochDay()), now, noHol, noAway))
+        // every 3 days from Mon 14.12.: 17.12. 20:00 has passed (now is 20:00) → 20.12.
+        val d3 = a(20, 0).copy(repeat = AlarmRepeat.DAYS, every = 3, from = start)
+        assertEquals(LocalDateTime.of(2026, 12, 20, 20, 0), Clock.next(d3, now, noHol, noAway))
+        // Urlaub on 20.12. → 23.12.
+        assertEquals(LocalDateTime.of(2026, 12, 23, 20, 0),
+            Clock.next(d3.copy(noVacation = true), now, noHol) { it == LocalDate.of(2026, 12, 20) })
+        // shifts 2 Früh (5:00) · 2 Spät (13:00) · 1 frei from Mon 14.12.: 17.12. Spät (passed at 20:00), 18.12. frei, 19.12. Früh
+        val sh = a(6, 0).copy(repeat = AlarmRepeat.SHIFTS, from = start, shifts = listOf(
+            AlarmRepeat.Shift("Früh", 2, 5 * 60), AlarmRepeat.Shift("Spät", 2, 13 * 60), AlarmRepeat.Shift("frei", 1, off = true)))
+        assertEquals(LocalDateTime.of(2026, 12, 19, 5, 0), Clock.next(sh, now, noHol, noAway))
+        assertEquals(LocalDateTime.of(2026, 12, 17, 13, 0), Clock.next(sh, LocalDateTime.of(2026, 12, 17, 6, 0), noHol, noAway))
+        // holiday on 19.12. → 20.12. Früh
+        assertEquals(LocalDateTime.of(2026, 12, 20, 5, 0),
+            Clock.next(sh.copy(noHolidays = true), now, { it == LocalDate.of(2026, 12, 19) }, noAway))
+        // all free: never; a repeating type never counts as once
+        assertNull(Clock.next(sh.copy(shifts = listOf(AlarmRepeat.Shift("frei", 3, off = true))), now, noHol, noAway))
+        assertEquals(false, d3.once)
+        assertEquals(true, a(7, 0).once)
+        // a stored date is ignored by other repeat types
+        assertEquals(LocalDateTime.of(2026, 12, 20, 20, 0), Clock.next(d3.copy(date = LocalDate.of(2027, 5, 1).toEpochDay()), now, noHol, noAway))
+    }
+
+    @Test fun summerTime() {
+        val berlin = java.time.ZoneId.of("Europe/Berlin")
+        // every 2 days from Fri 26.03.2027; Sun 28.03. 02:30 does not exist → rings 03:30 summer time (01:30 UTC)
+        val x = a(2, 30).copy(repeat = AlarmRepeat.DAYS, every = 2, from = LocalDate.of(2027, 3, 26).toEpochDay())
+        val ms = Clock.nextMillis(x, LocalDateTime.of(2027, 3, 27, 12, 0), berlin)
+        assertEquals(java.time.Instant.parse("2027-03-28T01:30:00Z").toEpochMilli(), ms)
+        // the local time stays 05:30 across the change for a weekly-type alarm
+        val y = a(5, 30, setOf(1)).copy(repeat = AlarmRepeat.WEEKS, every = 1, from = LocalDate.of(2027, 3, 22).toEpochDay())
+        assertEquals(java.time.Instant.parse("2027-03-29T03:30:00Z").toEpochMilli(), Clock.nextMillis(y, LocalDateTime.of(2027, 3, 26, 12, 0), berlin))
+    }
+
+    @Test fun repeatJsonRoundTripAndOldFiles() {
+        val sh = Alarm(5, 6, 0, repeat = AlarmRepeat.SHIFTS, from = LocalDate.of(2026, 12, 14).toEpochDay(),
+            shifts = listOf(AlarmRepeat.Shift("Früh", 3, 330), AlarmRepeat.Shift("frei", 2, off = true)))
+        assertEquals(sh, Alarm.fromJson(org.json.JSONObject(sh.toJson().toString())))
+        val w = Alarm(6, 6, 0, setOf(1, 3), repeat = AlarmRepeat.WEEKS, every = 3, from = 20000L)
+        assertEquals(w, Alarm.fromJson(org.json.JSONObject(w.toJson().toString())))
+        // an alarm saved by an older version has none of the new keys
+        val old = Alarm.fromJson(org.json.JSONObject("""{"id":7,"hour":7,"minute":15,"days":[1,2]}"""))!!
+        assertEquals(AlarmRepeat.WEEKDAYS, old.repeat)
+        assertEquals(setOf(1, 2), old.days)
+        assertEquals(false, old.toJson().has("repeat"))
+    }
 }

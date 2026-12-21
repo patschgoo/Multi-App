@@ -184,7 +184,7 @@ object ClockAlarms {
                 (if (at.toLocalDate() != LocalDate.now()) " (morgen)" else ""))
             .setContentIntent(openPi(ctx, "tab:0"))
             .setAutoCancel(true)
-            .addAction(0, if (a.days.isEmpty() && a.date == null) "Ausschalten" else "Nur diesmal überspringen",
+            .addAction(0, if (a.once && a.date == null) "Ausschalten" else "Nur diesmal überspringen",
                 broadcast(ctx, "skip:${a.id}", code(0x40000000, a.id)))
             .build()
         runCatching { NotificationManagerCompat.from(ctx).notify("pre", a.id.toInt(), n) }
@@ -193,7 +193,7 @@ object ClockAlarms {
     /** Skips the next ring of [a] (one-time alarms are switched off). */
     fun skipNext(ctx: Context, a: Alarm) {
         val next = Clock.next(a)
-        val upd = if (a.days.isEmpty() || a.date != null || next == null) a.copy(on = false, snoozeUntil = null)
+        val upd = if (a.once || next == null) a.copy(on = false, snoozeUntil = null)
             else a.copy(skip = next.toLocalDate().toEpochDay(), snoozeUntil = null)
         Clock.upsert(ctx, upd)
         NotificationManagerCompat.from(ctx).cancel("pre", a.id.toInt())
@@ -201,7 +201,7 @@ object ClockAlarms {
 
     /** Called when [a] has just rung: one-time alarms switch off, repeating ones are set for the next day. */
     fun afterRing(ctx: Context, a: Alarm) {
-        val oneTime = a.days.isEmpty() || a.date != null
+        val oneTime = a.once
         // (snoozing switches it on again; a skip for a later day stays)
         val keepSkip = a.skip?.takeIf { it > LocalDate.now().toEpochDay() }
         val upd = if (oneTime) a.copy(on = false, date = null, skip = null, snoozeUntil = null) else a.copy(snoozeUntil = null, skip = keepSkip)

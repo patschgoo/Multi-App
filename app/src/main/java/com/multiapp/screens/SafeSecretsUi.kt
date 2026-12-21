@@ -2,6 +2,7 @@ package com.multiapp.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -137,9 +138,12 @@ fun SafeCodes(find: String?, sel: MutableList<Long>, onScan: () -> Unit) {
     val q = find?.trim().orEmpty()
     val list = shownCodes(find)
     val now = rememberTicker(1000L, list.isNotEmpty())
+    // features 19B: counter codes (HOTP) show their code only after a tap
+    var shown by remember { mutableStateOf(setOf<Long>()) }
+    MigrationImportDialog()
     if (list.isEmpty()) {
         com.multiapp.ui.EmptyState(Icons.Rounded.QrCodeScanner, Color(0xFF5E35B1), if (q.isEmpty()) "Noch keine Bestätigungscodes" else "Nichts gefunden",
-            if (q.isEmpty()) "Auf der Webseite die Zwei-Faktor-Anmeldung mit einer Authenticator-App einschalten und den QR-Code hier einlesen. Alles bleibt offline im Tresor." else "Kein Code passt zu „$q“.",
+            if (q.isEmpty()) "Auf der Webseite die Zwei-Faktor-Anmeldung mit einer Authenticator-App einschalten und den QR-Code hier einlesen. Aus Google Authenticator: dort „Konten übertragen › Exportieren“ und den QR-Code hier scannen. Alles bleibt offline im Tresor." else "Kein Code passt zu „$q“.",
             action = if (q.isEmpty()) "QR scannen" else null, onAction = if (q.isEmpty()) onScan else null)
         return
     }
@@ -148,11 +152,31 @@ fun SafeCodes(find: String?, sel: MutableList<Long>, onScan: () -> Unit) {
             val on = c.id in sel
             val code = SafeSecrets.code(c, now)
             val left = SafeSecrets.secondsLeft(c, now)
+            val hidden = c.hotp && c.id !in shown
             Surface(shape = rs(16), color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth().clip(rs(16)).combinedClickable(
-                    onClick = { if (sel.isNotEmpty()) { if (on) sel.remove(c.id) else sel.add(c.id) } else code?.let { SafeSecrets.copySecret(ctx, it, "Code kopiert") } },
+                    onClick = {
+                        if (sel.isNotEmpty()) { if (on) sel.remove(c.id) else sel.add(c.id) }
+                        else if (hidden) { shown = shown + c.id; code?.let { SafeSecrets.copySecret(ctx, it, "Code kopiert") } }
+                        else code?.let { SafeSecrets.copySecret(ctx, it, "Code kopiert") }
+                    },
                     onLongClick = { if (on) sel.remove(c.id) else sel.add(c.id) })) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (c.hotp) Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Letter(c.issuer.ifBlank { c.account })
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(listOf(c.issuer, c.account).filter { it.isNotBlank() }.joinToString(" · ") + " · Zähler ${c.counter}", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (hidden) Text("Code holen", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                        else Text(code?.let { it.chunked(3).joinToString(" ") } ?: "Schlüssel ungültig", fontSize = 26.sp, letterSpacing = 2.sp,
+                            fontFamily = FontFamily.Monospace, color = if (code == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                    }
+                    if (sel.isNotEmpty()) com.multiapp.ui.SelCircle(on)
+                    else if (!hidden && code != null) TextButton(onClick = {
+                        // the shown code was used: count on and show the next one
+                        val v = SafeSecrets.nextCounter(ctx, c)
+                        SafeSecrets.code(v)?.let { SafeSecrets.copySecret(ctx, it, "Nächster Code kopiert") }
+                    }) { Text("Nächster Code") }
+                } else Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Letter(c.issuer.ifBlank { c.account })
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(listOf(c.issuer, c.account).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
@@ -293,10 +317,69 @@ fun PasswordGenDialog(onUse: ((String) -> Unit)? = null, onDismiss: () -> Unit) 
     )
 }
 
-/** Starts the app's own QR scanner; an otpauth code goes straight (and only) into the Tresor. */
+/** Features 19A: a scanned Google Authenticator export waiting for „Übernehmen“ (only in memory, never saved). */
+private val pendingExport = mutableStateOf<com.multiapp.data.OtpImport.Batch?>(null)
+
+/** Preview of a Google Authenticator export: all accounts with a tick each, „Übernehmen“ adds the ticked ones. */
+@Composable
+fun MigrationImportDialog() {
+    val ctx = LocalContext.current
+    val b = pendingExport.value ?: return
+    val accs = b.accounts
+    val known = remember(b) { accs.filter { a -> SafeSecrets.codes.any { it.secret.uppercase().filter { ch -> ch != ' ' && ch != '=' } == a.secret } }.toSet() }
+    var picked by remember(b) { mutableStateOf(accs.filter { it !in known }.toSet()) }
+    AlertDialog(
+        onDismissRequest = { pendingExport.value = null },
+        title = { Text("Aus Google Authenticator") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text((if (b.size > 1) "QR-Code ${b.index + 1} von ${b.size}. " else "") +
+                    "${accs.size} ${if (accs.size == 1) "Konto" else "Konten"} gefunden. Ausgewählte kommen verschlüsselt in den Tresor.",
+                    style = MaterialTheme.typography.bodyMedium)
+                accs.forEach { a ->
+                    val dup = a in known
+                    Row(Modifier.fillMaxWidth().clip(rs(10)).clickable(enabled = !dup) { picked = if (a in picked) picked - a else picked + a },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(a in picked, { v -> picked = if (v) picked + a else picked - a }, enabled = !dup)
+                        Column(Modifier.weight(1f)) {
+                            Text(a.issuer, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(listOfNotNull(a.account.ifBlank { null }, if (a.hotp) "Zähler-Code" else null, if (a.digits != 6) "${a.digits} Ziffern" else null,
+                                if (dup) "schon im Tresor" else null).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (b.size > 1) Text("Danach die übrigen QR-Codes aus Google Authenticator nacheinander scannen.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = picked.isNotEmpty(), onClick = {
+                if (!com.multiapp.data.Safe.open) toast(ctx, "Der Tresor ist zu, bitte noch einmal")
+                else {
+                    val n = SafeSecrets.importAccounts(ctx, accs.filter { it in picked })
+                    toast(ctx, if (n == 1) "1 Konto aus Google Authenticator übernommen" else "$n Konten aus Google Authenticator übernommen")
+                }
+                pendingExport.value = null
+            }) { Text("Übernehmen") }
+        },
+        dismissButton = { TextButton(onClick = { pendingExport.value = null }) { Text("Abbrechen") } },
+    )
+}
+
+/** Starts the app's own QR scanner; an otpauth code (TOTP, HOTP or a Google Authenticator export) goes straight (and only) into the Tresor. */
 fun scanCodeIntoSafe(ctx: android.content.Context) {
     com.multiapp.data.QrScanner.result = null
-    com.multiapp.data.QrScanner.consumer = { raw ->
+    com.multiapp.data.QrScanner.consumer = consumer@{ raw ->
+        if (com.multiapp.data.OtpImport.isMigration(raw)) {
+            val b = com.multiapp.data.OtpImport.parseMigration(raw)
+            when {
+                b == null || b.accounts.isEmpty() -> toast(ctx, "Dieser Export-Code lässt sich nicht lesen")
+                !com.multiapp.data.Safe.open -> toast(ctx, "Der Tresor ist zu, bitte noch einmal")
+                else -> pendingExport.value = b
+            }
+            return@consumer
+        }
         val c = SafeSecrets.parseOtpAuth(raw)
         if (c == null) toast(ctx, "Das ist kein Code für die Zwei-Faktor-Anmeldung")
         else if (!com.multiapp.data.Safe.open) toast(ctx, "Der Tresor ist zu, bitte noch einmal")

@@ -957,7 +957,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                             modifier = Modifier.padding(start = 8.dp).clip(rs(11)).background(onP.copy(alpha = .16f)).clickable {
                                 val before = a
                                 com.multiapp.data.ClockAlarms.skipNext(ctx, a)
-                                com.multiapp.ui.Undo.show(if (a.days.isEmpty() && a.date == null) "Wecker ausgeschaltet" else "Wecker übersprungen") {
+                                com.multiapp.ui.Undo.show(if (a.once && a.date == null) "Wecker ausgeschaltet" else "Wecker übersprungen") {
                                     com.multiapp.data.Clock.upsert(ctx, before)
                                 }
                             }.padding(horizontal = 8.dp, vertical = 3.dp))

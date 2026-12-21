@@ -23,6 +23,8 @@ data class EventDraft(
     val external: Boolean = false,
     /** Duplizieren: the event whose attachments the copy gets */
     val attFrom: Long? = null,
+    /** the event's own time zone ([date], [start] and [end] are in it), e.g. from the world clock's „Als Termin“; null = the phone's */
+    val tz: String? = null,
 ) {
     companion object {
         /** Handed from MainActivity to the calendar screen. */

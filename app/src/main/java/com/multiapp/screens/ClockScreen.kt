@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
@@ -142,6 +143,7 @@ import com.multiapp.ui.rs
 import com.multiapp.ui.tint
 import com.multiapp.ui.toast
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -289,7 +291,8 @@ fun ClockScreen(nav: Nav) {
             when (tab) {
                 0 -> AlarmsTab(color, alarmSel, onToggle = { id -> alarmSel = if (id in alarmSel) alarmSel - id else alarmSel + id }, onEdit = { edit = it },
                     onNew = { askNotif(); newAlarm = true })
-                1 -> WorldTab(color, onAdd = { addPlace = true })
+                1 -> WorldTab(color, onAdd = { addPlace = true },
+                    onEvent = { d -> com.multiapp.data.EventDraft.pending = d; nav.jump(Mod.KALENDER, "draft") })
                 2 -> TimersTab(color, onAsk = askNotif)
                 3 -> StopwatchTab(color, onAsk = askNotif)
                 4 -> BedTab(color, onAsk = askNotif)
@@ -442,12 +445,13 @@ private fun AlarmRowLook(a: Alarm, look: Int, color: Color, on: Boolean, selecti
                 Text(a.label, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (selecting) com.multiapp.ui.SelCircle(on, Modifier.padding(start = 10.dp)) else Switch(a.on, { setAlarmOn(ctx, a, it) })
             }
-            if (a.date != null || a.noHolidays || a.noVacation) Text(buildList {
-                if (a.date != null) add(Clock.daysLabel(a))
+            val other = a.repeat != com.multiapp.data.AlarmRepeat.WEEKDAYS
+            if (a.date != null || other || a.noHolidays || a.noVacation) Text(buildList {
+                if (a.date != null || other) add(Clock.daysLabel(a))
                 if (a.noHolidays) add("nicht an Feiertagen")
                 if (a.noVacation) add("nicht im Urlaub")
             }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (a.date == null) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            if (a.date == null && (!other || a.repeat == com.multiapp.data.AlarmRepeat.WEEKS)) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 DAY_LETTERS.forEachIndexed { i, l ->
                     val d = i + 1
                     val act = d in a.days
@@ -477,7 +481,7 @@ private fun shortDays(a: Alarm): String {
     val n = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
     val d = a.days.sorted()
     return when {
-        a.date != null || d.isEmpty() -> Clock.daysLabel(a)
+        a.date != null || d.isEmpty() || a.repeat != com.multiapp.data.AlarmRepeat.WEEKDAYS -> Clock.daysLabel(a)
         d.size == 7 -> "Täglich"
         d.size >= 3 && d.last() - d.first() == d.size - 1 -> n[d.first() - 1] + "–" + n[d.last() - 1]
         else -> d.joinToString(", ") { n[it - 1] }
@@ -610,21 +614,19 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(a.time, fontSize = 52.sp, lineHeight = 56.sp, fontWeight = FontWeight.Light, modifier = Modifier.clip(rs(12)).clickable { pickTime = true }.padding(horizontal = 6.dp))
             OutlinedTextField(a.label, { a = a.copy(label = it.take(80)) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Text("Wiederholen", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
-            DayRow(a.days, color) { a = a.copy(days = it, date = null) }
-            // the four chips share the width, so none is cut off at the edge
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val cm = Modifier.weight(1f)
-                FilterChip(a.days == setOf(1, 2, 3, 4, 5), { a = a.copy(days = setOf(1, 2, 3, 4, 5), date = null) }, { com.multiapp.ui.FitText("Werktags") }, modifier = cm)
-                FilterChip(a.days.size == 7, { a = a.copy(days = (1..7).toSet(), date = null) }, { com.multiapp.ui.FitText("Täglich") }, modifier = cm)
-                FilterChip(a.days == setOf(6, 7), { a = a.copy(days = setOf(6, 7), date = null) }, { com.multiapp.ui.FitText("Wochenende") }, modifier = cm)
-                FilterChip(a.date != null, { pickDate = true }, { com.multiapp.ui.FitText(if (a.date != null) Clock.daysLabel(a) else "Datum …") }, modifier = cm)
+            // features 12: Wochentage (as before), alle N Wochen, Schichtplan, alle N Tage
+            AlarmRepeatEditor(a, color, { a = it }) { chips ->
+                DayRow(a.days, color) { a = a.copy(days = it, date = null) }
+                // the four chips share the width, so none is cut off at the edge
+                if (chips) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val cm = Modifier.weight(1f)
+                    FilterChip(a.days == setOf(1, 2, 3, 4, 5), { a = a.copy(days = setOf(1, 2, 3, 4, 5), date = null) }, { com.multiapp.ui.FitText("Werktags") }, modifier = cm)
+                    FilterChip(a.days.size == 7, { a = a.copy(days = (1..7).toSet(), date = null) }, { com.multiapp.ui.FitText("Täglich") }, modifier = cm)
+                    FilterChip(a.days == setOf(6, 7), { a = a.copy(days = setOf(6, 7), date = null) }, { com.multiapp.ui.FitText("Wochenende") }, modifier = cm)
+                    FilterChip(a.date != null, { pickDate = true }, { com.multiapp.ui.FitText(if (a.date != null) Clock.daysLabel(a) else "Datum …") }, modifier = cm)
+                }
             }
-            Text(when {
-                a.date != null -> "Klingelt einmal an diesem Tag."
-                a.days.isEmpty() -> "Ohne Tage klingelt er einmal und schaltet sich dann aus."
-                else -> "Klingelt " + Clock.daysLabel(a.copy(on = true)) + "."
-            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(repeatHint(a), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider()
             Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { tones() }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -656,7 +658,7 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
             HorizontalDivider()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val next = Clock.next(a.copy(on = true))
-                if (start.on && next != null && (a.days.isNotEmpty() && a.date == null))
+                if (start.on && next != null && !a.once)
                     OutlinedButton(onClick = { a = a.copy(skip = next.toLocalDate().toEpochDay()); save() }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.Snooze, null); Spacer(Modifier.width(6.dp)); Text("Nächsten überspringen", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -671,23 +673,28 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
     }
     if (pickTime) TimePick(LocalTime.of(a.hour, a.minute), onDismiss = { pickTime = false }) { t -> a = a.copy(hour = t.hour, minute = t.minute) }
     if (pickDate) DatePick(a.date?.let { LocalDate.ofEpochDay(it) } ?: LocalDate.now().plusDays(1), onDismiss = { pickDate = false }) { d ->
-        a = a.copy(date = d.toEpochDay(), days = emptySet())
+        a = a.copy(date = d.toEpochDay(), days = emptySet(), repeat = com.multiapp.data.AlarmRepeat.WEEKDAYS)
     }
 }
 
 // ============================================================ Weltuhr
 
 @Composable
-private fun WorldTab(color: Color, onAdd: () -> Unit = {}) {
+private fun WorldTab(color: Color, onAdd: () -> Unit = {}, onEvent: (com.multiapp.data.EventDraft) -> Unit = {}) {
     val ctx = LocalContext.current
-    val now = rememberNow(if (Clock.seconds || Clock.analog) 1000 else 10_000)
+    val live = rememberNow(if (Clock.seconds || Clock.analog) 1000 else 10_000)
+    // features 18A: the time planner's shift in minutes (±24 h, 15-min steps); 0 = live
+    var shift by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    var asEvent by remember { mutableStateOf(false) }
+    val now = plannedTime(live, shift)
     val zone = ZoneId.systemDefault()
-    val here = Instant.ofEpochMilli(now).atZone(zone)
+    val here = Instant.ofEpochMilli(live).atZone(zone)
     val home = Clock.homeZone.takeIf { Clock.homeAuto && it.isNotBlank() && runCatching { ZoneId.of(it) }.isSuccess }
         ?.takeIf { z -> ZoneId.of(z).rules.getOffset(here.toInstant()) != zone.rules.getOffset(here.toInstant()) }
     var menuFor by remember { mutableStateOf<Int?>(null) }
     var details by remember { mutableStateOf<Place?>(null) }
     details?.let { p -> PlaceDetails(p, color) { details = null } }
+    if (asEvent) PlannerEventSheet(now, home, onDismiss = { asEvent = false }) { d -> asEvent = false; onEvent(d) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
@@ -707,13 +714,16 @@ private fun WorldTab(color: Color, onAdd: () -> Unit = {}) {
                 }
             }
         }
-        if (home != null) item { PlaceRow(Place("Zuhause", home), now, color, Icons.Rounded.Home, onTap = { details = Place("Zuhause", home) }) {} }
+        if (home != null || Clock.places.isNotEmpty()) item(key = "planner") {
+            TimePlanner(now, shift, color, onShift = { shift = it }, onEvent = { asEvent = true })
+        }
+        if (home != null) item { PlaceRow(Place("Zuhause", home), now, color, Icons.Rounded.Home, planning = shift != 0, onTap = { details = Place("Zuhause", home) }) {} }
         if (Clock.places.isEmpty()) item {
             EmptyState(Icons.Rounded.Language, color, "Keine Orte", "Füge Städte hinzu und sieh ihre Uhrzeit – ganz ohne Internet.", action = "+ Ort", onAction = onAdd)
         }
         itemsIndexed(Clock.places, key = { i, p -> "$i-${p.zone}-${p.name}" }) { i, p ->
             Box {
-                PlaceRow(p, now, color, null, onTap = { details = p }) { menuFor = i }
+                PlaceRow(p, now, color, null, planning = shift != 0, onTap = { details = p }) { menuFor = i }
                 DropdownMenu(menuFor == i, { menuFor = null }) {
                     if (i > 0) DropdownMenuItem({ Text("Nach oben") }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null) }, onClick = {
                         menuFor = null; val x = Clock.places.removeAt(i); Clock.places.add(i - 1, x); Clock.save(ctx)
@@ -734,21 +744,84 @@ private fun WorldTab(color: Color, onAdd: () -> Unit = {}) {
     }
 }
 
+/** The moment the planner shows: now (live) or, when shifted, the current quarter hour plus [shift] minutes. */
+private fun plannedTime(live: Long, shift: Int): Long =
+    if (shift == 0) live else live - Math.floorMod(live, 15 * 60_000L) + shift * 60_000L
+
+/** Night there (22–7 Uhr): rows are dimmed and get a moon. */
+private fun isNight(t: LocalTime) = t.hour >= 22 || t.hour < 7
+
+/** Features 18A: a slider above the places that shifts all their times, with reset and „Als Termin“. */
 @Composable
-private fun PlaceRow(p: Place, now: Long, color: Color, icon: androidx.compose.ui.graphics.vector.ImageVector?, onTap: () -> Unit, onMenu: () -> Unit) {
+private fun TimePlanner(at: Long, shift: Int, color: Color, onShift: (Int) -> Unit, onEvent: () -> Unit) {
+    val t = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
+    Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(buildString {
+                        append("Hier: "); append(t.toLocalTime().toString().take(5))
+                        if (shift != 0) {
+                            append(" · "); append(t.format(fShortDay)); append(".")
+                        }
+                    }, style = MaterialTheme.typography.titleMedium)
+                    Text(if (shift == 0) "Ziehen, um die Zeit überall zu verschieben"
+                        else (if (shift > 0) "+" else "−") + plannerOffset(kotlin.math.abs(shift)),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (shift != 0) IconButton(onClick = { onShift(0) }) { Icon(Icons.Rounded.RestartAlt, "Auf jetzt zurücksetzen") }
+                TextButton(onClick = onEvent) { Text("Als Termin") }
+            }
+            Slider(shift.toFloat(), { v -> onShift(((v / 15f).roundToInt() * 15).coerceIn(-1440, 1440)) }, valueRange = -1440f..1440f, steps = 191,
+                modifier = Modifier.padding(end = 8.dp).semantics { contentDescription = "Zeit verschieben" })
+        }
+    }
+}
+
+/** „3 Std. 15 Min.“ */
+private fun plannerOffset(min: Int): String = buildList {
+    if (min >= 60) add("${min / 60} Std.")
+    if (min % 60 != 0) add("${min % 60} Min.")
+}.joinToString(" ")
+
+/** „Als Termin“: the planned moment as a new event, in the time of here or of one of the places (the event then keeps that time zone). */
+@Composable
+private fun PlannerEventSheet(at: Long, home: String?, onDismiss: () -> Unit, onPick: (com.multiapp.data.EventDraft) -> Unit) {
+    val here = ZoneId.systemDefault()
+    val zones = buildList {
+        add(Triple<String?, String, ZoneId>(null, "Zeit hier", here))
+        if (home != null) add(Triple<String?, String, ZoneId>(home, "Zuhause", ZoneId.of(home)))
+        Clock.places.forEach { p -> runCatching { ZoneId.of(p.zone) }.getOrNull()?.let { add(Triple<String?, String, ZoneId>(p.zone, p.name, it)) } }
+    }.distinctBy { it.first to it.second }
+    com.multiapp.ui.ChoiceSheet("Als Termin – in welcher Zeit?", zones.mapIndexed { i, (_, name, z) ->
+        val t = Instant.ofEpochMilli(at).atZone(z)
+        com.multiapp.ui.Choice(i, name, Icons.Rounded.Language, t.format(fShortDay) + ". " + t.toLocalTime().toString().take(5) +
+            if (i == 0) "" else " · Termin in der Zeitzone ${z.id.substringAfterLast('/').replace('_', ' ')}")
+    }, null, onDismiss = onDismiss) { i ->
+        val (id, _, z) = zones[i]
+        val t = Instant.ofEpochMilli(at).atZone(z).toLocalDateTime()
+        val end = t.plusMinutes(com.multiapp.data.Store.prefs.evDuration.toLong().coerceAtLeast(5))
+        onPick(com.multiapp.data.EventDraft(date = t.toLocalDate(), endDate = end.toLocalDate(), start = t.toLocalTime(), end = end.toLocalTime(), tz = id))
+    }
+}
+
+@Composable
+private fun PlaceRow(p: Place, now: Long, color: Color, icon: androidx.compose.ui.graphics.vector.ImageVector?, planning: Boolean = false, onTap: () -> Unit, onMenu: () -> Unit) {
     val z = runCatching { ZoneId.of(p.zone) }.getOrDefault(ZoneId.systemDefault())
     val t = Instant.ofEpochMilli(now).atZone(z)
     val hereDate = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
     val day = when (t.toLocalDate().compareTo(hereDate)) { 0 -> "Heute"; in 1..Int.MAX_VALUE -> "Morgen"; else -> "Gestern" }
+    val night = planning && isNight(t.toLocalTime())
     Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()
         .combinedClickable(onLongClick = onMenu, onClick = onTap)) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).alpha(if (night) 0.55f else 1f), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) { Icon(icon, null, tint = color); Spacer(Modifier.width(10.dp)) }
             Column(Modifier.weight(1f)) {
                 Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("$day, ${Cities.offsetText(p.zone, Instant.ofEpochMilli(now))}", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (night) Icon(Icons.Rounded.NightsStay, "Nacht", Modifier.padding(end = 8.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             if (Clock.analog) AnalogClock(t.toLocalTime(), color, Modifier.size(52.dp), small = true)
             else Text(t.toLocalTime().toString().take(5), fontSize = 32.sp, fontWeight = FontWeight.Light)
         }
@@ -1115,7 +1188,7 @@ private fun BedTab(color: Color, onAsk: () -> Unit) {
         // the wake-up alarm rings the morning after each bedtime day (or the same day for bedtimes after midnight)
         val shift = Clock.bedTime >= 12 * 60
         val days = Clock.bedDays.map { if (shift) it % 7 + 1 else it }.toSet()
-        val a = (wake ?: Alarm(Clock.newId(), t.hour, t.minute, label = "Aufwachen")).copy(hour = t.hour, minute = t.minute, days = days, on = true)
+        val a = (wake ?: Alarm(Clock.newId(), t.hour, t.minute, label = "Aufwachen")).copy(hour = t.hour, minute = t.minute, days = days, on = true, repeat = com.multiapp.data.AlarmRepeat.WEEKDAYS, date = null)
         Clock.wakeAlarm = a.id
         Clock.upsert(ctx, a)
         ClockAlarms.scheduleBed(ctx)

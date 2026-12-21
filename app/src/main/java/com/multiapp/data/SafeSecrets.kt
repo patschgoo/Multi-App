@@ -10,8 +10,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.SecureRandom
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
 
 /**
  * Zugangsdaten and Bestätigungscodes in the Tresor (features 21A/21B). Kept in one file „secrets.bin“ inside the
@@ -31,7 +29,15 @@ object SafeSecrets {
         val id: Long, val issuer: String, val account: String,
         /** base32 secret as scanned */
         val secret: String, val digits: Int = 6, val period: Int = 30, val algo: String = "SHA1",
+        /** features 19B: a counter code (HOTP) instead of a time code; [counter] is the next one to use */
+        val hotp: Boolean = false, val counter: Long = 0,
     )
+
+    private fun codeOf(it: JSONObject) = Code(it.getLong("id"), it.optString("i"), it.optString("a"), it.optString("k"), it.optInt("d", 6), it.optInt("t", 30),
+        it.optString("h", "SHA1"), hotp = it.optBoolean("y", false), counter = it.optLong("n", 0L).coerceAtLeast(0))
+
+    private fun codeJson(it: Code) = JSONObject().put("id", it.id).put("i", it.issuer).put("a", it.account).put("k", it.secret).put("d", it.digits).put("t", it.period).put("h", it.algo)
+        .apply { if (it.hotp) put("y", true).put("n", it.counter) }
 
     val logins = mutableStateListOf<Login>()
     val codes = mutableStateListOf<Code>()
@@ -55,7 +61,7 @@ object SafeSecrets {
                     l += Login(it.getLong("id"), it.optString("s"), it.optString("u"), it.optString("p"), it.optString("w"), it.optString("n"), it.optLong("c"))
                 } }
                 o.optJSONArray("c")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let {
-                    c += Code(it.getLong("id"), it.optString("i"), it.optString("a"), it.optString("k"), it.optInt("d", 6), it.optInt("t", 30), it.optString("h", "SHA1"))
+                    c += codeOf(it)
                 } }
                 // deleted ones, older than the bin's days are dropped
                 o.optJSONArray("dl")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let {
@@ -64,7 +70,7 @@ object SafeSecrets {
                 } }
                 o.optJSONArray("dc")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let {
                     val g = it.optLong("g")
-                    if (g >= keepFrom) bc += Code(it.getLong("id"), it.optString("i"), it.optString("a"), it.optString("k"), it.optInt("d", 6), it.optInt("t", 30), it.optString("h", "SHA1")) to g
+                    if (g >= keepFrom) bc += codeOf(it) to g
                 } }
             }
         }
@@ -83,9 +89,9 @@ object SafeSecrets {
         val k = Safe.key() ?: return
         val o = JSONObject()
             .put("l", JSONArray(logins.map { JSONObject().put("id", it.id).put("s", it.site).put("u", it.user).put("p", it.pw).put("w", it.url).put("n", it.note).put("c", it.changed) }))
-            .put("c", JSONArray(codes.map { JSONObject().put("id", it.id).put("i", it.issuer).put("a", it.account).put("k", it.secret).put("d", it.digits).put("t", it.period).put("h", it.algo) }))
+            .put("c", JSONArray(codes.map { codeJson(it) }))
             .put("dl", JSONArray(binLogins.map { (it, g) -> JSONObject().put("id", it.id).put("s", it.site).put("u", it.user).put("p", it.pw).put("w", it.url).put("n", it.note).put("c", it.changed).put("g", g) }))
-            .put("dc", JSONArray(binCodes.map { (it, g) -> JSONObject().put("id", it.id).put("i", it.issuer).put("a", it.account).put("k", it.secret).put("d", it.digits).put("t", it.period).put("h", it.algo).put("g", g) }))
+            .put("dc", JSONArray(binCodes.map { (it, g) -> codeJson(it).put("g", g) }))
         ChunkCrypt.encryptBytes(k, o.toString().toByteArray(), file(ctx))
     }
 
@@ -104,6 +110,30 @@ object SafeSecrets {
         val v = if (c.id == 0L) c.copy(id = newId()) else c
         if (i >= 0) codes[i] = v else codes.add(v)
         runCatching { save(ctx) }
+    }
+
+    /**
+     * Features 19A: adds the accounts of a Google Authenticator export. Accounts already here (same secret) are left out.
+     * Returns how many were added.
+     */
+    fun importAccounts(ctx: Context, list: List<OtpImport.Account>): Int {
+        var n = 0
+        list.forEach { a ->
+            val sec = a.secret.uppercase()
+            if (codes.any { it.secret.uppercase().filter { ch -> ch != ' ' && ch != '=' } == sec }) return@forEach
+            val c = Code(newId() + n, a.issuer, a.account, sec, a.digits, 30, a.algo, hotp = a.hotp, counter = a.counter)
+            codes.add(c); n++
+        }
+        if (n > 0) runCatching { save(ctx) }
+        return n
+    }
+
+    /** Features 19B: HOTP „Nächster Code“: counts on and saves; returns the updated entry. */
+    fun nextCounter(ctx: Context, c: Code): Code {
+        val v = c.copy(counter = c.counter + 1)
+        val i = codes.indexOfFirst { it.id == c.id }
+        if (i >= 0) { codes[i] = v; runCatching { save(ctx) } }
+        return v
     }
 
     /** Moves logins and codes to „Gelöscht“ (re-check 12A); [restore] takes them back. */
@@ -186,40 +216,24 @@ object SafeSecrets {
 
     // ------------------------------------------------------------------ TOTP (RFC 6238)
 
-    fun base32(s: String): ByteArray {
-        val a = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
-        val clean = s.uppercase().filter { it != ' ' && it != '=' && it != '-' }
-        val out = java.io.ByteArrayOutputStream()
-        var buf = 0; var bits = 0
-        for (ch in clean) {
-            val v = a.indexOf(ch)
-            require(v >= 0) { "Ungültiger Schlüssel" }
-            buf = (buf shl 5) or v; bits += 5
-            if (bits >= 8) { out.write((buf shr (bits - 8)) and 0xFF); bits -= 8 }
-        }
-        return out.toByteArray()
-    }
+    fun base32(s: String): ByteArray = OtpImport.base32Decode(s)
 
-    /** The code for [c] at [now] (ms), or null if the secret is broken. */
+    /** The code for [c] at [now] (ms), or null if the secret is broken. HOTP: the code of its current counter. */
     fun code(c: Code, now: Long = System.currentTimeMillis()): String? = runCatching {
-        val key = base32(c.secret)
-        val counter = now / 1000 / c.period.coerceAtLeast(1)
-        val msg = ByteArray(8) { i -> (counter ushr (8 * (7 - i))).toByte() }
-        val alg = when (c.algo.uppercase()) { "SHA256" -> "HmacSHA256"; "SHA512" -> "HmacSHA512"; else -> "HmacSHA1" }
-        val h = Mac.getInstance(alg).apply { init(SecretKeySpec(key, alg)) }.doFinal(msg)
-        val o = h[h.size - 1].toInt() and 0x0f
-        val bin = ((h[o].toInt() and 0x7f) shl 24) or ((h[o + 1].toInt() and 0xff) shl 16) or ((h[o + 2].toInt() and 0xff) shl 8) or (h[o + 3].toInt() and 0xff)
-        val d = c.digits.coerceIn(6, 8)
-        var p = 1; repeat(d) { p *= 10 }
-        (bin % p).toString().padStart(d, '0')
+        val counter = if (c.hotp) c.counter else now / 1000 / c.period.coerceAtLeast(1)
+        OtpImport.hotp(base32(c.secret), counter, c.algo, c.digits)
     }.getOrNull()
 
     /** Seconds left until the code changes. */
     fun secondsLeft(c: Code, now: Long = System.currentTimeMillis()): Int = c.period - ((now / 1000) % c.period).toInt()
 
-    /** Reads an „otpauth://totp/Issuer:konto?secret=…&issuer=…“ link from a website's QR code. null = not such a code. */
+    /**
+     * Reads an „otpauth://totp/Issuer:konto?secret=…&issuer=…“ link from a website's QR code, also counter codes
+     * „otpauth://hotp/…&counter=…“ (features 19B). null = not such a code.
+     */
     fun parseOtpAuth(raw: String): Code? = runCatching {
-        if (!raw.startsWith("otpauth://totp/", ignoreCase = true)) return null
+        val hotp = raw.startsWith("otpauth://hotp/", ignoreCase = true)
+        if (!raw.startsWith("otpauth://totp/", ignoreCase = true) && !hotp) return null
         val u = Uri.parse(raw)
         val secret = u.getQueryParameter("secret")?.takeIf { it.isNotBlank() } ?: return null
         base32(secret)
@@ -228,7 +242,8 @@ object SafeSecrets {
         val (iss, acc) = if (':' in label) label.substringBefore(':').trim() to label.substringAfter(':').trim() else issuerQ to label.trim()
         Code(0, issuerQ.ifBlank { iss }.ifBlank { "Code" }, acc, secret.uppercase().filter { it != ' ' },
             u.getQueryParameter("digits")?.toIntOrNull() ?: 6, u.getQueryParameter("period")?.toIntOrNull()?.coerceIn(10, 300) ?: 30,
-            u.getQueryParameter("algorithm") ?: "SHA1")
+            u.getQueryParameter("algorithm") ?: "SHA1",
+            hotp = hotp, counter = if (hotp) u.getQueryParameter("counter")?.toLongOrNull()?.coerceAtLeast(0) ?: 0L else 0L)
     }.getOrNull()
 
     // ------------------------------------------------------------------ matching for Autofill

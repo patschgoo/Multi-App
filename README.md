@@ -141,6 +141,8 @@ Your phone's calendars and an offline calendar inside the app, together in one v
 - **Views:** Monat, Woche, 3 Tage, Tag (hours), Liste (next 90 days) and Jahr. Week numbers and the first weekday (Mon/Sun/Sat) are adjustable.
 - **Month grid with a handle:** drag up to shrink the grid to the current week (more room for the day's list), drag down for a full-height grid with coloured event bars; a day then opens its list from below. The last size is remembered.
 - **One event sheet** for tap and long-press: colour bar, title, time and calendar, then place (route, map), reminders, repeat, note, attachments and the Countdown switch; at the bottom Bearbeiten, Duplizieren, Verschieben, Teilen and Löschen. Packliste and "In der Kalender-App öffnen" sit under ⋮.
+- **Tasks in Woche, 3 Tage and Tag:** tasks due that day sit in the all-day strip; tap ticks (with undo), hold opens the task.
+- **Drucken / als PDF:** ⋮ prints the shown week or month (events, holidays, due tasks) through Android's print dialog, which also saves as PDF; task lists print the same way with check boxes.
 - **Week, 3 days and day:** blocks show title, time and place as far as they fit, thin hour lines, a now-line with a dot and a tinted today column. Hour height Klein / Normal / Groß in the settings, or pinch with two fingers (remembered).
 - **Sideways (or on a tablet):** the month grid and the day list sit side by side; the week shows title, time and place in each block.
 - **Year view:** all 12 months on one screen, or bigger months two per row (default); holidays green, Ferien and own periods blue, days with events shaded; tap a month to open it.
@@ -314,7 +316,8 @@ Alarms, world clock, timers and stopwatch in one place, all offline.
 - Alarms ring after a restart even before the phone is unlocked. ⋮ › "Wecker zuverlässig?" checks notifications, full-screen alarms, exact alarms and battery optimisation (with "Ausnehmen") and gives the autostart hint for Samsung, Xiaomi, Huawei, Oppo/OnePlus and vivo; when the first alarm is set and something is missing, the app asks once.
 - **Export and import** all alarms as a JSON file; they are also in the normal backup and the "Neues Handy" file.
 - **Wecker-Ansicht** (Uhr settings): Wochentage (default: seven day circles per alarm, tap one to switch that day on or off, off alarms faded, a "Nächster Wecker" card with the time left), Karten (the old cards), Kompakt (64 dp rows, days as "Mo–Fr") or 2 pro Reihe (days as dots).
-- **World clock** for any number of places (offline list of cities plus every time zone), digital or analog, with "Zuhause" while you travel.
+- **World clock** for any number of places (offline list of cities plus every time zone), digital or analog, with "Zuhause" while you travel. A time planner slider shifts all places (±24 h in 15-minute steps), marks night hours with a moon and turns the time into an event ("Als Termin", in the time zone of here or a place).
+- **Alarm repeats:** weekdays as before, "Alle N Wochen" from a start week, "Alle N Tage", or a shift pattern (e.g. 3 Früh · 3 Spät · 2 frei from a first day, own time per shift); holidays, Urlaub and skipping apply to all, summer time keeps the clock time.
 - **Timers**: several at once, typed like a microwave or picked from quick buttons, with names, pause and +1 min, also from the notification.
 - **Timer-Vorlagen** (Uhr settings, off at first): buttons like Eier 7 Min. or Wäsche 1:30 Std. above the keypad, plus your own.
 - **Wach-Aufgabe** per alarm (Keine by default): solve a sum, scan a QR code or shake the phone to switch it off, and optionally "Bist du wach?" 3 minutes later.
@@ -380,7 +383,7 @@ A private safe for photos and files.
 - Part of the backup and of "Neues Handy", still encrypted; it opens on the new phone with your Tresor password. If the phone already has a Tresor, restore asks whether to keep yours or take the backup's (yours is kept until the new one has been opened once).
 - "Tresor sichern" saves it on its own. "Tresor wiederherstellen" only goes into an empty Tresor; the file is fully unpacked and checked first, so your current Tresor is never touched by a broken file.
 - **Zugangsdaten:** user, password and site with a password generator; copied passwords are marked secret and cleared after 30 s. "Foto aufnehmen" takes a photo straight into the Tresor.
-- **Bestätigungscodes (2FA):** scan a site's QR code, the 6-digit code shows with a countdown, like an authenticator app.
+- **Bestätigungscodes (2FA):** scan a site's QR code, the 6-digit code shows with a countdown, like an authenticator app. Move all accounts from Google Authenticator at once by scanning its export QR code (preview list, offline), and counter codes (HOTP) with "Nächster Code".
 - **Autofill** in other apps after fingerprint or Tresor password (off until switched on).
 
 </details>
