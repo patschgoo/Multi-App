@@ -88,12 +88,10 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
   <img src="docs/readme/04-tasks.png" width="120" alt="">
   <img src="docs/readme/task.png" width="120" alt="">
   <img src="docs/readme/notes.png" width="120" alt="">
-  <img src="docs/readme/note-format.png" width="120" alt="">
   <img src="docs/readme/files.png" width="120" alt="">
   <img src="docs/readme/alarms.png" width="120" alt="">
   <img src="docs/readme/gallery-discover.png" width="120" alt="">
   <img src="docs/readme/tresor.png" width="120" alt="">
-  <img src="docs/readme/lyrics.png" width="120" alt="">
   <img src="docs/readme/calculator.png" width="120" alt="">
   <img src="docs/readme/settings.png" width="120" alt="">
   <img src="docs/readme/11-help.png" width="120" alt="">
