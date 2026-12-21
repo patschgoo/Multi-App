@@ -55,6 +55,7 @@ import com.multiapp.data.HabitMath
 import com.multiapp.data.Habits
 import com.multiapp.ui.anz
 import com.multiapp.ui.rs
+import com.multiapp.ui.appear
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -77,7 +78,8 @@ fun HabitDetail(h: Habit, full: Boolean, onEdit: () -> Unit, onClose: () -> Unit
     sheetDay?.let { d -> HabitDaySheet(h, d) { sheetDay = null } }
     BackHandler { onClose() }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        // picked look 15A: the page slides in from the right like the other detail pages
+        Surface(Modifier.fillMaxSize().appear(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.systemBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }

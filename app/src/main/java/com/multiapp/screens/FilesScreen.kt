@@ -1,6 +1,8 @@
 package com.multiapp.screens
 
 import com.multiapp.ui.searchEverywhere
+import com.multiapp.ui.listMove
+import com.multiapp.ui.rowActions
 import com.multiapp.ui.fileSelected
 import com.multiapp.ui.anz
 
@@ -900,13 +902,19 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     }
                     val files = found(loaded ?: emptyList())
                     shownRef[0] = files
-                    if (loaded?.isEmpty() == true) com.multiapp.ui.EmptyState(Icons.Rounded.FolderOpen, Mod.DATEIEN.color, "Leerer Ordner", "Hier liegt noch nichts. Füge Dateien über „Hier einfügen“ ein.")
+                    // picked look 8A: the same word as the + button; a search without hits offers „Überall suchen“
+                    if (loaded?.isEmpty() == true) com.multiapp.ui.EmptyState(Icons.Rounded.FolderOpen, Mod.DATEIEN.color, "Leerer Ordner", "Hier liegt noch nichts. Füge Dateien über „Hier einfügen“ ein.",
+                        action = if (clip == null) "+ Neu" else null, onAction = { newMenu = true })
+                    else if (loaded != null && files.isEmpty() && !find.isNullOrBlank()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff,
+                        MaterialTheme.colorScheme.primary, "Nichts gefunden für „${find?.trim()}“", "Gesucht wird im Namen.", size = com.multiapp.ui.EmptySize.SEARCH,
+                        onSearchAll = com.multiapp.ui.searchAllFor(find))
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
                     val drag = com.multiapp.ui.rememberDragSel(files, selected) { selected = it }
                     Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
                         val mk = v.memKey()
-                        if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected + it }, state = memGrid(mk), drag = drag)
-                        else FileList(files, selected, onClick = click, onLong = { selected = selected + it }, state = memList(mk), drag = drag)
+                        val trash = { f: File -> com.multiapp.ui.trashWithUndo(ctx, listOf(f)) { refresh++ } }
+                        if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected + it }, state = memGrid(mk), drag = drag, onTrash = trash)
+                        else FileList(files, selected, onClick = click, onLong = { selected = selected + it }, state = memList(mk), drag = drag, onTrash = trash)
                     }
                 }
                 is FView.Cat -> {
@@ -1275,17 +1283,28 @@ private fun Breadcrumb(dir: File, root: File, rootName: String, onGo: (File?) ->
     }
 }
 
+/** TalkBack actions on a file row or tile (picked look 16A): Auswählen, Teilen, In den Papierkorb. */
+private fun Modifier.fileActions(ctx: android.content.Context, f: File, onLong: (File) -> Unit, onTrash: ((File) -> Unit)?): Modifier = rowActions(
+    "Auswählen" to { onLong(f) },
+    "Teilen" to (if (f.isDirectory) null else ({ FileOps.share(ctx, listOf(f)) })),
+    "In den Papierkorb" to onTrash?.let { t -> { t(f) } },
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean = false, onClick: (File) -> Unit, onLong: (File) -> Unit, head: @Composable () -> Unit = {},
-                     state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), drag: com.multiapp.ui.DragSel? = null) {
+                     state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), drag: com.multiapp.ui.DragSel? = null,
+                     onTrash: ((File) -> Unit)? = null) {
+    val ctx = LocalContext.current
     val idx = remember(files) { files.withIndex().associate { it.value.absolutePath to it.index } }
     LazyColumn(Modifier.dragSelectList(state, drag) { k -> idx[k] }, state = state, contentPadding = PaddingValues(bottom = 96.dp)) {
         item(key = "head") { head() }
         items(files, key = { it.absolutePath }) { f ->
             val sel = f in selected
             Row(
-                Modifier.fillMaxWidth().combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })
+                // picked look 15A: rows glide into place; 16A: TalkBack reads the row at once and offers its actions
+                Modifier.listMove(this).fillMaxWidth().combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })
+                    .fileActions(ctx, f, onLong, onTrash)
                     .fileSelected(sel)
                     .padding(horizontal = if (sel && com.multiapp.ui.listCards()) 8.dp else 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1962,7 +1981,9 @@ fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit, head: @Composable () -> Unit = {},
-                     state: androidx.compose.foundation.lazy.grid.LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(), drag: com.multiapp.ui.DragSel? = null) {
+                     state: androidx.compose.foundation.lazy.grid.LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(), drag: com.multiapp.ui.DragSel? = null,
+                     onTrash: ((File) -> Unit)? = null) {
+    val ctx = LocalContext.current
     val idx = remember(files) { files.withIndex().associate { it.value.absolutePath to it.index } }
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
         modifier = Modifier.dragSelectGrid(state, drag) { k -> idx[k] }, state = state,
@@ -1974,8 +1995,8 @@ private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> 
         items(files.size, key = { files[it].absolutePath }) { i ->
             val f = files[i]
             val sel = f in selected
-            Box(Modifier.aspectRatio(1f).clip(rs(12)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })) {
+            Box(Modifier.listMove(this).aspectRatio(1f).clip(rs(12)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) }).fileActions(ctx, f, onLong, onTrash)) {
                 val media = FileOps.kind(f).let { it == Kind.IMAGE || it == Kind.VIDEO } ||
                     f.extension.lowercase() in setOf("epub", "pdf", "cbz", "cbr", "cb7", "cbt", "fb2", "fbz")
                 com.multiapp.ui.SelShrink(sel, Modifier.fillMaxSize()) {
@@ -2014,7 +2035,7 @@ private fun InstallerList(files: List<File>, infos: Map<String, ApkInfo?>, selec
                     Text("${fmtSize(f.length())} · ${f.parentFile?.name} · ${fmtDate(f.lastModified())}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (info != null) Text(info.status.text, style = MaterialTheme.typography.bodySmall, color = when (info.status) {
-                        ApkInfo.Status.NEWER -> Color(0xFF4CAF50)
+                        ApkInfo.Status.NEWER -> com.multiapp.ui.Status.GUT.fg()
                         ApkInfo.Status.SAME -> MaterialTheme.colorScheme.onSurfaceVariant
                         else -> MaterialTheme.colorScheme.primary
                     })

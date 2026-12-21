@@ -269,7 +269,8 @@ fun CalendarSearchResults(q: String, onPick: (Ev) -> Unit) {
         l == null -> Text("Termine werden geladen …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         q.isBlank() -> Text("Titel oder Ort eingeben. Gesucht wird ein Jahr zurück und zwei Jahre voraus.", Modifier.padding(20.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        hits.isEmpty() -> com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „${q.trim()}“", "Gesucht wird in Titel und Ort, ein Jahr zurück und zwei Jahre voraus.", size = com.multiapp.ui.EmptySize.SEARCH)
+        hits.isEmpty() -> com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „${q.trim()}“", "Gesucht wird in Titel und Ort, ein Jahr zurück und zwei Jahre voraus.", size = com.multiapp.ui.EmptySize.SEARCH,
+            onSearchAll = com.multiapp.ui.searchAllFor(q))
         else -> LazyColumn(Modifier.fillMaxSize().imePadding()) {
             val firstPast = hits.indexOfFirst { it.end < now }
             hits.forEachIndexed { i, e ->

@@ -111,6 +111,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.heightIn
@@ -544,7 +545,10 @@ fun EmptyState(icon: ImageVector, color: Color, title: String, text: String, mod
                     Text(title, style = MaterialTheme.typography.titleMedium)
                     if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
-                if (action != null && onAction != null) TextButton(onClick = onAction) { Text(action) }
+                if (action != null && onAction != null) TextButton(onClick = onAction) {
+                    if (action.startsWith("+ ")) Icon(androidx.compose.material.icons.Icons.Rounded.Add, null, Modifier.padding(end = 4.dp).size(18.dp))
+                    Text(action.removePrefix("+ "))
+                }
             }
         }
         else -> Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -555,11 +559,17 @@ fun EmptyState(icon: ImageVector, color: Color, title: String, text: String, mod
                 textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
             if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = cs.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp))
+            // "+ Wort" (picked look 8A): the + symbol and the same word as the area's + button
             if (action != null && onAction != null) androidx.compose.material3.FilledTonalButton(onClick = onAction, shape = rs(20),
-                modifier = Modifier.padding(top = 16.dp).heightIn(min = 40.dp)) { Text(action) }
+                modifier = Modifier.padding(top = 16.dp).heightIn(min = 40.dp)) {
+                if (action.startsWith("+ ")) {
+                    Icon(androidx.compose.material.icons.Icons.Rounded.Add, null, Modifier.size(18.dp))
+                    Text(action.removePrefix("+ "), Modifier.padding(start = 6.dp))
+                } else Text(action)
+            }
             if (onSearchAll != null) androidx.compose.material3.AssistChip(onClick = onSearchAll, modifier = Modifier.padding(top = 12.dp),
                 leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Search, null, Modifier.size(18.dp)) },
-                label = { Text("In allen Bereichen suchen") })
+                label = { Text("Überall suchen") })
         }
     }
 }
@@ -567,8 +577,15 @@ fun EmptyState(icon: ImageVector, color: Color, title: String, text: String, mod
 /** How big an [EmptyState] is (picked 7A): a whole page, a part of a page, or a search without hits. */
 enum class EmptySize { PAGE, SECTION, SEARCH }
 
-/** „In allen Bereichen suchen“: the start page's search with the same words. */
+/** „Überall suchen“: the start page's search with the same words. */
 fun Nav.searchEverywhere(words: String) { home(); searchAgain = words }
+
+/** „Überall suchen“ for an [EmptyState] after a search without hits (picked look 8A); null when nothing was typed. */
+fun searchAllFor(words: String?): (() -> Unit)? {
+    val w = words?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val n = NavHolder.nav ?: return null
+    return { n.searchEverywhere(w) }
+}
 
 /** Grey box of the final size while a picture loads; [loaded] fades the picture in over it (picked 7A). */
 @Composable

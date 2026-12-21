@@ -574,13 +574,14 @@ fun GalleryScreen(
                     }
                 }
                 !allowed -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Zugriff auf Fotos und Videos", "Erlaube Multi-App den Zugriff, um deine Fotos und Videos ansehen zu können. Alles bleibt auf dem Handy.")
-                    Button(onClick = {
-                        perm.launch(Gallery.permissions())
-                        // Refused twice: Android no longer asks, so the app's settings open
-                        if (ctx is Activity && Gallery.permissions().none { ctx.shouldShowRequestPermissionRationale(it) })
-                            runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName))) }
-                    }) { Text("Erlauben") }
+                    // picked look 8A: the button sits in the empty page like everywhere else
+                    EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Zugriff auf Fotos und Videos", "Erlaube Multi-App den Zugriff, um deine Fotos und Videos ansehen zu können. Alles bleibt auf dem Handy.",
+                        action = "Erlauben", onAction = {
+                            perm.launch(Gallery.permissions())
+                            // Refused twice: Android no longer asks, so the app's settings open
+                            if (ctx is Activity && Gallery.permissions().none { ctx.shouldShowRequestPermissionRationale(it) })
+                                runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName))) }
+                        })
                 }
                 all == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
                 view != null -> {

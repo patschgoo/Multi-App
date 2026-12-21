@@ -96,6 +96,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Checklist
@@ -553,11 +554,15 @@ fun TasksScreen(nav: Nav) {
                         else Text("${open.size} offen", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                // picked look 8A: a button with the same word as „+ Aufgabe“; a search without hits offers „Überall suchen“
                 if (open.isEmpty()) item {
-                    if (filter == F_MYDAY) com.multiapp.ui.EmptyState(Icons.Rounded.LightMode, Color(0xFFE0B400), "Dein Tag ist noch frei",
-                        "Tippe auf „Aufgabe“ oder hol dir Aufgaben mit der Glühbirne oben aus deinen Listen.")
+                    if (words.isNotEmpty()) { if (done.isEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „$words“",
+                        "Gesucht wird in Titel und Notiz aller Listen.", size = com.multiapp.ui.EmptySize.SEARCH, onSearchAll = com.multiapp.ui.searchAllFor(words)) }
+                    else if (filter == F_MYDAY) com.multiapp.ui.EmptyState(Icons.Rounded.LightMode, Color(0xFFE0B400), "Dein Tag ist noch frei",
+                        "Leg eine Aufgabe an oder hol dir Aufgaben mit der Glühbirne oben aus deinen Listen.", action = "+ Aufgabe", onAction = { adding = true })
                     else com.multiapp.ui.EmptyState(Icons.Rounded.TaskAlt, MaterialTheme.colorScheme.primary, "Alles erledigt",
-                        if (done.isEmpty()) "Hier ist noch nichts. Tippe auf „Aufgabe“, um eine anzulegen." else "Keine offenen Aufgaben in „$filter“.")
+                        if (done.isEmpty()) "Hier ist noch nichts. Leg deine erste Aufgabe an." else "Keine offenen Aufgaben in „$filter“.",
+                        action = "+ Aufgabe", onAction = { adding = true })
                 }
                 if (arrangeTasks && sortMode == 5) item {
                     // drag on the ⠿ handle (the rest scrolls); the order is kept per task (also in the backup)

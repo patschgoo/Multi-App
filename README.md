@@ -118,6 +118,7 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 - Heute card extras: today's habits to tick ("2 von 3"), the next alarm within 24 hours with "Überspringen", birthdays of the next 7 days, a line when the last backup is older than 14 days, and "Dein Jahr" (a shareable year in review) from mid-December through January.
 - A short tip above the Heute card every few days, each only once, with "Zeigen" and ✕ (Settings › Start page › Tipps).
 - QR and barcode scanner inside the app (camera, torch, from a picture, history; offline): open links, join Wi-Fi, save contacts and events, or keep any code as a note.
+- The + on the start page has no word next to it (every area shows "+ Notiz", "+ Termin" …): space is tight there and the + does two things, tap = new, hold = speak (with Settings › Sprache und Vorlesen › "Plus gedrückt halten"). The in-app help (Startseite › Plus-Knopf) says the same.
 - + menu: new event, task, note, checklist or photo note, scan a document or QR code, a timer or an alarm. "Menü anpassen …" (or a long-press on +, or Settings › Start page › Plus-Menü) hides, shows and sorts the entries; "Nach Nutzung sortieren" (off by default) puts the most used next to your thumb. The Files overview tiles, the unit converter, Tools and note templates can sort by use too (Settings › Bedienung, each off by default). Moving something by hand while it's on asks whether to switch it off or keep it on and pin that item where you put it.
 - Layout: 2 columns, 3 columns or a list, tile size, neutral or tinted tiles. Long-press a tile and drag it to move it; hold it still until the ring fills for its own colour and symbol.
 - Heute card: detailed, compact or off, with the order of its parts and an optional greeting with your name.
@@ -519,7 +520,11 @@ Small things that make daily use quicker and safer.
 - Picking one thing (sort order, "In Liste verschieben", world clock place, reading mode, gallery sort and more) opens one bottom sheet with a tick on the chosen row; tap applies and closes. Picking several has a "Fertig" button. Dialogs are only used for questions (delete? discard?) and typing.
 - Messages show inside the app where the undo bar sits: an icon by kind (✓ done, ⚠ note, ✕ error), up to two lines, optional button, 3 s (6 s with a button), swipe down to close. Android toasts are only used while the app is in the background.
 - Errors appear right at the field in red: wrong Tresor, notes, archive or backup password, a folder or file name that is taken or not allowed.
-- Empty pages explain themselves with a symbol, a line and a button that helps; empty searches offer "In allen Bereichen suchen". Thumbnails show a grey placeholder of the final size and fade in.
+- Empty pages explain themselves with a symbol, a line and a button that helps, with the same word as the area's + ("+ Wecker", "+ Notiz", "+ Aufgabe" …); empty searches offer "Überall suchen". Thumbnails show a grey placeholder of the final size and fade in.
+- Status colours (ok, warning, error) are the app's own, readable in light and dark: checksums, certificates, APK "neuer", Papierkorb days, the backup card, the spirit level and sound meter. The build checks that no new fixed greens or reds come into the screens (tools/ci/check-colors.sh).
+- Uhr tab names shrink together with large text instead of being cut off, like the Musik tabs.
+- Pages slide in (event editor, habit page, notes, tasks) and rows glide into place in notes, the calendar list, files and music; Einstellungen › Bedienung › Animationen and Android's "Animationen entfernen" switch it off.
+- TalkBack reads a note, event, habit, file or song row at once and offers its actions (Anheften, Teilen, Löschen; Bearbeiten, Verschieben; Heute abhaken; Als Nächstes spielen …) in the actions menu, like tasks.
 
 ## Fast and light
 

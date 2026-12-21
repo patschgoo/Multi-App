@@ -1,6 +1,8 @@
 package com.multiapp.screens
 
 import com.multiapp.ui.appear
+import com.multiapp.ui.listMove
+import com.multiapp.ui.rowActions
 import com.multiapp.ui.anz
 import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.ui.focus.onFocusChanged
@@ -463,9 +465,12 @@ fun NotesScreen(nav: Nav) {
                 item { com.multiapp.ui.LongChip(false, "Ordner", leading = Icons.Rounded.Add) { newFolder = true } }
             }
             if (list.isEmpty()) {
-                if (q.isNotEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.Search, MaterialTheme.colorScheme.primary, "Keine Treffer", "Keine Notiz enthält „${search?.trim()}“.")
+                if (q.isNotEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.Search, MaterialTheme.colorScheme.primary, "Keine Treffer", "Keine Notiz enthält „${search?.trim()}“.",
+                    size = com.multiapp.ui.EmptySize.SEARCH, onSearchAll = com.multiapp.ui.searchAllFor(search))
                 else com.multiapp.ui.EmptyState(Icons.Rounded.StickyNote2, Mod.NOTIZEN.color, "Noch keine Notizen",
-                    if (folder == ARCH) "Im Archiv liegt nichts mehr." else if (folder.startsWith(TAGP)) "Keine Notiz enthält #${folder.removePrefix(TAGP)}." else if (folder == ALL) "Tippe auf +, um eine Notiz, Checkliste oder Foto-Notiz anzulegen." else "In „$folder“ liegt noch nichts.")
+                    if (folder == ARCH) "Im Archiv liegt nichts mehr." else if (folder.startsWith(TAGP)) "Keine Notiz enthält #${folder.removePrefix(TAGP)}." else if (folder == ALL) "Schreib deine erste Notiz, Checkliste oder Foto-Notiz." else "In „$folder“ liegt noch nichts.",
+                    // picked look 8A: the same word as the + button
+                    action = if (folder == ARCH) null else "+ Notiz", onAction = { create(false) })
             }
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(if (Store.look.notesView == 0) 2 else 1),
@@ -475,10 +480,13 @@ fun NotesScreen(nav: Nav) {
                 modifier = Modifier.weight(1f),
             ) {
                 items(list, key = { it.id }) { n ->
+                    // picked look 15A: the other notes glide into place when one goes or comes
+                    Box(Modifier.listMove(this)) {
                     NoteCard(n, selected = n.id in picked, selecting = picked.isNotEmpty(),
                         onLong = { picked = if (n.id in picked) picked - n.id else picked + n.id }) {
                         if (picked.isNotEmpty()) picked = if (n.id in picked) picked - n.id else picked + n.id
                         else if (n.locked && !NoteVault.isOpen(n.id)) unlockFor = n else openId = n.id
+                    }
                     }
                 }
             }
@@ -549,6 +557,23 @@ fun NotesScreen(nav: Nav) {
     }
 }
 
+/** TalkBack (picked look 16A): the whole note is read at once, with Anheften, Teilen and Löschen in the actions menu. */
+@Composable
+private fun Modifier.noteActions(n: Note): Modifier {
+    val ctx = LocalContext.current
+    return rowActions(
+        (if (n.pinned) "Lösen" else "Anheften") to { Store.upsertNote(n.copy(pinned = !n.pinned)) },
+        "Teilen" to (if (n.locked) null else ({
+            val text = n.title + "\n\n" + if (n.checklist) n.items.joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.title } else NoteMarkup.plain(n.body)
+            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text.trim()), "Teilen"))
+        })),
+        "Löschen" to {
+            Store.deleteNote(n.id)
+            com.multiapp.ui.Undo.show("In den Papierkorb gelegt") { Store.restoreNote(n.id) }
+        },
+    )
+}
+
 /** List view: colour strip, title, first line, date. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -561,7 +586,7 @@ private fun NoteRow(n: Note, selected: Boolean, selecting: Boolean, onLong: () -
         else -> NoteMarkup.preview(n.body)
     }
     Surface(shape = rs(14), color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.fillMaxWidth().clip(rs(14)).combinedClickable(onClick = onClick, onLongClick = onLong)) {
+        modifier = Modifier.fillMaxWidth().clip(rs(14)).combinedClickable(onClick = onClick, onLongClick = onLong).noteActions(n)) {
         Row(Modifier.height(IntrinsicSize.Min).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(5.dp).fillMaxHeight().clip(rs(3)).background(strip))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -598,7 +623,7 @@ private fun NoteCard(n: Note, selected: Boolean = false, selecting: Boolean = fa
         shape = rs(16), color = bg, contentColor = fg,
         modifier = Modifier.fillMaxWidth()
             .border(if (selected) 2.dp else tone.borderWidth.dp, if (selected) MaterialTheme.colorScheme.primary else tone.border ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f), rs(16))
-            .clip(rs(16)).combinedClickable(onClick = onClick, onLongClick = onLong),
+            .clip(rs(16)).combinedClickable(onClick = onClick, onLongClick = onLong).noteActions(n),
     ) {
         Row(Modifier.height(IntrinsicSize.Min)) {
         tone.stripe?.let { Box(Modifier.width(6.dp).fillMaxHeight().background(it)) }

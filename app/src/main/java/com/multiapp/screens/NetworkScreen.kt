@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lan
@@ -137,8 +138,10 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
         item {
             Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                 Column(Modifier.padding(vertical = 6.dp)) {
-                    if (Store.servers.isEmpty()) Text("Noch keine Server. Zum Beispiel deinen Raspberry Pi (SFTP), eine Windows-Freigabe oder NAS (SMB), FTP oder Nextcloud (WebDAV).",
-                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // picked look 8A: a real empty page with the button right in it
+                    if (Store.servers.isEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.Dns, MaterialTheme.colorScheme.primary, "Noch keine Server",
+                        "Zum Beispiel deinen Raspberry Pi (SFTP), eine Windows-Freigabe oder NAS (SMB), FTP oder Nextcloud (WebDAV).",
+                        action = "+ Server", onAction = { adding = true })
                     Store.servers.forEach { c ->
                         // a single server is one thing: long-press opens its menu (no ⋮ on the row)
                         Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { menuFor = c.id }) { onOpen(c) }.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -162,7 +165,7 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
                             }
                         }
                     }
-                    TextButton(onClick = { adding = true }, modifier = Modifier.padding(start = 6.dp)) {
+                    if (Store.servers.isNotEmpty()) TextButton(onClick = { adding = true }, modifier = Modifier.padding(start = 6.dp)) {
                         Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Text("  Server hinzufügen (SFTP, SMB, FTP, WebDAV)")
                     }
                 }
@@ -475,7 +478,8 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
                 }
                 remote == null || files == null -> { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)); Text("Verbinde …", Modifier.padding(horizontal = 20.dp)) }
                 else -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-                    if (files!!.isEmpty()) item { Text("Leerer Ordner", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (files!!.isEmpty()) item { com.multiapp.ui.EmptyState(Icons.Rounded.FolderOpen, com.multiapp.ui.FolderYellow, "Leerer Ordner", "Auf dem Server liegt hier noch nichts.",
+                        action = "Hochladen", onAction = { pick() }) }
                     items(files!!, key = { it.path }) { f ->
                         val sel = f.path in picked
                         Row(Modifier.fillMaxWidth().background(if (sel) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)

@@ -150,7 +150,7 @@ private fun SpiritLevel() {
     val x = (if (flat) rollRaw else edgeRaw) - zero[0]
     val y = (if (flat) pitchRaw else 0f) - zero[1]
     val level = abs(x) < 0.5f && abs(y) < 0.5f
-    val ok = Color(0xFF43A047); val accent = MaterialTheme.colorScheme.primary
+    val ok = com.multiapp.ui.Status.GUT.fg(); val accent = MaterialTheme.colorScheme.primary
     Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(if (flat) "Flach hinlegen: Fläche prüfen" else "Auf die Kante stellen: Kante prüfen",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -405,7 +405,7 @@ fun SoundMeterTool(nav: Nav, onBack: () -> Unit) {
             return@Scaffold
         }
         val level = when { now < 40 -> "Sehr leise"; now < 55 -> "Leise"; now < 70 -> "Gespräch"; now < 85 -> "Laut"; now < 100 -> "Sehr laut, Gehörschutz ab 85 dB"; else -> "Schmerzhaft laut" }
-        val col = when { now < 70 -> Color(0xFF43A047); now < 85 -> Color(0xFFF9A825); else -> Color(0xFFE53935) }
+        val col = when { now < 70 -> com.multiapp.ui.Status.GUT; now < 85 -> com.multiapp.ui.Status.ACHTUNG; else -> com.multiapp.ui.Status.FEHLER }.fg()
         Column(Modifier.padding(pad).fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("${now.roundToInt()} dB", fontSize = 64.sp, fontWeight = FontWeight.Bold, color = col)
             Text(level, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -463,16 +463,19 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
             when {
                 all.isEmpty() && Library.scanning -> Text("Suche Bücher und Comics …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 all.isEmpty() -> EmptyState(Icons.Rounded.AutoStories, Mod.BIBLIOTHEK.color, "Noch keine Bücher oder Comics",
-                    "EPUB, FB2, CBZ, CBR, DjVu und andere E-Books auf dem Handy erscheinen hier, nach Serien sortiert. Alles bleibt auf dem Handy.")
+                    "EPUB, FB2, CBZ, CBR, DjVu und andere E-Books auf dem Handy erscheinen hier, nach Serien sortiert. Alles bleibt auf dem Handy.",
+                    // Bibliothek has no + button: the button reads the phone again (the menu's „Neu einlesen“, picked look 8A)
+                    action = "Neu einlesen", onAction = { scope.launch { withContext(Dispatchers.IO) { runCatching { Library.scan(ctx) } } } })
                 q != null -> SeriesGrid(sorted(onStorage.filter { s -> q.isBlank() || s.title.contains(q, true) || s.author.contains(q, true) || s.items.any { it.name.contains(q, true) } }),
-                    stats, onOpen = ::tapSeries, onLong = ::longSeries)
+                    stats, onOpen = ::tapSeries, onLong = ::longSeries, words = q)
                 (shelfOpen == DOCS || shelfOpen == null && chip == DOCS) && q == null -> LibDocsView(docsHere, onOpen = ::tapDoc, onLong = ::longDoc)
                 shelfOpen == DOCS_READING && q == null -> LibDocsView(docsHere?.let { LibDocs.reading(it) }, onOpen = ::tapDoc, onLong = ::longDoc)
                 shelfOpen != null -> SeriesGrid(shelf(shelfOpen!!), stats, onOpen = ::tapSeries, onLong = ::longSeries)
                 chip != ALL -> {
                     val l = shelf(chip)
                     if (l.isEmpty()) EmptyState(if (chip == FAVS) Icons.Rounded.Star else Icons.AutoMirrored.Rounded.MenuBook, Mod.BIBLIOTHEK.color, "Noch leer",
-                        if (chip in u.shelves.map { it.name }) "Lange auf ein Buch oder eine Serie tippen › „In Regal legen“." else "Hier ist nichts für diesen Filter.")
+                        if (chip in u.shelves.map { it.name }) "Lange auf ein Buch oder eine Serie tippen › „In Regal legen“." else "Hier ist nichts für diesen Filter.",
+                        action = "Alle zeigen", onAction = { chip = ALL })
                     else SeriesGrid(l, stats, onOpen = ::tapSeries, onLong = ::longSeries)
                 }
                 else -> {
@@ -556,8 +559,10 @@ private fun ShelfRow(title: String, list: List<Library.Series>, stats: Map<Strin
 }
 
 @Composable
-private fun SeriesGrid(list: List<Library.Series>, stats: Map<String, Library.Stats>, onOpen: (Library.Series) -> Unit, onLong: (Library.Series) -> Unit) {
-    if (list.isEmpty()) { com.multiapp.ui.EmptyState(Icons.AutoMirrored.Rounded.MenuBook, MaterialTheme.colorScheme.primary, "Nichts gefunden", "Anderes Suchwort, Regal oder Filter versuchen.", size = com.multiapp.ui.EmptySize.SEARCH); return }
+private fun SeriesGrid(list: List<Library.Series>, stats: Map<String, Library.Stats>, onOpen: (Library.Series) -> Unit, onLong: (Library.Series) -> Unit,
+                       words: String? = null) {
+    if (list.isEmpty()) { com.multiapp.ui.EmptyState(Icons.AutoMirrored.Rounded.MenuBook, MaterialTheme.colorScheme.primary, "Nichts gefunden", "Anderes Suchwort, Regal oder Filter versuchen.", size = com.multiapp.ui.EmptySize.SEARCH,
+        onSearchAll = com.multiapp.ui.searchAllFor(words)); return }
     LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         items(list.size, key = { list[it].key }) { i -> SeriesCard(list[i], stats[list[i].key], null, onOpen, onLong, showNext = false) }
