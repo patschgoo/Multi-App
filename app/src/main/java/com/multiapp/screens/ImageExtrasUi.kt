@@ -64,20 +64,16 @@ fun ImageExtra.icon() = when (this) {
 @Composable
 internal fun ImageMoreSheet(count: Int, onEdit: () -> Unit, onPick: (ImageExtra) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
-            ListItem(headlineContent = { Text("Bearbeiten") }, supportingContent = { Text("Größe, Zuschneiden, Drehen, Format, Qualität") },
-                leadingContent = { Icon(Icons.Rounded.Tune, null) }, modifier = Modifier.clickableRow { onDismiss(); onEdit() })
-            ImageExtra.entries.forEach { e ->
-                val ok = when (e) { ImageExtra.PIXEL -> count == 1; ImageExtra.PAIR -> count in 1..2; else -> true }
+        // look 17B: the tools in the look of Einstellungen › Werkzeuge › Werkzeug-Listen, like the PDF page
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+            val items = listOf(ToolItem(Icons.Rounded.Tune, "Bearbeiten", "Größe, Zuschneiden, Drehen, Format, Qualität") { onDismiss(); onEdit() }) +
                 // tools that don't fit the choice stay hidden (like the selection bars)
-                if (ok) ListItem(headlineContent = { Text(e.title) }, supportingContent = { Text(e.text) },
-                    leadingContent = { Icon(e.icon(), null) }, modifier = Modifier.clickableRow { onDismiss(); onPick(e) })
-            }
+                ImageExtra.entries.filter { e -> when (e) { ImageExtra.PIXEL -> count == 1; ImageExtra.PAIR -> count in 1..2; else -> true } }
+                    .map { e -> ToolItem(e.icon(), e.title, e.text) { onDismiss(); onPick(e) } }
+            ToolListBody("Bilder", listOf(ToolGroup("Mehr", ImgBlue, items)), heads = false)
         }
     }
 }
-
-private fun Modifier.clickableRow(onClick: () -> Unit) = this.clickable(onClick = onClick)
 
 /** Shown instead of the editor while an extra tool is open. [files] = the chosen pictures (work copies). */
 @Composable
