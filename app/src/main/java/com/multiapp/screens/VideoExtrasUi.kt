@@ -85,17 +85,26 @@ internal fun VideoMorePanel(m: Media, onClose: () -> Unit) {
                 }
             }
             val idle = busy == null
-            MoreRow(Icons.Rounded.MusicNote, "Ton als M4A", "Nur die Tonspur, ohne Qualitätsverlust, in Musik/Multi-App", open == "sound") { open = "sound" }
+            // look 17B: the four tools in the look of Einstellungen › Werkzeuge › Werkzeug-Listen (like the PDF page);
+            // the chosen tool's choices and button follow under the list
+            val tools = listOf(
+                "sound" to ToolItem(Icons.Rounded.MusicNote, "Ton als M4A", "Nur die Tonspur, ohne Qualitätsverlust, in Musik/Multi-App") { open = "sound" },
+                "mute" to ToolItem(Icons.Rounded.VolumeOff, "Ohne Ton", "Eine Kopie ohne Tonspur, Bild unverändert") { open = "mute" },
+                "small" to ToolItem(Icons.Rounded.Compress, "Verkleinern", "Kleinere Datei zum Teilen, neu kodiert (H.264)") { open = "small" },
+                "rotate" to ToolItem(Icons.Rounded.RotateRight, "Drehen", "Hoch- oder Querformat richtigstellen, ohne Qualitätsverlust") { open = "rotate" },
+            )
+            ToolListBody("Videos", listOf(ToolGroup("Mehr", ToolPart.VIDEO.color, tools.map { it.second })), heads = false)
+            tools.firstOrNull { it.first == open }?.second?.let { t ->
+                Text(t.title, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
+            }
             if (open == "sound") Button(enabled = idle, onClick = {
                 start("Ton wird gespeichert", "audio/mp4", "Musik/Multi-App") { withContext(Dispatchers.IO) { VideoExtras.sound(ctx, m) { prog = it } } }
             }, modifier = Modifier.fillMaxWidth()) { Text("Ton speichern") }
 
-            MoreRow(Icons.Rounded.VolumeOff, "Ohne Ton", "Eine Kopie ohne Tonspur, Bild unverändert", open == "mute") { open = "mute" }
             if (open == "mute") Button(enabled = idle, onClick = {
                 start("Wird gespeichert", "video/mp4", videoWhere) { withContext(Dispatchers.IO) { VideoExtras.mute(ctx, m) { prog = it } } }
             }, modifier = Modifier.fillMaxWidth()) { Text("Kopie ohne Ton speichern") }
 
-            MoreRow(Icons.Rounded.Compress, "Verkleinern", "Kleinere Datei zum Teilen, neu kodiert (H.264)", open == "small") { open = "small" }
             if (open == "small") {
                 ChoiceRow(VideoExtras.SIZES.map { it.label }, sizeI) { sizeI = it }
                 val s = VideoExtras.SIZES[sizeI]
@@ -109,7 +118,6 @@ internal fun VideoMorePanel(m: Media, onClose: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            MoreRow(Icons.Rounded.RotateRight, "Drehen", "Hoch- oder Querformat richtigstellen, ohne Qualitätsverlust", open == "rotate") { open = "rotate" }
             if (open == "rotate") {
                 ChoiceRow(listOf("90° rechts", "180°", "90° links"), turn) { turn = it }
                 Button(enabled = idle, onClick = {
@@ -119,19 +127,6 @@ internal fun VideoMorePanel(m: Media, onClose: () -> Unit) {
             }
             Text("Das Original bleibt unverändert; die Kopie liegt daneben.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun MoreRow(icon: ImageVector, title: String, text: String, open: Boolean, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = rs(16), color = if (open) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null)
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(title, fontWeight = FontWeight.Medium)
-                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
         }
     }
 }

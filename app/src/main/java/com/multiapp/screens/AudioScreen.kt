@@ -55,6 +55,8 @@ import com.multiapp.ui.EmptyState
 import com.multiapp.ui.FitText
 import com.multiapp.ui.Mod
 import com.multiapp.ui.rememberFitGroup
+import com.multiapp.ui.listMove
+import com.multiapp.ui.rowActions
 import com.multiapp.ui.rs
 import com.multiapp.ui.toast
 import kotlinx.coroutines.Dispatchers
@@ -139,6 +141,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
     var search by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var bookDialog by remember { mutableStateOf(false) }
+    var favDialog by remember { mutableStateOf(false) }
     var importDialog by remember { mutableStateOf(false) }
     var newList by remember { mutableStateOf<List<String>?>(null) }
     var addTo by remember { mutableStateOf<List<String>?>(null) }
@@ -208,6 +211,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
                                 AudioLib.change(ctx) { it.copy(showTones = !it.showTones, type = if (it.type == "Töne") "Alle" else it.type) }
                             }
                             com.multiapp.ui.MenuLine("Hörbücher und Podcasts erkennen …", Icons.Rounded.AutoStories) { menu = false; bookDialog = true }
+                            com.multiapp.ui.MenuLine("Favoriten-Symbol: ${musikFav().word}", musikFav().on) { menu = false; favDialog = true }
                             DropdownMenuItem(text = { Text("Playlist importieren (.m3u)") }, leadingIcon = { Icon(Icons.Rounded.FileOpen, null) },
                                 onClick = { menu = false; importDialog = true })
                             DropdownMenuItem(text = { Text("Neu einlesen") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = {
@@ -233,7 +237,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
             if (q != null) {
                 com.multiapp.ui.SearchField(q, { search = it }, "Titel, Künstler, Album", onClose = { search = null })
                 val hits = remember(q, base) { if (q.isBlank()) emptyList() else base.filter { it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true) } }
-                TrackList(hits, actions, onPlay = { i -> playAll(hits.map { it.file }, i) })
+                TrackList(hits, actions, words = q, onPlay = { i -> playAll(hits.map { it.file }, i) })
                 return@Column
             }
             val types = listOf("Alle", "Musik", "Hörbücher") + if (u.showTones) listOf("Töne") else emptyList()
@@ -258,7 +262,9 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
             when {
                 all.isEmpty() && AudioLib.scanning -> Text("Suche Musik …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 all.isEmpty() -> EmptyState(Icons.Rounded.MusicNote, Color(0xFF9C5FC9), "Keine Musik gefunden",
-                    "MP3, M4A, FLAC, OGG und andere Audiodateien auf dem Handy erscheinen hier nach Alben, Künstlern und Ordnern sortiert.")
+                    "MP3, M4A, FLAC, OGG und andere Audiodateien auf dem Handy erscheinen hier nach Alben, Künstlern und Ordnern sortiert.",
+                    // Musik has no + button: the button reads the phone again (the menu's „Neu einlesen“)
+                    action = "Neu einlesen", onAction = { scope.launch { withContext(Dispatchers.IO) { AudioLib.scan(ctx) } } })
                 else -> when (u.tab) {
                     0 -> StartTab(base, albums, onAlbum = { page = APage.Album(it.key) }, onFolder = { page = APage.Folder(it) }, onPlay = { l, i -> playAll(l, i) })
                     1 -> {
@@ -276,6 +282,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
     }
 
     if (bookDialog) BookModeDialog { bookDialog = false }
+    if (favDialog) FavSymbolSheet { favDialog = false }
     if (importDialog) ImportM3uDialog { importDialog = false }
     addTo?.let { paths -> AddToPlaylistDialog(paths, onDismiss = { addTo = null }, onNew = { addTo = null; newList = paths }) }
     newList?.let { paths -> NameDialog("Neue Playlist", "") { n -> newList = null; if (!n.isNullOrBlank()) { AudioLib.addPlaylist(ctx, n, paths); toast(ctx, "Playlist „${n.trim()}“ gespeichert") } } }
@@ -301,7 +308,9 @@ private fun AudioSelTop() {
     val files = AudioSel.paths.map { File(it) }
     val allFav = AudioSel.paths.all { it in AudioLib.user.fav }
     com.multiapp.ui.SelTopBar(files.size, onClose = { AudioSel.clear() },
-        fav = allFav, onFav = { files.forEach { f -> if ((f.absolutePath in AudioLib.user.fav) == allFav) AudioLib.toggleFav(ctx, f) } },
+        fav = allFav, favLook = musikFav(),
+        favMixed = !allFav && AudioSel.paths.any { it in AudioLib.user.fav },
+        onFav = { files.forEach { f -> if ((f.absolutePath in AudioLib.user.fav) == allFav) AudioLib.toggleFav(ctx, f) } },
         onShare = { com.multiapp.data.FileOps.share(ctx, files) },
         onSelectAll = { AudioSel.paths = AudioSel.shown.map { it.path }.toSet() },
         onRange = { AudioSel.paths = com.multiapp.ui.fillRange(AudioSel.shown.map { it.path }, AudioSel.paths) },
@@ -471,6 +480,9 @@ private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = nu
     val sel = t.path in AudioSel.paths
     // no buttons on the row: long-press selects, the bars on top and below do the rest
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (selecting) AudioSel.toggle(t.path) else onClick() }, onLongClick = { AudioSel.toggle(t.path) })
+        // TalkBack (picked look 16A): the whole row at once, the song actions in the actions menu
+        .rowActions("Als Nächstes spielen" to { actions.onNext(t.file) }, "Zur Warteschlange" to { actions.onQueue(t.file) },
+            "Zur Playlist …" to { actions.onPlaylist(t.file) })
         .fileSelected(sel)
         .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -489,7 +501,7 @@ private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = nu
             if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (book && prog > 0f && prog < 1f) LinearProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxWidth(.7f).padding(top = 4.dp))
         }
-        if (t.path in AudioLib.user.fav) Icon(Icons.Rounded.Favorite, "Favorit", Modifier.size(16.dp), tint = Color(0xFFE05D8C))
+        if (t.path in AudioLib.user.fav) musikFav().let { l -> Icon(l.on, "Favorit", Modifier.size(16.dp), tint = l.tint) }
         if (book && t.path in AudioLib.user.done) Icon(Icons.Rounded.CheckCircle, "Gehört", Modifier.padding(start = 6.dp).size(20.dp), tint = com.multiapp.ui.Status.GUT.fg())
         else if (t.duration > 0) Text(mmss(t.duration), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (selecting) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 10.dp))
@@ -497,11 +509,13 @@ private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = nu
 }
 
 @Composable
-private fun TrackList(list: List<AudioLib.Track>, actions: TrackActions, onPlay: (Int) -> Unit) {
+private fun TrackList(list: List<AudioLib.Track>, actions: TrackActions, words: String? = null, onPlay: (Int) -> Unit) {
     AudioSel.shown = list
-    if (list.isEmpty()) { com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.MusicNote, MaterialTheme.colorScheme.primary, "Nichts gefunden", "Hier ist noch nichts. Anderes Suchwort oder anderer Filter?", size = com.multiapp.ui.EmptySize.SEARCH); return }
+    if (list.isEmpty()) { com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.MusicNote, MaterialTheme.colorScheme.primary, "Nichts gefunden", "Hier ist noch nichts. Anderes Suchwort oder anderer Filter?", size = com.multiapp.ui.EmptySize.SEARCH,
+        onSearchAll = com.multiapp.ui.searchAllFor(words)); return }
     LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
-        itemsIndexed(list, key = { _, t -> t.path }) { i, t -> TrackRow(t, actions, onClick = { onPlay(i) }) }
+        // picked look 15A: rows glide into place
+        itemsIndexed(list, key = { _, t -> t.path }) { i, t -> Box(Modifier.listMove(this)) { TrackRow(t, actions, onClick = { onPlay(i) }) } }
     }
 }
 
@@ -578,13 +592,13 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
                             a.folder?.let { d ->
                                 HorizontalDivider()
                                 val cur = AudioLib.user.folderKind[d.absolutePath]
-                                // one choice group: "Behandeln als" with a radio per kind (tap the chosen one again = automatisch)
+                                // one choice group: "Behandeln als", ✓ on the chosen kind (picked 3B; tap the chosen one again = automatisch)
                                 Text("Behandeln als", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp))
                                 listOf(Triple("music", "Musik", Icons.Rounded.MusicNote), Triple("book", "Hörbuch", Icons.Rounded.Headphones),
                                     Triple("podcast", "Podcast", Icons.Rounded.Podcasts)).forEach { (k, l, ic) ->
                                     DropdownMenuItem(text = { Text(l) }, leadingIcon = { Icon(ic, null) },
-                                        trailingIcon = { androidx.compose.material3.RadioButton(cur == k, null) }, onClick = {
+                                        trailingIcon = { com.multiapp.ui.MenuTick(cur == k) }, onClick = {
                                         menu = false; AudioLib.change(ctx) { u -> if (cur == k) u.copy(folderKind = u.folderKind - d.absolutePath) else u.copy(folderKind = u.folderKind + (d.absolutePath to k)) }
                                     })
                                 }
@@ -678,6 +692,19 @@ private fun ArtistPage(name: String, base: List<AudioLib.Track>, onBack: () -> U
 // ------------------------------------------------------------------------------------------------ playlists
 
 private const val FAV = "Favoriten"
+
+/** Musik's favourite mark, the same in rows, player, selection bar, Favoriten playlist and hint (picked 10 A+B). */
+private fun musikFav() = if (AudioLib.user.favHeart) com.multiapp.ui.FavLook.HEART else com.multiapp.ui.FavLook.STAR
+
+/** Musik ⋮ › Favoriten-Symbol: Stern (default, like the rest of the app) or Herz. */
+@Composable
+private fun FavSymbolSheet(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    com.multiapp.ui.ChoiceSheet("Favoriten-Symbol", listOf(
+        com.multiapp.ui.Choice(false, "Stern", Icons.Rounded.Star, sub = "Wie in Aufgaben, Notizen und Dateien"),
+        com.multiapp.ui.Choice(true, "Herz", Icons.Rounded.Favorite, sub = "Nur in Musik"),
+    ), AudioLib.user.favHeart, onDismiss) { h -> AudioLib.change(ctx) { it.copy(favHeart = h) } }
+}
 private const val AUTO_NEW = "Zuletzt hinzugefügt"
 private const val AUTO_MOST = "Meistgespielt"
 private const val AUTO_OLD = "Lange nicht gehört"
@@ -708,7 +735,7 @@ private fun PlaylistsTab(base: List<AudioLib.Track>, onOpen: (String) -> Unit, o
             item(n) { PlRow(n, ic, c, "${playlistTracks(n, base).size} Titel") { onOpen(n) } }
         }
         item { Text("Eigene", Modifier.padding(start = 18.dp, top = 14.dp, bottom = 2.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
-        item(FAV) { PlRow(FAV, Icons.Rounded.Favorite, Color(0xFFC2185B), "${u.fav.size} Titel") { onOpen(FAV) } }
+        item(FAV) { musikFav().let { l -> PlRow(FAV, l.on, if (u.favHeart) Color(0xFFC2185B) else Color(0xFFC69214), "${u.fav.size} Titel") { onOpen(FAV) } } }
         items(u.playlists, key = { "pl:" + it.name }) { p -> PlRow(p.name, Icons.AutoMirrored.Rounded.QueueMusic, Color(0xFF5E3FC4), "${p.paths.size} Titel") { onOpen(p.name) } }
         item {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -774,7 +801,7 @@ private fun PlaylistPage(name: String, base: List<AudioLib.Track>, onBack: () ->
                     }
                 }
             }
-            if (tracks.isEmpty()) item { Text(if (name == FAV) "Titel lange drücken › Stern oben." else "Noch keine Titel. Titel lange drücken › „Playlist“ unten.",
+            if (tracks.isEmpty()) item { Text(if (name == FAV) "Titel lange drücken › ${musikFav().word} oben." else "Noch keine Titel. Titel lange drücken › „Playlist“ unten.",
                 Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             itemsIndexed(tracks, key = { i, t -> "$i:${t.path}" }) { i, t ->
                 TrackRow(t, actions, onClick = { Music.playQueue(ctx, files, i) })
@@ -992,8 +1019,9 @@ fun FullPlayer() {
                 }
                 val fav = t.path in AudioLib.user.fav
                 IconButton(onClick = { AudioLib.toggleFav(ctx, f) }) {
-                    Icon(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (fav) "Kein Favorit mehr" else "Favorit",
-                        tint = if (fav) Color(0xFFE05D8C) else MaterialTheme.colorScheme.onSurfaceVariant)
+                    val l = musikFav()
+                    Icon(if (fav) l.on else l.off, if (fav) "Kein Favorit mehr" else "Favorit",
+                        tint = if (fav) l.tint else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             val dur = pos.second.coerceAtLeast(1)

@@ -90,6 +90,9 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -98,8 +101,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -236,7 +237,6 @@ fun GalleryScreen(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val runner = rememberGalleryRunner()
-    val snackbar = remember { SnackbarHostState() }
     var allowed by remember { mutableStateOf(Gallery.hasPermission(ctx)) }
     var all by remember { mutableStateOf(Gallery.cache.takeIf { it.isNotEmpty() }) }
     var trash by remember { mutableStateOf<List<Media>?>(null) }
@@ -363,7 +363,8 @@ fun GalleryScreen(
 
     fun report(done: Gallery.Result.Done, what: String) {
         if (done.ok == 0 && done.failed == 0) return
-        scope.launch { snackbar.showSnackbar(if (done.failed == 0) what else "$what ${done.failed} konnten nicht geändert werden.") }
+        com.multiapp.ui.Msg.show(if (done.failed == 0) what else "$what ${done.failed} konnten nicht geändert werden.",
+            if (done.failed == 0) com.multiapp.ui.MsgKind.OK else com.multiapp.ui.MsgKind.WARN)
     }
     fun toTrash(items: List<Media>, after: () -> Unit = {}) {
         val inApp = FileOps.hasAccess()
@@ -427,7 +428,6 @@ fun GalleryScreen(
         return
     }
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             // Galerie's own main actions below, the rest under „Mehr“
             if (sel.isNotEmpty() && !inTrash) {
@@ -446,7 +446,7 @@ fun GalleryScreen(
                     com.multiapp.ui.SelAction(Icons.Rounded.Dashboard, "Collage", enabled = vids == 0 && photos in 2..9, key = "collage") {
                         scope.launch {
                             val uri = withContext(Dispatchers.IO) { Gallery.collage(ctx, selected) }
-                            if (uri != null) { sel = emptySet(); reload(); snackbar.showSnackbar("Collage im Ordner „Collagen“ gespeichert") }
+                            if (uri != null) { sel = emptySet(); reload(); com.multiapp.ui.Msg.show("Collage im Ordner „Collagen“ gespeichert") }
                             else toast(ctx, "Collage konnte nicht erstellt werden")
                         }
                     },
@@ -574,13 +574,14 @@ fun GalleryScreen(
                     }
                 }
                 !allowed -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Zugriff auf Fotos und Videos", "Erlaube Multi-App den Zugriff, um deine Fotos und Videos ansehen zu können. Alles bleibt auf dem Handy.")
-                    Button(onClick = {
-                        perm.launch(Gallery.permissions())
-                        // Refused twice: Android no longer asks, so the app's settings open
-                        if (ctx is Activity && Gallery.permissions().none { ctx.shouldShowRequestPermissionRationale(it) })
-                            runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName))) }
-                    }) { Text("Erlauben") }
+                    // picked look 8A: the button sits in the empty page like everywhere else
+                    EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Zugriff auf Fotos und Videos", "Erlaube Multi-App den Zugriff, um deine Fotos und Videos ansehen zu können. Alles bleibt auf dem Handy.",
+                        action = "Erlauben", onAction = {
+                            perm.launch(Gallery.permissions())
+                            // Refused twice: Android no longer asks, so the app's settings open
+                            if (ctx is Activity && Gallery.permissions().none { ctx.shouldShowRequestPermissionRationale(it) })
+                                runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName))) }
+                        })
                 }
                 all == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
                 view != null -> {
@@ -647,7 +648,7 @@ fun GalleryScreen(
                                             val pics = trip.photos.filter { !it.video }
                                             val pick = if (pics.size <= 9) pics else (0 until 9).map { pics[it * (pics.size - 1) / 8] }
                                             val uri = withContext(Dispatchers.IO) { Gallery.collage(ctx, pick) }
-                                            if (uri != null) { reload(); snackbar.showSnackbar("Collage im Ordner „Collagen“ gespeichert") }
+                                            if (uri != null) { reload(); com.multiapp.ui.Msg.show("Collage im Ordner „Collagen“ gespeichert") }
                                             else toast(ctx, "Collage konnte nicht erstellt werden")
                                         }
                                     },
@@ -980,35 +981,41 @@ private fun ShortcutCard(icon: ImageVector, label: String, modifier: Modifier, o
     }
 }
 
+/** Album to move or copy into: from the bottom like every picker (picked 2A), one tap; „Neues Album …“ asks for the name. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AlbumPickerDialog(albums: List<Album>, title: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(name, { name = it }, Modifier.weight(1f), label = { Text("Neues Album") }, singleLine = true)
-                    TextButton(onClick = { onPick(Gallery.newAlbumPath(name)) }, enabled = name.isNotBlank()) { Text("Erstellen") }
-                }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                    items(albums.filter { it.relPath.isNotEmpty() }, key = { it.id }) { a ->
-                        Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { onPick(a.relPath) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Thumb(a.cover, 256, Modifier.size(44.dp), corner = 8)
-                            Column(Modifier.padding(start = 12.dp)) {
-                                Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(a.relPath.trimEnd('/'), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                            }
-                        }
+    var naming by remember { mutableStateOf(false) }
+    if (naming) {
+        NameDialog("Neues Album", "") { n -> naming = false; if (!n.isNullOrBlank()) onPick(Gallery.newAlbumPath(n)) }
+        return
+    }
+    val cs = MaterialTheme.colorScheme
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = rs(28)) {
+        Text(title, style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp).semantics { heading() })
+        LazyColumn(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            items(albums.filter { it.relPath.isNotEmpty() }, key = { it.id }) { a ->
+                Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(min = 56.dp).clip(rs(12)).clickable { onPick(a.relPath) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Thumb(a.cover, 256, Modifier.size(44.dp), corner = 8)
+                    Column(Modifier.padding(start = 16.dp)) {
+                        Text(a.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(a.relPath.trimEnd('/'), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
                     }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
-    )
+            item {
+                Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(min = 52.dp).clip(rs(12)).clickable { naming = true }
+                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Add, null, Modifier.size(24.dp), tint = cs.primary)
+                    Spacer(Modifier.width(16.dp))
+                    Text("Neues Album …", style = MaterialTheme.typography.bodyLarge, color = cs.primary)
+                }
+            }
+        }
+    }
 }
 
 @Composable

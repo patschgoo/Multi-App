@@ -41,6 +41,8 @@ import com.multiapp.ui.Mod
 import com.multiapp.ui.ModuleTopBar
 import com.multiapp.ui.Nav
 import com.multiapp.ui.rs
+import com.multiapp.ui.tileBack
+import com.multiapp.ui.tileShape
 import com.multiapp.ui.toast
 
 /** The areas of "Werkzeuge". */
@@ -337,32 +339,43 @@ fun androidx.compose.foundation.lazy.LazyListScope.toolList(page: String, groups
     item(key = "toollist-$page") { ToolListBody(page, groups) }
 }
 
+/**
+ * The tools of [groups] in the look picked under Einstellungen › Werkzeuge › Werkzeug-Listen: the PDF page, „Mehr“ in Bilder
+ * and in Videos (look 17B). 2 and 3 per row are drawn in the Kachel-Stil of Werkzeuge, the last row fills the width (look 6A);
+ * „Kurzbeschreibung in den Kacheln“ shows each tool's sentence as a second line (look 6C), else a long-press shows it.
+ * [heads]: group names above the groups (off where the page has its own heading, e.g. „Mehr“).
+ */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun ToolListBody(page: String, groups: List<ToolGroup>) {
+fun ToolListBody(page: String, groups: List<ToolGroup>, heads: Boolean = true) {
     val look = Store.prefs.toolList
+    val subs = Store.prefs.toolSubs
     val last = Store.prefs.toolLast[page]
     val ctx = LocalContext.current
     val tap: (ToolItem) -> () -> Unit = { t -> { rememberToolUse(page, t.title); t.onClick() } }
+    // without the second line, a long-press tells what the tool does
+    val hold: (ToolItem) -> (() -> Unit)? = { t -> if (subs) null else ({ toast(ctx, t.text) }) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(if (look == 0) 10.dp else 0.dp)) {
         when (look) {
             0 -> groups.flatMap { g -> g.items.map { it to g } }.forEach { (t, g) -> ToolAction(t.icon, t.title, t.text, g.color, onClick = tap(t)) }
             2 -> groups.forEach { g ->
-                ToolGroupHead(g.name)
+                if (heads) ToolGroupHead(g.name)
                 Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                     Column {
                         g.items.forEachIndexed { i, t ->
                             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             Row(
                                 Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                                    .combinedClickable(onClick = tap(t), onLongClick = { toast(ctx, t.text) })
+                                    .combinedClickable(onClick = tap(t), onLongClick = hold(t))
                                     .padding(horizontal = 14.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(t.icon, null, tint = g.color, modifier = Modifier.size(24.dp))
                                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                     Text(t.title, style = MaterialTheme.typography.bodyLarge)
-                                    if (t.title == last) Text("Zuletzt benutzt", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (subs) Text(t.text, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    if (t.title == last) Text("Zuletzt benutzt", style = MaterialTheme.typography.bodySmall, color = muted)
                                 }
                             }
                         }
@@ -371,27 +384,33 @@ fun ToolListBody(page: String, groups: List<ToolGroup>) {
             }
             else -> {
                 val per = if (look == 1) 2 else 3
+                // the tiles look like the Werkzeuge page: its Kachel-Stil (form, colour, symbol, gaps)
+                val st = com.multiapp.data.TileStyle.forPart(com.multiapp.data.TilePart.TOOLS)
+                val gap = st.spacing.gapDp.dp.coerceAtLeast(6.dp)
                 groups.forEach { g ->
-                    ToolGroupHead(g.name)
+                    if (heads) ToolGroupHead(g.name) else Spacer(Modifier.height(4.dp))
+                    // no empty places: the last row's tiles share the whole width
                     g.items.chunked(per).forEach { row ->
-                        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(bottom = gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
                             row.forEach { t ->
-                                Surface(
-                                    shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                    modifier = Modifier.weight(1f).height(if (per == 2) 64.dp else 96.dp).clip(rs(16))
-                                        .combinedClickable(onClick = tap(t), onLongClick = { toast(ctx, t.text) }),
-                                ) {
-                                    if (per == 2) Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(t.icon, null, tint = g.color, modifier = Modifier.size(28.dp))
-                                        Text(t.title, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    } else Column(Modifier.fillMaxSize().padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                        Icon(t.icon, null, tint = g.color, modifier = Modifier.size(32.dp))
-                                        Text(t.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                val shape = st.tileShape(16)
+                                val tile = Modifier.weight(1f).heightIn(min = if (per == 2) (if (subs) 76.dp else 64.dp) else (if (subs) 118.dp else 96.dp))
+                                    .fillMaxHeight().tileBack(g.color, shape, st).clip(shape)
+                                    .combinedClickable(onClick = tap(t), onLongClick = hold(t))
+                                if (per == 2) Row(tile.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    com.multiapp.ui.StyleSymbol(t.icon, g.color, 34.dp, st.symbol)
+                                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                        Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        if (subs) Text(t.text, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
+                                } else Column(tile.padding(horizontal = 6.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                    com.multiapp.ui.StyleSymbol(t.icon, g.color, 38.dp, st.symbol)
+                                    Text(t.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    if (subs) Text(t.text, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
                             }
-                            repeat(per - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -411,7 +430,9 @@ private fun ToolGroupHead(name: String) {
 @Composable
 fun ToolListLookPicker() = Column {
     Text("Werkzeug-Listen", style = MaterialTheme.typography.titleSmall)
-    Text("Wie die Seiten PDF und Co. ihre Werkzeuge zeigen. Lange drücken zeigt, was ein Werkzeug macht.",
+    // look 17B: the PDF page and „Mehr“ in Bilder and Videos follow it (Text keeps its own page)
+    Text("Wie PDF, Bilder und Videos ihre Werkzeuge zeigen (bei Bilder und Videos unter „Mehr“)." +
+        if (Store.prefs.toolSubs) "" else " Lange drücken zeigt, was ein Werkzeug macht.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Column(Modifier.padding(top = 4.dp)) {
         TOOL_LIST_LOOKS.forEachIndexed { i, n ->
@@ -422,4 +443,7 @@ fun ToolListLookPicker() = Column {
             }
         }
     }
+    // look 6C (A+C, default A): the short description as a second line instead of only on long-press
+    PrefSwitch("Kurzbeschreibung in den Kacheln", "Unter jedem Werkzeug steht in einer zweiten Zeile, was es macht", Store.prefs.toolSubs,
+        def = com.multiapp.data.Prefs().toolSubs) { setPrefs(Store.prefs.copy(toolSubs = it)) }
 }

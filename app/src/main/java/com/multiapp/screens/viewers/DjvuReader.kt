@@ -151,9 +151,9 @@ fun DjvuReader(file: File, o: Open, onClose: () -> Unit) {
     if (searchSheet) ModalBottomSheet(onDismissRequest = { searchSheet = false }) {
         var q by remember { mutableStateOf("") }
         Column(Modifier.padding(horizontal = 20.dp)) {
-            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Im Text der Seiten suchen") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { if (q.isNotBlank()) { hits = null; web?.evaluateJavascript("maFind(${org.json.JSONObject.quote(q.trim())})", null) } }))
+            // the app's one search field (picked 7A)
+            com.multiapp.ui.SearchBox(q, { q = it }, "Im Text der Seiten suchen", outer = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
+                onSearch = { if (q.isNotBlank()) { hits = null; web?.evaluateJavascript("maFind(${org.json.JSONObject.quote(q.trim())})", null) } })
             when (val h = hits) {
                 null -> {}
                 else -> Text(if (h.isEmpty()) "Nichts gefunden (manche DjVu-Dateien haben keinen Text)." else "${h.size} Treffer",

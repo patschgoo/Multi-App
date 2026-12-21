@@ -277,16 +277,19 @@ fun ClockScreen(nav: Nav) {
         },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
+            // picked look 11A: with large text all six names shrink together until they fit (like Musik), never cut
+            val tabFit = com.multiapp.ui.rememberFitGroup()
             PrimaryTabRow(selectedTabIndex = tab) {
                 listOf(Icons.Rounded.Alarm to "Wecker", Icons.Rounded.Language to "Weltuhr", Icons.Rounded.Timer to "Timer",
                     Icons.Rounded.Flag to "Stoppuhr", Icons.Rounded.Bedtime to "Schlaf", Icons.Rounded.CenterFocusStrong to "Fokus").forEachIndexed { i, (ic, t) ->
                     Tab(selected = tab == i, onClick = { tab = i }, icon = { Icon(ic, null) },
-                        text = { Text(t, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) })
+                        text = { com.multiapp.ui.FitText(t, style = MaterialTheme.typography.labelSmall, group = tabFit) })
                 }
             }
             when (tab) {
-                0 -> AlarmsTab(color, alarmSel, onToggle = { id -> alarmSel = if (id in alarmSel) alarmSel - id else alarmSel + id }, onEdit = { edit = it })
-                1 -> WorldTab(color)
+                0 -> AlarmsTab(color, alarmSel, onToggle = { id -> alarmSel = if (id in alarmSel) alarmSel - id else alarmSel + id }, onEdit = { edit = it },
+                    onNew = { askNotif(); newAlarm = true })
+                1 -> WorldTab(color, onAdd = { addPlace = true })
                 2 -> TimersTab(color, onAsk = askNotif)
                 3 -> StopwatchTab(color, onAsk = askNotif)
                 4 -> BedTab(color, onAsk = askNotif)
@@ -331,7 +334,7 @@ private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
 // ============================================================ Wecker
 
 @Composable
-private fun AlarmsTab(color: Color, selected: Set<Long>, onToggle: (Long) -> Unit, onEdit: (Alarm) -> Unit) {
+private fun AlarmsTab(color: Color, selected: Set<Long>, onToggle: (Long) -> Unit, onEdit: (Alarm) -> Unit, onNew: () -> Unit = {}) {
     val ctx = LocalContext.current
     val now = rememberNow(30_000)
     val sorted = Clock.alarms.sortedWith(compareBy({ it.hour }, { it.minute }))
@@ -358,7 +361,7 @@ private fun AlarmsTab(color: Color, selected: Set<Long>, onToggle: (Long) -> Uni
                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = if (cards) 4.dp else 18.dp, vertical = if (cards) 0.dp else 6.dp))
         }
         if (sorted.isEmpty()) item {
-            EmptyState(Icons.Rounded.Alarm, color, "Keine Wecker", "Tippe auf +, um einen Wecker zu stellen. Er klingelt auch im Lautlos-Modus.")
+            EmptyState(Icons.Rounded.Alarm, color, "Keine Wecker", "Stell deinen ersten Wecker. Er klingelt auch im Lautlos-Modus.", action = "+ Wecker", onAction = onNew)
         }
         if (look == 3) items(sorted.chunked(2), key = { it.first().id }) { pair ->
             // picked screens 8C: two per row, days as small dots
@@ -675,7 +678,7 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
 // ============================================================ Weltuhr
 
 @Composable
-private fun WorldTab(color: Color) {
+private fun WorldTab(color: Color, onAdd: () -> Unit = {}) {
     val ctx = LocalContext.current
     val now = rememberNow(if (Clock.seconds || Clock.analog) 1000 else 10_000)
     val zone = ZoneId.systemDefault()
@@ -706,7 +709,7 @@ private fun WorldTab(color: Color) {
         }
         if (home != null) item { PlaceRow(Place("Zuhause", home), now, color, Icons.Rounded.Home, onTap = { details = Place("Zuhause", home) }) {} }
         if (Clock.places.isEmpty()) item {
-            EmptyState(Icons.Rounded.Language, color, "Keine Orte", "Mit + fügst du Städte hinzu und siehst ihre Uhrzeit – ganz ohne Internet.")
+            EmptyState(Icons.Rounded.Language, color, "Keine Orte", "Füge Städte hinzu und sieh ihre Uhrzeit – ganz ohne Internet.", action = "+ Ort", onAction = onAdd)
         }
         itemsIndexed(Clock.places, key = { i, p -> "$i-${p.zone}-${p.name}" }) { i, p ->
             Box {

@@ -75,7 +75,6 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -87,7 +86,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -173,7 +171,6 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
     var renameShelf by remember { mutableStateOf<String?>(null) }
     val u = Library.user
     val vols = remember { runCatching { Volumes.all(ctx) }.getOrDefault(emptyList()) }
-    val snack = remember { androidx.compose.material3.SnackbarHostState() }
     var hiddenOpen by remember { mutableStateOf(false) }
     var docMenu by remember { mutableStateOf<File?>(null) }
     // a series asked for by a shortcut, opened as soon as the library knows it
@@ -258,10 +255,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
     seriesKey?.let { k ->
         val s = all.firstOrNull { it.key == k }
         if (s == null) { seriesKey = null; return }
-        Box(Modifier.fillMaxSize()) {
-            SeriesPage(s, onBack = { seriesKey = null }, onOpen = ::open, onEdit = { edit = s.key })
-            androidx.compose.material3.SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
-        }
+        SeriesPage(s, onBack = { seriesKey = null }, onOpen = ::open, onEdit = { edit = s.key })
         edit?.let { ek -> all.firstOrNull { it.key == ek }?.let { es ->
             EditSheet(es, all, onDismiss = { edit = null }, onOpenSeries = { seriesKey = it }, onOpen = ::open, onUndo = ::undoable, onTrash = ::trash, nav = nav)
         } }
@@ -315,7 +309,6 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
     if (binOpen) { FileBin(BinScope.BOOKS, onBack = { binOpen = false }); return }
     Scaffold(
         containerColor = Color.Transparent,
-        snackbarHost = { androidx.compose.material3.SnackbarHost(snack) },
         bottomBar = {
             if (LibSel.on) {
                 val one = selSeries.singleOrNull()?.takeIf { selDocs.isEmpty() }
@@ -395,13 +388,13 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                         DropdownMenu(sortMenu, { sortMenu = false }) {
                             Text("Sortieren", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                             listOf("Zuletzt gelesen", "Neu hinzugefügt", "Name").forEachIndexed { i, t ->
-                                DropdownMenuItem(text = { Text(t) }, leadingIcon = { RadioButton(u.sort == i, null) },
+                                DropdownMenuItem(text = { Text(t) }, leadingIcon = { com.multiapp.ui.MenuTick(u.sort == i) },
                                     onClick = { Library.changeUser(ctx, u.copy(sort = i)); sortMenu = false })
                             }
                             HorizontalDivider()
                             Text("Speicher", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                             (listOf(ALL, "Intern") + vols.filter { it.removable }.map { it.name }.distinct()).forEach { t ->
-                                DropdownMenuItem(text = { Text(t) }, leadingIcon = { RadioButton(u.storage == t, null) },
+                                DropdownMenuItem(text = { Text(t) }, leadingIcon = { com.multiapp.ui.MenuTick(u.storage == t) },
                                     onClick = { Library.changeUser(ctx, u.copy(storage = t)); sortMenu = false })
                             }
                         }
@@ -463,16 +456,19 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
             when {
                 all.isEmpty() && Library.scanning -> Text("Suche Bücher und Comics …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 all.isEmpty() -> EmptyState(Icons.Rounded.AutoStories, Mod.BIBLIOTHEK.color, "Noch keine Bücher oder Comics",
-                    "EPUB, FB2, CBZ, CBR, DjVu und andere E-Books auf dem Handy erscheinen hier, nach Serien sortiert. Alles bleibt auf dem Handy.")
+                    "EPUB, FB2, CBZ, CBR, DjVu und andere E-Books auf dem Handy erscheinen hier, nach Serien sortiert. Alles bleibt auf dem Handy.",
+                    // Bibliothek has no + button: the button reads the phone again (the menu's „Neu einlesen“, picked look 8A)
+                    action = "Neu einlesen", onAction = { scope.launch { withContext(Dispatchers.IO) { runCatching { Library.scan(ctx) } } } })
                 q != null -> SeriesGrid(sorted(onStorage.filter { s -> q.isBlank() || s.title.contains(q, true) || s.author.contains(q, true) || s.items.any { it.name.contains(q, true) } }),
-                    stats, onOpen = ::tapSeries, onLong = ::longSeries)
+                    stats, onOpen = ::tapSeries, onLong = ::longSeries, words = q)
                 (shelfOpen == DOCS || shelfOpen == null && chip == DOCS) && q == null -> LibDocsView(docsHere, onOpen = ::tapDoc, onLong = ::longDoc)
                 shelfOpen == DOCS_READING && q == null -> LibDocsView(docsHere?.let { LibDocs.reading(it) }, onOpen = ::tapDoc, onLong = ::longDoc)
                 shelfOpen != null -> SeriesGrid(shelf(shelfOpen!!), stats, onOpen = ::tapSeries, onLong = ::longSeries)
                 chip != ALL -> {
                     val l = shelf(chip)
                     if (l.isEmpty()) EmptyState(if (chip == FAVS) Icons.Rounded.Star else Icons.AutoMirrored.Rounded.MenuBook, Mod.BIBLIOTHEK.color, "Noch leer",
-                        if (chip in u.shelves.map { it.name }) "Lange auf ein Buch oder eine Serie tippen › „In Regal legen“." else "Hier ist nichts für diesen Filter.")
+                        if (chip in u.shelves.map { it.name }) "Lange auf ein Buch oder eine Serie tippen › „In Regal legen“." else "Hier ist nichts für diesen Filter.",
+                        action = "Alle zeigen", onAction = { chip = ALL })
                     else SeriesGrid(l, stats, onOpen = ::tapSeries, onLong = ::longSeries)
                 }
                 else -> {
@@ -556,8 +552,10 @@ private fun ShelfRow(title: String, list: List<Library.Series>, stats: Map<Strin
 }
 
 @Composable
-private fun SeriesGrid(list: List<Library.Series>, stats: Map<String, Library.Stats>, onOpen: (Library.Series) -> Unit, onLong: (Library.Series) -> Unit) {
-    if (list.isEmpty()) { com.multiapp.ui.EmptyState(Icons.AutoMirrored.Rounded.MenuBook, MaterialTheme.colorScheme.primary, "Nichts gefunden", "Anderes Suchwort, Regal oder Filter versuchen.", size = com.multiapp.ui.EmptySize.SEARCH); return }
+private fun SeriesGrid(list: List<Library.Series>, stats: Map<String, Library.Stats>, onOpen: (Library.Series) -> Unit, onLong: (Library.Series) -> Unit,
+                       words: String? = null) {
+    if (list.isEmpty()) { com.multiapp.ui.EmptyState(Icons.AutoMirrored.Rounded.MenuBook, MaterialTheme.colorScheme.primary, "Nichts gefunden", "Anderes Suchwort, Regal oder Filter versuchen.", size = com.multiapp.ui.EmptySize.SEARCH,
+        onSearchAll = com.multiapp.ui.searchAllFor(words)); return }
     LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         items(list.size, key = { list[it].key }) { i -> SeriesCard(list[i], stats[list[i].key], null, onOpen, onLong, showNext = false) }
@@ -977,7 +975,7 @@ private fun PickSeriesDialog(list: List<Library.Series>, title: String, onDismis
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
         text = {
             Column {
-                OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text("Suchen") }, modifier = Modifier.fillMaxWidth())
+                com.multiapp.ui.SearchBox(q, { q = it }, "Suchen", outer = androidx.compose.foundation.layout.PaddingValues(0.dp))
                 LazyColumn(Modifier.heightIn(max = 380.dp).padding(top = 8.dp)) {
                     items(list.filter { q.isBlank() || it.title.contains(q, true) }.sortedBy { it.title.lowercase() }, key = { it.key }) { s ->
                         Row(Modifier.fillMaxWidth().clickable { onPick(s) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -993,37 +991,25 @@ private fun PickSeriesDialog(list: List<Library.Series>, title: String, onDismis
         }, confirmButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
 }
 
+/** „In Regal legen“ for one series: from the bottom (picked 2A), ✓ toggles, „Fertig“ applies; Favoriten is the first row. */
 @Composable
 private fun ShelvesDialog(s: Library.Series, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    var picked by remember { mutableStateOf(Library.user.shelves.filter { s.key in it.keys }.map { it.name }.toSet()) }
-    var fav by remember { mutableStateOf(s.key in Library.user.fav) }
-    var newName by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("In Regal legen") },
-        text = {
-            Column {
-                Row(Modifier.fillMaxWidth().clickable { fav = !fav }, verticalAlignment = Alignment.CenterVertically) { Checkbox(fav, { fav = it }); Text(FAVS) }
-                Library.user.shelves.forEach { sh ->
-                    val on = sh.name in picked
-                    Row(Modifier.fillMaxWidth().clickable { picked = if (on) picked - sh.name else picked + sh.name }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(on, { picked = if (it) picked + sh.name else picked - sh.name }); Text(sh.name)
-                    }
-                }
-                OutlinedTextField(newName, { newName = it }, singleLine = true, label = { Text("Neues Regal") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val n = newName.trim()
-                if (n.isNotEmpty()) Library.addShelf(ctx, n)
-                Library.setShelves(ctx, s, picked + (if (n.isNotEmpty()) setOf(n) else emptySet()))
-                if (fav != (s.key in Library.user.fav)) Library.toggleFav(ctx, s)
-                onDismiss()
-            }) { Text("Fertig") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
+    val start = remember { Library.user.shelves.filter { s.key in it.keys }.map { it.name }.toSet() + (if (s.key in Library.user.fav) setOf(FAV_PICK) else emptySet()) }
+    var made by remember { mutableStateOf(emptySet<String>()) }
+    var newShelf by remember { mutableStateOf(false) }
+    com.multiapp.ui.MultiChoiceSheet("In Regal legen",
+        listOf(com.multiapp.ui.Choice(FAV_PICK, FAVS, Icons.Rounded.Star)) + Library.user.shelves.map { com.multiapp.ui.Choice(it.name, it.name, Icons.Rounded.Label) },
+        start + made, onDismiss,
+        actions = listOf(com.multiapp.ui.ChoiceAction("Neues Regal …", Icons.Rounded.Add) { newShelf = true })) { picked ->
+        Library.setShelves(ctx, s, picked - FAV_PICK)
+        if ((FAV_PICK in picked) != (s.key in Library.user.fav)) Library.toggleFav(ctx, s)
+    }
+    if (newShelf) NameDialog("Neues Regal", "") { n -> newShelf = false; if (!n.isNullOrBlank()) { Library.addShelf(ctx, n); made = made + n.trim() } }
 }
 
+/** Stands for „Favoriten“ among the shelf names in the „In Regal legen“ sheet (no shelf can have this name). */
+private const val FAV_PICK = "\u0000fav"
 
 /** Bibliothek ⋮ › Ausgeblendete: series hidden from the library, each can come back. */
 @Composable
@@ -1050,37 +1036,22 @@ private fun HiddenDialog(list: List<Library.Series>, onDismiss: () -> Unit) {
         }, confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } })
 }
 
-/** „In Regal“ for several picked series: tick the shelves they all go into (a shelf ticked for some shows a dash). */
+/** „In Regal“ for several picked series: tick the shelves they all go into; from the bottom (picked 2A). */
 @Composable
 private fun MultiShelfDialog(keys: List<String>, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    val u = Library.user
-    var picked by remember { mutableStateOf(u.shelves.filter { sh -> keys.all { it in sh.keys } }.map { it.name }.toSet()) }
+    val start = remember { Library.user.shelves.filter { sh -> keys.all { it in sh.keys } }.map { it.name }.toSet() }
+    var made by remember { mutableStateOf(emptySet<String>()) }
     var newShelf by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("In Regal legen") },
-        text = {
-            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                if (u.shelves.isEmpty()) Text("Noch keine Regale.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Library.user.shelves.forEach { sh ->
-                    val on = sh.name in picked
-                    Row(Modifier.fillMaxWidth().clickable { picked = if (on) picked - sh.name else picked + sh.name }.padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(on, { picked = if (on) picked - sh.name else picked + sh.name })
-                        Text(sh.name, Modifier.padding(start = 4.dp))
-                    }
-                }
-                TextButton(onClick = { newShelf = true }) { Icon(Icons.Rounded.Add, null); Text("Neues Regal", Modifier.padding(start = 6.dp)) }
-            }
-        },
-        confirmButton = { TextButton(onClick = {
-            val now = Library.user
-            Library.changeUser(ctx, now.copy(shelves = now.shelves.map { sh ->
-                if (sh.name in picked) sh.copy(keys = (sh.keys + keys).distinct()) else sh.copy(keys = sh.keys - keys.toSet())
-            }))
-            onDismiss()
-        }) { Text("Fertig") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
-    if (newShelf) NameDialog("Neues Regal", "") { n -> newShelf = false; if (!n.isNullOrBlank()) { Library.addShelf(ctx, n); picked = picked + n.trim() } }
+    com.multiapp.ui.MultiChoiceSheet("In Regal legen", Library.user.shelves.map { com.multiapp.ui.Choice(it.name, it.name, Icons.Rounded.Label) },
+        start + made, onDismiss,
+        actions = listOf(com.multiapp.ui.ChoiceAction("Neues Regal …", Icons.Rounded.Add) { newShelf = true })) { picked ->
+        val now = Library.user
+        Library.changeUser(ctx, now.copy(shelves = now.shelves.map { sh ->
+            if (sh.name in picked) sh.copy(keys = (sh.keys + keys).distinct()) else sh.copy(keys = sh.keys - keys.toSet())
+        }))
+    }
+    if (newShelf) NameDialog("Neues Regal", "") { n -> newShelf = false; if (!n.isNullOrBlank()) { Library.addShelf(ctx, n); made = made + n.trim() } }
 }
 
 /** Long-press on a document in the library. */

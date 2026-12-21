@@ -2,6 +2,7 @@ package com.multiapp.screens
 
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.multiapp.ui.anz
 
 import com.multiapp.ui.choice
@@ -202,9 +203,33 @@ private fun mergedText(names: Set<String>): String? {
     return l.joinToString(", ") + " werden zusammengelegt: was auf dem Handy schon ist, bleibt; was aus der Sicherung fehlt, kommt dazu."
 }
 
+/**
+ * Where the parts (Sections) of a long settings page sit, for the row of part chips on top (look 13C).
+ * [content] is the scrolled content of the page; each Section puts its heading in [spots].
+ */
+internal class SectionSpots {
+    var content: androidx.compose.ui.layout.LayoutCoordinates? = null
+    val spots = HashMap<String, androidx.compose.ui.layout.LayoutCoordinates>()
+
+    /** Top of the part [title] within the scrolled content, in px; null while it isn't laid out. */
+    fun top(title: String): Int? {
+        val c = content ?: return null
+        val s = spots[title] ?: return null
+        if (!c.isAttached || !s.isAttached) return null
+        return c.localPositionOf(s, androidx.compose.ui.geometry.Offset.Zero).y.toInt().coerceAtLeast(0)
+    }
+}
+
+/** The page's [SectionSpots] while it shows part chips; null elsewhere. */
+internal val LocalSectionSpots = androidx.compose.runtime.staticCompositionLocalOf<SectionSpots?> { null }
+
 @Composable
 internal fun Section(title: String, content: @Composable () -> Unit) {
-    Text(title, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp).semantics { heading() })
+    val spots = LocalSectionSpots.current
+    // the spot is taken before the padding, so a jump shows the gap above the heading too
+    Text(title, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium,
+        modifier = (if (spots != null) Modifier.onGloballyPositioned { spots.spots[title] = it } else Modifier)
+            .padding(start = 8.dp, top = 16.dp, bottom = 6.dp).semantics { heading() })
     Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) { content() }
     }
@@ -348,6 +373,12 @@ fun LookSection() {
     }
     LookExtras()
     ListAndNotifLook()
+    // look 5 (A+B, default A): colours of the groups on the Einstellungen overview
+    Label("Farben in Einstellungen")
+    ChoiceRow(listOf("Wie die Bereiche", "Einheitlich"), Store.prefs.setColors) { setPrefs(Store.prefs.copy(setColors = it)) }
+    Text(if (Store.prefs.setColors == 0) "Jeder Bereich in der Farbe seiner Start-Kachel (auch deine eigenen), der Rest in ruhigen Farben"
+        else "Alle Gruppen in einer ruhigen Farbe",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** Own accent colour: hue, saturation and brightness sliders, hex field and a live preview. */

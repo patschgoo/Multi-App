@@ -147,8 +147,11 @@ fun RecorderTool(nav: Nav, onBack: () -> Unit) {
             val shown = if (q.isEmpty()) list else list.filter { it.title.lowercase().contains(q) }
             if (shown.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (q.isEmpty()) EmptyState(Icons.Rounded.Mic, Color(0xFFE53935), "Noch keine Aufnahmen", "Der rote Knopf nimmt auf. Pause und Marken gehen auch mit ausgeschaltetem Bildschirm über die Benachrichtigung.")
-                    else EmptyState(Icons.Rounded.Search, MaterialTheme.colorScheme.outline, "Nichts gefunden", "Keine Aufnahme heißt so.")
+                    // picked look 8A: a button in the empty page; a search without hits offers „Überall suchen“
+                    if (q.isEmpty()) EmptyState(Icons.Rounded.Mic, Color(0xFFE53935), "Noch keine Aufnahmen", "Pause und Marken gehen auch mit ausgeschaltetem Bildschirm über die Benachrichtigung.",
+                        action = "Aufnehmen", onAction = { record() })
+                    else EmptyState(Icons.Rounded.Search, MaterialTheme.colorScheme.outline, "Nichts gefunden", "Keine Aufnahme heißt so.",
+                        size = com.multiapp.ui.EmptySize.SEARCH, onSearchAll = com.multiapp.ui.searchAllFor(query))
                 }
             } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(shown, key = { it.file.absolutePath }) { r ->

@@ -27,6 +27,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FlipToBack
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
@@ -87,6 +89,17 @@ class SelAction(val icon: ImageVector, val label: String, val enabled: Boolean =
 }
 
 /**
+ * How „Favorit“ looks: the star in every area; Musik can show the heart instead (picked 10 A+B, Musik ⋮ › Favoriten-Symbol).
+ * [mixed] is for a selection where only some are favourites; [word] names it in hints („Stern oben“).
+ */
+class FavLook(val on: ImageVector, val off: ImageVector, val mixed: ImageVector, val tint: Color, val word: String) {
+    companion object {
+        val STAR = FavLook(Icons.Rounded.Star, Icons.Rounded.StarBorder, Icons.Rounded.StarHalf, Color(0xFFF6C344), "Stern")
+        val HEART = FavLook(Icons.Rounded.Favorite, Icons.Rounded.FavoriteBorder, Icons.Rounded.FavoriteBorder, Color(0xFFE05D8C), "Herz")
+    }
+}
+
+/**
  * The selection top bar. [fav] null = the area has no favourites; [menu] fills the ⋮ (always there, so it never moves).
  * [onDelete] null hides the bin (e.g. in a Papierkorb, where restore and delete forever come in [extra]).
  */
@@ -97,6 +110,8 @@ fun SelTopBar(
     fav: Boolean? = null, onFav: (() -> Unit)? = null,
     /** some picked items are favourites, some not: a half star (picked 10A); a tap makes all of them favourites */
     favMixed: Boolean = false,
+    /** the star, or the heart where the area lets you pick it (Musik) */
+    favLook: FavLook = FavLook.STAR,
     onShare: (() -> Unit)? = null, shareEnabled: Boolean = true,
     onSelectAll: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
@@ -113,9 +128,9 @@ fun SelTopBar(
         title = { FitText("$count ausgewählt", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Start) },
         actions = {
             if (fav != null && onFav != null) IconButton(onClick = onFav) {
-                Icon(if (fav) Icons.Rounded.Star else if (favMixed) Icons.Rounded.StarHalf else Icons.Rounded.StarBorder,
+                Icon(if (fav) favLook.on else if (favMixed) favLook.mixed else favLook.off,
                     if (fav) "Aus Favoriten entfernen" else "Zu Favoriten",
-                    tint = if (fav || favMixed) Color(0xFFF6C344) else androidx.compose.material3.LocalContentColor.current)
+                    tint = if (fav || favMixed) favLook.tint else androidx.compose.material3.LocalContentColor.current)
             }
             if (onShare != null) IconButton(onClick = onShare, enabled = shareEnabled) { Icon(Icons.Rounded.Share, "Teilen") }
             if (onSelectAll != null) IconButton(onClick = onSelectAll) { Icon(Icons.Rounded.SelectAll, "Alle auswählen") }

@@ -1,29 +1,21 @@
 package com.multiapp.screens
 
 import android.content.Context
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.multiapp.data.Attachments
 import com.multiapp.data.CalSeries
 import com.multiapp.data.CalendarRepo
 import com.multiapp.data.Ev
 import com.multiapp.data.Store
+import com.multiapp.ui.Choice
+import com.multiapp.ui.ChoiceSheet
 import com.multiapp.ui.toast
 import java.time.Instant
 import java.time.LocalDate
@@ -42,24 +34,15 @@ object SeriesAsk {
 @Composable
 fun SeriesAskHost() {
     val a = SeriesAsk.pending ?: return
-    var pick by remember(a) { mutableStateOf(CalSeries.Scope.ONE) }
-    AlertDialog(
-        onDismissRequest = { SeriesAsk.pending = null },
-        title = { Text(a.title) },
-        text = {
-            Column {
-                listOf(CalSeries.Scope.ONE to "Nur dieser Termin", CalSeries.Scope.FOLLOWING to "Dieser und folgende Termine",
-                    CalSeries.Scope.ALL to "Alle Termine").forEach { (s, label) ->
-                    Row(Modifier.fillMaxWidth().clickable { pick = s }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(pick == s, { pick = s })
-                        Text(label, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { SeriesAsk.pending = null; a.run(pick) }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = { SeriesAsk.pending = null }) { Text("Abbrechen") } },
-    )
+    // from the bottom, one tap applies (picked 2A)
+    ChoiceSheet(a.title, listOf(
+        Choice(CalSeries.Scope.ONE, "Nur dieser Termin", Icons.Rounded.Event),
+        Choice(CalSeries.Scope.FOLLOWING, "Dieser und folgende Termine", Icons.Rounded.EventRepeat),
+        Choice(CalSeries.Scope.ALL, "Alle Termine", Icons.Rounded.DateRange),
+    ), selected = null, onDismiss = { if (SeriesAsk.pending === a) SeriesAsk.pending = null }) { scope ->
+        SeriesAsk.pending = null
+        a.run(scope)
+    }
 }
 
 /** Deletes an event; a repeating one asks which occurrences first. Every way offers „Rückgängig“. */

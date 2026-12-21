@@ -269,7 +269,8 @@ fun CalendarSearchResults(q: String, onPick: (Ev) -> Unit) {
         l == null -> Text("Termine werden geladen …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         q.isBlank() -> Text("Titel oder Ort eingeben. Gesucht wird ein Jahr zurück und zwei Jahre voraus.", Modifier.padding(20.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        hits.isEmpty() -> com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „${q.trim()}“", "Gesucht wird in Titel und Ort, ein Jahr zurück und zwei Jahre voraus.", size = com.multiapp.ui.EmptySize.SEARCH)
+        hits.isEmpty() -> com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „${q.trim()}“", "Gesucht wird in Titel und Ort, ein Jahr zurück und zwei Jahre voraus.", size = com.multiapp.ui.EmptySize.SEARCH,
+            onSearchAll = com.multiapp.ui.searchAllFor(q))
         else -> LazyColumn(Modifier.fillMaxSize().imePadding()) {
             val firstPast = hits.indexOfFirst { it.end < now }
             hits.forEachIndexed { i, e ->
@@ -318,8 +319,7 @@ fun TimeZonePick(current: String?, onDismiss: () -> Unit, onPick: (String?) -> U
         title = { Text("Zeitzone") },
         text = {
             Column {
-                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text("Stadt oder Region suchen") }, singleLine = true,
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) })
+                com.multiapp.ui.SearchBox(q, { q = it }, "Stadt oder Region suchen", outer = androidx.compose.foundation.layout.PaddingValues(0.dp))
                 LazyColumn(Modifier.heightIn(max = 380.dp).padding(top = 6.dp)) {
                     if (q.isBlank()) item {
                         ZoneRow("Wie das Handy (${ZoneId.systemDefault().id.replace('_', ' ')})", current == null) { onPick(null) }

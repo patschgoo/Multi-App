@@ -65,6 +65,8 @@ object AudioLib {
         val tab: Int = 0,
         /** Dateien › Audio shows the plain file list */
         val asFiles: Boolean = false,
+        /** Favoriten-Symbol in Musik: false = Stern (as everywhere), true = Herz (picked 10 A+B) */
+        val favHeart: Boolean = false,
     )
 
     var user by mutableStateOf(User())
@@ -102,6 +104,7 @@ object AudioLib {
             showTones = o.optBoolean("showTones"), bookMode = o.optInt("bookMode"), longMin = o.optInt("longMin", 20),
             speed = o.optDouble("speed", 1.0).toFloat(), bookSpeed = o.optDouble("bookSpeed", 1.0).toFloat(), eq = o.optInt("eq", -1),
             storage = o.optString("storage", "Alle"), type = o.optString("type", "Alle"), tab = o.optInt("tab"), asFiles = o.optBoolean("asFiles"),
+            favHeart = o.optBoolean("favHeart"),
         )
     }
 
@@ -115,7 +118,7 @@ object AudioLib {
         o.put("folderKind", JSONObject(u.folderKind)); o.put("covers", JSONObject(u.covers))
         o.put("showTones", u.showTones); o.put("bookMode", u.bookMode); o.put("longMin", u.longMin)
         o.put("speed", u.speed.toDouble()); o.put("bookSpeed", u.bookSpeed.toDouble()); o.put("eq", u.eq)
-        o.put("storage", u.storage); o.put("type", u.type); o.put("tab", u.tab); o.put("asFiles", u.asFiles)
+        o.put("storage", u.storage); o.put("type", u.type); o.put("tab", u.tab); o.put("asFiles", u.asFiles); o.put("favHeart", u.favHeart)
         val text = o.toString()
         io.execute { SideFiles.write(f, text) }
     }

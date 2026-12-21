@@ -146,8 +146,12 @@ data class Prefs(
     val alarmView: Int = 1,
     /** Galerie-Betrachter: 0 Fotostreifen (Standard), 1 nur Positionslinie */
     val viewerStyle: Int = 0,
-    /** Werkzeug-Listen (PDF, Bilder, Text, Videos): 0 Liste wie bisher, 1 Gruppen 2 pro Reihe, 2 kompakt gruppiert (Standard), 3 drei pro Reihe */
+    /** Werkzeug-Listen (PDF, „Mehr“ in Bilder und Videos): 0 Liste wie bisher, 1 Gruppen 2 pro Reihe, 2 kompakt gruppiert (Standard), 3 drei pro Reihe */
     val toolList: Int = 2,
+    /** Werkzeug-Seiten (look 6C): the short description as a second line in each tool tile (off = only on long-press) */
+    val toolSubs: Boolean = false,
+    /** Einstellungen overview colours (look 5): 0 like the areas (start-tile colours, own ones too), 1 one neutral colour for all */
+    val setColors: Int = 0,
     /** zuletzt benutztes Werkzeug je Werkzeug-Seite ("PDF" -> Titel) */
     val toolLast: Map<String, String> = emptyMap(),
     /** Dateien › Groß as blocks by kind instead of size bars */
@@ -256,7 +260,7 @@ data class Prefs(
         .put("catBackStart", catBackStart).put("catSort", catSort).put("catDesc", catDesc).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("calcMem", calcMem).put("showSensitive", showSensitive).put("secureShots", secureShots)
         .put("scan", scan.toJson())
         .put("catAsFiles", JSONArray(catAsFiles.toList())).put("galVideoRow", galVideoRow)
-        .put("alarmView", alarmView).put("viewerStyle", viewerStyle).put("toolList", toolList)
+        .put("alarmView", alarmView).put("viewerStyle", viewerStyle).put("toolList", toolList).put("toolSubs", toolSubs).put("setColors", setColors)
         .put("toolLast", JSONObject().also { o -> toolLast.forEach { (k, v) -> o.put(k, v) } }).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
         .put("shotApps", shotApps).put("shotIcon", shotIcon).put("shotSeen", shotSeen).put("shotRead", shotRead).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
         .put("filesParts", JSONArray(filesParts)).put("filesTiles", JSONArray(filesTiles)).put("filesHidden", JSONArray(filesHidden.toList()))
@@ -353,6 +357,8 @@ data class Prefs(
                 alarmView = o.optInt("alarmView", d.alarmView).coerceIn(0, 3),
                 viewerStyle = o.optInt("viewerStyle", d.viewerStyle).coerceIn(0, 1),
                 toolList = o.optInt("toolList", d.toolList).coerceIn(0, 3),
+                toolSubs = o.optBoolean("toolSubs", d.toolSubs),
+                setColors = o.optInt("setColors", d.setColors).coerceIn(0, 1),
                 toolLast = o.optJSONObject("toolLast")?.let { a -> a.keys().asSequence().associateWith { a.optString(it) } } ?: d.toolLast,
                 largeBlocks = o.optBoolean("largeBlocks", d.largeBlocks),
                 trashGrid = o.optBoolean("trashGrid", d.trashGrid),

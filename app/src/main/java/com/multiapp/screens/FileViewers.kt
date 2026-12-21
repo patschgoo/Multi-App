@@ -416,8 +416,10 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
             search?.let { s ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(s, { search = it; hit = 0 }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Suchen") },
-                        suffix = { Text(if (hits.isEmpty()) "0" else "${hit + 1}/${hits.size}") })
+                    // the app's one search field (picked 7A), with the hit count at its end
+                    com.multiapp.ui.SearchBox(s, { search = it; hit = 0 }, "Suchen", Modifier.weight(1f), onSearch = { jump(hit + 1) },
+                        suffix = { Text(if (hits.isEmpty()) "0" else "${hit + 1}/${hits.size}") },
+                        outer = androidx.compose.foundation.layout.PaddingValues(start = 6.dp, top = 4.dp, bottom = 4.dp))
                     IconButton(onClick = { jump(hit - 1) }) { Icon(Icons.Rounded.KeyboardArrowUp, "Vorheriger") }
                     IconButton(onClick = { jump(hit + 1) }) { Icon(Icons.Rounded.KeyboardArrowDown, "Nächster") }
                 }

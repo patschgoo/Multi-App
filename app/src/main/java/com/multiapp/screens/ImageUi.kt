@@ -49,7 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private val ImgBlue = Color(0xFF0277BD)
+internal val ImgBlue = Color(0xFF0277BD)
 
 private class Pic(val file: File, val mime: String, val info: ImageOps.Info)
 
@@ -242,12 +242,11 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
                 }
             }
             Text("Mehr", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ImageExtra.entries.filter { e -> when (e) { ImageExtra.PIXEL -> pics.size == 1; ImageExtra.PAIR -> pics.size in 1..2; else -> true } }.forEach { e ->
-                    AssistChip(onClick = { extraFromGallery = false; extra = e }, label = { Text(e.title) },
-                        leadingIcon = { Icon(e.icon(), null, Modifier.size(18.dp)) })
-                }
-            }
+            // look 17B: in the look of Einstellungen › Werkzeuge › Werkzeug-Listen, like the PDF page
+            ToolListBody("Bilder", listOf(ToolGroup("Mehr", ImgBlue,
+                ImageExtra.entries.filter { e -> when (e) { ImageExtra.PIXEL -> pics.size == 1; ImageExtra.PAIR -> pics.size in 1..2; else -> true } }.map { e ->
+                    ToolItem(e.icon(), e.title, e.text) { extraFromGallery = false; extra = e }
+                })), heads = false)
             Text("Größe", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Original", "75 %", "50 %", "25 %", "max. 1080 px", "max. 1600 px", "max. 2048 px").forEachIndexed { i, l ->

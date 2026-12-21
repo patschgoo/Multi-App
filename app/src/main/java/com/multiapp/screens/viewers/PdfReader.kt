@@ -289,9 +289,9 @@ private fun PdfSearchSheet(file: File, onPick: (Int) -> Unit, onDismiss: () -> U
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("In der PDF suchen") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { run = q.trim() }),
-                trailingIcon = { IconButton(onClick = { run = q.trim() }) { Icon(Icons.Rounded.Search, "Suchen") } })
+            // the app's one search field (picked 7A); the search runs on „Suchen“ on the keyboard
+            com.multiapp.ui.SearchBox(q, { q = it }, "In der PDF suchen", onSearch = { run = q.trim() },
+                outer = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp))
             if (run.isNotBlank() && done < 1f) LinearProgressIndicator(progress = { done }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
             note?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp)) }
             if (run.isNotBlank() && done >= 1f && hits.isEmpty() && note == null) Text("Nichts gefunden.", modifier = Modifier.padding(vertical = 8.dp))

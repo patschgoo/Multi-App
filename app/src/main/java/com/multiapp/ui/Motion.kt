@@ -114,6 +114,34 @@ fun Modifier.listMove(scope: LazyItemScope): Modifier {
     }
 }
 
+/** [listMove] for grids (Dateien as tiles). */
+@Composable
+fun Modifier.listMove(scope: androidx.compose.foundation.lazy.grid.LazyGridItemScope): Modifier {
+    val ctx = LocalContext.current
+    if (Motion.factor(ctx) == 0f) return this
+    return with(scope) {
+        this@listMove.animateItem(
+            fadeInSpec = tween(Motion.ms(ctx, 150)),
+            placementSpec = tween<IntOffset>(Motion.ms(ctx, 250)),
+            fadeOutSpec = tween(Motion.ms(ctx, 150)),
+        )
+    }
+}
+
+/** [listMove] for staggered grids (Notizen). */
+@Composable
+fun Modifier.listMove(scope: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridItemScope): Modifier {
+    val ctx = LocalContext.current
+    if (Motion.factor(ctx) == 0f) return this
+    return with(scope) {
+        this@listMove.animateItem(
+            fadeInSpec = tween(Motion.ms(ctx, 150)),
+            placementSpec = tween<IntOffset>(Motion.ms(ctx, 250)),
+            fadeOutSpec = tween(Motion.ms(ctx, 150)),
+        )
+    }
+}
+
 /**
  * A page that moves in when it first shows: 24 dp from the right (detail pages) or from below (full player), with a fade.
  * Used where a screen swaps to its detail page in place.

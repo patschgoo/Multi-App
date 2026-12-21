@@ -265,7 +265,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                         DropdownMenu(menu, { menu = false }) {
                             Text("Ansicht", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                             listOf("Übersicht", "Liste", "Raster").forEachIndexed { i, l ->
-                                DropdownMenuItem(text = { Text(l) }, leadingIcon = { RadioButton(u.view == i, null) }, onClick = { menu = false; Docs.change(ctx) { it.copy(view = i) } })
+                                DropdownMenuItem(text = { Text(l) }, leadingIcon = { com.multiapp.ui.MenuTick(u.view == i) }, onClick = { menu = false; Docs.change(ctx) { it.copy(view = i) } })
                             }
                             HorizontalDivider()
                             // one line each: the menu gets wider instead of breaking the words
@@ -691,7 +691,8 @@ private fun DocSearch(q: String, all: List<DocInfo>, onOpen: (File) -> Unit) {
             } else {
                 val h = hits
                 if (h == null) item { Text("Suche …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                else if (h.isEmpty()) item { com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „$q“", if (DocIndex.building) "Das Suchverzeichnis wird noch aufgebaut." else "Anders schreiben oder „Im Namen“ wählen.", size = com.multiapp.ui.EmptySize.SEARCH) }
+                else if (h.isEmpty()) item { com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „$q“", if (DocIndex.building) "Das Suchverzeichnis wird noch aufgebaut." else "Anders schreiben oder „Im Namen“ wählen.", size = com.multiapp.ui.EmptySize.SEARCH,
+                    onSearchAll = com.multiapp.ui.searchAllFor(q)) }
                 else items(h.size) { i ->
                     val hit = h[i]
                     Row(Modifier.fillMaxWidth().clickable { onOpen(hit.file) }.padding(horizontal = 16.dp, vertical = 8.dp)) {

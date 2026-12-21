@@ -353,8 +353,8 @@ private fun BinTile(e: BinEntry, selecting: Boolean, picked: Boolean, modifier: 
             }
             val d = e.daysLeft
             Text("$d T.", Modifier.align(if (e.media != null) Alignment.TopStart else Alignment.BottomEnd).padding(5.dp)
-                .background(if (d <= 5) Color(0xFFE5484D) else Color.Black.copy(alpha = .55f), rs(6)).padding(horizontal = 4.dp),
-                color = Color.White, fontSize = 11.sp)
+                .background(if (d <= 5) com.multiapp.ui.Status.FEHLER.fg() else Color.Black.copy(alpha = .55f), rs(6)).padding(horizontal = 4.dp),
+                color = if (d <= 5) MaterialTheme.colorScheme.onError else Color.White, fontSize = 11.sp)
         }
         if (selecting) SelCircle(picked, Modifier.align(Alignment.TopEnd).padding(6.dp), 22.dp, onDark = true)
     }
@@ -376,7 +376,7 @@ private fun BinRow(e: BinEntry, selecting: Boolean, picked: Boolean, modifier: M
             Text(e.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val d = e.daysLeft
             Text("${e.from} · ${leftText(d)}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (d <= 5) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurfaceVariant)
+                color = if (d <= 5) com.multiapp.ui.Status.FEHLER.fg() else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (selecting) SelCircle(picked)
     }
