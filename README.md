@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/readme/feature-graphic.png" alt="Multi-App: seven apps in one" width="820">
+  <img src="docs/readme/feature-graphic.png" alt="Multi-App: everything in one app" width="820">
 </p>
 
 <h1 align="center">Multi-App</h1>
 
 <p align="center">
-  <b>Seven apps in one.</b><br>
-  Calendar, tasks, notes, files, archives, calculator and app backup for Android, offline and without ads.
+  <b>A whole shelf of apps in one.</b><br>
+  Calendar, tasks, notes, files, gallery, clock, calculator, music, books, archives, tools, a safe and app backup for Android, offline and without ads.
 </p>
 
 <p align="center">
@@ -21,12 +21,12 @@
 
 <p align="center">
   <img src="docs/readme/preview.gif" alt="A short tour of Multi-App" width="820"><br>
-  <sub>A short tour: start page, tasks, notes, calendar, files, calculator, settings, help and setup.</sub>
+  <sub>A short tour: start page, calendar, tasks, notes, files, clock, gallery, Tresor, music, calculator and settings.</sub>
 </p>
 
 ## Why Multi-App
 
-It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Simple Notepad, Dateimanager+, RAR, Google Calculator, Google Clock, APK Extractor and Google Gallery. Everything lives in one place, shares one look and one backup, and works **without internet**.
+It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Simple Notepad, Dateimanager+, RAR, Google Calculator, Google Clock, APK Extractor, Google Gallery, a music player, an e-book and comic reader, a password safe and a PDF toolbox. Everything lives in one place, shares one look and one backup, and works **without internet**.
 
 <table>
   <tr>
@@ -62,29 +62,39 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="#user-content-voice"><b>🎙️ Voice</b></a><br><sub>Speak to add and dictate, have notes and your day read aloud. Offline, off until you switch it on.</sub></td>
-    <td width="50%" valign="top"><a href="#user-content-extras"><b>🧩 Widgets and lock</b></a><br><sub>Home screen widgets, quick tiles and an optional lock.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-extras"><b>🧩 Widgets and lock</b></a><br><sub>19 home screen widgets, each in its own look, quick tiles and an optional lock.</sub></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="#user-content-tools"><b>🛠️ Werkzeuge</b></a><br><sub>PDF merge, split, sign, forms, compress, password, picture and video tools, scanner and an in-app QR scanner.</sub></td>
-    <td width="50%" valign="top"><a href="#user-content-safe"><b>🔐 Tresor</b></a><br><sub>An encrypted safe for photos and files, with fingerprint.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-safe"><b>🔐 Tresor</b></a><br><sub>An encrypted safe for photos, files, passwords and 2FA codes, with fingerprint.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="#user-content-files"><b>🎵 Music</b></a><br><sub>Library with shelves, a big player, lyrics, audiobooks and Android Auto.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-reader"><b>📖 Library</b></a><br><sub>Comics, webtoons and books by series, with covers and reading positions.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="#user-content-start"><b>🔗 Working together</b></a><br><sub>Link notes, tasks, events and files; one search finds everything.</sub></td>
+    <td width="50%" valign="top"><a href="#fast-and-light"><b>⚡ Fast and light</b></a><br><sub>Starts quickly, types without lag, and never phones home.</sub></td>
   </tr>
 </table>
 
 ## Screens
 
 <p align="center">
-  <img src="docs/readme/01-start.png" width="130" alt="">
-  <img src="docs/readme/02-calendar.png" width="130" alt="">
-  <img src="docs/readme/03-event.png" width="130" alt="">
-  <img src="docs/readme/04-tasks.png" width="130" alt="">
-  <img src="docs/readme/05-undo.png" width="130" alt="">
-  <img src="docs/readme/06-notes.png" width="130" alt="">
-  <img src="docs/readme/07-editor.png" width="130" alt="">
-  <img src="docs/readme/08-files.png" width="130" alt="">
-  <img src="docs/readme/09-calculator.png" width="130" alt="">
-  <img src="docs/readme/10-settings.png" width="130" alt="">
-  <img src="docs/readme/11-help.png" width="130" alt="">
-  <img src="docs/readme/13-setup.png" width="130" alt="">
+  <img src="docs/readme/start.png" width="120" alt="">
+  <img src="docs/readme/calendar-month.png" width="120" alt="">
+  <img src="docs/readme/event-sheet.png" width="120" alt="">
+  <img src="docs/readme/calendar-year.png" width="120" alt="">
+  <img src="docs/readme/04-tasks.png" width="120" alt="">
+  <img src="docs/readme/task.png" width="120" alt="">
+  <img src="docs/readme/notes.png" width="120" alt="">
+  <img src="docs/readme/files.png" width="120" alt="">
+  <img src="docs/readme/alarms.png" width="120" alt="">
+  <img src="docs/readme/gallery-discover.png" width="120" alt="">
+  <img src="docs/readme/tresor.png" width="120" alt="">
+  <img src="docs/readme/calculator.png" width="120" alt="">
+  <img src="docs/readme/settings.png" width="120" alt="">
+  <img src="docs/readme/11-help.png" width="120" alt="">
 </p>
 
 <p align="center"><sub>The pictures are drawn after the app's screens with example data.</sub></p>
@@ -98,7 +108,7 @@ Tap a topic to open it. The tiles above jump to their topic.
 <a name="start"></a>
 <br>
 
-<p align="center"><img src="docs/readme/01-start.png" width="200" alt=""></p>
+<p align="center"><img src="docs/readme/start.png" width="200" alt=""></p>
 
 The app opens on one screen that never scrolls: the Heute card on top, then a tile for every area.
 
@@ -122,7 +132,8 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 <a name="calendar"></a>
 <br>
 
-<p align="center"><img src="docs/readme/02-calendar.png" width="200" alt=""> <img src="docs/readme/event-window.gif" width="200" alt="The new event window grows when you add a note"></p>
+<p align="center"><img src="docs/readme/calendar-month.png" width="190" alt=""> <img src="docs/readme/event-sheet.png" width="190" alt=""> <img src="docs/readme/calendar-week.png" width="190" alt=""> <img src="docs/readme/calendar-year.png" width="190" alt=""></p>
+<p align="center"><img src="docs/readme/event-window.gif" width="200" alt="The new event window grows when you add a note"></p>
 
 Your phone's calendars and an offline calendar inside the app, together in one view.
 
@@ -150,7 +161,7 @@ Your phone's calendars and an offline calendar inside the app, together in one v
 <a name="tasks"></a>
 <br>
 
-<p align="center"><img src="docs/readme/04-tasks.png" width="200" alt=""> <img src="docs/readme/05-undo.png" width="200" alt=""></p>
+<p align="center"><img src="docs/readme/04-tasks.png" width="190" alt=""> <img src="docs/readme/task.png" width="190" alt=""> <img src="docs/readme/habit.png" width="190" alt=""> <img src="docs/readme/05-undo.png" width="190" alt=""></p>
 
 Plan your day and keep lists, like Microsoft To Do, without an account.
 
@@ -177,7 +188,7 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 <a name="notes"></a>
 <br>
 
-<p align="center"><img src="docs/readme/06-notes.png" width="200" alt=""> <img src="docs/readme/07-editor.png" width="200" alt=""></p>
+<p align="center"><img src="docs/readme/notes.png" width="200" alt=""> <img src="docs/readme/note-format.png" width="200" alt=""> <img src="docs/readme/07-editor.png" width="200" alt=""></p>
 
 Quick notes and checklists that save as you type and can't get lost.
 
@@ -200,7 +211,7 @@ Quick notes and checklists that save as you type and can't get lost.
 <a name="files"></a>
 <br>
 
-<p align="center"><img src="docs/readme/08-files.png" width="200" alt=""></p>
+<p align="center"><img src="docs/readme/files.png" width="190" alt=""> <img src="docs/readme/file-tabs.png" width="190" alt=""> <img src="docs/readme/cleanup.png" width="190" alt=""> <img src="docs/readme/lyrics.png" width="190" alt=""></p>
 
 A file manager for every storage on the phone, plus a document scanner and network drives.
 
@@ -274,7 +285,7 @@ Open almost any archive and look inside before you extract.
 <a name="calculator"></a>
 <br>
 
-<p align="center"><img src="docs/readme/09-calculator.png" width="200" alt=""></p>
+<p align="center"><img src="docs/readme/calculator.png" width="200" alt=""></p>
 
 A calculator with a tape, a converter and small everyday tools.
 
@@ -291,6 +302,8 @@ A calculator with a tape, a converter and small everyday tools.
 <summary><b>⏰&nbsp; Clock</b></summary>
 <a name="clock"></a>
 <br>
+
+<p align="center"><img src="docs/readme/alarms.png" width="200" alt=""> <img src="docs/readme/focus.png" width="200" alt=""></p>
 
 Alarms, world clock, timers and stopwatch in one place, all offline.
 
@@ -353,6 +366,8 @@ Everyday tools for PDFs and pictures, all on the phone.
 <a name="safe"></a>
 <br>
 
+<p align="center"><img src="docs/readme/tresor.png" width="200" alt=""></p>
+
 A private safe for photos and files.
 
 - Everything inside is encrypted with AES-256 under your Tresor password, file names and thumbnails too. Optionally opens with your fingerprint.
@@ -372,6 +387,8 @@ A private safe for photos and files.
 <summary><b>🖼️&nbsp; Gallery</b></summary>
 <a name="gallery"></a>
 <br>
+
+<p align="center"><img src="docs/readme/gallery-discover.png" width="200" alt=""></p>
 
 All photos and videos on the phone, offline, like Google Gallery.
 
@@ -451,14 +468,14 @@ Make it yours, from the colours to the app icon.
 <a name="settings"></a>
 <br>
 
-<p align="center"><img src="docs/readme/10-settings.png" width="200" alt=""> <img src="docs/readme/11-help.png" width="200" alt=""> <img src="docs/readme/12-help-search.png" width="200" alt=""></p>
+<p align="center"><img src="docs/readme/settings.png" width="200" alt=""> <img src="docs/readme/11-help.png" width="200" alt=""> <img src="docs/readme/12-help-search.png" width="200" alt=""></p>
 
 Find any setting in seconds, and get help right where you are.
 
 - **Settings** are grouped into 13 pages (Aussehen und Designs, Startseite, Kalender und Feiertage, Aufgaben und Notizen, Dateien, Rechner, Bedienung, Sprache und Vorlesen, Widgets und Schnelleinstellungen, Sperre und Berechtigungen, Sicherung, Online-Funktionen, Hilfe und Über). Each row shows the current state. A search at the top finds any setting, and four quick switches (Dunkel, Sperre, Updates, Sichern) sit above the groups.
 - **Listen-Stil and motion:** Einstellungen › Aussehen › Listen-Stil chooses "Flach" (default: full-width rows with thin dividers, selection tinted edge to edge) or "Karten" (tasks, appointments, alarms and habits as cards; file rows stay flat with a rounded selection). Section headers share one style and are marked as headings for TalkBack. Detail pages slide in from the right, list rows fade and move, a ticked task strikes through before it moves to Erledigt, the full player rises from the mini player and viewer bars fade; all of it follows Einstellungen › Bedienung › Animationen and the phone's "Animationen entfernen" (which also skips confetti). Status colours (Gut, Achtung, Fehler, Info) have light and dark values, folders use one yellow everywhere. Notifications use their own monochrome icons tinted with the area's tile colour, or the accent colour (Einstellungen › Aussehen › Farbe der Benachrichtigungen). TalkBack reads a task as one line with actions Erledigt, Wichtig, Verschieben and Löschen; start tiles offer "Nach vorne" and "Nach hinten". With see-through or wallpaper backgrounds, cards adjust automatically when text contrast would drop below 4.5:1.
 - **Kachel-Stil:** Einstellungen › Aussehen und Designs starts with ten tile presets (Ruhig, Bunt, Kompakt, Klassisch, Dunkel, Luftig, Akzent, Live, Leicht, Raster) that set the look and arrangement of the start page, Werkzeuge, Dateien, Einstellungen, "Wechseln zu" and Galerie albums together. Tapping a preset that arranges the pages differently asks "Nur Aussehen" or "Aussehen und Anordnung". "Anpassen …" (a solid page with a small start page on top) changes single switches (shape, colour, symbol, spacing, info position, one or two live lines on the start tiles, and each page's arrangement); the first change saves a new own style under "Meine Stile" (up to 6, rename or delete by holding), so the ten presets never change. Dateien can use its own tile look and arrangement (Einstellungen › Dateien or ⋮ › "Ansicht …" on the overview). The start page puts the + in the header by default, or beside a search field, or as a 15th tile, so it never covers a tile.
-- First-start setup: choose "Schnell" (look, calendar, lock) or "Ausführlich" (also holidays, permissions, online features and start page), with "Schritt 3 von 8" and the step name at the top. It ends on an "Alles bereit" page with what you set and three tips. It can be run again from Einstellungen › Hilfe und Über.
+- First-start setup: choose "Schnell" (5 steps: look, calendar, lock and start page) or "Ausführlich" (8 steps, also holidays, permissions and online features), with "Schritt 3 von 8" and the step name at the top. It ends on an "Alles bereit" page with what you set and three tips. It can be run again from Einstellungen › Hilfe und Über.
 - **In-app help** (Einstellungen › Hilfe und Über, or "Hilfe zu …" in every area's ⋮ menu and the round "?" in the area switcher): a "Neu in Version" card, topics with icons, search that shows matching tips with the words highlighted and a button that jumps to the setting, and numbered steps with "Hinführen".
 - Empty screens show a symbol and a short hint instead of a blank page.
 
@@ -488,10 +505,12 @@ Speak instead of typing, and let the app read to you. Everything runs on the pho
 <a name="extras"></a>
 <br>
 
+<p align="center"><img src="docs/readme/widgets.png" width="420" alt="All 19 widgets"> <img src="docs/readme/widget-list.png" width="200" alt="The phone's widget list shows each widget with example content"></p>
+
 Small things that make daily use quicker and safer.
 
 - Optional lock for the whole app or only notes, with fingerprint or password. While locked, widgets, the Heute card, reminders and the recent-apps preview show no content. "Passwort vergessen?" unlocks with the phone's own screen lock.
-- Widgets (19): Heute (tap events, tick tasks, countdown), Heute + Woche, Mein Tag / any list (with due times), a scrolling task list with +, a 1×1 „Aufgabe“, Termine, Monat, Woche, Schnelle Notiz (each widget its own note, checklists tickable; a note can also be pinned in the status bar), Notizliste, Gewohnheiten, Musik, Uhr (digital, analog or big), Scanner (with a picture of the last scan), Lesezeichen (icons or text, chosen folders), Countdown, Timer and stopwatch, Fotorahmen (a photo a day from an album) and Schnellstart (up to 8 buttons). The phone's widget list shows every widget with example content. Every widget can have its own look (hold it › settings): Glas (default), filled, no background, outline or wallpaper colours, opacity (also on Android 10/11), colours, light/dark, text size and corners. Music also shows in Android Auto (playlists, albums, artists). Quick settings tiles: new note, new task, calculator, scanner, QR code and (when switched on) Sprechen. Also "PC-Zugriff" and "WLAN-Übertragung" as switches that show the address while on, and "Timer" that starts the length used last.
+- Widgets (19): Heute (tap events, tick tasks, countdown), Heute + Woche, Mein Tag / any list (with due times), a scrolling task list with +, a 1×1 „Aufgabe“, Termine, Monat, Woche, Schnelle Notiz (each widget its own note, checklists tickable; a note can also be pinned in the status bar), Notizliste, Gewohnheiten, Musik, Uhr (digital, analog or big), Scanner (with a picture of the last scan), Lesezeichen (icons or text, chosen folders), Countdown, Timer and stopwatch, Fotorahmen (a photo a day from an album) and Schnellstart (up to 8 buttons). The phone's widget list shows every widget with example content. When placed, a widget asks what to show (list, note, album, folders, buttons, date) and how it should look. Every widget can have its own look (hold it › settings): Glas (default), filled, no background, outline or wallpaper colours, opacity (also on Android 10/11), colours, light/dark, text size and corners. Music also shows in Android Auto (playlists, albums, artists). Quick settings tiles: new note, new task, calculator, scanner, QR code and (when switched on) Sprechen. Also "PC-Zugriff" and "WLAN-Übertragung" as switches that show the address while on, and "Timer" that starts the length used last.
 
 </details>
 
@@ -501,6 +520,15 @@ Small things that make daily use quicker and safer.
 - Messages show inside the app where the undo bar sits: an icon by kind (✓ done, ⚠ note, ✕ error), up to two lines, optional button, 3 s (6 s with a button), swipe down to close. Android toasts are only used while the app is in the background.
 - Errors appear right at the field in red: wrong Tresor, notes, archive or backup password, a folder or file name that is taken or not allowed.
 - Empty pages explain themselves with a symbol, a line and a button that helps; empty searches offer "In allen Bereichen suchen". Thumbnails show a grey placeholder of the final size and fade in.
+
+## Fast and light
+
+- Opens on Android's own start picture while your data loads in the background; the library and reading positions load only when you need them.
+- Typing in notes and tasks never waits for saving: it happens in the background, crash-safe.
+- Smaller download (unused code removed when building), and the phone wallpaper layer is only drawn when see-through is on.
+- Widgets update when something changes instead of every 30 minutes, pictures come from a shared cache, and all clocks and countdowns tick from one timer.
+- Up to date with Android 16 (SDK 36) and ready for phones with 16 KB memory pages; every build opens each area once on an emulator before it is published.
+- Calculator and calendar also work held sideways.
 
 ## Offline by default
 
@@ -527,7 +555,7 @@ Multi-App is only available here on GitHub, not on Google Play. The app can upda
 
 1. Download the newest APK from the [latest release](../../releases/latest).
 2. Open it on your phone and allow the installation when Android asks.
-3. The first start asks a few questions: "Schnell" takes three, "Ausführlich" goes through everything. You can also restore a backup or a "Neues Handy" file from your old phone there.
+3. The first start asks a few questions: "Schnell" takes five steps, "Ausführlich" eight. You can also restore a backup or a "Neues Handy" file from your old phone there.
 
 <details>
 <summary><b>Updating</b></summary>
@@ -554,8 +582,14 @@ release must use the same key, or Android refuses the update.
 
 To build locally, run `gradle :app:assembleRelease` with the Android SDK installed.
 
-Built with Kotlin 2.0 and Jetpack Compose (Material 3). Libraries: 7-Zip-JBinding, zip4j,
-Commons Compress, OpenCV, CameraX, ML Kit text and barcode recognition (without its usage statistics), ZXing, JSch, smbj,
-Commons Net, OkHttp and WorkManager.
+Before a release is published, the workflow installs the APK on an Android emulator and opens
+every tile, and it checks that all native libraries fit 16 KB memory pages. Dependabot
+suggests library updates once a week.
+
+Built with Kotlin 2.0 and Jetpack Compose (Material 3), compile and target SDK 36, minimum SDK 29.
+Libraries: 7-Zip-JBinding, zip4j, Commons Compress, XZ, PdfBox-Android, OpenCV, CameraX, Media3
+(ExoPlayer, Transformer), ML Kit text, barcode, image-label and face recognition (bundled, offline,
+without its usage statistics), ZXing, commonmark, AndroidSVG, jaudiotagger, JSch, smbj, Commons Net,
+OkHttp and WorkManager.
 
 </details>
