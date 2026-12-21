@@ -292,7 +292,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             return
         }
         open?.let { name ->
-            if (name == "QR") { if (own) com.multiapp.data.QrScanner.start(this) { m -> android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_SHORT).show() }; return@let }
+            if (name == "QR") { if (own) com.multiapp.data.QrScanner.start(this) { m -> com.multiapp.ui.toast(this, m) }; return@let }
             // Quick-settings tile „Sprechen“: the start page listens and offers Aufgabe, Termin or Notiz
             if (name == "SPEAK") { if (own && com.multiapp.data.Voice.speakTile) { nav.home(); com.multiapp.screens.SpeakRequest.open = true }; return@let }
             Mod.entries.firstOrNull { it.name == name }?.let { nav.open(it, com.multiapp.data.OwnIntents.allowedAction(i.getStringExtra("action"), own)) }
@@ -316,7 +316,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 // Never the app's own private files (another app could otherwise make it read them)
                 val dirs = listOfNotNull(applicationInfo.dataDir, dataDir.path, filesDir.parent).mapNotNull { d -> runCatching { java.io.File(d).canonicalPath }.getOrNull() }
                 if (com.multiapp.data.OwnIntents.icsAllowed(u.scheme, u.authority, u.path, packageName, dirs)) nav.open(Mod.KALENDER, "ics:$u")
-                else android.widget.Toast.makeText(this, "Diese Datei kann nicht geöffnet werden", android.widget.Toast.LENGTH_SHORT).show()
+                else com.multiapp.ui.toast(this, "Diese Datei kann nicht geöffnet werden")
             }
             android.content.Intent.ACTION_INSERT -> {
                 com.multiapp.data.EventDraft.pending = com.multiapp.data.EventDraft.fromInsertIntent(i)
@@ -326,7 +326,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             android.provider.AlarmClock.ACTION_SET_ALARM, android.provider.AlarmClock.ACTION_SET_TIMER,
             android.provider.AlarmClock.ACTION_SHOW_ALARMS, android.provider.AlarmClock.ACTION_SHOW_TIMERS -> {
                 val r = com.multiapp.data.ClockIntents.handle(this, i)
-                r.toast?.let { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }
+                r.toast?.let { com.multiapp.ui.toast(this, it) }
                 if (r.open != null) nav.open(Mod.UHR, r.open)
                 else if (r.finish && isTaskRoot && nav.current == null) finish()
             }

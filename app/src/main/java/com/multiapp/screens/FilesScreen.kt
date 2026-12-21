@@ -193,6 +193,7 @@ import com.multiapp.ui.gap
 import com.multiapp.ui.pagePad
 import com.multiapp.ui.tileBack
 import com.multiapp.ui.tileShape
+import androidx.compose.material.icons.rounded.SearchOff
 
 private sealed class FView {
     data object Home : FView()
@@ -945,7 +946,10 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     }
                     when {
                         all == null -> Text("Suche Dateien …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        shown.isEmpty() -> Text("Keine Dateien gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        shown.isEmpty() -> com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, if (find.isNullOrBlank()) "Keine Dateien" else "Nichts gefunden für „${find?.trim()}“",
+                            if (find.isNullOrBlank()) "Hier ist nichts, oder der Filter blendet alles aus." else "Gesucht wird im Namen" + if (shots) " und im Text der Bilder." else ".",
+                            size = if (find.isNullOrBlank()) com.multiapp.ui.EmptySize.PAGE else com.multiapp.ui.EmptySize.SEARCH,
+                            onSearchAll = find?.trim()?.takeIf { it.isNotEmpty() }?.let { w -> { nav.searchEverywhere(w) } })
                     }
                     shownRef[0] = shown
                     val catDrag = com.multiapp.ui.rememberDragSel(shown, selected) { selected = it }
@@ -1044,14 +1048,17 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
             CopyJob.start(ctx, pending, dir, move) { f -> choice[f.name] ?: Conflict.KEEP_BOTH }
         }
     }
-    if (newFolder) NameDialog("Neuer Ordner", "") { name ->
+    if (newFolder) NameDialog("Neuer Ordner", "", check = { n -> val d = (view as? FView.Dir)?.dir
+        when { n.contains('/') -> "Der Name darf kein „/“ enthalten"; d != null && File(d, n).exists() -> "„$n“ gibt es hier schon"; else -> null } }) { name ->
         newFolder = false
         val v = view
         if (!name.isNullOrBlank() && v is FView.Dir) {
             if (File(v.dir, name.trim()).mkdirs()) refresh++ else toast(ctx, "Ordner konnte nicht erstellt werden")
         }
     }
-    if (newFile) NameDialog("Neue Datei", "Neu.txt") { name ->
+    if (newFile) NameDialog("Neue Datei", "Neu.txt", check = { raw -> val d = (view as? FView.Dir)?.dir
+        val n = if (!raw.contains('.')) "$raw.txt" else raw
+        when { n.contains('/') -> "Der Name darf kein „/“ enthalten"; d != null && File(d, n).exists() -> "„$n“ gibt es hier schon"; else -> null } }) { name ->
         newFile = false
         val v = view
         val n = name?.trim().orEmpty().let { if (it.isNotEmpty() && !it.contains('.')) "$it.txt" else it }
@@ -1751,7 +1758,7 @@ private fun StorageAnalysis(refresh: Int, selected: Set<File>, onToggle: (File) 
         } else {
             val groups = dups?.map { g -> g.filter { it.exists() } }?.filter { it.size > 1 }
             if (groups == null) Text("Vergleiche Dateien … das kann einen Moment dauern.", Modifier.padding(20.dp))
-            else if (groups.isEmpty()) Text("Keine doppelten Dateien gefunden.", Modifier.padding(20.dp))
+            else if (groups.isEmpty()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.ContentCopy, MaterialTheme.colorScheme.primary, "Keine doppelten Dateien", "Keine Datei liegt doppelt auf dem Handy.")
             else {
                 onShown(groups.flatten())
                 LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -1825,8 +1832,11 @@ fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false) {
     val key = f.absolutePath + f.lastModified()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val cover = !f.isDirectory && com.multiapp.data.formats.Covers.supports(f)
+    val wants = k == Kind.IMAGE || k == Kind.VIDEO || cover
+    // while a preview loads: a grey box of the final size, then the picture fades in (picked 7A)
+    var tried by remember(key) { mutableStateOf(!wants || thumbCache.get(key) != null) }
     val bmp by produceState(thumbCache.get(key), key) {
-        if (value == null && (k == Kind.IMAGE || k == Kind.VIDEO || cover)) value = withContext(Dispatchers.IO) {
+        if (value == null && wants) value = withContext(Dispatchers.IO) {
             runCatching {
                 val sz = android.util.Size(256, 256)
                 // books, comics, PDFs, app icons and pictures the system can't preview (SVG, RAW, AVIF)
@@ -1836,10 +1846,14 @@ fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false) {
                 else android.media.ThumbnailUtils.createVideoThumbnail(f, sz, null)).asImageBitmap()
             }.getOrNull()?.also { thumbCache.put(key, it) }
         }
+        tried = true
     }
     val m = if (fill) Modifier.fillMaxSize() else Modifier.size(size)
     val b = bmp
-    if (b != null) androidx.compose.foundation.Image(b, null, m.clip(rs(10)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    val fade by androidx.compose.animation.core.animateFloatAsState(if (b != null) 1f else 0f, androidx.compose.animation.core.tween(150), label = "thumb")
+    if (b != null) androidx.compose.foundation.Image(b, null, m.clip(rs(10)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        .graphicsLayer { alpha = fade }, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    else if (!tried) Box(m.clip(rs(10)).background(MaterialTheme.colorScheme.surfaceContainerHigh))
     else { val (ic, c) = kindIcon(k); Box(m, contentAlignment = Alignment.Center) { IconTile(ic, c, size) } }
 }
 

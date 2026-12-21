@@ -237,32 +237,25 @@ fun SelCircle(selected: Boolean, modifier: Modifier = Modifier, size: Dp = 24.dp
         .border(2.dp, if (onDark) Color.White else MaterialTheme.colorScheme.outline, CircleShape))
 }
 
-/** „In den Papierkorb gelegt · Rückgängig“ over every screen. */
+/** „In den Papierkorb gelegt · Rückgängig“ and every other short message, in one bar over every screen (see Messages.kt). */
 object Undo {
-    class Item(val text: String, val undo: () -> Unit, val id: Long = System.nanoTime(), val action: String = "Rückgängig")
+    class Item(val text: String, val undo: (() -> Unit)?, val id: Long = System.nanoTime(), val action: String? = "Rückgängig", val kind: MsgKind = MsgKind.OK)
     var current by mutableStateOf<Item?>(null)
         private set
 
     fun show(text: String, undo: () -> Unit) { current = Item(text, undo) }
     /** The same bar with another button, e.g. „Bericht“. */
-    fun showAction(text: String, action: String, onAction: () -> Unit) { current = Item(text, onAction, action = action) }
+    fun showAction(text: String, action: String, onAction: () -> Unit) { current = Item(text, onAction, action = action, kind = MsgKind.INFO) }
+    /** A message without or with a button; use [Msg.show] or [toast] from anywhere. */
+    fun showMessage(text: String, kind: MsgKind, action: String? = null, onAction: (() -> Unit)? = null) {
+        current = Item(text, onAction, action = if (onAction != null) action ?: "Öffnen" else null, kind = kind)
+    }
     fun dismiss() { current = null }
 }
 
 /** Shown by the app's root, above bottom bars. */
 @Composable
-fun UndoHost() {
-    val it = Undo.current ?: return
-    LaunchedEffect(it.id) { delay(6000); if (Undo.current?.id == it.id) Undo.dismiss() }
-    Box(Modifier.fillMaxSize().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 84.dp), contentAlignment = Alignment.BottomCenter) {
-        Surface(shape = rs(8), color = MaterialTheme.colorScheme.inverseSurface, shadowElevation = 6.dp) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(it.text, Modifier.weight(1f).padding(vertical = 12.dp), color = MaterialTheme.colorScheme.inverseOnSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                TextButton(onClick = { Undo.dismiss(); it.undo() }) { Text(it.action, color = MaterialTheme.colorScheme.inversePrimary) }
-            }
-        }
-    }
-}
+fun UndoHost() = MessageBar()
 
 /** Files into the Papierkorb in the background, then „Rückgängig“ (puts them back where they were). */
 fun trashWithUndo(ctx: android.content.Context, files: List<java.io.File>, after: () -> Unit = {}) {

@@ -557,7 +557,7 @@ private fun ShelfRow(title: String, list: List<Library.Series>, stats: Map<Strin
 
 @Composable
 private fun SeriesGrid(list: List<Library.Series>, stats: Map<String, Library.Stats>, onOpen: (Library.Series) -> Unit, onLong: (Library.Series) -> Unit) {
-    if (list.isEmpty()) { Text("Nichts gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    if (list.isEmpty()) { com.multiapp.ui.EmptyState(Icons.AutoMirrored.Rounded.MenuBook, MaterialTheme.colorScheme.primary, "Nichts gefunden", "Anderes Suchwort, Regal oder Filter versuchen.", size = com.multiapp.ui.EmptySize.SEARCH); return }
     LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         items(list.size, key = { list[it].key }) { i -> SeriesCard(list[i], stats[list[i].key], null, onOpen, onLong, showNext = false) }
@@ -899,19 +899,12 @@ private fun EditSheet(s: Library.Series, all: List<Library.Series>, onDismiss: (
     if (shelves) ShelvesDialog(s) { shelves = false }
     if (modeAsk) {
         val now = Reading.seriesMode(files)
-        AlertDialog(onDismissRequest = { modeAsk = false }, title = { Text("Lesemodus für die Serie") },
-            text = {
-                Column {
-                    listOf("pages", "manga", "webtoon", "").forEach { m ->
-                        Row(Modifier.fillMaxWidth().clickable { Reading.setSeriesMode(files, m); modeAsk = false }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(if (m.isEmpty()) false else now == m, null)
-                            Text(if (m.isEmpty()) "Wie eingestellt (${modeName(Reading.prefs.comicMode)})" else modeName(m), Modifier.padding(start = 8.dp))
-                        }
-                    }
-                    Text("Gilt für alle Kapitel, auch für neue im selben Ordner.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }, confirmButton = { TextButton(onClick = { modeAsk = false }) { Text("Schließen") } })
+        // one choice sheet (picked 5A)
+        com.multiapp.ui.ChoiceSheet("Lesemodus für die Serie",
+            listOf("pages", "manga", "webtoon", "").map { m ->
+                if (m.isEmpty()) com.multiapp.ui.Choice(m, "Wie eingestellt (${modeName(Reading.prefs.comicMode)})", sub = "Gilt für alle Kapitel, auch für neue im selben Ordner.")
+                else com.multiapp.ui.Choice(m, modeName(m)) },
+            now?.takeIf { it.isNotEmpty() } ?: "", onDismiss = { modeAsk = false }) { m -> Reading.setSeriesMode(files, m) }
     }
     if (details) {
         val dirs = files.mapNotNull { it.parentFile?.absolutePath }.distinct()

@@ -493,7 +493,7 @@ private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = nu
 @Composable
 private fun TrackList(list: List<AudioLib.Track>, actions: TrackActions, onPlay: (Int) -> Unit) {
     AudioSel.shown = list
-    if (list.isEmpty()) { Text("Nichts gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    if (list.isEmpty()) { com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.MusicNote, MaterialTheme.colorScheme.primary, "Nichts gefunden", "Hier ist noch nichts. Anderes Suchwort oder anderer Filter?", size = com.multiapp.ui.EmptySize.SEARCH); return }
     LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
         itemsIndexed(list, key = { _, t -> t.path }) { i, t -> TrackRow(t, actions, onClick = { onPlay(i) }) }
     }
@@ -1044,19 +1044,9 @@ private fun PlayerExtra(icon: ImageVector, label: String, on: Boolean, onClick: 
 }
 
 @Composable
-private fun ChoiceDialog(title: String, options: List<String>, selected: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                itemsIndexed(options) { i, o ->
-                    Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { onPick(i) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(i == selected, null); Text(o, Modifier.padding(start = 8.dp))
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } })
-}
+private fun ChoiceDialog(title: String, options: List<String>, selected: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) =
+    // one choice sheet (picked 5A)
+    com.multiapp.ui.ChoiceSheet(title, options.mapIndexed { i, o -> com.multiapp.ui.Choice(i, o) }, selected, onDismiss = onDismiss, onPick = onPick)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

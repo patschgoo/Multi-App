@@ -71,6 +71,8 @@ import java.time.LocalDate
 class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope) {
     /** archive, and what to do with the password typed for it */
     var askPw by mutableStateOf<Pair<File, (String) -> Unit>?>(null)
+    /** „Falsches Passwort“ under the field of the next password question (picked 6C). */
+    var pwError by mutableStateOf<String?>(null)
 
     /** Unpacks [f] into a new folder next to it, or inside [into]; [done] gets the folder. */
     fun extract(f: File, into: File? = null, pw: String? = null, done: (File) -> Unit = {}) {
@@ -81,7 +83,7 @@ class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope
             r.onSuccess { d -> toast(ctx, "Entpackt nach ${d.name}"); done(d) }.onFailure { e ->
                 when (e) {
                     is NeedsPassword -> askPw = f to { p -> extract(f, into, p, done) }
-                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = f to { p -> extract(f, into, p, done) } }
+                    is WrongPassword -> { pwError = "Falsches Passwort. Bitte noch einmal."; askPw = f to { p -> extract(f, into, p, done) } }
                     else -> toast(ctx, "Entpacken fehlgeschlagen: " + ErrorText.of(e))
                 }
             }
@@ -95,7 +97,7 @@ class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope
             r.onSuccess { toast(ctx, "In Ordnung · " + it.removePrefix("Getestet · ")); done(true) }.onFailure { e ->
                 when (e) {
                     is NeedsPassword -> askPw = f to { p -> test(f, p, done) }
-                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = f to { p -> test(f, p, done) } }
+                    is WrongPassword -> { pwError = "Falsches Passwort. Bitte noch einmal."; askPw = f to { p -> test(f, p, done) } }
                     else -> { toast(ctx, "Beschädigt: " + ErrorText.of(e)); done(false) }
                 }
             }
@@ -112,7 +114,7 @@ class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope
             r.onSuccess { d -> toast(ctx, "Umgewandelt: ${d.name}"); done(d) }.onFailure { e ->
                 when (e) {
                     is NeedsPassword -> askPw = f to { p -> convert(f, p, fmt, newPw, done) }
-                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = f to { p -> convert(f, p, fmt, newPw, done) } }
+                    is WrongPassword -> { pwError = "Falsches Passwort. Bitte noch einmal."; askPw = f to { p -> convert(f, p, fmt, newPw, done) } }
                     is com.multiapp.data.ArchiveCancelled -> toast(ctx, "Abgebrochen")
                     else -> toast(ctx, "Umwandeln fehlgeschlagen: " + ErrorText.of(e))
                 }
@@ -127,7 +129,7 @@ class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope
             r.onSuccess { (d, n) -> toast(ctx, "${anz(n, "Datei")} gerettet: ${d.name}"); done(d) }.onFailure { e ->
                 when (e) {
                     is NeedsPassword -> askPw = f to { p -> repair(f, p, done) }
-                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = f to { p -> repair(f, p, done) } }
+                    is WrongPassword -> { pwError = "Falsches Passwort. Bitte noch einmal."; askPw = f to { p -> repair(f, p, done) } }
                     is com.multiapp.data.ArchiveCancelled -> toast(ctx, "Abgebrochen")
                     else -> toast(ctx, "Reparieren ging nicht: " + ErrorText.of(e))
                 }
@@ -144,7 +146,7 @@ class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope
             }.onFailure { e ->
                 when (e) {
                     is NeedsPassword -> askPw = f to { p -> edit(f, p, add, inside, remove, all, done) }
-                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = f to { p -> edit(f, p, add, inside, remove, all, done) } }
+                    is WrongPassword -> { pwError = "Falsches Passwort. Bitte noch einmal."; askPw = f to { p -> edit(f, p, add, inside, remove, all, done) } }
                     is com.multiapp.data.ArchiveCancelled -> { toast(ctx, "Abgebrochen"); done() }
                     else -> toast(ctx, "Ändern fehlgeschlagen: " + ErrorText.of(e))
                 }
@@ -163,7 +165,7 @@ fun rememberArchiveActions(): ArchiveActions {
 @Composable
 fun ArchiveDialogs(a: ArchiveActions, onDone: (File) -> Unit = {}) {
     a.askPw?.let { (f, then) ->
-        PasswordDialog("Passwort für ${f.name}", confirm = false, onDismiss = { a.askPw = null }) { pw -> a.askPw = null; then(pw) }
+        PasswordDialog("Passwort für ${f.name}", confirm = false, onDismiss = { a.askPw = null; a.pwError = null }, error = a.pwError) { pw -> a.askPw = null; a.pwError = null; then(pw) }
     }
     a.askConvert?.let { (f, pw) ->
         ConvertDialog(f, onDismiss = { a.askConvert = null }) { fmt, newPw -> a.askConvert = null; a.convert(f, pw, fmt, newPw, onDone) }

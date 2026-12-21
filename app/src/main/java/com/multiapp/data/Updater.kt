@@ -295,10 +295,10 @@ class UpdateReceiver : BroadcastReceiver() {
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> if (intent.action == "install-bundle")
-                android.widget.Toast.makeText(ctx, "App installiert", android.widget.Toast.LENGTH_SHORT).show()
+                com.multiapp.ui.toast(ctx, "App installiert")
             else -> if (intent.action == "install-bundle") {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "abgebrochen"
-                android.widget.Toast.makeText(ctx, "Installation: $msg", android.widget.Toast.LENGTH_LONG).show()
+                com.multiapp.ui.toast(ctx, "Installation: $msg")
             } else {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Installation abgebrochen"
                 Updater.progress = null

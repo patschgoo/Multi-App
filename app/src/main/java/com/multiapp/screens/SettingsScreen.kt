@@ -109,19 +109,20 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<Backup.Content?>(null) }
     var askOpenPw by remember { mutableStateOf<Uri?>(null) }
+    var openPwErr by remember { mutableStateOf<String?>(null) }
     // Automatic uploads of folders in the file: listed and only kept on when the person ticks the box
     var newJobs by remember { mutableStateOf<List<com.multiapp.data.BackupJob>>(emptyList()) }
     var keepJobs by remember { mutableStateOf(false) }
     fun readBackup(u: Uri, pw: String?) = scope.launch {
         val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u, pw).let { it to com.multiapp.data.RestoreGuard.newUploadJobs(it.json) } } }
         r.onSuccess { (b, jobs) -> newJobs = jobs; keepJobs = false; pending = b }.onFailure {
-            if (it is Backup.NeedPassword) { if (pw != null) toast(ctx, "Falsches Passwort"); askOpenPw = u }
+            if (it is Backup.NeedPassword) { openPwErr = if (pw != null) "Falsches Passwort. Bitte noch einmal." else null; askOpenPw = u }
             else toast(ctx, com.multiapp.data.ErrorText.of(it))
         }
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) readBackup(u, null) }
     askOpenPw?.let { u ->
-        PasswordDialog("Passwort der Sicherung", confirm = false, onDismiss = { askOpenPw = null }) { pw -> askOpenPw = null; readBackup(u, pw) }
+        PasswordDialog("Passwort der Sicherung", confirm = false, onDismiss = { askOpenPw = null; openPwErr = null }, error = openPwErr) { pw -> askOpenPw = null; readBackup(u, pw) }
     }
     OutlinedButton(onClick = { open.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = modifier) { Text(label) }
     pending?.let { c ->

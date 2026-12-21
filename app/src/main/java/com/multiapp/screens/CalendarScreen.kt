@@ -147,6 +147,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.multiapp.data.Attachments
 import com.multiapp.data.LocalCal
+import androidx.compose.material.icons.rounded.EventAvailable
 
 private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", DE)
 private val shortMonthFmt = DateTimeFormatter.ofPattern("MMM yyyy", DE)
@@ -1024,7 +1025,7 @@ private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, Li
         if (evs.isEmpty() && ts.isEmpty() && hol[d].isNullOrEmpty()) null else Triple(d, evs, ts)
     }
     if (rows.isEmpty()) {
-        Text("Keine Termine in den nächsten 90 Tagen.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.EventAvailable, MaterialTheme.colorScheme.primary, "Keine Termine", "In den nächsten 90 Tagen ist nichts geplant. Mit + legst du einen an.")
         return
     }
     LazyColumn(Modifier.fillMaxSize()) {
