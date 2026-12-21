@@ -28,7 +28,9 @@ object Backup {
     /** filesDir files that go along as [EXTRA] entries; "qr-history.json" is the QR history from its preferences. */
     val EXTRAS = listOf("library.json", "reading.json", "audio.json", "docs.json", "opened.json", "tool_recent.json", "music_last.json",
         // Verknüpfungen (Zusammenspiel 14A) and Aufräum-Regeln (17A)
-        Links.FILE, Tidy.FILE)
+        Links.FILE, Tidy.FILE,
+        // abonnierte Kalender (features 14B) and the photo switches (16A, 17C, 18)
+        CalSubs.FILE, PhotoMore.FILE)
     const val QR_HISTORY = "qr-history.json"
     /** Old protected backups (ENC1) are decrypted in memory; anything bigger is not one of ours. */
     private const val MAX_ENCRYPTED = 256L * 1024 * 1024

@@ -115,15 +115,17 @@ fun GalleryViewer(
     onEdit: ((Media) -> Unit)? = null,
     onTrash: ((Media) -> Unit)? = null,
     nav: com.multiapp.ui.Nav? = null,
+    /** starts as a slideshow („Vor 1 Jahr“, features 16A) */
+    autoPlay: Boolean = false,
     onClose: () -> Unit,
 ) {
     val ctx = LocalContext.current
     if (items.isEmpty()) { LaunchedEffect(Unit) { onClose() }; return }
     val pager = rememberPagerState(start.coerceIn(0, items.lastIndex)) { items.size }
-    var chrome by remember { mutableStateOf(true) }
+    var chrome by remember { mutableStateOf(!autoPlay) }
     var menu by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
-    var slideshow by remember { mutableStateOf(false) }
+    var slideshow by remember { mutableStateOf(autoPlay) }
     // picked together 3A: the photo's text
     var readText by remember { mutableStateOf<Media?>(null) }
     var favTick by remember { mutableIntStateOf(0) }

@@ -115,6 +115,8 @@ dependencies {
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     // Text recognition for scans (on the device, no internet)
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // what is in a photo (Hund, Auto, Essen …) for the Galerie search, bundled model, offline (features 17C)
+    implementation("com.google.mlkit:image-labeling:17.0.9")
     // Network: SFTP (Raspberry Pi, Linux), SMB (Windows/NAS shares), FTP, WebDAV (Nextcloud)
     implementation("com.github.mwiede:jsch:0.2.20")
     implementation("com.hierynomus:smbj:0.13.0")

@@ -63,7 +63,11 @@ object CalendarRepo {
         val local = LocalCal.events(from.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
             toExclusive.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
             .filter { !it.endDate.isBefore(from) && !it.startDate.isAfter(lastDay) }
-        val birthdays = Birthdays.events(ctx, from, toExclusive) + local.filter { LocalCal.ID !in Store.prefs.calHidden }
+        // subscribed .ics links (features 14B), read-only, each with its own colour
+        val subs = runCatching { CalSubs.events(ctx, from.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            toExclusive.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }.getOrDefault(emptyList())
+            .filter { !it.endDate.isBefore(from) && !it.startDate.isAfter(lastDay) }
+        val birthdays = Birthdays.events(ctx, from, toExclusive) + local.filter { LocalCal.ID !in Store.prefs.calHidden } + subs
         if (!canRead(ctx) || offlineOnly(ctx)) return birthdays.sortedWith(compareBy({ !it.allDay }, { it.begin }))
         // widen by a day each side so all-day events (stored in UTC) are not missed
         val s = from.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -111,7 +115,8 @@ object CalendarRepo {
     fun writableCalendars(ctx: Context): List<Cal> = systemCalendars(ctx) + Cal(LocalCal.ID, LocalCal.NAME, "", "local", LocalCal.COLOR, false)
 
     /** Every calendar shown on the phone (also read-only ones like holidays), then the offline calendar: for „Kalender auswählen“. */
-    fun allCalendars(ctx: Context): List<Cal> = systemCalendars(ctx, writableOnly = false) + Cal(LocalCal.ID, LocalCal.NAME, "", "local", LocalCal.COLOR, false)
+    fun allCalendars(ctx: Context): List<Cal> = systemCalendars(ctx, writableOnly = false) + Cal(LocalCal.ID, LocalCal.NAME, "", "local", LocalCal.COLOR, false) +
+        runCatching { CalSubs.calendars(ctx) }.getOrDefault(emptyList())
 
     private fun systemCalendars(ctx: Context, writableOnly: Boolean = true): List<Cal> {
         if (!canRead(ctx) || offlineOnly(ctx)) return emptyList()
