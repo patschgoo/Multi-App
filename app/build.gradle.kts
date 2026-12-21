@@ -139,6 +139,8 @@ dependencies {
     implementation("org.commonmark:commonmark-ext-task-list-items:$commonmark")
     implementation("com.caverock:androidsvg-aar:1.4")
     implementation("com.google.zxing:core:3.5.3")
+    // Musik › „Infos bearbeiten“ and lyrics in the song (features 22B): reads and writes the tags of MP3, M4A, FLAC, OGG …
+    implementation("net.jthink:jaudiotagger:3.0.1")
 
     testImplementation("junit:junit:4.13.2")
     // real org.json for parser tests (Android's is only a stub in unit tests)

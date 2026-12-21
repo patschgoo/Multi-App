@@ -34,7 +34,9 @@ object Backup {
         // features 10C/13A: own task views, snooze buttons, „Wie ein Wecker erinnern“
         TaskMore.FILE,
         // abonnierte Kalender (features 14B) and the photo switches (16A, 17C, 18)
-        CalSubs.FILE, PhotoMore.FILE, Faces.FILE)
+        CalSubs.FILE, PhotoMore.FILE, Faces.FILE,
+        // Aufnahmen marks and own lyrics (features 23A, 22A)
+        Recordings.FILE, Lyrics.FILE)
     const val QR_HISTORY = "qr-history.json"
     /** Old protected backups (ENC1) are decrypted in memory; anything bigger is not one of ours. */
     private const val MAX_ENCRYPTED = 256L * 1024 * 1024

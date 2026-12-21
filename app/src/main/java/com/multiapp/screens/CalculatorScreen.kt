@@ -104,15 +104,20 @@ fun CalculatorScreen(nav: Nav) {
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             val tabFit = com.multiapp.ui.rememberFitGroup()
+            // „Programmierer“ (picked 24B) is a fifth tab once it is switched on in Einstellungen › Rechner
+            val prog = Store.prefs.calcProg
+            if (!prog && tab == 4) tab = 0
+            val labels = listOf("Rechner", "Umrechner", "Werkzeuge", "Verlauf") + if (prog) listOf("Programmierer") else emptyList()
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                listOf("Rechner", "Umrechner", "Werkzeuge", "Verlauf").forEachIndexed { i, l ->
-                    SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, 4), label = { com.multiapp.ui.FitText(l, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), group = tabFit) }, icon = {})
+                labels.forEachIndexed { i, l ->
+                    SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, labels.size), label = { com.multiapp.ui.FitText(l, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), group = tabFit) }, icon = {})
                 }
             }
             when (tab) {
                 0 -> CalcPad(expr) { expr = it }
                 1 -> Converter()
                 2 -> CalcTools()
+                4 -> ProgPad()
                 else -> History { expr = Calc.raw(it); tab = 0 }
             }
         }
@@ -134,6 +139,9 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
     // "=" pressed on a mistake: the hint turns red until the next key
     var loud by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    // fractions (picked 24A): ½ instead of 0,5 while this is on; the a/b key and a tap on the result switch
+    val fracOn = Store.prefs.calcFrac
+    var fracShow by remember { mutableStateOf(true) }
     val out = Calc.calc(expr, deg)
     val preview = (out as? Calc.Out.Ok)?.let { Calc.result(it.v) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -292,15 +300,19 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                         fontSize = 13.sp, color = cs.onSecondaryContainer, maxLines = 1)
                     Spacer(Modifier.padding(end = 8.dp))
                 }
+                val frac = if (fracOn && out is Calc.Out.Ok) com.multiapp.data.Frac.show(out.v) else null
                 val (line, color) = when {
+                    fresh && frac != null -> (if (fracShow) "= $frac" else "≈ " + Calc.show(Calc.group(preview ?: expr))) to cs.onSurfaceVariant
                     fresh -> " " to cs.onSurfaceVariant
+                    out is Calc.Out.Ok && frac != null && fracShow -> "= $frac" to cs.onSurfaceVariant
                     out is Calc.Out.Ok -> (if (preview != expr) "= " + Calc.show(Calc.group(preview!!)) else " ") to cs.onSurfaceVariant
                     out is Calc.Out.Bad -> out.why to (if (loud) cs.error else cs.onSurfaceVariant)
                     loud -> "Die Rechnung ist noch nicht fertig" to cs.error
                     else -> " " to cs.onSurfaceVariant
                 }
-                com.multiapp.ui.FitText(line, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = if (line.startsWith("= ") || line == " ") 26.sp else 18.sp, color = color, textAlign = TextAlign.End))
+                com.multiapp.ui.FitText(line, Modifier.weight(1f).then(if (frac != null) Modifier.clickable { fracShow = !fracShow } else Modifier),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = if (line.startsWith("= ") || line.startsWith("≈ ") || line == " ") 26.sp else 18.sp, color = color, textAlign = TextAlign.End))
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { deg = !deg }) { Text(if (deg) "DEG" else "RAD", fontSize = 15.sp) }
@@ -314,6 +326,10 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                     val c = cur ?: return@IconButton
                     cursor = Calc.stops(expr).firstOrNull { it > c }?.takeIf { it < expr.length }
                 }, enabled = cur != null) { Icon(Icons.Rounded.ChevronRight, "Cursor nach rechts") }
+                // a/b: fraction ↔ decimal (picked 24A)
+                if (fracOn) TextButton(onClick = { fracShow = !fracShow }) {
+                    Text("a/b", fontSize = 15.sp, color = if (fracShow) cs.primary else cs.onSurfaceVariant)
+                }
                 Spacer(Modifier.weight(1f))
                 // 🔊 the result in German words („eintausenddreihunderteinundzwanzig Komma fünf“)
                 if (com.multiapp.data.Voice.calcSpeak) IconButton(onClick = {

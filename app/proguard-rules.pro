@@ -24,6 +24,8 @@
 -keep class org.commonmark.** { *; }
 -keep class com.caverock.androidsvg.** { *; }
 -keep class com.google.zxing.** { *; }
+# jaudiotagger finds its frame classes by name (FrameBody + id)
+-keep class org.jaudiotagger.** { *; }
 -keep class com.google.mlkit.** { *; }
 -keep class com.google.android.gms.internal.mlkit_** { *; }
 

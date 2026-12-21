@@ -377,6 +377,9 @@ object AudioLib {
         BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = s })
     }.getOrNull()
 
+    /** The files' own tags or pictures were changed („Infos bearbeiten“): draw the covers again. */
+    fun tagsChanged() { coverVersion++ }
+
     /** Own picture (copied into the app) or a colour; null resets to automatic. */
     fun setCover(ctx: Context, key: String, value: String?) {
         change(ctx) { u -> if (value == null) u.copy(covers = u.covers - key) else u.copy(covers = u.covers + (key to value)) }

@@ -79,6 +79,9 @@ fun OnlineContent() {
     OnlineRow("Titelbilder online suchen", "Für Comics, Manga und Bücher ohne echtes Titelbild in den Dateien: AniList, MangaDex, Open Library, nur im WLAN. Gesendet wird nur der Titel.",
         Store.prefs.coverWeb, false) { setPrefs(Store.prefs.copy(coverWeb = it)); if (!it) com.multiapp.data.OnlineCovers.clear(ctx) }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    OnlineRow("Liedtexte online suchen", "Für Lieder ohne .lrc-Datei und ohne Text in der Datei: lrclib.net, auf Wunsch nur im WLAN. Gesendet werden nur Titel, Interpret, Album und Länge.",
+        Store.prefs.lyricsWeb, false) { setPrefs(Store.prefs.copy(lyricsWeb = it)); if (!it) com.multiapp.data.Lyrics.clearOnline(ctx) }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
     OnlineRow("Cloud-Ordner in Dateien", "Eine Karte „Cloud“ in Dateien für Ordner von OneDrive, Dropbox, Nextcloud … Die Verbindung macht die jeweilige App, Multi-App nutzt nur Androids Auswahl.",
         Store.prefs.cloudOn, false) { setPrefs(Store.prefs.copy(cloudOn = it)) }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))

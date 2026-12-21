@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.AlarmAdd
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.StickyNote2
@@ -61,6 +62,8 @@ val PlusItems = listOf(
     PlusItem("timer", "Timer", Icons.Rounded.Timer, Mod.UHR),
     PlusItem("alarm", "Wecker", Icons.Rounded.AlarmAdd, Mod.UHR),
     PlusItem("template", "Notiz aus Vorlage", Icons.Rounded.Dashboard, Mod.NOTIZEN),
+    // picked features 23A: starts Werkzeuge › Aufnahmen right away
+    PlusItem("record", "Aufnahme", Icons.Rounded.Mic, Mod.WERKZEUGE),
 )
 
 /** Off until switched on in the editor. */
@@ -100,6 +103,7 @@ fun plusRun(ctx: Context, nav: Nav, key: String) {
         "qr" -> (ctx as? android.app.Activity)?.let { a -> com.multiapp.data.QrScanner.start(a) { m -> com.multiapp.ui.toast(ctx, m) } }
         "timer" -> nav.open(Mod.UHR, "newtimer")
         "alarm" -> nav.open(Mod.UHR, "newalarm")
+        "record" -> nav.open(Mod.WERKZEUGE, "aufnahmen:rec")
     }
 }
 

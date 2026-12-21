@@ -144,7 +144,7 @@ private val groups: List<SetGroup> = listOf(
         summary = { val p = Store.prefs; listOf(if (p.chapterPic == 0) "Bestes Bild" else "Erste echte Seite", "online ${onOff(p.coverWeb)}", "Dokumente ${onOff(com.multiapp.data.Library.user.docs)}").joinToString(" · ") },
         content = { Section("Titelbilder und Dokumente") { LibraryPrefs() } }),
     SetGroup("calc", "Rechner", Icons.Rounded.Calculate, Color(0xFF00796B), "rechner",
-        listOf("Tastenform", "Tastenton", "Vibration", "Dezimalzeichen", "Nachkommastellen"),
+        listOf("Tastenform", "Tastenton", "Vibration", "Dezimalzeichen", "Nachkommastellen", "Brüche", "a/b", "Programmierer", "HEX", "Binär", "Hexadezimal"),
         summary = { "Tasten, Ton und Nachkommastellen" },
         content = { Section("Rechner") { CalcPrefs() } }),
     SetGroup("tools", "Werkzeuge", Icons.Rounded.Handyman, Color(0xFFC2185B), "werkzeuge",
@@ -175,9 +175,9 @@ private val groups: List<SetGroup> = listOf(
         content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() }; Section("Erinnern") { BackupRemindPrefs() }; Section("Frühere Stände") { SafetyCopiesSection() }
             Section("Aus anderer App übernehmen") { ForeignImportSection() } }),
     SetGroup("online", "Online-Funktionen", Icons.Rounded.CloudOff, Color(0xFF5D5E67), "einstellungen",
-        listOf("Automatische Updates", "Währungskurse", "Schulferien", "Feiertage", "Titelbilder", "Internet"),
+        listOf("Automatische Updates", "Währungskurse", "Schulferien", "Feiertage", "Titelbilder", "Internet", "Liedtexte", "LRCLIB", "Lyrics"),
         summary = {
-            val n = listOf(Updater.auto, Store.settings.ratesAuto, Store.prefs.schoolHol, Store.prefs.holOnline, Store.prefs.coverWeb).count { it }
+            val n = listOf(Updater.auto, Store.settings.ratesAuto, Store.prefs.schoolHol, Store.prefs.holOnline, Store.prefs.coverWeb, Store.prefs.lyricsWeb).count { it }
             if (n == 0) "Alles aus" else "$n an"
         },
         content = { Section("Online-Funktionen") { OnlineContent() } }),

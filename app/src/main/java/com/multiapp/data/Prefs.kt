@@ -204,6 +204,15 @@ data class Prefs(
     val evPhotos: Boolean = true,
     /** own templates: task lists with relative dates and events (JSON, see ListTemplates) */
     val tplJson: String = "",
+    // feat-w22: Musik, Aufnahmen, Rechner
+    /** Rechner: results as fractions (½) with the a/b key (picked 24A, off at the start) */
+    val calcFrac: Boolean = false,
+    /** Rechner: „Programmierer“ tab (picked 24B, off at the start) */
+    val calcProg: Boolean = false,
+    /** Musik: look up lyrics on lrclib.net when there is no .lrc file and none in the song (online, off) */
+    val lyricsWeb: Boolean = false,
+    /** Musik: lyrics only over Wi-Fi */
+    val lyricsWifi: Boolean = true,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -246,6 +255,7 @@ data class Prefs(
         .put("backupAtt", backupAtt) // p6-w1
         .put("tileStyle", tileStyle.toJson()) // restyle
         .put("habitsPauseAway", habitsPauseAway).put("dayNote", dayNote).put("evPhotos", evPhotos).put("tplJson", tplJson) // tog-w15
+        .put("calcFrac", calcFrac).put("calcProg", calcProg).put("lyricsWeb", lyricsWeb).put("lyricsWifi", lyricsWifi) // feat-w22
 
     companion object {
         private fun intMaps(o: JSONObject?): Map<String, Map<String, Int>> = o?.let { a ->
@@ -357,6 +367,10 @@ data class Prefs(
                 dayNote = o.optBoolean("dayNote", d.dayNote),
                 evPhotos = o.optBoolean("evPhotos", d.evPhotos),
                 tplJson = o.optString("tplJson", d.tplJson),
+                calcFrac = o.optBoolean("calcFrac", d.calcFrac), // feat-w22
+                calcProg = o.optBoolean("calcProg", d.calcProg),
+                lyricsWeb = o.optBoolean("lyricsWeb", d.lyricsWeb),
+                lyricsWifi = o.optBoolean("lyricsWifi", d.lyricsWifi),
             )
         }
     }

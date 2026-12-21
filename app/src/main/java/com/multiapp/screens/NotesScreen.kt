@@ -425,6 +425,13 @@ fun NotesScreen(nav: Nav) {
                 com.multiapp.ui.AddKind(Icons.Rounded.Dashboard, "Aus Vorlage") { pickTemplate = true },
                 com.multiapp.ui.AddKind(Icons.Rounded.Gesture, "Zeichnung") { newDrawing = true },
                 com.multiapp.ui.AddKind(Icons.Rounded.Checklist, "Checkliste") { create(true) },
+                // picked features 23B: a new note that starts recording right away (gone again if nothing is recorded)
+                com.multiapp.ui.AddKind(Icons.Rounded.Mic, "Nur Sprachaufnahme") {
+                    val n = Note(folder = folder.takeIf { it != ALL && it != ARCH })
+                    Store.upsertNote(n)
+                    com.multiapp.data.VoiceMemo.startFor = n.id
+                    openId = n.id
+                },
                 com.multiapp.ui.AddKind(Icons.Rounded.Edit, "Notiz") { create(false) }), fabOpen, { fabOpen = it })
         },
     ) { pad ->
@@ -657,6 +664,8 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onOpen
     // speaking: „Diktieren“ panel, voice memo recording, memo text being recognised
     var dictating by remember(n.id) { mutableStateOf(false) }
     var recording by remember(n.id) { mutableStateOf(false) }
+    // „Nur Sprachaufnahme“ from the + menu: recording starts as soon as the note is open
+    LaunchedEffect(n.id) { if (com.multiapp.data.VoiceMemo.startFor == n.id) { com.multiapp.data.VoiceMemo.startFor = null; recording = true } }
     var transcribing by remember(n.id) { mutableStateOf(false) }
     var delMemo by remember { mutableStateOf(false) }
     var viewPhoto by remember(n.id) { mutableStateOf<String?>(null) }
