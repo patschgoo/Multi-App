@@ -48,4 +48,4 @@ jobs:
           git add app/src
           git diff --cached --quiet && { echo "Profile unchanged"; exit 0; }
           git commit -m "Baseline-Profil neu erzeugt"
-          git push
+          git pull --rebase origin "$GITHUB_REF_NAME" && git push

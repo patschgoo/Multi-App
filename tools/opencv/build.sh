@@ -17,6 +17,6 @@ python3 "$src/platforms/android/build_sdk.py" "$out" "$src" \
   --modules_list "core,imgproc,imgcodecs,videoio,dnn,objdetect,java" \
   --no_samples_build --no_kotlin --no_media_ndk --no_ccache \
   --disable TBB --disable VULKAN --disable JPEG --disable PNG --disable TIFF --disable WEBP --disable OPENJPEG \
-  --disable JASPER --disable OPENEXR --disable AVIF --disable SPNG
+  --disable JASPER --disable OPENEXR --disable AVIF --disable SPNG --disable ANDROID_NATIVE_CAMERA
 rm -rf "$out/o4a"
 find "$out/OpenCV-android-sdk/sdk/native/libs" -name '*.so' -exec ls -l {} \;
