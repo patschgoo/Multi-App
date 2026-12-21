@@ -301,7 +301,7 @@ fun SwitcherSheet(nav: Nav) {
         // Columns share the width; all names shrink together to one size, never broken inside a word
         val names = rememberFitGroup()
         val arr = com.multiapp.data.TileStyle.current.switcher
-        val st = com.multiapp.data.TileStyle.current
+        val st = com.multiapp.ui.tileStyleHere()
         val pr = MaterialTheme.colorScheme.primary
         val cur = nav.current
         // the areas, then Startseite and Hilfe as cells that fill the last row

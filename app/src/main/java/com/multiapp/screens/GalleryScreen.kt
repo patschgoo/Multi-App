@@ -517,6 +517,8 @@ fun GalleryScreen(
                         }
                     }) { Text("Leeren") }
                     Box {
+                        var albumStyle by remember { mutableStateOf(false) }
+                        if (albumStyle) PartStyleSheet(com.multiapp.data.TilePart.ALBUMS) { albumStyle = false }
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
                             if (view?.startsWith("album:") == true) shown.firstOrNull()?.let { m ->
@@ -537,6 +539,7 @@ fun GalleryScreen(
                                     text = { Text(if (com.multiapp.data.PhotoMore.settings.similar) "Ähnliche Fotos" else "Unscharfe Fotos") }, onClick = { menu = false; view = "similar" })
                             if (view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Papierkorb") }, onClick = { menu = false; view = "trash" })
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Tune, null) }, text = { Text("Ordneroptionen") }, onClick = { menu = false; foldersDialog = true })
+                            if (tab == 1 && view == null && !embedded) DropdownMenuItem(leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Palette, null) }, text = { Text("Stil …") }, onClick = { menu = false; albumStyle = true })
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Settings, null) }, text = { Text("Galerie-Einstellungen") }, onClick = { menu = false; settingsDialog = true })
                             if (onFiles != null && view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TableRows, null) }, text = { Text("Als Dateiliste") }, onClick = { menu = false; onFiles() })
                             HelpMenuItem(if (embedded) Mod.DATEIEN else Mod.GALERIE) { menu = false }
@@ -902,7 +905,7 @@ private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) ->
 @Composable
 private fun AlbumsStyled(arr: com.multiapp.data.AlbumsArrangement, albums: List<Album>, all: List<Media>, onOpen: (String) -> Unit,
                          onHide: (Album) -> Unit, onRename: (Album) -> Unit, onTrash: (Album) -> Unit) {
-    val style = com.multiapp.data.TileStyle.current
+    val style = com.multiapp.ui.tileStyleHere()
     val primary = android.os.Environment.getExternalStorageDirectory().path
     val gap = style.spacing.gapDp.dp
     val pad = style.spacing.padDp.dp

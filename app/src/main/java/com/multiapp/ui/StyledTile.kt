@@ -73,6 +73,11 @@ import com.multiapp.data.TileStyle
 /** A page can draw its tiles in another style than the start page (Dateien, picked 2B); null = TileStyle.current. */
 val LocalTileStyle = androidx.compose.runtime.compositionLocalOf<TileStyle?> { null }
 
+/** Draws [content] in the Kachel-Stil of the area [p] (its own look when „Alle Bereiche gleich“ is off). */
+@Composable
+fun InPart(p: com.multiapp.data.TilePart, content: @Composable () -> Unit) =
+    androidx.compose.runtime.CompositionLocalProvider(LocalTileStyle provides TileStyle.forPart(p), content = content)
+
 /** The style the tiles here are drawn in. */
 @Composable
 fun tileStyleHere(): TileStyle = LocalTileStyle.current ?: TileStyle.current

@@ -115,10 +115,14 @@ fun ToolsScreen(nav: Nav) {
             else ModuleTopBar("Werkzeuge", nav) {
                 // the hints moved here from under the tiles, so the tiles get the whole page
                 var menu by remember { mutableStateOf(false) }
+                var styleSheet by remember { mutableStateOf(false) }
+                if (styleSheet) PartStyleSheet(com.multiapp.data.TilePart.TOOLS) { styleSheet = false }
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Anordnen und ausblenden") }, leadingIcon = { Icon(Icons.Rounded.SwapVert, null) },
                         onClick = { menu = false; arrange = true })
+                    DropdownMenuItem(text = { Text("Stil …") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Palette, null) },
+                        onClick = { menu = false; styleSheet = true })
                     DropdownMenuItem(text = { Text("Hilfe zu Werkzeugen") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, null) },
                         onClick = { menu = false; com.multiapp.data.Help.open(com.multiapp.data.Help.forModule[Mod.WERKZEUGE.name] ?: "start") })
                 }
@@ -149,7 +153,7 @@ fun ToolsScreen(nav: Nav) {
             // An odd number: the last tile takes the full width.
             val col = if (arrange) Modifier.verticalScroll(rememberScrollState()) else Modifier
             // gaps and page edge follow the Kachel-Stil (Kompakt 6/8 dp, Eng 3/4, Luftig 10/12)
-            val ts = com.multiapp.data.TileStyle.current
+            val ts = com.multiapp.ui.tileStyleHere()
             val tgap = ts.spacing.gapDp.dp
             Column(Modifier.padding(pad).fillMaxSize().then(col).padding(ts.spacing.padDp.dp), verticalArrangement = Arrangement.spacedBy(tgap)) {
                 if (arrange) Text("Mit dem Auge ein- und ausblenden, mit den Pfeilen verschieben.",

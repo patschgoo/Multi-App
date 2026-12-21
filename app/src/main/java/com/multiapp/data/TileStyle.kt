@@ -19,8 +19,16 @@ import org.json.JSONObject
  *    TileStyle.edit { copy(...) } changes the active own style (a preset in use first becomes a new own style)
  *  - a style = look (shape … live) + the layouts of the pages (start … recentFiles). Tapping a card asks whether the
  *    layouts come along (picked 1C): TileStyle.choose(src, withLayout); page settings use TileStyle.setLayout { … }
- *  - Dateien can use another look than the start page (picked 2B): Prefs.filesTileLook, TileStyle.forFiles
+ *  - every area (TilePart) can use another look (picked 1B/2C/3C): Prefs.tileAllSame (switch „Alle Bereiche gleich“)
+ *    and Prefs.partStyles (part key -> preset name or "own:name"; missing = the main style); TileStyle.forPart(p).
+ *    The pages get it through ui/StyledTile.kt LocalTileStyle (InPart in MainActivity).
  */
+
+/** The areas that can have their own Kachel-Stil (picked 1B, 2026-12-21). */
+enum class TilePart(val key: String, val label: String) {
+    START("start", "Startseite"), TOOLS("tools", "Werkzeuge"), FILES("files", "Dateien"),
+    SETTINGS("settings", "Einstellungen"), SWITCHER("switcher", "„Wechseln zu“"), ALBUMS("albums", "Galerie › Alben"),
+}
 
 /** Tile shape: big faint symbol (base), coloured header strip, coloured side strip, plain. */
 enum class TileShape(val label: String) { BASE("Standard"), HEADER("Kopfleiste"), SIDE("Seitenleiste"), PLAIN("Schlicht") }
@@ -193,7 +201,7 @@ data class TileStyle(
             Store.prefs = Store.prefs.copy(
                 ownTileStyles = mine.map { if (it.name == old) it.copy(name = n) else it },
                 tileStyle = if (cur.own && cur.name == old) cur.copy(name = n) else cur,
-                filesTileLook = if (Store.prefs.filesTileLook == "own:$old") "own:$n" else Store.prefs.filesTileLook,
+                partStyles = Store.prefs.partStyles.mapValues { (_, v) -> if (v == "own:$old") "own:$n" else v },
             ); Store.save()
             return true
         }
@@ -204,7 +212,7 @@ data class TileStyle(
             Store.prefs = Store.prefs.copy(
                 ownTileStyles = mine.filter { it.name != name },
                 tileStyle = if (cur.own && cur.name == name) cur.withLook(preset(cur.preset)).copy(own = false, name = "") else cur,
-                filesTileLook = if (Store.prefs.filesTileLook == "own:$name") "" else Store.prefs.filesTileLook,
+                partStyles = Store.prefs.partStyles.filterValues { it != "own:$name" },
             ); Store.save()
         }
 
@@ -215,8 +223,28 @@ data class TileStyle(
         fun resolve(key: String): TileStyle? =
             if (key.startsWith("own:")) mine.firstOrNull { it.name == key.removePrefix("own:") } else PRESETS.firstOrNull { it.preset == key }
 
-        /** The style of the Dateien pages: the start page style, or another look picked in Einstellungen › Dateien (2B). */
-        val forFiles: TileStyle get() = Store.prefs.filesTileLook.takeIf { it.isNotEmpty() }?.let(::resolve)?.let { current.withLook(it) } ?: current
+        /** The style of one area: the main style, or with „Alle Bereiche gleich“ off its own look (the page layouts stay). */
+        fun forPart(p: TilePart): TileStyle {
+            val pr = Store.prefs
+            if (pr.tileAllSame) return current
+            return pr.partStyles[p.key]?.let(::resolve)?.let { current.withLook(it) } ?: current
+        }
+
+        /** The style key of an area: "" = like the main style. */
+        fun partKey(p: TilePart): String = if (Store.prefs.tileAllSame) "" else Store.prefs.partStyles[p.key]?.takeIf { resolve(it) != null }.orEmpty()
+
+        /** Name of the style an area uses. */
+        fun partName(p: TilePart): String = partKey(p).let { k -> if (k.isEmpty()) "Wie Haupt-Stil" else k.removePrefix("own:") }
+
+        /** Gives an area its own style ([key] "" = like the main style); turns „Alle Bereiche gleich“ off. */
+        fun setPart(p: TilePart, key: String) {
+            val pr = Store.prefs
+            val m = if (pr.tileAllSame) emptyMap() else pr.partStyles
+            Store.prefs = pr.copy(tileAllSame = false, partStyles = if (key.isEmpty()) m - p.key else m + (p.key to key)); Store.save()
+        }
+
+        /** „Alle Bereiche gleich“: on = one style for every area (the single choices are kept for later). */
+        fun setAllSame(on: Boolean) { Store.prefs = Store.prefs.copy(tileAllSame = on); Store.save() }
 
         /** The style in use; reading it inside a composable recomposes when it changes. */
         val current: TileStyle get() = Store.prefs.tileStyle

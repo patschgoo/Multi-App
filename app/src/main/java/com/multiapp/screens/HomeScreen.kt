@@ -212,7 +212,7 @@ fun HomeScreen(nav: Nav) {
     var speakSheet by remember { mutableStateOf(false) }
     val settings = Store.settings
     // Kachel-Stil (Einstellungen › Aussehen und Designs): TODAY keeps the page as it was
-    val ts = TileStyle.current
+    val ts = com.multiapp.ui.tileStyleHere()
     val arr = ts.start
     val newLook = arr != StartArrangement.TODAY
     // where the + is: floating (Wie bisher, A, C), in the header (B) or the 15th tile „Neu“ (D)
@@ -1126,6 +1126,12 @@ fun CustomizeContent(scroll: Boolean = true) {
             StartArrangement.D -> "3 pro Zeile, das + ist die Kachel „Neu“."
         } + " Form und Farben der Kacheln: Einstellungen › Aussehen und Designs › Kachel-Stil.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // own Kachel-Stil for the start page (picked 2C)
+        var styleSheet by remember { mutableStateOf(false) }
+        TextButton(onClick = { styleSheet = true }) {
+            Icon(Icons.Rounded.Palette, null, Modifier.size(18.dp)); Text(" Stil …: ${com.multiapp.data.TileStyle.partName(com.multiapp.data.TilePart.START)}")
+        }
+        if (styleSheet) PartStyleSheet(com.multiapp.data.TilePart.START) { styleSheet = false }
         if (ts.start == StartArrangement.TODAY) {
             Label("Spalten")
             ChoiceRow(listOf("2 Spalten", "3 Spalten", "Liste"), l.homeLayout) { setLook(l.copy(homeLayout = it)) }
