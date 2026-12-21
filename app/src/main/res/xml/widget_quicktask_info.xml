@@ -4,4 +4,7 @@
     android:minResizeWidth="40dp" android:minResizeHeight="40dp"
     android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
     android:updatePeriodMillis="0" android:initialLayout="@layout/widget_quick_task"
-    android:previewLayout="@layout/widget_quick_task" android:description="@string/widget_quicktask" />
+    android:previewLayout="@layout/widget_prev_quicktask" android:previewImage="@drawable/widget_prev_quicktask" android:description="@string/widget_quicktask"
+    android:targetCellWidth="1" android:targetCellHeight="1"
+    android:configure="com.multiapp.screens.WidgetSetupActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

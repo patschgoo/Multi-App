@@ -331,47 +331,43 @@ private fun IconPreview(g: Int, b: Int, color: Int, selected: Boolean, size: and
     }
 }
 
-/** Einstellungen › Widgets: transparency, colours and text size with a live preview. */
+/**
+ * Einstellungen › Widgets: the look of every widget that has no look of its own (a widget gets its own by holding it
+ * › Einstellungen), with a live preview of a real widget: style (default Glas, pick 3), Deckkraft, colours, text size.
+ */
 @Composable
 fun WidgetLookSection() {
     val ctx = LocalContext.current
     val l = Store.look
-    fun set(n: Look) { setLook(n); com.multiapp.data.Widgets.requestUpdate(ctx) }
-    // Same colours as Widgets.styled: the app's Hell/Dunkel and accent, or the classic look (phone's light/dark, blue)
-    val app = l.wColors == 0
-    val dark = when (l.wTheme) { 1 -> false; 2 -> true; else -> if (app) com.multiapp.ui.isAppDark() else androidx.compose.foundation.isSystemInDarkTheme() }
-    val own = if (app) com.multiapp.ui.appWidgetColors(ctx, dark) else null
-    val bg = Color(own?.get(0) ?: if (dark) 0xFF1B1C22.toInt() else 0xFFF4F3FB.toInt()).copy(alpha = l.wAlpha)
-    val fg = if (dark) Color(0xFFE3E2E9) else Color(0xFF1A1B21)
-    val accent = Color(own?.get(1) ?: if (dark) 0xFFB6C4FF.toInt() else 0xFF3755C3.toInt())
-    Box(Modifier.fillMaxWidth().clip(rs(18)).background(Brush.linearGradient(listOf(Color(0xFF7D9A6B), Color(0xFFC7B27A), Color(0xFF5F7F8F)))).padding(14.dp)) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(bg).padding(12.dp)) {
-            Text("Heute · Do., 17. Dez.", color = accent, fontWeight = FontWeight.Medium, fontSize = androidx.compose.ui.unit.TextUnit(14f * l.wText, androidx.compose.ui.unit.TextUnitType.Sp))
-            Text("19:00  Weihnachtsfeier", color = fg, fontSize = androidx.compose.ui.unit.TextUnit(14f * l.wText, androidx.compose.ui.unit.TextUnitType.Sp))
-            Text("○  Geschenk kaufen", color = fg, fontSize = androidx.compose.ui.unit.TextUnit(14f * l.wText, androidx.compose.ui.unit.TextUnitType.Sp))
-        }
+    fun set(n: Look) { setLook(n); com.multiapp.data.Widgets.requestUpdate(ctx); com.multiapp.data.Widgets.publishPreviews(ctx) }
+    val wl = com.multiapp.data.Widgets.WLook(l.wStyle, l.wAlpha, l.wColors, l.wTheme, l.wText)
+    Box(Modifier.fillMaxWidth().clip(rs(18)).background(Brush.linearGradient(listOf(Color(0xFF8FB4DC), Color(0xFFE3CF98), Color(0xFF4C6B52)))).padding(14.dp)) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { android.widget.FrameLayout(it) },
+            modifier = Modifier.fillMaxWidth().height(150.dp),
+            update = { frame ->
+                frame.removeAllViews()
+                val rv = runCatching { com.multiapp.data.Widgets.forWidget(0) { com.multiapp.data.Widgets.example(ctx, com.multiapp.data.TodayWidget::class.java, wl) } }.getOrNull()
+                rv?.let { r -> runCatching { frame.addView(r.apply(ctx, frame)) } }
+            },
+        )
     }
-    LookSlider("Deckkraft", l.wAlpha, 0f..1f, "${(l.wAlpha * 100).toInt()} %") { set(Store.look.copy(wAlpha = it)) }
-    Label("Farben", 0)
-    ChoiceRow(listOf("Wie die App", "Klassisch blau"), l.wColors) { set(l.copy(wColors = it)) }
-    ChoiceRow(listOf(if (app) "Wie App" else "Wie Handy", "Hell", "Dunkel"), l.wTheme) { set(l.copy(wTheme = it)) }
+    Label("Stil", 0)
+    val names = if (android.os.Build.VERSION.SDK_INT >= 31) listOf("Glas", "Fläche", "Ohne", "Kontur", "Hintergrund") else listOf("Glas", "Fläche", "Ohne", "Kontur")
+    val styleOf = listOf(1, 0, 2, 3, 4)
+    ChoiceRow(names, styleOf.indexOf(l.wStyle).coerceAtLeast(0)) { set(l.copy(wStyle = styleOf[it])) }
+    if (l.wStyle == 0 || l.wStyle == 1 || l.wStyle == 4)
+        LookSlider("Deckkraft", l.wAlpha, 0f..1f, "${(l.wAlpha * 100).toInt()} %") { set(Store.look.copy(wAlpha = it)) }
+    if (l.wStyle == 0 || l.wStyle == 1) {
+        Label("Farben", 0)
+        ChoiceRow(listOf("Wie die App", "Klassisch blau"), l.wColors) { set(l.copy(wColors = it)) }
+        ChoiceRow(listOf(if (l.wColors == 0) "Wie App" else "Wie Handy", "Hell", "Dunkel"), l.wTheme) { set(l.copy(wTheme = it)) }
+    }
     LookSlider("Textgröße", l.wText, .8f..1.4f, "${(l.wText * 100).toInt()} %", steps = 5) { set(Store.look.copy(wText = (it * 10).toInt() / 10f)) }
+    Text("Gilt für alle Widgets ohne eigenes Aussehen. Ein Widget einzeln ändern: auf dem Startbildschirm gedrückt halten › Einstellungen.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
 }
 
-
-/** Einstellungen › Aussehen: Listen-Stil (Flach / Karten) and the colour of notifications. */
-@Composable
-fun ListAndNotifLook() {
-    val l = Store.look
-    Label("Listen-Stil")
-    ChoiceRow(listOf("Flach", "Karten"), l.listStyle) { setLook(Store.look.copy(listStyle = it)) }
-    Text(if (l.listStyle == 0) "Zeilen über die ganze Breite mit dünnen Linien dazwischen" else "Aufgaben, Termine, Wecker und Gewohnheiten als Karten mit Abstand",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Label("Farbe der Benachrichtigungen")
-    ChoiceRow(listOf("Bereichsfarbe", "Akzentfarbe"), l.notifColor) { setLook(Store.look.copy(notifColor = it)) }
-    Text(if (l.notifColor == 0) "Uhr blau, Aufgaben grün, Musik lila, Dateien orange …" else "Alle Benachrichtigungen in deiner Akzentfarbe",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
 
 /** Einstellungen › Bedienung: animations, vibration, swiping between areas, confetti. */
 @Composable
