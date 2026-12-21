@@ -121,7 +121,11 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 
 Your phone's calendars and an offline calendar inside the app, together in one view.
 
-- **Views:** Monat, Woche (hours) and Liste (next 90 days). Week numbers and the first weekday (Mon/Sun/Sat) are adjustable.
+- **Views:** Monat, Woche, 3 Tage, Tag (hours), Liste (next 90 days) and Jahr. Week numbers and the first weekday (Mon/Sun/Sat) are adjustable.
+- **Month grid with a handle:** drag up to shrink the grid to the current week (more room for the day's list), drag down for a full-height grid with coloured event bars; a day then opens its list from below. The last size is remembered.
+- **One event sheet** for tap and long-press: colour bar, title, time and calendar, then place (route, map), reminders, repeat, note, attachments and the Countdown switch; at the bottom Bearbeiten, Duplizieren, Verschieben, Teilen and Löschen. Packliste and "In der Kalender-App öffnen" sit under ⋮.
+- **Week, 3 days and day:** blocks show title, time and place as far as they fit, thin hour lines, a now-line with a dot and a tinted today column. Hour height Klein / Normal / Groß in the settings, or pinch with two fingers (remembered).
+- **Year view:** all 12 months on one screen, or bigger months two per row (default); holidays green, Ferien and own periods blue, days with events shaded; tap a month to open it.
 - **New event** opens in a large window with title, time, repeat, place, reminders, calendar and colour. The note field opens on tap and the window grows with it, up to almost the full screen.
 - **Events:** location (route, map, copy), several reminders, calendar, repeat and colour, plus defaults for new events. Events can be edited and moved between calendars. Deleting or moving one event of a series asks: only this one, this and the following ones, or all; undo restores exactly that.
 - **Offline calendar:** "Multi-App (nur auf diesem Handy)" works without an account or internet, with reminders and repeats, and is included in backups. The phone's calendars (e.g. Google Calendar) are used as well when the calendar permission is granted.

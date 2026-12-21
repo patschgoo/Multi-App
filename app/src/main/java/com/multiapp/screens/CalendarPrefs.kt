@@ -195,6 +195,12 @@ fun CalendarPrefs() {
     PrefSwitch("Wochenenden hervorheben", null, Store.look.weekendTint, def = com.multiapp.data.Look().weekendTint) { setLook(Store.look.copy(weekendTint = it)) }
     PrefSwitch("Vergangene Tage abdunkeln", null, Store.look.dimPast, def = com.multiapp.data.Look().dimPast) { setLook(Store.look.copy(dimPast = it)) }
     PrefSwitch("Kalenderwochen anzeigen", "KW-Spalte links in der Monatsansicht", p.showKw, def = com.multiapp.data.Prefs().showKw) { setPrefs(p.copy(showKw = it)) }
+    val hours = listOf(40 to "Klein", 56 to "Normal", 72 to "Groß")
+    PrefChoice("Stundenhöhe", "Woche, 3 Tage und Tag. Mit zwei Fingern auseinanderziehen geht auch.", hours.map { it.second },
+        hours.indexOfFirst { it.first == p.hourH }.let { if (it < 0) hours.indices.minBy { i -> kotlin.math.abs(hours[i].first - p.hourH) } else it },
+        def = 1) { setPrefs(p.copy(hourH = hours[it].first)) }
+    PrefChoice("Jahresansicht", null, listOf("Alle 12 Monate auf einen Blick", "Größere Monate, zwei pro Reihe"), p.yearLayout,
+        def = com.multiapp.data.Prefs().yearLayout) { setPrefs(p.copy(yearLayout = it)) }
     val starts = listOf(1 to "Montag", 7 to "Sonntag", 6 to "Samstag")
     PrefChoice("Woche beginnt am", null, starts.map { it.second }, starts.indexOfFirst { it.first == p.weekStart }.coerceAtLeast(0)) {
         setPrefs(p.copy(weekStart = starts[it].first))

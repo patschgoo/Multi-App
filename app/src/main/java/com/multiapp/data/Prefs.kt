@@ -56,6 +56,12 @@ data class Prefs(
     val calMode: Int = -1,
     /** calendars hidden in Multi-App (views, widgets, search); the phone's calendar app is not changed */
     val calHidden: Set<Long> = emptySet(),
+    /** Monat grid size (picked 2B): 0 normal, 1 only the week (more room for the day list), 2 big grid */
+    val monthGrid: Int = 0,
+    /** Woche/3 Tage/Tag: height of one hour in dp (Klein 40, Normal 56, Groß 72; pinch changes it in between) */
+    val hourH: Int = 56,
+    /** Jahr view (picked 5 A+B): 0 all 12 months on one screen, 1 bigger months, two per row (default) */
+    val yearLayout: Int = 1,
 
     // ---- calculator ----
     val vatCountry: String = Locale.getDefault().country.ifBlank { "DE" },
@@ -187,7 +193,7 @@ data class Prefs(
         .put("noteTrash", noteTrash).put("noteVersions", noteVersions)
         .put("holCountry", holCountry).put("holRegion", holRegion)
         .put("holKinds", JSONArray(holKinds.toList())).put("holHidden", JSONArray(holHidden.toList()))
-        .put("holExtra", JSONArray(holExtra)).put("showKw", showKw).put("weekStart", weekStart)
+        .put("holExtra", JSONArray(holExtra)).put("showKw", showKw).put("monthGrid", monthGrid).put("hourH", hourH).put("yearLayout", yearLayout).put("weekStart", weekStart)
         .put("schoolHol", schoolHol).put("holOnline", holOnline).put("ownPeriodsOn", ownPeriodsOn)
         .put("periods", JSONArray(periods.map { JSONObject().put("n", it.name).put("f", it.from).put("t", it.to).put("c", it.color) }))
         .put("evRem", JSONArray(evReminders)).put("allDayRem", allDayRem).put("evDur", evDuration).put("evCal", evCalendar).put("calMode", calMode)
@@ -242,6 +248,9 @@ data class Prefs(
                 holHidden = strs("holHidden")?.toSet() ?: d.holHidden,
                 holExtra = strs("holExtra") ?: d.holExtra,
                 showKw = o.optBoolean("showKw", d.showKw),
+                monthGrid = o.optInt("monthGrid", d.monthGrid).coerceIn(0, 2),
+                hourH = o.optInt("hourH", d.hourH).coerceIn(32, 96),
+                yearLayout = o.optInt("yearLayout", d.yearLayout).coerceIn(0, 1),
                 weekStart = o.optInt("weekStart", d.weekStart),
                 schoolHol = o.optBoolean("schoolHol", d.schoolHol),
                 holOnline = o.optBoolean("holOnline", d.holOnline),
