@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.searchEverywhere
 import com.multiapp.ui.fileSelected
 import com.multiapp.ui.anz
 

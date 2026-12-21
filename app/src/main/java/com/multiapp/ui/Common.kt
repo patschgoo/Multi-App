@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -238,7 +239,6 @@ fun ModuleTopBar(
     title: String,
     nav: Nav,
     onBack: (() -> Unit)? = null,
-    scroll: androidx.compose.material3.TopAppBarScrollBehavior? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     // One rule for every area (picked 3A): back, title, at most 2 icons + ⋮, and ▦ always last.
@@ -255,7 +255,6 @@ fun ModuleTopBar(
             SwitcherButton(nav)
         },
         colors = barColors(),
-        scrollBehavior = scroll,
     )
 }
 
