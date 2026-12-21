@@ -138,6 +138,6 @@ class TimerTile : TileService() {
 
     override fun onClick() {
         val ms = ClockAlarms.startLastTimer(this)
-        android.widget.Toast.makeText(this, "Timer ${Clock.fmtDuration(ms)} läuft", android.widget.Toast.LENGTH_SHORT).show()
+        com.multiapp.ui.toast(this, "Timer ${Clock.fmtDuration(ms)} läuft")
     }
 }

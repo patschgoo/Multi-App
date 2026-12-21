@@ -85,7 +85,7 @@ object Focus {
             val ran = phaseMs(1) - (if (byTime) 0L else remaining().coerceAtLeast(0L))
             Clock.focusToday += (ran / 60_000L).toInt()
             if (Clock.focusRound >= Clock.focusRounds) {
-                tell(ctx, "Fokus geschafft", "${Clock.focusRounds} Runden · heute ${Clock.focusToday} Min.")
+                tell(ctx, "Fokus geschafft", "${com.multiapp.ui.anz(Clock.focusRounds, "Runde")} · heute ${Clock.focusToday} Min.")
                 reset(ctx); return
             }
             Clock.focusPhase = 2

@@ -80,7 +80,7 @@ fun FocusTab(color: Color, onAsk: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text(when (phase) { 1 -> "Fokus"; 2 -> "Pause"; else -> "Bereit" }, style = MaterialTheme.typography.titleMedium, color = c)
-        Text(if (phase == 0) "${Clock.focusRounds} Runden · ${Clock.focusWork} / ${Clock.focusBreak} Min." else "Runde ${Clock.focusRound} von ${Clock.focusRounds}" +
+        Text(if (phase == 0) "${com.multiapp.ui.anz(Clock.focusRounds, "Runde")} · ${Clock.focusWork} / ${Clock.focusBreak} Min." else "Runde ${Clock.focusRound} von ${Clock.focusRounds}" +
             if (today > 0) " · heute $today Min." else "",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Box(Modifier.padding(vertical = 20.dp).size(240.dp), contentAlignment = Alignment.Center) {

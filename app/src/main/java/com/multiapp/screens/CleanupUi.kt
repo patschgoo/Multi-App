@@ -153,7 +153,7 @@ fun CleanupPage(refresh: Int, onFile: (File) -> Unit, onDuplicates: () -> Unit, 
         item {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 TextButton(onClick = onDuplicates) { Icon(Icons.Rounded.ContentCopy, null); Text("  Doppelte Dateien") }
-                TextButton(onClick = onRules) { Icon(Icons.Rounded.Rule, null); Text("  Aufräum-Regeln (beim Laden)") }
+                TextButton(onClick = onRules) { Icon(Icons.Rounded.Rule, null); Text("  Aufräum-Regeln (beim Aufladen)") }
             }
         }
     }

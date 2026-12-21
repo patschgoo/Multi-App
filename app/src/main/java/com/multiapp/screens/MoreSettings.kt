@@ -224,7 +224,7 @@ fun FilesPrefs() {
         }
         if (p.shotSeen && !allowed) PrefValue("Nutzungszugriff erlauben", "Öffnen") { com.multiapp.data.ShotIndex.usageSettings(ctx) }
     }
-    PrefSwitch("Text in Screenshots lesen", "Für die Suche nach Wörtern im Bild und den Filter „Inhalt“. Liest auf dem Handy, ohne Internet, nach und nach und beim Laden", p.shotRead, def = com.multiapp.data.Prefs().shotRead) {
+    PrefSwitch("Text in Screenshots lesen", "Für die Suche nach Wörtern im Bild und den Filter „Inhalt“. Liest auf dem Handy, ohne Internet, nach und nach und beim Aufladen", p.shotRead, def = com.multiapp.data.Prefs().shotRead) {
         setPrefs(p.copy(shotRead = it))
     }
     PrefSwitch("Alte Screenshots aufräumen", "Karte oben in Screenshots, um alte zu prüfen und zu löschen", p.shotClean, def = com.multiapp.data.Prefs().shotClean) {

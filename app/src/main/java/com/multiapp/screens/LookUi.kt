@@ -387,7 +387,7 @@ fun FeelSection() {
     PrefSwitch("Zurück aus Dateien-Bereichen zur Startseite", "Audio, Dokumente, E-Books … gehen mit Zurück direkt zur Startseite statt zu Dateien", p.catBackStart, def = com.multiapp.data.Prefs().catBackStart) {
         setPrefs(p.copy(catBackStart = it))
     }
-    PrefSwitch("Letzten Reiter merken", "Uhr und Rechner öffnen auf dem Reiter, den du zuletzt benutzt hast", p.lastTabs, def = com.multiapp.data.Prefs().lastTabs) { setPrefs(p.copy(lastTabs = it)) }
+    PrefSwitch("Letzten Tab merken", "Uhr und Rechner öffnen auf dem Tab, den du zuletzt benutzt hast", p.lastTabs, def = com.multiapp.data.Prefs().lastTabs) { setPrefs(p.copy(lastTabs = it)) }
 }
 
 /** Einstellungen › Rechner: keys, vibration, sound, decimal separator and places. */
@@ -407,6 +407,6 @@ fun CalcPrefs() {
     Label("Mehr")
     PrefSwitch("Brüche", "Ergebnisse wie ½ oder 1 ¾ statt 0,5. Taste „a/b“ oder Tippen aufs Ergebnis wechselt zur Kommazahl.",
         Store.prefs.calcFrac, def = false) { setPrefs(Store.prefs.copy(calcFrac = it)) }
-    PrefSwitch("Reiter „Programmierer“", "Ganze Zahlen in HEX, DEC, OCT und BIN, mit AND, OR, XOR, NOT und Verschieben.",
+    PrefSwitch("Tab „Programmierer“", "Ganze Zahlen in HEX, DEC, OCT und BIN, mit AND, OR, XOR, NOT und Verschieben.",
         Store.prefs.calcProg, def = false) { setPrefs(Store.prefs.copy(calcProg = it)) }
 }

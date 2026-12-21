@@ -172,7 +172,7 @@ fun LinksSheet(self: Links.End, nav: Nav, onDismiss: () -> Unit) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
             Row { Icon(linkIcon(self.kind), null, tint = linkColor(self.kind)); Text(linkText(self), Modifier.padding(start = 12.dp),
                 style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            Text("Verknüpft wird nur ein Verweis, nichts wird kopiert. Beide Seiten zeigen die Verknüpfung.",
+            Text("Verknüpft wird nur ein Hinweis auf das andere, nichts wird kopiert. Beide Seiten zeigen die Verknüpfung.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
             LinkedWith(self, nav, onOpen = onDismiss)
         }

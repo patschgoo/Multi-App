@@ -554,7 +554,7 @@ fun GalleryScreen(
             when {
                 found != null && allowed && all != null -> {
                     if (found.isEmpty()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „${find.orEmpty().trim()}“",
-                        "Gesucht wird in Namen und Alben, nach Datum („Mai 2024“, „Sommer 2023“) und, sobald das Handy beim Laden die Fotos gelesen hat, nach Orten, Text und Dingen.", size = com.multiapp.ui.EmptySize.SEARCH,
+                        "Gesucht wird in Namen und Alben, nach Datum („Mai 2024“, „Sommer 2023“) und, sobald das Handy beim Aufladen die Fotos gelesen hat, nach Orten, Text und Dingen.", size = com.multiapp.ui.EmptySize.SEARCH,
                         onSearchAll = find?.trim()?.takeIf { it.isNotEmpty() }?.let { w -> { nav.searchEverywhere(w) } })
                     else {
                         val h = hits.orEmpty()
@@ -1033,6 +1033,17 @@ private fun HiddenFoldersDialog(albums: List<Album>, onDismiss: () -> Unit) {
 /** Standard gallery for the camera, and asking less when trashing or moving. */
 @Composable
 fun GallerySettingsDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Galerie-Einstellungen") },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) { GallerySettingsContent() } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },
+    )
+}
+
+/** The Galerie settings, also in Einstellungen › Galerie (re-check 17A). Doesn't scroll by itself. */
+@Composable
+fun GallerySettingsContent() {
     val ctx = LocalContext.current
     var manage by remember { mutableStateOf(Gallery.canManageMedia(ctx)) }
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -1041,62 +1052,55 @@ fun GallerySettingsDialog(onDismiss: () -> Unit) {
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Galerie-Einstellungen") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Beim Öffnen zeigen", style = MaterialTheme.typography.titleSmall)
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Fotos", "Alben", "Zuletzt").forEachIndexed { i, t ->
-                        FilterChip(Store.prefs.galStart == i, { Store.prefs = Store.prefs.copy(galStart = i); Store.save() },
-                            { Text(t, maxLines = 1) }, modifier = Modifier.weight(1f))
-                    }
-                }
-                Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { Store.prefs = Store.prefs.copy(galVideoRow = !Store.prefs.galVideoRow); Store.save() }
-                    .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Videos als Reihe oben", style = MaterialTheme.typography.titleSmall)
-                        Text("Unter „Alle“ stehen die Videos in einer Reihe mit großen Vorschauen, darunter die Fotos nach Tagen.", style = MaterialTheme.typography.bodySmall)
-                    }
-                    androidx.compose.material3.Switch(Store.prefs.galVideoRow, { Store.prefs = Store.prefs.copy(galVideoRow = it); Store.save() })
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("Betrachter", style = MaterialTheme.typography.titleSmall)
-                Text("Fotostreifen: kleine Vorschauen über den Knöpfen. Positionslinie: nur eine dünne Linie unten. Nach unten ziehen schließt bei beiden.", style = MaterialTheme.typography.bodySmall)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Fotostreifen", "Positionslinie").forEachIndexed { i, t ->
-                        FilterChip(Store.prefs.viewerStyle == i, { Store.prefs = Store.prefs.copy(viewerStyle = i); Store.save() },
-                            { Text(t, maxLines = 1) }, modifier = Modifier.weight(1f))
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                // features 16A, 17C, 18 A+B
-                PhotoMorePrefs()
-                Spacer(Modifier.height(8.dp))
-                Text("Als Standard-Galerie", style = MaterialTheme.typography.titleSmall)
-                Text("Öffne die Kamera, tippe auf das kleine Vorschaubild und wähle „Multi-App Galerie“ und dann „Immer“. " +
-                    "Fotos und Videos aus anderen Apps öffnen sich dann auch hier. Ob das geht, entscheidet die Kamera-App: " +
-                    "Die Samsung-Kamera öffnet zum Beispiel immer die Samsung-Galerie.", style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = {
-                    runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
-                        .onFailure { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } }
-                }) { Text("Standard-Apps von Android öffnen") }
-                if (android.os.Build.VERSION.SDK_INT >= 31) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("Ohne Nachfrage löschen und verschieben", style = MaterialTheme.typography.titleSmall)
-                    Text(if (manage || Gallery.mayWrite(ctx)) "An: Android fragt nicht bei jedem Papierkorb oder Verschieben nach."
-                        else "Android fragt bei jedem Papierkorb und Verschieben nach. Mit „Medien verwalten“ fällt die Frage weg.",
-                        style = MaterialTheme.typography.bodySmall)
-                    if (!manage && !Gallery.mayWrite(ctx)) TextButton(onClick = { Gallery.manageMediaIntent(ctx)?.let { runCatching { ctx.startActivity(it) } } }) { Text("„Medien verwalten“ erlauben") }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("Alles bleibt offline auf dem Handy. Die Galerie nutzt den Papierkorb von Android: Gelöschtes bleibt 30 Tage.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column {
+        Text("Beim Öffnen zeigen", style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Fotos", "Alben", "Zuletzt").forEachIndexed { i, t ->
+                FilterChip(Store.prefs.galStart == i, { Store.prefs = Store.prefs.copy(galStart = i); Store.save() },
+                    { Text(t, maxLines = 1) }, modifier = Modifier.weight(1f))
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },
-    )
+        }
+        Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { Store.prefs = Store.prefs.copy(galVideoRow = !Store.prefs.galVideoRow); Store.save() }
+            .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Videos als Reihe oben", style = MaterialTheme.typography.titleSmall)
+                Text("Unter „Alle“ stehen die Videos in einer Reihe mit großen Vorschauen, darunter die Fotos nach Tagen.", style = MaterialTheme.typography.bodySmall)
+            }
+            androidx.compose.material3.Switch(Store.prefs.galVideoRow, { Store.prefs = Store.prefs.copy(galVideoRow = it); Store.save() })
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Betrachter", style = MaterialTheme.typography.titleSmall)
+        Text("Fotostreifen: kleine Vorschauen über den Knöpfen. Positionslinie: nur eine dünne Linie unten. Nach unten ziehen schließt bei beiden.", style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Fotostreifen", "Positionslinie").forEachIndexed { i, t ->
+                FilterChip(Store.prefs.viewerStyle == i, { Store.prefs = Store.prefs.copy(viewerStyle = i); Store.save() },
+                    { Text(t, maxLines = 1) }, modifier = Modifier.weight(1f))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        // features 16A, 17C, 18 A+B
+        PhotoMorePrefs()
+        Spacer(Modifier.height(8.dp))
+        Text("Als Standard-Galerie", style = MaterialTheme.typography.titleSmall)
+        Text("Öffne die Kamera, tippe auf das kleine Vorschaubild und wähle „Multi-App Galerie“ und dann „Immer“. " +
+            "Fotos und Videos aus anderen Apps öffnen sich dann auch hier. Ob das geht, entscheidet die Kamera-App: " +
+            "Die Samsung-Kamera öffnet zum Beispiel immer die Samsung-Galerie.", style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = {
+            runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+                .onFailure { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } }
+        }) { Text("Standard-Apps von Android öffnen") }
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            Spacer(Modifier.height(8.dp))
+            Text("Ohne Nachfrage löschen und verschieben", style = MaterialTheme.typography.titleSmall)
+            Text(if (manage || Gallery.mayWrite(ctx)) "An: Android fragt nicht bei jedem Papierkorb oder Verschieben nach."
+                else "Android fragt bei jedem Papierkorb und Verschieben nach. Mit „Medien verwalten“ fällt die Frage weg.",
+                style = MaterialTheme.typography.bodySmall)
+            if (!manage && !Gallery.mayWrite(ctx)) TextButton(onClick = { Gallery.manageMediaIntent(ctx)?.let { runCatching { ctx.startActivity(it) } } }) { Text("„Medien verwalten“ erlauben") }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Alles bleibt offline auf dem Handy. Die Galerie nutzt den Papierkorb von Android: Gelöschtes bleibt 30 Tage.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** Keeps the last tab for "Beim Öffnen zeigen: Zuletzt". */

@@ -238,7 +238,7 @@ class SafeAutofillActivity : FragmentActivity() {
             // opened only for this: close the Tresor again right away
             if (!wasOpen) Safe.close(this@SafeAutofillActivity)
             if (resp == null) {
-                android.widget.Toast.makeText(this@SafeAutofillActivity, "Keine Zugangsdaten im Tresor", android.widget.Toast.LENGTH_SHORT).show()
+                com.multiapp.ui.toast(this@SafeAutofillActivity, "Keine Zugangsdaten im Tresor")
                 setResult(RESULT_CANCELED)
             } else setResult(RESULT_OK, Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, resp))
             finish()

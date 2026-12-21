@@ -9,14 +9,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,14 +77,6 @@ class WidgetSetupActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Choice(label: String, on: Boolean, onClick: () -> Unit) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(on, onClick)
-            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-
-    @Composable
     private fun SwitchRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
         Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f))
@@ -102,14 +90,23 @@ class WidgetSetupActivity : ComponentActivity() {
         var sel by remember { mutableStateOf(WCfg.str(ctx, id, "list") ?: WTasks.MYDAY) }
         var showDone by remember { mutableStateOf(WCfg.bool(ctx, id, "done", false)) }
         var showDue by remember { mutableStateOf(WCfg.bool(ctx, id, "due", true)) }
+        var pickList by remember { mutableStateOf(false) }
+        if (pickList) com.multiapp.ui.ChoiceSheet(
+            title = "Welche Liste?",
+            options = WTasks.choices().map { c -> com.multiapp.ui.Choice(c, WTasks.label(c)) },
+            selected = sel,
+            onDismiss = { pickList = false },
+        ) { c -> sel = c }
         AlertDialog(
             onDismissRequest = { finish() },
             title = { Text(if (scrolling) "Aufgabenliste" else "Aufgaben") },
             text = {
                 Column {
                     Text("Welche Liste?", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                        items(WTasks.choices()) { c -> Choice(WTasks.label(c), sel == c) { sel = c } }
+                    // re-check 15A: the list is picked in the choice sheet from the bottom
+                    Row(Modifier.fillMaxWidth().clickable { pickList = true }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(WTasks.label(sel), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Ändern", color = MaterialTheme.colorScheme.primary)
                     }
                     HorizontalDivider(Modifier.padding(vertical = 6.dp))
                     Text("Aussehen", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -136,22 +133,15 @@ class WidgetSetupActivity : ComponentActivity() {
         val hidden = AppLock.hidesNotes(ctx)
         val notes = if (hidden) emptyList() else Store.notes.filter { !it.locked && !it.archived }.sortedByDescending { it.modified }
         var sel by remember { mutableLongStateOf(WCfg.long(ctx, id, "note", 0L)) }
-        AlertDialog(
-            onDismissRequest = { finish() },
-            title = { Text("Welche Notiz?") },
-            text = {
-                Column {
-                    Choice("Neueste angeheftete (wie bisher)", sel == 0L) { sel = 0L }
-                    if (hidden) Text("Die Notizen sind gesperrt. Eine bestimmte Notiz legst du in der Notiz über ⋮ › „Auf Startbildschirm“ hierher.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(notes, key = { it.id }) { n -> Choice((if (n.checklist) "☑ " else "") + n.displayTitle, sel == n.id) { sel = n.id } }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { WCfg.put(ctx, id, "note", sel.takeIf { it != 0L }); done() }) { Text("Fertig") } },
-            dismissButton = { TextButton(onClick = { finish() }) { Text("Abbrechen") } },
-        )
+        // re-check 15A: one tap in the choice sheet picks the note and places the widget
+        com.multiapp.ui.ChoiceSheet(
+            title = "Welche Notiz?",
+            options = listOf(com.multiapp.ui.Choice(0L, "Neueste angeheftete (wie bisher)",
+                sub = if (hidden) "Die Notizen sind gesperrt. Eine bestimmte Notiz legst du in der Notiz über ⋮ › „Auf Startbildschirm“ hierher." else null)) +
+                notes.map { n -> com.multiapp.ui.Choice(n.id, (if (n.checklist) "☑ " else "") + n.displayTitle) },
+            selected = sel,
+            onDismiss = { if (!isFinishing) finish() },
+        ) { v -> sel = v; WCfg.put(ctx, id, "note", v.takeIf { it != 0L }); done() }
     }
 
 }

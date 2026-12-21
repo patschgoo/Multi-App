@@ -72,7 +72,7 @@ fun NoteFormatBar(v: TextFieldValue, fg: Color, onChange: (TextFieldValue) -> Un
         B(Icons.AutoMirrored.Rounded.FormatListBulleted, "Liste") { onChange(NoteMarkup.linePrefix(v, "- ")) }
         B(Icons.Rounded.FormatListNumbered, "Nummern") { onChange(NoteMarkup.linePrefix(v, "1. ")) }
         B(Icons.Rounded.CheckBox, "Häkchen") { onChange(NoteMarkup.linePrefix(v, "[ ] ")) }
-        B(Icons.Rounded.Link, "Verweis auf Notiz") { onChange(NoteMarkup.wrap(v, "[[", "]]")) }
+        B(Icons.Rounded.Link, "Link zu Notiz") { onChange(NoteMarkup.wrap(v, "[[", "]]")) }
         if (rich) {
             B(Icons.Rounded.FormatUnderlined, "Unterstrichen") { onChange(NoteMarkup.wrap(v, "<u>", "</u>")) }
             B(Icons.Rounded.FormatStrikethrough, "Durchgestrichen") { onChange(NoteMarkup.wrap(v, "~~")) }
@@ -111,7 +111,7 @@ fun NoteLinksPanel(n: Note, body: String, fg: Color, onOpen: (Long) -> Unit, onC
     if (out.isEmpty() && from.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         if (out.isNotEmpty()) {
-            Text("Verweise", style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = .7f))
+            Text("Verlinkt", style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = .7f))
             out.forEach { t ->
                 val target = Store.notes.firstOrNull { it.title.trim().equals(t, ignoreCase = true) && !it.archived }
                     ?: Store.notes.firstOrNull { it.title.trim().equals(t, ignoreCase = true) }

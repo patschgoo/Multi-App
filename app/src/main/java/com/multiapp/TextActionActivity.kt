@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
@@ -91,13 +90,13 @@ class TextActionActivity : ComponentActivity() {
                 due = day?.toEpochDay(), reminder = at?.takeIf { it > System.currentTimeMillis() }, important = p?.important == true)
             Store.upsertTask(t); Store.save()
             if (t.reminder != null) runCatching { com.multiapp.data.Reminders.schedule(ctx, t) }
-            Toast.makeText(ctx, "Aufgabe angelegt: ${t.title.take(60)}", Toast.LENGTH_SHORT).show()
+            com.multiapp.ui.toast(ctx, "Aufgabe angelegt: ${t.title.take(60)}")
         }
 
         fun addNote(ctx: Context, text: String) {
             val n = Note(body = text.take(100_000))
             Store.upsertNote(n); Store.save()
-            Toast.makeText(ctx, "Als Notiz gespeichert", Toast.LENGTH_SHORT).show()
+            com.multiapp.ui.toast(ctx, "Als Notiz gespeichert")
         }
     }
 }

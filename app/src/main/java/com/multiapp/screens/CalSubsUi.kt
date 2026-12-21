@@ -65,6 +65,8 @@ import java.time.ZoneId
 
 private val SUB_COLORS = listOf(0xFF8D6E63, 0xFFE67C73, 0xFFF6BF26, 0xFF33B679, 0xFF039BE5, 0xFF7986CB, 0xFF8E24AA, 0xFF616161).map { it.toInt() }
 private val EVERY = listOf("Von Hand", "Täglich", "Wöchentlich")
+/** the same inside a line („Abo · von Hand · nur WLAN“) */
+private val EVERY_IN_LINE = listOf("von Hand", "täglich", "wöchentlich")
 
 private fun lastText(ms: Long): String {
     if (ms <= 0) return "noch nie"
@@ -94,7 +96,7 @@ fun CalSubsSection() {
                 Icon(Icons.Rounded.RssFeed, null, tint = Color(s.color or 0xFF000000.toInt()), modifier = Modifier.size(24.dp))
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(s.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull("Abo", EVERY[s.every.coerceIn(0, 2)].lowercase(), if (s.wifiOnly) "nur WLAN" else null, lastText(s.lastOk)).joinToString(" · "),
+                    Text(listOfNotNull("Abo", EVERY_IN_LINE[s.every.coerceIn(0, 2)], if (s.wifiOnly) "nur WLAN" else null, lastText(s.lastOk)).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     s.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }

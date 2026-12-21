@@ -162,7 +162,7 @@ private fun RecordCard(onRecord: () -> Unit) {
                         drawLine(bar, Offset(x, size.height / 2 - h / 2), Offset(x, size.height / 2 + h / 2), step * .6f)
                     }
                 }
-                Text(if (Recordings.paused) "Pausiert" else if (Recordings.marks.isEmpty()) "Aufnahme läuft" else "Aufnahme läuft · ${Recordings.marks.size} ${if (Recordings.marks.size == 1) "Marke" else "Marken"}",
+                Text(if (Recordings.paused) "Pausiert" else if (Recordings.marks.isEmpty()) "Aufnahme läuft" else "Aufnahme läuft · ${com.multiapp.ui.anz(Recordings.marks.size, "Marke")}",
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             } else Text("Bereit", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(vertical = 4.dp))
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -207,7 +207,7 @@ private fun RecRow(r: Recordings.Rec, onRename: () -> Unit) {
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(r.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (now) FontWeight.Medium else FontWeight.Normal)
                     val sub = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(r.file.lastModified())) +
-                        if (r.marks.isNotEmpty()) " · ${r.marks.size} ${if (r.marks.size == 1) "Marke" else "Marken"}" else ""
+                        if (r.marks.isNotEmpty()) " · ${com.multiapp.ui.anz(r.marks.size, "Marke")}" else ""
                     Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(Recordings.clock(r.dur), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
