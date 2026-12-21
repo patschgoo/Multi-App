@@ -39,7 +39,7 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="#user-content-files"><b>📁 Files</b></a><br><sub>Every SD card and USB stick, viewers, scanner and network drives.</sub></td>
-    <td width="50%" valign="top"><a href="#user-content-archives"><b>🗜️ Archives</b></a><br><sub>Open RAR, 7z, ZIP and more, pack ZIP, 7z and TAR.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-archives"><b>🗜️ Archives</b></a><br><sub>Open RAR, 7z, ZIP and more, pack ZIP, 7z, TAR, TAR.GZ and TAR.XZ.</sub></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="#user-content-calculator"><b>🧮 Calculator</b></a><br><sub>Scientific, converter with currencies, VAT and date tools.</sub></td>
@@ -220,6 +220,7 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **Storage:** internal storage, every SD card and every USB stick or card reader (OTG, hubs), each with its name and free space. They appear and disappear live, and "Auswerfen" opens Android's storage settings.
 - **File types across all storages:** Bilder, Videos, Audio, Dokumente, Installierbar (APK/APKS/XAPK/APKM with install status), Archive, E-Books, Screenshots, Neu and Groß, each with one row of filters. Screenshots get app chips with icons (the app is read from the file name on every phone brand, can be set by hand, or, opt-in, taken from which app was open) and a search for the words in the picture plus an „Inhalt“ filter (Chat, Webseite, Karte, QR-Code, Beleg, Fotos), all read on the phone.
 - **Filter:** one "Filter" chip per type opens storage, kind and size; active filters show as chips next to it.
+- **Search in a folder:** by name, with * and ? patterns; one row of chips: „Auch Unterordner“ (searches all folders below in the background, hits stream in with their path), Typ, Größe and Datum.
 - **Music library** (Files › Audio): shelves (Weiterhören, Zuletzt gespielt, Hörbücher und Podcasts, Neu, Meistgespielt) and tabs for tracks, albums, artists, folders and playlists. Ringtones are hidden, albums play in track order (with an offer to rename files from their tags), covers come from the files or the folder, or pick your own. A big player with shuffle, repeat, sleep timer, speed and an editable queue, on ExoPlayer with the queue as one playlist, so tracks play **without gaps** (live albums, mixes). **Klang:** the phone's equalizer presets as chips in one row, five band sliders, Bass and „Lauter“, kept and re-applied. Audiobooks and podcasts are detected (your choice how), remember their place and skip ±30 s; **chapters** from M4B/M4A (Nero chpl or a QuickTime chapter track) and MP3 (ID3 CHAP) with a per-chapter progress bar and chapter skipping, and **bookmarks with a note** („Lesezeichen“, „Meine Stellen“). Automatic and own playlists, M3U import and export. **Lyrics** in the big player from an .lrc file or the song itself, scrolling along (optionally from lrclib.net, off by default), and **Infos bearbeiten** writes title, artist, album, number, year and cover into the files, for several songs at once.
 - **Documents** (Files › Dokumente): an overview with recent files, types, favourites, project folders and all documents (or list/grid), tidy names, own tags, a full-text search inside PDF, Word, sheets, slides and text (indexed on the phone only), a lock badge and "In den Tresor" for files that look like passwords or keys (checked offline, nothing is sent), and empty files greyed out with an optional clean-up.
 - **View:** sort by name, date, size or type, hidden files, and a grid with thumbnails (sort and bookmark under ⋮).
@@ -277,7 +278,7 @@ Open almost any archive and look inside before you extract.
 - Extract RAR4/RAR5, 7z, ZIP, TAR, GZ, BZ2, XZ, ISO, CAB and more (7-Zip), with passwords and split volumes: next to the archive, into a folder you choose, or several at once.
 - Tap an archive to look inside, open single files or extract only some.
 - Test archives for damage: one, the selected ones, or „Alle testen“ in the background. Each row then shows geprüft, beschädigt or Passwort.
-- Pack as ZIP, 7z (AES-256) or TAR with a chosen compression (store, fast, normal, best). Packen, Entpacken … and Testen … on top also work for files from other apps.
+- Pack as ZIP, 7z (AES-256), TAR, TAR.GZ or TAR.XZ with a chosen compression (store, fast, normal, best); ZIP and 7z can be split into parts (.z01 … / .7z.001 …), and a split 7z opens from its .001 part. Packen, Entpacken … and Testen … on top also work for files from other apps.
 
 </details>
 
@@ -397,7 +398,9 @@ All photos and videos on the phone, offline, like Google Gallery.
 - **Alben:** every folder with photos (camera first, SD card and USB marked), sorted by date, name, size or count. Hide folders you don't want to see. Shortcuts to Favoriten, Große Dateien and Papierkorb.
 - **Viewing:** swipe, pinch or double-tap to zoom, moving GIFs, slideshow, star as favourite, info with date, size, resolution, camera data and the place (opens your map app).
 - **Videos** play right there in the same player as Files: position, pause, speed, subtitles, rotate, double-tap ±10 s, „Bild speichern“, sound on/off, picture-in-picture and „Nur Ton weiterspielen“; cut the start and end off as a new video (no re-encoding).
-- **Editing:** crop (free, original, 1:1, 4:3, 16:9 …), turn, mirror, Automatisch, 11 looks (Lebendig, Warm, Schwarzweiß, Sepia, Vintage …) and sliders for light, contrast, colour and warmth. Saves a copy, or replaces the photo.
+- **Editing:** crop (free, original, 1:1, 4:3, 16:9 …), straighten ±45° (corners cut off so none stays empty), turn, mirror, Automatisch, 11 looks (Lebendig, Warm, Schwarzweiß, Sepia, Vintage …) and sliders for light, contrast, colour and warmth. Saves a copy, or replaces the photo. „Markieren“ draws on it with pen, marker, circle, arrow and text and saves a copy.
+- **Motion photos** (Pixel, Samsung …) show a „Bewegt“ badge: tap it or long-press the photo to play the clip, ⋮ › „Video speichern“ keeps it as its own video.
+- **Change the date** of one photo (Info) or many (selection), or take it from the file name (IMG-20240512-WA0001, IMG_20240512_153012, PXL_…, Screenshot_…, signal-…), with a preview of old → new; writes EXIF and the file time.
 - **Choose several** (long press, or a whole day at once): favourite, share, select all and Papierkorb on top (asks first); move to an album, collage of 2 to 9 photos and share as PDF below, plus copy to an album and Tresor under "Mehr".
 - **Papierkorb:** Android's own, 30 days, restore or delete for good, empty it.
 - **For other apps:** the camera's preview (and any app that opens a photo or video) can open Multi-App Galerie; pick „Immer“ to make it the standard. Other apps can also edit or choose photos through it. Whether the camera lets you choose depends on the camera app (Samsung's always opens its own gallery).

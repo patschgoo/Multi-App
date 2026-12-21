@@ -19,12 +19,15 @@ import kotlin.math.sin
  */
 object DrawData {
     enum class Tool(val key: Int, val label: String) {
-        PEN(0, "Stift"), MARKER(1, "Marker"), ERASER(2, "Radierer"), CIRCLE(3, "Kreis"), ARROW(4, "Pfeil");
+        PEN(0, "Stift"), MARKER(1, "Marker"), ERASER(2, "Radierer"), CIRCLE(3, "Kreis"), ARROW(4, "Pfeil"), TEXT(5, "Text");
         companion object { fun of(k: Int) = entries.firstOrNull { it.key == k } ?: PEN }
     }
 
-    /** [w] = line width relative to the width of the area; [pts] = x0, y0, x1, y1 … relative to the width */
-    data class Stroke(val tool: Tool, val color: Int, val w: Float, val pts: FloatArray)
+    /**
+     * [w] = line width relative to the width of the area (for [Tool.TEXT] the letter height); [pts] = x0, y0, x1, y1 …
+     * relative to the width; [text] only for [Tool.TEXT] (written at the first point, photo editor „Markieren“).
+     */
+    data class Stroke(val tool: Tool, val color: Int, val w: Float, val pts: FloatArray, val text: String? = null)
 
     /** a drawing: its strokes, the height relative to the width, and the paper colour */
     data class Drawing(val strokes: List<Stroke>, val ratio: Float = 4f / 3f, val paper: Int = 0xFFFFFFFF.toInt())
@@ -36,7 +39,8 @@ object DrawData {
         .put("s", JSONArray().apply {
             d.strokes.forEach { s ->
                 put(JSONObject().put("t", s.tool.key).put("c", s.color).put("w", s.w.toDouble())
-                    .put("p", JSONArray().apply { s.pts.forEach { put(Math.round(it * 10000) / 10000.0) } }))
+                    .put("p", JSONArray().apply { s.pts.forEach { put(Math.round(it * 10000) / 10000.0) } })
+                    .apply { if (s.text != null) put("x", s.text) })
             }
         }).toString()
 
@@ -46,7 +50,8 @@ object DrawData {
         val list = (0 until arr.length()).mapNotNull { i ->
             val s = arr.optJSONObject(i) ?: return@mapNotNull null
             val p = s.optJSONArray("p") ?: return@mapNotNull null
-            Stroke(Tool.of(s.optInt("t")), s.optInt("c", Colors[0]), s.optDouble("w", .01).toFloat(), FloatArray(p.length()) { p.optDouble(it).toFloat() })
+            Stroke(Tool.of(s.optInt("t")), s.optInt("c", Colors[0]), s.optDouble("w", .01).toFloat(), FloatArray(p.length()) { p.optDouble(it).toFloat() },
+                s.optString("x", "").takeIf { it.isNotEmpty() })
         }
         return Drawing(list, o.optDouble("r", 4.0 / 3.0).toFloat().coerceIn(.2f, 5f), o.optInt("bg", 0xFFFFFFFF.toInt()))
     }
@@ -63,6 +68,7 @@ object DrawData {
             fun x(i: Int) = s.pts[i * 2] * width
             fun y(i: Int) = s.pts[i * 2 + 1] * width
             when (s.tool) {
+                Tool.TEXT -> drawText(c, s, width)
                 Tool.CIRCLE -> {
                     val r = RectF(minOf(x(0), x(n - 1)), minOf(y(0), y(n - 1)), maxOf(x(0), x(n - 1)), maxOf(y(0), y(n - 1)))
                     c.drawOval(r, p)
@@ -93,10 +99,32 @@ object DrawData {
         }
     }
 
+    /** A text mark: the letters in its colour with a thin light or dark rim, so it reads on any photo. */
+    private fun drawText(c: Canvas, s: Stroke, width: Float) {
+        val t = s.text?.takeIf { it.isNotBlank() } ?: return
+        val size = (s.w * width).coerceAtLeast(8f)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = s.color; textSize = size; typeface = android.graphics.Typeface.DEFAULT_BOLD; style = Paint.Style.FILL
+        }
+        val lum = (android.graphics.Color.red(s.color) * 299 + android.graphics.Color.green(s.color) * 587 + android.graphics.Color.blue(s.color) * 114) / 1000
+        val rim = Paint(fill).apply {
+            color = if (lum > 140) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(); style = Paint.Style.STROKE
+            strokeWidth = size / 7f; strokeJoin = Paint.Join.ROUND
+        }
+        var y = s.pts[1] * width
+        t.lines().forEach { line ->
+            c.drawText(line, s.pts[0] * width, y, rim)
+            c.drawText(line, s.pts[0] * width, y, fill)
+            y += size * 1.2f
+        }
+    }
+
     /** The strokes without those that pass near (x, y) (relative to the width). */
     fun erase(strokes: List<Stroke>, x: Float, y: Float, radius: Float = .025f): List<Stroke> = strokes.filterNot { s ->
         val n = s.pts.size / 2
         when (s.tool) {
+            Tool.TEXT -> n >= 1 && x >= s.pts[0] - radius && x <= s.pts[0] + s.w * .6f * (s.text?.lines()?.maxOfOrNull { it.length } ?: 1) + radius &&
+                y <= s.pts[1] + radius + s.w * ((s.text?.lines()?.size ?: 1) - 1) * 1.2f && y >= s.pts[1] - s.w - radius
             Tool.CIRCLE, Tool.ARROW -> n >= 2 && near(s.pts[0], s.pts[1], s.pts[(n - 1) * 2], s.pts[(n - 1) * 2 + 1], x, y, radius + s.w)
             else -> (0 until n).any { i -> hypot(s.pts[i * 2] - x, s.pts[i * 2 + 1] - y) < radius + s.w }
         }

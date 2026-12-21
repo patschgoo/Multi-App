@@ -41,6 +41,8 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Gif
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
@@ -130,6 +132,10 @@ fun GalleryViewer(
     }
     val cur = items.getOrNull(pager.currentPage) ?: items.first()
     val known = cur.id >= 0
+    // motion photo (picked feature 13A): ⋮ › „Video speichern“
+    val curMotion by produceState(MotionClips.cached(cur), cur) { if (value == null) value = withContext(Dispatchers.IO) { MotionClips.find(ctx, cur) } }
+    // Info › „Datum ändern“ (picked feature 14C)
+    var dateFor by remember { mutableStateOf<List<Media>?>(null) }
     // Galerie-Einstellungen › Betrachter (picked screens 9): 0 photo strip (standard), 1 thin position line
     val look = com.multiapp.data.Store.prefs.viewerStyle
     // drag down to close (both looks): the photo follows the finger and shrinks, the black fades
@@ -185,6 +191,14 @@ fun GalleryViewer(
                         if (cur.video) com.multiapp.screens.viewers.AudioOnlyItem { menu = false }
                         if (!cur.video) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Wallpaper, null) }, text = { Text("Verwenden als … (Hintergrund, Kontakt)") }, onClick = { menu = false; Gallery.useAs(ctx, cur) })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Edit, null) }, text = { Text("In anderer App bearbeiten") }, onClick = { menu = false; if (!Gallery.editElsewhere(ctx, cur)) toast(ctx, "Keine passende App") })
+                        if (curMotion != null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Movie, null) }, text = { Text("Video speichern") }, onClick = {
+                            menu = false
+                            val m = cur
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) { MotionClips.save(ctx, m) }
+                                toast(ctx, if (ok) "Video gespeichert" else "Video konnte nicht gespeichert werden.")
+                            }
+                        })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Info, null) }, text = { Text("Info") }, onClick = { menu = false; info = true })
                     }
                 }
@@ -215,7 +229,12 @@ fun GalleryViewer(
     readText?.let { m -> PhotoTextSheet({ Gallery.decode(ctx, m.uri, 2400) }, nav) { readText = null } }
     if (info) ModalBottomSheet(onDismissRequest = { info = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
         MediaInfo(cur)
+        // picked feature 14C: the date of this photo (written into the photo and the file)
+        if (!secure && known && !cur.video) TextButton(onClick = { info = false; dateFor = listOf(cur) }, modifier = Modifier.padding(start = 12.dp, bottom = 16.dp)) {
+            Icon(Icons.Rounded.EditCalendar, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Datum ändern")
+        }
     }
+    dateFor?.let { l -> PhotoDateDialog(l, fromName = false) { dateFor = null } }
 }
 
 /** Row of small photos above the buttons, following the pager; the current one is bigger with a white edge (picked screens 9A). */
@@ -265,6 +284,17 @@ private fun ZoomImage(m: Media, onTap: () -> Unit) {
     }
     val preview = remember(m) { Gallery.cachedThumb(m) }
     val bmp by produceState<Bitmap?>(null, m) { value = withContext(Dispatchers.IO) { Gallery.decode(ctx, m.uri, 2560) } }
+    // motion photo (picked feature 13A): „Bewegt“ mark; a tap on it or a long press plays the few seconds
+    val motion by produceState(MotionClips.cached(m), m) { if (value == null) value = withContext(Dispatchers.IO) { MotionClips.find(ctx, m) } }
+    var motionFile by remember(m) { mutableStateOf<java.io.File?>(null) }
+    val motionScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun playMotion() {
+        if (motionFile != null) { motionFile = null; return }
+        motionScope.launch {
+            val f = withContext(Dispatchers.IO) { MotionClips.extract(ctx, m) }
+            if (f == null) toast(ctx, "Die Bewegung kann nicht abgespielt werden.") else motionFile = f
+        }
+    }
     var scale by remember(m) { mutableFloatStateOf(1f) }
     var ox by remember(m) { mutableFloatStateOf(0f) }
     var oy by remember(m) { mutableFloatStateOf(0f) }
@@ -305,7 +335,7 @@ private fun ZoomImage(m: Media, onTap: () -> Unit) {
     }
     Box(Modifier.fillMaxSize().onSizeChanged { box = it }
         .pointerInput(m) {
-            detectTapGestures(onTap = { onTap() }, onDoubleTap = { p ->
+            detectTapGestures(onTap = { onTap() }, onLongPress = { if (motion != null && scale <= 1f) playMotion() }, onDoubleTap = { p ->
                 if (scale > 1f) {
                     val s0 = scale; val x0 = ox; val y0 = oy
                     scope.launch {
@@ -337,6 +367,8 @@ private fun ZoomImage(m: Media, onTap: () -> Unit) {
             scaleX = scale; scaleY = scale; translationX = ox; translationY = oy
         }, contentScale = ContentScale.Fit)
         else if (bmp == null) androidx.compose.material3.CircularProgressIndicator(color = Color.White)
+        motionFile?.let { f -> MotionClipView(f) { motionFile = null } }
+        if (motion != null) MotionBadge(motionFile != null, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 64.dp)) { playMotion() }
     }
 }
 
