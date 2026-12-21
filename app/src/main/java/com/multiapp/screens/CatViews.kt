@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -188,7 +190,7 @@ fun InstallerCards(files: List<File>, infos: Map<String, ApkInfo?>, selected: Se
                 sub = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (info != null) when (info.status) {
-                            ApkInfo.Status.NEWER -> Pill("Update", Color(0xFF7BD88F), Color(0xFF7BD88F).copy(alpha = .16f))
+                            ApkInfo.Status.NEWER -> Pill("Update", com.multiapp.ui.Status.GUT.fg(), com.multiapp.ui.Status.GUT.bg())
                             ApkInfo.Status.SAME -> Pill("Installiert")
                             ApkInfo.Status.OLDER -> Pill("Älter")
                             ApkInfo.Status.NOT_INSTALLED -> Pill("Nicht installiert", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary.copy(alpha = .14f))
@@ -343,7 +345,7 @@ fun SizeBars(files: List<File>, selected: Set<File>, onClick: (File) -> Unit, on
         item {
           Column {
             head?.invoke()
-            Text("${files.size} Dateien über 100 MB · zusammen ${fmtSize(files.sumOf { it.length() })}", Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+            Text("${anz(files.size, "Datei")} über 100 MB · zusammen ${fmtSize(files.sumOf { it.length() })}", Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }
@@ -430,7 +432,7 @@ private fun trashGroup(i: TrashItem): String {
 @Composable
 private fun LeftPill(i: TrashItem) {
     val d = daysLeft(i)
-    if (d <= 5) Pill(if (d == 1) "noch 1 Tag" else "noch $d Tage", RED, RED.copy(alpha = .16f)) else Pill("noch $d Tage")
+    if (d <= 5) Pill(if (d == 1) "noch 1 Tag" else "noch ${anz(d, "Tag")}", RED, RED.copy(alpha = .16f)) else Pill("noch ${anz(d, "Tag")}")
 }
 
 @Composable
@@ -448,7 +450,7 @@ fun TrashByDay(items: List<TrashItem>, busy: Boolean, grid: Boolean, onRestore: 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             if (items.isEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.Delete, Color(0xFF757780), "Der Papierkorb ist leer",
-                "Gelöschte Dateien bleiben hier ${FileOps.TRASH_DAYS} Tage, dann werden sie endgültig gelöscht.")
+                "Gelöschte Dateien bleiben hier ${anz(FileOps.TRASH_DAYS, "Tag")}, dann werden sie endgültig gelöscht.")
             else if (grid) TrashGridBody(items, busy, onRestore, onDelete)
             else {
                 val sorted = remember(items) { items.sortedWith(compareBy<TrashItem> { if (daysLeft(it) <= 5) 1 else 0 }.thenByDescending { it.time }) }

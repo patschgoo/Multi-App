@@ -76,9 +76,7 @@ object Gallery {
     /** The last full load, for the start page tile and quick reopen. */
     @Volatile var cache: List<Media> = emptyList()
 
-    private val thumbs = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
-    }
+    private val thumbs = ImageCache.area("gallery")
 
     fun hasPermission(ctx: Context): Boolean = FileOps.hasAccess() ||
         if (Build.VERSION.SDK_INT >= 33) granted(ctx, "android.permission.READ_MEDIA_IMAGES") || granted(ctx, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED")

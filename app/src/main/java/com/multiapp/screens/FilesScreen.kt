@@ -1,5 +1,9 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.searchEverywhere
+import com.multiapp.ui.fileSelected
+import com.multiapp.ui.anz
+
 import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.multiapp.ui.rs
@@ -12,6 +16,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +58,7 @@ import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Gif
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -62,6 +68,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
@@ -191,6 +198,7 @@ import com.multiapp.ui.gap
 import com.multiapp.ui.pagePad
 import com.multiapp.ui.tileBack
 import com.multiapp.ui.tileShape
+import androidx.compose.material.icons.rounded.SearchOff
 
 private sealed class FView {
     data object Home : FView()
@@ -242,7 +250,7 @@ private val QUICK_CHIPS = mapOf(
     Cat.ARCHIVES to listOf("Alle", "ZIP", "RAR", "7z", "Mit Passwort"),
     Cat.DOWNLOADS to listOf("Alle", "Apps", "PDF", "Bilder", "Bücher"),
 )
-fun ageText(days: Int) = when (days) { 7 -> "7 Tage"; 14 -> "14 Tage"; 30 -> "30 Tage"; 90 -> "3 Monate"; 180 -> "6 Monate"; 365 -> "1 Jahr"; else -> "$days Tage" }
+fun ageText(days: Int) = when (days) { 7 -> "7 Tage"; 14 -> "14 Tage"; 30 -> "30 Tage"; 90 -> "3 Monate"; 180 -> "6 Monate"; 365 -> "1 Jahr"; else -> "${anz(days, "Tag")}" }
 
 fun kindIcon(k: Kind): Pair<ImageVector, Color> = when (k) {
     Kind.IMAGE -> Icons.Rounded.Image to Color(0xFFE8823A)
@@ -340,8 +348,29 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     var galView by remember { mutableStateOf<Pair<List<com.multiapp.data.Media>, Int>?>(null) }
     var galEdit by remember { mutableStateOf<com.multiapp.data.Media?>(null) }
     var props by remember { mutableStateOf<File?>(null) }
+    var linkFile by remember { mutableStateOf<File?>(null) }
+    // Speicheranalyse opens on „Aufräumen“ (features 20A)
+    var analysisTab by remember { mutableStateOf(3) }
     var conflicts by remember { mutableStateOf<Triple<List<File>, File, Boolean>?>(null) }
     var pending by remember { mutableStateOf<List<File>>(emptyList()) }
+    // tabs (features 19A): each tab remembers its folder; not when opened as the Archive area
+    val tabsOn = start == null && remember { com.multiapp.data.FileTabs.isOn(ctx) }
+    var tabs by remember { mutableStateOf(if (tabsOn) com.multiapp.data.FileTabs.list(ctx) else emptyList()) }
+    var tabAt by remember { mutableIntStateOf(com.multiapp.data.FileTabs.index(ctx).coerceIn(0, (tabs.size - 1).coerceAtLeast(0))) }
+    LaunchedEffect(view) {
+        val d = (view as? FView.Dir)?.dir ?: return@LaunchedEffect
+        if (!tabsOn) return@LaunchedEffect
+        tabs = if (tabs.isEmpty()) listOf(d) else tabs.toMutableList().also { it[tabAt.coerceIn(0, it.lastIndex)] = d }
+        com.multiapp.data.FileTabs.save(ctx, tabs, tabAt)
+    }
+    // „In Tab kopieren/verschieben“ with more than one other tab: which one
+    var toTab by remember { mutableStateOf<Pair<List<File>, Boolean>?>(null) }
+    fun pasteInto(files: List<File>, dir: File, move: Boolean) {
+        if (CopyJob.running) toast(ctx, "Startet, sobald das laufende Kopieren fertig ist")
+        val c = CopyJob.conflicts(files, dir)
+        if (c.isEmpty()) CopyJob.start(ctx, files, dir, move) { Conflict.KEEP_BOTH }
+        else { pending = files; conflicts = Triple(c, dir, move) }
+    }
     LaunchedEffect(CopyJob.finished) { if (CopyJob.finished > 0) refresh++ }
     LaunchedEffect(nav.pending) {
         nav.takeFor(com.multiapp.ui.Mod.DATEIEN)?.let { a ->
@@ -352,6 +381,9 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
             if (a == "lastscan") com.multiapp.data.scan.ScanShortcuts.openLast(ctx) { f -> enter(f.parentFile ?: FileOps.root, null)
                 com.multiapp.screens.viewers.Viewers.kind(f)?.let { k -> com.multiapp.data.Opened.add(ctx, f); viewer = k to f; leaveOnClose = true } }
             if (a == "net") view = FView.Net
+            // the weekly clean-up summary (Zusammenspiel 17A) opens the Papierkorb; „tidy“ the rules
+            if (a == "trash") view = FView.Trash
+            if (a == "tidy") { analysisTab = 2; view = FView.Analysis }
             if (a.startsWith("open:")) File(a.removePrefix("open:")).takeIf { it.isFile }?.let { f ->
                 enter(f.parentFile ?: FileOps.root, null)
                 com.multiapp.screens.viewers.Viewers.kind(f)?.let { k -> com.multiapp.data.Opened.add(ctx, f); viewer = k to f; leaveOnClose = true }
@@ -360,7 +392,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     }
     remoteConf?.let { c -> RemoteBrowser(c, nav) { remoteConf = null }; return }
     galView?.let { (l, i) ->
-        GalleryViewer(l, i, onEdit = { galEdit = it }, onTrash = { m ->
+        GalleryViewer(l, i, onEdit = { galEdit = it }, nav = nav, onTrash = { m ->
             // like every Dateien delete: in the background, then „Rückgängig“ (picked 9A)
             val rest = l - m
             galView = if (rest.isEmpty()) null else rest to l.indexOf(m).coerceAtMost(rest.lastIndex)
@@ -524,6 +556,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     } } else null,
                     menu = { close ->
                         if (selected.size == 1) com.multiapp.ui.MenuLine("Details", Icons.Rounded.Info) { close(); props = selected.first() }
+                        // a file or folder linked with a note, task, list or event (Zusammenspiel 14A)
+                        if (selected.size == 1 && v != FView.Trash) com.multiapp.ui.MenuLine("Verknüpfen …", Icons.Rounded.Link) { close(); linkFile = selected.first() }
                         com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); selected = shownRef[0].toSet() - selected }
                         if (selected.size >= 2) com.multiapp.ui.MenuLine("Bis hier auswählen", Icons.Rounded.UnfoldMore) { close(); selected = com.multiapp.ui.fillRange(shownRef[0], selected) }
                         if (shotOk) com.multiapp.ui.MenuLine("App festlegen", Icons.Rounded.Apps) { close(); setShotApp = true }
@@ -553,18 +587,22 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         Icon(if (st.fileGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (st.fileGrid) "Liste" else "Raster")
                     }
                 }
-                (view as? FView.Dir)?.let { d ->
-                    val marked = d.dir.absolutePath in Store.prefs.bookmarks
-                    IconButton(onClick = {
-                        val p = Store.prefs
-                        setPrefs(p.copy(bookmarks = if (marked) p.bookmarks - d.dir.absolutePath else p.bookmarks + d.dir.absolutePath))
-                        toast(ctx, if (marked) "Lesezeichen entfernt" else "Als Lesezeichen gemerkt")
-                    }) { Icon(if (marked) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (marked) "Lesezeichen entfernen" else "Lesezeichen") }
-                }
                 if (catV != null || view == FView.Trash) Box {
                     var catMenu by remember { mutableStateOf(false) }
                     IconButton(onClick = { catMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                     DropdownMenu(catMenu, { catMenu = false }) {
+                        // the sort of plain category lists sits in this menu (at most 2 icons + ⋮, picked 3A)
+                        if (catV != null && !ownView(catV)) {
+                            val p = Store.prefs
+                            listOf("Name", "Datum", "Größe", "Typ").forEachIndexed { i, l ->
+                                DropdownMenuItem(text = { Text("Sortieren: $l") }, trailingIcon = { if (p.catSort == i) Icon(Icons.Rounded.Check, null) },
+                                    onClick = { Store.prefs = p.copy(catSort = i, catDesc = if (p.catSort == i) !p.catDesc else i == 1 || i == 2); Store.save(); catMenu = false })
+                            }
+                            DropdownMenuItem(text = { Text(if (p.catDesc) "Absteigend" else "Aufsteigend") },
+                                leadingIcon = { Icon(if (p.catDesc) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward, null) },
+                                onClick = { Store.prefs = p.copy(catDesc = !p.catDesc); Store.save(); catMenu = false })
+                            androidx.compose.material3.HorizontalDivider()
+                        }
                         val key = catV?.name ?: "TRASH"
                         val own = if (catV != null) ownView(catV) else key !in Store.prefs.catAsFiles
                         if (own) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TableRows, null) }, text = { Text("Als Dateiliste") }, onClick = {
@@ -581,7 +619,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     }
                 }
                 // categories with a plain list and „Zuletzt“: their own sort, newest first unless changed (picked 3A)
-                if ((catV != null && !ownView(catV)) || view == FView.Recent) Box {
+                if (view == FView.Recent) Box {
                     var catSortMenu by remember { mutableStateOf(false) }
                     IconButton(onClick = { catSortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sortieren") }
                     DropdownMenu(catSortMenu, { catSortMenu = false }) {
@@ -595,10 +633,11 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     }
                 }
                 if (view is FView.Dir) Box {
-                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sortieren") }
+                    // sort, hidden files, bookmark … under ⋮ (at most 2 icons + ⋮, picked 3A)
+                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                     DropdownMenu(sortMenu, { sortMenu = false }) {
                         listOf("Name", "Datum", "Größe", "Typ").forEachIndexed { i, l ->
-                            DropdownMenuItem(text = { Text(l) }, trailingIcon = { if (st.fileSort == i) Icon(Icons.Rounded.Check, null) },
+                            DropdownMenuItem(text = { Text("Sortieren: $l") }, trailingIcon = { if (st.fileSort == i) Icon(Icons.Rounded.Check, null) },
                                 onClick = { Store.settings = st.copy(fileSort = i, fileDesc = if (st.fileSort == i) !st.fileDesc else i == 1 || i == 2); Store.save(); sortMenu = false })
                         }
                         DropdownMenuItem(text = { Text(if (st.fileDesc) "Absteigend" else "Aufsteigend") },
@@ -607,6 +646,16 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Visibility, null) }, text = { Text("Versteckte Dateien zeigen") }, trailingIcon = { if (st.showHidden) Icon(Icons.Rounded.Check, null) },
                             onClick = { Store.settings = st.copy(showHidden = !st.showHidden); Store.save(); sortMenu = false })
                         androidx.compose.material3.HorizontalDivider()
+                        (view as? FView.Dir)?.let { d ->
+                            val marked = d.dir.absolutePath in Store.prefs.bookmarks
+                            DropdownMenuItem(leadingIcon = { Icon(if (marked) Icons.Rounded.Star else Icons.Rounded.StarBorder, null) },
+                                text = { Text(if (marked) "Lesezeichen entfernen" else "Als Lesezeichen merken") }, onClick = {
+                                    sortMenu = false
+                                    val p = Store.prefs
+                                    setPrefs(p.copy(bookmarks = if (marked) p.bookmarks - d.dir.absolutePath else p.bookmarks + d.dir.absolutePath))
+                                    toast(ctx, if (marked) "Lesezeichen entfernt" else "Als Lesezeichen gemerkt")
+                                })
+                        }
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Home, null) }, text = { Text("Verknüpfung auf Startbildschirm") }, onClick = {
                             sortMenu = false; (view as? FView.Dir)?.let { pinFolderShortcut(ctx, it.dir) }
                         })
@@ -694,6 +743,16 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 val move = com.multiapp.ui.SelAction(if (inFolder) Icons.Rounded.ContentCut else Icons.Rounded.DriveFileMove, if (inFolder) "Verschieben" else "Verschieben nach …", key = "move") {
                     selected = emptySet(); if (inFolder) clip = sel to true else moveTo = sel to true
                 }
+                // features 19A: straight into the folder of another tab
+                val others = if (inFolder && tabsOn) tabs.filterIndexed { i, t -> i != tabAt && t != (view as? FView.Dir)?.dir } else emptyList()
+                val tabActs = if (others.isEmpty()) emptyList() else listOf(
+                    com.multiapp.ui.SelAction(Icons.Rounded.FileCopy, "In Tab kopieren", key = "tabcopy") {
+                        selected = emptySet(); if (others.size == 1) pasteInto(sel, others[0], false) else toTab = sel to false
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.DriveFileMove, "In Tab verschieben", key = "tabmove") {
+                        selected = emptySet(); if (others.size == 1) pasteInto(sel, others[0], true) else toTab = sel to true
+                    },
+                )
                 val common = listOf(
                     com.multiapp.ui.SelAction(Icons.Rounded.DriveFileRenameOutline, "Umbenennen", key = "rename") {
                         if (sel.size == 1) rename = sel.first() else batchRename = sel; selected = emptySet()
@@ -712,10 +771,11 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 )
                 val fits = own.filter { it.enabled }
                 // in a folder copy and move come right after the first own action; elsewhere after all own actions
-                val acts = if (inFolder) fits.take(1) + listOf(copy, move) + fits.drop(1) + common
+                // with a second tab open, „In Tab kopieren/verschieben“ stand in front (features 19A)
+                val acts = if (inFolder) tabActs + fits.take(1) + listOf(copy, move) + fits.drop(1) + common
                     else if (fits.isEmpty()) listOf(move, copy, common[1]) + common
                     else fits + listOf(move, copy) + common
-                com.multiapp.ui.SelBar(acts.distinctBy { it.key }, title = if (sel.size == 1) sel[0].name else "${sel.size} Elemente",
+                com.multiapp.ui.SelBar(acts.distinctBy { it.key }, title = if (sel.size == 1) sel[0].name else "${anz(sel.size, "Element")}",
                     kind = "files:" + kind + if (inFolder) "-dir" else "")
             } else if (extractTo != null && view is FView.Dir) {
                 val dir = (view as FView.Dir).dir
@@ -734,7 +794,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 val dir = (view as FView.Dir).dir
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(clip!!.first.size.let { n -> if (n == 1) "1 Element" else "$n Elemente" } + if (clip!!.second) " verschieben" else " kopieren",
+                        Text(clip!!.first.size.let { n -> if (n == 1) "1 Element" else "${anz(n, "Element")}" } + if (clip!!.second) " verschieben" else " kopieren",
                             Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         TextButton(onClick = { clip = null }) { Text("Abbrechen") }
                         Button(onClick = {
@@ -753,15 +813,10 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
         },
         floatingActionButton = {
             // „+“ offers a new folder or a new empty text file (picked 7A)
-            if (view is FView.Dir && selected.isEmpty() && clip == null) Box {
-                FloatingActionButton(onClick = { newMenu = true }) { Icon(Icons.Rounded.Add, "Neu") }
-                DropdownMenu(newMenu, { newMenu = false }) {
-                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) }, text = { Text("Neuer Ordner") },
-                        onClick = { newMenu = false; newFolder = true })
-                    DropdownMenuItem(leadingIcon = { Icon(Icons.AutoMirrored.Rounded.NoteAdd, null) }, text = { Text("Neue Datei (.txt)") },
-                        onClick = { newMenu = false; newFile = true })
-                }
-            }
+            if (view is FView.Dir && selected.isEmpty() && clip == null)
+                com.multiapp.ui.AddFabMenu("Neu", listOf(
+                    com.multiapp.ui.AddKind(Icons.AutoMirrored.Rounded.NoteAdd, "Neue Datei (.txt)") { newFile = true },
+                    com.multiapp.ui.AddKind(Icons.Rounded.CreateNewFolder, "Neuer Ordner") { newFolder = true }), newMenu, { newMenu = it })
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -797,12 +852,31 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 }
                 FView.Net -> NetworkHome { remoteConf = it }
                 FView.Analysis -> StorageAnalysis(refresh, selected, onToggle = { f -> selected = if (f in selected) selected - f else selected + f },
-                    onShown = { shownRef[0] = it }, onFile = { openFile(it) })
+                    onShown = { shownRef[0] = it }, onFile = { openFile(it) }, startTab = analysisTab,
+                    onAccess = { FileOps.askAccess(ctx) { legacyAsk.launch(FileOps.LEGACY_PERMS) } },
+                    onSimilar = { nav.jump(Mod.GALERIE, "similar") })
                 is FView.Dir -> {
                     val vr = volRoot(v.dir)
                     // the folder path slides away while scrolling down and comes back when scrolling up
                     val hide = com.multiapp.ui.rememberHideOnScroll()
-                    com.multiapp.ui.ScrollAway(hide) { Breadcrumb(v.dir, vr?.root ?: FileOps.root, vr?.name ?: "Speicher") { view = if (it == null) FView.Home else FView.Dir(it) } }
+                    com.multiapp.ui.ScrollAway(hide) {
+                        Column {
+                            if (tabsOn) FileTabsRow(tabs, tabAt, onPick = { i ->
+                                tabs.getOrNull(i)?.let { d -> tabAt = i; entry = null; view = FView.Dir(d); com.multiapp.data.FileTabs.save(ctx, tabs, i) }
+                            }, onAdd = {
+                                if (tabs.size >= com.multiapp.data.FileTabs.MAX) toast(ctx, "Höchstens ${com.multiapp.data.FileTabs.MAX} Tabs")
+                                else { tabs = tabs + v.dir; tabAt = tabs.lastIndex; com.multiapp.data.FileTabs.save(ctx, tabs, tabAt) }
+                            }, onClose = { i ->
+                                if (tabs.size > 1) {
+                                    val l = tabs.toMutableList().also { it.removeAt(i) }
+                                    val at = if (i < tabAt || tabAt >= l.size) (tabAt - 1).coerceAtLeast(0) else tabAt
+                                    tabs = l; tabAt = at; com.multiapp.data.FileTabs.save(ctx, l, at)
+                                    if (i == tabAt || l[at] != v.dir) { entry = null; view = FView.Dir(l[at]) }
+                                }
+                            })
+                            Breadcrumb(v.dir, vr?.root ?: FileOps.root, vr?.name ?: "Speicher") { view = if (it == null) FView.Home else FView.Dir(it) }
+                        }
+                    }
                     val st = Store.settings
                     // null while loading, so "Leerer Ordner" only shows for folders that really are empty
                     // listed and sorted off the main thread (sorting by size looks into every sub-folder)
@@ -933,7 +1007,10 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     }
                     when {
                         all == null -> Text("Suche Dateien …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        shown.isEmpty() -> Text("Keine Dateien gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        shown.isEmpty() -> com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, if (find.isNullOrBlank()) "Keine Dateien" else "Nichts gefunden für „${find?.trim()}“",
+                            if (find.isNullOrBlank()) "Hier ist nichts, oder der Filter blendet alles aus." else "Gesucht wird im Namen" + if (shots) " und im Text der Bilder." else ".",
+                            size = if (find.isNullOrBlank()) com.multiapp.ui.EmptySize.PAGE else com.multiapp.ui.EmptySize.SEARCH,
+                            onSearchAll = find?.trim()?.takeIf { it.isNotEmpty() }?.let { w -> { nav.searchEverywhere(w) } })
                     }
                     shownRef[0] = shown
                     val catDrag = com.multiapp.ui.rememberDragSel(shown, selected) { selected = it }
@@ -1025,21 +1102,37 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     }
 
     props?.let { f -> PropertiesSheet(f) { props = null } }
+    linkFile?.let { f -> LinksSheet(com.multiapp.data.Links.End.file(f), nav) { linkFile = null; selected = emptySet() } }
     moveTo?.let { (l, mv) -> MoveToSheet(l, mv, onDismiss = { moveTo = null }) { refresh++ } }
+    toTab?.let { (files, move) ->
+        val cur = (view as? FView.Dir)?.dir
+        // one way to pick (re-check 15A): the choice sheet from the bottom
+        com.multiapp.ui.ChoiceSheet(
+            title = if (move) "In welchen Tab verschieben?" else "In welchen Tab kopieren?",
+            options = tabs.filterIndexed { i, t -> i != tabAt && t != cur }.map { t ->
+                com.multiapp.ui.Choice(t, com.multiapp.data.FileTabs.label(t), Icons.Rounded.Folder)
+            },
+            selected = null,
+            onDismiss = { toTab = null },
+        ) { t -> pasteInto(files, t, move) }
+    }
     conflicts?.let { (c, dir, move) ->
         ConflictDialog(c, dir, onCancel = { conflicts = null }) { choice ->
             conflicts = null
             CopyJob.start(ctx, pending, dir, move) { f -> choice[f.name] ?: Conflict.KEEP_BOTH }
         }
     }
-    if (newFolder) NameDialog("Neuer Ordner", "") { name ->
+    if (newFolder) NameDialog("Neuer Ordner", "", check = { n -> val d = (view as? FView.Dir)?.dir
+        when { n.contains('/') -> "Der Name darf kein „/“ enthalten"; d != null && File(d, n).exists() -> "„$n“ gibt es hier schon"; else -> null } }) { name ->
         newFolder = false
         val v = view
         if (!name.isNullOrBlank() && v is FView.Dir) {
             if (File(v.dir, name.trim()).mkdirs()) refresh++ else toast(ctx, "Ordner konnte nicht erstellt werden")
         }
     }
-    if (newFile) NameDialog("Neue Datei", "Neu.txt") { name ->
+    if (newFile) NameDialog("Neue Datei", "Neu.txt", check = { raw -> val d = (view as? FView.Dir)?.dir
+        val n = if (!raw.contains('.')) "$raw.txt" else raw
+        when { n.contains('/') -> "Der Name darf kein „/“ enthalten"; d != null && File(d, n).exists() -> "„$n“ gibt es hier schon"; else -> null } }) { name ->
         newFile = false
         val v = view
         val n = name?.trim().orEmpty().let { if (it.isNotEmpty() && !it.contains('.')) "$it.txt" else it }
@@ -1052,7 +1145,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     batchRename?.let { files ->
         BatchRenameDialog(files, onDismiss = { batchRename = null }) { done ->
             refresh++
-            if (done.isNotEmpty()) com.multiapp.ui.Undo.show(if (done.size == 1) "1 Element umbenannt" else "${done.size} Elemente umbenannt") {
+            if (done.isNotEmpty()) com.multiapp.ui.Undo.show(if (done.size == 1) "1 Element umbenannt" else "${anz(done.size, "Element")} umbenannt") {
                 scope.launch { withContext(Dispatchers.IO) { undoBatchRename(ctx, done) }; refresh++ }
             }
         }
@@ -1111,7 +1204,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
             }
         }
     }
-    if (emptyTrash) ConfirmDialog("Papierkorb leeren?", "${com.multiapp.data.FileTrash.items.size} Elemente werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
+    if (emptyTrash) ConfirmDialog("Papierkorb leeren?", "${anz(com.multiapp.data.FileTrash.items.size, "Element")} ${com.multiapp.ui.wird(com.multiapp.data.FileTrash.items.size)} endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
         onDismiss = { emptyTrash = false }) {
         val all = com.multiapp.data.FileTrash.items.toList()
         trashBusy = true
@@ -1178,16 +1271,16 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
             val sel = f in selected
             Row(
                 Modifier.fillMaxWidth().combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })
-                    .then(if (sel) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .6f)) else Modifier)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .fileSelected(sel)
+                    .padding(horizontal = if (sel && com.multiapp.ui.listCards()) 8.dp else 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (f.isDirectory) IconTile(Icons.Rounded.Folder, Color(0xFFF2B134), 38.dp)
+                if (f.isDirectory) IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 38.dp)
                 else Thumb(f, 38.dp)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(f.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val read = if (f.isDirectory) null else com.multiapp.data.Reading.version.let { com.multiapp.data.Reading.progress(f.absolutePath) }
-                    val sub = if (f.isDirectory) "${f.list()?.size ?: 0} Elemente" else "${fmtSize(f.length())} · ${fmtDate(f.lastModified())}" +
+                    val sub = if (f.isDirectory) anz(f.list()?.size ?: 0, "Element") else "${fmtSize(f.length())} · ${fmtDate(f.lastModified())}" +
                         (read?.let { p -> if (p >= .985f) " · gelesen" else " · ${(p * 100).toInt()} % gelesen" } ?: "")
                     Text(if (showPath) "$sub · ${f.parentFile?.name}" else sub, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -1709,9 +1802,10 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
 
 /** Big files and duplicates. Long-press selects (as in every list); the selection bar puts them into the Papierkorb with „Rückgängig“. */
 @Composable
-private fun StorageAnalysis(refresh: Int, selected: Set<File>, onToggle: (File) -> Unit, onShown: (List<File>) -> Unit, onFile: (File) -> Unit) {
+private fun StorageAnalysis(refresh: Int, selected: Set<File>, onToggle: (File) -> Unit, onShown: (List<File>) -> Unit, onFile: (File) -> Unit,
+                            startTab: Int = 0, onAccess: () -> Unit = {}, onSimilar: () -> Unit = {}) {
     val ctx = LocalContext.current
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember(startTab) { mutableStateOf(startTab) }
     val big by produceState<List<Pair<File, Long>>?>(null, refresh) { value = withContext(Dispatchers.IO) { FileOps.largest(ctx) } }
     val dups by produceState<List<List<File>>?>(null, refresh, tab) {
         if (tab == 1) value = withContext(Dispatchers.IO) { FileOps.duplicates(ctx) }
@@ -1719,18 +1813,28 @@ private fun StorageAnalysis(refresh: Int, selected: Set<File>, onToggle: (File) 
     val selecting = selected.isNotEmpty()
     fun tap(f: File) { if (selecting) onToggle(f) else onFile(f) }
     Column {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // one page with everything that could go (features 20A)
+            FilterChip(tab == 3, { tab = 3 }, label = { Text("Aufräumen") })
             FilterChip(tab == 0, { tab = 0 }, label = { Text("Große Dateien") })
             FilterChip(tab == 1, { tab = 1 }, label = { Text("Doppelte Dateien") })
+            // rules that tidy up while charging (Zusammenspiel 17A)
+            FilterChip(tab == 2, { tab = 2 }, label = { Text("Aufräum-Regeln") })
+            // look-alike and blurry photos open in Galerie (features 18 A+B)
+            com.multiapp.data.PhotoMore.load(ctx)
+            if (com.multiapp.data.PhotoMore.settings.similar || com.multiapp.data.PhotoMore.settings.blurry)
+                FilterChip(false, onSimilar, label = { Text(if (com.multiapp.data.PhotoMore.settings.similar) "Ähnliche Fotos" else "Unscharfe Fotos") })
         }
-        if (tab == 0) {
+        if (tab == 3) CleanupPage(refresh, onFile, onDuplicates = { tab = 1 }, onRules = { tab = 2 })
+        else if (tab == 2) TidyRules(onAccess)
+        else if (tab == 0) {
             val list = big
             if (list == null) Text("Suche große Dateien …", Modifier.padding(20.dp))
             else {
                 val shown = list.filter { it.first.exists() }
                 onShown(shown.map { it.first })
                 LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-                    item { Text("${shown.size} Dateien über 10 MB · zusammen ${fmtSize(shown.sumOf { it.second })} · lange drücken zum Auswählen", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    item { Text("${anz(shown.size, "Datei")} über 10 MB · zusammen ${fmtSize(shown.sumOf { it.second })} · lange drücken zum Auswählen", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     items(shown, key = { it.first.absolutePath }) { (f, size) ->
                         AnalysisRow(f, "${fmtSize(size)} · ${f.parentFile?.name}", f in selected, selecting, { tap(f) }) { onToggle(f) }
                     }
@@ -1739,7 +1843,7 @@ private fun StorageAnalysis(refresh: Int, selected: Set<File>, onToggle: (File) 
         } else {
             val groups = dups?.map { g -> g.filter { it.exists() } }?.filter { it.size > 1 }
             if (groups == null) Text("Vergleiche Dateien … das kann einen Moment dauern.", Modifier.padding(20.dp))
-            else if (groups.isEmpty()) Text("Keine doppelten Dateien gefunden.", Modifier.padding(20.dp))
+            else if (groups.isEmpty()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.ContentCopy, MaterialTheme.colorScheme.primary, "Keine doppelten Dateien", "Keine Datei liegt doppelt auf dem Handy.")
             else {
                 onShown(groups.flatten())
                 LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -1804,7 +1908,7 @@ private fun RecentFiles(files: List<File>, onOpen: (File) -> Unit) {
     }
 }
 
-private val thumbCache = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(200)
+private val thumbCache = com.multiapp.data.ImageCache.images("files")
 
 /** Picture/video preview, or the file type icon. */
 @Composable
@@ -1813,21 +1917,29 @@ fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false) {
     val key = f.absolutePath + f.lastModified()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val cover = !f.isDirectory && com.multiapp.data.formats.Covers.supports(f)
+    val wants = k == Kind.IMAGE || k == Kind.VIDEO || cover
+    // while a preview loads: a grey box of the final size, then the picture fades in (picked 7A)
+    var tried by remember(key) { mutableStateOf(!wants || thumbCache.get(key) != null) }
     val bmp by produceState(thumbCache.get(key), key) {
-        if (value == null && (k == Kind.IMAGE || k == Kind.VIDEO || cover)) value = withContext(Dispatchers.IO) {
+        if (value == null && wants) value = withContext(Dispatchers.IO) {
             runCatching {
                 val sz = android.util.Size(256, 256)
                 // books, comics, PDFs, app icons and pictures the system can't preview (SVG, RAW, AVIF)
+                // pictures and videos Android has indexed: its own (cached) preview; videos are also kept on disk (picked 8C)
+                fun image() = com.multiapp.data.ImageCache.mediaThumb(ctx, f, false, 256) ?: android.media.ThumbnailUtils.createImageThumbnail(f, sz, null)
                 if (cover) com.multiapp.data.formats.Covers.load(ctx, f)?.asImageBitmap()
-                    ?: (if (k == Kind.IMAGE) android.media.ThumbnailUtils.createImageThumbnail(f, sz, null).asImageBitmap() else null)
-                else (if (k == Kind.IMAGE) android.media.ThumbnailUtils.createImageThumbnail(f, sz, null)
-                else android.media.ThumbnailUtils.createVideoThumbnail(f, sz, null)).asImageBitmap()
+                    ?: (if (k == Kind.IMAGE) image().asImageBitmap() else null)
+                else (if (k == Kind.IMAGE) image() else com.multiapp.data.ImageCache.videoThumb(ctx, f, 256))?.asImageBitmap()
             }.getOrNull()?.also { thumbCache.put(key, it) }
         }
+        tried = true
     }
     val m = if (fill) Modifier.fillMaxSize() else Modifier.size(size)
     val b = bmp
-    if (b != null) androidx.compose.foundation.Image(b, null, m.clip(rs(10)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    val fade by androidx.compose.animation.core.animateFloatAsState(if (b != null) 1f else 0f, androidx.compose.animation.core.tween(150), label = "thumb")
+    if (b != null) androidx.compose.foundation.Image(b, null, m.clip(rs(10)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        .graphicsLayer { alpha = fade }, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    else if (!tried) Box(m.clip(rs(10)).background(MaterialTheme.colorScheme.surfaceContainerHigh))
     else { val (ic, c) = kindIcon(k); Box(m, contentAlignment = Alignment.Center) { IconTile(ic, c, size) } }
 }
 
@@ -1852,7 +1964,7 @@ private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> 
                 val media = FileOps.kind(f).let { it == Kind.IMAGE || it == Kind.VIDEO } ||
                     f.extension.lowercase() in setOf("epub", "pdf", "cbz", "cbr", "cb7", "cbt", "fb2", "fbz")
                 com.multiapp.ui.SelShrink(sel, Modifier.fillMaxSize()) {
-                if (f.isDirectory) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IconTile(Icons.Rounded.Folder, Color(0xFFF2B134), 48.dp) }
+                if (f.isDirectory) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 48.dp) }
                 else if (media) Thumb(f, 48.dp, fill = true)
                 else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Thumb(f, 48.dp) }
                 Text(f.name, Modifier.align(Alignment.BottomStart).fillMaxWidth()
@@ -1913,4 +2025,30 @@ fun pinFolderShortcut(ctx: android.content.Context, dir: File) {
         .setIcon(android.graphics.drawable.Icon.createWithResource(ctx, com.multiapp.R.drawable.ic_shortcut_folder))
         .setIntent(intent).build()
     runCatching { sm.requestPinShortcut(info, null) }.onFailure { toast(ctx, "Verknüpfung nicht möglich") }
+}
+
+
+/** The tab row above the folder path (features 19A): tap = that tab's folder, long-press = close, + = new tab here. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun FileTabsRow(tabs: List<File>, at: Int, onPick: (Int) -> Unit, onAdd: () -> Unit, onClose: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            tabs.forEachIndexed { i, t ->
+                val on = i == at
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    Surface(shape = rs(12), color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.clip(rs(12)).combinedClickable(onClick = { onPick(i) }, onLongClick = { if (tabs.size > 1) menu = true })) {
+                        Text(com.multiapp.data.FileTabs.label(t), Modifier.padding(horizontal = 12.dp, vertical = 7.dp), style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1, color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Close, null) }, text = { Text("Tab schließen") }, onClick = { menu = false; onClose(i) })
+                    }
+                }
+            }
+        }
+        IconButton(onClick = onAdd) { Icon(Icons.Rounded.Add, "Neuer Tab", tint = MaterialTheme.colorScheme.primary) }
+    }
 }

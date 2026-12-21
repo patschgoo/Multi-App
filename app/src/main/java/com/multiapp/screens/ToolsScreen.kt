@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -51,6 +53,8 @@ enum class ToolPart(val key: String, val title: String, val info: String, val ic
     QRMAKE("qrmake", "QR erstellen", "Link, WLAN, Kontakt, Telefon, E-Mail, Text", Icons.Rounded.QrCode2, Color(0xFF00897B)),
     MESSEN("messen", "Messen", "Wasserwaage, Lineal, Kompass, Lupe", Icons.Rounded.Straighten, Color(0xFF3949AB)),
     LAUT("laut", "Lautstärke", "Lärm in dB messen, Min, Ø und Max", Icons.Rounded.GraphicEq, Color(0xFFEF6C00)),
+    // picked features 23A
+    AUFNAHMEN("aufnahmen", "Aufnahmen", "Aufnehmen mit Pause und Marken, Liste mit Suche", Icons.Rounded.Mic, Color(0xFFE53935)),
     RECENT("recent", "Zuletzt erstellt", "Dateien aus den Werkzeugen", Icons.Rounded.History, Color(0xFF546E7A)),
 }
 
@@ -66,6 +70,8 @@ fun ToolsScreen(nav: Nav) {
     LaunchedEffect(nav.pending) {
         val a = nav.takeFor(Mod.WERKZEUGE) ?: return@LaunchedEffect
         val k = a.substringBefore(':')
+        // „Aufnahme“ from the + menu (starts recording) and the recorder's notification
+        if (k == "aufnahmen") { if (a == "aufnahmen:rec") com.multiapp.data.Recordings.autoStart = true; part = k; handedFrom = nav.from; return@LaunchedEffect }
         ToolPart.entries.firstOrNull { it.key == k && (it == ToolPart.PDF || it == ToolPart.BILD) }?.let { part = it.key; handedFrom = nav.from }
         handover = a.substringAfter(':', "").ifEmpty { null }
     }
@@ -99,6 +105,7 @@ fun ToolsScreen(nav: Nav) {
         ToolPart.QRMAKE -> QrMakeTool(nav, back)
         ToolPart.MESSEN -> MeasureTool(nav, back)
         ToolPart.LAUT -> SoundMeterTool(nav, back)
+        ToolPart.AUFNAHMEN -> RecorderTool(nav, back)
         ToolPart.RECENT -> RecentTools(nav, back)
         ToolPart.SCAN, ToolPart.QR -> part = null
         null -> Scaffold(topBar = {
@@ -222,7 +229,7 @@ private fun VideoTools(nav: Nav, onBack: () -> Unit) {
                     if (chosen.size >= 2) VideoStudio.open(chosen, "gif") else toast(ctx, "Mindestens zwei Fotos wählen")
                 },
             )
-            ChosenBar(if (photos) "${chosen.size} Fotos ausgewählt" else chosen.first().name, { chosen = emptyList() }, acts)
+            ChosenBar(if (photos) "${anz(chosen.size, "Foto")} ausgewählt" else chosen.first().name, { chosen = emptyList() }, acts)
         }
     }) { pad ->
         MediaChooser(if (photos) Pickers.Kind.IMAGES else Pickers.Kind.VIDEOS, if (photos) 100 else 1, chosen, { chosen = it },
@@ -262,7 +269,7 @@ fun SavedCard(saved: List<ToolFiles.Saved>, onClose: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.CheckCircle, null)
-                Text(if (saved.size == 1) "Gespeichert: ${saved[0].name}" else "${saved.size} Dateien gespeichert",
+                Text(if (saved.size == 1) "Gespeichert: ${saved[0].name}" else "${anz(saved.size, "Datei")} gespeichert",
                     Modifier.weight(1f).padding(start = 10.dp), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Schließen") }
             }
@@ -300,5 +307,114 @@ fun BusyRow(text: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
         Text(text, Modifier.padding(start = 12.dp))
+    }
+}
+
+// ---- Werkzeug-Listen (picked screens 10: Today / A / B / C, ★ B) ----
+
+/** One tool on a tool page (PDF …): [text] is the short sentence, shown as a line (Liste) or on long-press. */
+class ToolItem(val icon: ImageVector, val title: String, val text: String, val onClick: () -> Unit)
+
+/** A group of tools with its own shade of the tool colour. */
+class ToolGroup(val name: String, val color: Color, val items: List<ToolItem>)
+
+/** Names of the four looks, in the order of [com.multiapp.data.Prefs.toolList]. */
+val TOOL_LIST_LOOKS = listOf("Liste mit Satz", "Gruppen, 2 pro Reihe", "Kompakt gruppiert", "3 pro Reihe")
+
+private fun rememberToolUse(page: String, title: String) {
+    val p = Store.prefs
+    if (p.toolLast[page] == title) return
+    Store.prefs = p.copy(toolLast = p.toolLast + (page to title)); Store.save()
+}
+
+/** The tool groups of [page] in the look picked under Einstellungen › Werkzeuge (Werkzeug-Listen). */
+fun androidx.compose.foundation.lazy.LazyListScope.toolList(page: String, groups: List<ToolGroup>) {
+    item(key = "toollist-$page") { ToolListBody(page, groups) }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun ToolListBody(page: String, groups: List<ToolGroup>) {
+    val look = Store.prefs.toolList
+    val last = Store.prefs.toolLast[page]
+    val ctx = LocalContext.current
+    val tap: (ToolItem) -> () -> Unit = { t -> { rememberToolUse(page, t.title); t.onClick() } }
+    Column(verticalArrangement = Arrangement.spacedBy(if (look == 0) 10.dp else 0.dp)) {
+        when (look) {
+            0 -> groups.flatMap { g -> g.items.map { it to g } }.forEach { (t, g) -> ToolAction(t.icon, t.title, t.text, g.color, onClick = tap(t)) }
+            2 -> groups.forEach { g ->
+                ToolGroupHead(g.name)
+                Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                    Column {
+                        g.items.forEachIndexed { i, t ->
+                            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                    .combinedClickable(onClick = tap(t), onLongClick = { toast(ctx, t.text) })
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(t.icon, null, tint = g.color, modifier = Modifier.size(24.dp))
+                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                    Text(t.title, style = MaterialTheme.typography.bodyLarge)
+                                    if (t.title == last) Text("Zuletzt benutzt", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            else -> {
+                val per = if (look == 1) 2 else 3
+                groups.forEach { g ->
+                    ToolGroupHead(g.name)
+                    g.items.chunked(per).forEach { row ->
+                        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { t ->
+                                Surface(
+                                    shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    modifier = Modifier.weight(1f).height(if (per == 2) 64.dp else 96.dp).clip(rs(16))
+                                        .combinedClickable(onClick = tap(t), onLongClick = { toast(ctx, t.text) }),
+                                ) {
+                                    if (per == 2) Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(t.icon, null, tint = g.color, modifier = Modifier.size(28.dp))
+                                        Text(t.title, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    } else Column(Modifier.fillMaxSize().padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                        Icon(t.icon, null, tint = g.color, modifier = Modifier.size(32.dp))
+                                        Text(t.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    }
+                                }
+                            }
+                            repeat(per - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolGroupHead(name: String) {
+    Text(name, Modifier.padding(start = 6.dp, top = 10.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+}
+
+/** Einstellungen › Werkzeuge: how tool pages (PDF …) list their tools. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun ToolListLookPicker() = Column {
+    Text("Werkzeug-Listen", style = MaterialTheme.typography.titleSmall)
+    Text("Wie die Seiten PDF und Co. ihre Werkzeuge zeigen. Lange drücken zeigt, was ein Werkzeug macht.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.padding(top = 4.dp)) {
+        TOOL_LIST_LOOKS.forEachIndexed { i, n ->
+            Row(Modifier.fillMaxWidth().clip(rs(10)).combinedClickable(onClick = { Store.prefs = Store.prefs.copy(toolList = i); Store.save() })
+                .padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(Store.prefs.toolList == i, { Store.prefs = Store.prefs.copy(toolList = i); Store.save() })
+                Text(n + if (i == 2) " (Standard)" else "")
+            }
+        }
     }
 }

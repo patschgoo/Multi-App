@@ -1,5 +1,8 @@
 package com.multiapp
 
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -10,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterTransition
 import android.os.Bundle
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -31,6 +35,8 @@ import com.multiapp.data.AppLock
 import com.multiapp.screens.LockScreen
 import com.multiapp.screens.LockSetupDialog
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.background
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.multiapp.screens.AppsScreen
@@ -50,41 +56,107 @@ import com.multiapp.ui.SwitcherSheet
 class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val nav = Nav()
 
+    /** True once the UI is set up (data.json read); intents that come earlier wait in [early]. */
+    private var uiReady = false
+    private val early = mutableListOf<android.content.Intent>()
+    /** Whether this window was created with the see-through theme (wallpaper behind the app). */
+    private var themeSee = false
+    @Volatile private var dataReady = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // App start (picked 1B): Android's splash stays up only while data.json is read, on a background thread
+        val splash = installSplashScreen()
+        // „Durchsichtig“ (picked 4A): only then the window carries the wallpaper layer (a copy of the setting is kept
+        // outside data.json, so the right window comes up before the data is read)
+        themeSee = getSharedPreferences(WIN_PREFS, MODE_PRIVATE).getBoolean("see", false)
+        if (themeSee) setTheme(R.style.Theme_MultiApp_SeeThrough)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        Store.load(this)
-        com.multiapp.data.Reading.load(this)
-        com.multiapp.data.Library.load(this)
-        com.multiapp.data.Clock.load(this)
-        // alarms and running timers are set again at every start (cheap; covers anything Android dropped)
-        runCatching { com.multiapp.data.ClockAlarms.rescheduleAll(this) }
-        com.multiapp.data.Updater.onAppStart(this)
+        // offline crash reports (Einstellungen › Hilfe und Über › Fehlerberichte); nothing is sent
+        com.multiapp.data.CrashLog.install(this)
+        // one picture cache for the app, emptied when Android needs memory (picked 8C)
+        com.multiapp.data.ImageCache.register(this)
         AppLock.load(this)
+        if (Store.isLoaded) startUi(savedInstanceState)
+        else {
+            dataReady = false
+            splash.setKeepOnScreenCondition { !dataReady }
+            Thread {
+                // Before the first unlock after a restart, load() returns without data (as before); the UI starts anyway
+                runCatching { Store.load(this) }
+                runOnUiThread {
+                    if (!isDestroyed) runCatching { startUi(savedInstanceState) }.onFailure { dataReady = true; throw it }
+                    dataReady = true
+                }
+            }.start()
+        }
+    }
+
+    /** Everything that needs data.json; runs on the main thread once it is read. */
+    private fun startUi(savedInstanceState: Bundle?) {
+        dataReady = true
+        com.multiapp.data.Clock.load(this)
+        com.multiapp.data.Updater.onAppStart(this)
         com.multiapp.data.Voice.load(this)
         // „Vorlesen“ in other apps' text menus follows the setting (also after a restore)
         com.multiapp.data.Speaker.syncSelectRead(this)
-        runCatching { com.multiapp.data.AppIcons.ensure(this) }
-        // shortcuts on the app icon: Scannen, Scan zu Text, Letzter Scan, QR-Code
-        runCatching { com.multiapp.data.scan.ScanShortcuts.publish(this) }
         com.multiapp.data.Setup.init(this)
-        // the last queue, title and place come back paused, with the mini player (picked 17B)
-        runCatching { com.multiapp.data.Music.restore(this) }
-        com.multiapp.data.CloudBackup.schedule(this)
-        Thread { runCatching { com.multiapp.data.FileOps.purgeTrash(applicationContext) } }.start()
-        // decrypted Tresor copies and tool work files never outlive an app start
-        if (savedInstanceState == null) Thread { runCatching { com.multiapp.data.ToolFiles.clearWork(applicationContext); com.multiapp.data.Safe.openDir(applicationContext).listFiles()?.forEach { it.delete() } } }.start()
+        // After the first frame, in the background: alarms, timers and all reminders set again (covers anything Android
+        // dropped, e.g. after „Beenden“; reminders whose time passed meanwhile come as one „Verpasst“ notification), the
+        // app icon, the icon shortcuts (only when changed), the last music queue (paused), backup jobs, and reading
+        // positions and the library read ahead (they are also read the first time something needs them)
+        val fresh = savedInstanceState == null
+        val ctx = applicationContext
+        window.decorView.post {
+            Thread {
+                if (fresh) {
+                    runCatching { com.multiapp.data.Reminders.rescheduleAll(ctx) }
+                    runCatching { com.multiapp.data.Reminders.checkMissed(ctx) }
+                } else runCatching { com.multiapp.data.ClockAlarms.rescheduleAll(ctx) }
+                runCatching { com.multiapp.data.AppIcons.ensure(ctx) }
+                // shortcuts on the app icon (chosen in Einstellungen › Startseite; Aufgabe, Notiz, Termin, Timer at first)
+                runCatching { com.multiapp.data.scan.ScanShortcuts.publish(ctx) }
+                // Aufräum-Regeln run while charging, only when one is on (Zusammenspiel 17A)
+                runCatching { com.multiapp.data.Tidy.schedule(ctx) }
+                // the last queue, title and place come back paused, with the mini player (picked 17B)
+                runCatching { com.multiapp.data.Music.restore(ctx) }
+                runCatching { com.multiapp.data.CloudBackup.schedule(ctx) }
+                runCatching { com.multiapp.data.Reading.load(ctx) }
+                runCatching { com.multiapp.data.Library.load(ctx) }
+                runCatching { com.multiapp.data.FileOps.purgeTrash(ctx) }
+                // decrypted Tresor copies and tool work files never outlive an app start
+                if (fresh) runCatching { com.multiapp.data.ToolFiles.clearWork(ctx); com.multiapp.data.Safe.openDir(ctx).listFiles()?.forEach { it.delete() } }
+            }.apply { priority = Thread.MIN_PRIORITY }.start()
+        }
         // Rotation, dark-mode switch or a restart after the app was closed in the background: back to the same area
         savedInstanceState?.getString(NAV_KEY)?.let { name -> Mod.entries.firstOrNull { it.name == name }?.let { nav.current = it } }
         // A launch intent (share, widget, tile, notification) is handled once: not again after a rotation
         // or when the app is reopened from the recent apps
         if (savedInstanceState == null && (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handle(intent)
+        uiReady = true
+        early.toList().also { early.clear() }.forEach { handle(it) }
         applyWallpaper(com.multiapp.data.Store.look.seeThrough)
+        com.multiapp.ui.NavHolder.nav = nav
         setContent {
             MultiTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val n = remember { nav }
-                    BackHandler(enabled = n.current != null) { n.back() }
+                    // Back gesture preview (picked 12A): while swiping, the area shrinks and the start page peeks out
+                    // behind it; letting go leaves, pulling back springs back. The areas' own back steps (search,
+                    // filters, folders …) come first, as before.
+                    var backP by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                    val shownP by androidx.compose.animation.core.animateFloatAsState(backP,
+                        if (backP == 0f) androidx.compose.animation.core.spring<Float>() else androidx.compose.animation.core.snap<Float>(), label = "backPeek")
+                    androidx.activity.compose.PredictiveBackHandler(enabled = n.current != null) { progress ->
+                        try {
+                            progress.collect { e -> backP = e.progress }
+                            n.back()
+                            backP = 0f
+                        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                            backP = 0f
+                            throw e
+                        }
+                    }
                     // Show the phone's wallpaper behind the app when "Durchsichtig" is on
                     val see = com.multiapp.data.Store.look.seeThrough
                     val darkWin = com.multiapp.ui.isAppDark()
@@ -110,7 +182,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             }
                         }) { _, d -> drag += d }
                     })) {
-                    AnimatedContent(n.current, transitionSpec = {
+                    val peek = shownP > 0.001f && n.current != null
+                    // the start page behind the shrinking area (not with "Durchsichtig": it would shine through)
+                    if (peek && n.from == null && !see) HomeScreen(n)
+                    AnimatedContent(n.current, modifier = Modifier.graphicsLayer {
+                        if (peek) {
+                            val sc = 1f - 0.1f * shownP
+                            scaleX = sc; scaleY = sc
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape((28 * shownP).dp)
+                            clip = true
+                        }
+                    }.then(if (peek) Modifier.background(MaterialTheme.colorScheme.background) else Modifier), transitionSpec = {
                         when (anim) {
                             0 -> EnterTransition.None togetherWith ExitTransition.None
                             1 -> fadeIn(tween(110)) togetherWith fadeOut(tween(80))
@@ -160,6 +242,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         }
                     }
                     if (!lockShown) com.multiapp.data.QrScanner.result?.let { com.multiapp.screens.QrResultDialog(it, n) }
+                    // photos and files shared into Multi-App: where they go (picked together 1A)
+                    if (!lockShown) com.multiapp.screens.ShareInHost(n)
+                    if (!lockShown && com.multiapp.data.ShareIn.busy) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        androidx.compose.material3.CircularProgressIndicator()
+                    }
+                    // „Wie Scan verbessern“ for shared photos: the scanner with them as pages, over every screen
+                    com.multiapp.screens.ScanPhotos.files?.let { fs ->
+                        if (!lockShown) com.multiapp.screens.ScanScreen(onClose = { com.multiapp.screens.ScanPhotos.files = null }, photos = fs) { f ->
+                            com.multiapp.screens.ScanPhotos.files = null
+                            f?.let { n.jump(Mod.DATEIEN, "open:" + it.path) }
+                        }
+                    }
                     // own choosers for photos, videos and files, over every screen (also over sheets and dialogs)
                     if (!lockShown) com.multiapp.screens.PickerHost()
                     if (lockShown)
@@ -179,6 +273,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     androidx.compose.runtime.LaunchedEffect(AppLock.scope) {
                         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(AppLock.scope == AppLock.Scope.OFF)
                     }
+                    // last steps for a crash report: only which area is open, never content
+                    androidx.compose.runtime.LaunchedEffect(nav.current) { com.multiapp.data.CrashLog.area = nav.current?.title ?: "Start"; com.multiapp.data.CrashLog.step(com.multiapp.data.CrashLog.area) }
+                    // after a crash or hang: one message with „Bericht“
+                    com.multiapp.screens.CrashNotice()
+                    // Tresor content or an unlocked locked note on screen: no screenshots, blank card in „Letzte Apps“
+                    val secure = com.multiapp.ui.SecureScreen.shown > 0 && Store.prefs.secureShots
+                    androidx.compose.runtime.LaunchedEffect(secure) {
+                        if (secure) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                    }
                     // Intents that came in while locked run once unlocked
                     androidx.compose.runtime.LaunchedEffect(AppLock.locked) {
                         if (!AppLock.locked && waiting.isNotEmpty()) { val l = waiting.toList(); waiting.clear(); l.forEach { handle(it) } }
@@ -191,14 +295,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
 
-    /** "Durchsichtig": the wallpaper shows where the window background is transparent. */
+    /**
+     * "Durchsichtig" (picked 4A): the wallpaper layer only exists while it is on. The window background changes at once;
+     * when the setting itself changed, the window is made again once with the other theme (adding or clearing the
+     * wallpaper flag on a running window was slow and on some phones did nothing).
+     */
     private fun applyWallpaper(see: Boolean) {
-        // The wallpaper flag stays on all the time (set in the theme): adding or clearing it makes the system
-        // rebuild the window, which was slow and on some phones did nothing. Only the window background changes,
-        // which takes effect at once.
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         if (see) window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         else window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(windowColor()))
+        val sp = getSharedPreferences(WIN_PREFS, MODE_PRIVATE)
+        if (sp.getBoolean("see", false) != see) sp.edit().putBoolean("see", see).commit()
+        if (see != themeSee) { themeSee = see; recreate() }
     }
 
     /** Solid window colour in the app's own Hell/Dunkel choice, so a dark app never flashes light (start, keyboard). */
@@ -215,7 +322,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         nav.current?.let { outState.putString(NAV_KEY, it.name) }
     }
 
-    private companion object { const val NAV_KEY = "nav.current" }
+    private companion object { const val NAV_KEY = "nav.current"; const val WIN_PREFS = "window" }
 
     override fun onStart() {
         super.onStart(); AppLock.onForeground()
@@ -227,7 +334,24 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        if (!uiReady) { early.add(intent); return }
         handle(intent)
+    }
+
+    /** Copies shared photos and files into the cache (background), then shows the sheet with the targets. */
+    private fun receiveShared(i: android.content.Intent, uris: List<android.net.Uri>) {
+        val text = i.getStringExtra(android.content.Intent.EXTRA_TEXT)?.trim().orEmpty()
+        val share = com.multiapp.data.ShareIn
+        share.busy = true
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val (got, failed) = runCatching { share.receive(this@MainActivity, uris) }.getOrDefault(emptyList<com.multiapp.data.ShareIn.Item>() to uris.size)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                share.busy = false
+                if (failed > 0) com.multiapp.ui.toast(this@MainActivity,
+                    if (got.isEmpty()) "Das Geteilte konnte nicht gelesen werden" else "${com.multiapp.ui.anz(failed, "Datei")} konnten nicht gelesen werden")
+                if (got.isNotEmpty()) { share.text = text; share.items = got }
+            }
+        }
     }
 
     /** Intents that arrived while the lock covered their target; [handle]d again after unlocking. */
@@ -240,7 +364,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val open = i.getStringExtra("open")
         val forNotes = open == Mod.NOTIZEN.name ||
             (i.action == android.content.Intent.ACTION_SEND && i.component?.className.orEmpty().endsWith("ShareAsNote"))
-        val acts = i.action == android.content.Intent.ACTION_SEND || i.action == android.content.Intent.ACTION_VIEW || i.action == android.content.Intent.ACTION_INSERT
+        val acts = i.action == android.content.Intent.ACTION_SEND || i.action == android.content.Intent.ACTION_SEND_MULTIPLE ||
+            i.action == android.content.Intent.ACTION_VIEW || i.action == android.content.Intent.ACTION_INSERT
         if ((open != null || acts) && AppLock.blocks(notes = forNotes)) {
             if (waiting.size >= 5) waiting.removeAt(0)
             waiting += i
@@ -248,16 +373,20 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             return
         }
         open?.let { name ->
-            if (name == "QR") { if (own) com.multiapp.data.QrScanner.start(this) { m -> android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_SHORT).show() }; return@let }
+            if (name == "QR") { if (own) com.multiapp.data.QrScanner.start(this) { m -> com.multiapp.ui.toast(this, m) }; return@let }
             // Quick-settings tile „Sprechen“: the start page listens and offers Aufgabe, Termin or Notiz
             if (name == "SPEAK") { if (own && com.multiapp.data.Voice.speakTile) { nav.home(); com.multiapp.screens.SpeakRequest.open = true }; return@let }
             Mod.entries.firstOrNull { it.name == name }?.let { nav.open(it, com.multiapp.data.OwnIntents.allowedAction(i.getStringExtra("action"), own)) }
         }
         when (i.action) {
-            android.content.Intent.ACTION_SEND -> {
+            android.content.Intent.ACTION_SEND, android.content.Intent.ACTION_SEND_MULTIPLE -> {
+                val cls = i.component?.className.orEmpty()
+                // photos and files (picked together 1A): copied in, then the „Multi-App“ sheet asks where they go
+                val streams = if (cls.endsWith("ShareFiles") || i.action == android.content.Intent.ACTION_SEND_MULTIPLE) com.multiapp.data.ShareIn.uris(i) else emptyList()
+                if (streams.isNotEmpty()) { receiveShared(i, streams); return }
                 val text = i.getStringExtra(android.content.Intent.EXTRA_TEXT)?.trim().orEmpty()
                 if (text.isEmpty()) return
-                val cls = i.component?.className.orEmpty()
+                if (cls.endsWith("ShareFiles")) { nav.open(Mod.NOTIZEN, "text:$text"); return }
                 when {
                     cls.endsWith("ShareAsNote") -> nav.open(Mod.NOTIZEN, "text:$text")
                     cls.endsWith("ShareAsEvent") -> {
@@ -272,7 +401,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 // Never the app's own private files (another app could otherwise make it read them)
                 val dirs = listOfNotNull(applicationInfo.dataDir, dataDir.path, filesDir.parent).mapNotNull { d -> runCatching { java.io.File(d).canonicalPath }.getOrNull() }
                 if (com.multiapp.data.OwnIntents.icsAllowed(u.scheme, u.authority, u.path, packageName, dirs)) nav.open(Mod.KALENDER, "ics:$u")
-                else android.widget.Toast.makeText(this, "Diese Datei kann nicht geöffnet werden", android.widget.Toast.LENGTH_SHORT).show()
+                else com.multiapp.ui.toast(this, "Diese Datei kann nicht geöffnet werden")
             }
             android.content.Intent.ACTION_INSERT -> {
                 com.multiapp.data.EventDraft.pending = com.multiapp.data.EventDraft.fromInsertIntent(i)
@@ -282,7 +411,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             android.provider.AlarmClock.ACTION_SET_ALARM, android.provider.AlarmClock.ACTION_SET_TIMER,
             android.provider.AlarmClock.ACTION_SHOW_ALARMS, android.provider.AlarmClock.ACTION_SHOW_TIMERS -> {
                 val r = com.multiapp.data.ClockIntents.handle(this, i)
-                r.toast?.let { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }
+                r.toast?.let { com.multiapp.ui.toast(this, it) }
                 if (r.open != null) nav.open(Mod.UHR, r.open)
                 else if (r.finish && isTaskRoot && nav.current == null) finish()
             }

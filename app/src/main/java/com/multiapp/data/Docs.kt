@@ -51,7 +51,7 @@ object Docs {
     fun load(ctx: Context) {
         if (file != null) return
         val f = File(ctx.filesDir, "docs.json").also { file = it }
-        val o = runCatching { JSONObject(f.readText()) }.getOrNull() ?: return
+        val o = SideFiles.readObject(f, "Dokumente", ctx) ?: return
         fun set(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
         user = User(
             recent = o.optJSONObject("recent")?.let { j -> j.keys().asSequence().associateWith { j.optLong(it) } } ?: emptyMap(),
@@ -73,7 +73,16 @@ object Docs {
         o.put("showEmpty", u.showEmpty); o.put("emptyCard", u.emptyCard); o.put("notSensitive", JSONArray(u.notSensitive.toList())); o.put("markedSensitive", JSONArray(u.markedSensitive.toList()))
         o.put("sensitiveHint", u.sensitiveHint); o.put("collapsed", JSONArray(u.collapsed.toList())); o.put("asFiles", u.asFiles); o.put("wordPage", u.wordPage)
         val text = o.toString()
-        io.execute { runCatching { val t = File(f.parentFile, f.name + ".tmp"); t.writeText(text); t.renameTo(f) } }
+        io.execute { SideFiles.write(f, text) }
+    }
+
+    /** Reads docs.json again (after a Sicherung was merged into it). */
+    @Synchronized
+    fun reload(ctx: Context) {
+        file = null
+        user = User()
+        load(ctx)
+        version++
     }
 
     fun change(ctx: Context, fn: (User) -> User) { load(ctx); user = fn(user); version++; save() }

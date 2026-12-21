@@ -1,8 +1,39 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import com.multiapp.ui.ThingSurface
+import com.multiapp.ui.listCards
+import com.multiapp.ui.thingOuter
+import com.multiapp.ui.thingShape
+import com.multiapp.ui.listMove
+import com.multiapp.ui.appear
+import com.multiapp.ui.anz
+
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.CreateNewFolder
 
 import androidx.compose.material.icons.rounded.Pause
@@ -56,6 +87,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
@@ -66,10 +98,15 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.SortByAlpha
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -144,6 +181,8 @@ private const val F_IMPORTANT = "Wichtig"
 private const val F_PLANNED = "Geplant"
 private const val F_ALL = "Alle"
 private const val F_HABITS = "Gewohnheiten"
+/** filter key of an own view (features 10C) */
+private const val VIEW = "view:"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -162,7 +201,11 @@ fun TasksScreen(nav: Nav) {
     var renameList by remember { mutableStateOf<String?>(null) }
     // list colour/emoji and groups (picked 5B)
     var styleList by remember { mutableStateOf<String?>(null) }
+    // task lists from templates with dates (picked together 16C)
+    var tplList by remember { mutableStateOf(false) }
+    var saveTpl by remember { mutableStateOf<String?>(null) }
     var groupList by remember { mutableStateOf<String?>(null) }
+    var linkList by remember { mutableStateOf<String?>(null) }
     var groupMenu by remember { mutableStateOf<String?>(null) }
     var renameGroup by remember { mutableStateOf<String?>(null) }
     var openGroups by remember { mutableStateOf(setOf<String>()) }
@@ -170,8 +213,11 @@ fun TasksScreen(nav: Nav) {
     var newGroup by remember { mutableStateOf(false) }
 
     var importText by remember { mutableStateOf<String?>(null) }
+    var importDated by remember { mutableStateOf(false) }
     var foreign by remember { mutableStateOf(false) }
     if (foreign) ForeignImportDialog(onDismiss = { foreign = false })
+    // picked 18B: Statistik per week, month and year
+    var stats by remember { mutableStateOf(false) }
     var suggest by remember { mutableStateOf(false) }
     var trashView by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
@@ -191,15 +237,24 @@ fun TasksScreen(nav: Nav) {
     LaunchedEffect(nav.pending) {
         val a = nav.takeFor(Mod.AUFGABEN) ?: return@LaunchedEffect
         if (a == "new") adding = true
+        // the + of a list widget (features 1A): a new task in that list
+        if (a?.startsWith("newin:") == true) { a.removePrefix("newin:").takeIf { it in TaskListMeta.all() }?.let { filter = it }; adding = true }
         if (a?.startsWith("import:") == true) importText = a.removePrefix("import:")
+        // picked together 2A: lines of a note or a photo's text; dates in the lines become due dates
+        if (a?.startsWith("convert:") == true) { importDated = true; importText = a.removePrefix("convert:") }
         if (a?.startsWith("open:") == true) { openId = a.removePrefix("open:").toLongOrNull(); leaveOnClose = true }
         if (a == "plan") { filter = F_MYDAY; suggest = true }
         if (a == "habits") filter = F_HABITS
+        // a linked list (Zusammenspiel 14A)
+        if (a?.startsWith("list:") == true) a.removePrefix("list:").takeIf { it in TaskListMeta.all() }?.let { filter = it }
     }
 
     openId?.let { id ->
         val t = Store.tasks.firstOrNull { it.id == id }
-        if (t != null) { TaskDetail(t, nav, onDeleted = { justDeleted = it }) { openId = null; if (leaveOnClose) { leaveOnClose = false; nav.back() } }; return }
+        if (t != null) {
+            Box(Modifier.fillMaxSize().appear()) { TaskDetail(t, nav, onDeleted = { justDeleted = it }) { openId = null; if (leaveOnClose) { leaveOnClose = false; nav.back() } } }
+            return
+        }
     }
 
     // the tasks' own Papierkorb, shown like every bin (picked 4A–6A)
@@ -224,7 +279,10 @@ fun TasksScreen(nav: Nav) {
             F_IMPORTANT -> t.important
             F_PLANNED -> t.due != null
             F_ALL -> true
-            else -> t.list == filter
+            // @tag chips and own views (features 10C)
+            else -> if (filter.startsWith("@")) filter.drop(1) in t.tags
+                else if (filter.startsWith(VIEW)) com.multiapp.data.TaskMore.views.firstOrNull { it.name == filter.removePrefix(VIEW) }?.matches(t, today) == true
+                else t.list == filter
         }
     }
     val sortMode = Store.prefs.taskSort[filter] ?: 0
@@ -234,6 +292,8 @@ fun TasksScreen(nav: Nav) {
         3 -> compareByDescending<Task> { it.created }
         4 -> compareBy<Task> { it.created }
         5 -> compareBy<Task>({ it.order ?: Long.MAX_VALUE }, { it.created })
+        // features 10C: high first, then by due date
+        6 -> compareBy<Task>({ -it.prio }, { it.due ?: Long.MAX_VALUE }, { it.created })
         else -> compareBy<Task>({ !it.important }, { it.due ?: Long.MAX_VALUE }, { it.created })
     })
     var sortMenu by remember { mutableStateOf(false) }
@@ -244,8 +304,12 @@ fun TasksScreen(nav: Nav) {
     BackHandler(enabled = arrangeTasks) { arrangeTasks = false }
     LaunchedEffect(filter) { arrangeTasks = false }
     val done = Store.tasks.filter { it.done && matches(it) }.sortedByDescending { it.doneAt ?: 0 }
-    val ownList = filter !in listOf(F_MYDAY, F_IMPORTANT, F_PLANNED, F_ALL, F_HABITS)
+    val ownList = filter !in listOf(F_MYDAY, F_IMPORTANT, F_PLANNED, F_ALL, F_HABITS) && !filter.startsWith("@") && !filter.startsWith(VIEW)
+    var newView by remember { mutableStateOf(false) }
+    var viewMenu by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { com.multiapp.data.TaskMore.ensure(ctx) }
     val habits = filter == F_HABITS
+    if (stats) StatsDialog(habits) { stats = false }
     var habitEdit by remember { mutableStateOf<com.multiapp.data.Habit?>(null) }
 
     if (picked.isNotEmpty() && picked.any { id -> Store.tasks.none { it.id == id } }) picked = picked.filter { id -> Store.tasks.any { it.id == id } }.toSet()
@@ -263,7 +327,7 @@ fun TasksScreen(nav: Nav) {
                     com.multiapp.ui.SelAction(if (allPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (allPaused) "Fortsetzen" else "Pausieren", key = "pause") {
                         hs.forEach { com.multiapp.data.Habits.upsert(ctx, it.withPause(!allPaused)) }; HabitSel.picked = emptySet()
                     },
-                ), title = hs.singleOrNull()?.name ?: "${hs.size} Gewohnheiten", kind = "habits")
+                ), title = hs.singleOrNull()?.name ?: "${anz(hs.size, "Gewohnheit")}", kind = "habits")
             } else if (picked.isNotEmpty()) {
                 val allDone = pickedTasks.all { it.done }
                 val allDay = pickedTasks.all { it.inMyDay }
@@ -277,7 +341,7 @@ fun TasksScreen(nav: Nav) {
                     com.multiapp.ui.SelAction(Icons.Rounded.LightMode, if (allDay) "Aus Mein Tag" else "Mein Tag", key = "myday") {
                         updAll { it.copy(myDay = if (allDay) null else today) }
                     },
-                ), title = pickedTasks.singleOrNull()?.title ?: "${pickedTasks.size} Aufgaben", kind = "tasks")
+                ), title = pickedTasks.singleOrNull()?.title ?: "${anz(pickedTasks.size, "Aufgabe")}", kind = "tasks")
             }
         },
         topBar = {
@@ -305,7 +369,7 @@ fun TasksScreen(nav: Nav) {
                     val gone = pickedTasks
                     gone.forEach { Reminders.cancel(ctx, it); Store.deleteTask(it.id) }
                     picked = emptySet()
-                    com.multiapp.ui.Undo.show(if (gone.size == 1) "In den Papierkorb gelegt" else "${gone.size} Aufgaben in den Papierkorb gelegt") {
+                    com.multiapp.ui.Undo.show(if (gone.size == 1) "In den Papierkorb gelegt" else "${anz(gone.size, "Aufgabe")} in den Papierkorb gelegt") {
                         gone.forEach { Store.restoreTask(it.id); Reminders.schedule(ctx, it) }
                     }
                 },
@@ -325,6 +389,7 @@ fun TasksScreen(nav: Nav) {
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, text = { Text("Aus Text importieren") }, onClick = { menu = false; importText = "" })
                     if (!habits) DropdownMenuItem(text = { Text("Sortieren …") }, leadingIcon = { Icon(Icons.Rounded.SwapVert, null) }, onClick = { menu = false; sortMenu = true })
+                    if (!habits) DropdownMenuItem(text = { Text("Eigene Ansicht …") }, leadingIcon = { Icon(Icons.Rounded.FilterList, null) }, onClick = { menu = false; newView = true })
                     if (!habits && open.isNotEmpty()) DropdownMenuItem(text = { Text("Liste als Text teilen") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = {
                         menu = false
                         val txt = filter + "\n" + open.joinToString("\n") { "☐ " + it.title + (it.dueDate?.let { d -> " (" + relDay(d) + ")" } ?: "") } +
@@ -332,6 +397,7 @@ fun TasksScreen(nav: Nav) {
                         runCatching { ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
                             .putExtra(android.content.Intent.EXTRA_TEXT, txt), "Liste teilen")) }
                     })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.BarChart, null) }, text = { Text("Statistik") }, onClick = { menu = false; stats = true })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.MoveToInbox, null) }, text = { Text("Aus anderer App übernehmen …") }, onClick = { menu = false; foreign = true })
                     // all finished tasks shown here at once into the Papierkorb, with "Rückgängig"
                     if (done.isNotEmpty())
@@ -352,8 +418,8 @@ fun TasksScreen(nav: Nav) {
         },
         floatingActionButton = {
             if (picked.isNotEmpty() || (habits && HabitSel.on)) Unit
-            else if (habits) ExtendedFloatingActionButton(onClick = { habitEdit = com.multiapp.data.Habit(name = "") }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Gewohnheit") })
-            else ExtendedFloatingActionButton(onClick = { adding = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Aufgabe") })
+            else if (habits) com.multiapp.ui.AddFab("Gewohnheit", { habitEdit = com.multiapp.data.Habit(name = "") })
+            else com.multiapp.ui.AddFab("Aufgabe", { adding = true })
         },
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
     ) { pad ->
@@ -428,6 +494,8 @@ fun TasksScreen(nav: Nav) {
                                     if (n != Task.DEFAULT_LIST) DropdownMenuItem(text = { Text("Umbenennen") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { listMenu = null; renameList = n })
                                     DropdownMenuItem(text = { Text("Farbe und Symbol …") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) }, onClick = { listMenu = null; styleList = n })
                                     DropdownMenuItem(text = { Text("In Gruppe …") }, leadingIcon = { Icon(Icons.Rounded.Folder, null) }, onClick = { listMenu = null; groupList = n })
+                                    DropdownMenuItem(text = { Text("Als Vorlage speichern") }, leadingIcon = { Icon(Icons.Rounded.BookmarkAdd, null) }, onClick = { listMenu = null; saveTpl = n })
+                                    DropdownMenuItem(text = { Text("Verknüpfungen …") }, leadingIcon = { Icon(Icons.Rounded.Link, null) }, onClick = { listMenu = null; linkList = n })
                                     if (n != Task.DEFAULT_LIST) DropdownMenuItem(text = { Text("Liste löschen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { listMenu = null; listAsk = n })
                                 }
                             }) { filter = n }
@@ -438,15 +506,46 @@ fun TasksScreen(nav: Nav) {
                         DropdownMenu(addMenu, { addMenu = false }) {
                             DropdownMenuItem(text = { Text("Neue Liste") }, leadingIcon = { Icon(Icons.Rounded.Add, null) }, onClick = { addMenu = false; newList = true })
                             DropdownMenuItem(text = { Text("Neue Gruppe") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) }, onClick = { addMenu = false; newGroup = true })
+                            DropdownMenuItem(text = { Text("Liste aus Vorlage …") }, leadingIcon = { Icon(Icons.Rounded.Bookmarks, null) }, onClick = { addMenu = false; tplList = true })
                         }
                     }) { newList = true }
+                }
+            }
+            // @tags and own views (features 10C): one more row, only when there are some
+            val tagList = com.multiapp.data.TaskTags.all()
+            val views = com.multiapp.data.TaskMore.views
+            if (!habits && com.multiapp.data.TaskMore.tagChips && (tagList.isNotEmpty() || views.isNotEmpty())) {
+                LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(views, key = { "v:" + it.name }) { v ->
+                        val key = VIEW + v.name
+                        val c = Store.tasks.count { !it.done && v.matches(it, today) }
+                        com.multiapp.ui.LongChip(filter == key, if (c > 0) "${v.name} · $c" else v.name, leading = Icons.Rounded.FilterList,
+                            onLong = { viewMenu = v.name }, menu = {
+                                DropdownMenu(viewMenu == v.name, { viewMenu = null }) {
+                                    DropdownMenuItem(text = { Text("Ansicht löschen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = {
+                                        viewMenu = null
+                                        com.multiapp.data.TaskMore.removeView(v.name)
+                                        if (filter == key) filter = F_MYDAY
+                                        com.multiapp.ui.Undo.show("Ansicht „${v.name}“ gelöscht") { com.multiapp.data.TaskMore.addView(v) }
+                                    })
+                                }
+                            }) { filter = key }
+                    }
+                    items(tagList, key = { "t:$it" }) { tg ->
+                        val key = "@$tg"
+                        val c = Store.tasks.count { !it.done && tg in it.tags }
+                        FilterChip(filter == key, { filter = if (filter == key) F_ALL else key }, label = { Text(if (c > 0) "@$tg · $c" else "@$tg") })
+                    }
+                    item {
+                        com.multiapp.ui.LongChip(false, "Ansicht", leading = Icons.Rounded.Add, onLong = { newView = true }) { newView = true }
+                    }
                 }
             }
             if (habits) HabitsPane(Modifier.weight(1f)) { habitEdit = it }
             else LazyColumn(Modifier.weight(1f).reorderViewport(taskOrder), state = taskListState, contentPadding = PaddingValues(bottom = 96.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 4.dp)) {
-                        Text(filter, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                        Text(filter.removePrefix(VIEW), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.weight(1f))
                         if (sortMode == 5 && open.size > 1 && picked.isEmpty())
                             Text(if (arrangeTasks) "Fertig" else "Reihenfolge ändern", Modifier.clickable { arrangeTasks = !arrangeTasks }.padding(horizontal = 8.dp),
@@ -472,16 +571,16 @@ fun TasksScreen(nav: Nav) {
                             }
                         }
                     }
-                } else items(open, key = { it.id }) { t -> TaskRow(t, filter, t.id in picked, picked.isNotEmpty(), { toggle(t) }) { if (picked.isNotEmpty()) toggle(t) else openId = t.id } }
+                } else items(open, key = { it.id }) { t -> TaskRow(t, filter, t.id in picked, picked.isNotEmpty(), { toggle(t) }, Modifier.listMove(this)) { if (picked.isNotEmpty()) toggle(t) else openId = t.id } }
                 if (done.isNotEmpty() && !arrangeTasks) {
                     item {
                         Row(Modifier.fillMaxWidth().clickable { showDone = !showDone }.padding(horizontal = 20.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Icon(if (showDone) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
-                            Text("Erledigt (${done.size})", Modifier.padding(start = 8.dp), fontWeight = FontWeight.Medium)
+                            Text("Erledigt (${done.size})", Modifier.padding(start = 8.dp).semantics { heading() }, fontWeight = FontWeight.Medium)
                         }
                     }
-                    if (showDone) items(done, key = { it.id }) { t -> TaskRow(t, filter, t.id in picked, picked.isNotEmpty(), { toggle(t) }) { if (picked.isNotEmpty()) toggle(t) else openId = t.id } }
+                    if (showDone) items(done, key = { it.id }) { t -> TaskRow(t, filter, t.id in picked, picked.isNotEmpty(), { toggle(t) }, Modifier.listMove(this)) { if (picked.isNotEmpty()) toggle(t) else openId = t.id } }
                 }
             }
         }
@@ -491,43 +590,26 @@ fun TasksScreen(nav: Nav) {
     if (pickDate) com.multiapp.ui.DatePick(pickedTasks.firstOrNull()?.dueDate, { pickDate = false }) { d ->
         pickDate = false; updAll { it.copy(due = d.toEpochDay()) }
     }
-    if (pickList) AlertDialog(
-        onDismissRequest = { pickList = false },
-        title = { Text("In Liste verschieben") },
-        text = {
-            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                TaskListMeta.grouped().forEach { (g, lists) ->
-                    if (g != null && lists.isNotEmpty()) Text(g, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    lists.forEach { l ->
-                        Row(Modifier.fillMaxWidth().clickable { pickList = false; updAll { it.copy(list = l) } }.padding(vertical = 10.dp, horizontal = if (g != null) 8.dp else 0.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(pickedTasks.isNotEmpty() && pickedTasks.all { it.list == l }, null)
-                            Text(TaskListMeta.label(l), Modifier.padding(start = 8.dp))
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { pickList = false }) { Text("Abbrechen") } },
-    )
-    if (sortMenu) AlertDialog(
-        onDismissRequest = { sortMenu = false },
-        title = { Text("„$filter“ sortieren") },
-        text = {
-            Column {
-                listOf("Wichtige, dann nach Fälligkeit", "Nach Fälligkeit", "Alphabetisch", "Neueste zuerst", "Älteste zuerst", "Eigene Reihenfolge").forEachIndexed { i, l ->
-                    Row(Modifier.fillMaxWidth().clickable {
-                        Store.prefs = Store.prefs.copy(taskSort = Store.prefs.taskSort + (filter to i)); Store.save(); sortMenu = false
-                    }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(sortMode == i, null)
-                        Text(l, Modifier.padding(start = 8.dp))
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { sortMenu = false }) { Text("Schließen") } },
-    )
+    if (pickList) {
+        // one choice sheet (picked 5A): the list the selected tasks are in is ticked
+        val now = pickedTasks.map { it.list }.distinct().singleOrNull()
+        com.multiapp.ui.ChoiceSheet("In Liste verschieben",
+            TaskListMeta.grouped().flatMap { (g, lists) -> lists.mapIndexed { i, l ->
+                com.multiapp.ui.Choice(l, TaskListMeta.label(l), Icons.Rounded.Checklist, header = if (i == 0) g else null) } },
+            now, onDismiss = { pickList = false }) { l -> updAll { it.copy(list = l) } }
+    }
+    if (sortMenu) com.multiapp.ui.ChoiceSheet("„$filter“ sortieren",
+        listOf("Wichtige, dann nach Fälligkeit" to Icons.Rounded.Star, "Nach Fälligkeit" to Icons.Rounded.Event, "Alphabetisch" to Icons.Rounded.SortByAlpha,
+            "Neueste zuerst" to Icons.Rounded.ArrowDownward, "Älteste zuerst" to Icons.Rounded.ArrowUpward, "Eigene Reihenfolge" to Icons.Rounded.DragIndicator,
+            "Nach Priorität" to Icons.Rounded.Flag)
+            .mapIndexed { i, (l, ic) -> com.multiapp.ui.Choice(i, l, ic) },
+        sortMode, onDismiss = { sortMenu = false }) { i ->
+        Store.prefs = Store.prefs.copy(taskSort = Store.prefs.taskSort + (filter to i)); Store.save()
+    }
     habitEdit?.let { h -> HabitDialog(h) { habitEdit = null } }
+    if (newView) NewTaskViewDialog(filter.takeIf { it.startsWith("@") }?.drop(1), onDismiss = { newView = false }) { v ->
+        newView = false; com.multiapp.data.TaskMore.addView(v); filter = VIEW + v.name
+    }
     if (suggest) SuggestSheet { suggest = false }
     if (newList) NameDialog("Neue Liste", "") { name ->
         newList = false
@@ -538,16 +620,16 @@ fun TasksScreen(nav: Nav) {
         } else if (!n.isNullOrBlank() && n in Store.taskLists) filter = n
     }
     importText?.let { t ->
-        TaskImportDialog(t, if (ownList) filter else Task.DEFAULT_LIST, onDismiss = { importText = null }) { l -> importText = null; filter = l }
+        TaskImportDialog(t, if (ownList) filter else Task.DEFAULT_LIST, dates = importDated, onDismiss = { importText = null; importDated = false }) { l -> importText = null; importDated = false; filter = l }
     }
     habitAsk?.let { gone ->
-        com.multiapp.ui.ConfirmDialog(if (gone.size == 1) "Gewohnheit löschen?" else "${gone.size} Gewohnheiten löschen?",
+        com.multiapp.ui.ConfirmDialog(if (gone.size == 1) "Gewohnheit löschen?" else "${anz(gone.size, "Gewohnheit")} löschen?",
             (if (gone.size == 1) "„${gone[0].name}“ und alle abgehakten Tage werden" else "Sie und alle abgehakten Tage werden") +
                 " gelöscht. Für Gewohnheiten gibt es keinen Papierkorb.", onDismiss = { habitAsk = null }) {
             habitAsk = null
             gone.forEach { com.multiapp.data.Habits.delete(ctx, it.id) }
             HabitSel.picked = emptySet()
-            com.multiapp.ui.Undo.show(if (gone.size == 1) "Gewohnheit gelöscht" else "${gone.size} Gewohnheiten gelöscht") {
+            com.multiapp.ui.Undo.show(if (gone.size == 1) "Gewohnheit gelöscht" else "${anz(gone.size, "Gewohnheit")} gelöscht") {
                 gone.forEach { com.multiapp.data.Habits.upsert(ctx, it) }
             }
         }
@@ -556,7 +638,7 @@ fun TasksScreen(nav: Nav) {
     listAsk?.let { l ->
         val n = Store.tasks.count { it.list == l }
         com.multiapp.ui.ConfirmDialog("Liste „$l“ löschen?",
-            if (n == 0) "Die Liste ist leer." else if (n == 1) "Die Liste und ihre Aufgabe werden gelöscht." else "Die Liste und ihre $n Aufgaben werden gelöscht.",
+            if (n == 0) "Die Liste ist leer." else if (n == 1) "Die Liste und ihre Aufgabe werden gelöscht." else "Die Liste und ihre ${anz(n, "Aufgabe")} werden gelöscht.",
             onDismiss = { listAsk = null }) { listAsk = null; delList = l }
     }
     delList?.let { l ->
@@ -583,12 +665,16 @@ fun TasksScreen(nav: Nav) {
                 Store.tasks.filter { it.list == old }.forEach { Store.upsertTask(it.copy(list = n)) }
                 val i = Store.taskLists.indexOf(old); if (i >= 0) Store.taskLists[i] = n
                 TaskListMeta.rename(old, n)
+                com.multiapp.data.Links.rekey(ctx, com.multiapp.data.Links.Kind.LIST, old, n, n)
                 Store.save(); if (filter == old) filter = n
             }
         }
     }
     styleList?.let { l -> ListStyleDialog(l) { styleList = null } }
+    if (tplList) ListFromTemplateDialog(onDismiss = { tplList = false }) { name -> filter = name }
+    saveTpl?.let { l -> SaveListTemplateDialog(l) { saveTpl = null } }
     groupList?.let { l -> ListGroupDialog(l) { groupList = null } }
+    linkList?.let { l -> LinksSheet(com.multiapp.data.Links.End.list(l), nav) { linkList = null } }
     renameGroup?.let { old ->
         NameDialog("Gruppe umbenennen", old) { name ->
             renameGroup = null
@@ -613,8 +699,8 @@ private fun swipeIcon(a: String) = when (a) {
     "done" -> Icons.Rounded.TaskAlt; "important" -> Icons.Rounded.Star; "myday" -> Icons.Rounded.LightMode; else -> Icons.Rounded.Delete
 }
 
-private fun swipeColor(a: String) = when (a) {
-    "done" -> Color(0xFF2E7D5B); "important" -> Color(0xFFB8860B); "myday" -> Color(0xFF3F6FD8); else -> Color(0xFFB3261E)
+private fun swipeStatus(a: String) = when (a) {
+    "done" -> com.multiapp.ui.Status.GUT; "important" -> com.multiapp.ui.Status.ACHTUNG; "myday" -> com.multiapp.ui.Status.INFO; else -> com.multiapp.ui.Status.FEHLER
 }
 
 /** Runs a swipe action on [t]; deleting shows „Rückgängig“. */
@@ -636,7 +722,7 @@ private fun swipeDo(ctx: android.content.Context, a: String, t: Task) {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boolean, onLong: () -> Unit, onOpen: () -> Unit) {
+private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boolean, onLong: () -> Unit, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val ctx = LocalContext.current
     val right = Store.prefs.taskSwipeRight
     val left = Store.prefs.taskSwipeLeft
@@ -652,41 +738,75 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
         }
         false
     })
+    // ticked: the title strikes through first (200 ms), then the task moves to "Erledigt"
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var ticking by remember(t.id) { mutableStateOf(false) }
+    val shownDone = t.done || ticking
+    val strike by androidx.compose.animation.core.animateFloatAsState(if (shownDone) 1f else 0f,
+        com.multiapp.ui.motionSpec(200), label = "strike")
+    fun toggle() {
+        val n = t.copy(done = !t.done, doneAt = System.currentTimeMillis())
+        fun commit() {
+            Store.upsertTask(n); Reminders.schedule(ctx, n)
+            if (n.done) { com.multiapp.data.Feel.tick(ctx); if (Store.tasks.none { !it.done && it.list == n.list }) com.multiapp.data.Feel.celebrate() }
+        }
+        val wait = com.multiapp.ui.Motion.ms(ctx, 200)
+        if (n.done && wait > 0) { ticking = true; scope.launch { kotlinx.coroutines.delay(wait.toLong()); ticking = false; commit() } } else commit()
+    }
+    val due = t.dueDate?.let { if (t.overdue) "überfällig, ${relDay(it)}" else "fällig ${relDay(it)}" }
+    val spoken = listOfNotNull(t.plainTitle, if (t.done) "erledigt" else "nicht erledigt", if (t.important) "wichtig" else null,
+        PRIO_NAMES.getOrNull(t.prio)?.takeIf { t.prio > 0 }?.let { "Priorität $it" }, t.tags.takeIf { it.isNotEmpty() }?.joinToString(" ") { "@$it" }, due,
+        t.reminder?.let { "Erinnerung ${millisToTime(it).de()}" }, if (filter != t.list) "Liste ${t.list}" else null).joinToString(", ")
     androidx.compose.material3.SwipeToDismissBox(
         state = state,
         enableDismissFromStartToEnd = !selecting && right != "none",
         enableDismissFromEndToStart = !selecting && left != "none",
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+        modifier = modifier.thingOuter(),
         backgroundContent = {
             val toRight = state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd
             val a = if (toRight) right else left
             if (state.dismissDirection != androidx.compose.material3.SwipeToDismissBoxValue.Settled) Row(
-                Modifier.fillMaxSize().clip(rs(14)).background(swipeColor(a)).padding(horizontal = 20.dp),
+                Modifier.fillMaxSize().clip(thingShape()).background(swipeStatus(a).bg()).padding(horizontal = 20.dp),
                 horizontalArrangement = if (toRight) Arrangement.Start else Arrangement.End, verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(swipeIcon(a), null, tint = Color.White)
-                Text(SWIPE_ACTIONS.firstOrNull { it.first == a }?.second.orEmpty(), color = Color.White, fontWeight = FontWeight.Medium,
+                Icon(swipeIcon(a), null, tint = swipeStatus(a).on())
+                Text(SWIPE_ACTIONS.firstOrNull { it.first == a }?.second.orEmpty(), color = swipeStatus(a).on(), fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(start = 8.dp))
             }
         },
     ) {
-    Surface(
-        shape = rs(14), color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.fillMaxWidth().clip(rs(14))
-            .combinedClickable(onClick = onOpen, onLongClick = onLong),
+    ThingSurface(
+        selected,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else if (listCards()) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.background,
+        modifier = Modifier.combinedClickable(onClick = onOpen, onLongClick = onLong)
+            // TalkBack reads the row as one ("Milch kaufen, nicht erledigt, fällig morgen") and offers the actions
+            .clearAndSetSemantics {
+                contentDescription = spoken
+                onClick("Öffnen") { onOpen(); true }
+                onLongClick("Auswählen") { onLong(); true }
+                customActions = listOf(
+                    CustomAccessibilityAction(if (t.done) "Nicht erledigt" else "Erledigt") { toggle(); true },
+                    CustomAccessibilityAction(if (t.important) "Nicht mehr wichtig" else "Wichtig") { swipeDo(ctx, "important", t); true },
+                    CustomAccessibilityAction("Verschieben …") { onLong(); true },
+                    CustomAccessibilityAction("In den Papierkorb") { swipeDo(ctx, "trash", t); true },
+                )
+            },
     ) {
         Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundCheck(t.done) {
-                val n = t.copy(done = !t.done, doneAt = System.currentTimeMillis())
-                Store.upsertTask(n); Reminders.schedule(ctx, n)
-                if (n.done) { com.multiapp.data.Feel.tick(ctx); if (Store.tasks.none { !it.done && it.list == n.list }) com.multiapp.data.Feel.celebrate() }
-            }
+            PrioCheck(shownDone, t.prio) { toggle() }
             Column(Modifier.weight(1f).padding(vertical = 10.dp, horizontal = 0.dp).padding(end = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Wichtig: a small yellow star before the title, also while selecting (picked 9A; no star button on the row, 14A)
                     if (t.important) Icon(Icons.Rounded.Star, "Wichtig", Modifier.padding(end = 4.dp).size(17.dp), tint = Color(0xFFF6C344))
-                    Text(t.title, textDecoration = if (t.done) TextDecoration.LineThrough else null,
-                        color = if (t.done) MaterialTheme.colorScheme.outline else Color.Unspecified)
+                    val lineColor = MaterialTheme.colorScheme.outline
+                    Text(t.plainTitle, textDecoration = if (t.done && strike >= .999f) TextDecoration.LineThrough else null,
+                        color = if (shownDone) MaterialTheme.colorScheme.outline else Color.Unspecified,
+                        modifier = Modifier.drawWithContent {
+                            drawContent()
+                            // the strike line grows from left to right while the tick happens
+                            if (strike > 0.001f && !(t.done && strike >= .999f)) drawLine(lineColor,
+                                androidx.compose.ui.geometry.Offset(0f, size.height / 2), androidx.compose.ui.geometry.Offset(size.width * strike, size.height / 2), 1.5.dp.toPx())
+                        })
                 }
                 val parts = buildList {
                     if (filter != t.list) add(t.list)
@@ -694,6 +814,10 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
                     t.dueDate?.let { add(if (t.overdue) "Überfällig, ${relDay(it)}" else relDay(it)) }
                     t.reminder?.let { add("Erinnerung ${millisToTime(it).de()}") }
                     com.multiapp.data.RepeatRule.labelOf(t.repeat)?.let { add(it) }
+                }
+                // @tags as small chips under the title (features 10C)
+                if (t.tags.isNotEmpty()) Row(Modifier.padding(top = 2.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    t.tags.take(4).forEach { tg -> TagPill(tg) }
                 }
                 if (parts.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (t.steps.isNotEmpty()) Icon(Icons.Rounded.AccountTree, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -718,6 +842,10 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
     var due by remember { mutableStateOf<LocalDate?>(if (filter == F_PLANNED) LocalDate.now() else null) }
     val baseList = if (filter in Store.taskLists || filter == Task.DEFAULT_LIST) filter else Task.DEFAULT_LIST
     var pickDate by remember { mutableStateOf(false) }
+    // features 10C: priority chip, and the @tag of the tag chip that is open
+    var prio by remember { mutableStateOf(0) }
+    val tagOfView = filter.takeIf { it.startsWith("@") }?.drop(1)
+    fun withTag(s: String) = if (tagOfView != null && tagOfView !in com.multiapp.data.TaskTags.of(s)) "$s @$tagOfView" else s
     val mode = Store.prefs.dateParse
     /** words the user wants to keep as typed (tapped ✕ on a chip) */
     var keepWords by remember { mutableStateOf(false) }
@@ -731,9 +859,9 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
         // several lines pasted at once: every line becomes a task
         val lines = title.lines().map { it.trim().trimStart('-', '*', '•', '–').trim() }.filter { it.isNotBlank() }
         if (lines.size > 1) {
-            lines.forEach { l -> Store.upsertTask(Task(title = l, list = baseList, important = important,
-                myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = due?.toEpochDay())) }
-            com.multiapp.ui.toast(ctx, "${lines.size} Aufgaben angelegt")
+            lines.forEach { l -> Store.upsertTask(Task(title = withTag(l), list = baseList, important = important,
+                myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = due?.toEpochDay(), prio = prio)) }
+            com.multiapp.ui.toast(ctx, "${anz(lines.size, "Aufgabe")} angelegt")
             title = ""; keepWords = false; accepted = false
             return
         }
@@ -742,19 +870,24 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
         if (p?.list != null && p.list != Task.DEFAULT_LIST && p.list !in Store.taskLists) { Store.taskLists.add(p.list); Store.save() }
         val d = p?.date ?: due
         val rem = p?.time?.let { (d ?: LocalDate.now()).atTime(it).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
-        val t = Task(title = (p?.title ?: title).trim(), list = list, important = important || p?.important == true,
-            myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = d?.toEpochDay(), reminder = rem)
+        val t = Task(title = withTag((p?.title ?: title).trim()), list = list, important = important || p?.important == true,
+            myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = d?.toEpochDay(), reminder = rem, prio = prio)
         Store.upsertTask(t)
         if (rem != null) Reminders.schedule(ctx, t)
         title = ""; keepWords = false; accepted = false
     }
     val hiColor = MaterialTheme.colorScheme.secondaryContainer
     val hiText = MaterialTheme.colorScheme.onSecondaryContainer
-    val visual = remember(parsed, use, hiColor) {
+    val tagColor = MaterialTheme.colorScheme.primary
+    val visual = remember(parsed, use, hiColor, tagColor) {
         androidx.compose.ui.text.input.VisualTransformation { t ->
             val b = androidx.compose.ui.text.AnnotatedString.Builder(t.text)
             if (use) parsed.spans.forEach { r ->
                 if (r.last < t.text.length) b.addStyle(androidx.compose.ui.text.SpanStyle(background = hiColor, color = hiText), r.first, r.last + 1)
+            }
+            // @tags show in the accent colour while typing (features 10C)
+            com.multiapp.data.TaskTags.spans(t.text).forEach { r ->
+                if (r.last < t.text.length) b.addStyle(androidx.compose.ui.text.SpanStyle(color = tagColor, fontWeight = FontWeight.Medium), r.first, r.last + 1)
             }
             androidx.compose.ui.text.input.TransformedText(b.toAnnotatedString(), androidx.compose.ui.text.input.OffsetMapping.Identity)
         }
@@ -791,7 +924,13 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
                 FilterChip(important, { important = !important }, label = { Text("Wichtig") }, leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(18.dp)) })
                 FilterChip(due != null, { if (due != null) due = null else pickDate = true },
                     label = { Text(due?.let { relDay(it) } ?: "Fällig") }, leadingIcon = { Icon(Icons.Rounded.Event, null, Modifier.size(18.dp)) })
+                // tap: Hoch → Mittel → Niedrig → none (features 10C)
+                FilterChip(prio > 0, { prio = when (prio) { 0 -> 3; 3 -> 2; 2 -> 1; else -> 0 } },
+                    label = { Text(if (prio > 0) PRIO_NAMES[prio] else "Priorität") },
+                    leadingIcon = { Icon(Icons.Rounded.Flag, null, Modifier.size(18.dp), tint = if (prio > 0) prioColor(prio) else androidx.compose.material3.LocalContentColor.current) })
             }
+            if (com.multiapp.data.TaskTags.all().isEmpty()) Text("Tipp: @wort im Titel wird zum Schlagwort, z. B. „Druckerpapier @büro“.", Modifier.padding(top = 6.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { add(); onDone() }) { Text("Fertig") }
                 TextButton(onClick = { add() }, enabled = title.isNotBlank()) { Text("Hinzufügen") }
@@ -815,7 +954,8 @@ private fun SuggestSheet(onDone: () -> Unit) {
                 if (y.isNotEmpty() || o.isNotEmpty()) TextButton(onClick = { Reminders.takeOver() }) { Text("Alle übernehmen") }
             }
             if (y.isEmpty() && o.isEmpty() && soon.isEmpty())
-                Text("Keine Vorschläge. Alles erledigt oder geplant.", Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                com.multiapp.ui.EmptyState(Icons.Rounded.TaskAlt, MaterialTheme.colorScheme.tertiary, "Keine Vorschläge",
+                    "Alles erledigt oder geplant.", Modifier.padding(vertical = 12.dp), size = com.multiapp.ui.EmptySize.SECTION)
             listOf("Von gestern" to y, "Überfällig" to o, "Bald fällig" to soon).forEach { (h, l) ->
                 if (l.isEmpty()) return@forEach
                 Text(h, Modifier.padding(top = 14.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
@@ -944,6 +1084,7 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
         onDispose { owner.lifecycle.removeObserver(obs); persist() }
     }
     var repeatMenu by remember { mutableStateOf(false) }
+    var prioMenu by remember { mutableStateOf(false) }
     var customRepeat by remember { mutableStateOf(false) }
     BackHandler { close() }
     // steps: which one is being edited, and the ⠿ order mode
@@ -955,6 +1096,12 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
 
     Scaffold(topBar = {
         ModuleTopBar(t.list, nav, onBack = { close() }) {
+            // picked together 2A: a slot in the calendar for this task (on its due day, else today)
+            IconButton(onClick = {
+                persist()
+                com.multiapp.data.EventDraft.pending = com.multiapp.data.Convert.eventFromTask(cur())
+                nav.jump(Mod.KALENDER, "draft")
+            }) { Icon(Icons.Rounded.EditCalendar, "Im Kalender einplanen") }
             IconButton(onClick = {
                 // deleted at once; the list shows "Rückgängig", and it stays 7 days in the task Papierkorb
                 val c = cur(); gone = true; com.multiapp.data.Feel.tick(ctx); Reminders.cancel(ctx, c); Store.deleteTask(c.id); onDeleted(c); onClose()
@@ -962,103 +1109,141 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
         }
     }) { pad ->
         val stepScroll = rememberScrollState()
-        Column(Modifier.padding(pad).fillMaxSize().reorderViewport(stepOrder).verticalScroll(stepScroll).padding(horizontal = 12.dp).imePadding()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundCheck(t.done) { if (!t.done) com.multiapp.data.Feel.tick(ctx); upd(t.copy(done = !t.done, doneAt = System.currentTimeMillis())) }
-                TextField(title, { title = it }, Modifier.weight(1f), textStyle = MaterialTheme.typography.titleLarge, colors = clearColors())
-                IconButton(onClick = { upd(t.copy(important = !t.important)) }) {
-                    Icon(if (t.important) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Wichtig",
-                        tint = if (t.important) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+        Column(Modifier.padding(pad).fillMaxSize().reorderViewport(stepOrder).verticalScroll(stepScroll).padding(horizontal = 12.dp).imePadding(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // picked 6A: three cards. 1) title with steps
+            DetailCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PrioCheck(t.done, t.prio, size = 28.dp) { if (!t.done) com.multiapp.data.Feel.tick(ctx); upd(t.copy(done = !t.done, doneAt = System.currentTimeMillis())) }
+                    TextField(title, { title = it }, Modifier.weight(1f), textStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp), colors = clearColors())
+                    IconButton(onClick = { upd(t.copy(important = !t.important)) }) {
+                        Icon(if (t.important) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Wichtig",
+                            tint = if (t.important) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                    }
                 }
-            }
-            // tap a step to change its text; long-press shows ⠿ to drag steps into another order
-            Column(Modifier.reorderArea(stepOrder, arrangeSteps, stepScroll) { from, to -> upd(cur().copy(steps = cur().steps.moved(from, to))) }) {
-                t.steps.forEachIndexed { i, s ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.reorderRow(stepOrder, i, t.steps.size)
-                        .background(if (stepOrder.dragging == i) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                        .padding(start = 12.dp)) {
-                        if (arrangeSteps) Icon(Icons.Rounded.DragIndicator, "Verschieben", Modifier.reorderHandle(stepOrder, i).padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        else RoundCheck(s.done, size = 18.dp) { upd(t.copy(steps = t.steps.toMutableList().also { it[i] = s.copy(done = !s.done) })) }
-                        if (editStep == i && !arrangeSteps) {
-                            val fr = remember { androidx.compose.ui.focus.FocusRequester() }
-                            LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
-                            fun done() {
-                                val v = stepText.trim()
-                                if (v.isNotEmpty() && v != s.title) upd(cur().copy(steps = cur().steps.toMutableList().also { l -> if (i in l.indices) l[i] = l[i].copy(title = v) }))
-                                editStep = -1
-                            }
-                            OutlinedTextField(stepText, { stepText = it }, Modifier.weight(1f).focusRequester(fr), singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done() }),
-                                trailingIcon = { IconButton(onClick = { done() }) { Icon(Icons.Rounded.Check, "Übernehmen") } })
-                        } else Text(s.title, Modifier.weight(1f).combinedClickable(
-                                onClick = { if (!arrangeSteps) { editStep = i; stepText = s.title } },
-                                onLongClick = { com.multiapp.data.Feel.tick(ctx); editStep = -1; arrangeSteps = true })
-                            .padding(vertical = 12.dp), textDecoration = if (s.done) TextDecoration.LineThrough else null)
-                        if (!arrangeSteps && editStep != i) {
-                            // a step that grew: becomes a task of its own in the same list (the step goes)
-                            if (!s.done) IconButton(onClick = {
-                                Store.upsertTask(Task(title = s.title, list = t.list, due = t.due, myDay = t.myDay))
-                                upd(t.copy(steps = t.steps.toMutableList().also { it.removeAt(i) }))
-                                com.multiapp.ui.toast(ctx, "„${s.title}“ ist jetzt eine eigene Aufgabe")
-                            }) { Icon(Icons.Rounded.Upgrade, "Zur eigenen Aufgabe machen", Modifier.size(18.dp)) }
-                            IconButton(onClick = { upd(t.copy(steps = t.steps.toMutableList().also { it.removeAt(i) })) }) {
-                                Icon(Icons.Rounded.Close, "Schritt entfernen", Modifier.size(18.dp))
+                // tap a step to change its text; long-press shows ⠿ to drag steps into another order
+                Column(Modifier.reorderArea(stepOrder, arrangeSteps, stepScroll) { from, to -> upd(cur().copy(steps = cur().steps.moved(from, to))) }) {
+                    t.steps.forEachIndexed { i, s ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.reorderRow(stepOrder, i, t.steps.size)
+                            .background(if (stepOrder.dragging == i) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                            .padding(start = 12.dp)) {
+                            if (arrangeSteps) Icon(Icons.Rounded.DragIndicator, "Verschieben", Modifier.reorderHandle(stepOrder, i).padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            else RoundCheck(s.done, size = 18.dp) { upd(t.copy(steps = t.steps.toMutableList().also { it[i] = s.copy(done = !s.done) })) }
+                            if (editStep == i && !arrangeSteps) {
+                                val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+                                LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+                                fun done() {
+                                    val v = stepText.trim()
+                                    if (v.isNotEmpty() && v != s.title) upd(cur().copy(steps = cur().steps.toMutableList().also { l -> if (i in l.indices) l[i] = l[i].copy(title = v) }))
+                                    editStep = -1
+                                }
+                                OutlinedTextField(stepText, { stepText = it }, Modifier.weight(1f).focusRequester(fr), singleLine = true,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done() }),
+                                    trailingIcon = { IconButton(onClick = { done() }) { Icon(Icons.Rounded.Check, "Übernehmen") } })
+                            } else Text(s.title, Modifier.weight(1f).combinedClickable(
+                                    onClick = { if (!arrangeSteps) { editStep = i; stepText = s.title } },
+                                    onLongClick = { com.multiapp.data.Feel.tick(ctx); editStep = -1; arrangeSteps = true })
+                                .padding(vertical = 12.dp), textDecoration = if (s.done) TextDecoration.LineThrough else null)
+                            if (!arrangeSteps && editStep != i) {
+                                // a step that grew: becomes a task of its own in the same list (the step goes)
+                                if (!s.done) IconButton(onClick = {
+                                    Store.upsertTask(Task(title = s.title, list = t.list, due = t.due, myDay = t.myDay))
+                                    upd(t.copy(steps = t.steps.toMutableList().also { it.removeAt(i) }))
+                                    com.multiapp.ui.toast(ctx, "„${s.title}“ ist jetzt eine eigene Aufgabe")
+                                }) { Icon(Icons.Rounded.Upgrade, "Zur eigenen Aufgabe machen", Modifier.size(18.dp)) }
+                                IconButton(onClick = { upd(t.copy(steps = t.steps.toMutableList().also { it.removeAt(i) })) }) {
+                                    Icon(Icons.Rounded.Close, "Schritt entfernen", Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
                 }
+                if (arrangeSteps) TextButton(onClick = { arrangeSteps = false }, modifier = Modifier.padding(start = 12.dp)) {
+                    Icon(Icons.Rounded.Check, null); Text("Reihenfolge fertig")
+                }
+                TextField(
+                    newStep, { newStep = it }, Modifier.fillMaxWidth().padding(start = 4.dp).heightIn(min = 44.dp),
+                    placeholder = { Text("+ Schritt") }, singleLine = true, colors = clearColors(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        if (newStep.isNotBlank()) { upd(cur().copy(steps = cur().steps + Step(newStep.trim()))); newStep = "" }
+                    }),
+                )
             }
-            if (arrangeSteps) TextButton(onClick = { arrangeSteps = false }, modifier = Modifier.padding(start = 12.dp)) {
-                Icon(Icons.Rounded.Check, null); Text("Reihenfolge fertig")
+            // 2) Planen: label left, value right in primary, ✕ to clear
+            DetailCard("Planen") {
+                PlanRow(Icons.Rounded.LightMode, "Mein Tag", if (t.inMyDay) "Heute" else null, onClear = { upd(t.copy(myDay = null)) }) {
+                    upd(t.copy(myDay = LocalDate.now().toEpochDay()))
+                }
+                PlanDivider()
+                PlanRow(Icons.Rounded.Event, "Fällig", t.dueDate?.let { relDay(it) }, onClear = { upd(t.copy(due = null)) }) { pick = "due" }
+                PlanDivider()
+                PlanRow(Icons.Rounded.Notifications, "Erinnerung", t.reminder?.let { "${relDay(millisToDate(it))}, ${millisToTime(it).de()}" },
+                    onClear = { upd(t.copy(reminder = null)) }) { askNotif(); pick = "remDate" }
+                // features 13A: this reminder rings full screen like an alarm
+                if (t.reminder != null) {
+                    PlanDivider()
+                    val ring = com.multiapp.data.TaskMore.rings("task", t.id)
+                    PlanRow(Icons.Rounded.Alarm, "Wie ein Wecker erinnern", if (ring) "An" else "Aus", clearable = false, onClear = {}) {
+                        com.multiapp.data.TaskMore.setRing("task", t.id, !ring)
+                    }
+                }
+                PlanDivider()
+                // features 10C: three levels as a coloured circle
+                Box {
+                    PlanRow(Icons.Rounded.Flag, "Priorität", PRIO_NAMES.getOrNull(t.prio)?.takeIf { t.prio > 0 }, onClear = { upd(cur().copy(prio = 0)) }) { prioMenu = true }
+                    // re-check 15A: the choice sheet instead of a menu
+                    if (prioMenu) com.multiapp.ui.ChoiceSheet(
+                        title = "Priorität",
+                        options = listOf(3, 2, 1, 0).map { p -> com.multiapp.ui.Choice(p, if (p == 0) "Keine" else PRIO_NAMES[p], Icons.Rounded.Flag) },
+                        selected = cur().prio,
+                        onDismiss = { prioMenu = false },
+                    ) { p -> upd(cur().copy(prio = p)) }
+                }
+                PlanDivider()
+                Box {
+                    PlanRow(Icons.Rounded.Repeat, "Wiederholen", com.multiapp.data.RepeatRule.labelOf(t.repeat), onClear = { upd(t.copy(repeat = null)) }) { repeatMenu = true }
+                    DropdownMenu(repeatMenu, { repeatMenu = false }) {
+                        Repeat.entries.forEach { r ->
+                            DropdownMenuItem(text = { Text(r.label) }, onClick = {
+                                repeatMenu = false
+                                upd(cur().copy(repeat = r.key, due = cur().due ?: LocalDate.now().toEpochDay()))
+                            })
+                        }
+                        DropdownMenuItem(text = { Text("Benutzerdefiniert …") }, onClick = { repeatMenu = false; customRepeat = true })
+                    }
+                }
             }
-            OutlinedTextField(
-                newStep, { newStep = it }, Modifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp),
-                placeholder = { Text("+ Schritt hinzufügen") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = {
-                    if (newStep.isNotBlank()) { upd(cur().copy(steps = cur().steps + Step(newStep.trim()))); newStep = "" }
-                }),
+            // 3) Mehr: list, attachments, note
+            DetailCard("Mehr") {
+                Box {
+                    PlanRow(Icons.AutoMirrored.Rounded.List, "Liste", TaskListMeta.label(t.list), clearable = false, onClear = {}) { listMenu = true }
+                    DropdownMenu(listMenu, { listMenu = false }) {
+                        TaskListMeta.all().forEach { l ->
+                            DropdownMenuItem(text = { Text(TaskListMeta.group(l)?.let { "$it › " }.orEmpty() + TaskListMeta.label(l)) }, onClick = { listMenu = false; upd(t.copy(list = l)) })
+                        }
+                    }
+                }
+                PlanDivider()
+                // attachments (picked 5B): photos and files, copied into the app and opened with its own viewers
+                Row(Modifier.padding(horizontal = 2.dp, vertical = 4.dp)) {
+                    Icon(AttachIcon, null, Modifier.padding(top = 10.dp).size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.weight(1f).padding(start = 16.dp)) { AttachmentList(com.multiapp.data.Attachments.taskKey(t.id)) }
+                }
+                PlanDivider()
+                // „Verknüpft mit“ (Zusammenspiel 14A): a note, an event, a file … ; both sides show it
+                Row(Modifier.padding(horizontal = 2.dp, vertical = 4.dp)) {
+                    Icon(Icons.Rounded.Link, null, Modifier.padding(top = 10.dp).size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LinkedWith(com.multiapp.data.Links.End.task(t), nav, Modifier.weight(1f).padding(start = 16.dp, top = 4.dp), title = false)
+                }
+                PlanDivider()
+                TextField(note, { note = it }, Modifier.fillMaxWidth().heightIn(min = 96.dp), placeholder = { Text("Notiz hinzufügen") }, colors = clearColors())
+            }
+            Text(
+                (if (t.done && t.doneAt != null) "Erledigt ${relDay(millisToDate(t.doneAt))}" else "Erstellt ${relDay(millisToDate(t.created))}"),
+                Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(12.dp))
-            DetailRow(Icons.Rounded.LightMode, if (t.inMyDay) "Zu „Mein Tag“ hinzugefügt" else "Zu „Mein Tag“ hinzufügen", t.inMyDay,
-                onClear = { upd(t.copy(myDay = null)) }) { upd(t.copy(myDay = LocalDate.now().toEpochDay())) }
-            DetailRow(Icons.Rounded.Notifications,
-                t.reminder?.let { "Erinnerung: ${relDay(millisToDate(it))}, ${millisToTime(it).de()}" } ?: "Erinnerung",
-                t.reminder != null, onClear = { upd(t.copy(reminder = null)) }) {
-                askNotif()
-                pick = "remDate"
-            }
-            DetailRow(Icons.Rounded.Event, t.dueDate?.let { "Fällig: ${relDay(it)}" } ?: "Fälligkeitsdatum hinzufügen", t.due != null,
-                onClear = { upd(t.copy(due = null)) }) { pick = "due" }
-            Box {
-                DetailRow(Icons.Rounded.Repeat, com.multiapp.data.RepeatRule.labelOf(t.repeat)?.let { "Wiederholen: $it" } ?: "Wiederholen", t.repeat != null,
-                    onClear = { upd(t.copy(repeat = null)) }) { repeatMenu = true }
-                DropdownMenu(repeatMenu, { repeatMenu = false }) {
-                    Repeat.entries.forEach { r ->
-                        DropdownMenuItem(text = { Text(r.label) }, onClick = {
-                            repeatMenu = false
-                            upd(cur().copy(repeat = r.key, due = cur().due ?: LocalDate.now().toEpochDay()))
-                        })
-                    }
-                    DropdownMenuItem(text = { Text("Benutzerdefiniert …") }, onClick = { repeatMenu = false; customRepeat = true })
-                }
-            }
-            Row {
-                DetailRow(Icons.AutoMirrored.Rounded.List, "Liste: ${TaskListMeta.label(t.list)}", false, onClear = {}) { listMenu = true }
-                DropdownMenu(listMenu, { listMenu = false }) {
-                    TaskListMeta.all().forEach { l ->
-                        DropdownMenuItem(text = { Text(TaskListMeta.group(l)?.let { "$it › " }.orEmpty() + TaskListMeta.label(l)) }, onClick = { listMenu = false; upd(t.copy(list = l)) })
-                    }
-                }
-            }
-            // attachments (picked 5B): photos and files, copied into the app and opened with its own viewers
-            Surface(shape = rs(12), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-                    Icon(AttachIcon, null, Modifier.padding(top = 10.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Column(Modifier.weight(1f).padding(start = 14.dp)) { AttachmentList(com.multiapp.data.Attachments.taskKey(t.id)) }
-                }
-            }
-            OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().padding(top = 8.dp).height(140.dp), placeholder = { Text("Notiz hinzufügen") })
             Spacer(Modifier.height(40.dp))
         }
     }
@@ -1074,16 +1259,32 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
         onDismiss = { customRepeat = false }) { rule -> customRepeat = false; upd(cur().copy(repeat = rule.key(), due = cur().due ?: LocalDate.now().toEpochDay())) }
 }
 
+/** A card of the opened task (picked 6A): rs(18), surfaceContainerLowest, optional small title. */
 @Composable
-private fun DetailRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, onClear: () -> Unit, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = rs(12), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(label, Modifier.weight(1f).padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
-                color = if (active) MaterialTheme.colorScheme.primary else Color.Unspecified)
-            if (active) IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, "Entfernen") }
-        }
+private fun DetailCard(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(rs(18)).background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 10.dp, vertical = 8.dp)) {
+        if (title != null) Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 2.dp))
+        content()
+    }
+}
+
+@Composable
+private fun PlanDivider() = HorizontalDivider(Modifier.padding(start = 46.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
+
+/** One "Planen" row: 52dp, icon, label, the value on the right in primary, ✕ to clear it. */
+@Composable
+private fun PlanRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String?, clearable: Boolean = true,
+                    onClear: () -> Unit, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(24.dp), tint = if (value != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, Modifier.weight(1f).padding(start = 18.dp))
+        Text(value ?: "Hinzufügen", color = if (value != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium, maxLines = 1, modifier = Modifier.padding(start = 8.dp).widthIn(max = 180.dp),
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (value != null && clearable) IconButton(onClick = onClear, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Close, "Entfernen", Modifier.size(18.dp)) }
+        else Spacer(Modifier.width(8.dp))
     }
 }
 
@@ -1094,7 +1295,7 @@ fun clearColors() = TextFieldDefaults.colors(
 )
 
 @Composable
-fun NameDialog(title: String, initial: String, onResult: (String?) -> Unit) {
+fun NameDialog(title: String, initial: String, check: (String) -> String? = { null }, onResult: (String?) -> Unit) {
     // the keyboard opens right away and the old name is selected, so typing replaces it
     var v by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(initial, androidx.compose.ui.text.TextRange(0, initial.length))) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -1102,10 +1303,14 @@ fun NameDialog(title: String, initial: String, onResult: (String?) -> Unit) {
     AlertDialog(
         onDismissRequest = { onResult(null) },
         title = { Text(title) },
-        text = { OutlinedTextField(v, { v = it }, Modifier.focusRequester(focus), singleLine = true,
+        // problems with the name show right under the field while typing (picked 6C)
+        text = {
+            val err = if (v.text.isBlank()) null else check(v.text.trim())
+            OutlinedTextField(v, { v = it }, Modifier.focusRequester(focus), singleLine = true,
+            isError = err != null, supportingText = err?.let { e -> { Text(e) } },
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (v.text.isNotBlank()) onResult(v.text) })) },
-        confirmButton = { TextButton(onClick = { onResult(v.text) }, enabled = v.text.isNotBlank()) { Text("OK") } },
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (v.text.isNotBlank() && err == null) onResult(v.text) })) },
+        confirmButton = { TextButton(onClick = { onResult(v.text) }, enabled = v.text.isNotBlank() && check(v.text.trim()) == null) { Text("OK") } },
         dismissButton = { TextButton(onClick = { onResult(null) }) { Text("Abbrechen") } },
     )
 }
@@ -1135,4 +1340,74 @@ private fun TaskTrashBin(onClose: () -> Unit) {
             if (t.note.isNotBlank()) Text(t.note, Modifier.padding(top = 10.dp))
         }
     }
+}
+
+
+/** Priority names, index = [Task.prio] (features 10C). */
+internal val PRIO_NAMES = listOf("", "Niedrig", "Mittel", "Hoch")
+
+internal fun prioColor(p: Int): Color = when (p) { 3 -> Color(0xFFE53935); 2 -> Color(0xFFFB8C00); 1 -> Color(0xFF1E88E5); else -> Color.Unspecified }
+
+/** The tick circle; with a priority its ring is red, orange or blue (features 10C). */
+@Composable
+private fun PrioCheck(checked: Boolean, prio: Int, size: androidx.compose.ui.unit.Dp = 24.dp, onToggle: () -> Unit) {
+    if (prio <= 0 || checked) { RoundCheck(checked, size = size, onToggle = onToggle); return }
+    val c = prioColor(prio)
+    Box(
+        Modifier.size(size + 16.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .toggleable(value = false, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { onToggle() })
+            .semantics { contentDescription = "Erledigt, Priorität ${PRIO_NAMES[prio]}" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(size).clip(androidx.compose.foundation.shape.CircleShape).background(c.copy(alpha = .14f))
+            .border(2.5.dp, c, androidx.compose.foundation.shape.CircleShape))
+    }
+}
+
+/** A small @tag pill under a task title. */
+@Composable
+private fun TagPill(tag: String) {
+    Text("@$tag", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.clip(rs(6)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 6.dp, vertical = 1.dp))
+}
+
+/** „Eigene Ansicht“ (features 10C): a name and what it shows. */
+@Composable
+private fun NewTaskViewDialog(tag: String?, onDismiss: () -> Unit, onOk: (com.multiapp.data.TaskView) -> Unit) {
+    var name by remember { mutableStateOf(tag?.let { "@$it" } ?: "") }
+    var kind by remember { mutableStateOf(if (tag != null) "tag" else "due") }
+    var value by remember { mutableStateOf(tag ?: "heute") }
+    val kinds = listOf("tag" to "Schlagwort", "due" to "Fälligkeit", "list" to "Liste", "star" to "Wichtig", "prio" to "Priorität")
+    val values: List<Pair<String, String>> = when (kind) {
+        "tag" -> com.multiapp.data.TaskTags.all().map { it to "@$it" }
+        "due" -> listOf("heute" to "Heute und überfällig", "woche" to "Nächste 7 Tage", "ueberfaellig" to "Überfällig", "ohne" to "Ohne Datum", "alle" to "Mit Datum")
+        "list" -> TaskListMeta.all().map { it to TaskListMeta.label(it) }
+        "prio" -> listOf("3" to "Nur Hoch", "2" to "Mittel und Hoch", "1" to "Mit Priorität")
+        else -> emptyList()
+    }
+    LaunchedEffect(kind) { if (values.none { it.first == value }) value = values.firstOrNull()?.first ?: "" }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Eigene Ansicht") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(name, { name = it.take(30) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
+                Text("Zeigt offene Aufgaben nach", Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    kinds.forEach { (k, l) -> FilterChip(kind == k, { kind = k }, label = { Text(l) }) }
+                }
+                if (values.isNotEmpty()) {
+                    Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        values.forEach { (k, l) -> FilterChip(value == k, { value = k }, label = { Text(l) }) }
+                    }
+                } else if (kind == "tag") Text("Noch keine Schlagwörter. Schreib @wort in einen Aufgabentitel.", Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            val ok = name.isNotBlank() && (kind == "star" || value.isNotBlank())
+            TextButton(onClick = { onOk(com.multiapp.data.TaskView(name.trim(), kind, value)) }, enabled = ok) { Text("Anlegen") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
 }

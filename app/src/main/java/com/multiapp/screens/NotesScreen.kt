@@ -1,8 +1,18 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.appear
+import com.multiapp.ui.anz
+import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.ui.focus.onFocusChanged
+import com.multiapp.data.NoteMarkup
+import com.multiapp.data.NoteExtras
+
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.AddTask
+import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.TextFields
 
 import androidx.compose.ui.draw.scale
@@ -81,6 +91,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoveToInbox
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.StickyNote2
@@ -170,6 +181,10 @@ import com.multiapp.ui.moved
 private const val ALL = "Alle"
 /** the „Archiv“ chip (picked 6C); not a folder name a person can type */
 private const val ARCH = "\u0000Archiv"
+/** a #tag chip as the current "folder" (features 7A): TAGP + the tag */
+private const val TAGP = "\u0001#"
+/** the folder a new note goes into (none for Alle, Archiv and #tags) */
+private fun realFolder(f: String) = f.takeIf { it != ALL && it != ARCH && !it.startsWith(TAGP) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -179,6 +194,7 @@ fun NotesScreen(nav: Nav) {
     var folder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ALL) }
     var openId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     var unlockFor by remember { mutableStateOf<Note?>(null) }
+    var unlockErr by remember { mutableStateOf<String?>(null) }
     // a locked note open before a rotation or restart must be unlocked again (checked once, when the screen is rebuilt)
     remember { openId?.let { id -> if (Store.notes.firstOrNull { it.id == id }?.locked == true) openId = null }; 0 }
     var search by remember { mutableStateOf<String?>(null) }
@@ -197,7 +213,7 @@ fun NotesScreen(nav: Nav) {
     }
 
     fun create(checklist: Boolean, photos: List<String> = emptyList()) {
-        val n = Note(folder = folder.takeIf { it != ALL && it != ARCH }, checklist = checklist, photos = photos, items = if (checklist) listOf(Step("")) else emptyList())
+        val n = Note(folder = realFolder(folder), checklist = checklist, photos = photos, items = if (checklist) listOf(Step("")) else emptyList())
         Store.upsertNote(n)
         openId = n.id
     }
@@ -215,6 +231,20 @@ fun NotesScreen(nav: Nav) {
     // a note opened from elsewhere (Heute card, Kalender, Suche): closing it returns there
     var leaveOnClose by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // features 9A: a new „Zeichnung“ note opens the drawing pad first; it is only kept when something was drawn
+    var newDrawing by remember { mutableStateOf(false) }
+    if (newDrawing) DrawPad("Zeichnung", emptyList(), 4f / 3f, onCancel = { newDrawing = false }) { strokes ->
+        newDrawing = false
+        if (strokes.isNotEmpty()) scope.launch {
+            val d = com.multiapp.data.DrawData.Drawing(strokes)
+            val path = withContext(Dispatchers.IO) { saveDrawingPicture(ctx, d) }
+            if (path == null) { toast(ctx, "Die Zeichnung konnte nicht gespeichert werden."); return@launch }
+            val n = Note(folder = realFolder(folder), photos = listOf(path), drawing = com.multiapp.data.DrawData.toJson(d))
+            Store.upsertNote(n); openId = n.id
+        }
+    }
+    // features 8A: the text in note photos is read in the background (offline), so the search finds it
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { NoteExtras.load(ctx) }; NoteExtras.indexAll(ctx) }
     // Foto-Notiz: the camera app saves the full photo into a temp file, which becomes the note's photo
     var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -239,14 +269,14 @@ fun NotesScreen(nav: Nav) {
     val pickTxt = rememberFilePicker("Textdateien wählen", listOf("text/*")) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             val docs = withContext(Dispatchers.IO) { Importers.docsFromFiles(ctx, uris) }
-            toast(ctx, "${Importers.addNotes(docs, folder.takeIf { it != ALL && it != ARCH })} Notizen importiert")
+            toast(ctx, anz(Importers.addNotes(docs, realFolder(folder)), "Notiz") + " importiert")
         }
     }
     val pickDir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) scope.launch {
             val docs = withContext(Dispatchers.IO) { runCatching { Importers.docsFromTree(ctx, tree) }.getOrDefault(emptyList()) }
             if (docs.isEmpty()) toast(ctx, "Keine Textdateien in diesem Ordner")
-            else { val f = Importers.folderName(tree); toast(ctx, "${Importers.addNotes(docs, f)} Notizen importiert"); folder = f }
+            else { val f = Importers.folderName(tree); toast(ctx, anz(Importers.addNotes(docs, f), "Notiz") + " importiert"); folder = f }
         }
     }
     // keyed on the action, so a reminder, widget or tile used while Notizen is already open works too
@@ -259,7 +289,7 @@ fun NotesScreen(nav: Nav) {
             "templates" -> pickTemplate = true
             else -> if (a?.startsWith("text:") == true) {
                 val text = a.removePrefix("text:")
-                val n = Note(title = "", body = text, folder = folder.takeIf { it != ALL && it != ARCH })
+                val n = Note(title = "", body = text, folder = realFolder(folder))
                 Store.upsertNote(n); openId = n.id
             } else if (a?.startsWith("open:") == true) a.removePrefix("open:").toLongOrNull()?.let { id ->
                 leaveOnClose = true
@@ -274,21 +304,39 @@ fun NotesScreen(nav: Nav) {
         val epoch = NoteVault.epoch
         // The app lock locked again and the note's key was forgotten: close it (its text was saved before).
         if (n != null && n.locked && n.cipher != null && !NoteVault.isOpen(n.id)) LaunchedEffect(epoch) { openId = null }
-        else if (n != null) { NoteEditor(n, nav, onTrashed = { undoFor = it }) { openId = null; if (leaveOnClose) { leaveOnClose = false; nav.back() } }; return }
+        else if (n != null) {
+            // an unlocked locked note: protected from screenshots and the „Letzte Apps“ preview (setting, on by default)
+            if (n.locked) com.multiapp.ui.SecureWhileShown()
+            Box(Modifier.fillMaxSize().appear()) {
+                NoteEditor(n, nav, onTrashed = { undoFor = it }, onOpenNote = { id ->
+                    // [[Verweis]] or „Verlinkt von“ (features 7A): the other note opens instead (this one is saved when it closes)
+                    val o = Store.notes.firstOrNull { it.id == id }
+                    if (o?.locked == true && !NoteVault.isOpen(o.id)) { openId = null; unlockFor = o } else openId = id
+                }) { openId = null; if (leaveOnClose) { leaveOnClose = false; nav.back() } }
+            }
+            return
+        }
     }
 
     val q = search?.trim()?.lowercase().orEmpty()
     val list = Store.notes
         // archived notes only under „Archiv“, never in „Alle“ or a folder
-        .filter { if (folder == ARCH) it.archived else !it.archived && (folder == ALL || it.folder == folder) }
-        .filter { q.isEmpty() || (!it.locked && (it.title + " " + it.body + " " + it.items.joinToString(" ") { s -> s.title }).lowercase().contains(q)) || it.title.lowercase().contains(q) }
+        .filter {
+            when {
+                folder == ARCH -> it.archived
+                folder.startsWith(TAGP) -> !it.archived && it.hasTag(folder.removePrefix(TAGP))
+                else -> !it.archived && (folder == ALL || it.folder == folder)
+            }
+        }
+        // the text read from the note's photos counts too (features 8A)
+        .filter { q.isEmpty() || (!it.locked && (it.title + " " + it.body + " " + it.items.joinToString(" ") { s -> s.title } + " " + NoteExtras.textOf(it)).lowercase().contains(q)) || it.title.lowercase().contains(q) }
         .sortedWith(compareByDescending<Note> { it.pinned }.let { c ->
             when (Store.look.noteSort) { 1 -> c.thenByDescending { it.created }; 2 -> c.thenBy { it.displayTitle.lowercase() }; else -> c.thenByDescending { it.modified } }
         })
 
     if (pickTemplate) TemplatePicker(onDismiss = { pickTemplate = false }) { t ->
         pickTemplate = false
-        val n = t.toNote(folder.takeIf { it != ALL && it != ARCH })
+        val n = t.toNote(realFolder(folder))
         Store.upsertNote(n); openId = n.id
     }
 
@@ -316,13 +364,13 @@ fun NotesScreen(nav: Nav) {
                             val ids = pickedNotes.map { it.id }
                             pickedNotes.forEach { Store.upsertNote(it.copy(archived = !allArch)) }
                             picked = emptySet()
-                            com.multiapp.ui.Undo.show(if (allArch) "Aus dem Archiv geholt" else if (ids.size == 1) "Archiviert" else "${ids.size} Notizen archiviert") {
+                            com.multiapp.ui.Undo.show(if (allArch) "Aus dem Archiv geholt" else if (ids.size == 1) "Archiviert" else "${anz(ids.size, "Notiz")} archiviert") {
                                 ids.forEach { id -> Store.notes.firstOrNull { it.id == id }?.let { Store.upsertNote(it.copy(archived = allArch)) } }
                             }
                         }
                     },
                     com.multiapp.ui.SelAction(Icons.Rounded.SaveAlt, "Als Datei speichern", key = "save") { saveFiles = pickedNotes; picked = emptySet() },
-                ), title = pickedNotes.singleOrNull()?.displayTitle ?: "${pickedNotes.size} Notizen", kind = "notes")
+                ), title = pickedNotes.singleOrNull()?.displayTitle ?: "${anz(pickedNotes.size, "Notiz")}", kind = "notes")
             }
         },
         topBar = {
@@ -344,7 +392,7 @@ fun NotesScreen(nav: Nav) {
                     val ids = picked.toList()
                     ids.forEach { Store.deleteNote(it) }
                     picked = emptySet()
-                    com.multiapp.ui.Undo.show(if (ids.size == 1) "In den Papierkorb gelegt" else "${ids.size} Notizen in den Papierkorb gelegt") {
+                    com.multiapp.ui.Undo.show(if (ids.size == 1) "In den Papierkorb gelegt" else "${anz(ids.size, "Notiz")} in den Papierkorb gelegt") {
                         ids.forEach { Store.restoreNote(it) }
                     }
                 },
@@ -370,44 +418,26 @@ fun NotesScreen(nav: Nav) {
         },
         floatingActionButton = {
             if (picked.isEmpty())
-            // + opens Notiz, Checkliste, Aus Vorlage and Foto-Notiz
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                androidx.compose.animation.AnimatedVisibility(fabOpen) {
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        listOf(Triple(Icons.Rounded.PhotoLibrary, "Aus Galerie") { gallery() },
-                            Triple(Icons.Rounded.PhotoCamera, "Foto-Notiz") { takePhoto() },
-                            Triple(Icons.Rounded.Dashboard, "Aus Vorlage") { pickTemplate = true },
-                            Triple(Icons.Rounded.Checklist, "Checkliste") { create(true) },
-                            Triple(Icons.Rounded.Edit, "Notiz") { create(false) }).forEach { (ic, label, act) ->
-                            androidx.compose.material3.SmallFloatingActionButton(onClick = { fabOpen = false; act() },
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.height(48.dp)) {
-                                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(ic, null, Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)); Text(label)
-                                }
-                            }
-                        }
-                    }
-                }
-                androidx.compose.material3.FloatingActionButton(onClick = { fabOpen = !fabOpen }) {
-                    Icon(if (fabOpen) Icons.Rounded.Close else Icons.Rounded.Add, if (fabOpen) "Schließen" else "Neu")
-                }
-            }
+            // + opens Notiz, Checkliste, Aus Vorlage and Foto-Notiz (the shared fan-out, picked 1A)
+            com.multiapp.ui.AddFabMenu("Notiz", listOf(
+                com.multiapp.ui.AddKind(Icons.Rounded.PhotoLibrary, "Aus Galerie") { gallery() },
+                com.multiapp.ui.AddKind(Icons.Rounded.PhotoCamera, "Foto-Notiz") { takePhoto() },
+                com.multiapp.ui.AddKind(Icons.Rounded.Dashboard, "Aus Vorlage") { pickTemplate = true },
+                com.multiapp.ui.AddKind(Icons.Rounded.Gesture, "Zeichnung") { newDrawing = true },
+                com.multiapp.ui.AddKind(Icons.Rounded.Checklist, "Checkliste") { create(true) },
+                // picked features 23B: a new note that starts recording right away (gone again if nothing is recorded)
+                com.multiapp.ui.AddKind(Icons.Rounded.Mic, "Nur Sprachaufnahme") {
+                    val n = Note(folder = folder.takeIf { it != ALL && it != ARCH })
+                    Store.upsertNote(n)
+                    com.multiapp.data.VoiceMemo.startFor = n.id
+                    openId = n.id
+                },
+                com.multiapp.ui.AddKind(Icons.Rounded.Edit, "Notiz") { create(false) }), fabOpen, { fabOpen = it })
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             // always visible search field
-            androidx.compose.material3.TextField(search.orEmpty(), { search = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-                placeholder = { Text("Notizen durchsuchen") }, singleLine = true, shape = rs(28),
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (!search.isNullOrEmpty()) IconButton(onClick = { search = null }) { Icon(Icons.Rounded.Close, "Leeren") }
-                        if (com.multiapp.data.Voice.micFields) com.multiapp.ui.MicButton(search.orEmpty(), { search = it }, replace = true)
-                    }
-                },
-                colors = androidx.compose.material3.TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh))
+            com.multiapp.ui.SearchBox(search.orEmpty(), { search = it.ifEmpty { null } }, "Notizen durchsuchen")
             LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(listOf(ALL) + Store.folders) { f ->
                     // long-press a folder chip: Umbenennen, Löschen (the notes stay)
@@ -424,6 +454,10 @@ fun NotesScreen(nav: Nav) {
                             }
                         }) { folder = f }
                 }
+                // #tags in the notes as chips next to the folders (features 7A)
+                items(noteTagCounts()) { (t, c) ->
+                    com.multiapp.ui.LongChip(folder == TAGP + t, "#$t ($c)") { folder = if (folder == TAGP + t) ALL else TAGP + t }
+                }
                 val archN = Store.notes.count { it.archived }
                 if (archN > 0 || folder == ARCH) item { com.multiapp.ui.LongChip(folder == ARCH, "Archiv ($archN)", leading = Icons.Rounded.Archive) { folder = ARCH } }
                 item { com.multiapp.ui.LongChip(false, "Ordner", leading = Icons.Rounded.Add) { newFolder = true } }
@@ -431,7 +465,7 @@ fun NotesScreen(nav: Nav) {
             if (list.isEmpty()) {
                 if (q.isNotEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.Search, MaterialTheme.colorScheme.primary, "Keine Treffer", "Keine Notiz enthält „${search?.trim()}“.")
                 else com.multiapp.ui.EmptyState(Icons.Rounded.StickyNote2, Mod.NOTIZEN.color, "Noch keine Notizen",
-                    if (folder == ARCH) "Im Archiv liegt nichts mehr." else if (folder == ALL) "Tippe auf +, um eine Notiz, Checkliste oder Foto-Notiz anzulegen." else "In „$folder“ liegt noch nichts.")
+                    if (folder == ARCH) "Im Archiv liegt nichts mehr." else if (folder.startsWith(TAGP)) "Keine Notiz enthält #${folder.removePrefix(TAGP)}." else if (folder == ALL) "Tippe auf +, um eine Notiz, Checkliste oder Foto-Notiz anzulegen." else "In „$folder“ liegt noch nichts.")
             }
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(if (Store.look.notesView == 0) 2 else 1),
@@ -452,12 +486,12 @@ fun NotesScreen(nav: Nav) {
     }
 
     unlockFor?.let { n ->
-        PasswordDialog("„${n.displayTitle}“ entsperren", confirm = false, onDismiss = { unlockFor = null }) { pw ->
-            unlockFor = null
+        PasswordDialog("„${n.displayTitle}“ entsperren", confirm = false, onDismiss = { unlockFor = null; unlockErr = null }, error = unlockErr) { pw ->
+            unlockFor = null; unlockErr = null
             // The key is derived off the main thread (slow on purpose); older notes get encrypted right away.
             scope.launch {
                 val ok = withContext(Dispatchers.Default) { NoteVault.unlock(n, pw) }
-                if (ok) { NoteVault.encryptOld(n.id); openId = n.id } else { toast(ctx, "Falsches Passwort"); unlockFor = n }
+                if (ok) { NoteVault.encryptOld(n.id); openId = n.id } else { unlockErr = "Falsches Passwort. Bitte noch einmal."; unlockFor = n }
             }
         }
     }
@@ -515,8 +549,6 @@ fun NotesScreen(nav: Nav) {
     }
 }
 
-private fun noteFg(n: Note): Color? = if (n.color > 0) Color(0xFF1A1B21) else null
-
 /** List view: colour strip, title, first line, date. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -526,7 +558,7 @@ private fun NoteRow(n: Note, selected: Boolean, selecting: Boolean, onLong: () -
     val preview = when {
         n.locked -> "Gesperrt"
         n.checklist -> n.items.filter { it.title.isNotBlank() }.joinToString("  ") { (if (it.done) "☑ " else "☐ ") + it.title }
-        else -> n.body
+        else -> NoteMarkup.preview(n.body)
     }
     Surface(shape = rs(14), color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
         modifier = Modifier.fillMaxWidth().clip(rs(14)).combinedClickable(onClick = onClick, onLongClick = onLong)) {
@@ -554,8 +586,10 @@ private fun NoteCard(n: Note, selected: Boolean = false, selecting: Boolean = fa
     val look = Store.look
     if (look.notesView == 1) { NoteRow(n, selected, selecting, onLong, onClick); return }
     val colored = n.color > 0 && look.noteColors
-    val bg = if (colored) NoteColors[n.color] else MaterialTheme.colorScheme.surfaceContainerLowest
-    val fg = (if (colored) noteFg(n) else null) ?: MaterialTheme.colorScheme.onSurface
+    // light: pastel card; dark: the person's choice of Notizfarben im Dunkeln (picked 1, default Zart)
+    val tone = com.multiapp.ui.noteTone(n.color, MaterialTheme.colorScheme.surfaceContainerLowest, colored)
+    val bg = tone.bg
+    val fg = tone.fg
     val lines = when (look.notePreview) { 0 -> 1; 1 -> 3; else -> Int.MAX_VALUE }
     val big = look.notesView == 2
     // picked: smaller with a frame, the same shrink as every grid (SelShrink)
@@ -563,10 +597,12 @@ private fun NoteCard(n: Note, selected: Boolean = false, selecting: Boolean = fa
     Surface(
         shape = rs(16), color = bg, contentColor = fg,
         modifier = Modifier.fillMaxWidth()
-            .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f), rs(16))
+            .border(if (selected) 2.dp else tone.borderWidth.dp, if (selected) MaterialTheme.colorScheme.primary else tone.border ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f), rs(16))
             .clip(rs(16)).combinedClickable(onClick = onClick, onLongClick = onLong),
     ) {
-        Column {
+        Row(Modifier.height(IntrinsicSize.Min)) {
+        tone.stripe?.let { Box(Modifier.width(6.dp).fillMaxHeight().background(it)) }
+        Column(Modifier.weight(1f)) {
             if (n.image != null && !n.locked) {
                 val path = n.image!!
                 val bmp by produceState<Bitmap?>(null, path) { value = withContext(Dispatchers.IO) { NotePhotos.load(n.id, path, 720) } }
@@ -592,11 +628,15 @@ private fun NoteCard(n: Note, selected: Boolean = false, selecting: Boolean = fa
                         if (total > 0) Text("${n.items.count { it.done && it.title.isNotBlank() }}/$total erledigt", color = sub,
                             style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
                     }
-                    else -> Text(n.body, color = sub, style = if (big) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall, maxLines = lines, overflow = TextOverflow.Ellipsis)
+                    else -> Text(NoteMarkup.preview(n.body), color = sub, style = if (big) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 }
-                Text(relDay(millisToDate(n.modified)) + (n.folder?.let { " · $it" } ?: ""), color = sub.copy(alpha = .6f),
-                    style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    tone.dot?.let { Box(Modifier.padding(end = 6.dp).size(10.dp).clip(CircleShape).background(it)) }
+                    Text(relDay(millisToDate(n.modified)) + (n.folder?.let { " · $it" } ?: ""), color = sub.copy(alpha = .6f),
+                        style = MaterialTheme.typography.labelSmall)
+                }
             }
+        }
         }
     }
     }
@@ -604,7 +644,7 @@ private fun NoteCard(n: Note, selected: Boolean = false, selecting: Boolean = fa
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClose: () -> Unit) {
+private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onOpenNote: (Long) -> Unit = {}, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val plain = remember(n.id) { NoteVault.plain(n) }
     var title by remember(n.id) { mutableStateOf(plain.title) }
@@ -624,12 +664,25 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
     // speaking: „Diktieren“ panel, voice memo recording, memo text being recognised
     var dictating by remember(n.id) { mutableStateOf(false) }
     var recording by remember(n.id) { mutableStateOf(false) }
+    // „Nur Sprachaufnahme“ from the + menu: recording starts as soon as the note is open
+    LaunchedEffect(n.id) { if (com.multiapp.data.VoiceMemo.startFor == n.id) { com.multiapp.data.VoiceMemo.startFor = null; recording = true } }
     var transcribing by remember(n.id) { mutableStateOf(false) }
     var delMemo by remember { mutableStateOf(false) }
     var viewPhoto by remember(n.id) { mutableStateOf<String?>(null) }
     var findReplace by remember { mutableStateOf(false) }
     var fontDlg by remember { mutableStateOf(false) }
     var saveFile by remember { mutableStateOf(false) }
+    var qrLabel by remember { mutableStateOf(false) }
+    // features 6: the text with its cursor (for the formatting bar); [body] stays the plain text
+    var bodyField by remember(n.id) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(plain.body)) }
+    var bodyFocused by remember { mutableStateOf(false) }
+    // features 9: the drawing pad for this „Zeichnung“ note, or for marking a photo (its path)
+    var editDrawing by remember { mutableStateOf(false) }
+    var markPhoto by remember { mutableStateOf<String?>(null) }
+    var markBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var readingText by remember { mutableStateOf(false) }
+    // „Verknüpfen …“ (Zusammenspiel 14A): events, tasks, lists, files and other notes
+    var linking by remember { mutableStateOf(false) }
     val alive = remember(n.id) { java.util.concurrent.atomic.AtomicBoolean(true) }
     val photoScope = rememberCoroutineScope()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -677,6 +730,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
     if (findReplace) FindReplaceDialog(body, onDismiss = { findReplace = false }) { body = it; findReplace = false }
     if (fontDlg) NoteFontDialog(n.font, n.textSize, onDismiss = { fontDlg = false }) { f, sz -> fontDlg = false; put(current().copy(font = f, textSize = sz)) }
     if (saveFile) SaveNotesAsFile(listOf(current())) { saveFile = false }
+    if (qrLabel) NoteQrLabel(current()) { qrLabel = false }
 
     // more photos: camera (full size) or gallery; on a locked note they are encrypted right after (NoteVault.seal)
     fun addPhotos(paths: List<String>) {
@@ -697,8 +751,9 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         if (uris.isNotEmpty()) photoScope.launch { addPhotos(withContext(Dispatchers.IO) { uris.mapNotNull { NotePhotos.import(ctx, it) } }) }
     }
 
-    val bg = if (n.color > 0) NoteColors[n.color] else MaterialTheme.colorScheme.surface
-    val fg = noteFg(n) ?: MaterialTheme.colorScheme.onSurface
+    val tone = com.multiapp.ui.noteTone(n.color, MaterialTheme.colorScheme.surface)
+    val bg = tone.bg
+    val fg = tone.fg
     val fieldColors = TextFieldDefaults.colors(
         focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
@@ -756,8 +811,39 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                             menu = false; gallery()
                         })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, text = { Text("In Ordner verschieben") }, onClick = { menu = false; folderDlg = true })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Link, null) }, text = { Text("Verknüpfen …") }, onClick = { menu = false; save(); linking = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TextFields, null) }, text = { Text("Schrift …") }, onClick = { menu = false; fontDlg = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.SaveAlt, null) }, text = { Text("Als Datei speichern") }, onClick = { menu = false; save(); saveFile = true })
+                        // features 3A: this note as a widget on the home screen, or pinned in the status bar
+                        if (!n.locked) {
+                            DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Dashboard, null) }, text = { Text("Auf Startbildschirm") }, onClick = {
+                                menu = false; save()
+                                if (!com.multiapp.data.MoreWidgets.pinNote(ctx, n.id))
+                                    toast(ctx, "Dein Startbildschirm kann das nicht. Lege das Widget „Schnelle Notiz“ von Hand an und wähle dort die Notiz.")
+                            })
+                            val inBar = remember(menu) { com.multiapp.data.NotePin.isPinned(ctx, n.id) }
+                            DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
+                                text = { Text(if (inBar) "Aus Statusleiste lösen" else "In Statusleiste anheften") }, onClick = {
+                                    menu = false; save()
+                                    com.multiapp.data.Store.notes.firstOrNull { it.id == n.id }?.let { com.multiapp.data.NotePin.set(ctx, it, !inBar) }
+                                    if (!inBar && !androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled())
+                                        toast(ctx, "Mitteilungen für Multi-App sind aus. Schalte sie in den Android-Einstellungen ein, dann erscheint die Notiz.")
+                                })
+                        }
+                        // picked together 2A: one thing into another; the note stays as it is
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.AddTask, null) }, text = { Text("Als Aufgaben …") }, onClick = {
+                            menu = false; save()
+                            val c = current()
+                            val lines = if (c.checklist) c.items.filter { it.title.isNotBlank() }.joinToString("\n") { (if (it.done) "[x] " else "") + it.title } else c.body
+                            if (lines.isBlank()) toast(ctx, "Die Notiz hat keinen Text") else nav.jump(Mod.AUFGABEN, "convert:" + lines)
+                        })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.EventAvailable, null) }, text = { Text("Als Termin") }, onClick = {
+                            menu = false; save()
+                            com.multiapp.data.EventDraft.pending = com.multiapp.data.Convert.eventFromNote(current())
+                            nav.jump(Mod.KALENDER, "draft")
+                        })
+                        // picked together 21A: a printable label; Multi-App's own QR scanner opens this note
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.QrCode2, null) }, text = { Text("Als QR-Etikett") }, onClick = { menu = false; save(); qrLabel = true })
                         DropdownMenuItem(leadingIcon = { Icon(if (n.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive, null) },
                             text = { Text(if (n.archived) "Aus dem Archiv holen" else "Archivieren") }, onClick = {
                                 menu = false
@@ -799,7 +885,10 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             else CompositionLocalProvider(LocalContentColor provides fg) {
                 // all tool names shrink together when they do not fit
                 val toolFit = com.multiapp.ui.rememberFitGroup()
-                Row(Modifier.fillMaxWidth().background(fg.copy(alpha = .06f)).navigationBarsPadding().imePadding().padding(vertical = 4.dp)) {
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+                // formatting over the keyboard while the text is being written (features 6A/6C)
+                if (bodyFocused && !n.checklist) NoteFormatBar(bodyField, fg) { v -> bodyField = v; body = v.text }
+                Row(Modifier.fillMaxWidth().background(fg.copy(alpha = .06f)).padding(vertical = 4.dp)) {
                     @Composable fun androidx.compose.foundation.layout.RowScope.Tool(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
                         Column(Modifier.weight(1f).clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 2.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(icon, null, tint = if (active) MaterialTheme.colorScheme.primary else fg)
@@ -818,21 +907,24 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                     if (com.multiapp.data.Voice.voiceMemo && !n.locked && !n.checklist) Tool(Icons.Rounded.FiberManualRecord, "Aufnehmen") {
                         focus.clearFocus(); recording = true
                     }
-                    Tool(if (n.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (n.locked) "Gesperrt" else "Sperren", n.locked) {
+                    if (n.drawing == null || n.locked) Tool(if (n.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (n.locked) "Gesperrt" else "Sperren", n.locked) {
                         // the memo text is still being read from the recording: lock (and encrypt it) afterwards
                         if (transcribing) toast(ctx, "Einen Moment, der Text zum Sprachmemo wird noch erkannt.") else lockDlg = true
                     }
                     Tool(Icons.Rounded.Share, "Teilen") {
                         val c = current()
-                        val text = c.title + "\n\n" + if (c.checklist) c.items.joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.title } else c.body
+                        val text = c.title + "\n\n" + if (c.checklist) c.items.joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.title } else NoteMarkup.plain(c.body)
                         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text.trim()), "Teilen"))
                     }
+                }
                 }
             }
         },
     ) { pad ->
         val noteScroll = rememberScrollState()
         Column(Modifier.padding(pad).fillMaxSize().reorderViewport(reorder).verticalScroll(noteScroll)) {
+            // "Streifen" in dark mode: the note's colour as a thin bar under the top bar
+            tone.stripe?.let { Box(Modifier.fillMaxWidth().height(4.dp).background(it)) }
             if (palette) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     NoteColors.forEachIndexed { i, c ->
@@ -846,7 +938,12 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                 }
             }
             // photos: one fills the width, several scroll sideways; tap shows it big
-            if (n.photos.size == 1) NotePhoto(n.id, n.photos[0], 1600,
+            if (n.drawing != null && n.photos.isNotEmpty()) {
+                // a „Zeichnung“ note (features 9A): tap the picture to draw on
+                NotePhoto(n.id, n.photos[0], 1600, Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(horizontal = 16.dp).clip(rs(16))
+                    .border(1.dp, fg.copy(alpha = .2f), rs(16)).clickable { editDrawing = true })
+                TextButton(onClick = { editDrawing = true }, modifier = Modifier.padding(start = 8.dp)) { Icon(Icons.Rounded.Gesture, null); Text("Zeichnung bearbeiten") }
+            } else if (n.photos.size == 1) NotePhoto(n.id, n.photos[0], 1600,
                 Modifier.fillMaxWidth().heightIn(max = 320.dp).padding(horizontal = 16.dp).clip(rs(16)).clickable { viewPhoto = n.photos[0] })
             else if (n.photos.size > 1) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(n.photos) { p -> NotePhoto(n.id, p, 720, Modifier.size(width = 200.dp, height = 160.dp).clip(rs(16)).clickable { viewPhoto = p }) }
@@ -856,6 +953,8 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             }
             if (transcribing) Text("Text zum Sprachmemo wird erkannt …", Modifier.padding(horizontal = 20.dp),
                 style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = .7f))
+            // what this note is linked with (an event, a list, a file …); only shown when there is something
+            LinkedWith(com.multiapp.data.Links.End.note(n), nav, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), add = false)
             TextField(title, { title = it }, Modifier.fillMaxWidth(), placeholder = { Text("Titel") },
                 textStyle = noteTextStyle(MaterialTheme.typography.headlineSmall, n.font, 0), colors = fieldColors)
             if (n.checklist) {
@@ -892,13 +991,26 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                     Icon(Icons.Rounded.Add, null); Text("Eintrag hinzufügen")
                 }
             } else {
-                TextField(body, { body = it }, Modifier.fillMaxWidth().heightIn(min = 400.dp), placeholder = { Text("Notiz") },
-                    colors = fieldColors, textStyle = noteTextStyle(MaterialTheme.typography.bodyLarge, n.font, n.textSize), visualTransformation = readHighlight("note:${n.id}"))
+                // the text field keeps its cursor; the text changed elsewhere (undo, dictation, find/replace …) is taken over
+                if (bodyField.text != body) bodyField = androidx.compose.ui.text.input.TextFieldValue(body, androidx.compose.ui.text.TextRange(body.length))
+                val linkColor = MaterialTheme.colorScheme.primary
+                val markup = remember(linkColor, fg, NoteExtras.format) { NoteMarkup.transformation(linkColor, fg.copy(alpha = .45f), NoteExtras.format == 1) }
+                TextField(bodyField, { v -> val nv = NoteMarkup.continueList(bodyField.text, v); bodyField = nv; body = nv.text },
+                    Modifier.fillMaxWidth().heightIn(min = 400.dp).onFocusChanged { bodyFocused = it.isFocused }, placeholder = { Text("Notiz") },
+                    colors = fieldColors, textStyle = noteTextStyle(MaterialTheme.typography.bodyLarge, n.font, n.textSize),
+                    visualTransformation = readHighlight("note:${n.id}", plus = markup))
+                // [[Verweise]] and „Verlinkt von“ (features 7A)
+                NoteLinksPanel(n, body, fg, onOpen = { id -> save(); onOpenNote(id) }) { t ->
+                    save()
+                    val x = Note(title = t, folder = n.folder)
+                    Store.upsertNote(x); onOpenNote(x.id)
+                }
             }
             Spacer(Modifier.height(40.dp))
         }
     }
 
+    if (linking) LinkPicker(com.multiapp.data.Links.End.note(n), onDismiss = { linking = false })
     if (lockDlg) {
         if (n.locked) ConfirmDialog("Sperre entfernen?", "Die Notiz ist dann ohne Passwort lesbar.", "Entfernen", { lockDlg = false }) {
             val c = current()
@@ -958,11 +1070,69 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         onClose()
     }
     viewPhoto?.let { p ->
-        PhotoViewer(n.id, p, onClose = { viewPhoto = null }) {
+        PhotoViewer(n.id, p, onClose = { viewPhoto = null },
+            // features 8A: the photo's text below the note's text (or as checklist lines)
+            onTakeText = {
+                viewPhoto = null
+                if (!readingText) photoScope.launch {
+                    readingText = true
+                    val t = withContext(Dispatchers.IO) { NoteExtras.read(ctx, current(), p) }
+                    readingText = false
+                    if (t.isNullOrBlank()) { toast(ctx, "Im Foto wurde kein Text gefunden"); return@launch }
+                    if (n.checklist) items = items.filter { it.title.isNotBlank() } + t.lines().filter { it.isNotBlank() }.map { Step(it.trim()) }
+                    else body = if (body.isBlank()) t else body.trimEnd() + "\n\n" + t
+                    toast(ctx, "Text übernommen")
+                }
+            },
+            // features 9B: circle, arrow, mark on the photo
+            onMark = {
+                viewPhoto = null
+                photoScope.launch {
+                    val b = withContext(Dispatchers.IO) { NotePhotos.load(n.id, p, 2048) }
+                    if (b == null) toast(ctx, "Das Foto konnte nicht geöffnet werden.") else { markBitmap = b; markPhoto = p }
+                }
+            }) {
             viewPhoto = null
             put(current().copy(photos = current().photos - p))
             File(p).delete()
             toast(ctx, "Foto entfernt")
+        }
+    }
+    if (readingText) androidx.compose.ui.window.Dialog(onDismissRequest = {}) {
+        Surface(shape = rs(20)) {
+            Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp)); Spacer(Modifier.width(16.dp)); Text("Text im Foto wird gelesen …")
+            }
+        }
+    }
+    if (editDrawing && n.drawing != null) {
+        val d = remember(n.drawing) { com.multiapp.data.DrawData.fromJson(n.drawing) }
+        DrawPad(title.ifBlank { "Zeichnung" }, d.strokes, d.ratio, onCancel = { editDrawing = false }) { strokes ->
+            editDrawing = false
+            val nd = d.copy(strokes = strokes)
+            photoScope.launch {
+                val path = withContext(Dispatchers.IO) { saveDrawingPicture(ctx, nd) }
+                if (path == null) { toast(ctx, "Die Zeichnung konnte nicht gespeichert werden."); return@launch }
+                val c = current()
+                val old = c.photos.firstOrNull()
+                put(c.copy(drawing = com.multiapp.data.DrawData.toJson(nd), photos = listOf(path) + c.photos.drop(1)))
+                old?.let { File(it).delete() }
+            }
+        }
+    }
+    markPhoto?.let { p ->
+        val b = markBitmap
+        if (b != null) DrawPad("Foto markieren", emptyList(), 1f, photo = b, onCancel = { markPhoto = null; markBitmap = null }) { strokes ->
+            markPhoto = null; markBitmap = null
+            if (strokes.isEmpty()) return@DrawPad
+            photoScope.launch {
+                val path = withContext(Dispatchers.IO) { saveMarkedPhoto(ctx, b, strokes) }
+                if (path == null) { toast(ctx, "Das Foto konnte nicht gespeichert werden."); return@launch }
+                val c = current()
+                put(c.copy(photos = c.photos.map { if (it == p) path else it }))
+                File(p).delete()
+                toast(ctx, "Foto markiert")
+            }
         }
     }
     if (delMemo) ConfirmDialog("Sprachmemo löschen?", "Die Aufnahme wird gelöscht. Der erkannte Text bleibt in der Notiz.",
@@ -984,15 +1154,18 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
 }
 
 @Composable
-fun PasswordDialog(title: String, confirm: Boolean, onDismiss: () -> Unit, onOk: (String) -> Unit) {
+fun PasswordDialog(title: String, confirm: Boolean, onDismiss: () -> Unit, error: String? = null, onOk: (String) -> Unit) {
     var a by remember { mutableStateOf("") }
     var b by remember { mutableStateOf("") }
+    // a wrong password shows right under the field (picked 6C), until you type again
+    var shownError by remember(error) { mutableStateOf(error) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(a, { a = it }, label = { Text("Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(a, { a = it; shownError = null }, label = { Text("Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    isError = shownError != null, supportingText = shownError?.let { e -> { Text(e) } })
                 if (confirm) OutlinedTextField(b, { b = it }, label = { Text("Passwort bestätigen") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), isError = b.isNotEmpty() && a != b)
             }
@@ -1058,8 +1231,8 @@ private fun VersionsSheet(n: Note, onDismiss: () -> Unit, onRestore: (Note) -> U
             Text("Frühere Versionen", style = MaterialTheme.typography.titleLarge)
             Text("Für jeden Tag mit Änderungen wird der letzte Stand aufbewahrt (bis zu 30).",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
-            if (list.isEmpty()) Text("Noch keine früheren Versionen. Sie entstehen, wenn du die Notiz an einem anderen Tag änderst.",
-                Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (list.isEmpty()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.History, MaterialTheme.colorScheme.primary,
+                "Noch keine früheren Versionen", "Sie entstehen, wenn du die Notiz an einem anderen Tag änderst.", size = com.multiapp.ui.EmptySize.SECTION)
             val p = preview
             if (p != null) {
                 Text(whenOf(p), fontWeight = FontWeight.Bold)
@@ -1117,7 +1290,7 @@ private fun NotePhoto(noteId: Long, path: String, maxSide: Int, modifier: Modifi
 
 /** A note photo over the whole screen: pinch to zoom, remove or close. */
 @Composable
-private fun PhotoViewer(noteId: Long, path: String, onClose: () -> Unit, onRemove: () -> Unit) {
+private fun PhotoViewer(noteId: Long, path: String, onClose: () -> Unit, onTakeText: () -> Unit = {}, onMark: () -> Unit = {}, onRemove: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
@@ -1133,8 +1306,19 @@ private fun PhotoViewer(noteId: Long, path: String, onClose: () -> Unit, onRemov
                     .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }, contentScale = ContentScale.Fit)
             }
             Row(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp)) {
-                IconButton(onClick = { confirm = true }) { Icon(Icons.Rounded.Delete, "Foto entfernen", tint = Color.White) }
                 IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Schließen", tint = Color.White) }
+            }
+            // Teilen-like bar at the bottom: Text übernehmen (8A), Markieren (9B), Löschen
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .6f)).navigationBarsPadding().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly) {
+                @Composable fun Act(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+                    Column(Modifier.clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(icon, null, tint = Color.White); Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Act(Icons.Rounded.TextFields, "Text übernehmen", onTakeText)
+                Act(Icons.Rounded.Gesture, "Markieren", onMark)
+                Act(Icons.Rounded.Delete, "Löschen") { confirm = true }
             }
         }
     }

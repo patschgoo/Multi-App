@@ -131,6 +131,8 @@ object Safe {
     private var leftAt = 0L
 
     fun dir(ctx: Context) = File(ctx.filesDir, "tresor").apply { mkdirs() }
+    /** The open Tresor's key, for [SafeSecrets] (Zugangsdaten and Codes are encrypted with it). null = closed. */
+    internal fun key(): SecretKeySpec? = master
     /** Decrypted copies handed to other apps for viewing; emptied whenever the Tresor closes. */
     fun openDir(ctx: Context) = File(ctx.cacheDir, "tresor-open").apply { mkdirs() }
 
@@ -150,6 +152,7 @@ object Safe {
         master = SecretKeySpec(raw, "AES")
         items.clear()
         saveIndex(ctx)
+        SafeSecrets.load(ctx)
         open = true
     }
 
@@ -158,7 +161,9 @@ object Safe {
         val raw = Crypto.decrypt(pw, unb64(keyJson(ctx).getString("pw"))) ?: return false
         master = SecretKeySpec(raw, "AES")
         loadIndex(ctx)
+        SafeSecrets.load(ctx)
         open = true
+        dropOld(ctx)
         return true
     }
 
@@ -172,6 +177,7 @@ object Safe {
         master = null
         open = false
         items.clear()
+        SafeSecrets.clear()
         ctx?.let { c -> runCatching { openDir(c).listFiles()?.forEach { it.delete() } } }
     }
 
@@ -222,7 +228,9 @@ object Safe {
         val raw = c.doFinal(unb64(keyJson(ctx).getJSONObject("bio").getString("k")))
         master = SecretKeySpec(raw, "AES")
         loadIndex(ctx)
+        SafeSecrets.load(ctx)
         open = true
+        dropOld(ctx)
         true
     }.getOrDefault(false)
 
@@ -408,29 +416,90 @@ object Safe {
         }
     }
 
-    /** Restores a Tresor ZIP (only into an empty Tresor). Returns false when it is not a Tresor backup. */
-    fun importZip(ctx: Context, input: InputStream): Boolean {
-        val tmp = File(ctx.cacheDir, "tresor-import").apply { deleteRecursively(); mkdirs() }
+    /** Encrypted files of the Tresor ("<id>.bin", also those in its bin): counted without the password. */
+    private val BLOB = Regex("""\d+\.bin""")
+
+    /** How many encrypted files the Tresor holds (0 = empty or no Tresor). Works while it is closed. */
+    fun fileCount(ctx: Context): Int = File(ctx.filesDir, "tresor").listFiles()?.count { it.isFile && (BLOB.matches(it.name) || it.name == SafeSecrets.FILE) } ?: 0
+
+    /** Size of all Tresor files on the phone (encrypted). */
+    fun diskSize(ctx: Context): Long = File(ctx.filesDir, "tresor").listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+
+    /** Files of the Tresor that belong in a Sicherung or a Tresor backup (no half-written ones). */
+    fun backupFiles(ctx: Context): List<File> =
+        File(ctx.filesDir, "tresor").listFiles()?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".tmp") }.orEmpty()
+
+    enum class Import { OK, NOT_TRESOR, NOT_EMPTY, INCOMPLETE }
+
+    /**
+     * Checks an unpacked Tresor in [staged]: key file there, and when it holds files also the list and no empty file.
+     * Pure file checks (the list is encrypted, so the blobs can't be matched against it without the password).
+     */
+    fun checkStaged(staged: File): Import {
+        val files = staged.listFiles().orEmpty()
+        if (files.none { it.name == KEY_FILE && it.length() > 0 }) return Import.NOT_TRESOR
+        val blobs = files.filter { BLOB.matches(it.name) }
+        if (blobs.isNotEmpty() && files.none { it.name == INDEX && it.length() > 0 }) return Import.INCOMPLETE
+        if (blobs.any { it.length() == 0L }) return Import.INCOMPLETE
+        return Import.OK
+    }
+
+    /**
+     * Puts the checked Tresor in [staged] in place of the one on this phone. The old one is moved aside first
+     * (filesDir/tresor.old) and only removed once the new one is in place, so nothing is lost if it fails.
+     * [keepOld] keeps tresor.old until the Tresor was opened once (see [unlock]).
+     */
+    fun install(ctx: Context, staged: File, keepOld: Boolean): Import {
+        val r = checkStaged(staged)
+        if (r != Import.OK) return r
+        close(ctx)
+        disableBio(ctx)
+        val cur = File(ctx.filesDir, "tresor")
+        val old = File(ctx.filesDir, "tresor.old")
+        val next = File(ctx.filesDir, "tresor.new")
+        next.deleteRecursively()
+        // same partition: a rename; otherwise copied and checked
+        if (!staged.renameTo(next)) {
+            next.mkdirs()
+            staged.listFiles()?.forEach { f -> SafeFile.copy(f, File(next, f.name)) }
+            if (checkStaged(next) != Import.OK || next.listFiles().orEmpty().size != staged.listFiles().orEmpty().size) {
+                next.deleteRecursively(); return Import.INCOMPLETE
+            }
+        }
+        old.deleteRecursively()
+        if (cur.exists() && !cur.renameTo(old)) { next.deleteRecursively(); return Import.INCOMPLETE }
+        if (!next.renameTo(cur)) {
+            // put the old one back
+            old.renameTo(cur)
+            next.deleteRecursively()
+            return Import.INCOMPLETE
+        }
+        // fingerprint keys can't move between phones
+        runCatching { writeKeyJson(ctx, keyJson(ctx).apply { remove("bio") }) }
+        if (!keepOld) old.deleteRecursively()
+        return Import.OK
+    }
+
+    /** The Tresor that was replaced last, kept until the new one was opened once. */
+    private fun dropOld(ctx: Context) { runCatching { File(ctx.filesDir, "tresor.old").deleteRecursively() } }
+
+    /**
+     * Restores a Tresor ZIP. Only into an empty Tresor (p17 5B): with files in it, [Import.NOT_EMPTY] and nothing
+     * changes. The ZIP is unpacked next to the Tresor and checked before anything is replaced.
+     */
+    fun importZip(ctx: Context, input: InputStream): Import {
+        if (fileCount(ctx) > 0) return Import.NOT_EMPTY
+        val tmp = File(ctx.filesDir, "tresor.import").apply { deleteRecursively(); mkdirs() }
         try {
-            var hasKey = false
             java.util.zip.ZipInputStream(input).use { z ->
                 while (true) {
                     val e = z.nextEntry ?: break
                     val n = e.name.removePrefix("tresor/")
                     if (e.isDirectory || n.contains('/') || n.contains("..") || n.isBlank()) continue
-                    if (n == KEY_FILE) hasKey = true
                     File(tmp, n).outputStream().use { z.copyTo(it) }
                 }
             }
-            if (!hasKey) return false
-            close(ctx)
-            disableBio(ctx)
-            val d = dir(ctx)
-            d.listFiles()?.forEach { it.delete() }
-            tmp.listFiles()?.forEach { f -> f.copyTo(File(d, f.name), overwrite = true) }
-            // fingerprint keys can't move between phones
-            runCatching { writeKeyJson(ctx, keyJson(ctx).apply { remove("bio") }) }
-            return true
+            return install(ctx, tmp, keepOld = false)
         } finally { tmp.deleteRecursively() }
     }
 }

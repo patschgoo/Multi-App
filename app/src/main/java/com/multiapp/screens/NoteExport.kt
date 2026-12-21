@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -66,7 +68,8 @@ object NoteExport {
 
     private fun lines(n: Note, md: Boolean): String =
         if (n.checklist) n.items.filter { it.title.isNotBlank() }.joinToString("\n") { (if (md) (if (it.done) "- [x] " else "- [ ] ") else (if (it.done) "☑ " else "☐ ")) + it.title }
-        else n.body
+        // .txt and PDF: without the Markdown signs; .md keeps Markdown (the tags of the full formatting go either way)
+        else if (md) com.multiapp.data.NoteMarkup.plain(n.body) else com.multiapp.data.NoteMarkup.preview(n.body)
 
     fun text(n: Note): String = (if (n.title.isNotBlank()) n.title + "\n\n" else "") + lines(n, false)
     fun markdown(n: Note): String = (if (n.title.isNotBlank()) "# " + n.title + "\n\n" else "") + lines(n, true)
@@ -157,14 +160,14 @@ fun SaveNotesAsFile(notes: List<Note>, onDone: () -> Unit) {
             toast(ctx, when {
                 n == 0 -> "Speichern nicht möglich"
                 n == 1 -> "Notiz als Datei gespeichert"
-                else -> "$n Notizen als Dateien gespeichert"
+                else -> "${anz(n, "Notiz")} als Dateien gespeichert"
             } + if (skipped > 0) " ($skipped gesperrte ausgelassen)" else "")
             onDone()
         }
     }
     if (step == 0) AlertDialog(
         onDismissRequest = onDone,
-        title = { Text(if (notes.size == 1) "Als Datei speichern" else "${notes.size} Notizen als Dateien speichern") },
+        title = { Text(if (notes.size == 1) "Als Datei speichern" else "${anz(notes.size, "Notiz")} als Dateien speichern") },
         text = {
             Column {
                 NoteExport.FORMATS.forEach { (k, l) ->

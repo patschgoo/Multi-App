@@ -1,5 +1,6 @@
 package com.multiapp.data
 
+import com.multiapp.data.NotifLook.look
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -51,6 +52,8 @@ object Updater {
     var checking by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var lastCheck by mutableStateOf(0L)
+    /** An automatic update that waits because something runs: "1.0.274 · Kopieren läuft noch". */
+    var waiting by mutableStateOf<String?>(null)
     /** Set once after the app was updated: the release that is now installed. */
     var justUpdated by mutableStateOf<Release?>(null)
 
@@ -92,6 +95,7 @@ object Updater {
             justUpdated = Release(now, currentName(ctx), p.getString("notes_$now", "") ?: "", "", 0)
         }
         p.edit().putInt("seenCode", now).apply()
+        waiting = p.getString("waiting", null)?.takeIf { p.getInt("waitingCode", 0) > now }
         schedule(ctx)
     }
 
@@ -105,6 +109,45 @@ object Updater {
                 .setInitialDelay(10, TimeUnit.MINUTES)
                 .build(),
         )
+    }
+
+    /**
+     * What an automatic install would interrupt right now, or null when nothing runs. Installing ends the app,
+     * so it waits for copying, packing, a backup, music, reading aloud, a ringing alarm, a timer or the open app.
+     */
+    fun busy(ctx: Context): String? {
+        if (CopyJob.running) return "Kopieren läuft noch"
+        if (ArchiveJob.running) return "Packen läuft noch"
+        if (CloudBackup.running.isNotEmpty()) return "Sicherung läuft noch"
+        if (RingService.current != null) return "Ein Wecker klingelt"
+        if (Music.playing) return "Musik läuft"
+        if (Speaker.playing) return "Vorlesen läuft"
+        if (com.multiapp.data.net.ShareService.ftpOn || com.multiapp.data.net.ShareService.webOn) return "PC-Zugriff ist an"
+        Clock.load(ctx)
+        if (Clock.timers.any { it.running }) return "Ein Timer läuft"
+        val inFront = runCatching {
+            android.app.ActivityManager.RunningAppProcessInfo().also { android.app.ActivityManager.getMyMemoryState(it) }.importance <=
+                android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        }.getOrDefault(false)
+        if (inFront) return "Die App ist geöffnet"
+        return null
+    }
+
+    /** Waits with an automatic update and tries again in an hour. */
+    fun postpone(ctx: Context, rel: Release, why: String) {
+        val text = "${rel.name} · $why"
+        prefs(ctx).edit().putString("waiting", text).putInt("waitingCode", rel.code).apply()
+        android.os.Handler(android.os.Looper.getMainLooper()).post { waiting = text }
+        WorkManager.getInstance(ctx).enqueueUniqueWork(WORK + "-retry", androidx.work.ExistingWorkPolicy.REPLACE,
+            androidx.work.OneTimeWorkRequestBuilder<UpdateWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(if (wifiOnly(ctx)) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
+                .setInitialDelay(1, TimeUnit.HOURS)
+                .build())
+    }
+
+    private fun clearWaiting(ctx: Context) {
+        prefs(ctx).edit().remove("waiting").remove("waitingCode").apply()
+        android.os.Handler(android.os.Looper.getMainLooper()).post { waiting = null }
     }
 
     /** Asks GitHub for the latest release. Updates [available]; returns it if newer. */
@@ -151,7 +194,7 @@ object Updater {
     }
 
     /** Downloads [rel] and hands it to PackageInstaller. The app closes when Android installs it. */
-    suspend fun downloadAndInstall(ctx: Context, rel: Release) = withContext(Dispatchers.IO) {
+    suspend fun downloadAndInstall(ctx: Context, rel: Release, background: Boolean = false) = withContext(Dispatchers.IO) {
         val file = File(ctx.cacheDir, "update.apk")
         try {
             withContext(Dispatchers.Main) { progress = 0f; error = null }
@@ -178,6 +221,9 @@ object Updater {
                 }
             } finally { c.disconnect() }
             withContext(Dispatchers.Main) { progress = 1f }
+            // something started while loading (only for the automatic update; the button is pressed in the open app)
+            if (background) busy(ctx)?.let { why -> withContext(Dispatchers.Main) { progress = null }; postpone(ctx, rel, why); return@withContext }
+            clearWaiting(ctx)
             install(ctx, file)
         } catch (e: Exception) {
             withContext(Dispatchers.Main) { progress = null; error = "Update fehlgeschlagen: ${ErrorText.of(e)}" }
@@ -213,7 +259,7 @@ object Updater {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "App-Updates", NotificationManager.IMPORTANCE_DEFAULT))
         val b = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .look(com.multiapp.data.NotifLook.Kind.DOWNLOAD)
             .setContentTitle(title)
             .setContentText(text)
             .setAutoCancel(true)
@@ -250,10 +296,10 @@ class UpdateReceiver : BroadcastReceiver() {
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> if (intent.action == "install-bundle")
-                android.widget.Toast.makeText(ctx, "App installiert", android.widget.Toast.LENGTH_SHORT).show()
+                com.multiapp.ui.toast(ctx, "App installiert")
             else -> if (intent.action == "install-bundle") {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "abgebrochen"
-                android.widget.Toast.makeText(ctx, "Installation: $msg", android.widget.Toast.LENGTH_LONG).show()
+                com.multiapp.ui.toast(ctx, "Installation: $msg")
             } else {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Installation abgebrochen"
                 Updater.progress = null
@@ -274,7 +320,9 @@ class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 Intent(ctx, com.multiapp.MainActivity::class.java))
             return Result.success()
         }
-        Updater.downloadAndInstall(ctx, rel)
+        // never in the middle of copying, music, an alarm … (picked 10A): again in an hour
+        Updater.busy(ctx)?.let { why -> Updater.postpone(ctx, rel, why); return Result.success() }
+        Updater.downloadAndInstall(ctx, rel, background = true)
         return Result.success()
     }
 }

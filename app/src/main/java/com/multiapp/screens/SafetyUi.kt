@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +36,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.Icons
 
 /** One earlier state of the app data for the list "Frühere Stände". */
 private class Stand(val file: File, val time: Long, val tasks: Int, val notes: Int, val beforeRestore: Boolean)
@@ -70,13 +74,13 @@ fun SafetyCopiesSection() {
     Text("Multi-App legt jeden Tag eine Kopie deiner Daten auf dem Handy ab (die letzten 7 Tage, ohne Internet). So kommst du zu einem früheren Stand zurück.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val l = list
-    if (l != null && l.isEmpty()) Text("Noch keine früheren Stände. Die erste Kopie entsteht, wenn du an einem neuen Tag etwas änderst.",
-        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+    if (l != null && l.isEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.History, MaterialTheme.colorScheme.primary, "Noch keine früheren Stände",
+        "Die erste Kopie entsteht, wenn du an einem neuen Tag etwas änderst.", Modifier.padding(top = 8.dp), size = com.multiapp.ui.EmptySize.SECTION)
     l?.forEach { s ->
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (s.beforeRestore) "Vor der letzten Wiederherstellung" else standLabel(s.time))
-                Text((if (s.beforeRestore) standLabel(s.time) + " · " else "") + "${s.tasks} Aufgaben · ${s.notes} Notizen",
+                Text((if (s.beforeRestore) standLabel(s.time) + " · " else "") + "${anz(s.tasks, "Aufgabe")} · ${anz(s.notes, "Notiz")}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TextButton(onClick = { ask = s }) { Text("Zurückholen") }

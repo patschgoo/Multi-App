@@ -215,7 +215,7 @@ object Installers {
         }
     }
 
-    private val icons = android.util.LruCache<String, android.graphics.Bitmap>(120)
+    private val icons = ImageCache.area("apk")
 
     /** The app's own icon from the installer file (APK, or base.apk / icon.png inside a bundle). Blocking. */
     fun icon(ctx: Context, f: File): android.graphics.Bitmap? {

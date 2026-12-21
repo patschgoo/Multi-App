@@ -8,4 +8,7 @@
     <include domain="database" path="." requireFlags="deviceToDeviceTransfer" />
     <include domain="sharedpref" path="." requireFlags="deviceToDeviceTransfer" />
     <include domain="external" path="." requireFlags="deviceToDeviceTransfer" />
+    <!-- alarms, timers and world clocks (device-protected storage) -->
+    <include domain="device_root" path="." requireFlags="deviceToDeviceTransfer" />
+    <include domain="device_sharedpref" path="." requireFlags="deviceToDeviceTransfer" />
 </full-backup-content>

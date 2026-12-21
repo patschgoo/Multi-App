@@ -1,5 +1,9 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.fileSelected
+import com.multiapp.ui.appear
+import com.multiapp.ui.anz
+
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
@@ -139,7 +143,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
     var newList by remember { mutableStateOf<List<String>?>(null) }
     var addTo by remember { mutableStateOf<List<String>?>(null) }
 
-    if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
+    if (Music.fullOpen && Music.current != null) { Box(Modifier.fillMaxSize().appear(fromBelow = true, base = 300)) { FullPlayer() }; return }
 
     BackHandler(enabled = page != null || search != null) { if (page != null) page = null else search = null }
     // then the filters (Speicher, Art), then out — the same in every area
@@ -191,11 +195,11 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
         containerColor = Color.Transparent,
         topBar = {
             if (AudioSel.on) AudioSelTop() else TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                colors = com.multiapp.ui.barColors(),
                 navigationIcon = { IconButton(onClick = { if (search != null) search = null else if (filtered) clearFilters() else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = { com.multiapp.ui.TitleText(if (onFiles != null) "Audio" else "Musik") },
                 actions = {
-                    if (search == null) IconButton(onClick = { search = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
+                    if (search == null && onFiles != null) IconButton(onClick = { search = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
@@ -216,7 +220,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
                         }
                     }
                     // the area switcher, as in every other area
-                    nav?.let { n -> IconButton(onClick = { n.showSwitcher = true }) { Icon(Icons.Rounded.Apps, "Modul wechseln") } }
+                    com.multiapp.ui.SwitcherButton(nav)
                 },
             )
         },
@@ -224,6 +228,8 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             val q = search
+            // Musik: the search field is always there, typing starts the search (picked 4A)
+            if (q == null && onFiles == null) com.multiapp.ui.SearchBox("", { if (it.isNotEmpty()) search = it }, "Titel, Künstler, Album")
             if (q != null) {
                 com.multiapp.ui.SearchField(q, { search = it }, "Titel, Künstler, Album", onClose = { search = null })
                 val hits = remember(q, base) { if (q.isBlank()) emptyList() else base.filter { it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true) } }
@@ -321,10 +327,12 @@ private fun AudioSelBottom(actions: TrackActions, playlist: String? = null, plTr
     var copyTo by remember { mutableStateOf<List<File>?>(null) }
     var renaming by remember { mutableStateOf<File?>(null) }
     var details by remember { mutableStateOf<File?>(null) }
+    var tagsFor by remember { mutableStateOf<List<File>?>(null) }
     fun rescan() { kotlin.concurrent.thread { runCatching { AudioLib.scan(ctx) } } }
     copyTo?.let { l -> MoveToSheet(l, false, onDismiss = { copyTo = null; AudioSel.clear() }) { rescan() } }
     renaming?.let { f -> RenameFileDialog(f, onDismiss = { renaming = null; AudioSel.clear() }) { rescan() } }
     details?.let { f -> PropertiesSheet(f) { details = null } }
+    tagsFor?.let { l -> TagEditDialog(l) { tagsFor = null; AudioSel.clear() } }
     com.multiapp.ui.SelBar(listOfNotNull(
         com.multiapp.ui.SelAction(Icons.Rounded.PlayArrow, "Abspielen") { AudioSel.clear(); Music.playQueue(ctx, files, 0) },
         com.multiapp.ui.SelAction(Icons.AutoMirrored.Rounded.QueueMusic, "Warteschlange") { AudioSel.clear(); Music.enqueue(ctx, files); toast(ctx, "Zur Warteschlange hinzugefügt") },
@@ -343,6 +351,8 @@ private fun AudioSelBottom(actions: TrackActions, playlist: String? = null, plTr
         com.multiapp.ui.SelAction(Icons.Rounded.FileCopy, "Kopieren nach …", key = "copy") { copyTo = files },
         com.multiapp.ui.SelAction(Icons.Rounded.DriveFileRenameOutline, "Umbenennen", enabled = one != null, key = "rename") { renaming = one?.file },
         com.multiapp.ui.SelAction(Icons.Rounded.Info, "Details", enabled = one != null, key = "details") { details = one?.file },
+        // picked features 22B: title, artist, album … written into the files, several at once
+        com.multiapp.ui.SelAction(Icons.Rounded.Edit, "Infos bearbeiten", enabled = files.all { com.multiapp.data.TagEdit.canEdit(it) }, key = "tags") { tagsFor = files },
     ), title = one?.title ?: "${sel.size} Titel", kind = "audio")
 }
 
@@ -461,7 +471,7 @@ private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = nu
     val sel = t.path in AudioSel.paths
     // no buttons on the row: long-press selects, the bars on top and below do the rest
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (selecting) AudioSel.toggle(t.path) else onClick() }, onLongClick = { AudioSel.toggle(t.path) })
-        .then(if (sel) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .6f)) else Modifier)
+        .fileSelected(sel)
         .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (number != null) Text(if (number > 0) "$number" else "–", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -480,7 +490,7 @@ private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = nu
             if (book && prog > 0f && prog < 1f) LinearProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxWidth(.7f).padding(top = 4.dp))
         }
         if (t.path in AudioLib.user.fav) Icon(Icons.Rounded.Favorite, "Favorit", Modifier.size(16.dp), tint = Color(0xFFE05D8C))
-        if (book && t.path in AudioLib.user.done) Icon(Icons.Rounded.CheckCircle, "Gehört", Modifier.padding(start = 6.dp).size(20.dp), tint = Color(0xFF6FCF97))
+        if (book && t.path in AudioLib.user.done) Icon(Icons.Rounded.CheckCircle, "Gehört", Modifier.padding(start = 6.dp).size(20.dp), tint = com.multiapp.ui.Status.GUT.fg())
         else if (t.duration > 0) Text(mmss(t.duration), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (selecting) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 10.dp))
     }
@@ -489,7 +499,7 @@ private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = nu
 @Composable
 private fun TrackList(list: List<AudioLib.Track>, actions: TrackActions, onPlay: (Int) -> Unit) {
     AudioSel.shown = list
-    if (list.isEmpty()) { Text("Nichts gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    if (list.isEmpty()) { com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.MusicNote, MaterialTheme.colorScheme.primary, "Nichts gefunden", "Hier ist noch nichts. Anderes Suchwort oder anderer Filter?", size = com.multiapp.ui.EmptySize.SEARCH); return }
     LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
         itemsIndexed(list, key = { _, t -> t.path }) { i, t -> TrackRow(t, actions, onClick = { onPlay(i) }) }
     }
@@ -548,7 +558,7 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
     val files = tracks.map { it.file }
     AudioSel.shown = tracks
     val resume = if (book) tracks.indexOfFirst { it.path !in AudioLib.user.done }.takeIf { it >= 0 } else null
-    if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
+    if (Music.fullOpen && Music.current != null) { Box(Modifier.fillMaxSize().appear(fromBelow = true, base = 300)) { FullPlayer() }; return }
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -617,7 +627,7 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
             title = { Text("Dateien nach Tags umbenennen?") },
             text = {
                 Column {
-                    Text("${plan.size} Dateien bekommen Namen aus ihren Tags. Andere Apps sehen die neuen Namen.")
+                    Text("${anz(plan.size, "Datei")} bekommen Namen aus ihren Tags. Andere Apps sehen die neuen Namen.")
                     plan.take(4).forEach { (o, n) -> Text("„${o.name}“ → „${n.name}“", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall) }
                     if (plan.size > 4) Text("und ${plan.size - 4} weitere", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
                 }
@@ -627,7 +637,7 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
                     rename = null
                     scope.launch {
                         val n = withContext(Dispatchers.IO) { AudioLib.rename(ctx, plan) }
-                        toast(ctx, "$n Dateien umbenannt")
+                        toast(ctx, "${anz(n, "Datei")} umbenannt")
                     }
                 }) { Text("Umbenennen") }
             },
@@ -641,7 +651,7 @@ private fun ArtistPage(name: String, base: List<AudioLib.Track>, onBack: () -> U
     val ctx = LocalContext.current
     BackHandler(onBack = onBack)
     BackHandler(enabled = AudioSel.on) { AudioSel.clear() }
-    if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
+    if (Music.fullOpen && Music.current != null) { Box(Modifier.fillMaxSize().appear(fromBelow = true, base = 300)) { FullPlayer() }; return }
     val tracks = remember(base, name) { base.filter { !it.tone && it.artist.ifBlank { "Unbekannter Künstler" } == name }.sortedBy { it.title.lowercase() } }
     val albums = remember(tracks) { AudioLib.albums(tracks) }
     AudioSel.shown = tracks
@@ -725,7 +735,7 @@ private fun PlaylistPage(name: String, base: List<AudioLib.Track>, onBack: () ->
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    if (Music.fullOpen && Music.current != null) { FullPlayer(); return }
+    if (Music.fullOpen && Music.current != null) { Box(Modifier.fillMaxSize().appear(fromBelow = true, base = 300)) { FullPlayer() }; return }
     val own = AudioLib.user.playlists.any { it.name == name }
     val tracks = playlistTracks(name, base)
     val files = tracks.map { it.file }
@@ -912,7 +922,9 @@ private fun CoverSheet(a: AudioLib.Album, onDismiss: () -> Unit) {
 fun MiniPlayer() {
     val f = Music.current ?: return
     var pos by remember { mutableStateOf(0 to 0) }
-    LaunchedEffect(f, Music.playing) { while (true) { pos = Music.position(); delay(500) } }
+    // progress only while playing and visible (shared ticker, picked 7A)
+    val tick = com.multiapp.ui.rememberTicker(500, Music.playing)
+    LaunchedEffect(f, Music.playing, tick) { pos = Music.position() }
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = rs(16), tonalElevation = 3.dp,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clickable { Music.fullOpen = true }) {
         Column {
@@ -944,11 +956,15 @@ fun FullPlayer() {
     BackHandler { Music.fullOpen = false }
     var pos by remember { mutableStateOf(0 to 0) }
     var dragging by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(f, Music.playing) { while (true) { pos = Music.position(); delay(400) } }
+    val tick = com.multiapp.ui.rememberTicker(400, Music.playing)
+    LaunchedEffect(f, Music.playing, tick) { pos = Music.position() }
     var sleepDlg by remember { mutableStateOf(false) }
     var speedDlg by remember { mutableStateOf(false) }
     var eqDlg by remember { mutableStateOf(false) }
     var queueSheet by remember { mutableStateOf(false) }
+    // lyrics in place of the cover (features 22A), „Infos bearbeiten“ (22B)
+    var lyricsOn by remember { mutableStateOf(false) }
+    var editTags by remember { mutableStateOf(false) }
     val t = AudioLib.trackOrGuess(f)
     val book = AudioLib.isBook(f)
     val c = tileColor(t.albumKey)
@@ -961,9 +977,11 @@ fun FullPlayer() {
                     Text(if (book) "Hörbuch" else "Aus Album", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(t.album, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (com.multiapp.data.TagEdit.canEdit(f)) IconButton(onClick = { editTags = true }) { Icon(Icons.Rounded.Edit, "Infos bearbeiten") }
                 IconButton(onClick = { Music.stop() }) { Icon(Icons.Rounded.Close, "Stopp") }
             }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (lyricsOn) LyricsView(f, pos.first.toLong(), Modifier.weight(1f).fillMaxWidth())
+            else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val s = minOf(this.maxWidth, this.maxHeight)
                 TrackArt(f, s, 20)
             }
@@ -1008,6 +1026,7 @@ fun FullPlayer() {
                     PlayerExtra(Icons.Rounded.Bedtime, sleepLabel, Music.sleepAt != 0L) { sleepDlg = true }
                     PlayerExtra(Icons.Rounded.Speed, "%.2f×".format(Music.speed).replace(".", ",").replace(",00×", ",0×"), Music.speed != 1f) { speedDlg = true }
                     PlayerExtra(Icons.Rounded.Equalizer, "Klang", AudioLib.user.eq >= 0) { eqDlg = true }
+                    if (!book) PlayerExtra(Icons.Rounded.Subtitles, "Liedtext", lyricsOn) { lyricsOn = !lyricsOn }
                     PlayerExtra(Icons.AutoMirrored.Rounded.QueueMusic, "Warteschlange", false) { queueSheet = true }
                 }
             }
@@ -1028,11 +1047,12 @@ fun FullPlayer() {
         else ChoiceDialog("Klang", listOf("Aus") + presets, AudioLib.user.eq + 1, onDismiss = { eqDlg = false }) { i -> Music.setEq(i - 1); eqDlg = false }
     }
     if (queueSheet) QueueSheet { queueSheet = false }
+    if (editTags) TagEditDialog(listOf(f)) { editTags = false }
 }
 
 @Composable
 private fun PlayerExtra(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
-    Column(Modifier.clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp).widthIn(min = 64.dp),
+    Column(Modifier.clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp).widthIn(min = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
         Text(label, style = MaterialTheme.typography.labelSmall, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -1040,19 +1060,9 @@ private fun PlayerExtra(icon: ImageVector, label: String, on: Boolean, onClick: 
 }
 
 @Composable
-private fun ChoiceDialog(title: String, options: List<String>, selected: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                itemsIndexed(options) { i, o ->
-                    Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { onPick(i) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(i == selected, null); Text(o, Modifier.padding(start = 8.dp))
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } })
-}
+private fun ChoiceDialog(title: String, options: List<String>, selected: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) =
+    // one choice sheet (picked 5A)
+    com.multiapp.ui.ChoiceSheet(title, options.mapIndexed { i, o -> com.multiapp.ui.Choice(i, o) }, selected, onDismiss = onDismiss, onPick = onPick)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

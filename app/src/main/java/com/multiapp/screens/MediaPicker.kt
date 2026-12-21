@@ -115,6 +115,34 @@ object Pickers {
     var media by mutableStateOf<MediaReq?>(null)
     var file by mutableStateOf<FileReq?>(null)
 
+    /**
+     * Results go to the screen that asked through a key that survives Android rebuilding the screen (dark mode at
+     * sunset, font size, language): the callback of the old screen would be gone, so the result waits in [pending]
+     * until the rebuilt screen with the same key picks it up.
+     */
+    private val live = HashMap<String, (List<Uri>) -> Unit>()
+    val pending = androidx.compose.runtime.mutableStateMapOf<String, List<Uri>>()
+
+    fun deliver(key: String, l: List<Uri>) {
+        val c = live[key]
+        if (c != null) c(l) else pending[key] = l
+    }
+
+    /** The key of the calling screen; its results arrive in [onResult], also after the screen was rebuilt. */
+    @Composable
+    fun rememberResultKey(onResult: (List<Uri>) -> Unit): String {
+        val key = androidx.compose.runtime.saveable.rememberSaveable { java.util.UUID.randomUUID().toString() }
+        val cb by rememberUpdatedState(onResult)
+        androidx.compose.runtime.DisposableEffect(key) {
+            val mine: (List<Uri>) -> Unit = { cb(it) }
+            live[key] = mine
+            onDispose { if (live[key] === mine) live.remove(key) }
+        }
+        val waiting = pending[key]
+        androidx.compose.runtime.LaunchedEffect(key, waiting) { if (waiting != null) { pending.remove(key); cb(waiting) } }
+        return key
+    }
+
     /** The folder the file chooser showed last (it starts there next time). */
     var lastDir: java.io.File? = null
 
@@ -162,11 +190,12 @@ fun PickerHost() {
 fun rememberMediaPicker(kind: Pickers.Kind, max: Int = 50, onResult: (List<Uri>) -> Unit): () -> Unit {
     val ctx = LocalContext.current
     val cb by rememberUpdatedState(onResult)
+    val key = Pickers.rememberResultKey(onResult)
     val many = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(max.coerceAtLeast(2))) { if (it.isNotEmpty()) cb(it) }
     val one = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) cb(listOf(u)) }
     return {
         if (Gallery.hasPermission(ctx)) {
-            Pickers.media = Pickers.MediaReq(kind, max) { cb(it) }
+            Pickers.media = Pickers.MediaReq(kind, max) { Pickers.deliver(key, it) }
         } else {
             val type = when (kind) {
                 Pickers.Kind.IMAGES -> ActivityResultContracts.PickVisualMedia.ImageOnly

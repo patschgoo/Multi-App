@@ -1,5 +1,10 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import com.multiapp.ui.fileSelected
+import com.multiapp.ui.anz
+
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
@@ -246,7 +251,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                         com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); picked = shown.map { it.f }.toSet() - picked }
                     })
             } else TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                colors = com.multiapp.ui.barColors(),
                 navigationIcon = { IconButton(onClick = { if (search != null) search = null else if (showAll) showAll = false else if (filtered) clearFilters() else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = { com.multiapp.ui.TitleText(if (showAll) "Alle Dokumente" else "Dokumente") },
                 actions = {
@@ -314,7 +319,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                     one?.takeIf { it.extension.equals("pdf", true) }?.let { f ->
                         com.multiapp.ui.SelAction(Icons.Rounded.Build, "Mit Werkzeugen bearbeiten") { picked = emptySet(); nav.jump(Mod.WERKZEUGE, "pdf:" + f.absolutePath) }
                     },
-                ), title = one?.name ?: "${pl.size} Dokumente", kind = "docs:doc")
+                ), title = one?.name ?: "${anz(pl.size, "Dokument")}", kind = "docs:doc")
             } else if (com.multiapp.data.Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() }
         },
     ) { pad ->
@@ -435,7 +440,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
             cleanAsk = false
             scope.launch {
                 val n = withContext(Dispatchers.IO) { empties.count { FileOps.moveToTrash(ctx, it.f) } }
-                toast(ctx, "$n Dateien in den Papierkorb verschoben"); refresh++
+                toast(ctx, "${anz(n, "Datei")} in den Papierkorb verschoben"); refresh++
             }
         }
     }
@@ -443,20 +448,20 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
 
 @Composable
 private fun SensitiveBanner(n: Int, onShow: () -> Unit, onSafe: () -> Unit, onNever: () -> Unit) {
-    Surface(shape = rs(16), color = Color(0xFF3A2F12), contentColor = Color(0xFFF6EBD0), modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+    Surface(shape = rs(16), color = com.multiapp.ui.Status.ACHTUNG.bg(), contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
         Column(Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
             Row {
-                Icon(Icons.Rounded.Key, null, tint = Color(0xFFFFD166))
+                Icon(Icons.Rounded.Key, null, tint = com.multiapp.ui.Status.ACHTUNG.fg())
                 Column(Modifier.padding(start = 12.dp)) {
                     Text("$n ${if (n == 1) "Datei sieht" else "Dateien sehen"} nach Passwörtern oder Schlüsseln aus", fontWeight = FontWeight.Medium)
                     Text("Jede App mit Dateizugriff kann sie lesen. Im Tresor sind sie verschlüsselt. Geprüft wurde nur auf dem Handy, nichts wurde geteilt.",
-                        style = MaterialTheme.typography.bodySmall, color = Color(0xFFE5D6B0))
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onNever) { Text("Nicht mehr fragen", color = Color(0xFFE5D6B0)) }
-                TextButton(onClick = onShow) { Text("Ansehen", color = Color(0xFFFFD166)) }
-                Button(onClick = onSafe, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD166), contentColor = Color(0xFF2A1A00))) { Text("In den Tresor") }
+                TextButton(onClick = onNever) { Text("Nicht mehr fragen", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                TextButton(onClick = onShow) { Text("Ansehen", color = com.multiapp.ui.Status.ACHTUNG.fg()) }
+                Button(onClick = onSafe, colors = ButtonDefaults.buttonColors(containerColor = com.multiapp.ui.Status.ACHTUNG.fg(), contentColor = com.multiapp.ui.Status.ACHTUNG.bg())) { Text("In den Tresor") }
             }
         }
     }
@@ -469,7 +474,7 @@ private fun DocRow(d: DocInfo, u: Docs.User, selected: Boolean, selecting: Boole
     val sens = d.sens
     // no buttons on the row: long-press selects, the bars on top and below do the rest
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong)
-        .then(if (selected) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .6f)) else Modifier)
+        .fileSelected(selected)
         .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             if (u.listThumbs && !d.empty) DocPage(f, 40.dp, 52.dp, badge = false, hidden = d.hide) else DocBadge(f, 44.dp)
@@ -489,7 +494,7 @@ private fun DocRow(d: DocInfo, u: Docs.User, selected: Boolean, selecting: Boole
             val tags = u.tags[f.absolutePath].orEmpty()
             Text(buildAnnotatedString {
                 tags.forEach { t -> withStyle(SpanStyle(color = tagColor(t), fontWeight = FontWeight.Medium)) { append("● $t  ") } }
-                if (d.empty) withStyle(SpanStyle(color = Color(0xFFFFB4AB))) { append("Leer") } else append(fmtSize(f.length()))
+                if (d.empty) withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) { append("Leer") } else append(fmtSize(f.length()))
                 append(" · ${fmtDate(f.lastModified())} · ${Docs.folderName(f.parentFile)}")
             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -513,7 +518,7 @@ private fun DocList(list: List<DocInfo>, u: Docs.User, head: LazyListScope.() ->
                 item("ah") { Header("Alle · ${list.size}") }
             }
         }
-        if (list.isEmpty()) item("none") { Text("Keine Dokumente für diesen Filter.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (list.isEmpty()) item("none") { com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.FilterAltOff, MaterialTheme.colorScheme.primary, "Keine Dokumente für diesen Filter", "Oben einen anderen Typ oder Filter wählen.") }
         if (u.groupFolders) {
             list.groupBy { it.f.parentFile?.absolutePath ?: "" }.toList().sortedBy { Docs.folderName(File(it.first)).lowercase() }.forEach { (dir, l) ->
                 val open = dir !in u.collapsed
@@ -540,7 +545,7 @@ private fun DocList(list: List<DocInfo>, u: Docs.User, head: LazyListScope.() ->
 @Composable
 private fun Header(t: String, end: String? = null, onEnd: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 0.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(t, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(t, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         if (end != null && onEnd != null) TextButton(onClick = onEnd) { Text(end) }
     }
 }
@@ -632,7 +637,7 @@ private fun Overview(all: List<DocInfo>, u: Docs.User, head: LazyListScope.() ->
                                     l.take(3).forEachIndexed { i, x -> Box(Modifier.offset(x = (i * 28).dp)) { DocPage(x.f, 44.dp, 58.dp, badge = false, hidden = x.hide) } }
                                 }
                                 Text(Docs.folderName(d), Modifier.padding(top = 6.dp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${l.size} Dateien · " + l.map { Docs.type(it.f).label }.distinct().take(2).joinToString(", "), style = MaterialTheme.typography.labelSmall,
+                                Text("${anz(l.size, "Datei")} · " + l.map { Docs.type(it.f).label }.distinct().take(2).joinToString(", "), style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             }
                         }
@@ -650,7 +655,7 @@ private fun Overview(all: List<DocInfo>, u: Docs.User, head: LazyListScope.() ->
         }
         items(shownAll.take(40), key = { "a:" + it.f.absolutePath }) { row(it) }
         if (shownAll.size > 40) item("more") {
-            TextButton(onClick = onAll, Modifier.padding(horizontal = 12.dp)) { Text("Alle ${shownAll.size} Dokumente zeigen") }
+            TextButton(onClick = onAll, Modifier.padding(horizontal = 12.dp)) { Text("Alle ${anz(shownAll.size, "Dokument")} zeigen") }
         }
     }
 }
@@ -686,8 +691,7 @@ private fun DocSearch(q: String, all: List<DocInfo>, onOpen: (File) -> Unit) {
             } else {
                 val h = hits
                 if (h == null) item { Text("Suche …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                else if (h.isEmpty()) item { Text("Nichts gefunden." + if (DocIndex.building) " Das Suchverzeichnis wird noch aufgebaut." else "", Modifier.padding(20.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                else if (h.isEmpty()) item { com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „$q“", if (DocIndex.building) "Das Suchverzeichnis wird noch aufgebaut." else "Anders schreiben oder „Im Namen“ wählen.", size = com.multiapp.ui.EmptySize.SEARCH) }
                 else items(h.size) { i ->
                     val hit = h[i]
                     Row(Modifier.fillMaxWidth().clickable { onOpen(hit.file) }.padding(horizontal = 16.dp, vertical = 8.dp)) {

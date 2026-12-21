@@ -40,7 +40,13 @@ data class Task(
     val extra: String? = null,
     /** place in „Eigene Reihenfolge“ (dragged by hand); null = after the ordered ones, by creation */
     val order: Long? = null,
+    /** priority (features 10C): 0 none, 1 niedrig (blue), 2 mittel (orange), 3 hoch (red) */
+    val prio: Int = 0,
 ) {
+    /** @tags typed into the title (features 10C), e.g. „Druckerpapier @büro“ -> [büro], lower case */
+    val tags: List<String> get() = TaskTags.of(title)
+    /** the title without its @tags (they show as small chips) */
+    val plainTitle: String get() = TaskTags.strip(title)
     val dueDate: LocalDate? get() = due?.let { LocalDate.ofEpochDay(it) }
     val inMyDay: Boolean get() = myDay == LocalDate.now().toEpochDay()
     val overdue: Boolean get() = !done && due != null && due < LocalDate.now().toEpochDay()
@@ -77,6 +83,8 @@ data class Note(
     val textSize: Int = 0,
     /** in the Archiv: kept forever, not shown in "Alle" or the folders */
     val archived: Boolean = false,
+    /** a „Zeichnung“ note (features 9A): the strokes as JSON (see DrawData); photos[0] is its picture */
+    val drawing: String? = null,
 ) {
     val locked get() = passHash != null
     /** The first photo (list cover). */
@@ -139,7 +147,9 @@ object Store {
     private lateinit var file: File
     /** The only thread that writes data.json (one write after the other, newest last). */
     private val io = Executors.newSingleThreadExecutor()
-    private var loaded = false
+    @Volatile private var loaded = false
+    /** True once data.json was read (false while the phone is still locked after a restart). */
+    val isLoaded get() = loaded
 
     /** Version of the data.json format (key "v"); files without it are version 1. */
     const val FORMAT = 2
@@ -202,6 +212,9 @@ object Store {
         app = ctx.applicationContext
         if (onChanged == null) onChanged = { Widgets.requestUpdate(app) }
         if (loaded) return
+        // Before the first unlock after a restart (only an alarm runs then) data.json can't be read yet: wait, never
+        // treat that as "no data" (that would put the file aside as damaged)
+        if (DirectBoot.locked(ctx)) return
         file = File(ctx.filesDir, "data.json")
         if (!file.exists()) {
             folders.addAll(listOf("Privat", "Arbeit"))
@@ -328,16 +341,29 @@ object Store {
         NoteVersions.flush()
         if (!loaded || hold || !dirty) return
         dirty = false
-        write(json())
+        // The JSON is built on the writer thread from a read-only snapshot taken now (typing stays smooth);
+        // the single writer thread keeps the order of writes.
+        val snap = Snapshot.takeSnapshot()
+        write { try { snap.enter { json() } } finally { snap.dispose() } }
+    }
+
+    /**
+     * For broadcast receivers (a tick in a notification while the app is closed): writes waiting changes and waits
+     * until they are on disk (at most 5 s), so Android can't end the process before. Call on the main thread.
+     */
+    fun flushSync() {
+        flush()
+        runCatching { io.submit { }.get(5, java.util.concurrent.TimeUnit.SECONDS) }
     }
 
     /** Hands [text] to the writer thread: temp file, synced, renamed; the first write of a day keeps a safety copy first. */
-    private fun write(text: String) {
+    private fun write(build: () -> String) {
         val f = file
         val clean = diskClean
         diskClean = true
         io.execute {
             try {
+                val text = build()
                 if (clean) runCatching { DailyCopies.maybeKeep(f, DailyCopies.dir(f.parentFile ?: f)) }
                 SafeFile.write(f, text.toByteArray())
             } catch (e: Exception) {
@@ -346,7 +372,7 @@ object Store {
                     val now = System.currentTimeMillis()
                     if (now - lastSaveError > 60_000L && ::app.isInitialized) {
                         lastSaveError = now
-                        Toast.makeText(app, "Speichern fehlgeschlagen – ist der Speicher voll?", Toast.LENGTH_LONG).show()
+                        com.multiapp.ui.toast(app, "Speichern fehlgeschlagen – ist der Speicher voll?")
                     }
                 }
             }
@@ -586,6 +612,7 @@ object Store {
         .put("rem", t.reminder ?: JSONObject.NULL).put("done", t.done).put("doneAt", t.doneAt ?: JSONObject.NULL)
         .put("steps", stepsTo(t.steps)).put("note", t.note).put("created", t.created).put("rep", t.repeat ?: JSONObject.NULL)
         .put("ord", t.order ?: JSONObject.NULL)
+        .apply { if (t.prio != 0) put("pr", t.prio) }
         .withExtra(t.extra)
 
     private fun taskFrom(o: JSONObject) = Task(
@@ -594,6 +621,7 @@ object Store {
         reminder = o.optLongOrNull("rem"), done = o.optBoolean("done"), doneAt = o.optLongOrNull("doneAt"),
         steps = stepsFrom(o.optJSONArray("steps")), note = o.optString("note"), created = o.optLong("created"),
         repeat = o.optStringOrNull("rep"), extra = o.extraKeys(TASK_KEYS), order = o.optLongOrNull("ord"),
+        prio = o.optInt("pr", 0).coerceIn(0, 3),
     )
 
     fun noteTo(n: Note) = JSONObject().put("id", n.id).put("title", n.title).put("body", n.body)
@@ -601,7 +629,7 @@ object Store {
         .put("pass", n.passHash ?: JSONObject.NULL).put("check", n.checklist).put("items", stepsTo(n.items))
         .put("image", n.image ?: JSONObject.NULL).put("photos", JSONArray(n.photos)).put("modified", n.modified).put("rem", n.reminder ?: JSONObject.NULL)
         .put("enc", n.cipher ?: JSONObject.NULL).put("created", n.created)
-        .apply { n.memo?.let { put("memo", it) }; if (n.font != 0) put("font", n.font); if (n.textSize != 0) put("fs", n.textSize); if (n.archived) put("arch", true) }
+        .apply { n.memo?.let { put("memo", it) }; if (n.font != 0) put("font", n.font); if (n.textSize != 0) put("fs", n.textSize); if (n.archived) put("arch", true); n.drawing?.let { put("draw", it) } }
         .withExtra(n.extra)
 
     fun noteFrom(o: JSONObject) = Note(
@@ -611,10 +639,11 @@ object Store {
         photos = o.optJSONArray("photos")?.toStrList() ?: listOfNotNull(o.optStringOrNull("image")), modified = o.optLong("modified"), reminder = o.optLongOrNull("rem"),
         cipher = o.optStringOrNull("enc"), created = o.optLong("created", o.optLong("modified")), extra = o.extraKeys(NOTE_KEYS),
         memo = o.optStringOrNull("memo"), font = o.optInt("font"), textSize = o.optInt("fs"), archived = o.optBoolean("arch"),
+        drawing = o.optStringOrNull("draw"),
     )
 
-    private val TASK_KEYS = setOf("id", "title", "list", "imp", "myDay", "due", "rem", "done", "doneAt", "steps", "note", "created", "rep", "ord")
-    private val NOTE_KEYS = setOf("id", "title", "body", "folder", "color", "pinned", "pass", "check", "items", "image", "photos", "modified", "rem", "enc", "created", "memo", "font", "fs", "arch")
+    private val TASK_KEYS = setOf("id", "title", "list", "imp", "myDay", "due", "rem", "done", "doneAt", "steps", "note", "created", "rep", "ord", "pr")
+    private val NOTE_KEYS = setOf("id", "title", "body", "folder", "color", "pinned", "pass", "check", "items", "image", "photos", "modified", "rem", "enc", "created", "memo", "font", "fs", "arch", "draw")
 
     /** Keys of [this] not in [known] as JSON text (fields of a newer version), or null. */
     private fun JSONObject.extraKeys(known: Set<String>): String? {

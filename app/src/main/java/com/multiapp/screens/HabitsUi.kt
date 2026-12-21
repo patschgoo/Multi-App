@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.thingOuter
+import com.multiapp.ui.listMove
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -56,30 +58,38 @@ object HabitSel {
 fun HabitsPane(modifier: Modifier, onEdit: (Habit) -> Unit) {
     val ctx = LocalContext.current
     val today = LocalDate.now()
+    // picked 7: tapping can open a detail page (Einstellungen › Aufgaben › Gewohnheit antippen öffnet)
+    var detail by remember { mutableStateOf<Long?>(null) }
+    detail?.let { id -> Store.habits.firstOrNull { it.id == id }?.let { h -> HabitDetail(h, full = Store.look.habitTap == 1, onEdit = { detail = null; onEdit(h) }) { detail = null } } }
     val list = Store.habits.sortedWith(compareBy<Habit>({ it.paused }, { !it.due(today) || it.doneOn(today) }, { it.name.lowercase() }))
-    LazyColumn(modifier, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(modifier, contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp)) {
         if (list.isEmpty()) item {
             EmptyState(Icons.Rounded.LocalFireDepartment, Color(0xFFD9622B), "Neue Gewohnheit",
                 "Wasser trinken, lesen, laufen: einmal am Tag abhaken und die Serie wachsen sehen. Tippe auf „Gewohnheit“.")
         } else item {
             val due = list.count { !it.paused && it.due(today) }
             val done = list.count { !it.paused && it.due(today) && it.doneOn(today) }
-            Text(if (due == 0) "Heute ist nichts fällig" else "Heute $done von $due erledigt", color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 2.dp))
+            com.multiapp.ui.SectionHeader(if (due == 0) "Heute ist nichts fällig" else "Heute $done von $due erledigt")
         }
-        items(list, key = { it.id }) { h -> HabitCard(h, today, { Habits.toggleToday(ctx, h.id, it) }) { if (HabitSel.on) HabitSel.toggle(h.id) else onEdit(h) } }
+        items(list, key = { it.id }) { h -> HabitCard(h, today, Modifier.listMove(this), { Habits.toggleToday(ctx, h.id, it) }) { if (HabitSel.on) HabitSel.toggle(h.id) else if (Store.look.habitTap == 0) onEdit(h) else detail = h.id } }
     }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun HabitCard(h: Habit, today: LocalDate, onToggle: (LocalDate) -> Unit, onOpen: () -> Unit) {
+private fun HabitCard(h: Habit, today: LocalDate, modifier: Modifier = Modifier, onToggle: (LocalDate) -> Unit, onOpen: () -> Unit) {
     val ctx = LocalContext.current
     val c = Color(h.color)
     val streak = HabitMath.streak(h, today)
     val sel = h.id in HabitSel.picked
-    Surface(shape = rs(16), color = if (sel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.clip(rs(16)).combinedClickable(onClick = onOpen, onLongClick = { HabitSel.toggle(h.id) })) {
+    // features 11C: amount of a measurable habit, and the day sheet (Notiz, Übersprungen)
+    var amountDay by remember { mutableStateOf<LocalDate?>(null) }
+    var sheetDay by remember { mutableStateOf<LocalDate?>(null) }
+    amountDay?.let { d -> HabitDaySheet(h, d) { amountDay = null } }
+    sheetDay?.let { d -> HabitDaySheet(h, d) { sheetDay = null } }
+    fun tap(d: LocalDate) { if (h.measurable) amountDay = d else onToggle(d) }
+    Box(modifier.thingOuter()) {
+    com.multiapp.ui.ThingSurface(sel, modifier = Modifier.combinedClickable(onClick = onOpen, onLongClick = { HabitSel.toggle(h.id) })) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(c.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
@@ -90,7 +100,9 @@ private fun HabitCard(h: Habit, today: LocalDate, onToggle: (LocalDate) -> Unit,
                     Text(h.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val parts = buildList {
                         if (h.paused) add("pausiert")
-                        add(if (streak > 0) "🔥 $streak ${if (streak == 1) "Tag" else "Tage"} in Folge" else "Noch keine Serie")
+                        if (h.measurable) add("${HabitMath.num(h.amountOn(today))} von ${HabitMath.num(h.goal)}${if (h.unit.isNotBlank()) " " + h.unit else ""}")
+                        if (h.per != 0) add("${h.times}× pro ${if (h.per == 1) "Woche" else "Monat"} · ${if (h.per == 1) "diese Woche" else "diesen Monat"} ${h.countIn(today)} von ${h.times}")
+                        add(if (streak > 0) "🔥 ${com.multiapp.ui.anz(streak, HabitMath.streakUnit(h))} in Folge" else "Noch keine Serie")
                         val best = HabitMath.best(h, today)
                         if (best > streak) add("Rekord $best")
                         add("${(HabitMath.rate(h, today) * 100).toInt()} % in 30 Tagen")
@@ -103,11 +115,13 @@ private fun HabitCard(h: Habit, today: LocalDate, onToggle: (LocalDate) -> Unit,
                 if (HabitSel.on) com.multiapp.ui.SelCircle(sel, Modifier.padding(10.dp))
                 else Box(Modifier.size(44.dp).clip(CircleShape).then(if (done) Modifier.background(c) else Modifier.border(2.dp, if (dueToday) c else MaterialTheme.colorScheme.outlineVariant, CircleShape))
                     .choice(if (done) "Heute erledigt" else "Heute abhaken", done) {
+                        if (h.measurable) { amountDay = today; return@choice }
                         if (!done) com.multiapp.data.Feel.tick(ctx)
                         onToggle(today)
                         if (!done && Store.habits.filter { !it.paused && it.due(today) }.all { it.id == h.id || it.doneOn(today) }) com.multiapp.data.Feel.celebrate()
                     }, contentAlignment = Alignment.Center) {
                     if (done) Icon(Icons.Rounded.Check, null, tint = onColor(c))
+                    else if (h.measurable && h.amountOn(today) > 0) Text(HabitMath.num(h.amountOn(today)), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     else if (!dueToday) Text("frei", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -130,7 +144,7 @@ private fun HabitCard(h: Habit, today: LocalDate, onToggle: (LocalDate) -> Unit,
                                 due -> Modifier.border(1.5.dp, c.copy(alpha = .5f), CircleShape)
                                 else -> Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
                             })
-                            .clickable { onToggle(d) }, contentAlignment = Alignment.Center) {
+                            .combinedClickable(onClick = { tap(d) }, onLongClick = { sheetDay = d }), contentAlignment = Alignment.Center) {
                             Text("${d.dayOfMonth}", style = MaterialTheme.typography.labelSmall,
                                 color = when { done -> onColor(c); pausedDay -> MaterialTheme.colorScheme.outline; else -> MaterialTheme.colorScheme.onSurface })
                         }
@@ -138,6 +152,7 @@ private fun HabitCard(h: Habit, today: LocalDate, onToggle: (LocalDate) -> Unit,
                 }
             }
         }
+    }
     }
 }
 
@@ -153,6 +168,12 @@ fun HabitDialog(start: Habit, onDone: () -> Unit) {
     var days by remember { mutableStateOf(start.days) }
     var remind by remember { mutableStateOf(start.remind) }
     var paused by remember { mutableStateOf(start.paused) }
+    // features 11C: Ja/Nein or Messbar, and how often
+    var measurable by remember { mutableStateOf(start.measurable) }
+    var goal by remember { mutableStateOf(if (start.measurable) HabitMath.num(start.goal) else "") }
+    var unit by remember { mutableStateOf(start.unit) }
+    var per by remember { mutableIntStateOf(start.per) }
+    var times by remember { mutableIntStateOf(start.times) }
     var pickTime by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val askNotif = com.multiapp.ui.rememberNotificationAsk()
@@ -177,8 +198,32 @@ fun HabitDialog(start: Habit, onDone: () -> Unit) {
                             .choice("Farbe", col == color) { color = col })
                     }
                 }
-                Text("An welchen Tagen?", style = MaterialTheme.typography.labelLarge)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Art", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(!measurable, { measurable = false }, label = { Text("Ja/Nein") }, modifier = Modifier.weight(1f))
+                    FilterChip(measurable, { measurable = true }, label = { Text("Messbar") }, modifier = Modifier.weight(1f))
+                }
+                if (measurable) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(goal, { v -> goal = v.filter { it.isDigit() || it == ',' || it == '.' }.take(7) }, Modifier.weight(1f),
+                        label = { Text("Ziel pro Tag") }, singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+                    OutlinedTextField(unit, { unit = it.take(12) }, Modifier.weight(1f), label = { Text("Einheit, z. B. l") }, singleLine = true)
+                }
+                Text("Wie oft", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "An Tagen", 1 to "Pro Woche", 2 to "Pro Monat").forEach { (k, l) ->
+                        FilterChip(per == k, { per = k; if (k == 1) times = times.coerceIn(1, 7) }, label = { com.multiapp.ui.FitText(l) }, modifier = Modifier.weight(1f))
+                    }
+                }
+                if (per != 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { times = (times - 1).coerceAtLeast(1) }) { Icon(Icons.Rounded.Remove, "Weniger") }
+                    Text("${times}× pro ${if (per == 1) "Woche" else "Monat"}", Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.Medium)
+                    IconButton(onClick = { times = (times + 1).coerceAtMost(if (per == 1) 7 else 31) }) { Icon(Icons.Rounded.Add, "Mehr") }
+                }
+                if (per != 0) Text("An welchem Tag ist egal; die Serie zählt ${if (per == 1) "Wochen" else "Monate"}, in denen das Ziel erreicht ist.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (per == 0) Text("An welchen Tagen?", style = MaterialTheme.typography.labelLarge)
+                if (per == 0) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     DayLetters.forEachIndexed { i, l ->
                         val on = days.isEmpty() || (i + 1) in days
                         Box(Modifier.size(34.dp).clip(CircleShape).background(if (on) Color(color) else MaterialTheme.colorScheme.surfaceContainer)
@@ -191,7 +236,7 @@ fun HabitDialog(start: Habit, onDone: () -> Unit) {
                         }
                     }
                 }
-                Text(if (days.isEmpty()) "Jeden Tag" else "${days.size}× pro Woche, an den übrigen Tagen ist frei (die Serie reißt nicht)",
+                if (per == 0) Text(if (days.isEmpty()) "Jeden Tag" else "${days.size}× pro Woche, an den übrigen Tagen ist frei (die Serie reißt nicht)",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Notifications, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -216,9 +261,15 @@ fun HabitDialog(start: Habit, onDone: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = {
+            val goalV = goal.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
+            TextButton(enabled = name.isNotBlank() && (!measurable || goalV != null), onClick = {
                 val cur = Store.habits.firstOrNull { it.id == start.id } ?: start
-                Habits.upsert(ctx, cur.withPause(paused).copy(name = name.trim(), emoji = emoji, color = color, days = days, remind = remind))
+                var n = cur.withPause(paused).copy(name = name.trim(), emoji = emoji, color = color, days = days, remind = remind,
+                    measurable = measurable, goal = goalV ?: cur.goal, unit = unit.trim(), per = per, times = times)
+                // a new goal: the days are done again by their amounts
+                if (measurable && cur.measurable && goalV != null && goalV != cur.goal)
+                    n = n.copy(done = n.done.filter { e -> n.amounts[e]?.let { it >= goalV } ?: true }.toSet() + n.amounts.filter { it.value >= goalV }.keys)
+                Habits.upsert(ctx, n)
                 if (remind != null) askNotif()
                 onDone()
             }) { Text("Speichern") }
@@ -232,4 +283,62 @@ fun HabitDialog(start: Habit, onDone: () -> Unit) {
 }
 
 /** Dark text/ticks on light habit colours, white on dark ones. */
-private fun onColor(c: Color): Color = if (c.luminance() > 0.5f) Color(0xFF1A1B21) else Color.White
+internal fun onColor(c: Color): Color = if (c.luminance() > 0.5f) Color(0xFF1A1B21) else Color.White
+
+
+/**
+ * One day of a habit (features 11C): Erledigt or the amount, a note for the day, „Übersprungen“ (doesn't count,
+ * doesn't break the streak). Saved when it closes.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun HabitDaySheet(h0: Habit, day: LocalDate, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val h = Store.habits.firstOrNull { it.id == h0.id } ?: h0
+    val c = Color(h.color)
+    var amount by remember { mutableStateOf(if (h.measurable) HabitMath.num(h.amountOn(day)) else "") }
+    var done by remember { mutableStateOf(h.doneOn(day)) }
+    var note by remember { mutableStateOf(h.noteOn(day).orEmpty()) }
+    var skip by remember { mutableStateOf(h.skippedOn(day)) }
+    fun save() {
+        var n = Store.habits.firstOrNull { it.id == h.id } ?: h
+        n = HabitMath.setSkipped(n, day, skip)
+        if (!skip) n = if (n.measurable) HabitMath.setAmount(n, day, amount.replace(',', '.').toDoubleOrNull() ?: 0.0)
+            else if (n.doneOn(day) != done) HabitMath.toggle(n, day) else n
+        n = HabitMath.setNote(n, day, note)
+        if (n != h) { if (!h.doneOn(day) && n.doneOn(day)) com.multiapp.data.Feel.tick(ctx); Habits.upsert(ctx, n) }
+        onClose()
+    }
+    ModalBottomSheet(onDismissRequest = { save() }, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("${h.name} · ${day.format(java.time.format.DateTimeFormatter.ofPattern("EE d. MMM", java.util.Locale.GERMANY))}",
+                style = MaterialTheme.typography.titleMedium)
+            if (h.measurable) {
+                Text("Menge (Ziel ${HabitMath.num(h.goal)}${if (h.unit.isNotBlank()) " " + h.unit else ""})", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                val step = if (h.goal <= 5) 0.5 else if (h.goal <= 50) 1.0 else 10.0
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { val v = (amount.replace(',', '.').toDoubleOrNull() ?: 0.0) - step; amount = HabitMath.num(v.coerceAtLeast(0.0)); skip = false }) { Icon(Icons.Rounded.Remove, "Weniger") }
+                    OutlinedTextField(amount, { v -> amount = v.filter { it.isDigit() || it == ',' || it == '.' }.take(8); skip = false }, Modifier.weight(1f), singleLine = true,
+                        suffix = { if (h.unit.isNotBlank()) Text(h.unit) },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+                    IconButton(onClick = { val v = (amount.replace(',', '.').toDoubleOrNull() ?: 0.0) + step; amount = HabitMath.num(v); skip = false }) { Icon(Icons.Rounded.Add, "Mehr") }
+                    TextButton(onClick = { amount = HabitMath.num(h.goal); skip = false }) { Text("Ziel") }
+                }
+            } else Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { done = !done; if (done) skip = false }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, tint = if (done) c else MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Erledigt", Modifier.padding(start = 14.dp).weight(1f))
+            }
+            OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Notiz zum Tag") },
+                placeholder = { Text("z. B. Knie tat weh, nur 20 Min.") }, leadingIcon = { Icon(Icons.Rounded.EditNote, null) })
+            Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { skip = !skip; if (skip) done = false }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Block, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text("Übersprungen")
+                    Text("Zählt nicht als Lücke, die Serie bleibt", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(skip, { skip = it; if (it) done = false })
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { save() }) { Text("Fertig") } }
+        }
+    }
+}

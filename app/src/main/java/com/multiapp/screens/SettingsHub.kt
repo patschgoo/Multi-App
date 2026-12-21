@@ -25,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -85,6 +87,7 @@ import com.multiapp.ui.StyleSymbol
 import com.multiapp.ui.gap
 import com.multiapp.ui.tileBack
 import com.multiapp.ui.tileShape
+import androidx.compose.material.icons.rounded.SearchOff
 
 /**
  * One group of settings: an entry on the overview with its current state, and its own page.
@@ -110,37 +113,59 @@ private val groups: List<SetGroup> = listOf(
         },
         content = { Section("Kachel-Stil") { TileStyleSection() }; Section("Aussehen") { LookSection() }; Section("Designs") { DesignsSection() }; Section("App-Symbol") { IconSection() } }),
     SetGroup("start", "Startseite", Icons.Rounded.Home, Color(0xFF3755C3), "start",
-        listOf("Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown", "Plus-Menü", "Plus", "Schnell anlegen"),
+        listOf("Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown", "Plus-Menü", "Plus", "Schnell anlegen",
+            "Gewohnheiten auf der Heute-Karte", "Nächster Wecker", "Geburtstage", "Tipps",
+            "Kurzbefehle", "App-Symbol gedrückt halten", "Schnelleinstellungen", "Textmenü", "Ausrechnen", "Als Aufgabe", "In Notiz"),
         summary = { "Heute-Karte ${onOff(Store.settings.showCard)} · ${com.multiapp.ui.Mod.entries.size - Store.settings.hiddenTiles.size} Kacheln" },
-        content = { Section("Startseite") { CustomizeContent(scroll = false) }; Section("Plus-Menü") { PlusMenuEditor() } }),
+        content = {
+            Section("Startseite") { CustomizeContent(scroll = false) }; Section("Plus-Menü") { PlusMenuEditor() }
+            // Zusammenspiel 10A and 12A
+            Section("Kurzbefehle am App-Symbol") { IconShortcutsEditor() }; Section("Im Textmenü anderer Apps") { TextMenuSection() }
+        }),
     SetGroup("cal", "Kalender und Feiertage", Icons.Rounded.CalendarMonth, Color(0xFF3755C3), "kalender",
-        listOf("Handy-Kalender verbinden", "Nur in Multi-App", "Feiertage", "Land", "Region", "Kalenderwoche", "KW", "Wochenstart", "Schulferien", "Zeiträume", "Erinnerung für Termine", "Wochenenden", "Termine im Monat"),
+        listOf("Handy-Kalender verbinden", "Nur in Multi-App", "Feiertage", "Land", "Region", "Kalenderwoche", "KW", "Wochenstart", "Schulferien", "Zeiträume", "Erinnerung für Termine", "Wochenenden", "Termine im Monat",
+            "Kalender abonnieren", "Abo", "Link", "webcal", "ics", "DAVx5", "CalDAV", "Nextcloud"),
         summary = {
             val p = Store.prefs
             listOf(p.holRegion.ifBlank { p.holCountry }.ifBlank { "Keine Feiertage" }, "KW ${onOff(p.showKw)}").joinToString(" · ")
         },
-        content = { Section("Kalender") { CalendarPrefs() } }),
+        content = { Section("Kalender") { CalendarPrefs() }; Section("Abonnierte Kalender") { CalSubsSection() } }),
+    // re-check 17A: the Uhr settings, also here so the search finds them
+    SetGroup("clock", "Uhr", Icons.Rounded.Alarm, Color(0xFF3755C3), "uhr",
+        listOf("Wecker", "Wecker-Ansicht", "Schlummern", "Verstummt", "Lautstärketasten", "Hinweis vor dem Wecker", "Timer", "Timer-Ton", "Timer vibrieren",
+            "Timer-Vorlagen", "Vorlagen", "Eier", "Fokus", "Bist du wach?", "Wach-Aufgabe", "Rechenaufgabe", "Schütteln", "Analoge Uhr", "Sekunden", "Heimatzeit", "Weltuhr", "Zeitzone"),
+        summary = { "Wecker, Timer und Weltuhr" },
+        content = { Section("Uhr") { ClockSettingsContent() } }),
     SetGroup("tasks", "Aufgaben und Notizen", Icons.Rounded.TaskAlt, Color(0xFF2E7D5B), "aufgaben",
-        listOf("Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Erledigte Aufgaben löschen", "Wischen", "Papierkorb für Notizen", "Versionen", "Notizen-Ansicht", "Vorschau", "Sortierung"),
+        listOf("Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Erledigte Aufgaben löschen", "Wischen", "Papierkorb für Notizen", "Versionen", "Notizen-Ansicht", "Vorschau", "Sortierung",
+            "Formatierung", "Markdown", "Fett", "Überschrift", "Volle Formatierung", "Text in Fotos lesen", "Texterkennung",
+            "Schlagwörter", "Schlummern", "Priorität"),
         summary = { "Datum im Titel ${onOff(Store.prefs.dateParse != 0)} · Versionen ${onOff(Store.prefs.noteVersions)}" },
         content = { Section("Aufgaben") { TasksPrefs() }; Section("Notizen") { NotesPrefs() } }),
     SetGroup("files", "Dateien", Icons.Rounded.Folder, Color(0xFFD9622B), "dateien",
-        listOf("Übersicht anpassen", "Anordnen", "Ausblenden", "Kacheln pro Reihe", "Speicher kompakt", "Zuletzt", "Versteckte Dateien", "Raster", "Sortieren", "Papierkorb", "Kopieren", "Passwörter", "Schlüssel", "Sensible Dateien", "Vorschau", "Groß", "Blöcke", "Papierkorb als Raster", "Screenshots", "Aufräumen",
-            "Scanner", "Scannen", "Seitengröße", "Papier", "A4", "Letter", "Start-Filter", "Startmodus", "Buch", "Ausweis", "Whiteboard", "Speicherort"),
+        listOf("Übersicht anpassen", "Anordnen", "Ausblenden", "Kacheln pro Reihe", "Speicher kompakt", "Zuletzt", "Versteckte Dateien", "Raster", "Sortieren", "Papierkorb", "Kopieren", "Passwörter", "Schlüssel", "Sensible Dateien", "Vorschau", "Groß", "Blöcke", "Papierkorb als Raster", "Screenshots", "Aufräumen", "Tabs", "In Tab kopieren", "Leere Ordner", "WhatsApp-Medien", "Alte Downloads", "Unbenutzte Apps",
+            "Scanner", "Scannen", "Seitengröße", "Papier", "A4", "Letter", "Start-Filter", "Startmodus", "Buch", "Ausweis", "Whiteboard", "Visitenkarte", "Kontakt", "Speicherort"),
         summary = { "${if (Store.settings.fileGrid) "Raster" else "Liste"} · versteckte Dateien ${onOff(Store.settings.showHidden)}" },
         content = { Section("Dateien") { FilesPrefs() }; Section("Scanner") { ScannerPrefs() } }),
+    // re-check 17A: the Galerie settings, also here so the search finds them
+    SetGroup("gallery", "Galerie", Icons.Rounded.PhotoLibrary, Color(0xFFD9622B), "galerie",
+        listOf("Galerie", "Beim Öffnen zeigen", "Videos als Reihe", "Betrachter", "Fotostreifen", "Positionslinie", "Vor 1 Jahr", "Erinnerungen",
+            "Ähnliche Fotos", "Unscharfe Fotos", "Orte", "Text in Fotos", "Personen", "Tiere", "Dinge", "Gleiche Person", "Gesichter", "Entdecken",
+            "Standard-Galerie", "Medien verwalten"),
+        summary = { "Fotos, Betrachter und Suche" },
+        content = { Section("Galerie") { GallerySettingsContent() } }),
     SetGroup("library", "Bibliothek", Icons.Rounded.AutoStories, Color(0xFF8E5BD0), "bibliothek",
         listOf("Titelbilder", "Cover", "Comics", "Manga", "Webtoons", "Bücher", "Bilder der Kapitel", "Bild aus dem Buch", "Online suchen", "AniList", "MangaDex", "Open Library", "Dokumente", "PDF", "Dokumente unter Alle", "Weiterlesen", "Ausgeblendet", "Lesemodus"),
         summary = { val p = Store.prefs; listOf(if (p.chapterPic == 0) "Bestes Bild" else "Erste echte Seite", "online ${onOff(p.coverWeb)}", "Dokumente ${onOff(com.multiapp.data.Library.user.docs)}").joinToString(" · ") },
         content = { Section("Titelbilder und Dokumente") { LibraryPrefs() } }),
     SetGroup("calc", "Rechner", Icons.Rounded.Calculate, Color(0xFF00796B), "rechner",
-        listOf("Tastenform", "Tastenton", "Vibration", "Dezimalzeichen", "Nachkommastellen"),
+        listOf("Tastenform", "Tastenton", "Vibration", "Dezimalzeichen", "Nachkommastellen", "Brüche", "a/b", "Programmierer", "HEX", "Binär", "Hexadezimal"),
         summary = { "Tasten, Ton und Nachkommastellen" },
         content = { Section("Rechner") { CalcPrefs() } }),
     SetGroup("tools", "Werkzeuge", Icons.Rounded.Handyman, Color(0xFFC2185B), "werkzeuge",
         listOf("Werkzeuge anpassen", "Karten", "Ausblenden", "Reihenfolge", "PDF", "Bilder", "Videos", "Text", "QR erstellen", "Messen", "Lautstärke"),
         summary = { val n = Store.prefs.toolsHidden.size; "${ToolPart.entries.size - n} Karten" + if (n > 0) " · $n ausgeblendet" else "" },
-        content = { Section("Werkzeuge") { ToolsLayoutPref(); ByUseSwitch(com.multiapp.data.ByUse.TOOLS, onText = "Meistgenutzte Karten oben.") } }),
+        content = { Section("Werkzeuge") { ToolsLayoutPref(); ByUseSwitch(com.multiapp.data.ByUse.TOOLS, onText = "Meistgenutzte Karten oben."); Spacer(Modifier.height(8.dp)); ToolListLookPicker() } }),
     SetGroup("feel", "Bedienung", Icons.Rounded.TouchApp, Color(0xFFC2185B), "einstellungen",
         listOf("Animationen", "Vibration", "Wischen zwischen Bereichen", "Konfetti", "Zurück", "Zurück-Geste", "Reiter", "Tabs",
             "Nach Nutzung sortieren", "Meistgenutzt", "Anheften", "Umrechner", "Werkzeuge", "Vorlagen", "Kacheln", "Plus-Menü"),
@@ -149,28 +174,30 @@ private val groups: List<SetGroup> = listOf(
     SetGroup("voice", "Sprache und Vorlesen", Icons.Rounded.RecordVoiceOver, Color(0xFF7B1FA2), "sprache",
         voiceTerms, summary = { voiceSummary() }, content = { VoiceSettings() }),
     SetGroup("widgets", "Widgets und Schnelleinstellungen", Icons.Rounded.Widgets, Color(0xFFB08A00), "einstellungen",
-        listOf("Widgets", "Deckkraft", "Kacheln im Schnellmenü", "Schnelleinstellungen", "Neue Notiz", "QR-Code"),
+        listOf("Widgets", "Deckkraft", "Kacheln im Schnellmenü", "Schnelleinstellungen", "Neue Notiz", "QR-Code",
+            "Aufgabenliste", "Termine-Widget", "Monat", "Woche", "Gewohnheiten-Widget", "Musik-Widget", "Android Auto", "Auto", "Notiz anheften", "Statusleiste"),
         summary = { "Aussehen der Widgets · 5 Schnell-Kacheln" },
         content = { Section("Widgets") { WidgetLookSection() }; Section("Schnelleinstellungen") { QuickTilesSection() } }),
     SetGroup("lock", "Sperre und Berechtigungen", Icons.Rounded.Lock, Color(0xFFC62828), "einstellungen",
-        listOf("Sperre", "Fingerabdruck", "Passwort", "Berechtigungen", "Kalender-Zugriff", "Kontakte", "Alle Dateien", "Benachrichtigungen"),
+        listOf("Sperre", "Fingerabdruck", "Passwort", "Berechtigungen", "Kalender-Zugriff", "Kontakte", "Alle Dateien", "Benachrichtigungen",
+            "Datenschutz", "Bildschirmfoto", "Screenshot", "Letzte Apps", "Tresor", "Zugangsdaten", "Passwort-Generator", "Bestätigungscodes", "2FA", "Autofill"),
         summary = { "Sperre: ${AppLock.scope.label}" },
-        content = { Section("Sperre") { LockSection() }; Section("Berechtigungen") { PermissionsContent() } }),
+        content = { Section("Sperre") { LockSection() }; Section("Datenschutz") { PrivacySection() }; Section("Berechtigungen") { PermissionsContent() } }),
     SetGroup("backup", "Sicherung", Icons.Rounded.Backup, Color(0xFF00838F), "sicherung",
-        listOf("Sichern", "Wiederherstellen", "Neues Handy", "Umzug", "Handywechsel", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive", "Dropbox", "OneDrive", "Nextcloud", "SD-Karte", "Frühere Stände",
+        listOf("Sichern", "Wiederherstellen", "Neues Handy", "Umzug", "Handywechsel", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive", "Dropbox", "OneDrive", "Nextcloud", "SD-Karte", "USB-Stick", "Erinnern", "Sicherung fehlgeschlagen", "Frühere Stände",
             "Importieren", "Aus anderer App", "Simple Notepad", "Google Keep", "Google Tasks", "Takeout", "Evernote", "ColorNote", "Todoist", "TickTick", "Notion", "Obsidian", "CSV"),
         summary = { val n = Store.backupJobs.size; if (n == 0) "Keine automatische Sicherung" else "$n ${if (n == 1) "Auftrag" else "Aufträge"}" },
-        content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() }; Section("Frühere Stände") { SafetyCopiesSection() }
+        content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() }; Section("Erinnern") { BackupRemindPrefs() }; Section("Frühere Stände") { SafetyCopiesSection() }
             Section("Aus anderer App übernehmen") { ForeignImportSection() } }),
     SetGroup("online", "Online-Funktionen", Icons.Rounded.CloudOff, Color(0xFF5D5E67), "einstellungen",
-        listOf("Automatische Updates", "Währungskurse", "Schulferien", "Feiertage", "Titelbilder", "Internet"),
+        listOf("Automatische Updates", "Währungskurse", "Schulferien", "Feiertage", "Titelbilder", "Internet", "Liedtexte", "LRCLIB", "Lyrics", "Abonnierte Kalender", "Abo", "webcal", "ics-Link"),
         summary = {
-            val n = listOf(Updater.auto, Store.settings.ratesAuto, Store.prefs.schoolHol, Store.prefs.holOnline, Store.prefs.coverWeb).count { it }
+            val n = listOf(Updater.auto, Store.settings.ratesAuto, Store.prefs.schoolHol, Store.prefs.holOnline, Store.prefs.coverWeb, Store.prefs.lyricsWeb).count { it } + com.multiapp.data.CalSubs.subs.size
             if (n == 0) "Alles aus" else "$n an"
         },
         content = { Section("Online-Funktionen") { OnlineContent() } }),
     SetGroup("about", "Hilfe und Über", Icons.AutoMirrored.Rounded.Help, Color(0xFF2E7D32), "start",
-        listOf("Hilfe", "Einrichtung", "Updates", "Version", "Über"),
+        listOf("Hilfe", "Einrichtung", "Updates", "Version", "Über", "Fehlerberichte", "Absturz", "Dein Jahr", "Jahresrückblick"),
         summary = { "Version ${Updater.currentName(LocalContext.current)}" },
         content = {
             Section("Hilfe und Einrichtung") {
@@ -180,6 +207,8 @@ private val groups: List<SetGroup> = listOf(
                     OutlinedButton(onClick = { Setup.show = true }, modifier = Modifier.weight(1f)) { Text("Einrichtung") }
                 }
             }
+            Section("Dein Jahr") { YearReviewEntry() }
+            Section("Fehlerberichte") { CrashReportsSection() }
             Section("Über") {
                 UpdateSection()
                 Text("Kalender, Aufgaben, Notizen, Dateien, Archive, Rechner und App-Sicherung in einer App. Deine Daten bleiben auf dem Gerät. Ins Internet geht die App nur mit den Online-Funktionen, die du selbst einschaltest.",
@@ -215,6 +244,10 @@ internal fun settingsSummary(key: String): String = groups.firstOrNull { it.key 
 @Composable
 fun SettingsScreen(nav: Nav) {
     var q by rememberSaveable { mutableStateOf("") }
+    // a notification or tip can open one page directly ("set:<group>")
+    androidx.compose.runtime.LaunchedEffect(nav.pending) {
+        nav.takeFor(com.multiapp.ui.Mod.EINSTELLUNGEN)?.takeIf { it.startsWith("set:") }?.let { SettingsNav.page = it.removePrefix("set:") }
+    }
     val page = groups.firstOrNull { it.key == SettingsNav.page }
     // A page opened straight from another area (Kalender › Kalender-Einstellungen, a help link): back returns there
     val direct = remember { if (nav.from != null) SettingsNav.page else null }
@@ -260,8 +293,8 @@ fun SettingsScreen(nav: Nav) {
             if (t.isNotEmpty()) {
                 val hits = searchHits(t)
                 if (hits.isEmpty()) item {
-                    Text("Nichts gefunden. In der Hilfe suchen?", Modifier.clickable { Help.open(); Help.query = t }.padding(20.dp),
-                        color = MaterialTheme.colorScheme.primary)
+                    com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „$t“", "Keine Einstellung heißt so.", size = com.multiapp.ui.EmptySize.SEARCH,
+                        action = "In der Hilfe suchen", onAction = { Help.open(); Help.query = t })
                 }
                 items(hits) { (term, g) -> GroupRow(g, term, g.title) }
             } else {
@@ -294,8 +327,8 @@ private fun TiledOverview(arr: com.multiapp.data.SettingsArrangement, q: String,
             val hits = searchHits(t)
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (hits.isEmpty()) item {
-                    Text("Nichts gefunden. In der Hilfe suchen?", Modifier.clickable { Help.open(); Help.query = t }.padding(20.dp),
-                        color = MaterialTheme.colorScheme.primary)
+                    com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „$t“", "Keine Einstellung heißt so.", size = com.multiapp.ui.EmptySize.SEARCH,
+                        action = "In der Hilfe suchen", onAction = { Help.open(); Help.query = t })
                 }
                 items(hits) { (term, g) -> GroupRow(g, term, g.title) }
             }

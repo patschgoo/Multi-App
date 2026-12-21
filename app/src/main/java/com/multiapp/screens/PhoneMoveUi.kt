@@ -123,6 +123,7 @@ private fun PhoneMoveDialog(onClose: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("Packt Multi-App selbst und alle deine Daten in eine Datei. Schick sie per Quick Share, Bluetooth, Kabel, USB-Stick oder E-Mail aufs neue Handy. Kein Internet nötig.")
+                BackupParts(Modifier.fillMaxWidth().padding(top = 10.dp))
                 Text("Auf dem neuen Handy", Modifier.padding(top = 12.dp, bottom = 4.dp), fontWeight = FontWeight.Medium)
                 listOf(
                     "Datei öffnen, z. B. in „Dateien“, und „${PhoneMove.APK}“ antippen: Multi-App wird installiert.",

@@ -33,6 +33,16 @@ data class Alarm(
     val skip: Long? = null,
     /** snoozed: rings again at this moment (ms) */
     val snoozeUntil: Long? = null,
+    /** not on own Urlaub days (own periods and events called „Urlaub“, see [Away]) */
+    val noVacation: Boolean = false,
+    /** after „Aus“: 0 nothing, 1 show my day („Guten Morgen“), 2 read my day aloud */
+    val after: Int = 0,
+    /** features 15A, task before „Aus“ works: 0 none (as before), 1 maths problem, 2 scan [wakeCode], 3 shake the phone */
+    val wake: Int = 0,
+    /** the QR or barcode to scan for [wake] = 2 */
+    val wakeCode: String = "",
+    /** „Bist du wach?“ 3 minutes after „Aus“; rings again when not answered */
+    val awake: Boolean = false,
 ) {
     val time: String get() = "%02d:%02d".format(hour, minute)
 
@@ -40,7 +50,10 @@ data class Alarm(
         .put("id", id).put("hour", hour).put("minute", minute)
         .put("days", JSONArray(days.sorted()))
         .put("label", label).put("on", on).put("vibrate", vibrate).put("rise", rise).put("noHolidays", noHolidays)
+        .put("noVacation", noVacation).put("after", after)
         .apply {
+            if (wake != 0) put("wake", wake).put("wakeCode", wakeCode)
+            if (awake) put("awake", true)
             date?.let { put("date", LocalDate.ofEpochDay(it).toString()) }
             sound?.let { put("sound", it) }
             if (withState) { skip?.let { put("skip", it) }; snoozeUntil?.let { put("snoozeUntil", it) } }
@@ -60,6 +73,10 @@ data class Alarm(
                 sound = if (o.has("sound") && !o.isNull("sound")) o.optString("sound") else null,
                 vibrate = o.optBoolean("vibrate", true), rise = o.optBoolean("rise", true),
                 noHolidays = o.optBoolean("noHolidays", false),
+                noVacation = o.optBoolean("noVacation", false),
+                after = o.optInt("after", 0).coerceIn(0, 2),
+                wake = o.optInt("wake", 0).coerceIn(0, 3), wakeCode = o.optString("wakeCode", "").take(500),
+                awake = o.optBoolean("awake", false),
                 skip = if (o.has("skip")) o.optLong("skip") else null,
                 snoozeUntil = if (o.has("snoozeUntil")) o.optLong("snoozeUntil") else null,
             )
@@ -119,6 +136,8 @@ object Clock {
     var silenceMin by mutableStateOf(10)
     /** volume buttons while it rings: 0 nothing, 1 snooze, 2 off */
     var volumeKeys by mutableStateOf(1)
+    /** re-check 1B: before the first unlock after a restart show a reduced „Mein Tag“ (no names) instead of waiting for the unlock */
+    var morningLocked by mutableStateOf(false)
     /** notification some hours before an alarm, with „Überspringen“ */
     var preNotify by mutableStateOf(true)
     var timerSound by mutableStateOf<String?>(null)
@@ -142,34 +161,69 @@ object Clock {
     /** id of the wake-up alarm, 0 = none */
     var wakeAlarm by mutableStateOf(0L)
 
+    // ---- timer presets (features 15B): chips above the keypad; off until switched on in Uhr-Einstellungen ----
+    data class Preset(val name: String, val ms: Long)
+    var presetsOn by mutableStateOf(false)
+    val presets = mutableStateListOf<Preset>()
+    val DEFAULT_PRESETS = listOf(Preset("🥚 Eier", 7 * 60_000L), Preset("🍝 Nudeln", 10 * 60_000L), Preset("🫖 Tee", 4 * 60_000L), Preset("🧺 Wäsche", 90 * 60_000L))
+
+    // ---- Fokus (features 12B): rounds of work and break, not tied to tasks ----
+    var focusWork by mutableStateOf(25)
+    var focusBreak by mutableStateOf(5)
+    var focusRounds by mutableStateOf(4)
+    /** Nicht stören while a work round runs (needs the phone's permission) */
+    var focusDnd by mutableStateOf(false)
+    /** 0 idle, 1 work, 2 break */
+    var focusPhase by mutableStateOf(0)
+    var focusRound by mutableStateOf(1)
+    /** end of the running phase ([mono] ms), null = paused or idle */
+    var focusEnd by mutableStateOf<Long?>(null)
+    /** ms left while paused */
+    var focusLeft by mutableStateOf(0L)
+    /** minutes of finished work rounds today, and which day ([focusDay] epochDay) */
+    var focusToday by mutableStateOf(0)
+    var focusDay by mutableStateOf(0L)
+
     private var lastId = 0L
     @Synchronized fun newId(): Long { val t = System.currentTimeMillis(); lastId = if (t > lastId) t else lastId + 1; return lastId }
 
     fun load(ctx: Context, force: Boolean = false) {
         if (loaded && !force) return
-        loaded = true
         if (bootWall == null) initBoot(ctx)
-        val text = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("json", null)
+        // device-protected storage, so alarms can ring before the first unlock after a restart
+        val sp = DirectBoot.clockPrefs(ctx, PREFS) ?: return
+        loaded = true
+        val text = sp.getString("json", null)
         val o = text?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
         fromJson(o)
         if (homeZone.isBlank()) { homeZone = ZoneId.systemDefault().id; save(ctx) }
     }
 
     fun save(ctx: Context) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("json", toJson().toString()).apply()
-        Widgets.requestUpdate(ctx)
+        if (!loaded) return
+        val sp = DirectBoot.clockPrefs(ctx, PREFS) ?: return
+        sp.edit().putString("json", toJson().toString()).apply()
+        if (!DirectBoot.locked(ctx)) Widgets.requestUpdate(ctx)
     }
+
+    /** Small extra flags of the Uhr (e.g. "dndByUs", "relAsked"), in the same storage as the alarms. */
+    fun flags(ctx: Context): android.content.SharedPreferences? = DirectBoot.clockPrefs(ctx, PREFS)
 
     fun toJson(): JSONObject = JSONObject()
         .put("alarms", JSONArray().apply { alarms.forEach { put(it.toJson()) } })
         .put("timers", JSONArray().apply { timers.forEach { put(it.toJson()) } })
         .put("places", JSONArray().apply { places.forEach { put(JSONObject().put("name", it.name).put("zone", it.zone)) } })
         .put("sw", JSONObject().put("acc", swAcc).put("laps", JSONArray(laps.toList())).apply { swStart?.let { put("start", it) } })
-        .put("set", JSONObject().put("snooze", snoozeMin).put("silence", silenceMin).put("keys", volumeKeys).put("pre", preNotify)
+        .put("set", JSONObject().put("snooze", snoozeMin).put("silence", silenceMin).put("keys", volumeKeys).put("mlk", morningLocked).put("pre", preNotify)
             .put("tVib", timerVibrate).put("analog", analog).put("seconds", seconds).put("homeAuto", homeAuto).put("home", homeZone)
             .apply { timerSound?.let { put("tSound", it) } })
         .put("bed", JSONObject().put("on", bedOn).put("time", bedTime).put("days", JSONArray(bedDays.sorted()))
             .put("remind", bedRemind).put("dnd", bedDnd).put("wake", wakeAlarm))
+        .put("presetsOn", presetsOn)
+        .put("presets", JSONArray().apply { presets.forEach { put(JSONObject().put("n", it.name).put("ms", it.ms)) } })
+        .put("focus", JSONObject().put("work", focusWork).put("brk", focusBreak).put("rounds", focusRounds).put("dnd", focusDnd)
+            .put("phase", focusPhase).put("round", focusRound).put("left", focusLeft).put("today", focusToday).put("day", focusDay)
+            .apply { focusEnd?.let { put("end", it) } })
 
     fun fromJson(o: JSONObject) {
         alarms.clear(); timers.clear(); places.clear(); laps.clear()
@@ -189,6 +243,7 @@ object Clock {
             snoozeMin = s?.optInt("snooze", 10)?.coerceIn(1, 60) ?: 10
             silenceMin = s?.optInt("silence", 10)?.coerceIn(0, 60) ?: 10
             volumeKeys = s?.optInt("keys", 1)?.coerceIn(0, 2) ?: 1
+            morningLocked = s?.optBoolean("mlk", false) ?: false
             preNotify = s?.optBoolean("pre", true) ?: true
             timerSound = if (s?.has("tSound") == true) s.optString("tSound") else null
             timerVibrate = s?.optBoolean("tVib", true) ?: true
@@ -204,6 +259,25 @@ object Clock {
             bedRemind = b?.optInt("remind", 15)?.coerceIn(0, 120) ?: 15
             bedDnd = b?.optBoolean("dnd", false) ?: false
             wakeAlarm = b?.optLong("wake", 0L) ?: 0L
+        }
+        presetsOn = o.optBoolean("presetsOn", false)
+        presets.clear()
+        val pr = o.optJSONArray("presets")
+        if (pr == null) presets += DEFAULT_PRESETS
+        else for (i in 0 until pr.length()) pr.optJSONObject(i)?.let { p ->
+            val ms = p.optLong("ms", 0L); if (ms > 0) presets += Preset(p.optString("n", "").take(30), ms)
+        }
+        o.optJSONObject("focus").let { f ->
+            focusWork = f?.optInt("work", 25)?.coerceIn(1, 180) ?: 25
+            focusBreak = f?.optInt("brk", 5)?.coerceIn(1, 60) ?: 5
+            focusRounds = f?.optInt("rounds", 4)?.coerceIn(1, 12) ?: 4
+            focusDnd = f?.optBoolean("dnd", false) ?: false
+            focusPhase = f?.optInt("phase", 0)?.coerceIn(0, 2) ?: 0
+            focusRound = f?.optInt("round", 1)?.coerceAtLeast(1) ?: 1
+            focusEnd = if (f?.has("end") == true) f.optLong("end") else null
+            focusLeft = f?.optLong("left", 0L) ?: 0L
+            focusToday = f?.optInt("today", 0) ?: 0
+            focusDay = f?.optLong("day", 0L) ?: 0L
         }
     }
 
@@ -229,7 +303,8 @@ object Clock {
     }
 
     /** Next moment [a] rings after [now], or null when it is off or will not ring again. */
-    fun next(a: Alarm, now: LocalDateTime = LocalDateTime.now(), isHoliday: (LocalDate) -> Boolean = { holiday(it) }): LocalDateTime? {
+    fun next(a: Alarm, now: LocalDateTime = LocalDateTime.now(), isHoliday: (LocalDate) -> Boolean = { holiday(it) },
+             isAway: (LocalDate) -> Boolean = { Away.on(it.toEpochDay()) }): LocalDateTime? {
         if (!a.on) return null
         val zone = ZoneId.systemDefault()
         a.snoozeUntil?.let { s ->
@@ -246,7 +321,8 @@ object Clock {
             val ok = t.isAfter(now) &&
                 (a.days.isEmpty() || d.dayOfWeek.value in a.days) &&
                 a.skip != d.toEpochDay() &&
-                !(a.noHolidays && isHoliday(d))
+                !(a.noHolidays && isHoliday(d)) &&
+                !(a.noVacation && isAway(d))
             if (ok) return t
             d = d.plusDays(1)
         }
@@ -351,10 +427,12 @@ object Clock {
     fun toWall(m: Long): Long = m - mono() + System.currentTimeMillis()
 
     private fun initBoot(ctx: Context) {
-        val sp = ctx.getSharedPreferences(PREFS + "_boot", Context.MODE_PRIVATE)
+        val sp = DirectBoot.clockPrefs(ctx, PREFS + "_boot")
         val count = runCatching { android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT) }.getOrDefault(-1)
-        val stored = sp.getLong("wall", Long.MIN_VALUE)
-        bootWall = if (count >= 0 && sp.getInt("count", -2) == count && stored != Long.MIN_VALUE) stored
-        else (System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()).also { sp.edit().putInt("count", count).putLong("wall", it).apply() }
+        val stored = sp?.getLong("wall", Long.MIN_VALUE) ?: Long.MIN_VALUE
+        bootWall = if (count >= 0 && sp?.getInt("count", -2) == count && stored != Long.MIN_VALUE) stored
+        else (System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()).also { w ->
+            if (sp != null) sp.edit().putInt("count", count).putLong("wall", w).apply()
+        }
     }
 }

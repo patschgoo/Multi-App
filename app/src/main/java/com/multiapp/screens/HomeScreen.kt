@@ -1,5 +1,10 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import com.multiapp.ui.anz
+
 import com.multiapp.ui.choice
 import com.multiapp.ui.symbol
 import com.multiapp.ui.tint
@@ -23,6 +28,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.combinedClickable
 import com.multiapp.ui.rs
+import com.multiapp.data.HomeExtras
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
@@ -132,6 +138,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.unit.sp
 import com.multiapp.data.StartArrangement
@@ -284,6 +291,7 @@ fun HomeScreen(nav: Nav) {
             val fullH = maxHeight
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (newLook) ts.gap.coerceAtLeast(6.dp) else 10.dp)) {
                 Updater.available?.let { rel -> UpdateBanner(rel) { updateDialog = true } }
+                TipBanner(nav)
                 if (settings.showCard) {
                     TodayCard(settings, events, countdown, nav, Modifier.heightIn(max = cardMax), onConnect = {
                         calPerm.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
@@ -334,6 +342,13 @@ fun HomeScreen(nav: Nav) {
                     // while the app sorts by use, moving by hand asks first (off, or keep on and pin the tile there)
                     byUseMove(com.multiapp.data.ByUse.TILES, o, o.indexOf(m.name), o.indexOf(t.name)) { Store.settings = Store.settings.copy(tileOrder = it); Store.save() }
                 }
+                // TalkBack: "Nach vorne" / "Nach hinten" move a tile without dragging
+                fun step(m: Mod, by: Int) {
+                    val o = orderedTiles(Store.settings).map { it.name }
+                    val i = o.indexOf(m.name); val j = i + by
+                    if (i < 0 || j !in o.indices) return
+                    byUseMove(com.multiapp.data.ByUse.TILES, o, i, j) { Store.settings = Store.settings.copy(tileOrder = it); Store.save() }
+                }
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
                     cells.chunked(cols).forEach { row ->
                         Row(Modifier.weight(1f).fillMaxWidth().zIndex(if (lifted != null && lifted in row) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -349,6 +364,12 @@ fun HomeScreen(nav: Nav) {
                                         if (up) { translationX = off.x; translationY = off.y; scaleX = 1.06f; scaleY = 1.06f }
                                     }
                                     .then(if (over == m) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, rs(20)) else Modifier)
+                                    .semantics {
+                                        customActions = listOf(
+                                            CustomAccessibilityAction("Nach vorne") { step(m, -1); true },
+                                            CustomAccessibilityAction("Nach hinten") { step(m, 1); true },
+                                        )
+                                    }
                                 val press = Modifier.pointerInput(m) {
                                         awaitEachGesture {
                                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -682,7 +703,7 @@ private fun liveTwo(m: Mod, events: List<Ev>): List<TileLine> = when (m) {
     )
     Mod.RECHNER -> Store.calcHistory.takeLast(2).reversed().map { TileLine(Icons.Rounded.History, it) }
     Mod.TRESOR -> listOf(TileLine(Icons.Rounded.Lock, if (com.multiapp.data.Safe.open) "Offen" else "Gesperrt")) +
-        (if (com.multiapp.data.Safe.open) listOf(TileLine(Icons.Rounded.Folder, "${com.multiapp.data.Safe.items.count { !it.inBin }} Dateien")) else emptyList())
+        (if (com.multiapp.data.Safe.open) listOf(TileLine(Icons.Rounded.Folder, anz(com.multiapp.data.Safe.items.count { !it.inBin }, "Datei"))) else emptyList())
     Mod.MUSIK -> com.multiapp.data.Music.current?.let { f ->
         val t = com.multiapp.data.AudioLib.tracks.firstOrNull { it.file == f }
         listOfNotNull(TileLine(Icons.Rounded.MusicNote, t?.title ?: f.nameWithoutExtension), t?.artist?.takeIf { it.isNotBlank() }?.let { TileLine(Icons.Rounded.Person, it) })
@@ -694,7 +715,7 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     Mod.KALENDER -> {
         val now = System.currentTimeMillis()
         events.firstOrNull { !it.allDay && it.end > now }?.let { "Nächster: ${millisToTime(it.begin).de()} ${it.title}" }
-            ?: if (events.isEmpty()) "Heute keine Termine" else if (events.size == 1) "1 Termin heute" else "${events.size} Termine heute"
+            ?: if (events.isEmpty()) "Heute keine Termine" else if (events.size == 1) "1 Termin heute" else "${anz(events.size, "Termin")} heute"
     }
     Mod.AUFGABEN -> {
         val open = Store.tasks.count { !it.done }
@@ -703,7 +724,7 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     }
     Mod.NOTIZEN -> {
         val c = Store.notes.count { it.checklist }
-        if (c == 0) "${Store.notes.size} Notizen" else "${Store.notes.size - c} Notizen, $c Checklisten"
+        com.multiapp.ui.parts(Store.notes.size - c to "Notiz", c to "Checkliste").ifEmpty { "Keine Notizen" }
     }
     Mod.DATEIEN -> runCatching {
         val st = StatFs(Environment.getExternalStorageDirectory().path)
@@ -716,9 +737,9 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     Mod.ARCHIVE -> archiveTileText()
     Mod.APPS -> "Apps als APK sichern"
     Mod.WERKZEUGE -> "PDF, Bilder, Scanner, QR"
-    Mod.TRESOR -> if (com.multiapp.data.Safe.open) "Offen · ${com.multiapp.data.Safe.items.count { !it.inBin }} Dateien" else "Verschlüsselte Fotos und Dateien"
+    Mod.TRESOR -> if (com.multiapp.data.Safe.open) "Offen · " + anz(com.multiapp.data.Safe.items.count { !it.inBin }, "Datei") else "Verschlüsselte Fotos und Dateien"
     Mod.GALERIE -> com.multiapp.data.Gallery.cache.let { l ->
-        if (l.isEmpty()) "Fotos und Videos" else { val v = l.count { it.video }; "${l.size - v} Fotos, $v Videos" }
+        if (l.isEmpty()) "Fotos und Videos" else { val v = l.count { it.video }; com.multiapp.ui.parts(l.size - v to "Foto", v to "Video") }
     }
     Mod.UHR -> {
         val running = com.multiapp.data.Clock.timers.count { it.running }
@@ -780,6 +801,13 @@ private fun CappedLines(lines: List<CardLine>, modifier: Modifier = Modifier, mo
     }
 }
 
+/** small pill on the right of a Heute-card row: time, countdown or progress */
+@Composable
+private fun CardPill(text: String, onP: Color, bold: Boolean = false) {
+    Text(text, color = onP, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+        modifier = Modifier.padding(start = 8.dp).clip(rs(11)).background(onP.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 3.dp))
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiapp.data.Countdown.Item>, nav: Nav, modifier: Modifier = Modifier,
@@ -791,12 +819,38 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
     val todayTasks = Store.tasks.filter { it.forToday && !it.done }.sortedByDescending { it.important }
     val pinned = if (s.cardNote) Store.notes.filter { it.pinned && !it.locked }.maxByOrNull { it.modified } else null
     val reading = remember(com.multiapp.data.Reading.version) { if (com.multiapp.data.Reading.prefs.onToday) com.multiapp.data.Reading.recent(2) else emptyList() }
+    // picked 6A: Gewohnheiten (tickable), the next alarm with „Überspringen“, birthdays of the next 7 days
+    HomeExtras.init(ctx)
+    val today = com.multiapp.ui.DayTick.day
+    val dueHabits = Store.habits.filter { !it.paused && it.due(today) }.sortedBy { it.doneOn(today) }
+    val nextAlarm = com.multiapp.data.Clock.alarms.toList().let { com.multiapp.data.Clock.upcoming() }
+        ?.takeIf { java.time.Duration.between(java.time.LocalDateTime.now(), it.second).toHours() < 24 }
+    val birthdays by androidx.compose.runtime.produceState(emptyList<Ev>(), today, HomeExtras.cardBirthdays) {
+        value = if (!HomeExtras.cardBirthdays) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.multiapp.data.Birthdays.events(ctx, today, today.plusDays(7)) }.getOrDefault(emptyList())
+        }
+    }
+    // „Vor 1 Jahr“ (features 16A): photos from this day a year or more ago
+    val memToday by androidx.compose.runtime.produceState<com.multiapp.data.PhotoMore.Memory?>(null, today, com.multiapp.data.PhotoMore.settings.memHeute) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (!com.multiapp.data.PhotoMore.load(ctx).memHeute || !com.multiapp.data.Gallery.hasPermission(ctx)) null
+            else runCatching {
+                val l = com.multiapp.data.Gallery.cache.ifEmpty { com.multiapp.data.Gallery.load(ctx) }
+                com.multiapp.data.PhotoMore.memories(l.filter { it.folder !in Store.prefs.galHidden }, today).firstOrNull()
+            }.getOrNull()
+        }
+    }
+    // picked 4A and 18A: a line when the last backup is old, and „Dein Jahr“ in December and January
+    val nudge = HomeExtras.nudge(ctx).also { HomeExtras.lastBackup; HomeExtras.nudgeHidden; HomeExtras.nudgeDays }
+    val reviewYear = HomeExtras.reviewYear(today)?.takeIf { it != HomeExtras.reviewHidden }
+    var review by remember { mutableStateOf<Int?>(null) }
+    review?.let { YearReviewDialog(it) { review = null } }
     if (look.cardStyle == 1) {
         // Compact: one line with the counts and the next countdown
         Surface(shape = rs(22), color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (s.cardEvents) Text("${events.size} Termine", color = onP, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { nav.open(Mod.KALENDER) })
-                if (s.cardTasks) Text("${todayTasks.size} Aufgaben", color = onP, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { nav.open(Mod.AUFGABEN) })
+                if (s.cardEvents) Text("${anz(events.size, "Termin")}", color = onP, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { nav.open(Mod.KALENDER) })
+                if (s.cardTasks) Text("${anz(todayTasks.size, "Aufgabe")}", color = onP, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { nav.open(Mod.AUFGABEN) })
                 if (s.cardCountdown) countdown.firstOrNull()?.let { c ->
                     Text("${c.ev.title} ${c.label}", color = onP.copy(alpha = .9f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
@@ -812,10 +866,9 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
             countdown.map { c ->
                 CardLine {
                     Row(Modifier.fillMaxWidth().clickable { nav.open(Mod.KALENDER) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("⏳", modifier = Modifier.width(24.dp))
-                        Text(c.ev.title, Modifier.weight(1f), color = onP, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(c.label, color = onP, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(start = 8.dp).clip(rs(10)).background(onP.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 2.dp))
+                        Icon(Icons.Rounded.HourglassTop, null, tint = onP.copy(alpha = .85f), modifier = Modifier.padding(end = 8.dp).size(20.dp))
+                        Text(c.ev.title, Modifier.weight(1f), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        CardPill(c.label, onP, bold = true)
                     }
                 }
             }
@@ -832,9 +885,14 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
             }) else events.map { e ->
                 CardLine {
                     Row(Modifier.fillMaxWidth().clickable { nav.open(Mod.KALENDER) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (e.allDay) "Ganzt." else millisToTime(e.begin).de(), color = onP.copy(alpha = .8f),
-                            modifier = Modifier.width(56.dp), style = MaterialTheme.typography.bodyMedium)
-                        Text(e.title, color = onP, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // calendar colour bar instead of the time column; time as a pill on the right
+                        Box(Modifier.width(28.dp)) {
+                            Box(Modifier.size(width = 4.dp, height = 20.dp).clip(RoundedCornerShape(2.dp))
+                                .background(if (e.color != 0) Color(e.color or 0xFF000000.toInt()) else onP)
+                                .border(1.dp, onP.copy(alpha = .3f), RoundedCornerShape(2.dp)))
+                        }
+                        Text(e.title, Modifier.weight(1f), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        CardPill(if (e.allDay) "Ganzt." else millisToTime(e.begin).de(), onP)
                     }
                 }
             }
@@ -849,8 +907,11 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                     Box {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()
                             .combinedClickable(onClick = { nav.open(Mod.AUFGABEN) }, onLongClick = { m = true })) {
-                            RoundCheck(false, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis())) }
-                            Text(t.title, color = onP, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Box(Modifier.width(28.dp)) {
+                                RoundCheck(false, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis())) }
+                            }
+                            Text(t.title, Modifier.weight(1f), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (t.important) Icon(Icons.Rounded.Star, "Wichtig", tint = onP.copy(alpha = .85f), modifier = Modifier.size(16.dp))
                         }
                         androidx.compose.material3.DropdownMenu(m, { m = false }) {
                             androidx.compose.material3.DropdownMenuItem(text = { Text("Erledigt") }, leadingIcon = { Icon(Icons.Rounded.TaskAlt, null) }, onClick = {
@@ -873,13 +934,78 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                 CardLine {
                     Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { nav.open(Mod.DATEIEN, "open:${r.path}") }.padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (r.kind == "comic") "💬" else "📖", modifier = Modifier.width(24.dp))
-                        Text(r.title, Modifier.weight(1f), color = onP, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${(r.progress * 100).toInt()} %", color = onP, style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(start = 8.dp).clip(rs(10)).background(onP.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 2.dp))
+                        Icon(if (r.kind == "comic") Icons.Rounded.ChatBubble else Icons.AutoMirrored.Rounded.MenuBook, null,
+                            tint = onP.copy(alpha = .85f), modifier = Modifier.padding(end = 8.dp).size(20.dp))
+                        Text(r.title, Modifier.weight(1f), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        CardPill("${(r.progress * 100).toInt()} %", onP)
                     }
                 }
             }
+        }),
+        "hb" to ((HomeExtras.cardHabits && dueHabits.isNotEmpty()) to {
+            dueHabits.map { h ->
+                CardLine {
+                    val done = h.doneOn(today)
+                    Row(Modifier.fillMaxWidth().clickable { nav.open(Mod.AUFGABEN, "habits") }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(28.dp)) {
+                            RoundCheck(done, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); com.multiapp.data.Habits.toggleToday(ctx, h.id) }
+                        }
+                        Text((h.emoji.takeIf { it.isNotBlank() }?.let { "$it " } ?: "") + h.name, Modifier.weight(1f), color = if (done) onP.copy(alpha = .6f) else onP,
+                            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val streak = com.multiapp.data.HabitMath.streak(h, today)
+                        if (streak > 1) CardPill("$streak Tage", onP)
+                    }
+                }
+            }
+        }),
+        "al" to ((HomeExtras.cardAlarm && nextAlarm != null) to {
+            listOfNotNull(nextAlarm?.let { (a, at) ->
+                CardLine {
+                    Row(Modifier.fillMaxWidth().clickable { nav.open(Mod.UHR, "alarm:${a.id}") }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Alarm, null, tint = onP.copy(alpha = .85f), modifier = Modifier.padding(end = 8.dp).size(20.dp))
+                        Text("%02d:%02d".format(at.hour, at.minute) + (if (at.toLocalDate() != today) " morgen" else "") + (a.label.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                            Modifier.weight(1f), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Überspringen", color = onP, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                            modifier = Modifier.padding(start = 8.dp).clip(rs(11)).background(onP.copy(alpha = .16f)).clickable {
+                                val before = a
+                                com.multiapp.data.ClockAlarms.skipNext(ctx, a)
+                                com.multiapp.ui.Undo.show(if (a.days.isEmpty() && a.date == null) "Wecker ausgeschaltet" else "Wecker übersprungen") {
+                                    com.multiapp.data.Clock.upsert(ctx, before)
+                                }
+                            }.padding(horizontal = 8.dp, vertical = 3.dp))
+                    }
+                }
+            })
+        }),
+        "bd" to ((HomeExtras.cardBirthdays && birthdays.isNotEmpty()) to {
+            birthdays.sortedBy { it.begin }.map { b ->
+                CardLine {
+                    val d = java.time.Instant.ofEpochMilli(b.begin).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                    Row(Modifier.fillMaxWidth().clickable { nav.open(Mod.KALENDER, "day:${d.toEpochDay()}") }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(b.title, Modifier.weight(1f).padding(start = 0.dp), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        CardPill(when (java.time.temporal.ChronoUnit.DAYS.between(today, d)) {
+                            0L -> "heute"; 1L -> "morgen"
+                            else -> d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.GERMAN)
+                        }, onP, bold = d == today)
+                    }
+                }
+            }
+        }),
+        "mm" to ((com.multiapp.data.PhotoMore.settings.memHeute && memToday != null) to {
+            listOfNotNull(memToday?.let { m ->
+                CardLine {
+                    val sub = remember(m) { com.multiapp.data.PhotoMore.memorySub(ctx, m, emptyList()) }
+                    Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { nav.open(Mod.GALERIE, "memory:${m.years}") }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Thumb(m.items[m.items.size / 2], 160, Modifier.size(40.dp), corner = 10)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(m.title, color = onP, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(sub, color = onP.copy(alpha = .85f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            })
         }),
         "nt" to ((pinned != null) to {
             // Sperre "Nur Notizen" and the notes not unlocked yet: no note text on the start page
@@ -897,9 +1023,41 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
             })
         }),
     )
+    val heads = mapOf("cd" to "COUNTDOWN", "ev" to "TERMINE", "tk" to "AUFGABEN", "rd" to "WEITER", "nt" to "NOTIZ",
+        "hb" to "GEWOHNHEITEN · ${dueHabits.count { it.doneOn(today) }} von ${dueHabits.size}", "al" to "WECKER", "bd" to "GEBURTSTAGE", "mm" to "VOR 1 JAHR")
     val lines = buildList {
-        look.cardOrder.mapNotNull { k -> parts[k]?.takeIf { it.first }?.second?.invoke() }.filter { it.isNotEmpty() }.forEachIndexed { i, part ->
-            if (i > 0) add(CardLine(counts = false) { HorizontalDivider(Modifier.padding(vertical = 10.dp), color = onP.copy(alpha = .3f)) })
+        // old backup (4A) and „Dein Jahr“ (18A) come first, each with its own way to put it away
+        nudge?.let { days ->
+            add(CardLine {
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Backup, null, tint = onP, modifier = Modifier.padding(end = 8.dp).size(20.dp))
+                    Text(if (HomeExtras.lastBackup == 0L && Store.backupJobs.none { it.lastOk && it.lastRun > 0 }) "Noch keine Sicherung" else "Letzte Sicherung vor $days Tagen",
+                        Modifier.weight(1f), color = onP, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Sichern", color = onP, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.clip(rs(11)).background(onP.copy(alpha = .16f)).clickable { SettingsNav.page = "backup"; nav.open(Mod.EINSTELLUNGEN) }
+                            .padding(horizontal = 8.dp, vertical = 3.dp))
+                    IconButton(onClick = { HomeExtras.hideNudge(ctx) }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.Close, "Später erinnern", tint = onP.copy(alpha = .8f), modifier = Modifier.size(16.dp))
+                    }
+                }
+            })
+        }
+        reviewYear?.let { y ->
+            add(CardLine {
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(rs(10)).clickable { review = y }, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = onP, modifier = Modifier.padding(end = 8.dp).size(20.dp))
+                    Text("Dein Jahr $y ansehen", Modifier.weight(1f), color = onP, fontWeight = FontWeight.Medium, maxLines = 1)
+                    IconButton(onClick = { HomeExtras.hideReview(ctx, y) }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.Close, "Ausblenden", tint = onP.copy(alpha = .8f), modifier = Modifier.size(16.dp))
+                    }
+                }
+            })
+        }
+        look.cardOrder.mapNotNull { k -> parts[k]?.takeIf { it.first }?.second?.invoke()?.let { k to it } }.filter { it.second.isNotEmpty() }.forEachIndexed { i, (k, part) ->
+            if (i > 0) add(CardLine(counts = false) { HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 6.dp), thickness = 0.5.dp, color = onP.copy(alpha = .2f)) })
+            heads[k]?.let { h -> add(CardLine(counts = false) {
+                Text(h, color = onP.copy(alpha = .7f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 4.dp))
+            }) }
             addAll(part)
         }
     }
@@ -985,9 +1143,13 @@ fun CustomizeContent(scroll: Boolean = true) {
         }
         if (s.showCard) {
             val names = mapOf("cd" to "Countdown (Reisen, Urlaub, markierte Termine)", "ev" to "Termine", "tk" to "Aufgaben", "nt" to "Angeheftete Notiz",
-                "rd" to "Weiterlesen (Bücher, Comics, PDFs)")
+                "rd" to "Weiterlesen (Bücher, Comics, PDFs)", "hb" to "Gewohnheiten (zum Abhaken)", "al" to "Nächster Wecker (in 24 Stunden)",
+                "bd" to "Geburtstage (nächste 7 Tage)", "mm" to "Vor 1 Jahr (Fotos von diesem Tag)")
+            val cctx = LocalContext.current
+            HomeExtras.init(cctx)
             l.cardOrder.forEachIndexed { i, k ->
-                val on = when (k) { "cd" -> s.cardCountdown; "ev" -> s.cardEvents; "tk" -> s.cardTasks; "rd" -> com.multiapp.data.Reading.prefs.onToday; else -> s.cardNote }
+                val on = when (k) { "cd" -> s.cardCountdown; "ev" -> s.cardEvents; "tk" -> s.cardTasks; "rd" -> com.multiapp.data.Reading.prefs.onToday
+                    "hb", "al", "bd" -> HomeExtras.partOn(k); "mm" -> com.multiapp.data.PhotoMore.load(cctx).memHeute; else -> s.cardNote }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(names[k] ?: k, Modifier.weight(1f))
                     IconButton(enabled = i > 0, onClick = { val o = l.cardOrder.toMutableList(); o.add(i - 1, o.removeAt(i)); setLook(l.copy(cardOrder = o)) },
@@ -996,6 +1158,8 @@ fun CustomizeContent(scroll: Boolean = true) {
                         modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
                     Switch(on, { v ->
                         if (k == "rd") com.multiapp.data.Reading.changePrefs(com.multiapp.data.Reading.prefs.copy(onToday = v))
+                        else if (k == "hb" || k == "al" || k == "bd") HomeExtras.setCardPart(cctx, k, v)
+                        else if (k == "mm") com.multiapp.data.PhotoMore.set(cctx, com.multiapp.data.PhotoMore.load(cctx).copy(memHeute = v))
                         else set(when (k) { "cd" -> s.copy(cardCountdown = v); "ev" -> s.copy(cardEvents = v); "tk" -> s.copy(cardTasks = v); else -> s.copy(cardNote = v) })
                     })
                 }
@@ -1004,6 +1168,7 @@ fun CustomizeContent(scroll: Boolean = true) {
         SwitchRow("Begrüßung mit Namen", l.greet) { setLook(l.copy(greet = it)) }
         if (l.greet) OutlinedTextField(l.name, { setLook(Store.look.copy(name = it.take(30))) }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("Dein Name") })
+        TipsPref()
 
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Kacheln", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))

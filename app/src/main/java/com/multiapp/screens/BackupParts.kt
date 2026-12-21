@@ -1,0 +1,65 @@
+package com.multiapp.screens
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.QrCode
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.multiapp.data.Backup
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private fun partIcon(name: String): ImageVector = when (name) {
+    "auto_stories" -> Icons.Rounded.AutoStories
+    "bookmark" -> Icons.Rounded.Bookmark
+    "queue_music" -> Icons.Rounded.LibraryMusic
+    "description" -> Icons.Rounded.Description
+    "qr_code" -> Icons.Rounded.QrCode
+    "history" -> Icons.Rounded.History
+    "lock" -> Icons.Rounded.Lock
+    "link" -> Icons.Rounded.Link
+    "cleaning" -> Icons.Rounded.CleaningServices
+    else -> Icons.Rounded.Checklist
+}
+
+/** What a Sicherung (and the „Neues Handy“ file) takes along, one line per part with its count (p17 1A/2A). */
+@Composable
+fun BackupParts(modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val parts by produceState(emptyList<Backup.Part>()) {
+        value = withContext(Dispatchers.IO) { runCatching { Backup.parts(ctx) }.getOrDefault(emptyList()) }
+    }
+    if (parts.isEmpty()) return
+    Column(modifier) {
+        Text("Was mitkommt", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        parts.forEach { p ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(partIcon(p.icon), null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(p.text, Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
+                if (p.count.isNotEmpty()) Text(p.count, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}

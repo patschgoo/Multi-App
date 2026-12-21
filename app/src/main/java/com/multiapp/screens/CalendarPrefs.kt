@@ -195,6 +195,12 @@ fun CalendarPrefs() {
     PrefSwitch("Wochenenden hervorheben", null, Store.look.weekendTint, def = com.multiapp.data.Look().weekendTint) { setLook(Store.look.copy(weekendTint = it)) }
     PrefSwitch("Vergangene Tage abdunkeln", null, Store.look.dimPast, def = com.multiapp.data.Look().dimPast) { setLook(Store.look.copy(dimPast = it)) }
     PrefSwitch("Kalenderwochen anzeigen", "KW-Spalte links in der Monatsansicht", p.showKw, def = com.multiapp.data.Prefs().showKw) { setPrefs(p.copy(showKw = it)) }
+    val hours = listOf(40 to "Klein", 56 to "Normal", 72 to "Groß")
+    PrefChoice("Stundenhöhe", "Woche, 3 Tage und Tag. Mit zwei Fingern auseinanderziehen geht auch.", hours.map { it.second },
+        hours.indexOfFirst { it.first == p.hourH }.let { if (it < 0) hours.indices.minBy { i -> kotlin.math.abs(hours[i].first - p.hourH) } else it },
+        def = 1) { setPrefs(p.copy(hourH = hours[it].first)) }
+    PrefChoice("Jahresansicht", null, listOf("Alle 12 Monate auf einen Blick", "Größere Monate, zwei pro Reihe"), p.yearLayout,
+        def = com.multiapp.data.Prefs().yearLayout) { setPrefs(p.copy(yearLayout = it)) }
     val starts = listOf(1 to "Montag", 7 to "Sonntag", 6 to "Samstag")
     PrefChoice("Woche beginnt am", null, starts.map { it.second }, starts.indexOfFirst { it.first == p.weekStart }.coerceAtLeast(0)) {
         setPrefs(p.copy(weekStart = starts[it].first))
@@ -221,6 +227,8 @@ fun CalendarPrefs() {
             periodEdit = -1 to Period("Urlaub", t, t + 6, PERIOD_COLORS[p.periods.size % PERIOD_COLORS.size])
         }) { Icon(Icons.Rounded.Add, null); Text("Zeitraum hinzufügen") }
     }
+    // picked together 8A / 20A / 15A
+    TogetherCalendarPrefs()
     HorizontalDivider(Modifier.padding(vertical = 10.dp))
 
     Text("Neue Termine", fontWeight = FontWeight.Medium)
@@ -251,9 +259,11 @@ fun CalendarPrefs() {
 
     periodEdit?.let { (i, per) -> PeriodDialog(per, i >= 0, onDismiss = { periodEdit = null }, onDelete = {
         setPrefs(Store.prefs.copy(periods = Store.prefs.periods.filterIndexed { k, _ -> k != i })); periodEdit = null
+        awayChanged(ctx)
     }) { np ->
         val l = Store.prefs.periods
         setPrefs(Store.prefs.copy(periods = if (i < 0) l + np else l.mapIndexed { k, o -> if (k == i) np else o }))
+        awayChanged(ctx)
         periodEdit = null
     } }
 }
@@ -295,4 +305,11 @@ private fun PeriodDialog(p: Period, existing: Boolean, onDismiss: () -> Unit, on
         "from" -> DatePick(from, { pick = "" }) { from = it; if (to.isBefore(it)) to = it; pick = "" }
         "to" -> DatePick(to, { pick = "" }) { to = it; pick = "" }
     }
+}
+
+/** Own Urlaub periods changed: alarms with „Nicht im Urlaub“ and habit reminders are set again (picked together 8A). */
+private fun awayChanged(ctx: android.content.Context) {
+    com.multiapp.data.Away.refresh(ctx, force = true)
+    runCatching { if (com.multiapp.data.Clock.alarms.any { it.noVacation }) com.multiapp.data.ClockAlarms.rescheduleAll(ctx) }
+    runCatching { com.multiapp.data.Habits.scheduleAll(ctx) }
 }

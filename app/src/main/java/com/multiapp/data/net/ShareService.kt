@@ -1,5 +1,6 @@
 package com.multiapp.data.net
 
+import com.multiapp.data.NotifLook.look
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -54,8 +55,41 @@ class ShareService : Service() {
         /** Runs one request or command of a client; while any runs, and for [IDLE_MS] after, the servers stay on. */
         fun <T> busy(block: () -> T): T {
             running.incrementAndGet(); lastUse = System.currentTimeMillis()
+            awake()
             try { return block() } finally { lastUse = System.currentTimeMillis(); running.decrementAndGet() }
         }
+
+        // ---- awake while a PC or browser uses it: Wi-Fi and processor don't fall asleep with the screen off ----
+        private var appCtx: Context? = null
+        private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+        private var cpuLock: android.os.PowerManager.WakeLock? = null
+        /** No request for this long: Wi-Fi and processor may sleep again (the servers stay on). */
+        private const val AWAKE_MS = 2 * 60_000L
+
+        @Synchronized private fun awake() {
+            val ctx = appCtx ?: return
+            if (cpuLock?.isHeld == true) return
+            runCatching {
+                if (cpuLock == null) cpuLock = ctx.getSystemService(android.os.PowerManager::class.java)
+                    ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "multiapp:transfer")?.apply { setReferenceCounted(false) }
+                cpuLock?.acquire(IDLE_MS + 60_000L)
+            }
+            runCatching {
+                @Suppress("DEPRECATION")
+                val mode = if (Build.VERSION.SDK_INT >= 29) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                if (wifiLock == null) wifiLock = ctx.getSystemService(android.net.wifi.WifiManager::class.java)
+                    ?.createWifiLock(mode, "multiapp:transfer")?.apply { setReferenceCounted(false) }
+                wifiLock?.acquire()
+            }
+        }
+
+        @Synchronized private fun sleep() {
+            runCatching { if (cpuLock?.isHeld == true) cpuLock?.release() }
+            runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
+        }
+
+        /** True while a PC or browser is transferring (for „Bildschirm anlassen während Übertragung“). */
+        fun inUse(): Boolean = running.get() > 0 || System.currentTimeMillis() - lastUse < AWAKE_MS
 
         private var ftp: FtpServer? = null
         private var web: WebServer? = null
@@ -99,6 +133,7 @@ class ShareService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        appCtx = applicationContext
         if (intent?.action == "stop") { stopSelf(); return START_NOT_STICKY }
         val wantFtp = intent?.getBooleanExtra("ftp", false) ?: false
         val wantWeb = intent?.getBooleanExtra("web", false) ?: false
@@ -143,7 +178,7 @@ class ShareService : Service() {
             web?.let { if (webLocked) "Browser: zu viele falsche Codes – neu einschalten" else "Browser: http://$ip:${it.port}" },
         )
         return NotificationCompat.Builder(this, "share")
-            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
+            .look(com.multiapp.data.NotifLook.Kind.TRANSFER)
             .setContentTitle("Dateiübertragung ist an")
             .setSubText("Aus nach 30 Min. ohne Nutzung")
             .setContentText(lines.joinToString(" · ").ifEmpty { "Startet …" })
@@ -157,11 +192,12 @@ class ShareService : Service() {
     private val idleCheck = object : Runnable {
         override fun run() {
             if (ftp == null && web == null) return
+            if (running.get() == 0 && System.currentTimeMillis() - lastUse >= AWAKE_MS) sleep()
             if (running.get() == 0 && System.currentTimeMillis() - lastUse >= IDLE_MS) {
                 stopSelf()
                 runCatching {
                     getSystemService(NotificationManager::class.java).notify(8, NotificationCompat.Builder(this@ShareService, "share")
-                        .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
+                        .look(com.multiapp.data.NotifLook.Kind.TRANSFER)
                         .setContentTitle("Dateiübertragung ausgeschaltet")
                         .setContentText("30 Minuten lang nicht benutzt. In Dateien › Netzwerk wieder einschalten.")
                         .setAutoCancel(true).build())
@@ -197,6 +233,7 @@ class ShareService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(idleCheck)
+        sleep()
         netCb?.let { cb -> runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
         netCb = null
         ftp?.stop(); ftp = null; web?.stop(); web = null

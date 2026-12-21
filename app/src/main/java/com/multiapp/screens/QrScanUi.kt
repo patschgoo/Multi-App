@@ -93,10 +93,15 @@ fun QrScanScreen(nav: Nav) {
     val found = remember { AtomicBoolean(false) }
     DisposableEffect(Unit) { onDispose { runCatching { scanner.close() }; exec.shutdown() } }
     LaunchedEffect(torch, camera) { camera?.cameraControl?.enableTorch(torch) }
-    fun close() { QrScanner.scanning = false }
+    fun close() { QrScanner.scanning = false; QrScanner.consumer = null }
     fun hit(b: Barcode) {
         if (!found.compareAndSet(false, true)) return
         com.multiapp.data.Feel.tick(ctx)
+        QrScanner.consumer?.let { take ->
+            close()
+            take(b.rawValue ?: b.displayValue ?: "")
+            return
+        }
         QrScanner.remember(ctx, b)
         QrScanner.result = b
         close()
@@ -242,11 +247,7 @@ private fun QrHistory(nav: Nav, onClose: () -> Unit, onLeave: () -> Unit) {
     var picked by remember { mutableStateOf(setOf<Long>()) }
     androidx.activity.compose.BackHandler(enabled = picked.isNotEmpty()) { picked = emptySet() }
     val pickedE = QrScanner.history.filter { it.time in picked }
-    fun copy(text: String) {
-        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-            .setPrimaryClip(android.content.ClipData.newPlainText("QR", text))
-        toast(ctx, "Kopiert")
-    }
+    fun copy(text: String) = com.multiapp.ui.copyText(ctx, text, "QR", sensitive = text.contains("WIFI:", true))
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             if (picked.isNotEmpty()) com.multiapp.ui.SelTopBar(
@@ -291,9 +292,7 @@ private fun QrHistory(nav: Nav, onClose: () -> Unit, onLeave: () -> Unit) {
                                 })
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, text = { Text("Kopieren") }, onClick = {
                                     menu = false
-                                    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                                        .setPrimaryClip(android.content.ClipData.newPlainText("QR", e.raw))
-                                    toast(ctx, "Kopiert")
+                                    com.multiapp.ui.copyText(ctx, e.raw, "QR", sensitive = e.raw.startsWith("WIFI:", true))
                                 })
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Share, null) }, text = { Text("Teilen") }, onClick = {
                                     menu = false

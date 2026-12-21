@@ -6,18 +6,22 @@ plugins {
 
 android {
     namespace = "com.multiapp"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.multiapp"
         minSdk = 29
-        targetSdk = 35
+        targetSdk = 36
         // CI passes the build number; every release gets a higher versionCode and "1.0.<n>".
         val build = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionCode = build
         versionName = "1.0.$build"
         // 64-bit phones only (every phone since ~2017): halves the APK and update size.
-        ndk { abiFilters += listOf("arm64-v8a") }
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+            // CI's emulator smoke test (x86_64 runners) adds x86_64: gradle -PsmokeAbi=x86_64. Real releases stay arm64-only.
+            (project.findProperty("smokeAbi") as String?)?.let { abiFilters += it }
+        }
     }
 
     // Release key from CI secrets (KEYSTORE_FILE + KEYSTORE_PASSWORD). Without them, release
@@ -35,7 +39,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 shrinks code and resources (smaller APK and updates), names stay readable (-dontobfuscate in proguard-rules.pro)
+            // so crash reports show real class and function names.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
@@ -51,7 +59,10 @@ android {
     }
     lint {
         checkReleaseBuilds = false
-        abortOnError = false
+        // Known findings live in lint-baseline.xml; only new errors stop the build. Without the file, lint writes it
+        // first (CI uploads it as an artifact to commit) and does not fail.
+        baseline = file("lint-baseline.xml")
+        abortOnError = file("lint-baseline.xml").exists()
         textReport = true
     }
     testOptions {
@@ -60,16 +71,18 @@ android {
     packaging {
         resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES",
             "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/INDEX.LIST", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
-        // Compress native libraries in the APK (OpenCV is large).
-        jniLibs.useLegacyPackaging = true
+        // Native libraries stay uncompressed and 16 KB aligned in the APK: Android loads them straight from the APK
+        // instead of unpacking a second copy at install (less space on the phone). CI checks every .so for 16 KB pages.
+        jniLibs.useLegacyPackaging = false
     }
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    val composeBom = platform("androidx.compose:compose-bom:2025.04.01")
     implementation(composeBom)
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation("androidx.core:core-ktx:1.16.0")
+    implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
@@ -87,7 +100,7 @@ dependencies {
     implementation("org.tukaani:xz:1.10")
     // PDF tools (merge, split, pages, signature, forms), offline
     implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
-        // Bouncy Castle comes with the network clients already (only needed for certificate-encrypted PDFs)
+        // Bouncy Castle comes with the network clients already (bcprov-jdk18on from smbj/jsch has the same classes)
         exclude(group = "org.bouncycastle")
     }
     implementation("androidx.exifinterface:exifinterface:1.3.7")
@@ -102,6 +115,10 @@ dependencies {
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     // Text recognition for scans (on the device, no internet)
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // what is in a photo (Hund, Auto, Essen …) for the Galerie search, bundled model, offline (features 17C)
+    implementation("com.google.mlkit:image-labeling:17.0.9")
+    // faces for „Gleiche Person“ in the Galerie (off until switched on), bundled model, offline
+    implementation("com.google.mlkit:face-detection:16.1.7")
     // Network: SFTP (Raspberry Pi, Linux), SMB (Windows/NAS shares), FTP, WebDAV (Nextcloud)
     implementation("com.github.mwiede:jsch:0.2.20")
     implementation("com.hierynomus:smbj:0.13.0")
@@ -115,10 +132,6 @@ dependencies {
     // Werkzeuge › Videos › Verkleinern (picked 14A): re-encode offline with the phone's own encoder
     implementation("androidx.media3:media3-transformer:$media3")
     implementation("androidx.media3:media3-effect:$media3")
-    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
-        // bcprov-jdk18on (from smbj/jsch) already has the same classes
-        exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
-    }
     val commonmark = "0.21.0"
     implementation("org.commonmark:commonmark:$commonmark")
     implementation("org.commonmark:commonmark-ext-gfm-tables:$commonmark")
@@ -126,6 +139,8 @@ dependencies {
     implementation("org.commonmark:commonmark-ext-task-list-items:$commonmark")
     implementation("com.caverock:androidsvg-aar:1.4")
     implementation("com.google.zxing:core:3.5.3")
+    // Musik › „Infos bearbeiten“ and lyrics in the song (features 22B): reads and writes the tags of MP3, M4A, FLAC, OGG …
+    implementation("net.jthink:jaudiotagger:3.0.1")
 
     testImplementation("junit:junit:4.13.2")
     // real org.json for parser tests (Android's is only a stub in unit tests)

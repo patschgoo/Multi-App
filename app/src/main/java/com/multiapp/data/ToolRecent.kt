@@ -38,10 +38,11 @@ object ToolRecent {
     /** Called by [ToolFiles.save] for every result. */
     fun add(ctx: Context, s: ToolFiles.Saved) {
         val e = Entry(s.name, s.uri, s.file?.absolutePath, s.where, s.mime, System.currentTimeMillis())
-        write(ctx, listOf(e) + load(ctx).filter { it.uri != s.uri })
+        // read and write in one step, so two results saved at the same moment don't drop each other
+        synchronized(this) { write(ctx, listOf(e) + load(ctx).filter { it.uri != s.uri }) }
     }
 
-    fun remove(ctx: Context, e: Entry) = write(ctx, load(ctx).filter { it.uri != e.uri })
+    fun remove(ctx: Context, e: Entry) = synchronized(this) { write(ctx, load(ctx).filter { it.uri != e.uri }) }
 
     fun clear(ctx: Context) { runCatching { file(ctx).delete() } }
 

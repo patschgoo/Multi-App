@@ -1,5 +1,7 @@
 package com.multiapp.screens.viewers
 
+import com.multiapp.ui.anz
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -97,8 +99,7 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 private fun copy(ctx: Context, label: String, s: String) {
-    (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, s))
-    toast(ctx, "$label kopiert")
+    com.multiapp.ui.copyText(ctx, s, label, msg = "$label kopiert")
 }
 
 @Composable
@@ -427,7 +428,7 @@ fun TorrentViewer(file: File, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val res = loadResult(file) { Bencode.torrent(file.readBytes()) }
     val t = res?.getOrNull()
-    ViewerScaffold(t?.name ?: file.name, t?.let { "${it.files.size} Dateien · ${fmtSize(it.total)}" }, onClose) { m ->
+    ViewerScaffold(t?.name ?: file.name, t?.let { "${anz(it.files.size, "Datei")} · ${fmtSize(it.total)}" }, onClose) { m ->
         when {
             res == null -> Loading(m)
             t == null -> OpenError(file, errText(res.exceptionOrNull()!!), null, m)

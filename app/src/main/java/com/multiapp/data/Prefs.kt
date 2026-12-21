@@ -56,6 +56,12 @@ data class Prefs(
     val calMode: Int = -1,
     /** calendars hidden in Multi-App (views, widgets, search); the phone's calendar app is not changed */
     val calHidden: Set<Long> = emptySet(),
+    /** Monat grid size (picked 2B): 0 normal, 1 only the week (more room for the day list), 2 big grid */
+    val monthGrid: Int = 0,
+    /** Woche/3 Tage/Tag: height of one hour in dp (Klein 40, Normal 56, Groß 72; pinch changes it in between) */
+    val hourH: Int = 56,
+    /** Jahr view (picked 5 A+B): 0 all 12 months on one screen, 1 bigger months, two per row (default) */
+    val yearLayout: Int = 1,
 
     // ---- calculator ----
     val vatCountry: String = Locale.getDefault().country.ifBlank { "DE" },
@@ -121,12 +127,22 @@ data class Prefs(
     val calcMem: String = "",
     /** show files that look like passwords or keys normally (text preview) instead of a lock */
     val showSensitive: Boolean = false,
+    /** no screenshots and a blank „Letzte Apps“ card while Tresor content or an unlocked locked note is on screen */
+    val secureShots: Boolean = true,
     /** scanner settings (Einstellungen › Dateien › Scanner) */
     val scan: com.multiapp.data.scan.ScanSet = com.multiapp.data.scan.ScanSet(),
     /** Dateien categories shown as the plain file list instead of their own view (Cat names, "TRASH" for the Papierkorb) */
     val catAsFiles: Set<String> = emptySet(),
     /** Galerie: videos as a row of wide previews above the photos (under „Alle“) */
     val galVideoRow: Boolean = false,
+    // screens w9: Wecker-Ansicht 0 Karten (wie bisher), 1 Wochentage (Standard), 2 Kompakt, 3 Zwei pro Reihe
+    val alarmView: Int = 1,
+    /** Galerie-Betrachter: 0 Fotostreifen (Standard), 1 nur Positionslinie */
+    val viewerStyle: Int = 0,
+    /** Werkzeug-Listen (PDF, Bilder, Text, Videos): 0 Liste wie bisher, 1 Gruppen 2 pro Reihe, 2 kompakt gruppiert (Standard), 3 drei pro Reihe */
+    val toolList: Int = 2,
+    /** zuletzt benutztes Werkzeug je Werkzeug-Seite ("PDF" -> Titel) */
+    val toolLast: Map<String, String> = emptyMap(),
     /** Dateien › Groß as blocks by kind instead of size bars */
     val largeBlocks: Boolean = false,
     /** Dateien › Papierkorb as a grid of previews instead of the list by day */
@@ -179,13 +195,31 @@ data class Prefs(
     val toolsHidden: Set<String> = emptySet(),
     // restyle: Kachel-Stil (preset + single values), see TileStyle
     val tileStyle: TileStyle = TileStyle(),
+    // tog-w15: Bereiche zusammen
+    /** habits pause on own Urlaub days ([Away]) */
+    val habitsPauseAway: Boolean = true,
+    /** Kalender › Tag and Liste: „Tagesnotiz“ card on top (folder „Tagebuch“) */
+    val dayNote: Boolean = true,
+    /** photos taken during an event: in the event, as day headers in the Galerie and the card after a trip */
+    val evPhotos: Boolean = true,
+    /** own templates: task lists with relative dates and events (JSON, see ListTemplates) */
+    val tplJson: String = "",
+    // feat-w22: Musik, Aufnahmen, Rechner
+    /** Rechner: results as fractions (½) with the a/b key (picked 24A, off at the start) */
+    val calcFrac: Boolean = false,
+    /** Rechner: „Programmierer“ tab (picked 24B, off at the start) */
+    val calcProg: Boolean = false,
+    /** Musik: look up lyrics on lrclib.net when there is no .lrc file and none in the song (online, off) */
+    val lyricsWeb: Boolean = false,
+    /** Musik: lyrics only over Wi-Fi */
+    val lyricsWifi: Boolean = true,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
         .put("noteTrash", noteTrash).put("noteVersions", noteVersions)
         .put("holCountry", holCountry).put("holRegion", holRegion)
         .put("holKinds", JSONArray(holKinds.toList())).put("holHidden", JSONArray(holHidden.toList()))
-        .put("holExtra", JSONArray(holExtra)).put("showKw", showKw).put("weekStart", weekStart)
+        .put("holExtra", JSONArray(holExtra)).put("showKw", showKw).put("monthGrid", monthGrid).put("hourH", hourH).put("yearLayout", yearLayout).put("weekStart", weekStart)
         .put("schoolHol", schoolHol).put("holOnline", holOnline).put("ownPeriodsOn", ownPeriodsOn)
         .put("periods", JSONArray(periods.map { JSONObject().put("n", it.name).put("f", it.from).put("t", it.to).put("c", it.color) }))
         .put("evRem", JSONArray(evReminders)).put("allDayRem", allDayRem).put("evDur", evDuration).put("evCal", evCalendar).put("calMode", calMode)
@@ -204,9 +238,11 @@ data class Prefs(
         .put("galCols", galCols).put("galSort", galSort)
         .put("galStart", galStart).put("galLastTab", galLastTab).put("qrDesign", qrDesign)
         .put("coverWeb", coverWeb).put("coverWebOk", coverWebOk).put("bookPics", bookPics).put("chapterPic", chapterPic)
-        .put("catBackStart", catBackStart).put("catSort", catSort).put("catDesc", catDesc).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("calcMem", calcMem).put("showSensitive", showSensitive)
+        .put("catBackStart", catBackStart).put("catSort", catSort).put("catDesc", catDesc).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("calcMem", calcMem).put("showSensitive", showSensitive).put("secureShots", secureShots)
         .put("scan", scan.toJson())
-        .put("catAsFiles", JSONArray(catAsFiles.toList())).put("galVideoRow", galVideoRow).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
+        .put("catAsFiles", JSONArray(catAsFiles.toList())).put("galVideoRow", galVideoRow)
+        .put("alarmView", alarmView).put("viewerStyle", viewerStyle).put("toolList", toolList)
+        .put("toolLast", JSONObject().also { o -> toolLast.forEach { (k, v) -> o.put(k, v) } }).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
         .put("shotApps", shotApps).put("shotIcon", shotIcon).put("shotSeen", shotSeen).put("shotRead", shotRead).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
         .put("filesParts", JSONArray(filesParts)).put("filesTiles", JSONArray(filesTiles)).put("filesHidden", JSONArray(filesHidden.toList()))
         .put("filesPerRow", filesPerRow).put("filesTools", filesTools).put("filesRecent", filesRecent).put("filesCounts", filesCounts).put("filesCompact", filesCompact)
@@ -218,6 +254,8 @@ data class Prefs(
         .put("usePins", JSONObject().also { o -> usePins.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
         .put("backupAtt", backupAtt) // p6-w1
         .put("tileStyle", tileStyle.toJson()) // restyle
+        .put("habitsPauseAway", habitsPauseAway).put("dayNote", dayNote).put("evPhotos", evPhotos).put("tplJson", tplJson) // tog-w15
+        .put("calcFrac", calcFrac).put("calcProg", calcProg).put("lyricsWeb", lyricsWeb).put("lyricsWifi", lyricsWifi) // feat-w22
 
     companion object {
         private fun intMaps(o: JSONObject?): Map<String, Map<String, Int>> = o?.let { a ->
@@ -240,6 +278,9 @@ data class Prefs(
                 holHidden = strs("holHidden")?.toSet() ?: d.holHidden,
                 holExtra = strs("holExtra") ?: d.holExtra,
                 showKw = o.optBoolean("showKw", d.showKw),
+                monthGrid = o.optInt("monthGrid", d.monthGrid).coerceIn(0, 2),
+                hourH = o.optInt("hourH", d.hourH).coerceIn(32, 96),
+                yearLayout = o.optInt("yearLayout", d.yearLayout).coerceIn(0, 1),
                 weekStart = o.optInt("weekStart", d.weekStart),
                 schoolHol = o.optBoolean("schoolHol", d.schoolHol),
                 holOnline = o.optBoolean("holOnline", d.holOnline),
@@ -282,13 +323,18 @@ data class Prefs(
                 catSort = o.optInt("catSort", d.catSort).coerceIn(0, 3),
                 catDesc = o.optBoolean("catDesc", d.catDesc),
                 lastTabs = o.optBoolean("lastTabs", d.lastTabs),
-                clockTab = o.optInt("clockTab", d.clockTab).coerceIn(0, 4),
+                clockTab = o.optInt("clockTab", d.clockTab).coerceIn(0, 5),
                 calcTab = o.optInt("calcTab", d.calcTab).coerceIn(0, 3),
                 calcMem = o.optString("calcMem", d.calcMem),
                 showSensitive = o.optBoolean("showSensitive", d.showSensitive),
+                secureShots = o.optBoolean("secureShots", d.secureShots),
                 scan = com.multiapp.data.scan.ScanSet.from(o.optJSONObject("scan")),
                 catAsFiles = o.optJSONArray("catAsFiles")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: d.catAsFiles,
                 galVideoRow = o.optBoolean("galVideoRow", d.galVideoRow),
+                alarmView = o.optInt("alarmView", d.alarmView).coerceIn(0, 3),
+                viewerStyle = o.optInt("viewerStyle", d.viewerStyle).coerceIn(0, 1),
+                toolList = o.optInt("toolList", d.toolList).coerceIn(0, 3),
+                toolLast = o.optJSONObject("toolLast")?.let { a -> a.keys().asSequence().associateWith { a.optString(it) } } ?: d.toolLast,
                 largeBlocks = o.optBoolean("largeBlocks", d.largeBlocks),
                 trashGrid = o.optBoolean("trashGrid", d.trashGrid),
                 shotApps = o.optBoolean("shotApps", d.shotApps),
@@ -317,6 +363,14 @@ data class Prefs(
                 selBars = o.optJSONObject("selBars")?.let { a -> a.keys().asSequence().associateWith { k -> a.optJSONArray(k)?.let { j -> (0 until j.length()).map { j.optString(it) } } ?: emptyList() } } ?: d.selBars,
                 backupAtt = o.optBoolean("backupAtt", d.backupAtt), // p6-w1
                 tileStyle = TileStyle.from(o.optJSONObject("tileStyle")), // restyle
+                habitsPauseAway = o.optBoolean("habitsPauseAway", d.habitsPauseAway), // tog-w15
+                dayNote = o.optBoolean("dayNote", d.dayNote),
+                evPhotos = o.optBoolean("evPhotos", d.evPhotos),
+                tplJson = o.optString("tplJson", d.tplJson),
+                calcFrac = o.optBoolean("calcFrac", d.calcFrac), // feat-w22
+                calcProg = o.optBoolean("calcProg", d.calcProg),
+                lyricsWeb = o.optBoolean("lyricsWeb", d.lyricsWeb),
+                lyricsWifi = o.optBoolean("lyricsWifi", d.lyricsWifi),
             )
         }
     }

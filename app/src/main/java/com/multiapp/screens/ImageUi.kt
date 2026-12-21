@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -154,7 +156,7 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
                 }.onSuccess { out += it }.onFailure { failed++ }
             }
             busy = null
-            if (failed > 0) toast(ctx, "$failed Bilder konnten nicht gespeichert werden")
+            if (failed > 0) toast(ctx, "${anz(failed, "Bild")} konnten nicht gespeichert werden")
             saved = out
         }
     }
@@ -199,7 +201,7 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
             }
             // header: one picture with its facts, or the list of several
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (one != null) one.file.name else "${pics.size} Bilder", Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (one != null) one.file.name else "${anz(pics.size, "Bild")}", Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TextButton(onClick = { pickPhotos() }) { Text("Hinzufügen") }
                 TextButton(onClick = { pics.clear(); saved = emptyList(); turn = 0; cropOn = false }) { Text("Leeren") }
             }
@@ -264,7 +266,7 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
             val b = busy
             if (b != null) BusyRow(b)
             else Button(onClick = { runAll(null) }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (pics.size == 1) "Speichern" else "${pics.size} Bilder speichern")
+                Text(if (pics.size == 1) "Speichern" else "${anz(pics.size, "Bild")} speichern")
             }
             Text("Gespeicherte Bilder enthalten keine Metadaten (kein Standort, keine Kameradaten).",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

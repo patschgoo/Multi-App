@@ -1,5 +1,6 @@
 package com.multiapp.data
 
+import com.multiapp.data.NotifLook.look
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -138,18 +139,22 @@ object Reminders {
         am.cancel(p)
         if (at == null || !active || at < System.currentTimeMillis()) return
         // On the minute when Android allows exact alarms (always for this app on Android 13+), else close to it.
-        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
-        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
+        // (A time that already passed comes as „Verpasst“ instead, see checkMissed.)
+        WakeAt.set(am, AlarmManager.RTC_WAKEUP, at, p)
     }
 
     /** Snooze: shows the same reminder again in [minutes]. */
     fun snooze(ctx: Context, kind: String, id: Long, title: String, minutes: Int = 10) =
         set(ctx, System.currentTimeMillis() + minutes * 60_000L, pi(ctx, kind, id, title), true)
 
-    private fun action(ctx: Context, what: String, kind: String, id: Long, title: String): PendingIntent {
-        val i = Intent(ctx, ReminderReceiver::class.java).setAction("$what:$kind:$id")
-            .putExtra("id", id).putExtra("title", title).putExtra("kind", kind).putExtra("do", what)
-        return PendingIntent.getBroadcast(ctx, ("$what$kind$id").hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    /** Snooze until [at] (features 13A: the snooze buttons you choose, e.g. „Morgen 9:00“). */
+    fun snoozeAt(ctx: Context, kind: String, id: Long, title: String, at: Long) =
+        set(ctx, at.coerceAtLeast(System.currentTimeMillis() + 30_000L), pi(ctx, kind, id, title), true)
+
+    private fun action(ctx: Context, what: String, kind: String, id: Long, title: String, key: String = ""): PendingIntent {
+        val i = Intent(ctx, ReminderReceiver::class.java).setAction("$what:$kind:$id:$key")
+            .putExtra("id", id).putExtra("title", title).putExtra("kind", kind).putExtra("do", what).putExtra("key", key)
+        return PendingIntent.getBroadcast(ctx, ("$what$kind$id$key").hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     fun notifId(id: Long) = (id % Int.MAX_VALUE).toInt()
@@ -219,8 +224,7 @@ object Reminders {
         var at = LocalDate.now().atTime(pr.planTime / 60, pr.planTime % 60)
         if (!at.isAfter(now)) at = at.plusDays(1)
         val ms = at.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, p)
-        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, p)
+        WakeAt.set(am, AlarmManager.RTC_WAKEUP, ms, p)
     }
 
     /** Tasks suggested for today: (from yesterday, overdue, due soon). */
@@ -258,7 +262,7 @@ object Reminders {
         val take = PendingIntent.getBroadcast(ctx, PLAN_ID + 1, Intent(ctx, PlanReceiver::class.java).setAction("take"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(ctx, PLAN_CHANNEL)
-            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
+            .look(com.multiapp.data.NotifLook.Kind.REMINDER)
             .setContentTitle("Plane deinen Tag")
             .setContentText(parts.joinToString(" · ").ifBlank { "Was möchtest du heute erledigen?" })
             .setContentIntent(open).setAutoCancel(true)
@@ -274,6 +278,82 @@ object Reminders {
         runCatching { NotificationManagerCompat.from(ctx).notify(PLAN_ID, n) }
     }
 
+    // ---------- missed reminders (phone off, app ended by Android or by „Beenden“) ----------
+    private const val MISSED_ID = 0x5160
+
+    /** A reminder that rang full screen counts as shown (no „Verpasst“ later). */
+    fun markRung(ctx: Context, kind: String, id: Long) = markShown(ctx, kind, id)
+
+    /** Remembers that the reminder of [kind]/[id] was shown now (the newest 300 are kept). */
+    private fun markShown(ctx: Context, kind: String, id: Long) {
+        val sp = ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+        val keep = (sp.getStringSet("shown", emptySet()) ?: emptySet())
+            .sortedByDescending { it.substringAfterLast('@').toLongOrNull() ?: 0L }.take(299)
+        sp.edit().putStringSet("shown", (keep + "$kind:$id@${System.currentTimeMillis()}").toSet()).apply()
+    }
+
+    /** Task and note reminders whose time passed since the last check (at most 24 hours back) without being shown. */
+    fun missed(ctx: Context, since: Long, now: Long = System.currentTimeMillis()): List<Triple<String, Long, Long>> {
+        val sp = ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+        val shown = (sp.getStringSet("shown", emptySet()) ?: emptySet()).mapNotNull { s ->
+            val k = s.substringBefore('@'); val t = s.substringAfterLast('@').toLongOrNull() ?: return@mapNotNull null
+            k to t
+        }
+        fun wasShown(kind: String, id: Long, at: Long) = shown.any { it.first == "$kind:$id" && it.second >= at - 60_000L }
+        val from = maxOf(since, now - 86_400_000L)
+        val tasks = Store.tasks.filter { t -> !t.done && t.reminder != null && t.reminder in from until now - 30_000L && !wasShown("task", t.id, t.reminder) }
+            .map { Triple("task", it.id, it.reminder!!) }
+        val notes = Store.notes.filter { n -> n.reminder != null && n.reminder in from until now - 30_000L && !wasShown("note", n.id, n.reminder) }
+            .map { Triple("note", it.id, it.reminder!!) }
+        return (tasks + notes).sortedBy { it.third }
+    }
+
+    /**
+     * Shows one „Verpasst: …“ notification for reminders that should have come since the last check (phone off,
+     * app ended). Called after a restart and at every app start; the first call after an update only starts counting.
+     */
+    fun checkMissed(ctx: Context) {
+        val sp = ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val since = sp.getLong("missedSince", 0L)
+        sp.edit().putLong("missedSince", now).apply()
+        if (since == 0L) return
+        val list = missed(ctx, since, now)
+        if (list.isEmpty()) return
+        list.forEach { markShown(ctx, it.first, it.second) }
+        val hideTasks = AppLock.hidesAll(ctx); val hideNotes = AppLock.hidesNotes(ctx)
+        val zone = java.time.ZoneId.systemDefault()
+        val lines = list.map { (kind, id, at) ->
+            val t = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalTime().toString().take(5)
+            val name = if (kind == "note") { if (hideNotes) "Notiz" else Store.notes.firstOrNull { it.id == id }?.displayTitle?.ifBlank { "Notiz" } ?: "Notiz" }
+                else { if (hideTasks) "Aufgabe" else Store.tasks.firstOrNull { it.id == id }?.title?.ifBlank { "Aufgabe" } ?: "Aufgabe" }
+            "$t $name"
+        }
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Erinnerungen", NotificationManager.IMPORTANCE_HIGH))
+        val onlyNotes = list.all { it.first == "note" }
+        val open = PendingIntent.getActivity(ctx, MISSED_ID,
+            OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java).putExtra("open", if (onlyNotes) "NOTIZEN" else "AUFGABEN")
+                .setData(android.net.Uri.parse("multiapp://missed")).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val taskIds = list.filter { it.first == "task" }.map { it.second }.toLongArray()
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .look(if (onlyNotes) com.multiapp.data.NotifLook.Kind.NOTE_REMINDER else com.multiapp.data.NotifLook.Kind.REMINDER)
+            .setContentTitle(if (list.size == 1) "Verpasst: 1 Erinnerung" else "Verpasst: ${list.size} Erinnerungen")
+            .setContentText(lines.joinToString(" · "))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+            .setContentIntent(open).setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .addAction(0, "Anzeigen", open)
+            .apply {
+                if (taskIds.isNotEmpty()) addAction(0, if (taskIds.size == 1) "Erledigt" else "Alle erledigt", PendingIntent.getBroadcast(ctx, MISSED_ID,
+                    Intent(ctx, ReminderReceiver::class.java).setAction("missedDone").putExtra("do", "missedDone").putExtra("ids", taskIds),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            }
+            .build()
+        runCatching { NotificationManagerCompat.from(ctx).notify(MISSED_ID, n) }
+    }
+
     fun rescheduleAll(ctx: Context) {
         // remembered so a later time-zone change knows the clock times the reminders were set in
         ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE).edit().putString("zone", java.time.ZoneId.systemDefault().id).apply()
@@ -283,9 +363,11 @@ object Reminders {
         Store.tasks.filter { it.reminder != null && !it.done }.forEach { schedule(ctx, it) }
         Store.notes.filter { it.reminder != null }.forEach { schedule(ctx, it) }
         Habits.scheduleAll(ctx)
+        runCatching { Birthdays.scheduleRemind(ctx) }
     }
 
     fun show(ctx: Context, kind: String, id: Long, title: String) {
+        markShown(ctx, kind, id)
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Erinnerungen", NotificationManager.IMPORTANCE_HIGH))
         val note = kind == "note"
@@ -299,7 +381,7 @@ object Reminders {
         // Sperre: no title or details while the lock covers them (Ganze App: all, Nur Notizen: notes)
         val hide = if (note) AppLock.hidesNotes(ctx) else AppLock.hidesAll(ctx)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
+            .look(if (note) com.multiapp.data.NotifLook.Kind.NOTE_REMINDER else com.multiapp.data.NotifLook.Kind.REMINDER)
             .setContentTitle(if (hide) "Gesperrt" else title)
             .setContentText(if (hide) (if (event) "Termin" else if (note) "Erinnerung an eine Notiz" else "Erinnerung aus deinen Aufgaben") else when {
                 event -> LocalCal.find(id)?.let { e -> if (e.allDay) "Termin" else "Termin um " + java.time.Instant.ofEpochMilli(
@@ -311,8 +393,14 @@ object Reminders {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .apply { if (!note && !event) addAction(0, "Erledigt", action(ctx, "done", kind, id, title)) }
-            .addAction(0, "10 Min. später", action(ctx, "snooze", kind, id, title))
+            .apply {
+                if (!note && !event) addAction(0, "Erledigt", action(ctx, "done", kind, id, title))
+                // the snooze buttons you chose (features 13A); Android shows at most three buttons
+                TaskMore.ensure(ctx)
+                TaskMore.snooze.take(if (!note && !event) 2 else 3).forEach { k ->
+                    addAction(0, TaskMore.label(k), action(ctx, "snooze", kind, id, title, k))
+                }
+            }
             .build()
         runCatching { NotificationManagerCompat.from(ctx).notify(notifId(id), n) }
     }
@@ -331,11 +419,25 @@ class ReminderReceiver : BroadcastReceiver() {
                     Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis()))
                     Reminders.cancel(ctx, t)
                 }
+                // on disk before Android may end the process (the app is usually closed here)
+                Store.flushSync()
+                return
+            }
+            "missedDone" -> {
+                NotificationManagerCompat.from(ctx).cancel(0x5160)
+                Store.load(ctx)
+                val ids = intent.getLongArrayExtra("ids")?.toSet() ?: emptySet()
+                Store.tasks.filter { it.id in ids && !it.done }.forEach { t ->
+                    Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis()))
+                    Reminders.cancel(ctx, t)
+                }
+                Store.flushSync()
                 return
             }
             "snooze" -> {
                 NotificationManagerCompat.from(ctx).cancel(Reminders.notifId(id))
-                Reminders.snooze(ctx, kind, id, title)
+                val key = intent.getStringExtra("key").orEmpty()
+                if (key.isNotEmpty()) Reminders.snoozeAt(ctx, kind, id, title, TaskMore.at(key)) else Reminders.snooze(ctx, kind, id, title)
                 return
             }
         }
@@ -347,6 +449,15 @@ class ReminderReceiver : BroadcastReceiver() {
             else -> Store.tasks.firstOrNull { it.id == id }?.takeIf { !it.done }?.title
         } ?: return
         val shown = current.ifBlank { title.ifBlank { if (kind == "note") "Notiz" else "Aufgabe" } }
+        // „Wie ein Wecker erinnern“ (features 13A): full screen, rings like an alarm
+        TaskMore.ensure(ctx)
+        if (kind != "note" && TaskMore.rings(kind, id)) {
+            Reminders.markRung(ctx, kind, id)
+            RingWake.hold(ctx)
+            RingService.start(ctx, kind, id)
+            if (kind == "event") LocalCal.find(id)?.let { e -> LocalCal.scheduleNext(ctx, e) }
+            return
+        }
         Reminders.show(ctx, kind, id, shown)
         // „Erinnerungen ansagen“: the title said aloud (only „Erinnerung“ while the Sperre hides it)
         Voice.load(ctx)
@@ -368,9 +479,21 @@ class ReminderReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
+        // Before the first unlock after a restart only the Uhr's file can be read: the alarms are set then,
+        // everything else follows with BOOT_COMPLETED after unlocking
+        if (intent.action == Intent.ACTION_LOCKED_BOOT_COMPLETED || DirectBoot.locked(ctx)) {
+            runCatching { ClockAlarms.rescheduleAll(ctx) }
+            return
+        }
         when (intent.action) {
             // after a restart and after each app update (Android may drop the alarms of an updated app)
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> { Store.load(ctx); Reminders.rescheduleAll(ctx) }
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                Store.load(ctx); Reminders.rescheduleAll(ctx)
+                // reminders whose time passed while the phone was off: one „Verpasst“ notification
+                runCatching { Reminders.checkMissed(ctx) }
+                // notes pinned in the status bar come back after a restart (features 3A)
+                runCatching { NotePin.refresh(ctx) }
+            }
             // travel or a changed clock: alarms are set again (task and note reminders keep their clock time)
             Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED -> {
                 Store.load(ctx); Reminders.onClockChanged(ctx, intent.action == Intent.ACTION_TIMEZONE_CHANGED)
@@ -385,6 +508,7 @@ class PlanReceiver : BroadcastReceiver() {
         if (intent.action == "take") {
             Reminders.takeOver()
             NotificationManagerCompat.from(ctx).cancel(0x5150)
+            Store.flushSync()
             return
         }
         Reminders.showPlan(ctx)

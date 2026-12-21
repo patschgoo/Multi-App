@@ -11,6 +11,9 @@ import java.io.File
  * clean-up of left-over files treat it like a photo. On locked notes it is encrypted like the photos (NoteVault.sealFiles).
  */
 object VoiceMemo {
+    /** note that should start recording when it opens („Nur Sprachaufnahme“ in the Notizen + menu) */
+    @Volatile var startFor: Long? = null
+
     fun dir(ctx: Context) = File(ctx.filesDir, "images").apply { mkdirs() }
 
     fun newFile(ctx: Context) = File(dir(ctx), "memo_${System.currentTimeMillis()}.m4a")

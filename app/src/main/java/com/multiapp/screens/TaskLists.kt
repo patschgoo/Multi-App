@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.AlertDialog
@@ -187,28 +188,11 @@ fun ListGroupDialog(list: String, onDismiss: () -> Unit) {
         }
         return
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("„${TaskListMeta.label(list)}“ in Gruppe") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                (listOf<String?>(null) + Store.prefs.taskGroups).forEach { g ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { TaskListMeta.setGroup(list, g); onDismiss() }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(cur == g, null)
-                        if (g != null) Icon(Icons.Rounded.Folder, null, Modifier.padding(start = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text(g ?: "Keine Gruppe", Modifier.padding(start = 8.dp))
-                    }
-                }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { newGroup = true }.padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.CreateNewFolder, null, Modifier.padding(start = 12.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text("Neue Gruppe …", Modifier.padding(start = 12.dp), color = MaterialTheme.colorScheme.primary)
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
-    )
+    // one choice sheet (picked 5A)
+    com.multiapp.ui.ChoiceSheet<String?>("„${TaskListMeta.label(list)}“ in Gruppe",
+        (listOf<String?>(null) + Store.prefs.taskGroups).map { g -> com.multiapp.ui.Choice(g, g ?: "Keine Gruppe", if (g != null) Icons.Rounded.Folder else Icons.Rounded.FolderOff) },
+        cur, onDismiss = onDismiss,
+        actions = listOf(com.multiapp.ui.ChoiceAction("Neue Gruppe …", Icons.Rounded.CreateNewFolder) { newGroup = true })) { g -> TaskListMeta.setGroup(list, g) }
 }
 
 /** The first symbol a person sees (a whole emoji, also 👨‍👩‍👧 or 🇩🇪), never half of one. */

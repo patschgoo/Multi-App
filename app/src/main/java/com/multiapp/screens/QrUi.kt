@@ -41,6 +41,16 @@ fun QrResultDialog(b: Barcode, nav: Nav) {
     fun done() { QrScanner.result = null }
     fun open(i: Intent) { runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { toast(ctx, "Keine passende App gefunden") }; done() }
 
+    // picked together 21A: a Multi-App note label opens its note at once
+    com.multiapp.data.Convert.labelNote(raw)?.let { id ->
+        androidx.compose.runtime.LaunchedEffect(raw) {
+            done()
+            if (com.multiapp.data.Store.notes.any { it.id == id }) nav.jump(Mod.NOTIZEN, "open:$id")
+            else toast(ctx, "Diese Notiz gibt es auf diesem Handy nicht (mehr)")
+        }
+        return
+    }
+
     val (kind, text) = when (b.valueType) {
         Barcode.TYPE_URL -> "Link" to (b.url?.url ?: raw)
         Barcode.TYPE_WIFI -> "WLAN" to "Netz: ${b.wifi?.ssid.orEmpty()}\nPasswort: ${b.wifi?.password.orEmpty()}"
@@ -112,7 +122,7 @@ fun QrResultDialog(b: Barcode, nav: Nav) {
                     EventDraft.pending = QrScanner.eventDraft(b) ?: BookingParser.parse(raw)
                     done(); nav.jump(Mod.KALENDER, "draft")
                 }
-                Action("Kopieren") { copy(ctx, raw); toast(ctx, "Kopiert"); done() }
+                Action("Kopieren") { copy(ctx, raw, sensitive = false); done() }
             }
         },
         confirmButton = { TextButton(onClick = { done() }) { Text("Schließen") } },
@@ -130,6 +140,6 @@ private fun Action(label: String, onClick: () -> Unit) {
     FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(label) }
 }
 
-private fun copy(ctx: Context, text: String) {
-    (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("QR", text))
-}
+/** Wi-Fi passwords and „WIFI:…“ codes are copied as secret (dots in Android's preview, not in keyboard history). */
+private fun copy(ctx: Context, text: String, sensitive: Boolean = true) =
+    com.multiapp.ui.copyText(ctx, text, "QR", sensitive = sensitive || text.startsWith("WIFI:", true))

@@ -81,6 +81,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.material.icons.rounded.SearchOff
 
 // ------------------------------------------------------------------------------------------------ swipe (picked 1A)
 
@@ -240,11 +241,13 @@ private fun toggleCal(id: Long, show: Boolean) {
 
 // ------------------------------------------------------------------------------------------------ search (picked 4C)
 
-/** Search in the calendar: one hit per event (its next date, else the last one), upcoming first, then the past. */
+/**
+ * Search in the calendar: one hit per event (its next date, else the last one), upcoming first, then the past.
+ * Shown under the search field in place of the grid (picked 4A).
+ */
 @Composable
-fun CalendarSearchDialog(onDismiss: () -> Unit, onPick: (Ev) -> Unit) {
+fun CalendarSearchResults(q: String, onPick: (Ev) -> Unit) {
     val ctx = LocalContext.current
-    var q by remember { mutableStateOf("") }
     val all by produceState<List<Ev>?>(null, Store.calVersion) {
         value = withContext(Dispatchers.IO) {
             val t = LocalDate.now()
@@ -254,42 +257,27 @@ fun CalendarSearchDialog(onDismiss: () -> Unit, onPick: (Ev) -> Unit) {
                 .groupBy { it.id }.values.map { occ -> occ.filter { it.end >= now }.minByOrNull { it.begin } ?: occ.maxBy { it.begin } }
         }
     }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.systemBarsPadding().imePadding()) {
-                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }
-                    TextField(q, { q = it }, Modifier.weight(1f).focusRequester(focus), placeholder = { Text("Im Kalender suchen") }, singleLine = true,
-                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                        colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent))
-                }
-                HorizontalDivider()
-                val l = all
-                val now = System.currentTimeMillis()
-                val hits = remember(l, q) {
-                    val s = q.trim()
-                    if (l == null || s.isEmpty()) emptyList()
-                    else l.filter { it.title.contains(s, true) || it.location.contains(s, true) }
-                        .sortedWith(compareBy<Ev>({ it.end < now }, { if (it.end < now) -it.begin else it.begin }))
-                }
-                when {
-                    l == null -> Text("Termine werden geladen …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    q.isBlank() -> Text("Titel oder Ort eingeben. Gesucht wird ein Jahr zurück und zwei Jahre voraus.", Modifier.padding(20.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    hits.isEmpty() -> Text("Nichts gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else -> LazyColumn(Modifier.fillMaxSize()) {
-                        val firstPast = hits.indexOfFirst { it.end < now }
-                        hits.forEachIndexed { i, e ->
-                            if (i == 0 && firstPast != 0) item(key = "hu") { SearchHead("Demnächst") }
-                            if (i == firstPast) item(key = "hp") { SearchHead("Vergangen") }
-                            item(key = "e${e.id}") { SearchHit(e) { onPick(e) } }
-                        }
-                        item { Spacer(Modifier.height(24.dp)) }
-                    }
-                }
+    val l = all
+    val now = System.currentTimeMillis()
+    val hits = remember(l, q) {
+        val s = q.trim()
+        if (l == null || s.isEmpty()) emptyList()
+        else l.filter { it.title.contains(s, true) || it.location.contains(s, true) }
+            .sortedWith(compareBy<Ev>({ it.end < now }, { if (it.end < now) -it.begin else it.begin }))
+    }
+    when {
+        l == null -> Text("Termine werden geladen …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        q.isBlank() -> Text("Titel oder Ort eingeben. Gesucht wird ein Jahr zurück und zwei Jahre voraus.", Modifier.padding(20.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        hits.isEmpty() -> com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „${q.trim()}“", "Gesucht wird in Titel und Ort, ein Jahr zurück und zwei Jahre voraus.", size = com.multiapp.ui.EmptySize.SEARCH)
+        else -> LazyColumn(Modifier.fillMaxSize().imePadding()) {
+            val firstPast = hits.indexOfFirst { it.end < now }
+            hits.forEachIndexed { i, e ->
+                if (i == 0 && firstPast != 0) item(key = "hu") { SearchHead("Demnächst") }
+                if (i == firstPast) item(key = "hp") { SearchHead("Vergangen") }
+                item(key = "e${e.id}") { SearchHit(e) { onPick(e) } }
             }
+            item { Spacer(Modifier.height(24.dp)) }
         }
     }
 }

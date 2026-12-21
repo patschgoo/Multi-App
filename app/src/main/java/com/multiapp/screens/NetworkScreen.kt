@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.foundation.background
 
 import androidx.compose.foundation.combinedClickable
@@ -120,6 +122,15 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
     fun ensureNotif() { if (Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS) }
     // Kept up to date by the service when Wi-Fi changes
     val ip = ShareService.ip
+    // „Bildschirm anlassen während Übertragung“ (picked 20C): while this page is open and something transfers
+    val sharePrefs = remember { ctx.getSharedPreferences("share", android.content.Context.MODE_PRIVATE) }
+    var screenOn by remember { mutableStateOf(sharePrefs.getBoolean("screenOn", false)) }
+    val transferring = ShareService.ftpOn || ShareService.webOn || com.multiapp.data.CopyJob.running
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(screenOn, transferring) {
+        view.keepScreenOn = screenOn && transferring
+        onDispose { view.keepScreenOn = false }
+    }
 
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
         item { Head("Verbindungen") }
@@ -198,6 +209,14 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
                     Text("Statt des ganzen Speichers (gilt beim nächsten Einschalten)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(ShareService.downloadsOnly, { ShareService.downloadsOnly = it })
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Bildschirm anlassen während Übertragung")
+                    Text("Solange diese Seite offen ist und etwas übertragen wird",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(screenOn, { screenOn = it; sharePrefs.edit().putBoolean("screenOn", it).apply() })
             }
             ShareService.error?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error) }
             if ((ShareService.ftpOn || ShareService.webOn) && ip == null) Text("Kein WLAN gefunden: PC und Handy müssen im selben Netz sein.",
@@ -399,7 +418,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
                 if (stop.get()) break
             }
             if (okCount == 1) toast(ctx, "In Download gespeichert: $last")
-            else if (okCount > 1) toast(ctx, "$okCount Dateien in Download gespeichert")
+            else if (okCount > 1) toast(ctx, "${anz(okCount, "Datei")} in Download gespeichert")
         }
     }
     fun download(f: RFile) = download(listOf(f))
@@ -427,7 +446,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         bottomBar = {
             if (picked.isNotEmpty() && job == null) com.multiapp.ui.SelBar(listOf(
                 com.multiapp.ui.SelAction(Icons.Rounded.Download, "Herunterladen", enabled = pickedFiles.any { !it.dir }) { download(pickedFiles); picked = emptySet() },
-            ), title = pickedFiles.singleOrNull()?.name ?: "${pickedFiles.size} Einträge", kind = "net")
+            ), title = pickedFiles.singleOrNull()?.name ?: "${anz(pickedFiles.size, "Eintrag")}", kind = "net")
             job?.let { (label, done, total) ->
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp)) {
@@ -465,7 +484,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
                                 else if (f.dir) path = f.path else download(f)
                             }.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            if (f.dir) IconTile(Icons.Rounded.Folder, Color(0xFFF2B134), 38.dp)
+                            if (f.dir) IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 38.dp)
                             else { val (ic, c) = kindIcon(com.multiapp.data.FileOps.kind(File(f.name))); IconTile(ic, c, 38.dp) }
                             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                 Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -494,7 +513,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         }
     }
     del?.let { l -> ConfirmDialog("Auf dem Server löschen?",
-        (if (l.size == 1) "„${l[0].name}“ wird" else "${l.size} Einträge werden") + " auf ${conf.name} endgültig gelöscht${if (l.any { it.dir }) " (Ordner mit Inhalt, falls der Server das erlaubt)" else ""}.",
+        (if (l.size == 1) "„${l[0].name}“ wird" else "${anz(l.size, "Eintrag")} werden") + " auf ${conf.name} endgültig gelöscht${if (l.any { it.dir }) " (Ordner mit Inhalt, falls der Server das erlaubt)" else ""}.",
         onDismiss = { del = null }) {
         val r = remote
         picked = emptySet()

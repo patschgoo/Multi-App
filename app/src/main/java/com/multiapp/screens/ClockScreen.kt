@@ -2,6 +2,7 @@
 
 package com.multiapp.screens
 
+import com.multiapp.ui.listMove
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -14,6 +15,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +52,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Backspace
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
@@ -152,22 +157,21 @@ private val fShortDay = DateTimeFormatter.ofPattern("EE", Locale.GERMANY)
 /** Live clock: ticks every [ms] milliseconds while shown. */
 @Composable
 private fun rememberNow(ms: Long): Long {
-    val v by produceState(System.currentTimeMillis(), ms) { while (true) { value = System.currentTimeMillis(); delay(ms) } }
-    return v
+    return com.multiapp.ui.rememberTicker(ms)
 }
 
 /** Like [rememberNow], in [Clock.mono] time (timers, stopwatch: no jumps when the phone's clock changes). */
 @Composable
 private fun rememberMono(ms: Long): Long {
-    val v by produceState(Clock.mono(), ms) { while (true) { value = Clock.mono(); delay(ms) } }
-    return v
+    val t = com.multiapp.ui.rememberTicker(ms)
+    return remember(t) { Clock.mono() }
 }
 
 @Composable
 fun ClockScreen(nav: Nav) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { Clock.load(ctx) }
-    // Opens on the first tab, or on the one used last when "Letzten Reiter merken" is on
+    // Opens on the first tab, or on the one used last when "Letzten Tab merken" is on
     var tab by remember { mutableIntStateOf(com.multiapp.data.Store.prefs.let { if (it.lastTabs) it.clockTab else 0 }) }
     LaunchedEffect(tab) { val p = com.multiapp.data.Store.prefs; if (p.lastTabs && p.clockTab != tab) setPrefs(p.copy(clockTab = tab)) }
     var newAlarm by remember { mutableStateOf(false) }
@@ -177,6 +181,8 @@ fun ClockScreen(nav: Nav) {
     var settings by remember { mutableStateOf(false) }
     var night by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var reliable by remember { mutableStateOf(false) }
+    var firstAsk by remember { mutableStateOf(false) }
     val askNotif = rememberNotificationAsk()
     val color = Mod.UHR.tint()
     // long-press on a Wecker selects (as in every list): Ein/Aus and Löschen with „Rückgängig“ (picked 15A)
@@ -188,9 +194,11 @@ fun ClockScreen(nav: Nav) {
     LaunchedEffect(nav.pending) {
         val a = nav.takeFor(Mod.UHR) ?: return@LaunchedEffect
         when {
-            a.startsWith("tab:") -> tab = a.removePrefix("tab:").toIntOrNull()?.coerceIn(0, 4) ?: 0
+            a.startsWith("tab:") -> tab = a.removePrefix("tab:").toIntOrNull()?.coerceIn(0, 5) ?: 0
             a == "newalarm" -> { tab = 0; newAlarm = true }
             a == "newtimer" -> { tab = 2; newTimer = true }
+            // app-icon shortcut „Timer“ (Zusammenspiel 10A): the length used last starts right away
+            a == "lasttimer" -> { tab = 2; val ms = ClockAlarms.startLastTimer(ctx); toast(ctx, "Timer ${Clock.fmtDuration(ms)} läuft") }
             a.startsWith("alarm:") -> { tab = 0; edit = Clock.alarm(a.removePrefix("alarm:").toLongOrNull() ?: 0) }
         }
     }
@@ -251,6 +259,7 @@ fun ClockScreen(nav: Nav) {
                         DropdownMenuItem({ Text("Wecker importieren") }, leadingIcon = { Icon(Icons.Rounded.Download, null) }, onClick = {
                             menu = false; import.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
                         })
+                        DropdownMenuItem({ Text("Wecker zuverlässig?") }, leadingIcon = { Icon(Icons.Rounded.Alarm, null) }, onClick = { menu = false; reliable = true })
                         DropdownMenuItem({ Text("Uhr-Einstellungen") }, leadingIcon = { Icon(Icons.Rounded.Settings, null) }, onClick = { menu = false; settings = true })
                         DropdownMenuItem({ Text("Hilfe zur Uhr") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, null) }, onClick = {
                             menu = false; com.multiapp.data.Help.open("uhr")
@@ -261,16 +270,16 @@ fun ClockScreen(nav: Nav) {
         },
         floatingActionButton = {
             when (tab) {
-                0 -> FloatingActionButton(onClick = { askNotif(); newAlarm = true }, containerColor = color, contentColor = Color.White) { Icon(Icons.Rounded.Add, "Neuer Wecker") }
-                1 -> FloatingActionButton(onClick = { addPlace = true }, containerColor = color, contentColor = Color.White) { Icon(Icons.Rounded.Add, "Ort hinzufügen") }
-                2 -> if (Clock.timers.isNotEmpty()) FloatingActionButton(onClick = { newTimer = true }, containerColor = color, contentColor = Color.White) { Icon(Icons.Rounded.Add, "Neuer Timer") }
+                0 -> com.multiapp.ui.AddFab("Wecker", { askNotif(); newAlarm = true })
+                1 -> com.multiapp.ui.AddFab("Ort", { addPlace = true })
+                2 -> if (Clock.timers.isNotEmpty()) com.multiapp.ui.AddFab("Timer", { newTimer = true })
             }
         },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
             PrimaryTabRow(selectedTabIndex = tab) {
                 listOf(Icons.Rounded.Alarm to "Wecker", Icons.Rounded.Language to "Weltuhr", Icons.Rounded.Timer to "Timer",
-                    Icons.Rounded.Flag to "Stoppuhr", Icons.Rounded.Bedtime to "Schlaf").forEachIndexed { i, (ic, t) ->
+                    Icons.Rounded.Flag to "Stoppuhr", Icons.Rounded.Bedtime to "Schlaf", Icons.Rounded.CenterFocusStrong to "Fokus").forEachIndexed { i, (ic, t) ->
                     Tab(selected = tab == i, onClick = { tab = i }, icon = { Icon(ic, null) },
                         text = { Text(t, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) })
                 }
@@ -280,7 +289,9 @@ fun ClockScreen(nav: Nav) {
                 1 -> WorldTab(color)
                 2 -> TimersTab(color, onAsk = askNotif)
                 3 -> StopwatchTab(color, onAsk = askNotif)
-                else -> BedTab(color, onAsk = askNotif)
+                4 -> BedTab(color, onAsk = askNotif)
+                // features 12B
+                else -> FocusTab(color, onAsk = askNotif)
             }
         }
     }
@@ -291,8 +302,12 @@ fun ClockScreen(nav: Nav) {
             val a = Alarm(Clock.newId(), t.hour, t.minute)
             Clock.upsert(ctx, a)
             Clock.nextMillis(a)?.let { toast(ctx, "Wecker klingelt " + Clock.inText(it - System.currentTimeMillis())) }
+            // once, when something Android-side could keep it from ringing (picked 9C)
+            if (AlarmCheck.shouldAsk(ctx)) firstAsk = true
         }
     }
+    if (reliable) AlarmReliabilityDialog { reliable = false }
+    if (firstAsk) FirstAlarmAsk { firstAsk = false }
     edit?.let { a -> AlarmSheet(a, color) { edit = null } }
     if (newTimer) NewTimerSheet(color, onAsk = askNotif) { newTimer = false }
     if (addPlace) PlacePicker("Ort hinzufügen", onDismiss = { addPlace = false }) { p ->
@@ -320,23 +335,48 @@ private fun AlarmsTab(color: Color, selected: Set<Long>, onToggle: (Long) -> Uni
     val ctx = LocalContext.current
     val now = rememberNow(30_000)
     val sorted = Clock.alarms.sortedWith(compareBy({ it.hour }, { it.minute }))
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { PermissionHints() }
+    // Listen-Stil: cards with gaps, or flat full-width rows with thin lines (Einstellungen › Aussehen)
+    val cards = com.multiapp.ui.listCards()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = if (cards) 14.dp else 0.dp, end = if (cards) 14.dp else 0.dp, top = 12.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(if (cards) 10.dp else 0.dp)) {
+        item { Box(Modifier.padding(horizontal = if (cards) 0.dp else 14.dp)) { PermissionHints() } }
+        val look = com.multiapp.data.Store.prefs.alarmView
         val up = Clock.upcoming(LocalDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneId.systemDefault()))
-        if (up != null) item {
+        if (up != null && look == 1) item(key = "next") {
+            // picked screens 8A: the next alarm as a tonal card with the time left
+            val ms = up.second.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            Surface(shape = rs(16), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = if (cards) 0.dp else 14.dp)) {
+                Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.NotificationsActive, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Text(up.second.format(fShortDay) + ". " + up.second.toLocalTime().toString().take(5) + " · " + Clock.inText(ms - now),
+                        Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+            }
+        } else if (up != null) item {
             val ms = up.second.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
             Text("Nächster Wecker: " + up.second.format(fShortDay) + ". " + up.second.toLocalTime().toString().take(5) + " · " + Clock.inText(ms - now),
-                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = if (cards) 4.dp else 18.dp, vertical = if (cards) 0.dp else 6.dp))
         }
         if (sorted.isEmpty()) item {
             EmptyState(Icons.Rounded.Alarm, color, "Keine Wecker", "Tippe auf +, um einen Wecker zu stellen. Er klingelt auch im Lautlos-Modus.")
         }
-        items(sorted, key = { it.id }) { a ->
+        if (look == 3) items(sorted.chunked(2), key = { it.first().id }) { pair ->
+            // picked screens 8C: two per row, days as small dots
+            Row(Modifier.fillMaxWidth().padding(horizontal = if (cards) 0.dp else 14.dp, vertical = if (cards) 0.dp else 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { a -> AlarmTile(a, color, a.id in selected, selected.isNotEmpty(), onToggle, onEdit, Modifier.weight(1f)) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        } else items(sorted, key = { it.id }) { a ->
+            if (look == 1 || look == 2) {
+                Box(Modifier.listMove(this)) {
+                    AlarmRowLook(a, look, color, a.id in selected, selected.isNotEmpty(), cards, onToggle, onEdit)
+                }
+            } else {
             val next = Clock.next(a)
             val on = a.id in selected
-            Card(shape = rs(20), colors = CardDefaults.cardColors(containerColor = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.clip(rs(20)).combinedClickable(onLongClick = { onToggle(a.id) }) { if (selected.isNotEmpty()) onToggle(a.id) else onEdit(a) }) {
+            Box(Modifier.listMove(this)) {
+            com.multiapp.ui.ThingSurface(on, color = if (on) MaterialTheme.colorScheme.secondaryContainer else if (cards) MaterialTheme.colorScheme.surfaceContainerLow else androidx.compose.ui.graphics.Color.Transparent,
+                modifier = Modifier.combinedClickable(onLongClick = { onToggle(a.id) }) { if (selected.isNotEmpty()) onToggle(a.id) else onEdit(a) }) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(a.time, fontSize = 44.sp, fontWeight = FontWeight.Light,
@@ -345,6 +385,7 @@ private fun AlarmsTab(color: Color, selected: Set<Long>, onToggle: (Long) -> Uni
                             if (a.label.isNotBlank()) add(a.label)
                             add(Clock.daysLabel(a))
                             if (a.noHolidays) add("nicht an Feiertagen")
+                            if (a.noVacation) add("nicht im Urlaub")
                         }.joinToString(" · ")
                         Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (a.on && a.snoozeUntil != null && a.snoozeUntil > System.currentTimeMillis())
@@ -361,6 +402,101 @@ private fun AlarmsTab(color: Color, selected: Set<Long>, onToggle: (Long) -> Uni
                         if (on) Clock.nextMillis(upd)?.let { toast(ctx, "Wecker klingelt " + Clock.inText(it - System.currentTimeMillis())) }
                     })
                 }
+            }
+            }
+            }
+        }
+    }
+}
+
+/** Switching an alarm on or off, as the card's switch does. */
+private fun setAlarmOn(ctx: android.content.Context, a: Alarm, on: Boolean) {
+    val upd = a.copy(on = on, snoozeUntil = null, skip = null, date = if (on && a.date != null && a.date < LocalDate.now().toEpochDay()) null else a.date)
+    Clock.upsert(ctx, upd)
+    if (on) Clock.nextMillis(upd)?.let { toast(ctx, "Wecker klingelt " + Clock.inText(it - System.currentTimeMillis())) }
+}
+
+private val DAY_LETTERS = listOf("M", "D", "M", "D", "F", "S", "S")
+
+/** Wecker-Ansicht 1 (weekday circles you can tap) and 2 (compact 64 dp rows). */
+@Composable
+private fun AlarmRowLook(a: Alarm, look: Int, color: Color, on: Boolean, selecting: Boolean, cards: Boolean,
+                         onToggle: (Long) -> Unit, onEdit: (Alarm) -> Unit) {
+    val ctx = LocalContext.current
+    com.multiapp.ui.ThingSurface(on, color = if (on) MaterialTheme.colorScheme.secondaryContainer else if (cards) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent,
+        modifier = Modifier.alpha(if (a.on || on) 1f else 0.55f)
+            .combinedClickable(onLongClick = { onToggle(a.id) }) { if (selecting) onToggle(a.id) else onEdit(a) }) {
+        if (look == 2) Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(a.time, Modifier.width(86.dp), fontSize = 28.sp, fontWeight = FontWeight.Light)
+            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                if (a.label.isNotBlank()) Text(a.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(shortDays(a), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            if (selecting) com.multiapp.ui.SelCircle(on, Modifier.padding(start = 10.dp)) else Switch(a.on, { setAlarmOn(ctx, a, it) })
+        } else Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(a.time, fontSize = 40.sp, fontWeight = FontWeight.Light)
+                Text(a.label, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (selecting) com.multiapp.ui.SelCircle(on, Modifier.padding(start = 10.dp)) else Switch(a.on, { setAlarmOn(ctx, a, it) })
+            }
+            if (a.date != null || a.noHolidays || a.noVacation) Text(buildList {
+                if (a.date != null) add(Clock.daysLabel(a))
+                if (a.noHolidays) add("nicht an Feiertagen")
+                if (a.noVacation) add("nicht im Urlaub")
+            }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (a.date == null) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                DAY_LETTERS.forEachIndexed { i, l ->
+                    val d = i + 1
+                    val act = d in a.days
+                    Box(Modifier.size(28.dp).clip(CircleShape)
+                        .background(if (act) color else Color.Transparent)
+                        .border(if (act) 0.dp else 1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                        .clickable(enabled = !selecting) {
+                            // tap a day to switch it directly (picked screens 8A)
+                            val days = if (act) a.days - d else a.days + d
+                            Clock.upsert(ctx, a.copy(days = days, skip = null, snoozeUntil = null))
+                        }
+                        .semantics { contentDescription = DOW_LONG[i] + if (act) ", an" else ", aus" },
+                        contentAlignment = Alignment.Center) {
+                        Text(l, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium,
+                            color = if (act) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val DOW_LONG = listOf("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
+
+/** „Mo–Fr“, „Sa, So“, „Täglich“ … for the compact looks. */
+private fun shortDays(a: Alarm): String {
+    val n = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+    val d = a.days.sorted()
+    return when {
+        a.date != null || d.isEmpty() -> Clock.daysLabel(a)
+        d.size == 7 -> "Täglich"
+        d.size >= 3 && d.last() - d.first() == d.size - 1 -> n[d.first() - 1] + "–" + n[d.last() - 1]
+        else -> d.joinToString(", ") { n[it - 1] }
+    }
+}
+
+/** Wecker-Ansicht 3: two per row, days as small dots. */
+@Composable
+private fun AlarmTile(a: Alarm, color: Color, on: Boolean, selecting: Boolean, onToggle: (Long) -> Unit, onEdit: (Alarm) -> Unit, modifier: Modifier) {
+    val ctx = LocalContext.current
+    Surface(shape = rs(20), color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.height(110.dp).alpha(if (a.on || on) 1f else 0.55f).clip(rs(20))
+            .combinedClickable(onLongClick = { onToggle(a.id) }) { if (selecting) onToggle(a.id) else onEdit(a) }) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(a.time, fontSize = 32.sp, fontWeight = FontWeight.Light, maxLines = 1)
+            Text(a.label.ifBlank { shortDays(a) }, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (1..7).forEach { d -> Box(Modifier.size(6.dp).clip(CircleShape).background(if (d in a.days) color else MaterialTheme.colorScheme.outlineVariant)) }
+                }
+                if (selecting) com.multiapp.ui.SelCircle(on) else Switch(a.on, { setAlarmOn(ctx, a, it) }, Modifier.height(28.dp))
             }
         }
     }
@@ -497,6 +633,23 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
             SwitchRow("Vibrieren", on = a.vibrate, pad = 0.dp) { a = a.copy(vibrate = it) }
             SwitchRow("Langsam lauter", "Wird in der ersten Minute lauter", a.rise, pad = 0.dp) { a = a.copy(rise = it) }
             SwitchRow("Nicht an Feiertagen", "Land und Region aus Einstellungen › Kalender und Feiertage", a.noHolidays, pad = 0.dp) { a = a.copy(noHolidays = it) }
+            SwitchRow("Nicht im Urlaub", "Eigene Zeiträume und ganztägige Termine namens „Urlaub“", a.noVacation, pad = 0.dp) {
+                a = a.copy(noVacation = it); if (it) com.multiapp.data.Away.refresh(ctx, force = true)
+            }
+            if (a.noVacation) {
+                val away = com.multiapp.data.Away.days.filter { it >= LocalDate.now().toEpochDay() }.minOrNull()
+                Text(away?.let { "Nächster Urlaubstag: " + LocalDate.ofEpochDay(it).format(java.time.format.DateTimeFormatter.ofPattern("EE, d. MMM", java.util.Locale.GERMANY)) }
+                    ?: "Kein Urlaub eingetragen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            // features 15A: a task before „Aus“ works, and „Bist du wach?“
+            WakeTaskRow(a) { a = it }
+            SwitchRow("„Bist du wach?“", "3 Min. nach „Aus“ fragen; ohne Antwort klingelt er noch einmal", a.awake, pad = 0.dp) { a = a.copy(awake = it) }
+            ChoiceRow("Nach dem Ausschalten", listOf(0 to "Nichts", 1 to "Meinen Tag zeigen", 2 to "Tag vorlesen"), a.after) { a = a.copy(after = it) }
+            Text(when (a.after) {
+                1 -> "Nach „Aus“: Termine, Aufgaben und Gewohnheiten von heute, mit Vorlesen und „Plane deinen Tag“."
+                2 -> "Nach „Aus“ liest Multi-App deinen Tag vor, auf dem Gerät."
+                else -> "Nach „Aus“ passiert nichts weiter."
+            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val next = Clock.next(a.copy(on = true))
@@ -647,35 +800,34 @@ fun AnalogClock(t: LocalTime, color: Color, modifier: Modifier, small: Boolean =
     }
 }
 
+/** Picking a place: the one choice sheet from the bottom (picked 5A) with a search field on top. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun PlacePicker(title: String, onDismiss: () -> Unit, onPick: (Place) -> Unit) {
     var q by remember { mutableStateOf("") }
     val list = remember(q) { Cities.search(q).take(200) }
     val now = rememberNow(30_000)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                OutlinedTextField(q, { q = it }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Stadt oder Zeitzone") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                    items(list, key = { it.name + it.zone }) { p ->
-                        Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { onPick(p); onDismiss() }.padding(vertical = 10.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(p.name)
-                                Text(p.zone.replace('_', ' '), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Text(Instant.ofEpochMilli(now).atZone(ZoneId.of(p.zone)).toLocalTime().toString().take(5), style = MaterialTheme.typography.titleMedium)
-                        }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = rs(28)) {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
+        OutlinedTextField(q, { q = it }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Stadt oder Zeitzone") },
+            singleLine = true, shape = rs(24), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
+            items(list, key = { it.name + it.zone }) { p ->
+                Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(min = 52.dp).clip(rs(12)).clickable { onPick(p); onDismiss() }
+                    .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, style = MaterialTheme.typography.bodyLarge)
+                        Text(p.zone.replace('_', ' '), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Text(Instant.ofEpochMilli(now).atZone(ZoneId.of(p.zone)).toLocalTime().toString().take(5), style = MaterialTheme.typography.titleMedium)
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } },
-    )
+            if (list.isEmpty()) item { com.multiapp.ui.EmptyState(Icons.Rounded.Search, MaterialTheme.colorScheme.primary, "Nichts gefunden für „$q“", "Anders schreiben oder die Zeitzone eingeben, z. B. „Europe“.", size = com.multiapp.ui.EmptySize.SEARCH) }
+            item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
 }
 
 // ============================================================ Timer
@@ -785,6 +937,8 @@ private fun TimerKeypad(color: Color, onAsk: () -> Unit, onDone: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        // Timer-Vorlagen (features 15B, Uhr-Einstellungen): tap starts, long-press removes, „+ Vorlage“ keeps the time typed above
+        if (Clock.presetsOn) TimerPresets(digitsMs = ms, onStart = { p -> label = p.name; start(p.ms) })
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(1, 3, 5, 10, 15, 30, 60).forEach { min ->
                 FilterChip(false, { start(min * 60_000L) }, { Text(if (min == 60) "1 Std." else "$min Min.") })
@@ -870,7 +1024,7 @@ private fun StopwatchTab(color: Color, onAsk: () -> Unit) {
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(laps.indices.reversed().toList()) { i ->
-                    val c = when (i) { best -> Color(0xFF2E7D32); worst -> Color(0xFFC62828); else -> MaterialTheme.colorScheme.onSurface }
+                    val c = when (i) { best -> com.multiapp.ui.Status.GUT.fg(); worst -> com.multiapp.ui.Status.FEHLER.fg(); else -> MaterialTheme.colorScheme.onSurface }
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 4.dp)) {
                         Text("Runde ${i + 1}", modifier = Modifier.weight(1f), color = c)
                         Text(Clock.fmtDuration(lapTimes[i], tenths = true), modifier = Modifier.weight(1f), textAlign = TextAlign.End, color = c)
@@ -1010,41 +1164,56 @@ private fun ChoiceRow(title: String, options: List<Pair<Int, String>>, value: In
 
 @Composable
 private fun ClockSettings(onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).navigationBarsPadding()) {
+            Text("Uhr-Einstellungen", style = MaterialTheme.typography.titleLarge)
+            ClockSettingsContent()
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/** The Uhr settings, also in Einstellungen › Uhr (re-check 17A). Doesn't scroll by itself. */
+@Composable
+fun ClockSettingsContent() {
     val ctx = LocalContext.current
     var homePick by remember { mutableStateOf(false) }
     val (tones, file) = rememberSoundPicker({ Clock.timerSound }) { Clock.timerSound = it; Clock.save(ctx) }
     fun save() { Clock.save(ctx) }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Uhr-Einstellungen", style = MaterialTheme.typography.titleLarge)
-            ChoiceRow("Schlummern", listOf(5, 10, 15, 20, 30).map { it to "$it Min." }, Clock.snoozeMin) { Clock.snoozeMin = it; save() }
-            ChoiceRow("Wecker verstummt nach", listOf(5, 10, 15, 30, 0).map { it to if (it == 0) "Nie" else "$it Min." }, Clock.silenceMin) { Clock.silenceMin = it; save() }
-            ChoiceRow("Lautstärketasten beim Klingeln", listOf(0 to "Nichts", 1 to "Schlummern", 2 to "Ausschalten"), Clock.volumeKeys) { Clock.volumeKeys = it; save() }
-            SwitchRow("Hinweis vor dem Wecker", "2 Stunden vorher, mit „Überspringen“", Clock.preNotify) {
-                Clock.preNotify = it; save(); ClockAlarms.rescheduleAll(ctx)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ChoiceRow("Wecker-Ansicht", listOf(1 to "Wochentage", 0 to "Karten", 2 to "Kompakt", 3 to "2 pro Reihe"), com.multiapp.data.Store.prefs.alarmView) {
+            com.multiapp.data.Store.prefs = com.multiapp.data.Store.prefs.copy(alarmView = it); com.multiapp.data.Store.save()
+        }
+        ChoiceRow("Schlummern", listOf(5, 10, 15, 20, 30).map { it to "$it Min." }, Clock.snoozeMin) { Clock.snoozeMin = it; save() }
+        ChoiceRow("Wecker verstummt nach", listOf(5, 10, 15, 30, 0).map { it to if (it == 0) "Nie" else "$it Min." }, Clock.silenceMin) { Clock.silenceMin = it; save() }
+        ChoiceRow("Lautstärketasten beim Klingeln", listOf(0 to "Nichts", 1 to "Schlummern", 2 to "Ausschalten"), Clock.volumeKeys) { Clock.volumeKeys = it; save() }
+        // re-check 1B: off = „Mein Tag“ waits for the first unlock after a restart
+        SwitchRow("Mein Tag vor dem Entsperren", "Nach einem Neustart, bevor das Handy entsperrt ist: kurze Seite ohne Namen statt Warten aufs Entsperren", Clock.morningLocked) {
+            Clock.morningLocked = it; save()
+        }
+        SwitchRow("Hinweis vor dem Wecker", "2 Stunden vorher, mit „Überspringen“", Clock.preNotify) {
+            Clock.preNotify = it; save(); ClockAlarms.rescheduleAll(ctx)
+        }
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { tones() }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Timer-Ton", style = MaterialTheme.typography.bodyLarge)
+                Text(soundName(ctx, Clock.timerSound), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            HorizontalDivider()
-            Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { tones() }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Timer-Ton", style = MaterialTheme.typography.bodyLarge)
-                    Text(soundName(ctx, Clock.timerSound), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(onClick = { file() }) { Text("Eigene Datei") }
+            TextButton(onClick = { file() }) { Text("Eigene Datei") }
+        }
+        SwitchRow("Timer vibrieren", on = Clock.timerVibrate) { Clock.timerVibrate = it; save() }
+        SwitchRow("Timer-Vorlagen", "Eier 7 Min., Tee 4 Min., Wäsche 1:30 Std. … als Knöpfe über den Zahlen, eigene dazu", Clock.presetsOn) { Clock.presetsOn = it; save() }
+        HorizontalDivider()
+        SwitchRow("Analoge Uhr", "Zeiger statt Ziffern in der Weltuhr", Clock.analog) { Clock.analog = it; save() }
+        SwitchRow("Sekunden zeigen", on = Clock.seconds) { Clock.seconds = it; save() }
+        SwitchRow("Heimatzeit auf Reisen", "Zeigt die Uhrzeit zu Hause, wenn das Handy in einer anderen Zeitzone ist", Clock.homeAuto) { Clock.homeAuto = it; save() }
+        Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { homePick = true }.padding(vertical = 8.dp)) {
+            Column {
+                Text("Heimatzeitzone", style = MaterialTheme.typography.bodyLarge)
+                Text(Clock.homeZone.replace('_', ' '), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            SwitchRow("Timer vibrieren", on = Clock.timerVibrate) { Clock.timerVibrate = it; save() }
-            HorizontalDivider()
-            SwitchRow("Analoge Uhr", "Zeiger statt Ziffern in der Weltuhr", Clock.analog) { Clock.analog = it; save() }
-            SwitchRow("Sekunden zeigen", on = Clock.seconds) { Clock.seconds = it; save() }
-            SwitchRow("Heimatzeit auf Reisen", "Zeigt die Uhrzeit zu Hause, wenn das Handy in einer anderen Zeitzone ist", Clock.homeAuto) { Clock.homeAuto = it; save() }
-            Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { homePick = true }.padding(vertical = 8.dp)) {
-                Column {
-                    Text("Heimatzeitzone", style = MaterialTheme.typography.bodyLarge)
-                    Text(Clock.homeZone.replace('_', ' '), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Spacer(Modifier.height(16.dp))
         }
     }
     if (homePick) PlacePicker("Heimatzeitzone", onDismiss = { homePick = false }) { p -> Clock.homeZone = p.zone; save() }

@@ -359,6 +359,20 @@ fun WidgetLookSection() {
 }
 
 
+/** Einstellungen › Aussehen: Listen-Stil (Flach / Karten) and the colour of notifications. */
+@Composable
+fun ListAndNotifLook() {
+    val l = Store.look
+    Label("Listen-Stil")
+    ChoiceRow(listOf("Flach", "Karten"), l.listStyle) { setLook(Store.look.copy(listStyle = it)) }
+    Text(if (l.listStyle == 0) "Zeilen über die ganze Breite mit dünnen Linien dazwischen" else "Aufgaben, Termine, Wecker und Gewohnheiten als Karten mit Abstand",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Label("Farbe der Benachrichtigungen")
+    ChoiceRow(listOf("Bereichsfarbe", "Akzentfarbe"), l.notifColor) { setLook(Store.look.copy(notifColor = it)) }
+    Text(if (l.notifColor == 0) "Uhr blau, Aufgaben grün, Musik lila, Dateien orange …" else "Alle Benachrichtigungen in deiner Akzentfarbe",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 /** Einstellungen › Bedienung: animations, vibration, swiping between areas, confetti. */
 @Composable
 fun FeelSection() {
@@ -373,7 +387,7 @@ fun FeelSection() {
     PrefSwitch("Zurück aus Dateien-Bereichen zur Startseite", "Audio, Dokumente, E-Books … gehen mit Zurück direkt zur Startseite statt zu Dateien", p.catBackStart, def = com.multiapp.data.Prefs().catBackStart) {
         setPrefs(p.copy(catBackStart = it))
     }
-    PrefSwitch("Letzten Reiter merken", "Uhr und Rechner öffnen auf dem Reiter, den du zuletzt benutzt hast", p.lastTabs, def = com.multiapp.data.Prefs().lastTabs) { setPrefs(p.copy(lastTabs = it)) }
+    PrefSwitch("Letzten Tab merken", "Uhr und Rechner öffnen auf dem Tab, den du zuletzt benutzt hast", p.lastTabs, def = com.multiapp.data.Prefs().lastTabs) { setPrefs(p.copy(lastTabs = it)) }
 }
 
 /** Einstellungen › Rechner: keys, vibration, sound, decimal separator and places. */
@@ -389,4 +403,10 @@ fun CalcPrefs() {
     Label("Nachkommastellen")
     val opts = listOf(0, 2, 4, 10)
     ChoiceRow(listOf("Auto", "2", "4", "10"), opts.indexOf(l.decimals).coerceAtLeast(0)) { setLook(l.copy(decimals = opts[it])) }
+    // picked 24A and 24B: both off at the start, the Rechner stays as it was
+    Label("Mehr")
+    PrefSwitch("Brüche", "Ergebnisse wie ½ oder 1 ¾ statt 0,5. Taste „a/b“ oder Tippen aufs Ergebnis wechselt zur Kommazahl.",
+        Store.prefs.calcFrac, def = false) { setPrefs(Store.prefs.copy(calcFrac = it)) }
+    PrefSwitch("Tab „Programmierer“", "Ganze Zahlen in HEX, DEC, OCT und BIN, mit AND, OR, XOR, NOT und Verschieben.",
+        Store.prefs.calcProg, def = false) { setPrefs(Store.prefs.copy(calcProg = it)) }
 }

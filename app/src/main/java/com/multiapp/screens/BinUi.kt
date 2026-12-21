@@ -1,5 +1,8 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.fileSelected
+import com.multiapp.ui.anz
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -141,7 +144,7 @@ private fun groupOf(ms: Long): String {
     return when { age <= 0 -> "Heute gelöscht"; age == 1L -> "Gestern gelöscht"; else -> "Vor $age Tagen gelöscht" }
 }
 
-private fun leftText(d: Int) = if (d == 1) "noch 1 Tag" else "noch $d Tage"
+private fun leftText(d: Int) = if (d == 1) "noch 1 Tag" else "noch ${anz(d, "Tag")}"
 
 /** Kind chips of the full bin (Dateien), only the ones that have something. */
 private val CHIPS = listOf("Bilder" to setOf(Kind.IMAGE), "Videos" to setOf(Kind.VIDEO), "Dokumente" to setOf(Kind.DOC),
@@ -196,7 +199,7 @@ fun FileBin(
             toast(ctx, when {
                 failed > 0 -> if (tr.size == 1) "Wiederherstellen fehlgeschlagen" else "$failed konnten nicht wiederhergestellt werden"
                 tr.size == 1 -> "Wiederhergestellt"
-                else -> "${tr.size} Elemente wiederhergestellt"
+                else -> "${anz(tr.size, "Element")} wiederhergestellt"
             })
         }
     }
@@ -228,6 +231,7 @@ fun FileBin(
                 onInvert = { sel = shown.map { it.key }.toSet() - sel },
                 menu = { close -> MenuLine("Papierkorb leeren", Icons.Rounded.DeleteSweep) { close(); askEmpty = true } },
             ) else TopAppBar(
+                colors = com.multiapp.ui.barColors(),
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = { TitleText(scope.label) },
                 actions = {
@@ -238,6 +242,8 @@ fun FileBin(
                             MenuLine("Papierkorb leeren", Icons.Rounded.DeleteSweep) { menu = false; askEmpty = true }
                         }
                     }
+                    // ▦ as in every area (picked 3A)
+                    com.multiapp.ui.SwitcherButton()
                 },
             )
         },
@@ -245,13 +251,13 @@ fun FileBin(
             if (sel.isNotEmpty()) SelBar(listOf(
                 SelAction(Icons.Rounded.RestoreFromTrash, "Wiederherstellen", !busy, key = "restore") { restore(picked) },
                 SelAction(Icons.Rounded.DeleteForever, "Endgültig löschen", !busy, key = "forever") { askForever = picked },
-            ), title = if (picked.size == 1) picked[0].name else "${picked.size} Elemente", kind = "bin")
+            ), title = if (picked.size == 1) picked[0].name else "${anz(picked.size, "Element")}", kind = "bin")
         },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
             if (all.isEmpty()) {
                 EmptyState(Icons.Rounded.Delete, Color(0xFF757780), "Der Papierkorb ist leer",
-                    "Gelöschtes bleibt hier ${FileOps.TRASH_DAYS} Tage, dann wird es endgültig gelöscht.")
+                    "Gelöschtes bleibt hier ${anz(FileOps.TRASH_DAYS, "Tag")}, dann wird es endgültig gelöscht.")
                 return@Column
             }
             Text("Wird nach ${FileOps.TRASH_DAYS} Tagen endgültig gelöscht", Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
@@ -285,9 +291,9 @@ fun FileBin(
     preview?.let { e -> BinPreview(e, busy, onClose = { preview = null }, onRestore = { restore(listOf(e)) }, onDelete = { askForever = listOf(e) }) }
     askForever?.let { l ->
         ConfirmDialog("Endgültig löschen?", if (l.size == 1) "„${l[0].name}“ wird endgültig gelöscht. Das kann nicht rückgängig gemacht werden."
-            else "${l.size} Elemente werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.", "Löschen", { askForever = null }) { askForever = null; forever(l) }
+            else "${anz(l.size, "Element")} ${com.multiapp.ui.wird(l.size)} endgültig gelöscht. Das kann nicht rückgängig gemacht werden.", "Löschen", { askForever = null }) { askForever = null; forever(l) }
     }
-    if (askEmpty) ConfirmDialog("Papierkorb leeren?", "${all.size} Elemente werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.", "Leeren",
+    if (askEmpty) ConfirmDialog("Papierkorb leeren?", "${anz(all.size, "Element")} ${com.multiapp.ui.wird(all.size)} endgültig gelöscht. Das kann nicht rückgängig gemacht werden.", "Leeren",
         { askEmpty = false }) { askEmpty = false; forever(all) }
     clash?.let { l ->
         val n = l.count { it.trash?.let { t -> FileTrash.clashes(t) } == true }
@@ -357,12 +363,12 @@ private fun BinTile(e: BinEntry, selecting: Boolean, picked: Boolean, modifier: 
 /** File bin row: preview, name, „aus Documents · noch 29 Tage“, circle at the end while selecting (3A, no row buttons). */
 @Composable
 private fun BinRow(e: BinEntry, selecting: Boolean, picked: Boolean, modifier: Modifier) {
-    Row(modifier.fillMaxWidth().then(if (picked) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
-        .padding(start = 16.dp, end = 14.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().fileSelected(picked)
+        .padding(start = if (picked && com.multiapp.ui.listCards()) 8.dp else 16.dp, end = 14.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(10)), contentAlignment = Alignment.Center) {
             when {
                 e.media != null -> Thumb(e.media, 160, Modifier.fillMaxSize(), corner = 10)
-                e.isDir -> com.multiapp.ui.IconTile(Icons.Rounded.Folder, Color(0xFFD9622B), 42.dp)
+                e.isDir -> com.multiapp.ui.IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 42.dp)
                 else -> Thumb(e.trash!!.file, 42.dp, fill = e.kind == Kind.IMAGE || e.kind == Kind.VIDEO)
             }
         }
@@ -409,9 +415,9 @@ private fun BinPreview(e: BinEntry, busy: Boolean, onClose: () -> Unit, onRestor
                             }
                         }
                         f != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (f.isDirectory) com.multiapp.ui.IconTile(Icons.Rounded.Folder, Color(0xFFD9622B), 96.dp) else Thumb(f, 96.dp)
+                            if (f.isDirectory) com.multiapp.ui.IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 96.dp) else Thumb(f, 96.dp)
                             Text(e.name, Modifier.padding(top = 14.dp, start = 24.dp, end = 24.dp), color = Color.White, style = MaterialTheme.typography.titleMedium)
-                            Text(if (f.isDirectory) "Ordner · ${f.list()?.size ?: 0} Elemente" else android.text.format.Formatter.formatShortFileSize(ctx, f.length()),
+                            Text(if (f.isDirectory) "Ordner · " + anz(f.list()?.size ?: 0, "Element") else android.text.format.Formatter.formatShortFileSize(ctx, f.length()),
                                 color = Color(0xFFBBBBBB), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
@@ -468,6 +474,7 @@ fun RecordBin(
                 onInvert = { sel = items.map { it.id }.toSet() - sel },
                 menu = { close -> MenuLine("Papierkorb leeren", Icons.Rounded.DeleteSweep) { close(); askEmpty = true } },
             ) else TopAppBar(
+                colors = com.multiapp.ui.barColors(),
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = { TitleText(title) },
                 actions = {
@@ -478,6 +485,7 @@ fun RecordBin(
                             MenuLine("Papierkorb leeren", Icons.Rounded.DeleteSweep) { menu = false; askEmpty = true }
                         }
                     }
+                    com.multiapp.ui.SwitcherButton()
                 },
             )
         },
@@ -485,7 +493,7 @@ fun RecordBin(
             if (sel.isNotEmpty()) SelBar(listOf(
                 SelAction(Icons.Rounded.RestoreFromTrash, "Wiederherstellen", key = "restore") { onRestore(sel.toList()); sel = emptySet() },
                 SelAction(Icons.Rounded.DeleteForever, "Endgültig löschen", key = "forever") { askForever = sel.toList() },
-            ), title = if (picked.size == 1) picked[0].title else "${picked.size} Elemente", kind = "bin")
+            ), title = if (picked.size == 1) picked[0].title else "${anz(picked.size, "Element")}", kind = "bin")
         },
     ) { pad ->
         if (items.isEmpty()) {
@@ -534,9 +542,9 @@ fun RecordBin(
         }
     }
     askForever?.let { l ->
-        ConfirmDialog("Endgültig löschen?", if (l.size == 1) "Das kann nicht rückgängig gemacht werden." else "${l.size} Elemente werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
+        ConfirmDialog("Endgültig löschen?", if (l.size == 1) "Das kann nicht rückgängig gemacht werden." else "${anz(l.size, "Element")} werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
             "Löschen", { askForever = null }) { askForever = null; look = null; sel = emptySet(); onForever(l) }
     }
-    if (askEmpty) ConfirmDialog("Papierkorb leeren?", "${items.size} Elemente werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.", "Leeren",
+    if (askEmpty) ConfirmDialog("Papierkorb leeren?", "${anz(items.size, "Element")} ${com.multiapp.ui.wird(items.size)} endgültig gelöscht. Das kann nicht rückgängig gemacht werden.", "Leeren",
         { askEmpty = false }) { askEmpty = false; sel = emptySet(); onForever(items.map { it.id }) }
 }

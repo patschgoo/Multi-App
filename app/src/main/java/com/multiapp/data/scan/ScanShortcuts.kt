@@ -16,8 +16,9 @@ import com.multiapp.data.Widgets
 import java.io.File
 
 /**
- * From Docs+ (p6 item 10): shortcuts when holding the app icon (Scannen, Scan zu Text, Letzter Scan, QR-Code)
- * and a home screen widget with three buttons. Dynamic shortcuts, so they follow whichever app icon is chosen.
+ * Shortcuts when holding the app icon (Zusammenspiel 10A: chosen in Einstellungen › Startseite, Aufgabe, Notiz, Termin and
+ * Timer at first) and a home screen widget with three scan buttons (Docs+, p6 item 10). Dynamic shortcuts, so they follow
+ * whichever app icon is chosen.
  */
 object ScanShortcuts {
     private fun intent(ctx: Context, open: String, action: String?): Intent =
@@ -26,19 +27,53 @@ object ScanShortcuts {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .let { OwnIntents.sign(ctx, it) }
 
+    /** One entry that can be held on the app icon (Zusammenspiel 10A). */
+    class Entry(val key: String, val short: String, val long: String, val icon: Int, val open: String, val action: String?)
+
+    /** Everything the app icon can offer, in the default order. */
+    val entries = listOf(
+        Entry("task", "Aufgabe", "Neue Aufgabe", R.drawable.ic_shortcut_task, "AUFGABEN", "new"),
+        Entry("note", "Notiz", "Neue Notiz", R.drawable.ic_shortcut_note, "NOTIZEN", "new"),
+        Entry("event", "Termin", "Neuer Termin", R.drawable.ic_shortcut_event, "KALENDER", "new"),
+        Entry("timer", "Timer", "Timer wie zuletzt starten", R.drawable.ic_shortcut_timer, "UHR", "lasttimer"),
+        Entry("scan", "Scannen", "Dokument scannen", R.drawable.ic_shortcut_scan, "DATEIEN", "scan"),
+        Entry("alarm", "Wecker", "Neuer Wecker", R.drawable.ic_shortcut_alarm, "UHR", "newalarm"),
+        Entry("qr", "QR-Code", "QR-Code scannen", R.drawable.ic_shortcut_qr, "QR", null),
+        Entry("scantext", "Scan zu Text", "Scan zu Text", R.drawable.ic_shortcut_text, "DATEIEN", "scantext"),
+        Entry("lastscan", "Letzter Scan", "Letzten Scan öffnen", R.drawable.ic_shortcut_last, "DATEIEN", "lastscan"),
+    )
+
+    /** Launchers show about four; more than that are cut off by most of them. */
+    const val MAX = 4
+    private val DEFAULT = listOf("task", "note", "event", "timer")
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("scan_shortcuts", Context.MODE_PRIVATE)
+
+    /** The keys shown on the app icon, in order. */
+    fun shown(ctx: Context): List<String> =
+        prefs(ctx).getString("shown", null)?.split(',')?.filter { k -> entries.any { it.key == k } }?.take(MAX) ?: DEFAULT
+
+    fun setShown(ctx: Context, keys: List<String>) {
+        prefs(ctx).edit().putString("shown", keys.distinct().take(MAX).joinToString(",")).apply()
+        val app = ctx.applicationContext
+        Thread { runCatching { publish(app) } }.start()
+    }
+
     /** Called when the app starts; cheap, and keeps the shortcuts after an icon change. */
     fun publish(ctx: Context) {
         val sm = ctx.getSystemService(ShortcutManager::class.java) ?: return
-        fun sc(id: String, short: String, long: String, icon: Int, open: String, action: String?, rank: Int) =
-            ShortcutInfo.Builder(ctx, id).setShortLabel(short).setLongLabel(long)
-                .setIcon(Icon.createWithResource(ctx, icon)).setIntent(intent(ctx, open, action)).setRank(rank).build()
-        val list = listOf(
-            sc("scan", "Scannen", "Dokument scannen", R.drawable.ic_shortcut_scan, "DATEIEN", "scan", 0),
-            sc("scantext", "Scan zu Text", "Scan zu Text", R.drawable.ic_shortcut_text, "DATEIEN", "scantext", 1),
-            sc("lastscan", "Letzter Scan", "Letzten Scan öffnen", R.drawable.ic_shortcut_last, "DATEIEN", "lastscan", 2),
-            sc("qr", "QR-Code", "QR-Code scannen", R.drawable.ic_shortcut_qr, "QR", null, 3),
-        )
-        runCatching { sm.setDynamicShortcuts(list) }
+        val want = shown(ctx)
+        // Only when something changed: after an update, a change of the chosen entries, or when they are gone
+        val sig = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+        val sp = prefs(ctx)
+        val have = runCatching { sm.dynamicShortcuts.map { it.id } }.getOrDefault(emptyList())
+        if (sp.getLong("sig", -1L) == sig && have.toSet() == want.toSet() && sp.getString("published", null) == want.joinToString(",")) return
+        val list = want.mapIndexedNotNull { rank, k ->
+            val e = entries.firstOrNull { it.key == k } ?: return@mapIndexedNotNull null
+            ShortcutInfo.Builder(ctx, e.key).setShortLabel(e.short).setLongLabel(e.long)
+                .setIcon(Icon.createWithResource(ctx, e.icon)).setIntent(intent(ctx, e.open, e.action)).setRank(rank).build()
+        }
+        runCatching { sm.setDynamicShortcuts(list) }.onSuccess { sp.edit().putLong("sig", sig).putString("published", want.joinToString(",")).apply() }
     }
 
     /** The widget's three buttons. */
@@ -71,9 +106,5 @@ object ScanShortcuts {
 }
 
 class ScanWidget : AppWidgetProvider() {
-    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) {
-        com.multiapp.data.Store.load(ctx)
-        val v = ScanShortcuts.views(ctx)
-        ids.forEach { runCatching { m.updateAppWidget(it, v) } }
-    }
+    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, ScanWidget::class.java, ids)
 }

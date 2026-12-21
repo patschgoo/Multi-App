@@ -87,7 +87,7 @@ object AudioLib {
         if (file != null) return
         appCtx = ctx.applicationContext
         val f = File(ctx.filesDir, "audio.json").also { file = it }
-        val o = runCatching { JSONObject(f.readText()) }.getOrNull() ?: return
+        val o = SideFiles.readObject(f, "Musik", ctx) ?: return
         fun strMap(k: String) = o.optJSONObject(k)?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } } ?: emptyMap()
         fun longMap(k: String) = o.optJSONObject(k)?.let { j -> j.keys().asSequence().associateWith { j.optLong(it) } } ?: emptyMap()
         fun set(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
@@ -117,7 +117,15 @@ object AudioLib {
         o.put("speed", u.speed.toDouble()); o.put("bookSpeed", u.bookSpeed.toDouble()); o.put("eq", u.eq)
         o.put("storage", u.storage); o.put("type", u.type); o.put("tab", u.tab); o.put("asFiles", u.asFiles)
         val text = o.toString()
-        io.execute { runCatching { val t = File(f.parentFile, f.name + ".tmp"); t.writeText(text); t.renameTo(f) } }
+        io.execute { SideFiles.write(f, text) }
+    }
+
+    /** Reads audio.json again (after a Sicherung was merged into it). */
+    @Synchronized
+    fun reload(ctx: Context) {
+        file = null
+        user = User()
+        load(ctx)
     }
 
     fun change(ctx: Context, fn: (User) -> User) { load(ctx); user = fn(user); save() }
@@ -311,7 +319,7 @@ object AudioLib {
 
     // ------------------------------------------------------------------ covers
 
-    private val coverCache = android.util.LruCache<String, Bitmap>(48)
+    private val coverCache = ImageCache.area("albums")
     private val noCover = HashSet<String>()
 
     /** The album's picture: own choice, the one inside the file, or cover.jpg/folder.jpg in its folder. Null = draw a coloured tile. */
@@ -368,6 +376,9 @@ object AudioLib {
         while (o.outWidth / (s * 2) >= max && o.outHeight / (s * 2) >= max) s *= 2
         BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = s })
     }.getOrNull()
+
+    /** The files' own tags or pictures were changed („Infos bearbeiten“): draw the covers again. */
+    fun tagsChanged() { coverVersion++ }
 
     /** Own picture (copied into the app) or a colour; null resets to automatic. */
     fun setCover(ctx: Context, key: String, value: String?) {

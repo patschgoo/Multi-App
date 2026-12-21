@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -196,7 +198,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
         scope.launch {
             val n = withContext(Dispatchers.IO) { files.count { runCatching { com.multiapp.data.FileOps.moveToTrash(ctx, it) }.getOrDefault(false) }.also { runCatching { Library.scan(ctx) } } }
             if (n == 0) { toast(ctx, "Konnte nicht in den Papierkorb legen"); return@launch }
-            undoable(if (n == 1) "In den Papierkorb gelegt" else "$n Dateien in den Papierkorb gelegt") {
+            undoable(if (n == 1) "In den Papierkorb gelegt" else "${anz(n, "Datei")} in den Papierkorb gelegt") {
                 withContext(Dispatchers.IO) { com.multiapp.data.FileTrash.restorePaths(ctx, paths); runCatching { Library.scan(ctx) } }
             }
         }
@@ -354,7 +356,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                         com.multiapp.ui.SelAction(Icons.Rounded.RemoveDone, "Aus „Weiterlesen“ nehmen", enabled = begun.isNotEmpty(), key = "forget") {
                             begun.forEach { Reading.forget(it) }; LibSel.clear()
                         },
-                    ), title = oneDoc?.let { com.multiapp.data.Docs.tidyName(it.name) } ?: "${selDocs.size + selSeries.size} Elemente", kind = "lib:doc")
+                    ), title = oneDoc?.let { com.multiapp.data.Docs.tidyName(it.name) } ?: anz(selDocs.size + selSeries.size, "Element"), kind = "lib:doc")
                 }
             }
         },
@@ -379,7 +381,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                     })
             } else
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                colors = com.multiapp.ui.barColors(),
                 navigationIcon = {
                     IconButton(onClick = { if (search != null) search = null else if (shelfOpen != null) shelfOpen = null else if (filtered) clearFilters() else onBack() }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück")
@@ -422,7 +424,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                         }
                     }
                     // the area switcher, as in every other area
-                    nav?.let { n -> IconButton(onClick = { n.showSwitcher = true }) { Icon(Icons.Rounded.Apps, "Modul wechseln") } }
+                    com.multiapp.ui.SwitcherButton(nav)
                 },
             )
         },
@@ -555,7 +557,7 @@ private fun ShelfRow(title: String, list: List<Library.Series>, stats: Map<Strin
 
 @Composable
 private fun SeriesGrid(list: List<Library.Series>, stats: Map<String, Library.Stats>, onOpen: (Library.Series) -> Unit, onLong: (Library.Series) -> Unit) {
-    if (list.isEmpty()) { Text("Nichts gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    if (list.isEmpty()) { com.multiapp.ui.EmptyState(Icons.AutoMirrored.Rounded.MenuBook, MaterialTheme.colorScheme.primary, "Nichts gefunden", "Anderes Suchwort, Regal oder Filter versuchen.", size = com.multiapp.ui.EmptySize.SEARCH); return }
     LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         items(list.size, key = { list[it].key }) { i -> SeriesCard(list[i], stats[list[i].key], null, onOpen, onLong, showNext = false) }
@@ -597,13 +599,13 @@ private fun SeriesCard(s: Library.Series, st: Library.Stats?, width: Dp?, onOpen
             showNext && st.next != null && !st.done -> st.next.name.substringBefore(" · ").replace("Kapitel", "Kap.")
             st.done -> "Fertig"
             st.started -> "${st.read} von ${st.total} gelesen"
-            else -> if (s.comic) "${st.total} Kapitel" else "${st.total} Bände"
+            else -> if (s.comic) "${st.total} Kapitel" else "${anz(st.total, "Band")}"
         }
         Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-private val coverCache = android.util.LruCache<String, ImageBitmap>(160)
+private val coverCache = com.multiapp.data.ImageCache.images("chapters")
 
 
 // ---------------------------------------------------------------------------------------------- series page
@@ -680,7 +682,7 @@ private fun SeriesPage(s: Library.Series, onBack: () -> Unit, onOpen: (File) -> 
                         Column(Modifier.weight(1f).padding(start = 16.dp, bottom = 4.dp)) {
                             Text(s.title, style = MaterialTheme.typography.titleLarge)
                             if (s.author.isNotBlank()) Text(s.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text((if (s.comic) "Comic · ${s.items.size} Kapitel" else "Buchreihe · ${s.items.size} Bände"),
+                            Text((if (s.comic) "Comic · ${s.items.size} Kapitel" else "Buchreihe · ${anz(s.items.size, "Band")}"),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(listOfNotNull("${st.read} gelesen", if (st.newCount > 0 && st.started) "${st.newCount} neu" else null).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -755,7 +757,7 @@ private fun ChapterRow(it: Library.Item, st: com.multiapp.data.ReadState?, isNew
         when {
             isNew -> Text("neu", Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 8.dp, vertical = 2.dp),
                 color = MaterialTheme.colorScheme.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            done -> Icon(Icons.Rounded.CheckCircle, "Gelesen", tint = Color(0xFF6FCF97))
+            done -> Icon(Icons.Rounded.CheckCircle, "Gelesen", tint = com.multiapp.ui.Status.GUT.fg())
         }
         if (sel != null) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 10.dp))
     }
@@ -776,7 +778,7 @@ private fun ChapterTile(it: Library.Item, st: com.multiapp.data.ReadState?, isNe
         Box(Modifier.fillMaxSize().clip(rs(8)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
             bmp?.let { b -> Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (done) .45f else 1f) }
             if (isNew) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-            if (done) Icon(Icons.Rounded.CheckCircle, "Gelesen", Modifier.align(Alignment.Center), tint = Color(0xFF6FCF97))
+            if (done) Icon(Icons.Rounded.CheckCircle, "Gelesen", Modifier.align(Alignment.Center), tint = com.multiapp.ui.Status.GUT.fg())
             if (st != null && !done && st.total > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = .5f))) {
                 Box(Modifier.fillMaxWidth(st.progress).height(3.dp).background(MaterialTheme.colorScheme.primary))
             }
@@ -824,7 +826,7 @@ private fun EditSheet(s: Library.Series, all: List<Library.Series>, onDismiss: (
                     Text(s.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val sub = when {
                         s.single -> s.items.first().file.name
-                        else -> (if (s.comic) "${s.items.size} Kapitel" else "${s.items.size} Bände") + " · ${st.read} gelesen"
+                        else -> (if (s.comic) "${s.items.size} Kapitel" else "${anz(s.items.size, "Band")}") + " · ${st.read} gelesen"
                     }
                     Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -872,7 +874,7 @@ private fun EditSheet(s: Library.Series, all: List<Library.Series>, onDismiss: (
                 Library.changeUser(ctx, u.copy(hidden = u.hidden + s.key)); onDismiss()
                 onUndo("„${s.title}“ ausgeblendet") { Library.changeUser(ctx, Library.user.copy(hidden = Library.user.hidden - s.key)) }
             }
-            row(Icons.Rounded.Delete, "In den Papierkorb", if (s.single) null else "${files.size} Dateien", tint = MaterialTheme.colorScheme.error) {
+            row(Icons.Rounded.Delete, "In den Papierkorb", if (s.single) null else "${anz(files.size, "Datei")}", tint = MaterialTheme.colorScheme.error) {
                 onDismiss(); onTrash(s)
             }
             if (changed) row(Icons.Rounded.RestartAlt, "Änderungen zurücksetzen") { Library.reset(ctx, s); onDismiss() }
@@ -897,19 +899,12 @@ private fun EditSheet(s: Library.Series, all: List<Library.Series>, onDismiss: (
     if (shelves) ShelvesDialog(s) { shelves = false }
     if (modeAsk) {
         val now = Reading.seriesMode(files)
-        AlertDialog(onDismissRequest = { modeAsk = false }, title = { Text("Lesemodus für die Serie") },
-            text = {
-                Column {
-                    listOf("pages", "manga", "webtoon", "").forEach { m ->
-                        Row(Modifier.fillMaxWidth().clickable { Reading.setSeriesMode(files, m); modeAsk = false }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(if (m.isEmpty()) false else now == m, null)
-                            Text(if (m.isEmpty()) "Wie eingestellt (${modeName(Reading.prefs.comicMode)})" else modeName(m), Modifier.padding(start = 8.dp))
-                        }
-                    }
-                    Text("Gilt für alle Kapitel, auch für neue im selben Ordner.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }, confirmButton = { TextButton(onClick = { modeAsk = false }) { Text("Schließen") } })
+        // one choice sheet (picked 5A)
+        com.multiapp.ui.ChoiceSheet("Lesemodus für die Serie",
+            listOf("pages", "manga", "webtoon", "").map { m ->
+                if (m.isEmpty()) com.multiapp.ui.Choice(m, "Wie eingestellt (${modeName(Reading.prefs.comicMode)})", sub = "Gilt für alle Kapitel, auch für neue im selben Ordner.")
+                else com.multiapp.ui.Choice(m, modeName(m)) },
+            now?.takeIf { it.isNotEmpty() } ?: "", onDismiss = { modeAsk = false }) { m -> Reading.setSeriesMode(files, m) }
     }
     if (details) {
         val dirs = files.mapNotNull { it.parentFile?.absolutePath }.distinct()

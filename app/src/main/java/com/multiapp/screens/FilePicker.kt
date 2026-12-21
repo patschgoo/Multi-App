@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -85,11 +87,12 @@ fun rememberFilePicker(
 ): () -> Unit {
     val cb by rememberUpdatedState(onResult)
     val cancel by rememberUpdatedState(onCancel)
+    val key = Pickers.rememberResultKey(onResult)
     val many = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) cb(it) else cancel() }
     val one = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) cb(listOf(u)) else cancel() }
     return {
         if (FileOps.hasAccess()) {
-            Pickers.file = Pickers.FileReq(title, mimes, multiple, mediaRow, { cancel() }) { cb(it) }
+            Pickers.file = Pickers.FileReq(title, mimes, multiple, mediaRow, { cancel() }) { Pickers.deliver(key, it) }
         } else if (multiple) {
             many.launch(mimes.toTypedArray())
         } else {
@@ -156,7 +159,7 @@ internal fun FilePickerScreen(req: Pickers.FileReq) {
             (d.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") }.map { f ->
                 if (f.isDirectory) {
                     val n = f.list()?.count { !it.startsWith(".") } ?: 0
-                    Entry(f, true, if (n == 1) "1 Element" else "$n Elemente", "")
+                    Entry(f, true, if (n == 1) "1 Element" else "${anz(n, "Element")}", "")
                 } else {
                     Entry(f, false, android.text.format.Formatter.formatShortFileSize(ctx, f.length()) + " · " + fmt.format(java.util.Date(f.lastModified())), FileOps.mime(f))
                 }
@@ -249,7 +252,7 @@ internal fun FilePickerScreen(req: Pickers.FileReq) {
                                 .background(if (picked) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .45f) else Color.Transparent)
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                if (e.dir) IconTile(Icons.Rounded.Folder, Color(0xFFD9622B), 40.dp) else Thumb(e.file, 40.dp)
+                                if (e.dir) IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 40.dp) else Thumb(e.file, 40.dp)
                                 Column(Modifier.weight(1f)) {
                                     Text(e.file.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
                                     Text(e.info, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

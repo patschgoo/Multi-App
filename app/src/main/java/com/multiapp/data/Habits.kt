@@ -1,5 +1,8 @@
 package com.multiapp.data
 
+import com.multiapp.data.NotifLook.look
+import com.multiapp.ui.anz
+
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -37,14 +40,59 @@ data class Habit(
     val pausedFrom: Long? = null,
     /** finished pauses, epochDay from..to (both included) */
     val pauses: List<Pair<Long, Long>> = emptyList(),
+    // ---- features 11C ----
+    /** measurable: a [goal] in [unit] per day (2 l, 20 Seiten); done on a day = amount reached */
+    val measurable: Boolean = false,
+    val goal: Double = 1.0,
+    val unit: String = "",
+    /** amount per day (epochDay -> value), measurable habits only */
+    val amounts: Map<Long, Double> = emptyMap(),
+    /** 0 = on fixed weekdays ([days]); 1 = [times] per week; 2 = [times] per month */
+    val per: Int = 0,
+    val times: Int = 3,
+    /** a note for a day („Knie tat weh, nur 20 Min.“) */
+    val dayNotes: Map<Long, String> = emptyMap(),
+    /** days marked „Übersprungen“: they don't count and never break the streak */
+    val skipped: Set<Long> = emptySet(),
 ) {
-    fun due(d: LocalDate) = days.isEmpty() || d.dayOfWeek.value in days
+    /** Days of the week or month [d] is in (per-week / per-month habits). */
+    fun period(d: LocalDate): Pair<LocalDate, LocalDate> = when (per) {
+        1 -> d.minusDays((d.dayOfWeek.value - 1).toLong()).let { it to it.plusDays(6) }
+        2 -> d.withDayOfMonth(1) to d.withDayOfMonth(d.lengthOfMonth())
+        else -> d to d
+    }
+
+    /** How often it was done in [d]'s week/month. */
+    fun countIn(d: LocalDate): Int { val (a, b) = period(d); return done.count { it in a.toEpochDay()..b.toEpochDay() } }
+
+    /** For per-week/per-month habits: the goal of [d]'s week/month is reached. */
+    fun periodMet(d: LocalDate) = countIn(d) >= times.coerceAtLeast(1)
+
+    /**
+     * Fixed weekdays: [d] is one of them. Per week/month: still open on [d], i.e. done on [d] or the goal of the
+     * period isn't reached by the other days.
+     */
+    fun due(d: LocalDate) = if (per == 0) days.isEmpty() || d.dayOfWeek.value in days
+        else doneOn(d) || countIn(d) - (if (doneOn(d)) 1 else 0) < times.coerceAtLeast(1)
     fun doneOn(d: LocalDate) = d.toEpochDay() in done
+    fun amountOn(d: LocalDate): Double = amounts[d.toEpochDay()] ?: (if (doneOn(d)) goal else 0.0)
+    fun noteOn(d: LocalDate): String? = dayNotes[d.toEpochDay()]
+    fun skippedOn(d: LocalDate) = d.toEpochDay() in skipped
+
+    /** „Messbar · Ziel 2 l pro Tag“, „3× pro Woche“, … */
+    val goalText: String get() = buildList {
+        if (measurable) add("Ziel ${HabitMath.num(goal)}${if (unit.isNotBlank()) " $unit" else ""} pro Tag")
+        when (per) { 1 -> add("${times}× pro Woche"); 2 -> add("${times}× pro Monat") }
+    }.joinToString(" · ")
 
     /** A paused day (holiday) neither counts nor breaks the streak. */
     fun pausedOn(d: LocalDate): Boolean {
         val e = d.toEpochDay()
+        // „Übersprungen“ (features 11C): like a paused day
+        if (e in skipped) return true
         if (pauses.any { e in it.first..it.second }) return true
+        // own Urlaub days (Einstellungen › Kalender: „Gewohnheiten im Urlaub pausieren“)
+        if (Away.pausesHabit(e)) return true
         if (!paused) return false
         // an old pause without its start: the days after the last tick
         val from = pausedFrom ?: ((done.maxOrNull() ?: (created - 1)) + 1)
@@ -64,6 +112,13 @@ data class Habit(
         .put("d", JSONArray(days.sorted())).put("x", JSONArray(done.sorted())).put("r", remind ?: JSONObject.NULL)
         .put("cr", created).put("p", paused).put("pf", pausedFrom ?: JSONObject.NULL)
         .put("pz", JSONArray(pauses.map { JSONArray(listOf(it.first, it.second)) }))
+        .apply {
+            if (measurable) put("m", true).put("g", goal).put("u", unit)
+                .put("am", JSONObject().also { o -> amounts.forEach { (k, v) -> o.put(k.toString(), v) } })
+            if (per != 0) put("pe", per).put("ti", times)
+            if (dayNotes.isNotEmpty()) put("dn", JSONObject().also { o -> dayNotes.forEach { (k, v) -> o.put(k.toString(), v) } })
+            if (skipped.isNotEmpty()) put("sk", JSONArray(skipped.sorted()))
+        }
 
     companion object {
         fun from(o: JSONObject) = Habit(
@@ -74,6 +129,11 @@ data class Habit(
             created = o.optLong("cr", LocalDate.now().toEpochDay()), paused = o.optBoolean("p"),
             pausedFrom = if (o.isNull("pf") || !o.has("pf")) null else o.optLong("pf"),
             pauses = o.optJSONArray("pz")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { r -> r.optLong(0) to r.optLong(1) } } } ?: emptyList(),
+            measurable = o.optBoolean("m", false), goal = o.optDouble("g", 1.0).takeIf { !it.isNaN() && it > 0 } ?: 1.0, unit = o.optString("u", ""),
+            amounts = o.optJSONObject("am")?.let { a -> a.keys().asSequence().mapNotNull { k -> k.toLongOrNull()?.let { it to a.optDouble(k, 0.0) } }.toMap() } ?: emptyMap(),
+            per = o.optInt("pe", 0).coerceIn(0, 2), times = o.optInt("ti", 3).coerceIn(1, 31),
+            dayNotes = o.optJSONObject("dn")?.let { a -> a.keys().asSequence().mapNotNull { k -> k.toLongOrNull()?.let { it to a.optString(k) } }.toMap() } ?: emptyMap(),
+            skipped = o.optJSONArray("sk")?.let { a -> (0 until a.length()).map { a.getLong(it) }.toSet() } ?: emptySet(),
         )
     }
 }
@@ -85,6 +145,7 @@ object HabitMath {
      * the streak (the day isn't over).
      */
     fun streak(h: Habit, today: LocalDate = LocalDate.now()): Int {
+        if (h.per != 0) return periodStreak(h, today)
         var d = today
         if (h.due(d) && !h.doneOn(d)) d = d.minusDays(1)
         var n = 0
@@ -101,6 +162,7 @@ object HabitMath {
 
     /** The longest streak ever. */
     fun best(h: Habit, today: LocalDate = LocalDate.now()): Int {
+        if (h.per != 0) return periodRuns(h, today).maxOfOrNull { it.first } ?: 0
         val start = LocalDate.ofEpochDay(minOf(h.created, h.done.minOrNull() ?: h.created))
         var best = 0; var cur = 0
         var d = start
@@ -115,6 +177,12 @@ object HabitMath {
 
     /** Share of due days done in the last [days] days (since it was made), 0..1. */
     fun rate(h: Habit, today: LocalDate = LocalDate.now(), days: Int = 30): Float {
+        if (h.per != 0) {
+            // weeks/months of the last [days] days that reached the goal (the running one only once it did)
+            val ps = periods(h, today.minusDays(days - 1L), today)
+            val counted = ps.filter { (a, b) -> !b.isAfter(today) || h.periodMet(a) }.filter { (a, b) -> !allPaused(h, a, b) }
+            return if (counted.isEmpty()) 0f else counted.count { h.periodMet(it.first) }.toFloat() / counted.size
+        }
         var due = 0; var done = 0
         val created = LocalDate.ofEpochDay(h.created)
         for (i in 0 until days) {
@@ -128,10 +196,139 @@ object HabitMath {
         return if (due == 0) 0f else done.toFloat() / due
     }
 
+    /**
+     * "Stärke" like Loop Habit Tracker: a slowly moving score 0..1 over the due days (paused days skipped).
+     * Returns the value for every day from [from] to [today].
+     */
+    fun strengthSeries(h: Habit, from: LocalDate, today: LocalDate = LocalDate.now()): List<Float> {
+        val start = LocalDate.ofEpochDay(minOf(h.created, h.done.minOrNull() ?: h.created))
+        var s = 0f
+        val out = ArrayList<Float>()
+        var d = start
+        var guard = 0
+        while (!d.isAfter(today) && guard++ < 20000) {
+            if (h.per != 0) {
+                // per week/month: every day counts, a done day weighs (days in the period / times), so meeting the goal fills it
+                val len = if (h.per == 1) 7f else 30.4f
+                val counts = !h.pausedOn(d) && !(d == today && !h.doneOn(d))
+                if (counts) s = (s * .95f + (if (h.doneOn(d)) .05f * len / h.times.coerceAtLeast(1) else 0f)).coerceAtMost(1f)
+                if (!d.isBefore(from)) out.add(s)
+                d = d.plusDays(1)
+                continue
+            }
+            val counts = !h.pausedOn(d) && (h.due(d) || h.doneOn(d)) && !(d == today && !h.doneOn(d))
+            if (counts) s = s * .95f + (if (h.doneOn(d)) .05f else 0f)
+            if (!d.isBefore(from)) out.add(s)
+            d = d.plusDays(1)
+        }
+        // days before the habit existed show as 0
+        val missing = (today.toEpochDay() - from.toEpochDay() + 1).toInt() - out.size
+        return if (missing > 0) List(missing) { 0f } + out else out
+    }
+
+    fun strength(h: Habit, today: LocalDate = LocalDate.now()): Float = strengthSeries(h, today, today).lastOrNull() ?: 0f
+
+    /** The longest runs, longest first: (length, first day, last day). */
+    fun bestRuns(h: Habit, today: LocalDate = LocalDate.now(), top: Int = 3): List<Triple<Int, LocalDate, LocalDate>> {
+        if (h.per != 0) return periodRuns(h, today).sortedByDescending { it.first }.take(top)
+        val start = LocalDate.ofEpochDay(minOf(h.created, h.done.minOrNull() ?: h.created))
+        val runs = ArrayList<Triple<Int, LocalDate, LocalDate>>()
+        var cur = 0; var first: LocalDate? = null; var last: LocalDate? = null
+        var d = start
+        var guard = 0
+        while (!d.isAfter(today) && guard++ < 20000) {
+            if (h.doneOn(d)) { if (cur == 0) first = d; cur++; last = d }
+            else if (h.due(d) && d != today && !h.pausedOn(d)) { if (cur > 0) runs.add(Triple(cur, first!!, last!!)); cur = 0 }
+            d = d.plusDays(1)
+        }
+        if (cur > 0) runs.add(Triple(cur, first!!, last!!))
+        return runs.sortedByDescending { it.first }.take(top)
+    }
+
     fun toggle(h: Habit, d: LocalDate): Habit {
         val e = d.toEpochDay()
-        return h.copy(done = if (e in h.done) h.done - e else h.done + e)
+        val on = e !in h.done
+        // a measurable habit ticked by hand: the goal counts as reached (taken off: 0)
+        return h.copy(done = if (on) h.done + e else h.done - e, skipped = h.skipped - e,
+            amounts = if (h.measurable) (if (on) h.amounts + (e to h.goal) else h.amounts - e) else h.amounts)
     }
+
+    // ---------------------------------------------------------------- features 11C
+
+    /** 2 → „2“, 1.5 → „1,5“ */
+    fun num(v: Double): String = if (v == Math.floor(v) && kotlin.math.abs(v) < 1e9) v.toLong().toString()
+        else java.math.BigDecimal(v).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().replace('.', ',')
+
+    /** Sets the amount of [d]; done when it reaches the goal. */
+    fun setAmount(h: Habit, d: LocalDate, v: Double): Habit {
+        val e = d.toEpochDay()
+        val amt = v.coerceAtLeast(0.0)
+        return h.copy(amounts = if (amt > 0) h.amounts + (e to amt) else h.amounts - e,
+            done = if (amt >= h.goal) h.done + e else h.done - e, skipped = if (amt > 0) h.skipped - e else h.skipped)
+    }
+
+    fun setNote(h: Habit, d: LocalDate, note: String): Habit {
+        val e = d.toEpochDay()
+        return h.copy(dayNotes = if (note.isBlank()) h.dayNotes - e else h.dayNotes + (e to note.trim().take(500)))
+    }
+
+    /** „Übersprungen“ on/off: a skipped day is not done and doesn't break the streak. */
+    fun setSkipped(h: Habit, d: LocalDate, on: Boolean): Habit {
+        val e = d.toEpochDay()
+        return if (on) h.copy(skipped = h.skipped + e, done = h.done - e, amounts = h.amounts - e) else h.copy(skipped = h.skipped - e)
+    }
+
+    /** The weeks/months (first day, last day) from [from] to [to], oldest first. */
+    fun periods(h: Habit, from: LocalDate, to: LocalDate): List<Pair<LocalDate, LocalDate>> {
+        val out = ArrayList<Pair<LocalDate, LocalDate>>()
+        var p = h.period(from)
+        var guard = 0
+        while (!p.first.isAfter(to) && guard++ < 2000) { out.add(p); p = h.period(p.second.plusDays(1)) }
+        return out
+    }
+
+    private fun allPaused(h: Habit, a: LocalDate, b: LocalDate): Boolean {
+        var d = a; var guard = 0
+        while (!d.isAfter(b) && guard++ < 40) { if (!h.pausedOn(d)) return false; d = d.plusDays(1) }
+        return true
+    }
+
+    /** Weeks/months in a row that reached the goal; the running one only counts once it did, it never breaks. */
+    private fun periodStreak(h: Habit, today: LocalDate): Int {
+        val first = LocalDate.ofEpochDay(minOf(h.created, h.done.minOrNull() ?: h.created))
+        var p = h.period(today)
+        var n = 0
+        if (h.periodMet(today)) n++
+        p = h.period(p.first.minusDays(1))
+        var guard = 0
+        while (!p.second.isBefore(first) && guard++ < 1000) {
+            when {
+                h.periodMet(p.first) -> n++
+                allPaused(h, p.first, p.second) -> {}
+                // the week/month it was made in may have started late: it never breaks
+                !p.first.isAfter(first) -> break
+                else -> return n
+            }
+            p = h.period(p.first.minusDays(1))
+        }
+        return n
+    }
+
+    /** Runs of weeks/months that reached the goal: (count, first day, last day). */
+    private fun periodRuns(h: Habit, today: LocalDate): List<Triple<Int, LocalDate, LocalDate>> {
+        val first = LocalDate.ofEpochDay(minOf(h.created, h.done.minOrNull() ?: h.created))
+        val runs = ArrayList<Triple<Int, LocalDate, LocalDate>>()
+        var cur = 0; var a: LocalDate? = null; var b: LocalDate? = null
+        for ((pa, pb) in periods(h, first, today)) {
+            if (h.periodMet(pa)) { if (cur == 0) a = pa; cur++; b = if (pb.isAfter(today)) today else pb }
+            else if (!pb.isAfter(today) && !allPaused(h, pa, pb) && pa.isAfter(first)) { if (cur > 0) runs.add(Triple(cur, a!!, b!!)); cur = 0 }
+        }
+        if (cur > 0) runs.add(Triple(cur, a!!, b!!))
+        return runs
+    }
+
+    /** „Tag“, „Woche“ or „Monat“ for streak texts. */
+    fun streakUnit(h: Habit) = when (h.per) { 1 -> "Woche"; 2 -> "Monat"; else -> "Tag" }
 }
 
 /** Saving and the daily habit reminders. */
@@ -152,7 +349,7 @@ object Habits {
     }
 
     /** Habits due today and not ticked yet. */
-    fun openToday(): Int { val d = LocalDate.now(); return Store.habits.count { !it.paused && it.due(d) && !it.doneOn(d) } }
+    fun openToday(): Int { val d = LocalDate.now(); return Store.habits.count { !it.paused && it.due(d) && !it.doneOn(d) && !Away.pausesHabit(d.toEpochDay()) } }
 
     fun toggleToday(ctx: Context, id: Long, day: LocalDate = LocalDate.now()) {
         val h = Store.habits.firstOrNull { it.id == id } ?: return
@@ -173,7 +370,7 @@ object Habits {
         for (i in 0..14) {
             val d = now.toLocalDate().plusDays(i.toLong())
             val at = d.atTime(t)
-            if (at.isAfter(now) && h.due(d) && !h.doneOn(d)) return at
+            if (at.isAfter(now) && h.due(d) && !h.doneOn(d) && !Away.pausesHabit(d.toEpochDay())) return at
         }
         return null
     }
@@ -184,13 +381,12 @@ object Habits {
         val at = nextRing(h)
         if (at == null) { am.cancel(p); return }
         val ms = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, p)
-        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, p)
+        WakeAt.set(am, AlarmManager.RTC_WAKEUP, ms, p)
     }
 
     fun cancel(ctx: Context, h: Habit) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, h.id)) }
 
-    fun scheduleAll(ctx: Context) { Store.habits.forEach { runCatching { schedule(ctx, it) } } }
+    fun scheduleAll(ctx: Context) { Away.refresh(ctx); Store.habits.forEach { runCatching { schedule(ctx, it) } } }
 
     fun notifId(id: Long) = 0x0A000000 + (id % 100_000).toInt()
 
@@ -204,9 +400,9 @@ object Habits {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val streak = HabitMath.streak(h)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
+            .look(com.multiapp.data.NotifLook.Kind.HABIT)
             .setContentTitle(if (hide) "Gewohnheit" else listOf(h.emoji, h.name).filter { it.isNotBlank() }.joinToString(" "))
-            .setContentText(if (streak > 0) "Heute noch offen · $streak Tage in Folge" else "Heute noch offen")
+            .setContentText(if (streak > 0) "Heute noch offen · ${anz(streak, HabitMath.streakUnit(h))} in Folge" else "Heute noch offen")
             .setContentIntent(open)
             .setAutoCancel(true)
             .addAction(0, "Erledigt", pi(ctx, h.id, "done"))
@@ -224,10 +420,11 @@ class HabitReceiver : BroadcastReceiver() {
             "done" -> {
                 NotificationManagerCompat.from(ctx).cancel(Habits.notifId(id))
                 if (!h.doneOn(LocalDate.now())) Habits.toggleToday(ctx, id)
-                Store.flush()
+                Store.flushSync()
             }
             else -> {
-                if (h.due(LocalDate.now()) && !h.doneOn(LocalDate.now()) && !h.paused) Habits.show(ctx, h)
+                Away.refresh(ctx)
+                if (h.due(LocalDate.now()) && !h.doneOn(LocalDate.now()) && !h.paused && !Away.pausesHabit(LocalDate.now().toEpochDay())) Habits.show(ctx, h)
                 Habits.schedule(ctx, h)
             }
         }

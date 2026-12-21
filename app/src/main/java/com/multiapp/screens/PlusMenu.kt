@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.AlarmAdd
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.StickyNote2
@@ -32,6 +33,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +62,8 @@ val PlusItems = listOf(
     PlusItem("timer", "Timer", Icons.Rounded.Timer, Mod.UHR),
     PlusItem("alarm", "Wecker", Icons.Rounded.AlarmAdd, Mod.UHR),
     PlusItem("template", "Notiz aus Vorlage", Icons.Rounded.Dashboard, Mod.NOTIZEN),
+    // picked features 23A: starts Werkzeuge › Aufnahmen right away
+    PlusItem("record", "Aufnahme", Icons.Rounded.Mic, Mod.WERKZEUGE),
 )
 
 /** Off until switched on in the editor. */
@@ -98,6 +103,7 @@ fun plusRun(ctx: Context, nav: Nav, key: String) {
         "qr" -> (ctx as? android.app.Activity)?.let { a -> com.multiapp.data.QrScanner.start(a) { m -> com.multiapp.ui.toast(ctx, m) } }
         "timer" -> nav.open(Mod.UHR, "newtimer")
         "alarm" -> nav.open(Mod.UHR, "newalarm")
+        "record" -> nav.open(Mod.WERKZEUGE, "aufnahmen:rec")
     }
 }
 
@@ -138,4 +144,71 @@ fun PlusMenuDialog(onDismiss: () -> Unit) {
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) { PlusMenuEditor() } },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },
     )
+}
+
+/** Symbol in the app for an app-icon shortcut. */
+private fun shortcutIcon(key: String): ImageVector = when (key) {
+    "task" -> Icons.Rounded.TaskAlt
+    "note" -> Icons.Rounded.StickyNote2
+    "event" -> Icons.Rounded.Event
+    "timer" -> Icons.Rounded.Timer
+    "alarm" -> Icons.Rounded.AlarmAdd
+    "qr" -> Icons.Rounded.QrCodeScanner
+    else -> Icons.Rounded.DocumentScanner
+}
+
+/**
+ * Einstellungen › Startseite › Kurzbefehle am App-Symbol (Zusammenspiel 10A): which entries show when the Multi-App
+ * symbol is held, eye and arrows like the + menu. At most four, as most launchers show no more.
+ */
+@Composable
+fun IconShortcutsEditor() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val sc = com.multiapp.data.scan.ScanShortcuts
+    var shown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(sc.shown(ctx)) }
+    fun set(l: List<String>) { shown = l; sc.setShown(ctx, l) }
+    val order = shown.mapNotNull { k -> sc.entries.firstOrNull { it.key == k } } + sc.entries.filter { it.key !in shown }
+    Column {
+        Text("Lange auf das Multi-App-Symbol drücken zeigt diese ${sc.MAX}.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
+        order.forEach { e ->
+            val on = e.key in shown
+            val i = shown.indexOf(e.key)
+            fun toggle() {
+                if (on) set(shown - e.key)
+                else if (shown.size >= sc.MAX) com.multiapp.ui.toast(ctx, "Höchstens ${sc.MAX}: erst einen ausblenden")
+                else set(shown + e.key)
+            }
+            Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { toggle() }, verticalAlignment = Alignment.CenterVertically) {
+                Icon(shortcutIcon(e.key), null, Modifier.padding(start = 4.dp).size(22.dp), tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                Text(e.short, Modifier.weight(1f).padding(start = 12.dp), color = if (on) Color.Unspecified else MaterialTheme.colorScheme.outline)
+                IconButton(onClick = { toggle() }, modifier = Modifier.size(36.dp)) {
+                    Icon(if (on) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, if (on) "Ausblenden" else "Einblenden")
+                }
+                IconButton(enabled = on && i > 0, onClick = { set(shown.toMutableList().also { java.util.Collections.swap(it, i, i - 1) }) }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.ArrowUpward, "${e.short} nach oben")
+                }
+                IconButton(enabled = on && i in 0 until shown.lastIndex, onClick = { set(shown.toMutableList().also { java.util.Collections.swap(it, i, i + 1) }) }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.ArrowDownward, "${e.short} nach unten")
+                }
+            }
+        }
+        Text("In den Schnelleinstellungen gibt es dazu „PC-Zugriff“, „WLAN-Übertragung“ und „Timer“ (startet die Länge von zuletzt). Hinzufügen über den Stift in den Schnelleinstellungen.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/** Einstellungen › Startseite › Im Textmenü anderer Apps (Zusammenspiel 12A): Ausrechnen, Als Aufgabe, In Notiz. */
+@Composable
+fun TextMenuSection() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var tick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+    Column {
+        Text("Text markieren, dann im Menü (oft unter ⋮): so kommt er in Multi-App, ohne die App zu öffnen.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+        com.multiapp.TextActions.entries.forEach { e ->
+            val on = androidx.compose.runtime.remember(tick) { com.multiapp.TextActions.isOn(ctx, e) }
+            PrefSwitch("„${e.label}“", e.sub, on) { v -> com.multiapp.TextActions.set(ctx, e, v); tick++ }
+        }
+    }
 }

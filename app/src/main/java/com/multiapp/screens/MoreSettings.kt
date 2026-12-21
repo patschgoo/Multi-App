@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -118,7 +120,7 @@ fun TasksPrefs() {
     if (pickTime) TimePick(LocalTime.of(p.planTime / 60, p.planTime % 60), { pickTime = false }) { t ->
         setPrefs(Store.prefs.copy(planTime = t.hour * 60 + t.minute)); Reminders.schedulePlan(ctx)
     }
-    PrefSwitch("Erledigte Aufgaben nach 90 Tagen löschen", "Sie kommen zuerst in den Papierkorb der Aufgaben und lassen sich dort noch ${Store.TASK_TRASH_DAYS} Tage zurückholen", p.purgeDone, def = com.multiapp.data.Prefs().purgeDone) {
+    PrefSwitch("Erledigte Aufgaben nach 90 Tagen löschen", "Sie kommen zuerst in den Papierkorb der Aufgaben und lassen sich dort noch ${anz(Store.TASK_TRASH_DAYS, "Tag")} zurückholen", p.purgeDone, def = com.multiapp.data.Prefs().purgeDone) {
         setPrefs(p.copy(purgeDone = it))
         if (it) Store.purgeOldDone().let { n -> if (n > 0) com.multiapp.ui.toast(ctx, "$n erledigte Aufgaben in den Papierkorb gelegt") }
     }
@@ -132,6 +134,11 @@ fun TasksPrefs() {
     PrefChoice("Nach links wischen", "Auf einer Aufgabe in der Liste", names, keys.indexOf(p.taskSwipeLeft).coerceAtLeast(0), def = keys.indexOf(d.taskSwipeLeft)) {
         setPrefs(Store.prefs.copy(taskSwipeLeft = keys[it]))
     }
+    // Gewohnheiten: what tapping a habit opens (picked 7: today is the default, both pages selectable)
+    PrefChoice("Gewohnheit antippen öffnet", "In Aufgaben › Gewohnheiten", listOf("Nichts Neues", "Ausführliche Seite", "Einfache Seite"),
+        Store.look.habitTap, def = com.multiapp.data.Look().habitTap) { setLook(Store.look.copy(habitTap = it)) }
+    // features 10C and 13A: @tag chips, snooze buttons
+    TaskExtrasPrefs()
 }
 
 @Composable
@@ -139,12 +146,32 @@ fun NotesPrefs() {
     val p = Store.prefs
     PrefSwitch("Papierkorb für Notizen", "Gelöschte Notizen bleiben 30 Tage und lassen sich wiederherstellen", p.noteTrash, def = com.multiapp.data.Prefs().noteTrash) { setPrefs(p.copy(noteTrash = it)) }
     PrefSwitch("Frühere Versionen", "Den Stand jedes Tages aufheben (bis 30 je Notiz, nicht bei gesperrten Notizen)", p.noteVersions, def = com.multiapp.data.Prefs().noteVersions) { setPrefs(p.copy(noteVersions = it)) }
+    // features 6 and 8
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.multiapp.data.NoteExtras.load(ctx) } }
+    Label("Formatierung")
+    ChoiceRow(listOf("Beim Schreiben", "Volle Formatierung"), com.multiapp.data.NoteExtras.format) { com.multiapp.data.NoteExtras.setFormat(ctx, it) }
+    Text(if (com.multiapp.data.NoteExtras.format == 0) "Fett, kursiv, Überschriften, Listen und Häkchen über der Tastatur. Gespeichert als Markdown, Export bleibt reiner Text."
+        else "Dazu unterstrichen, Farben und Größen. Beim Teilen und als .txt fallen diese weg.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    PrefSwitch("Text in Fotos lesen", "Text in Notizfotos auf dem Handy erkennen, damit die Suche ihn findet (nicht bei gesperrten Notizen)",
+        com.multiapp.data.NoteExtras.photoText, def = true) { com.multiapp.data.NoteExtras.setPhotoText(ctx, it) }
     val l = Store.look
     Label("Ansicht")
     ChoiceRow(listOf("Kacheln", "Liste", "Groß"), l.notesView) { setLook(l.copy(notesView = it)) }
     Label("Vorschau")
     ChoiceRow(listOf("1 Zeile", "3 Zeilen", "Alles"), l.notePreview) { setLook(l.copy(notePreview = it)) }
     PrefSwitch("Farben der Notizen", "Aus: alle Karten in der neutralen Farbe", l.noteColors, def = com.multiapp.data.Look().noteColors) { setLook(l.copy(noteColors = it)) }
+    if (l.noteColors) {
+        Label("Notizfarben im Dunkeln")
+        ChoiceRow(com.multiapp.ui.NoteDarkNames, l.noteDark) { setLook(Store.look.copy(noteDark = it)) }
+        Text(when (l.noteDark) {
+            0 -> "Helle Pastellfarben wie im hellen Modus"
+            1 -> "Dunkle Töne derselben Farben mit dünnem Rand"
+            2 -> "Karte bleibt dunkel, die Farbe als Streifen links"
+            else -> "Zarter Farbton mit Rand und Farbpunkt vor dem Datum"
+        }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     Label("Sortieren")
     ChoiceRow(listOf("Geändert", "Erstellt", "A–Z"), l.noteSort) { setLook(l.copy(noteSort = it)) }
 }
@@ -155,6 +182,12 @@ fun FilesPrefs() {
     FilesLayoutPref()
     PrefSwitch("Eigene Betrachter verwenden", "Bilder, Textdateien und Musik direkt in der App öffnen (aus = mit anderen Apps)", p.ownViewers, def = com.multiapp.data.Prefs().ownViewers) {
         setPrefs(p.copy(ownViewers = it))
+    }
+    // features 19A: tabs above the folder path, each remembers its folder
+    val tabCtx = androidx.compose.ui.platform.LocalContext.current
+    var tabsOn by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.multiapp.data.FileTabs.isOn(tabCtx)) }
+    PrefSwitch("Tabs in Ordnern", "Mehrere Ordner offen halten, jeder Tab merkt sich seinen Ordner; „In Tab kopieren/verschieben“ in der Auswahl", tabsOn, def = true) {
+        com.multiapp.data.FileTabs.setOn(tabCtx, it); tabsOn = it
     }
     if (p.bookmarks.isNotEmpty()) PrefValue("Lesezeichen", "${p.bookmarks.size} · alle entfernen") { setPrefs(p.copy(bookmarks = emptyList())) }
     PrefSwitch("Passwort- und Schlüsseldateien normal zeigen", "Aus: Dateien, die nach Passwörtern oder Schlüsseln aussehen, zeigen ein Schloss statt ihres Textes", p.showSensitive, def = com.multiapp.data.Prefs().showSensitive) {
@@ -191,7 +224,7 @@ fun FilesPrefs() {
         }
         if (p.shotSeen && !allowed) PrefValue("Nutzungszugriff erlauben", "Öffnen") { com.multiapp.data.ShotIndex.usageSettings(ctx) }
     }
-    PrefSwitch("Text in Screenshots lesen", "Für die Suche nach Wörtern im Bild und den Filter „Inhalt“. Liest auf dem Handy, ohne Internet, nach und nach und beim Laden", p.shotRead, def = com.multiapp.data.Prefs().shotRead) {
+    PrefSwitch("Text in Screenshots lesen", "Für die Suche nach Wörtern im Bild und den Filter „Inhalt“. Liest auf dem Handy, ohne Internet, nach und nach und beim Aufladen", p.shotRead, def = com.multiapp.data.Prefs().shotRead) {
         setPrefs(p.copy(shotRead = it))
     }
     PrefSwitch("Alte Screenshots aufräumen", "Karte oben in Screenshots, um alte zu prüfen und zu löschen", p.shotClean, def = com.multiapp.data.Prefs().shotClean) {

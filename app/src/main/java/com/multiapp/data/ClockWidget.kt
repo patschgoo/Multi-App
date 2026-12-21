@@ -9,7 +9,7 @@ import com.multiapp.R
 
 /** Home screen clock: time, date, next alarm and up to three places of the world clock. */
 class ClockWidget : AppWidgetProvider() {
-    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.update(ctx, m, ClockWidget::class.java, ids)
+    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, ClockWidget::class.java, ids)
 
     companion object {
         fun views(ctx: Context): RemoteViews {

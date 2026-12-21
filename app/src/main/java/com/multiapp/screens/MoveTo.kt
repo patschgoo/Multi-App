@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -93,7 +95,7 @@ fun MoveToSheet(files: List<File>, move: Boolean, onDismiss: () -> Unit, onStart
     if (browse == null && conflicts == null) ModalBottomSheet(onDismissRequest = onDismiss, sheetState = st,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
-            Text("${if (files.size == 1) files[0].name else "${files.size} Elemente"} · $verb nach …", Modifier.padding(start = 4.dp, bottom = 6.dp),
+            Text("${if (files.size == 1) files[0].name else "${anz(files.size, "Element")}"} · $verb nach …", Modifier.padding(start = 4.dp, bottom = 6.dp),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val here = files.mapNotNull { it.parentFile?.absolutePath }.toSet()
             Store.prefs.moveTargets.map(::File).filter { it.isDirectory && it.absolutePath !in here }.take(4).forEach { d ->

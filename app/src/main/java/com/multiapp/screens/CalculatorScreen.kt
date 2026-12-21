@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -86,11 +87,12 @@ import com.multiapp.ui.ModuleTopBar
 import com.multiapp.ui.Nav
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.rounded.History
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalculatorScreen(nav: Nav) {
-    // Opens on the first tab, or on the one used last when "Letzten Reiter merken" is on
+    // Opens on the first tab, or on the one used last when "Letzten Tab merken" is on
     var tab by remember { mutableIntStateOf(com.multiapp.data.Store.prefs.let { if (it.lastTabs) it.calcTab else 0 }) }
     LaunchedEffect(tab) { val p = com.multiapp.data.Store.prefs; if (p.lastTabs && p.calcTab != tab) setPrefs(p.copy(calcTab = tab)) }
     var expr by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
@@ -102,15 +104,20 @@ fun CalculatorScreen(nav: Nav) {
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             val tabFit = com.multiapp.ui.rememberFitGroup()
+            // „Programmierer“ (picked 24B) is a fifth tab once it is switched on in Einstellungen › Rechner
+            val prog = Store.prefs.calcProg
+            if (!prog && tab == 4) tab = 0
+            val labels = listOf("Rechner", "Umrechner", "Werkzeuge", "Verlauf") + if (prog) listOf("Programmierer") else emptyList()
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                listOf("Rechner", "Umrechner", "Werkzeuge", "Verlauf").forEachIndexed { i, l ->
-                    SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, 4), label = { com.multiapp.ui.FitText(l, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), group = tabFit) }, icon = {})
+                labels.forEachIndexed { i, l ->
+                    SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, labels.size), label = { com.multiapp.ui.FitText(l, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), group = tabFit) }, icon = {})
                 }
             }
             when (tab) {
                 0 -> CalcPad(expr) { expr = it }
                 1 -> Converter()
                 2 -> CalcTools()
+                4 -> ProgPad()
                 else -> History { expr = Calc.raw(it); tab = 0 }
             }
         }
@@ -132,6 +139,9 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
     // "=" pressed on a mistake: the hint turns red until the next key
     var loud by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    // fractions (picked 24A): ½ instead of 0,5 while this is on; the a/b key and a tap on the result switch
+    val fracOn = Store.prefs.calcFrac
+    var fracShow by remember { mutableStateOf(true) }
     val out = Calc.calc(expr, deg)
     val preview = (out as? Calc.Out.Ok)?.let { Calc.result(it.v) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -244,7 +254,8 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
     val ratio = if (sci) 1.9f else 1.35f
     val navBottom = WindowInsets.navigationBars.getBottom(LocalDensity.current)
     val cs = MaterialTheme.colorScheme
-    Layout(content = {
+    // Pieces shared by the upright and the sideways layout (picked 12B: sideways, everything at once, no ⌄ for the scientific keys).
+    val tapeUi: @Composable () -> Unit = {
         // paper tape: the last three calculations
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp), horizontalAlignment = Alignment.End) {
             Store.calcHistory.takeLast(3).forEach { h ->
@@ -253,8 +264,8 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                     style = MaterialTheme.typography.bodyMedium)
             }
         }
-        // scrolls only when the screen is too short for display + scientific rows (landscape, big text)
-        Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+    }
+    val displayUi: @Composable () -> Unit = {
             Box(Modifier.fillMaxWidth()) {
                 val d = done
                 if (fresh && d != null) {
@@ -289,15 +300,19 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                         fontSize = 13.sp, color = cs.onSecondaryContainer, maxLines = 1)
                     Spacer(Modifier.padding(end = 8.dp))
                 }
+                val frac = if (fracOn && out is Calc.Out.Ok) com.multiapp.data.Frac.show(out.v) else null
                 val (line, color) = when {
+                    fresh && frac != null -> (if (fracShow) "= $frac" else "≈ " + Calc.show(Calc.group(preview ?: expr))) to cs.onSurfaceVariant
                     fresh -> " " to cs.onSurfaceVariant
+                    out is Calc.Out.Ok && frac != null && fracShow -> "= $frac" to cs.onSurfaceVariant
                     out is Calc.Out.Ok -> (if (preview != expr) "= " + Calc.show(Calc.group(preview!!)) else " ") to cs.onSurfaceVariant
                     out is Calc.Out.Bad -> out.why to (if (loud) cs.error else cs.onSurfaceVariant)
                     loud -> "Die Rechnung ist noch nicht fertig" to cs.error
                     else -> " " to cs.onSurfaceVariant
                 }
-                com.multiapp.ui.FitText(line, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = if (line.startsWith("= ") || line == " ") 26.sp else 18.sp, color = color, textAlign = TextAlign.End))
+                com.multiapp.ui.FitText(line, Modifier.weight(1f).then(if (frac != null) Modifier.clickable { fracShow = !fracShow } else Modifier),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = if (line.startsWith("= ") || line.startsWith("≈ ") || line == " ") 26.sp else 18.sp, color = color, textAlign = TextAlign.End))
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { deg = !deg }) { Text(if (deg) "DEG" else "RAD", fontSize = 15.sp) }
@@ -311,6 +326,10 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                     val c = cur ?: return@IconButton
                     cursor = Calc.stops(expr).firstOrNull { it > c }?.takeIf { it < expr.length }
                 }, enabled = cur != null) { Icon(Icons.Rounded.ChevronRight, "Cursor nach rechts") }
+                // a/b: fraction ↔ decimal (picked 24A)
+                if (fracOn) TextButton(onClick = { fracShow = !fracShow }) {
+                    Text("a/b", fontSize = 15.sp, color = if (fracShow) cs.primary else cs.onSurfaceVariant)
+                }
                 Spacer(Modifier.weight(1f))
                 // 🔊 the result in German words („eintausenddreihunderteinundzwanzig Komma fünf“)
                 if (com.multiapp.data.Voice.calcSpeak) IconButton(onClick = {
@@ -320,7 +339,9 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                 }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.VolumeUp, "Ergebnis vorlesen") }
                 IconButton(onClick = { sci = !sci }) { Icon(if (sci) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, "Wissenschaftlich") }
             }
-            if (sci) {
+    }
+    val sciUi: @Composable (Boolean) -> Unit = { fill ->
+            run {
                 // label shown to key typed; INV swaps the first two rows to their inverses
                 val rows = listOf(
                     listOf("INV" to "", (if (inv) "asin" else "sin") to "", (if (inv) "acos" else "cos") to "", (if (inv) "atan" else "tan") to "", (if (inv) "eˣ" else "ln") to ""),
@@ -331,12 +352,13 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                 val typed = mapOf("sin" to "sin(", "cos" to "cos(", "tan" to "tan(", "asin" to "asin(", "acos" to "acos(", "atan" to "atan(",
                     "ln" to "ln(", "log" to "log(", "eˣ" to "e^(", "10ˣ" to "10^(", "x²" to "²", "xʸ" to "^", "ʸ√x" to "ʸ√",
                     "1/x" to "⁻¹", "|x|" to "abs(", "nCr" to "C", "nPr" to "P")
-                Column(Modifier.padding(horizontal = 12.dp)) {
+                // sideways the rows share the whole height next to the number keys
+                Column(Modifier.padding(horizontal = 12.dp).then(if (fill) Modifier.fillMaxHeight() else Modifier)) {
                     rows.forEach { r ->
-                        Row {
+                        Row(if (fill) Modifier.weight(1f) else Modifier) {
                             r.forEach { k ->
                                 TextButton(onClick = { if (k == "INV") inv = !inv else press(typed[k] ?: k) },
-                                    modifier = Modifier.weight(1f).height(40.dp), contentPadding = PaddingValues(0.dp)) {
+                                    modifier = Modifier.weight(1f).then(if (fill) Modifier.fillMaxHeight() else Modifier.height(40.dp)), contentPadding = PaddingValues(0.dp)) {
                                     Text(if (k == "INV" && inv) "INV ✓" else k, fontSize = 17.sp, maxLines = 1,
                                         color = if (k == "MR" && Store.prefs.calcMem.isEmpty()) cs.outline else cs.primary)
                                 }
@@ -345,7 +367,8 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                     }
                 }
             }
-        }
+    }
+    val keysUi: @Composable () -> Unit = {
         val keys = listOf("AC", "( )", "%", "÷", "7", "8", "9", "×", "4", "5", "6", "−", "1", "2", "3", "+", "0", ",", "⌫", "=")
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(bottom = 12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             keys.chunked(4).forEach { row ->
@@ -354,6 +377,27 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                 }
             }
         }
+    }
+    val conf = androidx.compose.ui.platform.LocalConfiguration.current
+    if (conf.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && conf.screenHeightDp < 600) {
+        Row(Modifier.fillMaxSize().navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1.05f).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.Bottom) {
+                tapeUi()
+                displayUi()
+            }
+            Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 6.dp)) { sciUi(true) }
+            Box(Modifier.weight(1f).fillMaxHeight()) { keysUi() }
+        }
+        return
+    }
+    Layout(content = {
+        tapeUi()
+        // scrolls only when the screen is too short for display + scientific rows (landscape, big text)
+        Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            displayUi()
+            if (sci) sciUi(false)
+        }
+        keysUi()
     }, modifier = Modifier.fillMaxSize()) { ms, c ->
         val w = c.maxWidth
         val loose = Constraints(maxWidth = w)
@@ -477,14 +521,20 @@ private fun DisplayMenu(open: Boolean, onClose: () -> Unit, result: String?, exp
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val cb = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
     fun copy(t: String) {
-        cb.setPrimaryClip(android.content.ClipData.newPlainText("Rechner", t))
-        com.multiapp.ui.toast(ctx, "Kopiert")
+        com.multiapp.ui.copyText(ctx, t, "Rechner")
     }
     androidx.compose.material3.DropdownMenu(open, onClose) {
         androidx.compose.material3.DropdownMenuItem(text = { Text("Ergebnis kopieren") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
             enabled = result != null, onClick = { onClose(); result?.let { copy(Calc.show(Calc.group(it))) } })
         androidx.compose.material3.DropdownMenuItem(text = { Text("Rechnung kopieren") }, leadingIcon = { Icon(Icons.Rounded.Calculate, null) },
             enabled = expr.isNotEmpty(), onClick = { onClose(); copy(Calc.show(Calc.group(expr))) })
+        // picked together 2A: the calculation with its result as a new note
+        androidx.compose.material3.DropdownMenuItem(text = { Text("In Notiz") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.PostAdd, null) },
+            enabled = expr.isNotEmpty() && result != null, onClick = {
+                onClose()
+                val line = Calc.show(Calc.group(expr)) + " = " + Calc.show(Calc.group(result ?: ""))
+                com.multiapp.ui.NavHolder.nav?.jump(com.multiapp.ui.Mod.NOTIZEN, "text:$line")
+            })
         androidx.compose.material3.DropdownMenuItem(text = { Text("Einfügen") }, leadingIcon = { Icon(Icons.Rounded.ContentPaste, null) },
             onClick = {
                 onClose()
@@ -516,15 +566,15 @@ private fun Key(k: String, mod: Modifier, onClick: () -> Unit) {
 private fun CalcLineMenu(h: String, open: Boolean, onClose: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     fun copy(t: String) {
-        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-            .setPrimaryClip(android.content.ClipData.newPlainText("Rechner", t))
-        com.multiapp.ui.toast(ctx, "Kopiert")
+        com.multiapp.ui.copyText(ctx, t, "Rechner")
     }
     androidx.compose.material3.DropdownMenu(open, onClose) {
         androidx.compose.material3.DropdownMenuItem(text = { Text("Ergebnis kopieren") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.ContentCopy, null) },
             onClick = { onClose(); copy(Calc.show(h.substringAfterLast("= "))) })
         androidx.compose.material3.DropdownMenuItem(text = { Text("Rechnung kopieren") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Calculate, null) },
             onClick = { onClose(); copy(Calc.show(h)) })
+        androidx.compose.material3.DropdownMenuItem(text = { Text("In Notiz") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.PostAdd, null) },
+            onClick = { onClose(); com.multiapp.ui.NavHolder.nav?.jump(com.multiapp.ui.Mod.NOTIZEN, "text:" + com.multiapp.data.Convert.calcNote(h)) })
         androidx.compose.material3.DropdownMenuItem(text = { Text("Löschen") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Delete, null) },
             onClick = {
                 onClose()
@@ -538,7 +588,7 @@ private fun CalcLineMenu(h: String, open: Boolean, onClose: () -> Unit) {
 @Composable
 private fun History(onPick: (String) -> Unit) {
     if (Store.calcHistory.isEmpty()) {
-        Text("Noch keine Berechnungen.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.History, MaterialTheme.colorScheme.primary, "Noch keine Berechnungen", "Was du ausrechnest, steht hier. Antippen übernimmt es wieder.")
         return
     }
     Column {
@@ -661,8 +711,7 @@ private fun Converter() {
                             androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
                                 androidx.compose.material3.DropdownMenuItem(text = { Text("Kopieren") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, onClick = {
                                     menu = false
-                                    cb.setPrimaryClip(android.content.ClipData.newPlainText("Umrechner", shown))
-                                    com.multiapp.ui.toast(ctx, "Kopiert")
+                                    com.multiapp.ui.copyText(ctx, shown, "Umrechner")
                                 })
                                 androidx.compose.material3.DropdownMenuItem(text = { Text("Einfügen") }, leadingIcon = { Icon(Icons.Rounded.ContentPaste, null) }, onClick = {
                                     menu = false

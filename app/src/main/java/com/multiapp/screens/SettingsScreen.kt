@@ -1,5 +1,9 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import com.multiapp.ui.anz
+
 import com.multiapp.ui.choice
 import com.multiapp.ui.rs
 import android.Manifest
@@ -107,51 +111,74 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<Backup.Content?>(null) }
     var askOpenPw by remember { mutableStateOf<Uri?>(null) }
+    var openPwErr by remember { mutableStateOf<String?>(null) }
     // Automatic uploads of folders in the file: listed and only kept on when the person ticks the box
     var newJobs by remember { mutableStateOf<List<com.multiapp.data.BackupJob>>(emptyList()) }
     var keepJobs by remember { mutableStateOf(false) }
     fun readBackup(u: Uri, pw: String?) = scope.launch {
         val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u, pw).let { it to com.multiapp.data.RestoreGuard.newUploadJobs(it.json) } } }
         r.onSuccess { (b, jobs) -> newJobs = jobs; keepJobs = false; pending = b }.onFailure {
-            if (it is Backup.NeedPassword) { if (pw != null) toast(ctx, "Falsches Passwort"); askOpenPw = u }
+            if (it is Backup.NeedPassword) { openPwErr = if (pw != null) "Falsches Passwort. Bitte noch einmal." else null; askOpenPw = u }
             else toast(ctx, com.multiapp.data.ErrorText.of(it))
         }
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) readBackup(u, null) }
     askOpenPw?.let { u ->
-        PasswordDialog("Passwort der Sicherung", confirm = false, onDismiss = { askOpenPw = null }) { pw -> askOpenPw = null; readBackup(u, pw) }
+        PasswordDialog("Passwort der Sicherung", confirm = false, onDismiss = { askOpenPw = null; openPwErr = null }, error = openPwErr) { pw -> askOpenPw = null; readBackup(u, pw) }
     }
     OutlinedButton(onClick = { open.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = modifier) { Text(label) }
     pending?.let { c ->
         val newer = remember(c) { Store.formatOf(c.json) > Store.FORMAT }
+        // p17 1A: a Tresor in the backup goes into an empty Tresor; over one with files the person decides
+        val phoneSafe = remember(c) { com.multiapp.data.Safe.fileCount(ctx) }
+        val backupSafe = remember(c) { c.tresorFiles }
+        var replaceTresor by remember(c) { mutableStateOf(false) }
         val intro = "Deine aktuellen Aufgaben, Notizen und Einstellungen werden durch die Sicherung ersetzt." +
             if (newer) " Die Sicherung stammt aus einer neueren Version von Multi-App: Aktualisiere die App, damit alles übernommen wird." else ""
+        val merged = remember(c) { mergedText(c.extras.keys) }
         fun restore() {
             pending = null
             val pause = if (keepJobs) emptySet<Long>() else newJobs.map { it.id }.toSet()
+            val replace = replaceTresor || phoneSafe == 0
             scope.launch {
-                runCatching { val bad = Backup.apply(ctx, c); com.multiapp.data.RestoreGuard.pause(ctx, pause); bad }
+                runCatching { val bad = Backup.apply(ctx, c, replace); com.multiapp.data.RestoreGuard.pause(ctx, pause); bad }
                     .onSuccess { bad ->
                         onDone()
-                        toast(ctx, "Wiederhergestellt: ${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben" +
+                        toast(ctx, "Wiederhergestellt: ${anz(Store.notes.size, "Notiz")}, ${anz(Store.tasks.size, "Aufgabe")}" +
+                            (if (backupSafe > 0 && replace) ", Tresor (mit seinem Passwort öffnen)" else "") +
                             if (bad > 0) " ($bad beschädigte Einträge übersprungen)" else "")
                     }
                     .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
             }
         }
-        if (newJobs.isEmpty()) ConfirmDialog("Sicherung wiederherstellen?", intro,
+        if (newJobs.isEmpty() && merged == null && !(backupSafe > 0 && phoneSafe > 0)) ConfirmDialog("Sicherung wiederherstellen?", intro,
             "Wiederherstellen", { pending = null }) { restore() }
         else androidx.compose.material3.AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text("Sicherung wiederherstellen?") },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(intro)
-                    Text("Die Sicherung enthält automatische Sicherungen, die Ordner hochladen:", Modifier.padding(top = 10.dp), fontWeight = FontWeight.Medium)
-                    newJobs.forEach { Text("• " + com.multiapp.data.RestoreGuard.describe(it), style = MaterialTheme.typography.bodySmall) }
-                    Row(Modifier.fillMaxWidth().clickable { keepJobs = !keepJobs }.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Checkbox(keepJobs, { keepJobs = it })
-                        Text("Automatisch weiterlaufen lassen (sonst pausiert, „Nur von Hand“)", style = MaterialTheme.typography.bodySmall)
+                    if (merged != null) Text(merged, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+                    if (backupSafe > 0 && phoneSafe > 0) {
+                        Text("In der Sicherung ist ein Tresor ($backupSafe ${if (backupSafe == 1) "Datei" else "Dateien"}). Auf diesem Handy ist schon einer ($phoneSafe ${if (phoneSafe == 1) "Datei" else "Dateien"}).",
+                            Modifier.padding(top = 10.dp), fontWeight = FontWeight.Medium)
+                        Row(Modifier.fillMaxWidth().clickable { replaceTresor = false }.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.RadioButton(!replaceTresor, { replaceTresor = false })
+                            Text("Meinen Tresor behalten (Tresor der Sicherung weglassen)", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(Modifier.fillMaxWidth().clickable { replaceTresor = true }, verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.RadioButton(replaceTresor, { replaceTresor = true })
+                            Text("Tresor der Sicherung übernehmen (ersetzt meinen; er bleibt aufgehoben, bis der neue einmal geöffnet wurde)", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (newJobs.isNotEmpty()) {
+                        Text("Die Sicherung enthält automatische Sicherungen, die Ordner hochladen:", Modifier.padding(top = 10.dp), fontWeight = FontWeight.Medium)
+                        newJobs.forEach { Text("• " + com.multiapp.data.RestoreGuard.describe(it), style = MaterialTheme.typography.bodySmall) }
+                        Row(Modifier.fillMaxWidth().clickable { keepJobs = !keepJobs }.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(keepJobs, { keepJobs = it })
+                            Text("Automatisch weiterlaufen lassen (sonst pausiert, „Nur von Hand“)", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             },
@@ -161,9 +188,23 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
     }
 }
 
+/** The extra parts of a backup in words ("Bibliothek, Lese-Positionen …"), or null when it has none (p17 2A). */
+private fun mergedText(names: Set<String>): String? {
+    val l = listOfNotNull(
+        "Bibliothek".takeIf { "library.json" in names },
+        "Lese-Positionen".takeIf { "reading.json" in names },
+        "Playlists".takeIf { "audio.json" in names },
+        "Dokumente-Schlagwörter".takeIf { "docs.json" in names },
+        "QR-Verlauf".takeIf { Backup.QR_HISTORY in names },
+        "Zuletzt geöffnet".takeIf { "opened.json" in names || "tool_recent.json" in names },
+    )
+    if (l.isEmpty()) return null
+    return l.joinToString(", ") + " werden zusammengelegt: was auf dem Handy schon ist, bleibt; was aus der Sicherung fehlt, kommt dazu."
+}
+
 @Composable
 internal fun Section(title: String, content: @Composable () -> Unit) {
-    Text(title, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp))
+    Text(title, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp).semantics { heading() })
     Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) { content() }
     }
@@ -198,8 +239,9 @@ fun BackupSection() {
     if (askSavePw) PasswordDialog("Passwort für die Sicherung", confirm = true, onDismiss = { askSavePw = false }) { pw ->
         askSavePw = false; backupPw = pw; save.launch(name)
     }
-    Text("Alle Aufgaben, Notizen (mit Fotos und früheren Versionen), Listen, Ordner und Einstellungen in einer Datei, z. B. für ein neues Handy. Termine im Handy-Kalender liegen schon in deinem Kalender-Konto, Termine im Multi-App-Kalender sind mit drin. Die Sperre ist nicht dabei: Sie wird auf dem neuen Handy neu eingerichtet.",
+    Text("Alle Aufgaben, Notizen (mit Fotos und früheren Versionen), Listen, Ordner, Einstellungen, Bibliothek, Lese-Positionen, Playlists und der Tresor (verschlüsselt) in einer Datei, z. B. für ein neues Handy. Termine im Handy-Kalender liegen schon in deinem Kalender-Konto, Termine im Multi-App-Kalender sind mit drin. Die Sperre ist nicht dabei: Sie wird auf dem neuen Handy neu eingerichtet.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    BackupParts(Modifier.fillMaxWidth().padding(top = 8.dp))
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton(onClick = { if (Store.settings.backupPw) askSavePw = true else save.launch(name) }, modifier = Modifier.weight(1f)) { Text("Jetzt sichern") }
         androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { RestoreButton(modifier = Modifier.fillMaxWidth()) }
@@ -305,6 +347,7 @@ fun LookSection() {
         set(Store.settings.copy(accent = com.multiapp.ui.Accents.size, customAccent = c))
     }
     LookExtras()
+    ListAndNotifLook()
 }
 
 /** Own accent colour: hue, saturation and brightness sliders, hex field and a live preview. */

@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -69,6 +71,8 @@ import java.time.LocalDate
 class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope) {
     /** archive, and what to do with the password typed for it */
     var askPw by mutableStateOf<Pair<File, (String) -> Unit>?>(null)
+    /** „Falsches Passwort“ under the field of the next password question (picked 6C). */
+    var pwError by mutableStateOf<String?>(null)
 
     /** Unpacks [f] into a new folder next to it, or inside [into]; [done] gets the folder. */
     fun extract(f: File, into: File? = null, pw: String? = null, done: (File) -> Unit = {}) {
@@ -79,7 +83,7 @@ class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope
             r.onSuccess { d -> toast(ctx, "Entpackt nach ${d.name}"); done(d) }.onFailure { e ->
                 when (e) {
                     is NeedsPassword -> askPw = f to { p -> extract(f, into, p, done) }
-                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = f to { p -> extract(f, into, p, done) } }
+                    is WrongPassword -> { pwError = "Falsches Passwort. Bitte noch einmal."; askPw = f to { p -> extract(f, into, p, done) } }
                     else -> toast(ctx, "Entpacken fehlgeschlagen: " + ErrorText.of(e))
                 }
             }
@@ -93,7 +97,7 @@ class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope
             r.onSuccess { toast(ctx, "In Ordnung · " + it.removePrefix("Getestet · ")); done(true) }.onFailure { e ->
                 when (e) {
                     is NeedsPassword -> askPw = f to { p -> test(f, p, done) }
-                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = f to { p -> test(f, p, done) } }
+                    is WrongPassword -> { pwError = "Falsches Passwort. Bitte noch einmal."; askPw = f to { p -> test(f, p, done) } }
                     else -> { toast(ctx, "Beschädigt: " + ErrorText.of(e)); done(false) }
                 }
             }
@@ -110,7 +114,7 @@ class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope
             r.onSuccess { d -> toast(ctx, "Umgewandelt: ${d.name}"); done(d) }.onFailure { e ->
                 when (e) {
                     is NeedsPassword -> askPw = f to { p -> convert(f, p, fmt, newPw, done) }
-                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = f to { p -> convert(f, p, fmt, newPw, done) } }
+                    is WrongPassword -> { pwError = "Falsches Passwort. Bitte noch einmal."; askPw = f to { p -> convert(f, p, fmt, newPw, done) } }
                     is com.multiapp.data.ArchiveCancelled -> toast(ctx, "Abgebrochen")
                     else -> toast(ctx, "Umwandeln fehlgeschlagen: " + ErrorText.of(e))
                 }
@@ -122,10 +126,10 @@ class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope
     fun repair(f: File, pw: String? = null, done: (File) -> Unit = {}) {
         scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.repairZip(f, pw) } }
-            r.onSuccess { (d, n) -> toast(ctx, "$n Dateien gerettet: ${d.name}"); done(d) }.onFailure { e ->
+            r.onSuccess { (d, n) -> toast(ctx, "${anz(n, "Datei")} gerettet: ${d.name}"); done(d) }.onFailure { e ->
                 when (e) {
                     is NeedsPassword -> askPw = f to { p -> repair(f, p, done) }
-                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = f to { p -> repair(f, p, done) } }
+                    is WrongPassword -> { pwError = "Falsches Passwort. Bitte noch einmal."; askPw = f to { p -> repair(f, p, done) } }
                     is com.multiapp.data.ArchiveCancelled -> toast(ctx, "Abgebrochen")
                     else -> toast(ctx, "Reparieren ging nicht: " + ErrorText.of(e))
                 }
@@ -142,7 +146,7 @@ class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope
             }.onFailure { e ->
                 when (e) {
                     is NeedsPassword -> askPw = f to { p -> edit(f, p, add, inside, remove, all, done) }
-                    is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = f to { p -> edit(f, p, add, inside, remove, all, done) } }
+                    is WrongPassword -> { pwError = "Falsches Passwort. Bitte noch einmal."; askPw = f to { p -> edit(f, p, add, inside, remove, all, done) } }
                     is com.multiapp.data.ArchiveCancelled -> { toast(ctx, "Abgebrochen"); done() }
                     else -> toast(ctx, "Ändern fehlgeschlagen: " + ErrorText.of(e))
                 }
@@ -161,7 +165,7 @@ fun rememberArchiveActions(): ArchiveActions {
 @Composable
 fun ArchiveDialogs(a: ArchiveActions, onDone: (File) -> Unit = {}) {
     a.askPw?.let { (f, then) ->
-        PasswordDialog("Passwort für ${f.name}", confirm = false, onDismiss = { a.askPw = null }) { pw -> a.askPw = null; then(pw) }
+        PasswordDialog("Passwort für ${f.name}", confirm = false, onDismiss = { a.askPw = null; a.pwError = null }, error = a.pwError) { pw -> a.askPw = null; a.pwError = null; then(pw) }
     }
     a.askConvert?.let { (f, pw) ->
         ConvertDialog(f, onDismiss = { a.askConvert = null }) { fmt, newPw -> a.askConvert = null; a.convert(f, pw, fmt, newPw, onDone) }
@@ -257,7 +261,7 @@ fun TestAllCard() {
     Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (t.running) "Teste alle Archive · ${t.done} von ${t.total}" else "Alle ${t.total} Archive getestet",
+                Text(if (t.running) "Teste alle Archive · ${t.done} von ${t.total}" else "Alle ${anz(t.total, "Archiv")} getestet",
                     Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TextButton(onClick = { if (t.running) t.stop() else t.finished = false }) { Text(if (t.running) "Abbrechen" else "OK") }
             }

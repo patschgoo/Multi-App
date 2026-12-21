@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -100,18 +102,26 @@ fun PdfTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> U
                         }
                     }
                 }
-                item { ToolAction(Icons.Rounded.Layers, "Zusammenfügen", "Mehrere PDFs zu einer, Reihenfolge wählbar", PdfRed) { mode = "merge" } }
-                item { ToolAction(Icons.Rounded.ContentCut, "Teilen", "Seitenbereiche oder jede Seite als eigene PDF", PdfRed) { mode = "split" } }
-                item { ToolAction(Icons.Rounded.ViewModule, "Seiten ordnen", "Verschieben, drehen, löschen", PdfRed) { mode = "pages" } }
-                item { ToolAction(Icons.Rounded.Draw, "Unterschreiben", "Unterschrift zeichnen und auf die Seite setzen", PdfRed) { mode = "sign" } }
-                item { ToolAction(Icons.Rounded.EditNote, "Formular ausfüllen", "Felder ausfüllen, ankreuzen, fixieren", PdfRed) { mode = "form" } }
-                // more PDF tools (picked 12A)
-                item { ToolAction(Icons.Rounded.Compress, "Verkleinern", "Kleinere Datei für E-Mail und Uploads", PdfRed) { mode = "compress" } }
-                item { ToolAction(Icons.Rounded.Lock, "Passwort", "Passwort setzen oder entfernen", PdfRed) { mode = "password" } }
-                item { ToolAction(Icons.Rounded.FormatListNumbered, "Seitenzahlen, Wasserzeichen", "Zahlen unten oder oben, Text wie „KOPIE“ quer über jede Seite", PdfRed) { mode = "stamp" } }
-                item { ToolAction(Icons.Rounded.Image, "PDF → Bilder", "Jede Seite als JPG oder PNG", PdfRed) { mode = "toimg" } }
-                item { ToolAction(Icons.Rounded.PictureAsPdf, "Bilder → PDF", "Fotos oder Bilder als eine PDF, eine Seite pro Bild", PdfRed) { mode = "fromimg" } }
-                item { ToolAction(Icons.Rounded.TextSnippet, "Text herausziehen", "Kopieren, teilen, als .txt speichern; Scans per Texterkennung", PdfRed) { mode = "text" } }
+                // tools in groups, look from Einstellungen › Werkzeuge › Werkzeug-Listen (picked screens 10)
+                toolList("PDF", listOf(
+                    ToolGroup("Zusammenstellen", Color(0xFFE53935), listOf(
+                        ToolItem(Icons.Rounded.Layers, "Zusammenfügen", "Mehrere PDFs zu einer, Reihenfolge wählbar") { mode = "merge" },
+                        ToolItem(Icons.Rounded.ContentCut, "Teilen", "Seitenbereiche oder jede Seite als eigene PDF") { mode = "split" },
+                        ToolItem(Icons.Rounded.ViewModule, "Seiten ordnen", "Verschieben, drehen, löschen") { mode = "pages" },
+                    )),
+                    ToolGroup("Bearbeiten", PdfRed, listOf(
+                        ToolItem(Icons.Rounded.Draw, "Unterschreiben", "Unterschrift zeichnen und auf die Seite setzen") { mode = "sign" },
+                        ToolItem(Icons.Rounded.EditNote, "Formular ausfüllen", "Felder ausfüllen, ankreuzen, fixieren") { mode = "form" },
+                        ToolItem(Icons.Rounded.FormatListNumbered, "Seitenzahlen, Wasserzeichen", "Zahlen unten oder oben, Text wie „KOPIE“ quer über jede Seite") { mode = "stamp" },
+                        ToolItem(Icons.Rounded.Lock, "Passwort", "Passwort setzen oder entfernen") { mode = "password" },
+                        ToolItem(Icons.Rounded.Compress, "Verkleinern", "Kleinere Datei für E-Mail und Uploads") { mode = "compress" },
+                    )),
+                    ToolGroup("Umwandeln", Color(0xFFB71C1C), listOf(
+                        ToolItem(Icons.Rounded.Image, "PDF → Bilder", "Jede Seite als JPG oder PNG") { mode = "toimg" },
+                        ToolItem(Icons.Rounded.PictureAsPdf, "Bilder → PDF", "Fotos oder Bilder als eine PDF, eine Seite pro Bild") { mode = "fromimg" },
+                        ToolItem(Icons.Rounded.TextSnippet, "Text herausziehen", "Kopieren, teilen, als .txt speichern; Scans per Texterkennung") { mode = "text" },
+                    )),
+                ))
                 item {
                     Text("Ergebnisse landen in Dokumente/Multi-App/PDF, das Original bleibt unverändert.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
@@ -227,7 +237,7 @@ private fun PdfSplit(nav: Nav, given: File?, onBack: () -> Unit, done: (List<Too
     }
     Scaffold(topBar = { ToolBar("PDF teilen", nav, onBack) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FileHeader(file, if (count > 0) "$count Seiten" else "", change)
+            FileHeader(file, if (count > 0) "${anz(count, "Seite")}" else "", change)
             Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(!each, { each = false }); Text("Seitenbereiche", Modifier.padding(start = 4.dp)) }
             if (!each) {
                 OutlinedTextField(text, { text = it; err = null }, label = { Text("Seiten, z. B. 1-3, 5, 8-") }, singleLine = true,
@@ -300,12 +310,12 @@ private fun PdfPages(nav: Nav, given: File?, onBack: () -> Unit, done: (List<Too
                             .onSuccess { done(listOf(it)) }.onFailure { toast(ctx, "Fehler: " + ErrorText.of(it)) }
                         busy = false
                     }
-                }) { Text("Als neue PDF speichern (${order.size} Seiten)") }
+                }) { Text("Als neue PDF speichern (${anz(order.size, "Seite")})") }
             }
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            Box(Modifier.padding(horizontal = 12.dp)) { FileHeader(file, "${thumbs.size} Seiten", change) }
+            Box(Modifier.padding(horizontal = 12.dp)) { FileHeader(file, "${anz(thumbs.size, "Seite")}", change) }
             if (loading) BusyRow("Seiten werden geladen …")
             LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

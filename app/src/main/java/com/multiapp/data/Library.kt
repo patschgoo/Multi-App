@@ -1,5 +1,7 @@
 package com.multiapp.data
 
+import com.multiapp.ui.anz
+
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
@@ -65,12 +67,16 @@ object Library {
         val docsOnAll: Boolean = false,
     )
 
-    private var file: File? = null
+    @Volatile private var file: File? = null
     private val metas = HashMap<String, Meta>()
-    var user by mutableStateOf(User())
-        private set
-    var series by mutableStateOf<List<Series>>(emptyList())
-        private set
+    private var userState by mutableStateOf(User())
+    var user: User
+        get() { ensure(); return userState }
+        private set(v) { userState = v }
+    private var seriesState by mutableStateOf<List<Series>>(emptyList())
+    var series: List<Series>
+        get() { ensure(); return seriesState }
+        private set(v) { seriesState = v }
     var scanning by mutableStateOf(false)
         private set
     var scanDone by mutableStateOf(0)
@@ -81,11 +87,14 @@ object Library {
     private var lastFiles: List<File>? = null
     private val io = Executors.newSingleThreadExecutor()
 
+    /** library.json is read the first time something needs it (not at app start), or by the preload after the first frame. */
+    private fun ensure() { if (file == null) runCatching { load(Store.app) } }
+
     @Synchronized
     fun load(ctx: Context) {
         if (file != null) return
         val f = File(ctx.filesDir, "library.json").also { file = it }
-        val o = runCatching { JSONObject(f.readText()) }.getOrNull() ?: return
+        val o = SideFiles.readObject(f, "Bibliothek", ctx) ?: return
         o.optJSONArray("meta")?.let { a ->
             for (i in 0 until a.length()) runCatching {
                 val x = a.getJSONObject(i)
@@ -271,7 +280,17 @@ object Library {
                     .put("hidden", JSONArray(u.hidden.toList())).put("docs", u.docs).put("docsList", u.docsList).put("docsOnAll", u.docsOnAll))
                 .toString()
         }
-        io.execute { runCatching { val tmp = File(f.path + ".tmp"); tmp.writeText(json); if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) } } }
+        io.execute { SideFiles.write(f, json) }
+    }
+
+    /** Reads library.json again (after a Sicherung was merged into it). */
+    @Synchronized
+    fun reload(ctx: Context) {
+        file = null
+        metas.clear()
+        lastFiles = null
+        user = User()
+        load(ctx)
     }
 
     // ------------------------------------------------------------------------------------------ reading state
@@ -326,7 +345,7 @@ object Library {
     /** Text for the optional start tile. */
     fun tileText(): String {
         val s = series.map { it to stats(it) }.filter { it.second.started && !it.second.done }.maxByOrNull { it.second.lastRead }
-            ?: return if (series.isEmpty()) "Bücher und Comics" else "${series.size} Serien und Bücher"
+            ?: return if (series.isEmpty()) "Bücher und Comics" else "${anz(series.size, "Serie")} und Bücher"
         val n = series.sumOf { x -> stats(x).let { if (it.started) it.newCount else 0 } }
         val next = s.second.next?.name?.substringBefore(" · ")?.replace("Kapitel", "Kap.") ?: s.first.title
         return next + if (n > 0) " · $n neue Kapitel" else ""

@@ -22,10 +22,16 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Werkzeuge › Aufnahmen keeps recording with the screen off -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- awake between "alarm due" and "sound plays", and during transfers to the PC -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Uhr › ⋮ › Wecker zuverlässig?: "Ausnehmen" asks Android once to leave the app awake -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Reminders on the minute -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
@@ -59,6 +65,7 @@
     </queries>
 
     <application
+        android:enableOnBackInvokedCallback="true"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -71,6 +78,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:theme="@style/Theme.MultiApp.Starting"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
             <!-- The launcher entry is one of the .Icon_* aliases below (Einstellungen › App-Symbol) -->
@@ -3140,6 +3148,32 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Photos and files from other apps (picked together 1A): one „Multi-App“ entry, then a sheet with the targets -->
+        <activity-alias
+            android:name=".ShareFiles"
+            android:exported="true"
+            android:label="Multi-App"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/*" />
+                <data android:mimeType="font/*" />
+                <data android:mimeType="model/*" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="text/calendar" />
+                <data android:mimeType="text/x-vcard" />
+                <data android:mimeType="text/vcard" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/markdown" />
+            </intent-filter>
+        </activity-alias>
+
         <activity-alias
             android:name=".ShareAsEvent"
             android:exported="true"
@@ -3168,6 +3202,24 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Autofill from the Tresor (features 21C): off until switched on in Tresor › ⋮ › „Autofill in anderen Apps“ -->
+        <service
+            android:name=".SafeAutofillService"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Multi-App Tresor"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name=".SafeAutofillActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MultiApp.ReadText" />
+
         <!-- „Vorlesen“ in the text menu of other apps; off until Einstellungen › Sprache und Vorlesen turns it on -->
         <activity
             android:name=".ReadTextActivity"
@@ -3184,17 +3236,74 @@
             </intent-filter>
         </activity>
 
+        <!-- „Ausrechnen“, „Als Aufgabe“, „In Notiz“ in the text menu of other apps (Zusammenspiel 12A); each can be
+             switched off in Einstellungen › Startseite › Im Textmenü anderer Apps -->
+        <activity
+            android:name=".TextActionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MultiApp.ReadText" />
+        <activity-alias
+            android:name=".TextCalc"
+            android:enabled="true"
+            android:exported="true"
+            android:label="Ausrechnen"
+            android:targetActivity=".TextActionActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".TextTask"
+            android:enabled="true"
+            android:exported="true"
+            android:label="Als Aufgabe"
+            android:targetActivity=".TextActionActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".TextNote"
+            android:enabled="true"
+            android:exported="true"
+            android:label="In Notiz"
+            android:targetActivity=".TextActionActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+
         <receiver
             android:name=".data.ReminderReceiver"
             android:exported="false" />
         <receiver
             android:name=".data.BootReceiver"
+            android:directBootAware="true"
             android:exported="true">
             <intent-filter>
+                <!-- before the first unlock: only the alarms (their file is readable then) -->
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+        </receiver>
+        <!-- a USB stick or SD card was put in: backup jobs set to „Wenn USB-Stick oder SD-Karte erkannt“ -->
+        <receiver
+            android:name=".data.MountReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_MOUNTED" />
+                <data android:scheme="file" />
             </intent-filter>
         </receiver>
         <receiver
@@ -3202,6 +3311,9 @@
             android:exported="false" />
         <receiver
             android:name=".data.HabitReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".data.BirthdayReceiver"
             android:exported="false" />
 
         <receiver android:name=".data.TodayWidget" android:exported="true" android:label="Heute">
@@ -3222,6 +3334,76 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_note_info" />
         </receiver>
+        <!-- Widgets of „Neue Funktionen“ 1-5 (data/MoreWidgets.kt) -->
+        <receiver android:name=".data.TaskListWidget" android:exported="true" android:label="Aufgabenliste">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tasklist_info" />
+        </receiver>
+        <receiver android:name=".data.QuickTaskWidget" android:exported="true" android:label="Aufgabe">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quicktask_info" />
+        </receiver>
+        <receiver android:name=".data.AgendaWidget" android:exported="true" android:label="Termine">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_agenda_info" />
+        </receiver>
+        <receiver android:name=".data.MonthWidget" android:exported="true" android:label="Monat">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_month_info" />
+        </receiver>
+        <receiver android:name=".data.WeekWidget" android:exported="true" android:label="Woche">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_week_info" />
+        </receiver>
+        <receiver android:name=".data.HabitWidget" android:exported="true" android:label="Gewohnheiten">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_habits_info" />
+        </receiver>
+        <receiver android:name=".data.MusicWidget" android:exported="true" android:label="Musik">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_music_info" />
+        </receiver>
+        <service
+            android:name=".data.WidgetListService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <activity
+            android:name=".screens.WidgetSetupActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MultiApp.ReadText">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <!-- „In Statusleiste anheften“ › Lösen -->
+        <receiver android:name=".data.NotePinReceiver" android:exported="false" />
+        <!-- Android Auto: browse and play the music (features 5A) -->
+        <service
+            android:name=".data.MusicBrowserService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
         <receiver android:name=".data.scan.ScanWidget" android:exported="true" android:label="Scanner">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -3232,6 +3414,7 @@
         <activity-alias
             android:name=".ClockIntents"
             android:exported="true"
+            android:permission="com.android.alarm.permission.SET_ALARM"
             android:label="Multi-App Uhr"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -3244,6 +3427,7 @@
         </activity-alias>
         <activity
             android:name=".AlarmActivity"
+            android:directBootAware="true"
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleInstance"
@@ -3253,9 +3437,11 @@
             android:theme="@style/Theme.MultiApp" />
         <receiver
             android:name=".data.ClockReceiver"
+            android:directBootAware="true"
             android:exported="false" />
         <service
             android:name=".data.RingService"
+            android:directBootAware="true"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <service
@@ -3276,6 +3462,10 @@
             android:name=".data.CopyService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".data.RecorderService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         <service
             android:name=".data.MusicService"
             android:exported="false"
@@ -3365,6 +3555,42 @@
             android:exported="true"
             android:icon="@drawable/tile_speak"
             android:label="Sprechen"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+        <!-- PC-Zugriff, WLAN-Übertragung and Timer (Zusammenspiel 10A) -->
+        <service
+            android:name=".data.FtpTile"
+            android:exported="true"
+            android:icon="@drawable/tile_pc"
+            android:label="PC-Zugriff"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service
+            android:name=".data.WebTile"
+            android:exported="true"
+            android:icon="@drawable/tile_wifi"
+            android:label="WLAN-Übertragung"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service
+            android:name=".data.TimerTile"
+            android:exported="true"
+            android:icon="@drawable/tile_timer"
+            android:label="Timer"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

@@ -1,9 +1,13 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.searchEverywhere
+import com.multiapp.ui.anz
+
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
@@ -18,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -130,6 +135,7 @@ import com.multiapp.data.Gallery
 import com.multiapp.data.ShotIndex
 import com.multiapp.data.Media
 import com.multiapp.data.Store
+import com.multiapp.data.EventPhotos
 import com.multiapp.ui.EmptyState
 import com.multiapp.ui.Mod
 import com.multiapp.ui.Nav
@@ -142,6 +148,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import androidx.compose.material.icons.rounded.SearchOff
 
 // ------------------------------------------------------------------------------------------------ system questions
 
@@ -237,8 +244,12 @@ fun GalleryScreen(
     /** null = tabs; "album:<id>", "fav", "large", "trash" */
     var view by remember { mutableStateOf<String?>(null) }
     var viewer by remember { mutableStateOf<Pair<List<Media>, Int>?>(null) }
+    // the viewer starts as a slideshow (a memory was tapped)
+    var viewerPlay by remember { mutableStateOf(false) }
+    var memOpen by remember { mutableStateOf<Int?>(null) }
     var editing by remember { mutableStateOf<Media?>(null) }
     var moveTo by remember { mutableStateOf<List<java.io.File>?>(null) }
+    var readText by remember { mutableStateOf<Media?>(null) }
     var copyTo by remember { mutableStateOf<List<java.io.File>?>(null) }
     var renaming by remember { mutableStateOf<java.io.File?>(null) }
     var renamingAlbum by remember { mutableStateOf<java.io.File?>(null) }
@@ -258,6 +269,9 @@ fun GalleryScreen(
     LaunchedEffect(Unit) {
         val a = if (embedded) null else nav.takeFor(Mod.GALERIE)
         if (a == "trash") view = "trash"
+        // from Dateien › Speicheranalyse (features 18) and from the Heute card's „Vor 1 Jahr“ (16A)
+        if (a == "similar") view = "similar"
+        if (a?.startsWith("memory:") == true) memOpen = a.removePrefix("memory:").toIntOrNull()
         if (!allowed) perm.launch(Gallery.permissions())
     }
     // New photos from the camera: load again whenever the app comes back
@@ -274,12 +288,41 @@ fun GalleryScreen(
         if (!allowed) return@LaunchedEffect
         all = withContext(Dispatchers.IO) { Gallery.load(ctx) }
     }
+    // places, text and things are read while the phone charges (features 17C)
+    LaunchedEffect(allowed) { if (allowed) withContext(Dispatchers.IO) { com.multiapp.data.PhotoMore.load(ctx); com.multiapp.data.PhotoIndex.schedule(ctx) } }
     LaunchedEffect(view, tick) {
         if (view == "trash" && allowed) trash = withContext(Dispatchers.IO) { Gallery.load(ctx, trashed = true) }
     }
     fun reload() { tick++ }
+    // photos and the calendar (picked together 15A): event names over the days, and the card after a trip
+    var tripTick by remember { mutableIntStateOf(0) }
+    var galEvents by remember { mutableStateOf<List<com.multiapp.data.Ev>>(emptyList()) }
+    LaunchedEffect(all, prefs.evPhotos, Store.calVersion) {
+        val list = all
+        galEvents = if (!prefs.evPhotos || list.isNullOrEmpty()) emptyList() else withContext(Dispatchers.IO) {
+            val today = LocalDate.now()
+            val oldest = millisToDate(list.minOf { it.time }).let { if (it.isBefore(today.minusYears(3))) today.minusYears(3) else it }
+            runCatching { com.multiapp.data.CalendarRepo.events(ctx, oldest, today.plusDays(1)) }.getOrDefault(emptyList())
+        }
+    }
+    val evDays = remember(galEvents) { EventPhotos.dayTitles(galEvents) }
+    val trips = remember(galEvents, all, tripTick) {
+        if (galEvents.isEmpty()) emptyList() else EventPhotos.finishedTrips(galEvents, all.orEmpty(), dismissed = EventPhotos.dismissed(ctx))
+    }
 
     val base = remember(all) { all.orEmpty().let { l -> if (onlyVideo == null) l else l.filter { it.video == onlyVideo } } }
+    // „Vor 1 Jahr / 3 Jahren“ (features 16A)
+    val memories = remember(all, com.multiapp.ui.DayTick.day, com.multiapp.data.PhotoMore.settings.memGallery) {
+        if (embedded || !com.multiapp.data.PhotoMore.settings.memGallery) emptyList()
+        else com.multiapp.data.PhotoMore.memories(all.orEmpty().filter { it.folder !in prefs.galHidden }, com.multiapp.ui.DayTick.day)
+    }
+    LaunchedEffect(memOpen, all) {
+        val y = memOpen ?: return@LaunchedEffect
+        val l = all ?: return@LaunchedEffect
+        memOpen = null
+        com.multiapp.data.PhotoMore.memories(l.filter { it.folder !in prefs.galHidden }, com.multiapp.ui.DayTick.day).firstOrNull { it.years == y }
+            ?.let { m -> viewerPlay = true; viewer = m.items to 0 }
+    }
     val visible = remember(base, prefs.galHidden) { base.filter { it.folder !in prefs.galHidden } }
     val albums = remember(visible, prefs.galSort) { Gallery.albums(visible, prefs.galSort) }
     val shownAll: List<Media> = remember(view, visible, base, filter, trash, prefs.galFav, prefs.galVideoRow) {
@@ -323,9 +366,9 @@ fun GalleryScreen(
         runner.run("trash", { Gallery.trash(ctx, items) }) { d ->
             if (d.ok > 0) { sel = emptySet(); reload(); after() }
             // the app's own Papierkorb: „Rückgängig“ like everywhere (picked 9A, after the same question as Dokumente)
-            if (inApp && d.ok > 0) com.multiapp.ui.Undo.show(if (d.ok == 1) "In den Papierkorb gelegt" else "${d.ok} Elemente in den Papierkorb gelegt") {
+            if (inApp && d.ok > 0) com.multiapp.ui.Undo.show(if (d.ok == 1) "In den Papierkorb gelegt" else "${anz(d.ok, "Element")} in den Papierkorb gelegt") {
                 scope.launch { withContext(Dispatchers.IO) { com.multiapp.data.FileTrash.restorePaths(ctx, paths) }; Gallery.version++; reload() }
-            } else report(d, if (d.ok == 1) "In den Papierkorb gelegt" else "${d.ok} Elemente in den Papierkorb gelegt")
+            } else report(d, if (d.ok == 1) "In den Papierkorb gelegt" else "${anz(d.ok, "Element")} in den Papierkorb gelegt")
         }
     }
     /** The viewer's bin button asks first too (the same question as the grid). */
@@ -339,7 +382,23 @@ fun GalleryScreen(
     val chipOn = filter != 0 && view == null && tab == 0
     BackHandler(enabled = chipOn && find == null && sel.isEmpty()) { filter = 0 }
     BackHandler(enabled = shotApp != null && find == null && sel.isEmpty()) { shotApp = null }
-    val found = remember(find, visible) { find?.trim()?.takeIf { it.isNotEmpty() }?.let { q -> visible.filter { it.name.contains(q, true) || it.bucket.contains(q, true) } } }
+    // search by name and album, place, date, text and things in photos (features 17C)
+    var findKind by remember { mutableStateOf<com.multiapp.data.PhotoMore.Kind?>(null) }
+    var findPick by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(find) { findKind = null; findPick = null }
+    val hits by produceState<List<com.multiapp.data.PhotoMore.Hit>?>(null, find, visible, com.multiapp.data.PhotoIndex.version) {
+        val q = find?.trim()?.takeIf { it.isNotEmpty() }
+        value = if (q == null) null else withContext(Dispatchers.Default) {
+            kotlinx.coroutines.delay(150)
+            runCatching { com.multiapp.data.PhotoMore.search(ctx, q, visible) }.getOrDefault(emptyList())
+        }
+    }
+    val found = remember(hits, findKind, findPick) {
+        hits?.let { h ->
+            val pickHit = findPick?.let { h.getOrNull(it) }
+            (pickHit?.let { listOf(it) } ?: h.filter { findKind == null || it.kind == findKind }).flatMap { it.items }.distinctBy { it.id }.sortedByDescending { it.time }
+        }
+    }
 
     val title = when {
         view == "trash" -> "Papierkorb"
@@ -349,6 +408,11 @@ fun GalleryScreen(
         else -> embedTitle ?: Mod.GALERIE.title
     }
 
+    // „Ähnliche Fotos“ and „Unscharfe Fotos“ (features 18 A+B)
+    if (view == "similar") {
+        SimilarPhotos(visible.filter { !it.video }, onBack = { view = null }, onTrash = { items, after -> toTrash(items, after) })
+        return
+    }
     // the Galerie's part of the one Papierkorb: only photos and videos (picked 1C), plus what is still in Android's own bin
     if (view == "trash") {
         FileBin(BinScope.GALLERY, onBack = { view = null }, legacy = trash.orEmpty(), onLegacy = { ms, back ->
@@ -381,6 +445,8 @@ fun GalleryScreen(
                             else toast(ctx, "Collage konnte nicht erstellt werden")
                         }
                     },
+                    // picked together 3A: the text in one photo or screenshot
+                    com.multiapp.ui.SelAction(Icons.Rounded.TextFields, "Text lesen", enabled = selected.size == 1 && photos == 1, key = "ocr") { readText = selected[0] },
                     com.multiapp.ui.SelAction(Icons.Rounded.PictureAsPdf, "Als PDF", enabled = vids == 0 && photos > 0, key = "pdf") {
                         scope.launch {
                             toast(ctx, "PDF wird vorbereitet")
@@ -406,7 +472,7 @@ fun GalleryScreen(
                         val paths = selected.mapNotNull { it.path.takeIf { p -> p.isNotBlank() } }
                         if (paths.isNotEmpty()) { sel = emptySet(); nav.jump(Mod.TRESOR, "add:" + paths.joinToString("\n")) }
                     },
-                ), title = if (selected.size == 1) selected[0].name else "${selected.size} Elemente", kind = "gal:$kind")
+                ), title = if (selected.size == 1) selected[0].name else "${anz(selected.size, "Element")}", kind = "gal:$kind")
             }
         },
         topBar = {
@@ -428,7 +494,7 @@ fun GalleryScreen(
                                 runner.run("restore", { Gallery.restore(ctx, selected) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "Elemente aus dem Papierkorb wiederhergestellt.") }
                             }) { Icon(Icons.Rounded.Restore, "Wiederherstellen") }
                             IconButton(onClick = {
-                                confirm = "${selected.size} Elemente endgültig löschen? Das kann nicht rückgängig gemacht werden." to {
+                                confirm = "${anz(selected.size, "Element")} endgültig löschen? Das kann nicht rückgängig gemacht werden." to {
                                     runner.run("delete", { Gallery.deleteForever(ctx, selected) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "Elemente wurden gelöscht.") }
                                 }
                             }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
@@ -438,12 +504,13 @@ fun GalleryScreen(
                         com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); sel = shown.map { it.id }.toSet() - sel }
                     })
             } else TopAppBar(
+                colors = com.multiapp.ui.barColors(),
                 title = { com.multiapp.ui.TitleText(title) },
                 navigationIcon = { IconButton(onClick = { if (find != null) find = null else if (view != null) view = null else if (chipOn) filter = 0 else (onBack ?: { nav.back() })() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 actions = {
                     if (find == null && view == null && allowed) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                     if (inTrash && trash.orEmpty().isNotEmpty()) TextButton(onClick = {
-                        confirm = "Papierkorb leeren? Alle ${trash.orEmpty().size} Elemente werden endgültig gelöscht." to {
+                        confirm = "Papierkorb leeren? Alle ${anz(trash.orEmpty().size, "Element")} werden endgültig gelöscht." to {
                             runner.run("empty", { Gallery.deleteForever(ctx, trash.orEmpty()) }) { d -> if (d.ok > 0) reload(); report(d, "Papierkorb wurde geleert") }
                         }
                     }) { Text("Leeren") }
@@ -455,7 +522,7 @@ fun GalleryScreen(
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Ordner ausblenden") }, onClick = { menu = false; Gallery.setHidden(m.folder, true); view = null })
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Ordner in den Papierkorb") }, onClick = {
                                     menu = false
-                                    confirm = "Alle ${shown.size} Elemente von „${m.bucket}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(shown) { view = null } }
+                                    confirm = "Alle ${anz(shown.size, "Element")} von „${m.bucket}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(shown) { view = null } }
                                 })
                             }
                             if (tab == 0 || view != null) {
@@ -463,6 +530,9 @@ fun GalleryScreen(
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ZoomOut, null) }, text = { Text("Kleinere Vorschau") }, enabled = prefs.galCols < 6, onClick = { menu = false; Store.prefs = prefs.copy(galCols = prefs.galCols + 1); Store.save() })
                             }
                             if (tab == 1 && view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.SwapVert, null) }, text = { Text("Alben sortieren") }, onClick = { menu = false; sortDialog = true })
+                            if (view == null && (com.multiapp.data.PhotoMore.settings.similar || com.multiapp.data.PhotoMore.settings.blurry))
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Dashboard, null) },
+                                    text = { Text(if (com.multiapp.data.PhotoMore.settings.similar) "Ähnliche Fotos" else "Unscharfe Fotos") }, onClick = { menu = false; view = "similar" })
                             if (view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Papierkorb") }, onClick = { menu = false; view = "trash" })
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Tune, null) }, text = { Text("Ordneroptionen") }, onClick = { menu = false; foldersDialog = true })
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Settings, null) }, text = { Text("Galerie-Einstellungen") }, onClick = { menu = false; settingsDialog = true })
@@ -478,14 +548,22 @@ fun GalleryScreen(
         Column(Modifier.padding(pad).fillMaxSize()) {
             CopyProgress()
             find?.let { q ->
-                com.multiapp.ui.SearchField(q, { find = it }, "Name oder Album suchen", onClose = { find = null })
+                com.multiapp.ui.SearchField(q, { find = it }, "Name, Ort, Datum, Text oder Ding", onClose = { find = null })
             }
             if (allowed) PartialMediaBanner()
             when {
                 found != null && allowed && all != null -> {
-                    if (found.isEmpty()) Text("Nichts gefunden.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else MediaGrid(found, prefs.galCols, headers = true, sel, badge = { null },
-                        onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }) { i -> viewer = found to i }
+                    if (found.isEmpty()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „${find.orEmpty().trim()}“",
+                        "Gesucht wird in Namen und Alben, nach Datum („Mai 2024“, „Sommer 2023“) und, sobald das Handy beim Aufladen die Fotos gelesen hat, nach Orten, Text und Dingen.", size = com.multiapp.ui.EmptySize.SEARCH,
+                        onSearchAll = find?.trim()?.takeIf { it.isNotEmpty() }?.let { w -> { nav.searchEverywhere(w) } })
+                    else {
+                        val h = hits.orEmpty()
+                        MediaGrid(found, prefs.galCols, headers = true, sel, badge = { null },
+                            onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() },
+                            head = if (h.size > 1 || h.any { it.kind != com.multiapp.data.PhotoMore.Kind.NAME }) { {
+                                PhotoSearchHead(h, findKind, { findKind = it }, findPick, { findPick = it })
+                            } } else null) { i -> viewer = found to i }
+                    }
                 }
                 !allowed -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Zugriff auf Fotos und Videos", "Erlaube Multi-App den Zugriff, um deine Fotos und Videos ansehen zu können. Alles bleibt auf dem Handy.")
@@ -522,8 +600,12 @@ fun GalleryScreen(
                     TabRow(tab) {
                         Tab(tab == 0, { tab = 0; sel = emptySet(); if (!embedded) rememberTab(0) }, text = { Text("Fotos") })
                         Tab(tab == 1, { tab = 1; sel = emptySet(); if (!embedded) rememberTab(1) }, text = { Text("Alben") })
+                        // Personen, Tiere, Dinge as circles (17 follow-up C)
+                        if (!embedded && onlyVideo == null) Tab(tab == 2, { tab = 2; sel = emptySet(); rememberTab(2) }, text = { Text("Entdecken") })
                     }
-                    if (tab == 0) {
+                    if (tab == 2 && !embedded && onlyVideo == null) {
+                        DiscoverTab(remember(base, prefs.galHidden) { base.filter { it.folder !in prefs.galHidden } }) { list, i -> viewerPlay = false; viewer = list to i }
+                    } else if (tab == 0) {
                         // the chip row slides away while scrolling down and comes back as soon as you scroll up
                         val hide = com.multiapp.ui.rememberHideOnScroll()
                         com.multiapp.ui.ScrollAway(hide) {
@@ -537,25 +619,55 @@ fun GalleryScreen(
                         }
                         val vids = remember(visible) { visible.filter { it.video } }
                         // the video row is part of the grid, so it scrolls with it
-                        val head: (@Composable () -> Unit)? = if (onlyVideo == null && filter == 0 && prefs.galVideoRow && vids.isNotEmpty()) { { Column { VideoRow(vids) { i -> viewer = vids to i } } } } else null
+                        val showVids = onlyVideo == null && filter == 0 && prefs.galVideoRow && vids.isNotEmpty()
+                        // a trip that just ended (picked together 15A): make an album or a collage of its photos
+                        val trip = if (onlyVideo == null && filter == 0) trips.firstOrNull() else null
+                        val mems = if (onlyVideo == null && filter == 0) memories else emptyList()
+                        val head: (@Composable () -> Unit)? = if (showVids || trip != null || mems.isNotEmpty()) { {
+                            Column {
+                                if (mems.isNotEmpty()) MemoryRow(mems, galEvents) { m -> viewerPlay = true; viewer = m.items to 0 }
+                                if (trip != null) TripCard(trip,
+                                    onAlbum = {
+                                        val items = trip.photos
+                                        runner.run("move", { Gallery.move(ctx, items, Gallery.newAlbumPath(trip.ev.title)) }) { d ->
+                                            if (d.ok > 0) { EventPhotos.dismiss(ctx, trip.key); tripTick++; reload() }
+                                            report(d, "Album „${trip.ev.title.trim()}“ mit ${anz(d.ok, "Element")} erstellt.")
+                                        }
+                                    },
+                                    onCollage = {
+                                        scope.launch {
+                                            val pics = trip.photos.filter { !it.video }
+                                            val pick = if (pics.size <= 9) pics else (0 until 9).map { pics[it * (pics.size - 1) / 8] }
+                                            val uri = withContext(Dispatchers.IO) { Gallery.collage(ctx, pick) }
+                                            if (uri != null) { reload(); snackbar.showSnackbar("Collage im Ordner „Collagen“ gespeichert") }
+                                            else toast(ctx, "Collage konnte nicht erstellt werden")
+                                        }
+                                    },
+                                    onClose = { EventPhotos.dismiss(ctx, trip.key); tripTick++ })
+                                if (showVids) VideoRow(vids) { i -> viewer = vids to i }
+                            }
+                        } } else null
                         Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
                         if (shown.isEmpty()) EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Noch nichts hier", if (filter == 0 && onlyVideo == null) "Nimm ein Foto auf. Fotos und Videos werden hier angezeigt." else "Für diesen Filter gibt es nichts.")
                         else MediaGrid(shown, prefs.galCols, headers = true, sel, badge = { null },
-                            onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }, head = head) { i -> viewer = shown to i }
+                            onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }, head = head, dayLabel = { evDays[it] }) { i -> viewer = shown to i }
                         }
                     } else AlbumsTab(albums, base, onOpen = { view = it }, onHide = { Gallery.setHidden(it.folder, true) },
                         onRename = { renamingAlbum = java.io.File(it.folder) },
-                        onTrash = { a -> confirm = "Alle ${a.count} Elemente von „${a.name}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(a.items) } })
+                        onTrash = { a -> confirm = "Alle ${anz(a.count, "Element")} von „${a.name}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(a.items) } })
                 }
             }
         }
     }
 
+    readText?.let { m -> PhotoTextSheet({ Gallery.decode(ctx, m.uri, 2400) }, nav) { readText = null; sel = emptySet() } }
     viewer?.let { (list, start) ->
         GalleryViewer(list, start,
             onEdit = { m -> editing = m },
             onTrash = { m -> viewerAsk = m },
-        ) { viewer = null }
+            nav = nav,
+            autoPlay = viewerPlay,
+        ) { viewer = null; viewerPlay = false }
         viewerAsk?.let { m ->
             com.multiapp.ui.TrashAskDialog(1, { viewerAsk = null }) {
                 viewerAsk = null
@@ -584,27 +696,15 @@ fun GalleryScreen(
         AlbumPickerDialog(albums, if (move) "In Album verschieben" else "In Album kopieren", onDismiss = { pickAlbum = null }) { rel ->
             pickAlbum = null
             val items = selected
-            if (move) runner.run("move", { Gallery.move(ctx, items, rel) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "${d.ok} Elemente verschoben.") }
-            else runner.run("copy", { Gallery.copy(ctx, items, rel) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "${d.ok} Elemente kopiert.") }
+            if (move) runner.run("move", { Gallery.move(ctx, items, rel) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "${anz(d.ok, "Element")} verschoben.") }
+            else runner.run("copy", { Gallery.copy(ctx, items, rel) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "${anz(d.ok, "Element")} kopiert.") }
         }
     }
     if (foldersDialog) HiddenFoldersDialog(Gallery.albums(all.orEmpty(), 1)) { foldersDialog = false }
     if (settingsDialog) GallerySettingsDialog { settingsDialog = false }
-    if (sortDialog) AlertDialog(
-        onDismissRequest = { sortDialog = false },
-        title = { Text("Alben sortieren") },
-        text = {
-            Column {
-                listOf("Zuletzt geändert", "Name (A–Z)", "Name (Z–A)", "Größe", "Anzahl").forEachIndexed { i, s ->
-                    Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { Store.prefs = Store.prefs.copy(galSort = i); Store.save(); sortDialog = false },
-                        verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(prefs.galSort == i, null); Spacer(Modifier.width(8.dp)); Text(s)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { sortDialog = false }) { Text("Fertig") } },
-    )
+    if (sortDialog) com.multiapp.ui.ChoiceSheet("Alben sortieren",
+        listOf("Zuletzt geändert", "Name (A–Z)", "Name (Z–A)", "Größe", "Anzahl").mapIndexed { i, l -> com.multiapp.ui.Choice(i, l) },
+        prefs.galSort, onDismiss = { sortDialog = false }) { i -> Store.prefs = Store.prefs.copy(galSort = i); Store.save() }
     if (askTrash) com.multiapp.ui.TrashAskDialog(selected.size, { askTrash = false }) { askTrash = false; toTrash(selected) }
     confirm?.let { (text, action) ->
         com.multiapp.ui.ConfirmDialog("Sicher?", text, "Ja", { confirm = null }) { confirm = null; action() }
@@ -628,6 +728,24 @@ private fun dayTitle(d: LocalDate): String {
     }
 }
 
+/** „Urlaub Kroatien ist vorbei · 214 Fotos“ with Album erstellen / Collage (picked together 15A). */
+@Composable
+private fun TripCard(t: EventPhotos.Trip, onAlbum: () -> Unit, onCollage: () -> Unit, onClose: () -> Unit) {
+    androidx.compose.material3.Surface(shape = rs(16), color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${t.ev.title.trim()} ist vorbei · ${anz(t.photos.size, "Foto")}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                androidx.compose.material3.IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Ausblenden") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.FilledTonalButton(onClick = onAlbum) { Text("Album erstellen") }
+                if (t.photos.count { !it.video } >= 2) androidx.compose.material3.OutlinedButton(onClick = onCollage) { Text("Collage") }
+            }
+        }
+    }
+}
+
 /**
  * Photos in a grid, by day with a heading when [headers]. Tap opens, long press starts choosing;
  * while choosing a tap adds or removes, and a tap on a day's heading takes the whole day.
@@ -639,6 +757,8 @@ fun MediaGrid(
     badge: (Media) -> String?,
     onToggle: (List<Long>, Boolean) -> Unit,
     head: (@Composable () -> Unit)? = null,
+    /** the name of that day's event next to the date (picked together 15A) */
+    dayLabel: (LocalDate) -> String? = { null },
     onOpen: (Int) -> Unit,
 ) {
     val cells = remember(items, headers) {
@@ -685,7 +805,9 @@ fun MediaGrid(
                     val allIn = choosing && c.ids.all { it in sel }
                     Row(Modifier.fillMaxWidth().clip(rs(8)).clickable(enabled = choosing) { onToggle(c.ids, !allIn) }
                         .padding(start = 10.dp, end = 6.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(dayTitle(c.day), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        val evName = dayLabel(c.day)
+                        Text(if (evName == null) dayTitle(c.day) else dayTitle(c.day) + " · " + evName, style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         if (choosing) Icon(if (allIn) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                             if (allIn) "Tag abwählen" else "Ganzen Tag auswählen", tint = if (allIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                     }
@@ -709,9 +831,11 @@ fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badg
     val bmp by produceState<Bitmap?>(Gallery.cachedThumb(m, px), m.id, m.time, px) {
         if (value == null) value = withContext(Dispatchers.IO) { Gallery.thumb(ctx, m, px) }
     }
-    Box(modifier.clip(rs(corner)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+    // grey box of the final size while loading, then the picture fades in (picked 7A)
+    val fade by androidx.compose.animation.core.animateFloatAsState(if (bmp != null) 1f else 0f, androidx.compose.animation.core.tween(150), label = "thumb")
+    Box(modifier.clip(rs(corner)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         val pad = if (selected == true) 10.dp else 0.dp
-        bmp?.let { Image(it.asImageBitmap(), m.name, Modifier.fillMaxSize().padding(pad).clip(rs(if (selected == true) 10 else corner)), contentScale = ContentScale.Crop) }
+        bmp?.let { Image(it.asImageBitmap(), m.name, Modifier.fillMaxSize().padding(pad).clip(rs(if (selected == true) 10 else corner)).graphicsLayer { alpha = fade }, contentScale = ContentScale.Crop) }
         if (m.id >= 0 && Gallery.isFav(m)) Icon(Icons.Rounded.Star, "Favorit", tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).size(16.dp))
         // bottom right: size or days left, then the video length (top right is the selection circle, like every grid)
         Column(Modifier.align(Alignment.BottomEnd).padding(4.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -764,7 +888,7 @@ private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) ->
                     }
                 }
                 Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp))
-                Text(if (a.count == 1) "1 Element" else "${a.count} Elemente", style = MaterialTheme.typography.bodySmall,
+                Text(if (a.count == 1) "1 Element" else "${anz(a.count, "Element")}", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp))
             }
         }
@@ -805,7 +929,7 @@ private fun AlbumsStyled(arr: com.multiapp.data.AlbumsArrangement, albums: List<
                 Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 6.dp)) {
                     Text(a.name, color = Color.White, style = if (wide) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(if (a.count == 1) "1 Element" else "${a.count} Elemente", color = Color.White.copy(alpha = 0.8f),
+                    Text(if (a.count == 1) "1 Element" else "${anz(a.count, "Element")}", color = Color.White.copy(alpha = 0.8f),
                         style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
                 if (!a.folder.startsWith(primary)) Icon(Icons.Rounded.SdCard, "Ordner ist auf SD-Karte oder USB-Stick", tint = Color.White,
@@ -909,6 +1033,17 @@ private fun HiddenFoldersDialog(albums: List<Album>, onDismiss: () -> Unit) {
 /** Standard gallery for the camera, and asking less when trashing or moving. */
 @Composable
 fun GallerySettingsDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Galerie-Einstellungen") },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) { GallerySettingsContent() } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },
+    )
+}
+
+/** The Galerie settings, also in Einstellungen › Galerie (re-check 17A). Doesn't scroll by itself. */
+@Composable
+fun GallerySettingsContent() {
     val ctx = LocalContext.current
     var manage by remember { mutableStateOf(Gallery.canManageMedia(ctx)) }
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -917,50 +1052,55 @@ fun GallerySettingsDialog(onDismiss: () -> Unit) {
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Galerie-Einstellungen") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Beim Öffnen zeigen", style = MaterialTheme.typography.titleSmall)
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Fotos", "Alben", "Zuletzt").forEachIndexed { i, t ->
-                        FilterChip(Store.prefs.galStart == i, { Store.prefs = Store.prefs.copy(galStart = i); Store.save() },
-                            { Text(t, maxLines = 1) }, modifier = Modifier.weight(1f))
-                    }
-                }
-                Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { Store.prefs = Store.prefs.copy(galVideoRow = !Store.prefs.galVideoRow); Store.save() }
-                    .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Videos als Reihe oben", style = MaterialTheme.typography.titleSmall)
-                        Text("Unter „Alle“ stehen die Videos in einer Reihe mit großen Vorschauen, darunter die Fotos nach Tagen.", style = MaterialTheme.typography.bodySmall)
-                    }
-                    androidx.compose.material3.Switch(Store.prefs.galVideoRow, { Store.prefs = Store.prefs.copy(galVideoRow = it); Store.save() })
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("Als Standard-Galerie", style = MaterialTheme.typography.titleSmall)
-                Text("Öffne die Kamera, tippe auf das kleine Vorschaubild und wähle „Multi-App Galerie“ und dann „Immer“. " +
-                    "Fotos und Videos aus anderen Apps öffnen sich dann auch hier. Ob das geht, entscheidet die Kamera-App: " +
-                    "Die Samsung-Kamera öffnet zum Beispiel immer die Samsung-Galerie.", style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = {
-                    runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
-                        .onFailure { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } }
-                }) { Text("Standard-Apps von Android öffnen") }
-                if (android.os.Build.VERSION.SDK_INT >= 31) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("Ohne Nachfrage löschen und verschieben", style = MaterialTheme.typography.titleSmall)
-                    Text(if (manage || Gallery.mayWrite(ctx)) "An: Android fragt nicht bei jedem Papierkorb oder Verschieben nach."
-                        else "Android fragt bei jedem Papierkorb und Verschieben nach. Mit „Medien verwalten“ fällt die Frage weg.",
-                        style = MaterialTheme.typography.bodySmall)
-                    if (!manage && !Gallery.mayWrite(ctx)) TextButton(onClick = { Gallery.manageMediaIntent(ctx)?.let { runCatching { ctx.startActivity(it) } } }) { Text("„Medien verwalten“ erlauben") }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("Alles bleibt offline auf dem Handy. Die Galerie nutzt den Papierkorb von Android: Gelöschtes bleibt 30 Tage.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column {
+        Text("Beim Öffnen zeigen", style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Fotos", "Alben", "Zuletzt").forEachIndexed { i, t ->
+                FilterChip(Store.prefs.galStart == i, { Store.prefs = Store.prefs.copy(galStart = i); Store.save() },
+                    { Text(t, maxLines = 1) }, modifier = Modifier.weight(1f))
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },
-    )
+        }
+        Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { Store.prefs = Store.prefs.copy(galVideoRow = !Store.prefs.galVideoRow); Store.save() }
+            .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Videos als Reihe oben", style = MaterialTheme.typography.titleSmall)
+                Text("Unter „Alle“ stehen die Videos in einer Reihe mit großen Vorschauen, darunter die Fotos nach Tagen.", style = MaterialTheme.typography.bodySmall)
+            }
+            androidx.compose.material3.Switch(Store.prefs.galVideoRow, { Store.prefs = Store.prefs.copy(galVideoRow = it); Store.save() })
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Betrachter", style = MaterialTheme.typography.titleSmall)
+        Text("Fotostreifen: kleine Vorschauen über den Knöpfen. Positionslinie: nur eine dünne Linie unten. Nach unten ziehen schließt bei beiden.", style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Fotostreifen", "Positionslinie").forEachIndexed { i, t ->
+                FilterChip(Store.prefs.viewerStyle == i, { Store.prefs = Store.prefs.copy(viewerStyle = i); Store.save() },
+                    { Text(t, maxLines = 1) }, modifier = Modifier.weight(1f))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        // features 16A, 17C, 18 A+B
+        PhotoMorePrefs()
+        Spacer(Modifier.height(8.dp))
+        Text("Als Standard-Galerie", style = MaterialTheme.typography.titleSmall)
+        Text("Öffne die Kamera, tippe auf das kleine Vorschaubild und wähle „Multi-App Galerie“ und dann „Immer“. " +
+            "Fotos und Videos aus anderen Apps öffnen sich dann auch hier. Ob das geht, entscheidet die Kamera-App: " +
+            "Die Samsung-Kamera öffnet zum Beispiel immer die Samsung-Galerie.", style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = {
+            runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+                .onFailure { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } }
+        }) { Text("Standard-Apps von Android öffnen") }
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            Spacer(Modifier.height(8.dp))
+            Text("Ohne Nachfrage löschen und verschieben", style = MaterialTheme.typography.titleSmall)
+            Text(if (manage || Gallery.mayWrite(ctx)) "An: Android fragt nicht bei jedem Papierkorb oder Verschieben nach."
+                else "Android fragt bei jedem Papierkorb und Verschieben nach. Mit „Medien verwalten“ fällt die Frage weg.",
+                style = MaterialTheme.typography.bodySmall)
+            if (!manage && !Gallery.mayWrite(ctx)) TextButton(onClick = { Gallery.manageMediaIntent(ctx)?.let { runCatching { ctx.startActivity(it) } } }) { Text("„Medien verwalten“ erlauben") }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Alles bleibt offline auf dem Handy. Die Galerie nutzt den Papierkorb von Android: Gelöschtes bleibt 30 Tage.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** Keeps the last tab for "Beim Öffnen zeigen: Zuletzt". */

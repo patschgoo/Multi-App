@@ -1,15 +1,21 @@
 package com.multiapp.data
 
+import com.multiapp.data.NotifLook.look
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.multiapp.data.net.RFile
 import com.multiapp.data.net.Remote
 import com.multiapp.data.net.Secret
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +55,10 @@ data class BackupJob(
     /** 0 = nur von Hand, 1 = täglich, 2 = wöchentlich */
     val schedule: Int = 0,
     val wifiOnly: Boolean = true,
+    /** automatic runs only while the phone is charging */
+    val chargeOnly: Boolean = false,
+    /** also runs when a USB stick or SD card is put in (picked 4A), for a target on that stick or any other */
+    val onUsb: Boolean = false,
     /** sealed password for the app data (Keystore), empty = none */
     val pw: String = "",
     val lastRun: Long = 0,
@@ -59,7 +69,7 @@ data class BackupJob(
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("app", appData)
         .put("folders", JSONArray(folders)).put("target", target.name).put("uri", uri).put("where", where)
-        .put("server", serverId).put("path", path).put("schedule", schedule).put("wifi", wifiOnly).put("pw", pw)
+        .put("server", serverId).put("path", path).put("schedule", schedule).put("wifi", wifiOnly).put("charge", chargeOnly).put("usb", onUsb).put("pw", pw)
         .put("lastRun", lastRun).put("lastOk", lastOk).put("lastResult", lastResult)
 
     companion object {
@@ -68,7 +78,7 @@ data class BackupJob(
             folders = o.optJSONArray("folders")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
             target = runCatching { Target.valueOf(o.optString("target")) }.getOrDefault(Target.FILE),
             uri = o.optString("uri"), where = o.optString("where"), serverId = o.optLong("server"), path = o.optString("path"),
-            schedule = o.optInt("schedule"), wifiOnly = o.optBoolean("wifi", true), pw = o.optString("pw"),
+            schedule = o.optInt("schedule"), wifiOnly = o.optBoolean("wifi", true), chargeOnly = o.optBoolean("charge", false), onUsb = o.optBoolean("usb", false), pw = o.optString("pw"),
             lastRun = o.optLong("lastRun"), lastOk = o.optBoolean("lastOk", true), lastResult = o.optString("lastResult"),
         )
     }
@@ -114,6 +124,7 @@ object CloudBackup {
                         lastResult = res.fold({ it }, { ErrorText.of(it) }))
                     Store.save()
                 }
+                if (res?.isSuccess == true) HomeExtras.backedUp(ctx)
             }
         }
         return r ?: Result.failure(IllegalStateException(CANCELLED))
@@ -139,9 +150,14 @@ object CloudBackup {
             f
         }
         try {
-            val out = Backup.openTruncating(ctx, Uri.parse(job.uri))
+            val target = Uri.parse(job.uri)
+            val out = Backup.openTruncating(ctx, target)
                 ?: throw IllegalStateException("Ziel-Datei nicht erreichbar. Bitte neu auswählen.")
             out.use { o -> tmp.inputStream().use { it.copyTo(o) } }
+            // p17 4A: a single picked file can't get a second file next to it, so at least the size is checked
+            val got = sizeOf(ctx, target)
+            if (got != null && got > 0 && got != tmp.length())
+                throw IllegalStateException("Hochladen unvollständig ($got von ${tmp.length()} Bytes). Bitte erneut sichern; ein Ziel-Ordner behält zusätzlich die vorige Sicherung.")
         } finally { tmp.delete() }
         if (job.folders.isEmpty()) return "App-Daten gesichert (${Backup.summary(pw)})"
         return listOfNotNull(if (job.appData) "App-Daten" else null, "$files Dateien").joinToString(" + ") + " gesichert"
@@ -159,6 +175,7 @@ object CloudBackup {
     }
 
     private fun toTree(ctx: Context, job: BackupJob, pw: String?): String {
+        var swapNote = ""
         val root = DocumentFile.fromTreeUri(ctx, Uri.parse(job.uri))?.takeIf { it.canWrite() }
             ?: throw IllegalStateException("Ziel-Ordner nicht erreichbar. Bitte neu auswählen.")
         fun write(dir: DocumentFile, name: String, mime: String, block: (OutputStream) -> Unit) {
@@ -168,14 +185,7 @@ object CloudBackup {
         if (job.appData) {
             // New backup built and checked first, written next to the old one, and only then put in its place.
             val tmp = Backup.build(ctx, pw)
-            try {
-                val neu = "Multi-App-Sicherung-neu.zip"
-                root.findFile(neu)?.delete()
-                val nf = root.createFile("application/zip", neu) ?: throw IllegalStateException("$neu konnte nicht angelegt werden")
-                (Backup.openTruncating(ctx, nf.uri) ?: throw IllegalStateException("$neu nicht schreibbar")).use { o -> tmp.inputStream().use { it.copyTo(o) } }
-                val old = root.findFile(Backup.NESTED)
-                if (old == null || old.delete()) nf.renameTo(Backup.NESTED)
-            } finally { tmp.delete() }
+            try { swapNote = putTree(ctx, root, tmp) } finally { tmp.delete() }
         }
         var copied = 0; var same = 0
         job.folders.forEach { path ->
@@ -198,10 +208,11 @@ object CloudBackup {
                 ?: throw IllegalStateException("Ordner ${src.name} konnte nicht angelegt werden")
             mirror(src, top)
         }
-        return result(job, copied, same)
+        return result(job, copied, same) + swapNote
     }
 
     private fun toServer(ctx: Context, job: BackupJob, pw: String?): String {
+        var swapNote = ""
         val conf = Store.servers.firstOrNull { it.id == job.serverId } ?: throw IllegalStateException("Server wurde gelöscht")
         // The server key is checked before the password is sent; a server never opened before is learned and kept
         val (remote, learned) = Remote.open(conf, Secret.open(conf.pass), acceptNew = true)
@@ -216,7 +227,7 @@ object CloudBackup {
             if (job.appData) {
                 // Built and checked before anything is sent.
                 val tmp = Backup.build(ctx, pw)
-                try { tmp.inputStream().use { r.upload(it, Remote.join(base, Backup.NESTED)) {} } } finally { tmp.delete() }
+                try { swapNote = putServer(r, base, tmp) } finally { tmp.delete() }
             }
             job.folders.forEach { path ->
                 val src = File(path)
@@ -237,7 +248,68 @@ object CloudBackup {
                 mirror(src, Remote.join(base, src.name))
             }
         }
-        return result(job, copied, same)
+        return result(job, copied, same) + swapNote
+    }
+
+    // ---- p17 4A: the last good backup is never written over ----
+    /** Name of the new backup while it is being uploaded. */
+    const val NEW_NAME = "Multi-App-Sicherung.neu.zip"
+    /** The backup before the last one, kept at the target. */
+    const val PREV_NAME = "Multi-App-Sicherung.vorher.zip"
+
+    private fun sizeOf(ctx: Context, uri: Uri): Long? = runCatching {
+        ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+        }
+    }.getOrNull()
+
+    /**
+     * Folder target: uploads as [NEW_NAME], checks the size, keeps the current one as [PREV_NAME] and renames the new
+     * one into place. Where the provider can't rename, the new file is also written under the normal name and the
+     * complete copy stays as [NEW_NAME]; the returned note says so.
+     */
+    private fun putTree(ctx: Context, root: DocumentFile, tmp: File): String {
+        root.findFile(NEW_NAME)?.delete()
+        val nf = root.createFile("application/zip", NEW_NAME) ?: throw IllegalStateException("$NEW_NAME konnte nicht angelegt werden")
+        (Backup.openTruncating(ctx, nf.uri) ?: throw IllegalStateException("$NEW_NAME nicht schreibbar")).use { o -> tmp.inputStream().use { it.copyTo(o) } }
+        val got = root.findFile(NEW_NAME)?.length() ?: nf.length()
+        if (got > 0 && got != tmp.length()) { nf.delete(); throw IllegalStateException("Hochladen unvollständig ($got von ${tmp.length()} Bytes). Die vorige Sicherung ist unverändert.") }
+        val old = root.findFile(Backup.NESTED)
+        if (old != null) {
+            root.findFile(PREV_NAME)?.delete()
+            old.renameTo(PREV_NAME)
+        }
+        // an old leftover of the earlier way of swapping
+        val swapped = root.findFile(Backup.NESTED) == null && nf.renameTo(Backup.NESTED)
+        if (swapped) { root.findFile("Multi-App-Sicherung-neu.zip")?.delete(); return if (old != null) " (vorige als $PREV_NAME)" else "" }
+        // the provider can't rename: written once more under the normal name, the checked copy stays
+        val f = root.findFile(Backup.NESTED) ?: root.createFile("application/zip", Backup.NESTED)
+            ?: throw IllegalStateException("${Backup.NESTED} konnte nicht angelegt werden")
+        (Backup.openTruncating(ctx, f.uri) ?: throw IllegalStateException("${Backup.NESTED} nicht schreibbar")).use { o -> tmp.inputStream().use { it.copyTo(o) } }
+        return " (Ziel kann nicht umbenennen: vollständige Kopie zusätzlich als $NEW_NAME)"
+    }
+
+    /** Server target: the same as [putTree] with the server's own rename. */
+    private fun putServer(r: Remote, base: String, tmp: File): String {
+        val neu = Remote.join(base, NEW_NAME)
+        val cur = Remote.join(base, Backup.NESTED)
+        val prev = Remote.join(base, PREV_NAME)
+        tmp.inputStream().use { r.upload(it, neu) {} }
+        val listed = runCatching { r.list(base) }.getOrDefault(emptyList())
+        val got = listed.firstOrNull { it.name == NEW_NAME }?.size
+        if (got != null && got > 0 && got != tmp.length()) {
+            runCatching { r.delete(RFile(NEW_NAME, neu, false, got, 0)) }
+            throw IllegalStateException("Hochladen unvollständig ($got von ${tmp.length()} Bytes). Die vorige Sicherung ist unverändert.")
+        }
+        val hadOld = listed.any { it.name == Backup.NESTED }
+        if (hadOld) {
+            listed.firstOrNull { it.name == PREV_NAME }?.let { runCatching { r.delete(it) } }
+            runCatching { r.rename(cur, prev) }
+        }
+        val swapped = runCatching { r.rename(neu, cur) }.isSuccess
+        if (swapped) return if (hadOld) " (vorige als $PREV_NAME)" else ""
+        tmp.inputStream().use { r.upload(it, cur) {} }
+        return " (Server kann nicht umbenennen: vollständige Kopie zusätzlich als $NEW_NAME)"
     }
 
     private fun result(job: BackupJob, copied: Int, same: Int) = buildString {
@@ -251,11 +323,49 @@ object CloudBackup {
 
     // ---- automatic runs (only for jobs set to daily or weekly) ----
 
+    private const val CATCH_UP = "cloud-backup-catchup"
+
+    /** Conditions every automatic run needs (picked 6B): enough battery and storage; a network when a job goes to a server. */
+    private fun conditions(jobs: List<BackupJob>, charging: Boolean = false): Constraints {
+        val net = when {
+            jobs.none { it.target == BackupJob.Target.SERVER } -> NetworkType.NOT_REQUIRED
+            jobs.filter { it.target == BackupJob.Target.SERVER }.all { it.wifiOnly } -> NetworkType.UNMETERED
+            else -> NetworkType.CONNECTED
+        }
+        return Constraints.Builder()
+            .setRequiresBatteryNotLow(true)
+            .setRequiresStorageNotLow(true)
+            .setRequiredNetworkType(net)
+            .setRequiresCharging(charging)
+            .build()
+    }
+
     fun schedule(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
-        if (Store.backupJobs.none { it.schedule > 0 }) { wm.cancelUniqueWork(WORK); return }
-        wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<BackupWorker>(6, TimeUnit.HOURS).setInitialDelay(15, TimeUnit.MINUTES).build())
+        val auto = Store.backupJobs.filter { it.schedule > 0 }
+        if (auto.isEmpty()) { wm.cancelUniqueWork(WORK); wm.cancelUniqueWork(CATCH_UP); return }
+        // UPDATE so changed conditions reach a run that is already planned; due() makes a missed day run at the next chance.
+        wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<BackupWorker>(6, TimeUnit.HOURS).setInitialDelay(15, TimeUnit.MINUTES)
+                .setConstraints(conditions(auto)).build())
+    }
+
+    /** A due job had to wait (not charging, no Wi-Fi): run again as soon as that changes instead of up to 6 hours later. */
+    fun catchUp(ctx: Context, waiting: List<BackupJob>) {
+        if (waiting.isEmpty()) return
+        val c = Constraints.Builder()
+            .setRequiresBatteryNotLow(true)
+            .setRequiresStorageNotLow(true)
+            .setRequiredNetworkType(if (waiting.all { it.wifiOnly }) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .setRequiresCharging(waiting.all { it.chargeOnly })
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork(CATCH_UP, ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<BackupWorker>().setConstraints(c).build())
+    }
+
+    fun charging(ctx: Context): Boolean {
+        val bm = ctx.getSystemService(android.os.BatteryManager::class.java) ?: return false
+        return bm.isCharging
     }
 
     fun due(job: BackupJob, now: Long = System.currentTimeMillis()) = when (job.schedule) {
@@ -276,19 +386,40 @@ class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val nm = applicationContext.getSystemService(android.app.NotificationManager::class.java)
         nm.createNotificationChannel(android.app.NotificationChannel("backup", "Sicherung", android.app.NotificationManager.IMPORTANCE_LOW))
         val n = androidx.core.app.NotificationCompat.Builder(applicationContext, "backup")
-            .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder).setContentTitle("Sicherung läuft").setOngoing(true).build()
+            .look(com.multiapp.data.NotifLook.Kind.BACKUP).setContentTitle("Sicherung läuft").setOngoing(true).build()
         return androidx.work.ForegroundInfo(0x5AFE, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     }
 
     override suspend fun doWork(): Result {
         withContext(Dispatchers.Main) { Store.load(applicationContext) }
+        // a USB stick or SD card was put in: the jobs waiting for it, at most once an hour each
+        if (inputData.getBoolean(USB, false)) {
+            val usb = Store.backupJobs.toList().filter { it.onUsb && System.currentTimeMillis() - it.lastRun > 3600_000L }
+            if (usb.isEmpty()) return Result.success()
+            runCatching { setForeground(info()) }
+            usb.forEach { job -> record(job) }
+            withContext(Dispatchers.Main) { Store.flush() }
+            return Result.success()
+        }
         val wifi = CloudBackup.onWifi(applicationContext)
-        val due = Store.backupJobs.toList().filter { CloudBackup.due(it) && (!it.wifiOnly || wifi) }
+        val charging = CloudBackup.charging(applicationContext)
+        val dueAll = Store.backupJobs.toList().filter { CloudBackup.due(it) }
+        val due = dueAll.filter { (!it.wifiOnly || wifi) && (!it.chargeOnly || charging) }
+        // Jobs that are due but must wait for Wi-Fi or the charger run as soon as that is there.
+        CloudBackup.catchUp(applicationContext, dueAll - due.toSet())
         if (due.isEmpty()) return Result.success()
         // Big folders can take longer than WorkManager's 10 minutes: run with a small notification.
         runCatching { setForeground(info()) }
-        due.forEach { job -> CloudBackup.runAndRecord(applicationContext, job) }
+        due.forEach { job -> record(job) }
         withContext(Dispatchers.Main) { Store.flush() }
         return Result.success()
     }
+
+    /** Runs [job]; when it fails, a notification says why (picked 4A). */
+    private suspend fun record(job: BackupJob) {
+        val r = CloudBackup.runAndRecord(applicationContext, job)
+        r.exceptionOrNull()?.let { e -> HomeExtras.notifyFailed(applicationContext, job, ErrorText.of(e)) }
+    }
+
+    companion object { const val USB = "usb" }
 }

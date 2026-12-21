@@ -155,12 +155,13 @@ object ScanEdit {
  * [onSaved] gets the saved file (null when saved via MediaStore or Android's folder access).
  */
 @Composable
-fun ScanScreen(onClose: () -> Unit, editId: String? = null, toText: Boolean = false, onSaved: (File?) -> Unit) {
+fun ScanScreen(onClose: () -> Unit, editId: String? = null, toText: Boolean = false, photos: List<File> = emptyList(),
+               toSafe: ((List<File>) -> Unit)? = null, onSaved: (File?) -> Unit) {
     val ctx = LocalContext.current
     val set = Store.prefs.scan
     val editing = remember(editId) { editId?.let { ScanStore.load(ctx, it) } }
     val pages = remember { mutableStateListOf<ScanPage>().apply { editing?.let { addAll(it.pages) } } }
-    var stage by remember { mutableStateOf(if (editing != null && editing.pages.isNotEmpty()) "review" else "camera") }
+    var stage by remember { mutableStateOf(if (editing != null && editing.pages.isNotEmpty()) "review" else if (photos.isNotEmpty()) "load" else "camera") }
     var cropIndex by remember { mutableIntStateOf(-1) }
     var paper by remember { mutableStateOf(editing?.paper ?: set.startPaper(Store.prefs.holCountry)) }
     var mode by remember { mutableStateOf(set.startMode()) }
@@ -179,7 +180,33 @@ fun ScanScreen(onClose: () -> Unit, editId: String? = null, toText: Boolean = fa
         else -> pages.lastOrNull { !it.card }?.enhance ?: Enhance.of(set.startPreset())
     }
 
+    // photos shared into Multi-App (picked together 1A „Wie Scan verbessern“): pages like pictures from the gallery
+    LaunchedEffect(photos) {
+        if (photos.isEmpty() || stage != "load") return@LaunchedEffect
+        val e = newEnhance(ScanMode.DOC)
+        val got = withContext(Dispatchers.Default) {
+            photos.mapNotNull { src ->
+                runCatching {
+                    val b = loadBitmap(ctx, Uri.fromFile(src)) ?: return@runCatching null
+                    val id = System.nanoTime()
+                    val f = File(dir, "$id.jpg")
+                    f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                    b.recycle()
+                    val small = Pipeline.decode(f, 1600)
+                    val c = runCatching { Detector.detect(small) }.getOrNull()
+                    small.recycle()
+                    ScanPage(id, f, c, enhance = e)
+                }.getOrNull()
+            }.also { photos.forEach { it.delete() } }
+        }
+        pages.addAll(got)
+        if (got.isEmpty()) { toast(ctx, "Die Fotos konnten nicht gelesen werden"); onClose() } else stage = "review"
+    }
+
     when {
+        stage == "load" -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.CircularProgressIndicator()
+        }
         stage == "crop" && cropIndex in pages.indices -> {
             BackHandler { stage = "review" }
             CropView(pages[cropIndex], onBack = { stage = "review" }) { c -> pages[cropIndex] = pages[cropIndex].copy(corners = c, text = null); stage = "review" }
@@ -188,7 +215,7 @@ fun ScanScreen(onClose: () -> Unit, editId: String? = null, toText: Boolean = fa
             BackHandler { if (editing != null) onClose() else stage = "camera" }
             ReviewView(pages, paper, onPaper = { paper = it }, startName = startName, editing = editing,
                 onAddMore = { stage = "camera" }, onCrop = { cropIndex = it; stage = "crop" }, onClose = onClose,
-                onSaved = { f -> onSaved(f) }, startTab = if (toText) 1 else 0)
+                onSaved = { f -> onSaved(f) }, startTab = if (toText) 1 else 0, toSafe = toSafe)
         }
         else -> {
             BackHandler { if (pages.isNotEmpty()) stage = "review" else onClose() }
@@ -224,7 +251,29 @@ private fun CameraView(
     val analysisExec = remember { Executors.newSingleThreadExecutor() }
     DisposableEffect(Unit) { onDispose { analysisExec.shutdown() } }
 
+    // „Visitenkarte“ (features 8B): the card is read on the phone and offered as a new contact, no page is added
+    var bizCard by remember { mutableStateOf<com.multiapp.data.scan.BizCard.Info?>(null) }
+    bizCard?.let { info -> BizCardDialog(info, onAgain = { bizCard = null }, onDismiss = { bizCard = null }) }
+
     suspend fun addPhoto(photo: Bitmap, hint: List<Pt>?) {
+        if (mode == ScanMode.CARD) {
+            val info = withContext(Dispatchers.Default) {
+                runCatching {
+                    val id = System.nanoTime()
+                    val f = File(dir, "$id.jpg")
+                    f.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                    val small = Pipeline.decode(f, 1600)
+                    val c = pickCorners(runCatching { Detector.detect(small) }.getOrNull(), hint)
+                    small.recycle()
+                    val cut = Pipeline.render(ScanPage(id, f, c, enhance = Enhance.of(Preset.ORIGINAL)), 2200)
+                    val text = com.multiapp.data.scan.Ocr.read(cut).text
+                    cut.recycle(); f.delete()
+                    com.multiapp.data.scan.BizCard.parse(text)
+                }.getOrNull()
+            }
+            if (info == null) toast(ctx, "Die Karte konnte nicht gelesen werden") else bizCard = info
+            return
+        }
         val page = withContext(Dispatchers.Default) {
             val id = System.nanoTime()
             val f = File(dir, "$id.jpg")
@@ -287,7 +336,7 @@ private fun CameraView(
         val moved = a == null || q.zip(a).any { (p, r) -> abs(p.x - r.x) > 0.03f || abs(p.y - r.y) > 0.03f }
         if (moved) { anchor = q; steadySince = now; steady = 0f; return@LaunchedEffect }
         steady = ((now - steadySince) / 1200f).coerceAtMost(1f)
-        if (steady >= 1f) { cooldownUntil = now + 2500; steady = 0f; anchor = null; shoot() }
+        if (steady >= 1f && bizCard == null) { cooldownUntil = now + 2500; steady = 0f; anchor = null; shoot() }
     }
     LaunchedEffect(torch, camera.value) { camera.value?.cameraControl?.enableTorch(torch) }
     LaunchedEffect(flash) { if (flash) { delay(120); flash = false } }
@@ -363,6 +412,7 @@ private fun CameraView(
             !granted -> null
             busy -> "Aufnahme…"
             quad == null -> when (mode) { ScanMode.ID -> "Suche nach dem Ausweis…"; ScanMode.BOOK -> "Suche nach dem Buch…"; ScanMode.BOARD -> "Suche nach dem Whiteboard…"; else -> "Suche nach einer Seite…" }
+            mode == ScanMode.CARD -> "Visitenkarte: Auslöser tippen"
             mode == ScanMode.ID -> if (cards % 2 == 0) "Vorderseite. Danach die Rückseite" else "Jetzt die Rückseite"
             mode == ScanMode.BOOK && !auto -> "Buch: 2 Seiten. Auslöser tippen"
             mode == ScanMode.BOOK -> "Buch: 2 Seiten gefunden. Ruhig halten"

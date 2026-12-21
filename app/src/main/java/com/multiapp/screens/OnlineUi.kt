@@ -23,6 +23,9 @@ import androidx.compose.ui.unit.dp
 import com.multiapp.data.Store
 import com.multiapp.data.Updater
 
+/** One name for the lyrics feature, here and in the player (re-check 10A). */
+const val LYRICS_ONLINE = "Liedtexte online suchen (lrclib.net)"
+
 /** Small green "Empfohlen" label next to online features that are worth turning on. */
 @Composable
 fun RecommendedBadge() {
@@ -78,6 +81,26 @@ fun OnlineContent() {
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
     OnlineRow("Titelbilder online suchen", "Für Comics, Manga und Bücher ohne echtes Titelbild in den Dateien: AniList, MangaDex, Open Library, nur im WLAN. Gesendet wird nur der Titel.",
         Store.prefs.coverWeb, false) { setPrefs(Store.prefs.copy(coverWeb = it)); if (!it) com.multiapp.data.OnlineCovers.clear(ctx) }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    OnlineRow(LYRICS_ONLINE, "Für Lieder ohne .lrc-Datei und ohne Text in der Datei. Gesendet werden nur Titel, Interpret, Album und Länge.",
+        Store.prefs.lyricsWeb, false) { setPrefs(Store.prefs.copy(lyricsWeb = it)); if (!it) com.multiapp.data.Lyrics.clearOnline(ctx) }
+    // the same „Nur im WLAN“ as in the player (re-check 10A)
+    if (Store.prefs.lyricsWeb) Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Nur im WLAN", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Switch(Store.prefs.lyricsWifi, { setPrefs(Store.prefs.copy(lyricsWifi = it)) })
+    }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    // calendar subscriptions go online too (re-check 10A): no switch, they are on as long as one exists
+    androidx.compose.runtime.remember { runCatching { com.multiapp.data.CalSubs.load(ctx) } }
+    val subs = com.multiapp.data.CalSubs.subs
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text("Abonnierte Kalender", fontWeight = FontWeight.Medium)
+        Text(if (subs.isEmpty()) "Keine. Aus, bis du unter Einstellungen › Kalender und Feiertage › Abonnierte Kalender einen Link hinzufügst."
+            else "${subs.size} ${if (subs.size == 1) "Abo lädt" else "Abos laden"} Termine von ihrem Link: " +
+                subs.joinToString(", ") { s -> s.label + " (" + listOf("von Hand", "täglich", "wöchentlich").getOrElse(s.every) { "täglich" } + (if (s.wifiOnly) ", nur im WLAN" else "") + ")" } +
+                ". Ändern oder entfernen unter Einstellungen › Kalender und Feiertage › Abonnierte Kalender.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
     OnlineRow("Cloud-Ordner in Dateien", "Eine Karte „Cloud“ in Dateien für Ordner von OneDrive, Dropbox, Nextcloud … Die Verbindung macht die jeweilige App, Multi-App nutzt nur Androids Auswahl.",
         Store.prefs.cloudOn, false) { setPrefs(Store.prefs.copy(cloudOn = it)) }

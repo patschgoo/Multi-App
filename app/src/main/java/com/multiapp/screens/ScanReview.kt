@@ -53,6 +53,8 @@ import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -131,6 +133,7 @@ private class Shown(val img: ImageBitmap, val w: Int, val h: Int, val ocr: Ocr.P
 internal fun ReviewView(
     pages: MutableList<ScanPage>, paper: PaperSize, onPaper: (PaperSize) -> Unit, startName: String, editing: ScanStore.Saved?,
     onAddMore: () -> Unit, onCrop: (Int) -> Unit, onClose: () -> Unit, onSaved: (File?) -> Unit, startTab: Int = 0,
+    toSafe: ((List<File>) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -156,7 +159,8 @@ internal fun ReviewView(
     var autoBusy by remember { mutableStateOf(false) }
     fun goOn() {
         val set = Store.prefs.scan
-        if (!set.autoSave || editing != null) { exportSheet = true; return }
+        // scanned inside the Tresor: nothing is saved outside it
+        if (!set.autoSave || editing != null || toSafe != null) { exportSheet = true; return }
         val snap = pages.toList()
         val title = name.trim().ifBlank { "Scan" }
         val key = listOf(snap, title, paper).hashCode()
@@ -175,12 +179,16 @@ internal fun ReviewView(
 
     // read the first page in the background to suggest a file name like "Rechnung Telekom 2026-12"
     val firstPage = pages.firstOrNull()
-    val suggestion by produceState<String?>(null, firstPage?.id, firstPage?.rotation, firstPage?.corners) {
+    val firstText by produceState<String?>(null, firstPage?.id, firstPage?.rotation, firstPage?.corners) {
         val p0 = firstPage ?: return@produceState
         value = withContext(Dispatchers.Default) {
-            runCatching { Ocr.suggestName(p0.text ?: Ocr.read(Pipeline.render(p0.copy(enhance = Enhance.of(Preset.ORIGINAL)), 1800)).text) }.getOrNull()
+            runCatching { p0.text ?: Ocr.read(Pipeline.render(p0.copy(enhance = Enhance.of(Preset.ORIGINAL)), 1800)).text }.getOrNull()
         }
     }
+    val suggestion = remember(firstText) { firstText?.let { runCatching { Ocr.suggestName(it) }.getOrNull() } }
+    // picked together 13A: a deadline in the letter („zahlbar bis 15.1.“) offers a task with that date
+    val deadline = remember(firstText) { firstText?.let { runCatching { com.multiapp.data.Convert.deadline(it) }.getOrNull() } }
+    var deadlineTask by remember { mutableStateOf<Long?>(null) }
     // the page as it will look, plus its text lines (for tapping a line and for the Text tab)
     val shown by produceState<Shown?>(null, page?.copy(text = null)) {
         val p = page ?: return@produceState
@@ -215,7 +223,7 @@ internal fun ReviewView(
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (tab == 0 && view != 1) PageBoard(pages, sel, grid = view == 0, onPick = { sel = it; setView(1) }, onMove = { a, b -> movePage(a, b) })
-                else if (tab == 0) ScanPicture(shown) { line -> ScanExport.copyText(ctx, line); toast(ctx, "Zeile kopiert: „${line.take(40)}“") }
+                else if (tab == 0) ScanPicture(shown) { line -> ScanExport.copyText(ctx, line); com.multiapp.ui.copiedToast(ctx, "Zeile kopiert: „${line.take(40)}“") }
                 else if (page != null) TextTab(page, shown, name) { t -> pages[sel] = page.copy(text = t) }
             }
             val drag = remember { PageDrag() }
@@ -283,6 +291,26 @@ internal fun ReviewView(
                 Text("Vorschlag:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SuggestionChip(onClick = { name = sug; nameEdited = true }, label = { Text(sug, maxLines = 1) }, modifier = Modifier.padding(start = 8.dp))
             }
+            deadline?.let { dl ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${dl.words}:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val made = deadlineTask
+                    androidx.compose.material3.AssistChip(onClick = {
+                        if (made != null) {
+                            com.multiapp.data.Store.tasks.firstOrNull { it.id == made }?.let { com.multiapp.data.Store.deleteTask(it.id) }
+                            deadlineTask = null; toast(ctx, "Aufgabe wieder entfernt")
+                        } else {
+                            val t = com.multiapp.data.Task(title = (suggestion ?: name.trim().ifBlank { "Scan" }) + " erledigen", due = dl.date.toEpochDay(),
+                                note = "Frist aus dem Scan „${name.trim()}“: ${dl.words} ${com.multiapp.data.Convert.dayText(dl.date)}")
+                            com.multiapp.data.Store.upsertTask(t)
+                            deadlineTask = t.id
+                            toast(ctx, "Aufgabe bis ${com.multiapp.data.Convert.dayText(dl.date)} angelegt")
+                        }
+                    }, label = { Text(if (made != null) "✓ Aufgabe bis ${com.multiapp.data.Convert.dayText(dl.date)}" else "Als Aufgabe bis ${com.multiapp.data.Convert.dayText(dl.date)}", maxLines = 1) },
+                        leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.TaskAlt, null, Modifier.size(18.dp)) },
+                        modifier = Modifier.padding(start = 8.dp))
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(12.dp).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(name, { name = it; nameEdited = true }, Modifier.weight(1f), label = { Text("Name") }, singleLine = true)
                 Spacer(Modifier.width(10.dp))
@@ -296,7 +324,7 @@ internal fun ReviewView(
     if (enhanceSheet && page != null) EnhanceSheet(page.enhance, onDismiss = { enhanceSheet = false },
         onChange = { e -> pages[sel] = pages[sel].copy(enhance = e, text = null) },
         onAll = { e -> for (i in pages.indices) pages[i] = pages[i].copy(enhance = e, text = if (i == sel) null else pages[i].text); toast(ctx, "Auf alle Seiten angewendet") })
-    if (exportSheet) ExportSheet(pages.toList(), paper, name, editing, auto, onDismiss = { exportSheet = false }, onSaved = { f -> exportSheet = false; onSaved(f) })
+    if (exportSheet) ExportSheet(pages.toList(), paper, name, editing, auto, onDismiss = { exportSheet = false }, onSaved = { f -> exportSheet = false; onSaved(f) }, toSafe = toSafe)
 }
 
 /** The page being dragged and how far it moved since its last place change. */
@@ -444,7 +472,7 @@ private fun TextTab(page: ScanPage, s: Shown?, name: String, onText: (String) ->
                 placeholder = { Text("Kein Text erkannt") }, supportingText = { Text(if (page.text != null) "Von dir korrigiert" else "Bearbeitbar") })
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(enabled = !text.isNullOrBlank(), onClick = { ScanExport.copyText(ctx, text ?: ""); toast(ctx, "Kopiert") }) {
+            TextButton(enabled = !text.isNullOrBlank(), onClick = { ScanExport.copyText(ctx, text ?: ""); com.multiapp.ui.copiedToast(ctx) }) {
                 Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)); Text(" Alles kopieren")
             }
             TextButton(enabled = !text.isNullOrBlank(), onClick = {
@@ -495,7 +523,8 @@ private fun EnhanceSlider(title: String, value: Int, min: Int, max: Int, onDone:
 /** "Speichern und teilen": format, searchable, quality, then where it goes (mockup item 4 A). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ExportSheet(pages: List<ScanPage>, paper: PaperSize, name: String, editing: ScanStore.Saved?, auto: ScanExport.AutoResult?, onDismiss: () -> Unit, onSaved: (File?) -> Unit) {
+private fun ExportSheet(pages: List<ScanPage>, paper: PaperSize, name: String, editing: ScanStore.Saved?, auto: ScanExport.AutoResult?, onDismiss: () -> Unit, onSaved: (File?) -> Unit,
+                        toSafe: ((List<File>) -> Unit)? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val set0 = Store.prefs.scan
@@ -551,6 +580,28 @@ private fun ExportSheet(pages: List<ScanPage>, paper: PaperSize, name: String, e
                 set0.dir.isNotEmpty() -> set0.dirName.ifBlank { "eigener Ordner" }
                 else -> "Dokumente/Scans"
             }
+            // picked together 13A: straight into the Tresor (encrypted, nothing stays outside)
+            fun intoSafe(close: Boolean) = doWork("Bereite vor …") {
+                keepLast()
+                val fs = files()
+                val out = withContext(Dispatchers.IO) {
+                    val d = java.io.File(ctx.cacheDir, "to-safe/" + System.nanoTime()).apply { mkdirs() }
+                    fs.map { f -> java.io.File(d, f.name).also { f.copyTo(it, overwrite = true) } }
+                }
+                if (toSafe != null) toSafe(out)
+                else {
+                    val n = com.multiapp.ui.NavHolder.nav
+                    if (n == null) { toast(ctx, "Der Tresor ist gerade nicht erreichbar"); return@doWork }
+                    n.jump(com.multiapp.ui.Mod.TRESOR, "addcopy:" + out.joinToString("\n") { it.absolutePath })
+                }
+                if (close) onSaved(null)
+            }
+            if (toSafe != null) {
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Dest(Icons.Rounded.Lock, "In den Tresor", "verschlüsselt") { intoSafe(true) }
+                    Spacer(Modifier.weight(3f))
+                }
+            } else {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Dest(Icons.Rounded.Save, "Speichern", where) {
                     doWork("Speichere …") {
@@ -597,7 +648,7 @@ private fun ExportSheet(pages: List<ScanPage>, paper: PaperSize, name: String, e
                 Dest(Icons.Rounded.ContentCopy, "Text kopieren") {
                     doWork("Lese Text …") {
                         val t = withContext(Dispatchers.Default) { ScanExport.texts(pages).filter { it.isNotBlank() }.joinToString("\n\n") }
-                        if (t.isBlank()) toast(ctx, "Kein Text erkannt") else { ScanExport.copyText(ctx, t); toast(ctx, "Text kopiert") }
+                        if (t.isBlank()) toast(ctx, "Kein Text erkannt") else { ScanExport.copyText(ctx, t); com.multiapp.ui.copiedToast(ctx, "Text kopiert") }
                     }
                 }
                 Dest(Icons.Rounded.PhotoLibrary, "In Galerie") {
@@ -607,6 +658,11 @@ private fun ExportSheet(pages: List<ScanPage>, paper: PaperSize, name: String, e
                         toast(ctx, "$n ${if (n == 1) "Bild" else "Bilder"} in Bilder/Scans")
                     }
                 }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Dest(Icons.Rounded.Lock, "In den Tresor", "verschlüsselt") { intoSafe(true) }
+                Spacer(Modifier.weight(3f))
+            }
             }
             busy?.let { b ->
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
