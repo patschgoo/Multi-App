@@ -27,7 +27,12 @@ object Widgets {
         val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (module != null) i.putExtra("open", module)
         if (action != null) i.putExtra("action", action)
-        i.data = android.net.Uri.parse("multiapp://widget/$code") // keeps the PendingIntents apart
+        // Keeps the PendingIntents apart: Android treats two intents with the same request code and the same data as one
+        // and FLAG_UPDATE_CURRENT would then give one button the other's target (codes of different widget kinds can
+        // overlap after long use, when widget ids get high). With where it leads in the data, two buttons only share a
+        // link when they lead to the same place anyway (picked 7A, 2026-12-21).
+        i.data = android.net.Uri.Builder().scheme("multiapp").authority("widget").appendPath(code.toString())
+            .appendPath(module ?: "-").appendQueryParameter("a", action ?: "").build()
         OwnIntents.sign(ctx, i)
         return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }

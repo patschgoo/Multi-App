@@ -72,10 +72,10 @@ def build(key, spec):
             fill = k == "chips_fill"
             cells = []
             for i, t in enumerate(item[1]):
-                if i:
-                    cells.append('<View android:layout_width="8dp" android:layout_height="1dp" />')
+                # the gap is a margin: a plain <View> spacer is not allowed in widget layouts (RemoteViews)
+                gap = 'android:layout_marginStart="8dp" ' if i else ""
                 h = "match_parent" if fill else "40dp"
-                cells.append(f'<TextView android:id="@+id/{nid("c")}" android:layout_width="0dp" android:layout_weight="1" android:layout_height="{h}" android:gravity="center" '
+                cells.append(f'<TextView android:id="@+id/{nid("c")}" android:layout_width="0dp" android:layout_weight="1" android:layout_height="{h}" {gap}android:gravity="center" '
                              f'android:background="@drawable/widget_chip" android:textColor="@color/w_fg" android:textSize="14sp" android:maxLines="1" android:text="{t}" />')
             lh = 'android:layout_height="0dp" android:layout_weight="1"' if fill else 'android:layout_height="wrap_content" android:paddingTop="8dp"'
             body.append(f'<LinearLayout android:layout_width="match_parent" {lh} android:orientation="horizontal">' + "".join(cells) + '</LinearLayout>')

@@ -6,7 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** Files the Werkzeuge saved lately (tile „Zuletzt erstellt“): newest first, at most 100, kept in files/tool_recent.json. */
+/** Files the Werkzeuge saved lately (tile „Zuletzt erstellt“): newest first, at most 100, kept in files/tool_recent.json (a [SideFiles] file). */
 object ToolRecent {
     class Entry(val name: String, val uri: Uri, val path: String?, val where: String, val mime: String, val time: Long) {
         fun saved() = ToolFiles.Saved(path?.let { File(it) }, uri, where, name, mime)
@@ -17,9 +17,8 @@ object ToolRecent {
 
     @Synchronized
     fun load(ctx: Context): List<Entry> = runCatching {
-        val f = file(ctx)
-        if (!f.exists()) return emptyList()
-        val a = JSONArray(f.readText())
+        // read like the other side files: a damaged file is kept aside and its last good state loaded (picked 11A)
+        val a = SideFiles.readArray(file(ctx), "Zuletzt erstellt", ctx) ?: return emptyList()
         (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             Entry(o.optString("n"), Uri.parse(o.optString("u")), o.optString("p").ifEmpty { null }, o.optString("w"), o.optString("m"), o.optLong("t"))
@@ -32,7 +31,8 @@ object ToolRecent {
         list.take(MAX).forEach { e ->
             a.put(JSONObject().put("n", e.name).put("u", e.uri.toString()).put("p", e.path ?: "").put("w", e.where).put("m", e.mime).put("t", e.time))
         }
-        runCatching { file(ctx).writeText(a.toString()) }
+        // crash-safe like the other side files: temp file, flushed, renamed
+        SideFiles.write(file(ctx), a.toString())
     }
 
     /** Called by [ToolFiles.save] for every result. */
@@ -44,7 +44,7 @@ object ToolRecent {
 
     fun remove(ctx: Context, e: Entry) = synchronized(this) { write(ctx, load(ctx).filter { it.uri != e.uri }) }
 
-    fun clear(ctx: Context) { runCatching { file(ctx).delete() } }
+    fun clear(ctx: Context) { synchronized(this) { runCatching { file(ctx).delete(); SideFiles.good(file(ctx)).delete() } } }
 
     /** Entries whose file still exists (a plain file is checked directly, a MediaStore item by a query). */
     fun present(ctx: Context): List<Entry> {

@@ -7,12 +7,10 @@
     <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/scan_new" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:gravity="center"
         android:background="@drawable/widget_chip" android:textColor="@color/w_fg" android:textSize="13sp" android:maxLines="1"
         android:drawableTop="@drawable/ic_shortcut_scan" android:drawablePadding="4dp" android:paddingTop="6dp" android:paddingBottom="6dp" android:text="Scannen" />
-    <View android:layout_width="8dp" android:layout_height="1dp" />
-    <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/scan_text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:gravity="center"
+    <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/scan_text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="8dp" android:gravity="center"
         android:background="@drawable/widget_chip" android:textColor="@color/w_fg" android:textSize="13sp" android:maxLines="1"
         android:drawableTop="@drawable/ic_shortcut_text" android:drawablePadding="4dp" android:paddingTop="6dp" android:paddingBottom="6dp" android:text="Text" />
-    <View android:layout_width="8dp" android:layout_height="1dp" />
-    <FrameLayout android:id="@+id/scan_last_box" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent">
+    <FrameLayout android:id="@+id/scan_last_box" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="8dp">
         <ImageView android:id="@+id/scan_pic" android:layout_width="match_parent" android:layout_height="match_parent"
             android:scaleType="centerCrop" android:visibility="gone" android:contentDescription="Letzter Scan" />
         <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/scan_last" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center"

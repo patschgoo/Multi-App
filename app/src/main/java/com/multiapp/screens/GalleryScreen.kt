@@ -540,7 +540,7 @@ fun GalleryScreen(
                                     text = { Text(if (com.multiapp.data.PhotoMore.settings.similar) "Ähnliche Fotos" else "Unscharfe Fotos") }, onClick = { menu = false; view = "similar" })
                             if (view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Papierkorb") }, onClick = { menu = false; view = "trash" })
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Tune, null) }, text = { Text("Ordneroptionen") }, onClick = { menu = false; foldersDialog = true })
-                            if (tab == 1 && view == null && !embedded) DropdownMenuItem(leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Palette, null) }, text = { Text("Stil …") }, onClick = { menu = false; albumStyle = true })
+                            if (tab == 1 && view == null) DropdownMenuItem(leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Palette, null) }, text = { Text("Stil …") }, onClick = { menu = false; albumStyle = true })
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Settings, null) }, text = { Text("Galerie-Einstellungen") }, onClick = { menu = false; settingsDialog = true })
                             if (onFiles != null && view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TableRows, null) }, text = { Text("Als Dateiliste") }, onClick = { menu = false; onFiles() })
                             HelpMenuItem(if (embedded) Mod.DATEIEN else Mod.GALERIE) { menu = false }
@@ -864,9 +864,13 @@ fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badg
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) -> Unit, onHide: (Album) -> Unit, onRename: (Album) -> Unit, onTrash: (Album) -> Unit) {
-    // Kachel-Stil: A 3 per row / C 2 per row wide, both with the text on the picture; TODAY = as before
+    // Kachel-Stil: A 3 per row / C 2 per row wide, both with the text on the picture; TODAY = as before.
+    // Always the „Galerie › Alben“ style, wherever the albums show (Galerie, Dateien › Bilder/Videos, picked 8A).
     val arr = com.multiapp.data.TileStyle.current.albums
-    if (arr != com.multiapp.data.AlbumsArrangement.TODAY) { AlbumsStyled(arr, albums, all, onOpen, onHide, onRename, onTrash); return }
+    if (arr != com.multiapp.data.AlbumsArrangement.TODAY) {
+        com.multiapp.ui.InPart(com.multiapp.data.TilePart.ALBUMS) { AlbumsStyled(arr, albums, all, onOpen, onHide, onRename, onTrash) }
+        return
+    }
     val primary = android.os.Environment.getExternalStorageDirectory().path
     LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

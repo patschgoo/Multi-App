@@ -350,11 +350,20 @@ object Store {
 
     /**
      * For broadcast receivers (a tick in a notification while the app is closed): writes waiting changes and waits
-     * until they are on disk (at most 5 s), so Android can't end the process before. Call on the main thread.
+     * until they are on disk (at most 5 s), so Android can't end the process before. Can be called from any thread
+     * (widget receivers call it from a background thread): off the main thread the write is started on the main
+     * thread and this waits until it has really been handed over and finished.
      */
     fun flushSync() {
-        flush()
-        runCatching { io.submit { }.get(5, java.util.concurrent.TimeUnit.SECONDS) }
+        val end = System.nanoTime() + 5_000_000_000L
+        if (Looper.myLooper() == Looper.getMainLooper()) flush()
+        else {
+            val started = java.util.concurrent.CountDownLatch(1)
+            main.post { try { flush() } finally { started.countDown() } }
+            runCatching { started.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+        }
+        val left = (end - System.nanoTime()).coerceAtLeast(1L)
+        runCatching { io.submit { }.get(left, java.util.concurrent.TimeUnit.NANOSECONDS) }
     }
 
     /** Hands [text] to the writer thread: temp file, synced, renamed; the first write of a day keeps a safety copy first. */
