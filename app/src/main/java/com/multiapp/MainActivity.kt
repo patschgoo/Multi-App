@@ -31,6 +31,8 @@ import com.multiapp.data.AppLock
 import com.multiapp.screens.LockScreen
 import com.multiapp.screens.LockSetupDialog
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.background
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.multiapp.screens.AppsScreen
@@ -86,11 +88,27 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         // or when the app is reopened from the recent apps
         if (savedInstanceState == null && (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handle(intent)
         applyWallpaper(com.multiapp.data.Store.look.seeThrough)
+        com.multiapp.ui.NavHolder.nav = nav
         setContent {
             MultiTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val n = remember { nav }
-                    BackHandler(enabled = n.current != null) { n.back() }
+                    // Back gesture preview (picked 12A): while swiping, the area shrinks and the start page peeks out
+                    // behind it; letting go leaves, pulling back springs back. The areas' own back steps (search,
+                    // filters, folders …) come first, as before.
+                    var backP by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                    val shownP by androidx.compose.animation.core.animateFloatAsState(backP,
+                        if (backP == 0f) androidx.compose.animation.core.spring<Float>() else androidx.compose.animation.core.snap<Float>(), label = "backPeek")
+                    androidx.activity.compose.PredictiveBackHandler(enabled = n.current != null) { progress ->
+                        try {
+                            progress.collect { e -> backP = e.progress }
+                            n.back()
+                            backP = 0f
+                        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                            backP = 0f
+                            throw e
+                        }
+                    }
                     // Show the phone's wallpaper behind the app when "Durchsichtig" is on
                     val see = com.multiapp.data.Store.look.seeThrough
                     val darkWin = com.multiapp.ui.isAppDark()
@@ -116,7 +134,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             }
                         }) { _, d -> drag += d }
                     })) {
-                    AnimatedContent(n.current, transitionSpec = {
+                    val peek = shownP > 0.001f && n.current != null
+                    // the start page behind the shrinking area (not with "Durchsichtig": it would shine through)
+                    if (peek && n.from == null && !see) HomeScreen(n)
+                    AnimatedContent(n.current, modifier = Modifier.graphicsLayer {
+                        if (peek) {
+                            val sc = 1f - 0.1f * shownP
+                            scaleX = sc; scaleY = sc
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape((28 * shownP).dp)
+                            clip = true
+                        }
+                    }.then(if (peek) Modifier.background(MaterialTheme.colorScheme.background) else Modifier), transitionSpec = {
                         when (anim) {
                             0 -> EnterTransition.None togetherWith ExitTransition.None
                             1 -> fadeIn(tween(110)) togetherWith fadeOut(tween(80))

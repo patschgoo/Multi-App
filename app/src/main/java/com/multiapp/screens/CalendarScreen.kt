@@ -180,7 +180,8 @@ fun CalendarScreen(nav: Nav) {
     var evLong by remember { mutableStateOf<Ev?>(null) }
     var moveEv by remember { mutableStateOf<Ev?>(null) }
     var delEv by remember { mutableStateOf<Ev?>(null) }
-    var searchOpen by remember { mutableStateOf(false) }
+    var calQ by remember { mutableStateOf<String?>(null) }
+    androidx.activity.compose.BackHandler(calQ != null) { calQ = null }
     var calsOpen by remember { mutableStateOf(false) }
     // calendars whose events may be dragged (offline calendar, writable phone calendars)
     val writable by produceState(setOf(LocalCal.ID), Store.calVersion) {
@@ -262,8 +263,9 @@ fun CalendarScreen(nav: Nav) {
                 else -> month.atDay(1).format(monthFmt).replaceFirstChar { it.uppercase() }
             }
             ModuleTopBar(head, nav) {
-                IconButton(onClick = { searchOpen = true }) { Icon(Icons.Rounded.Search, "Im Kalender suchen") }
-                IconButton(onClick = { month = YearMonth.now(); selected = LocalDate.now() }) { Icon(Icons.Rounded.Today, "Heute") }
+                IconButton(onClick = { calQ = "" }) { Icon(Icons.Rounded.Search, "Im Kalender suchen") }
+                // „Heute“ as a small chip with today's day number (picked 3A)
+                com.multiapp.ui.TodayChip { month = YearMonth.now(); selected = LocalDate.now() }
                 IconButton(onClick = { importMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(importMenu, { importMenu = false }) {
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, text = { Text(".ics-Datei importieren") }, onClick = {
@@ -287,7 +289,7 @@ fun CalendarScreen(nav: Nav) {
             }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showNew = true }) { Icon(Icons.Rounded.Add, "Neuer Termin") }
+            com.multiapp.ui.AddFab("Termin", { showNew = true })
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -300,6 +302,11 @@ fun CalendarScreen(nav: Nav) {
                             modifier = Modifier.padding(top = 8.dp)) { Text("Kalender verbinden") }
                     }
                 }
+            }
+            calQ?.let { q ->
+                com.multiapp.ui.SearchField(q, { calQ = it }, "Im Kalender suchen", onClose = { calQ = null })
+                CalendarSearchResults(q) { e -> calQ = null; selected = e.startDate; month = YearMonth.from(e.startDate); evMenu = e }
+                return@Column
             }
             fun step(n: Long) {
                 when (view) {
@@ -411,9 +418,7 @@ fun CalendarScreen(nav: Nav) {
         }
     }
 
-    if (searchOpen) CalendarSearchDialog(onDismiss = { searchOpen = false }) { e ->
-        searchOpen = false; selected = e.startDate; month = YearMonth.from(e.startDate); evMenu = e
-    }
+
     if (calsOpen) CalendarsDialog { calsOpen = false }
     icsEvents?.let { IcsImportDialog(it, onOfflineImported = askNotif) { icsEvents = null } }
     if (showNew) EventDialog(selected, onReminderSaved = askNotif, onDismiss = { showNew = false })

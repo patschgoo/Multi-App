@@ -185,9 +185,8 @@ fun AppsScreen(nav: Nav) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-                placeholder = { Text("Apps oder Pakete suchen") }, singleLine = true, shape = rs(28),
-                leadingIcon = { Icon(Icons.Rounded.Search, null) })
+            // the one search field of the app, always visible here (picked 4A)
+            com.multiapp.ui.SearchBox(query, { query = it }, "Apps oder Pakete suchen")
             ChoiceRow(listOf("Benutzer", "System"), if (system) 1 else 0, Modifier.padding(horizontal = 14.dp)) { system = it == 1 }
             if (apps == null || busy) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             Text("${anz(list.size, "App")} · Tippen für Details, lange drücken zum Auswählen", style = MaterialTheme.typography.bodySmall,

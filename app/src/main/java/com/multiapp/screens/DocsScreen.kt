@@ -248,7 +248,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                         com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); picked = shown.map { it.f }.toSet() - picked }
                     })
             } else TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                colors = com.multiapp.ui.barColors(),
                 navigationIcon = { IconButton(onClick = { if (search != null) search = null else if (showAll) showAll = false else if (filtered) clearFilters() else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = { com.multiapp.ui.TitleText(if (showAll) "Alle Dokumente" else "Dokumente") },
                 actions = {

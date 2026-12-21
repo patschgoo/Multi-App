@@ -375,44 +375,18 @@ fun NotesScreen(nav: Nav) {
         },
         floatingActionButton = {
             if (picked.isEmpty())
-            // + opens Notiz, Checkliste, Aus Vorlage and Foto-Notiz
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                androidx.compose.animation.AnimatedVisibility(fabOpen) {
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        listOf(Triple(Icons.Rounded.PhotoLibrary, "Aus Galerie") { gallery() },
-                            Triple(Icons.Rounded.PhotoCamera, "Foto-Notiz") { takePhoto() },
-                            Triple(Icons.Rounded.Dashboard, "Aus Vorlage") { pickTemplate = true },
-                            Triple(Icons.Rounded.Checklist, "Checkliste") { create(true) },
-                            Triple(Icons.Rounded.Edit, "Notiz") { create(false) }).forEach { (ic, label, act) ->
-                            androidx.compose.material3.SmallFloatingActionButton(onClick = { fabOpen = false; act() },
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.height(48.dp)) {
-                                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(ic, null, Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)); Text(label)
-                                }
-                            }
-                        }
-                    }
-                }
-                androidx.compose.material3.FloatingActionButton(onClick = { fabOpen = !fabOpen }) {
-                    Icon(if (fabOpen) Icons.Rounded.Close else Icons.Rounded.Add, if (fabOpen) "Schließen" else "Neu")
-                }
-            }
+            // + opens Notiz, Checkliste, Aus Vorlage and Foto-Notiz (the shared fan-out, picked 1A)
+            com.multiapp.ui.AddFabMenu("Notiz", listOf(
+                com.multiapp.ui.AddKind(Icons.Rounded.PhotoLibrary, "Aus Galerie") { gallery() },
+                com.multiapp.ui.AddKind(Icons.Rounded.PhotoCamera, "Foto-Notiz") { takePhoto() },
+                com.multiapp.ui.AddKind(Icons.Rounded.Dashboard, "Aus Vorlage") { pickTemplate = true },
+                com.multiapp.ui.AddKind(Icons.Rounded.Checklist, "Checkliste") { create(true) },
+                com.multiapp.ui.AddKind(Icons.Rounded.Edit, "Notiz") { create(false) }), fabOpen, { fabOpen = it })
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             // always visible search field
-            androidx.compose.material3.TextField(search.orEmpty(), { search = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-                placeholder = { Text("Notizen durchsuchen") }, singleLine = true, shape = rs(28),
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (!search.isNullOrEmpty()) IconButton(onClick = { search = null }) { Icon(Icons.Rounded.Close, "Leeren") }
-                        if (com.multiapp.data.Voice.micFields) com.multiapp.ui.MicButton(search.orEmpty(), { search = it }, replace = true)
-                    }
-                },
-                colors = androidx.compose.material3.TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh))
+            com.multiapp.ui.SearchBox(search.orEmpty(), { search = it.ifEmpty { null } }, "Notizen durchsuchen")
             LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(listOf(ALL) + Store.folders) { f ->
                     // long-press a folder chip: Umbenennen, Löschen (the notes stay)

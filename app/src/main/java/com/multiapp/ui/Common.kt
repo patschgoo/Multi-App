@@ -237,8 +237,11 @@ fun ModuleTopBar(
     title: String,
     nav: Nav,
     onBack: (() -> Unit)? = null,
+    scroll: androidx.compose.material3.TopAppBarScrollBehavior? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    // One rule for every area (picked 3A): back, title, at most 2 icons + ⋮, and ▦ always last.
+    // The bar is see-through and turns surfaceContainer once the list underneath scrolls.
     TopAppBar(
         title = { TitleText(title) },
         navigationIcon = {
@@ -248,9 +251,44 @@ fun ModuleTopBar(
         },
         actions = {
             actions()
-            IconButton(onClick = { nav.showSwitcher = true }) { Icon(Icons.Rounded.Apps, "Modul wechseln") }
+            SwitcherButton(nav)
         },
+        colors = barColors(),
+        scrollBehavior = scroll,
     )
+}
+
+/** Colours of every top bar: see-through, surfaceContainer after scrolling. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun barColors() = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+    containerColor = Color.Transparent,
+    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+)
+
+/** ▦ „Wechseln zu“: the last icon of every area's top bar. Without [nav] it uses the activity's ([NavHolder]). */
+@Composable
+fun SwitcherButton(nav: Nav? = null) {
+    val n = nav ?: NavHolder.nav ?: return
+    IconButton(onClick = { n.showSwitcher = true }) { Icon(Icons.Rounded.Apps, "Modul wechseln") }
+}
+
+/** The running activity's [Nav], for screens that are not handed one (Papierkorb, Bibliothek inside Dateien …). */
+object NavHolder { var nav: Nav? = null }
+
+/** „Heute“ as a small date chip with today's day number (Kalender top bar, picked 3A). */
+@Composable
+fun TodayChip(onClick: () -> Unit) {
+    val day = remember(java.time.LocalDate.now()) { java.time.LocalDate.now().dayOfMonth }
+    IconButton(onClick = onClick) {
+        Box(
+            Modifier.size(28.dp).border(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant, rs(8)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("$day", style = MaterialTheme.typography.labelLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                modifier = Modifier.semantics { contentDescription = "Heute" })
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -581,15 +619,41 @@ fun FitText(
  * It gets the keyboard when it opens.
  */
 @Composable
-fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, onClose: () -> Unit, modifier: Modifier = Modifier, focusNow: Boolean = true) {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    androidx.compose.material3.OutlinedTextField(value, onChange,
-        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).focusRequester(focus), singleLine = true,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+    if (focusNow) androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); runCatching { focus.requestFocus() } }
+    // slides in under the bar when 🔍 is tapped (picked 4A)
+    val shown = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
+    androidx.compose.animation.AnimatedVisibility(shown, enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn()) {
+        SearchBox(value, onChange, placeholder, modifier.focusRequester(focus)) {
+            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Suche schließen") }
+        }
+    }
+}
+
+/**
+ * The one search field of the app (picked 4A, the Notizen look): round, filled surfaceContainerHigh, no outline,
+ * 🔍 left, ✕ and (when voice input is on) the mic right. [trailing] is the ✕; leave it empty for always-visible
+ * fields, which show their own ✕ only while there is text.
+ */
+@Composable
+fun SearchBox(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {
+    if (value.isNotEmpty()) IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Close, "Leeren") }
+}) {
+    androidx.compose.material3.TextField(value, onChange,
+        modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).heightIn(min = 48.dp), singleLine = true,
+        shape = rs(24),
         placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(Icons.Rounded.Search, null) },
-        trailingIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Suche schließen") } })
+        trailingIcon = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                trailing()
+                if (com.multiapp.data.Voice.micFields) MicButton(value, onChange, replace = true)
+            }
+        },
+        colors = androidx.compose.material3.TextFieldDefaults.colors(
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh))
 }
 
 /**

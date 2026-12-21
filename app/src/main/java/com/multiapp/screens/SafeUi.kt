@@ -265,14 +265,10 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
             }
         }
     }, floatingActionButton = {
-        if (Safe.open && selected.isEmpty() && busy == null) Box {
-            ExtendedFloatingActionButton(onClick = { addMenu = true },
-                icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Hinzufügen") }, containerColor = SafeViolet, contentColor = Color.White)
-            DropdownMenu(addMenu, { addMenu = false }) {
-                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) }, text = { Text("Fotos und Videos") }, onClick = { addMenu = false; pickMedia() })
-                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, text = { Text("Andere Dateien") }, onClick = { addMenu = false; pickFiles() })
-            }
-        }
+        if (Safe.open && selected.isEmpty() && busy == null)
+            com.multiapp.ui.AddFabMenu("Hinzufügen", listOf(
+                com.multiapp.ui.AddKind(Icons.Rounded.FolderOpen, "Andere Dateien") { pickFiles() },
+                com.multiapp.ui.AddKind(Icons.Rounded.PhotoLibrary, "Fotos und Videos") { pickMedia() }), addMenu, { addMenu = it })
     }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {

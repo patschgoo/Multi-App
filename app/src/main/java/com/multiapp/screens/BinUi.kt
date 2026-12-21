@@ -230,6 +230,7 @@ fun FileBin(
                 onInvert = { sel = shown.map { it.key }.toSet() - sel },
                 menu = { close -> MenuLine("Papierkorb leeren", Icons.Rounded.DeleteSweep) { close(); askEmpty = true } },
             ) else TopAppBar(
+                colors = com.multiapp.ui.barColors(),
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = { TitleText(scope.label) },
                 actions = {
@@ -240,6 +241,8 @@ fun FileBin(
                             MenuLine("Papierkorb leeren", Icons.Rounded.DeleteSweep) { menu = false; askEmpty = true }
                         }
                     }
+                    // ▦ as in every area (picked 3A)
+                    com.multiapp.ui.SwitcherButton()
                 },
             )
         },
@@ -470,6 +473,7 @@ fun RecordBin(
                 onInvert = { sel = items.map { it.id }.toSet() - sel },
                 menu = { close -> MenuLine("Papierkorb leeren", Icons.Rounded.DeleteSweep) { close(); askEmpty = true } },
             ) else TopAppBar(
+                colors = com.multiapp.ui.barColors(),
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = { TitleText(title) },
                 actions = {
@@ -480,6 +484,7 @@ fun RecordBin(
                             MenuLine("Papierkorb leeren", Icons.Rounded.DeleteSweep) { menu = false; askEmpty = true }
                         }
                     }
+                    com.multiapp.ui.SwitcherButton()
                 },
             )
         },

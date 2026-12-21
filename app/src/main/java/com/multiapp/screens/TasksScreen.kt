@@ -354,8 +354,8 @@ fun TasksScreen(nav: Nav) {
         },
         floatingActionButton = {
             if (picked.isNotEmpty() || (habits && HabitSel.on)) Unit
-            else if (habits) ExtendedFloatingActionButton(onClick = { habitEdit = com.multiapp.data.Habit(name = "") }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Gewohnheit") })
-            else ExtendedFloatingActionButton(onClick = { adding = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Aufgabe") })
+            else if (habits) com.multiapp.ui.AddFab("Gewohnheit", { habitEdit = com.multiapp.data.Habit(name = "") })
+            else com.multiapp.ui.AddFab("Aufgabe", { adding = true })
         },
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
     ) { pad ->

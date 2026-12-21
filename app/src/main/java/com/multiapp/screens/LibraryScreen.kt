@@ -381,7 +381,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                     })
             } else
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                colors = com.multiapp.ui.barColors(),
                 navigationIcon = {
                     IconButton(onClick = { if (search != null) search = null else if (shelfOpen != null) shelfOpen = null else if (filtered) clearFilters() else onBack() }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück")
@@ -424,7 +424,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                         }
                     }
                     // the area switcher, as in every other area
-                    nav?.let { n -> IconButton(onClick = { n.showSwitcher = true }) { Icon(Icons.Rounded.Apps, "Modul wechseln") } }
+                    com.multiapp.ui.SwitcherButton(nav)
                 },
             )
         },

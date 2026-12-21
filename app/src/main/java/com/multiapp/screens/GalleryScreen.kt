@@ -440,6 +440,7 @@ fun GalleryScreen(
                         com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); sel = shown.map { it.id }.toSet() - sel }
                     })
             } else TopAppBar(
+                colors = com.multiapp.ui.barColors(),
                 title = { com.multiapp.ui.TitleText(title) },
                 navigationIcon = { IconButton(onClick = { if (find != null) find = null else if (view != null) view = null else if (chipOn) filter = 0 else (onBack ?: { nav.back() })() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 actions = {

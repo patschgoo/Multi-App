@@ -264,9 +264,9 @@ fun ClockScreen(nav: Nav) {
         },
         floatingActionButton = {
             when (tab) {
-                0 -> FloatingActionButton(onClick = { askNotif(); newAlarm = true }, containerColor = color, contentColor = Color.White) { Icon(Icons.Rounded.Add, "Neuer Wecker") }
-                1 -> FloatingActionButton(onClick = { addPlace = true }, containerColor = color, contentColor = Color.White) { Icon(Icons.Rounded.Add, "Ort hinzufügen") }
-                2 -> if (Clock.timers.isNotEmpty()) FloatingActionButton(onClick = { newTimer = true }, containerColor = color, contentColor = Color.White) { Icon(Icons.Rounded.Add, "Neuer Timer") }
+                0 -> com.multiapp.ui.AddFab("Wecker", { askNotif(); newAlarm = true })
+                1 -> com.multiapp.ui.AddFab("Ort", { addPlace = true })
+                2 -> if (Clock.timers.isNotEmpty()) com.multiapp.ui.AddFab("Timer", { newTimer = true })
             }
         },
     ) { pad ->

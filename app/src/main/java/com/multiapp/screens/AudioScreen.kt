@@ -193,11 +193,11 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
         containerColor = Color.Transparent,
         topBar = {
             if (AudioSel.on) AudioSelTop() else TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                colors = com.multiapp.ui.barColors(),
                 navigationIcon = { IconButton(onClick = { if (search != null) search = null else if (filtered) clearFilters() else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 title = { com.multiapp.ui.TitleText(if (onFiles != null) "Audio" else "Musik") },
                 actions = {
-                    if (search == null) IconButton(onClick = { search = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
+                    if (search == null && onFiles != null) IconButton(onClick = { search = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
@@ -218,7 +218,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
                         }
                     }
                     // the area switcher, as in every other area
-                    nav?.let { n -> IconButton(onClick = { n.showSwitcher = true }) { Icon(Icons.Rounded.Apps, "Modul wechseln") } }
+                    com.multiapp.ui.SwitcherButton(nav)
                 },
             )
         },
@@ -226,6 +226,8 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             val q = search
+            // Musik: the search field is always there, typing starts the search (picked 4A)
+            if (q == null && onFiles == null) com.multiapp.ui.SearchBox("", { if (it.isNotEmpty()) search = it }, "Titel, Künstler, Album")
             if (q != null) {
                 com.multiapp.ui.SearchField(q, { search = it }, "Titel, Künstler, Album", onClose = { search = null })
                 val hits = remember(q, base) { if (q.isBlank()) emptyList() else base.filter { it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true) } }

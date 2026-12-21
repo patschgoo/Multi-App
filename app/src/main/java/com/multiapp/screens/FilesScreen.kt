@@ -555,18 +555,22 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         Icon(if (st.fileGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (st.fileGrid) "Liste" else "Raster")
                     }
                 }
-                (view as? FView.Dir)?.let { d ->
-                    val marked = d.dir.absolutePath in Store.prefs.bookmarks
-                    IconButton(onClick = {
-                        val p = Store.prefs
-                        setPrefs(p.copy(bookmarks = if (marked) p.bookmarks - d.dir.absolutePath else p.bookmarks + d.dir.absolutePath))
-                        toast(ctx, if (marked) "Lesezeichen entfernt" else "Als Lesezeichen gemerkt")
-                    }) { Icon(if (marked) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (marked) "Lesezeichen entfernen" else "Lesezeichen") }
-                }
                 if (catV != null || view == FView.Trash) Box {
                     var catMenu by remember { mutableStateOf(false) }
                     IconButton(onClick = { catMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                     DropdownMenu(catMenu, { catMenu = false }) {
+                        // the sort of plain category lists sits in this menu (at most 2 icons + ⋮, picked 3A)
+                        if (catV != null && !ownView(catV)) {
+                            val p = Store.prefs
+                            listOf("Name", "Datum", "Größe", "Typ").forEachIndexed { i, l ->
+                                DropdownMenuItem(text = { Text("Sortieren: $l") }, trailingIcon = { if (p.catSort == i) Icon(Icons.Rounded.Check, null) },
+                                    onClick = { Store.prefs = p.copy(catSort = i, catDesc = if (p.catSort == i) !p.catDesc else i == 1 || i == 2); Store.save(); catMenu = false })
+                            }
+                            DropdownMenuItem(text = { Text(if (p.catDesc) "Absteigend" else "Aufsteigend") },
+                                leadingIcon = { Icon(if (p.catDesc) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward, null) },
+                                onClick = { Store.prefs = p.copy(catDesc = !p.catDesc); Store.save(); catMenu = false })
+                            androidx.compose.material3.HorizontalDivider()
+                        }
                         val key = catV?.name ?: "TRASH"
                         val own = if (catV != null) ownView(catV) else key !in Store.prefs.catAsFiles
                         if (own) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TableRows, null) }, text = { Text("Als Dateiliste") }, onClick = {
@@ -583,7 +587,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     }
                 }
                 // categories with a plain list and „Zuletzt“: their own sort, newest first unless changed (picked 3A)
-                if ((catV != null && !ownView(catV)) || view == FView.Recent) Box {
+                if (view == FView.Recent) Box {
                     var catSortMenu by remember { mutableStateOf(false) }
                     IconButton(onClick = { catSortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sortieren") }
                     DropdownMenu(catSortMenu, { catSortMenu = false }) {
@@ -597,10 +601,11 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     }
                 }
                 if (view is FView.Dir) Box {
-                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sortieren") }
+                    // sort, hidden files, bookmark … under ⋮ (at most 2 icons + ⋮, picked 3A)
+                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                     DropdownMenu(sortMenu, { sortMenu = false }) {
                         listOf("Name", "Datum", "Größe", "Typ").forEachIndexed { i, l ->
-                            DropdownMenuItem(text = { Text(l) }, trailingIcon = { if (st.fileSort == i) Icon(Icons.Rounded.Check, null) },
+                            DropdownMenuItem(text = { Text("Sortieren: $l") }, trailingIcon = { if (st.fileSort == i) Icon(Icons.Rounded.Check, null) },
                                 onClick = { Store.settings = st.copy(fileSort = i, fileDesc = if (st.fileSort == i) !st.fileDesc else i == 1 || i == 2); Store.save(); sortMenu = false })
                         }
                         DropdownMenuItem(text = { Text(if (st.fileDesc) "Absteigend" else "Aufsteigend") },
@@ -609,6 +614,16 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Visibility, null) }, text = { Text("Versteckte Dateien zeigen") }, trailingIcon = { if (st.showHidden) Icon(Icons.Rounded.Check, null) },
                             onClick = { Store.settings = st.copy(showHidden = !st.showHidden); Store.save(); sortMenu = false })
                         androidx.compose.material3.HorizontalDivider()
+                        (view as? FView.Dir)?.let { d ->
+                            val marked = d.dir.absolutePath in Store.prefs.bookmarks
+                            DropdownMenuItem(leadingIcon = { Icon(if (marked) Icons.Rounded.Star else Icons.Rounded.StarBorder, null) },
+                                text = { Text(if (marked) "Lesezeichen entfernen" else "Als Lesezeichen merken") }, onClick = {
+                                    sortMenu = false
+                                    val p = Store.prefs
+                                    setPrefs(p.copy(bookmarks = if (marked) p.bookmarks - d.dir.absolutePath else p.bookmarks + d.dir.absolutePath))
+                                    toast(ctx, if (marked) "Lesezeichen entfernt" else "Als Lesezeichen gemerkt")
+                                })
+                        }
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Home, null) }, text = { Text("Verknüpfung auf Startbildschirm") }, onClick = {
                             sortMenu = false; (view as? FView.Dir)?.let { pinFolderShortcut(ctx, it.dir) }
                         })
@@ -755,15 +770,10 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
         },
         floatingActionButton = {
             // „+“ offers a new folder or a new empty text file (picked 7A)
-            if (view is FView.Dir && selected.isEmpty() && clip == null) Box {
-                FloatingActionButton(onClick = { newMenu = true }) { Icon(Icons.Rounded.Add, "Neu") }
-                DropdownMenu(newMenu, { newMenu = false }) {
-                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) }, text = { Text("Neuer Ordner") },
-                        onClick = { newMenu = false; newFolder = true })
-                    DropdownMenuItem(leadingIcon = { Icon(Icons.AutoMirrored.Rounded.NoteAdd, null) }, text = { Text("Neue Datei (.txt)") },
-                        onClick = { newMenu = false; newFile = true })
-                }
-            }
+            if (view is FView.Dir && selected.isEmpty() && clip == null)
+                com.multiapp.ui.AddFabMenu("Neu", listOf(
+                    com.multiapp.ui.AddKind(Icons.AutoMirrored.Rounded.NoteAdd, "Neue Datei (.txt)") { newFile = true },
+                    com.multiapp.ui.AddKind(Icons.Rounded.CreateNewFolder, "Neuer Ordner") { newFolder = true }), newMenu, { newMenu = it })
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
