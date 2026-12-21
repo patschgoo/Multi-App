@@ -155,12 +155,13 @@ object ScanEdit {
  * [onSaved] gets the saved file (null when saved via MediaStore or Android's folder access).
  */
 @Composable
-fun ScanScreen(onClose: () -> Unit, editId: String? = null, toText: Boolean = false, onSaved: (File?) -> Unit) {
+fun ScanScreen(onClose: () -> Unit, editId: String? = null, toText: Boolean = false, photos: List<File> = emptyList(),
+               toSafe: ((List<File>) -> Unit)? = null, onSaved: (File?) -> Unit) {
     val ctx = LocalContext.current
     val set = Store.prefs.scan
     val editing = remember(editId) { editId?.let { ScanStore.load(ctx, it) } }
     val pages = remember { mutableStateListOf<ScanPage>().apply { editing?.let { addAll(it.pages) } } }
-    var stage by remember { mutableStateOf(if (editing != null && editing.pages.isNotEmpty()) "review" else "camera") }
+    var stage by remember { mutableStateOf(if (editing != null && editing.pages.isNotEmpty()) "review" else if (photos.isNotEmpty()) "load" else "camera") }
     var cropIndex by remember { mutableIntStateOf(-1) }
     var paper by remember { mutableStateOf(editing?.paper ?: set.startPaper(Store.prefs.holCountry)) }
     var mode by remember { mutableStateOf(set.startMode()) }
@@ -179,7 +180,33 @@ fun ScanScreen(onClose: () -> Unit, editId: String? = null, toText: Boolean = fa
         else -> pages.lastOrNull { !it.card }?.enhance ?: Enhance.of(set.startPreset())
     }
 
+    // photos shared into Multi-App (picked together 1A „Wie Scan verbessern“): pages like pictures from the gallery
+    LaunchedEffect(photos) {
+        if (photos.isEmpty() || stage != "load") return@LaunchedEffect
+        val e = newEnhance(ScanMode.DOC)
+        val got = withContext(Dispatchers.Default) {
+            photos.mapNotNull { src ->
+                runCatching {
+                    val b = loadBitmap(ctx, Uri.fromFile(src)) ?: return@runCatching null
+                    val id = System.nanoTime()
+                    val f = File(dir, "$id.jpg")
+                    f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                    b.recycle()
+                    val small = Pipeline.decode(f, 1600)
+                    val c = runCatching { Detector.detect(small) }.getOrNull()
+                    small.recycle()
+                    ScanPage(id, f, c, enhance = e)
+                }.getOrNull()
+            }.also { photos.forEach { it.delete() } }
+        }
+        pages.addAll(got)
+        if (got.isEmpty()) { toast(ctx, "Die Fotos konnten nicht gelesen werden"); onClose() } else stage = "review"
+    }
+
     when {
+        stage == "load" -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.CircularProgressIndicator()
+        }
         stage == "crop" && cropIndex in pages.indices -> {
             BackHandler { stage = "review" }
             CropView(pages[cropIndex], onBack = { stage = "review" }) { c -> pages[cropIndex] = pages[cropIndex].copy(corners = c, text = null); stage = "review" }
@@ -188,7 +215,7 @@ fun ScanScreen(onClose: () -> Unit, editId: String? = null, toText: Boolean = fa
             BackHandler { if (editing != null) onClose() else stage = "camera" }
             ReviewView(pages, paper, onPaper = { paper = it }, startName = startName, editing = editing,
                 onAddMore = { stage = "camera" }, onCrop = { cropIndex = it; stage = "crop" }, onClose = onClose,
-                onSaved = { f -> onSaved(f) }, startTab = if (toText) 1 else 0)
+                onSaved = { f -> onSaved(f) }, startTab = if (toText) 1 else 0, toSafe = toSafe)
         }
         else -> {
             BackHandler { if (pages.isNotEmpty()) stage = "review" else onClose() }

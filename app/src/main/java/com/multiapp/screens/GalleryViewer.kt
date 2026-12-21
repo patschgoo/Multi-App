@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Gif
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
@@ -113,6 +114,7 @@ fun GalleryViewer(
     secure: Boolean = false,
     onEdit: ((Media) -> Unit)? = null,
     onTrash: ((Media) -> Unit)? = null,
+    nav: com.multiapp.ui.Nav? = null,
     onClose: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -122,6 +124,8 @@ fun GalleryViewer(
     var menu by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     var slideshow by remember { mutableStateOf(false) }
+    // picked together 3A: the photo's text
+    var readText by remember { mutableStateOf<Media?>(null) }
     var favTick by remember { mutableIntStateOf(0) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     BackHandler { onClose() }
@@ -195,6 +199,7 @@ fun GalleryViewer(
                     ViewerAction(Icons.Rounded.Share, "Teilen") { Gallery.share(ctx, listOf(cur)) }
                     if (onEdit != null) ViewerAction(if (cur.video) Icons.Rounded.ContentCut else Icons.Rounded.Edit, if (cur.video) "Kürzen" else "Bearbeiten") { onEdit(cur) }
                     if (cur.video) ViewerAction(Icons.Rounded.Gif, "Als GIF") { VideoStudio.open(listOf(cur), "gif") }
+                    else ViewerAction(Icons.Rounded.TextFields, "Text") { readText = cur }
                     ViewerAction(Icons.Rounded.Info, "Info") { info = true }
                     if (onTrash != null && known) ViewerAction(Icons.Rounded.Delete, "Papierkorb") { onTrash(cur) }
                 }
@@ -209,6 +214,7 @@ fun GalleryViewer(
             }
         } }
     }
+    readText?.let { m -> PhotoTextSheet({ Gallery.decode(ctx, m.uri, 2400) }, nav) { readText = null } }
     if (info) ModalBottomSheet(onDismissRequest = { info = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
         MediaInfo(cur)
     }

@@ -41,6 +41,16 @@ fun QrResultDialog(b: Barcode, nav: Nav) {
     fun done() { QrScanner.result = null }
     fun open(i: Intent) { runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { toast(ctx, "Keine passende App gefunden") }; done() }
 
+    // picked together 21A: a Multi-App note label opens its note at once
+    com.multiapp.data.Convert.labelNote(raw)?.let { id ->
+        androidx.compose.runtime.LaunchedEffect(raw) {
+            done()
+            if (com.multiapp.data.Store.notes.any { it.id == id }) nav.jump(Mod.NOTIZEN, "open:$id")
+            else toast(ctx, "Diese Notiz gibt es auf diesem Handy nicht (mehr)")
+        }
+        return
+    }
+
     val (kind, text) = when (b.valueType) {
         Barcode.TYPE_URL -> "Link" to (b.url?.url ?: raw)
         Barcode.TYPE_WIFI -> "WLAN" to "Netz: ${b.wifi?.ssid.orEmpty()}\nPasswort: ${b.wifi?.password.orEmpty()}"

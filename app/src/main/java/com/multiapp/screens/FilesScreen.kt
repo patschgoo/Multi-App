@@ -365,7 +365,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     }
     remoteConf?.let { c -> RemoteBrowser(c, nav) { remoteConf = null }; return }
     galView?.let { (l, i) ->
-        GalleryViewer(l, i, onEdit = { galEdit = it }, onTrash = { m ->
+        GalleryViewer(l, i, onEdit = { galEdit = it }, nav = nav, onTrash = { m ->
             // like every Dateien delete: in the background, then „Rückgängig“ (picked 9A)
             val rest = l - m
             galView = if (rest.isEmpty()) null else rest to l.indexOf(m).coerceAtMost(rest.lastIndex)

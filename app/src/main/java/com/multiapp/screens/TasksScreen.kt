@@ -79,6 +79,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
@@ -197,6 +198,7 @@ fun TasksScreen(nav: Nav) {
     var newGroup by remember { mutableStateOf(false) }
 
     var importText by remember { mutableStateOf<String?>(null) }
+    var importDated by remember { mutableStateOf(false) }
     var foreign by remember { mutableStateOf(false) }
     if (foreign) ForeignImportDialog(onDismiss = { foreign = false })
     var suggest by remember { mutableStateOf(false) }
@@ -219,6 +221,8 @@ fun TasksScreen(nav: Nav) {
         val a = nav.takeFor(Mod.AUFGABEN) ?: return@LaunchedEffect
         if (a == "new") adding = true
         if (a?.startsWith("import:") == true) importText = a.removePrefix("import:")
+        // picked together 2A: lines of a note or a photo's text; dates in the lines become due dates
+        if (a?.startsWith("convert:") == true) { importDated = true; importText = a.removePrefix("convert:") }
         if (a?.startsWith("open:") == true) { openId = a.removePrefix("open:").toLongOrNull(); leaveOnClose = true }
         if (a == "plan") { filter = F_MYDAY; suggest = true }
         if (a == "habits") filter = F_HABITS
@@ -547,7 +551,7 @@ fun TasksScreen(nav: Nav) {
         } else if (!n.isNullOrBlank() && n in Store.taskLists) filter = n
     }
     importText?.let { t ->
-        TaskImportDialog(t, if (ownList) filter else Task.DEFAULT_LIST, onDismiss = { importText = null }) { l -> importText = null; filter = l }
+        TaskImportDialog(t, if (ownList) filter else Task.DEFAULT_LIST, dates = importDated, onDismiss = { importText = null; importDated = false }) { l -> importText = null; importDated = false; filter = l }
     }
     habitAsk?.let { gone ->
         com.multiapp.ui.ConfirmDialog(if (gone.size == 1) "Gewohnheit löschen?" else "${anz(gone.size, "Gewohnheit")} löschen?",
@@ -998,6 +1002,12 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
 
     Scaffold(topBar = {
         ModuleTopBar(t.list, nav, onBack = { close() }) {
+            // picked together 2A: a slot in the calendar for this task (on its due day, else today)
+            IconButton(onClick = {
+                persist()
+                com.multiapp.data.EventDraft.pending = com.multiapp.data.Convert.eventFromTask(cur())
+                nav.jump(Mod.KALENDER, "draft")
+            }) { Icon(Icons.Rounded.EditCalendar, "Im Kalender einplanen") }
             IconButton(onClick = {
                 // deleted at once; the list shows "Rückgängig", and it stays 7 days in the task Papierkorb
                 val c = cur(); gone = true; com.multiapp.data.Feel.tick(ctx); Reminders.cancel(ctx, c); Store.deleteTask(c.id); onDeleted(c); onClose()

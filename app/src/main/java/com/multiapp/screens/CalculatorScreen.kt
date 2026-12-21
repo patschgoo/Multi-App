@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -511,6 +512,13 @@ private fun DisplayMenu(open: Boolean, onClose: () -> Unit, result: String?, exp
             enabled = result != null, onClick = { onClose(); result?.let { copy(Calc.show(Calc.group(it))) } })
         androidx.compose.material3.DropdownMenuItem(text = { Text("Rechnung kopieren") }, leadingIcon = { Icon(Icons.Rounded.Calculate, null) },
             enabled = expr.isNotEmpty(), onClick = { onClose(); copy(Calc.show(Calc.group(expr))) })
+        // picked together 2A: the calculation with its result as a new note
+        androidx.compose.material3.DropdownMenuItem(text = { Text("In Notiz") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.PostAdd, null) },
+            enabled = expr.isNotEmpty() && result != null, onClick = {
+                onClose()
+                val line = Calc.show(Calc.group(expr)) + " = " + Calc.show(Calc.group(result ?: ""))
+                com.multiapp.ui.NavHolder.nav?.jump(com.multiapp.ui.Mod.NOTIZEN, "text:$line")
+            })
         androidx.compose.material3.DropdownMenuItem(text = { Text("Einfügen") }, leadingIcon = { Icon(Icons.Rounded.ContentPaste, null) },
             onClick = {
                 onClose()
@@ -549,6 +557,8 @@ private fun CalcLineMenu(h: String, open: Boolean, onClose: () -> Unit) {
             onClick = { onClose(); copy(Calc.show(h.substringAfterLast("= "))) })
         androidx.compose.material3.DropdownMenuItem(text = { Text("Rechnung kopieren") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Calculate, null) },
             onClick = { onClose(); copy(Calc.show(h)) })
+        androidx.compose.material3.DropdownMenuItem(text = { Text("In Notiz") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.PostAdd, null) },
+            onClick = { onClose(); com.multiapp.ui.NavHolder.nav?.jump(com.multiapp.ui.Mod.NOTIZEN, "text:" + com.multiapp.data.Convert.calcNote(h)) })
         androidx.compose.material3.DropdownMenuItem(text = { Text("Löschen") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Delete, null) },
             onClick = {
                 onClose()
