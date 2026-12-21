@@ -85,6 +85,7 @@
             android:exported="true"
             android:theme="@style/Theme.MultiApp.Starting"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:supportsPictureInPicture="true"
             android:windowSoftInputMode="adjustResize">
             <!-- The launcher entry is one of the .Icon_* aliases below (Einstellungen › App-Symbol) -->
             <!-- Open .ics files from mails, downloads or other apps -->
@@ -108,6 +109,7 @@
             android:taskAffinity="com.multiapp.viewer"
             android:excludeFromRecents="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:supportsPictureInPicture="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -199,7 +201,8 @@
             android:exported="true"
             android:label="Multi-App Galerie"
             android:taskAffinity="com.multiapp.gallery"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:supportsPictureInPicture="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="com.android.camera.action.REVIEW" />
@@ -3473,6 +3476,11 @@
             android:foregroundServiceType="microphone" />
         <service
             android:name=".data.MusicService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <!-- features 7C: a video's sound in the background („Nur Ton weiterspielen“) -->
+        <service
+            android:name=".data.VideoAudioService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <!-- Reading aloud with the screen off, controls on the lock screen -->

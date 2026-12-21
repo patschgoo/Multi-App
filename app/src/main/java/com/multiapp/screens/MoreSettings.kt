@@ -185,6 +185,12 @@ fun FilesPrefs() {
     PrefSwitch("Eigene Betrachter verwenden", "Bilder, Textdateien und Musik direkt in der App öffnen (aus = mit anderen Apps)", p.ownViewers, def = com.multiapp.data.Prefs().ownViewers) {
         setPrefs(p.copy(ownViewers = it))
     }
+    // features 7C: Home while a video plays (Dateien or Galerie) keeps it going in a small window
+    val pipCtx = androidx.compose.ui.platform.LocalContext.current
+    var pipOn by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.multiapp.data.VideoBg.pipOn(pipCtx)) }
+    PrefSwitch("Bild im Bild", "Home drücken, während ein Video läuft: es spielt in einem kleinen Fenster weiter", pipOn, def = true) {
+        com.multiapp.data.VideoBg.setPip(pipCtx, it); pipOn = it
+    }
     // features 19A: tabs above the folder path, each remembers its folder
     val tabCtx = androidx.compose.ui.platform.LocalContext.current
     var tabsOn by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.multiapp.data.FileTabs.isOn(tabCtx)) }

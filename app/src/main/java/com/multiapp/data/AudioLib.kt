@@ -38,6 +38,9 @@ object AudioLib {
 
     data class Playlist(val name: String, val paths: List<String>)
 
+    /** A bookmark in an audiobook or podcast (features 9A): place in ms, own note, when it was set. */
+    data class Mark(val pos: Long, val note: String, val at: Long)
+
     /** What the person did or chose. */
     data class User(
         /** path → position in ms (audiobooks and podcasts) */
@@ -57,8 +60,16 @@ object AudioLib {
         val longMin: Int = 20,
         val speed: Float = 1f,
         val bookSpeed: Float = 1f,
-        /** equalizer preset (-1 = off) */
+        /** equalizer preset (-1 = off, -2 = own band levels in [eqBands]) */
         val eq: Int = -1,
+        /** own equalizer band levels in millibel, one per band (features 17A) */
+        val eqBands: List<Int> = emptyList(),
+        /** „Bass“ 0..1000 (0 = off) */
+        val bass: Int = 0,
+        /** „Lauter“: extra gain in millibel 0..1000 (0 = off) */
+        val loud: Int = 0,
+        /** audiobook and podcast bookmarks: path → marks (features 9A) */
+        val marks: Map<String, List<Mark>> = emptyMap(),
         val storage: String = "Alle",
         /** "Alle", "Musik", "Hörbücher" or "Töne" */
         val type: String = "Alle",
@@ -105,6 +116,13 @@ object AudioLib {
             speed = o.optDouble("speed", 1.0).toFloat(), bookSpeed = o.optDouble("bookSpeed", 1.0).toFloat(), eq = o.optInt("eq", -1),
             storage = o.optString("storage", "Alle"), type = o.optString("type", "Alle"), tab = o.optInt("tab"), asFiles = o.optBoolean("asFiles"),
             favHeart = o.optBoolean("favHeart"),
+            eqBands = o.optJSONArray("eqBands")?.let { a -> (0 until a.length()).map { a.optInt(it) } } ?: emptyList(),
+            bass = o.optInt("bass").coerceIn(0, 1000), loud = o.optInt("loud").coerceIn(0, 1000),
+            marks = o.optJSONObject("marks")?.let { j ->
+                j.keys().asSequence().associateWith { k ->
+                    j.optJSONArray(k)?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { m -> Mark(m.optLong("pos"), m.optString("note"), m.optLong("at")) } } }.orEmpty()
+                }.filterValues { it.isNotEmpty() }
+            } ?: emptyMap(),
         )
     }
 
@@ -119,6 +137,10 @@ object AudioLib {
         o.put("showTones", u.showTones); o.put("bookMode", u.bookMode); o.put("longMin", u.longMin)
         o.put("speed", u.speed.toDouble()); o.put("bookSpeed", u.bookSpeed.toDouble()); o.put("eq", u.eq)
         o.put("storage", u.storage); o.put("type", u.type); o.put("tab", u.tab); o.put("asFiles", u.asFiles); o.put("favHeart", u.favHeart)
+        o.put("eqBands", JSONArray(u.eqBands)); o.put("bass", u.bass); o.put("loud", u.loud)
+        o.put("marks", JSONObject().apply {
+            u.marks.forEach { (k, l) -> put(k, JSONArray().apply { l.forEach { m -> put(JSONObject().put("pos", m.pos).put("note", m.note).put("at", m.at)) } }) }
+        })
         val text = o.toString()
         io.execute { SideFiles.write(f, text) }
     }
@@ -261,6 +283,17 @@ object AudioLib {
 
     fun setDone(ctx: Context, t: Track, done: Boolean) = change(ctx) { u ->
         if (done) u.copy(done = u.done + t.path, pos = u.pos - t.path) else u.copy(done = u.done - t.path, pos = u.pos - t.path)
+    }
+
+    // ------------------------------------------------------------------ bookmarks in audiobooks (features 9A)
+
+    fun marks(f: File): List<Mark> = user.marks[f.absolutePath].orEmpty().sortedBy { it.pos }
+    fun addMark(ctx: Context, f: File, pos: Long, note: String) = change(ctx) { u ->
+        u.copy(marks = u.marks + (f.absolutePath to (u.marks[f.absolutePath].orEmpty() + Mark(pos, note.trim(), System.currentTimeMillis()))))
+    }
+    fun removeMark(ctx: Context, f: File, m: Mark) = change(ctx) { u ->
+        val l = u.marks[f.absolutePath].orEmpty() - m
+        u.copy(marks = if (l.isEmpty()) u.marks - f.absolutePath else u.marks + (f.absolutePath to l))
     }
 
     fun toggleFav(ctx: Context, f: File) = change(ctx) { u -> if (f.absolutePath in u.fav) u.copy(fav = u.fav - f.absolutePath) else u.copy(fav = u.fav + f.absolutePath) }

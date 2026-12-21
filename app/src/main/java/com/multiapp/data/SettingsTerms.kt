@@ -45,7 +45,7 @@ object SettingsTerms {
             "Sortieren", "Papierkorb", "Kopieren", "Passwörter", "Schlüssel", "Sensible Dateien", "Vorschau", "Groß", "Blöcke", "Papierkorb als Raster",
             "Screenshots", "Aufräumen", "Tabs", "In Tab kopieren", "Leere Ordner", "WhatsApp-Medien", "Alte Downloads", "Unbenutzte Apps", "Scanner",
             "Scannen", "Seitengröße", "Papier", "A4", "Letter", "Start-Filter", "Startmodus", "Buch", "Ausweis", "Whiteboard", "Visitenkarte", "Kontakt",
-            "Speicherort", "Eigene Betrachter verwenden", "Tabs in Ordnern", "Passwort- und Schlüsseldateien normal zeigen", "Groß als Blöcke nach Art",
+            "Speicherort", "Eigene Betrachter verwenden", "Bild im Bild", "Video", "Nur Ton weiterspielen", "Tabs in Ordnern", "Passwort- und Schlüsseldateien normal zeigen", "Groß als Blöcke nach Art",
             "Cloud-Ordner in Dateien (online)", "Screenshots nach App filtern", "App-Symbol auf jeder Vorschau", "Geöffnete App merken",
             "Text in Screenshots lesen", "Alte Screenshots aufräumen", "Alt heißt älter als", "Automatisch auslösen", "Format", "Automatisch speichern",
             "Ordner fürs automatische Speichern", "Format fürs automatische Speichern", "Bereiche", "Scannen und Netzwerk", "Speicher",
