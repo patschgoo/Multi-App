@@ -45,12 +45,57 @@ object Widgets {
         pending = Runnable { io.execute { runCatching { updateAll(app) } } }.also { handler.postDelayed(it, 1500) }
     }
 
+    private val all = listOf(TodayWidget::class.java, TasksWidget::class.java, NoteWidget::class.java, BookmarksWidget::class.java,
+        ClockWidget::class.java, com.multiapp.data.scan.ScanWidget::class.java)
+
     fun updateAll(ctx: Context) {
         val m = AppWidgetManager.getInstance(ctx)
-        listOf(TodayWidget::class.java, TasksWidget::class.java, NoteWidget::class.java, BookmarksWidget::class.java, ClockWidget::class.java, com.multiapp.data.scan.ScanWidget::class.java).forEach { c ->
+        all.forEach { c ->
             val ids = m.getAppWidgetIds(ComponentName(ctx, c))
             if (ids.isNotEmpty()) update(ctx, m, c, ids)
         }
+        scheduleRefresh(ctx)
+    }
+
+    /**
+     * Android's own widget update (onUpdate): done on the widget thread, not the main thread; the receiver stays
+     * alive until it is done (goAsync).
+     */
+    fun updateAsync(r: AppWidgetProvider, ctx: Context, m: AppWidgetManager, c: Class<*>, ids: IntArray) {
+        val app = ctx.applicationContext
+        val done = r.goAsync()
+        io.execute {
+            try { runCatching { update(app, m, c, ids); scheduleRefresh(app) } } finally { done.finish() }
+        }
+    }
+
+    /** The one refresh alarm (picked 5A) went off: all widgets again, then the next alarm. */
+    fun onRefresh(r: AppWidgetProvider, ctx: Context) {
+        val app = ctx.applicationContext
+        val done = r.goAsync()
+        io.execute { try { runCatching { updateAll(app) } } finally { done.finish() } }
+    }
+
+    const val REFRESH = "com.multiapp.WIDGET_REFRESH"
+    /** Next start or end of one of today's events (set while the Heute widget is built). */
+    @Volatile private var nextEdge = Long.MAX_VALUE
+
+    /**
+     * Instead of a fixed update every 30 minutes (picked 5A): one inexact alarm at midnight (new day, „Mein Tag“) or at
+     * the next start or end of an event shown, whichever comes first. None while no widget is on the home screen.
+     */
+    private fun scheduleRefresh(ctx: Context) {
+        val am = ctx.getSystemService(android.app.AlarmManager::class.java) ?: return
+        val pi = PendingIntent.getBroadcast(ctx, 0x5A, Intent(ctx, TodayWidget::class.java).setAction(REFRESH),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val m = AppWidgetManager.getInstance(ctx)
+        val any = all.any { runCatching { m.getAppWidgetIds(ComponentName(ctx, it)).isNotEmpty() }.getOrDefault(false) }
+        if (!any) { am.cancel(pi); return }
+        val zone = ZoneId.systemDefault()
+        val midnight = LocalDate.now().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() + 5_000L
+        val now = System.currentTimeMillis()
+        val at = minOf(midnight, nextEdge.takeIf { it > now } ?: Long.MAX_VALUE)
+        runCatching { am.set(android.app.AlarmManager.RTC, at, pi) }
     }
 
     fun update(ctx: Context, m: AppWidgetManager, c: Class<*>, ids: IntArray) {
@@ -80,6 +125,8 @@ object Widgets {
         // Sperre "Ganze App": the widget can't know whether the app is unlocked, so it shows no content
         val hidden = AppLock.hidesAll(ctx)
         val evs = if (hidden) emptyList() else runCatching { CalendarRepo.events(ctx, today, today.plusDays(1)) }.getOrDefault(emptyList())
+        val now = System.currentTimeMillis()
+        nextEdge = evs.filter { !it.allDay }.flatMap { listOf(it.begin, it.end) }.filter { it > now }.minOrNull() ?: Long.MAX_VALUE
         val evLines = if (hidden) listOf(LOCKED) else evs.map { e ->
             val t = if (e.allDay) "Ganztägig" else Instant.ofEpochMilli(e.begin).atZone(ZoneId.systemDefault()).format(timeFmt)
             "$t  ${e.title}"
@@ -188,17 +235,20 @@ object Widgets {
 }
 
 class TodayWidget : AppWidgetProvider() {
-    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.update(ctx, m, TodayWidget::class.java, ids)
+    override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action == Widgets.REFRESH) Widgets.onRefresh(this, ctx) else super.onReceive(ctx, intent)
+    }
+    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, TodayWidget::class.java, ids)
 }
 
 class TasksWidget : AppWidgetProvider() {
-    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.update(ctx, m, TasksWidget::class.java, ids)
+    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, TasksWidget::class.java, ids)
 }
 
 class NoteWidget : AppWidgetProvider() {
-    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.update(ctx, m, NoteWidget::class.java, ids)
+    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, NoteWidget::class.java, ids)
 }
 
 class BookmarksWidget : AppWidgetProvider() {
-    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.update(ctx, m, BookmarksWidget::class.java, ids)
+    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, BookmarksWidget::class.java, ids)
 }

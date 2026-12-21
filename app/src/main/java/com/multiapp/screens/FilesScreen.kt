@@ -1825,7 +1825,7 @@ private fun RecentFiles(files: List<File>, onOpen: (File) -> Unit) {
     }
 }
 
-private val thumbCache = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(200)
+private val thumbCache = com.multiapp.data.ImageCache.images("files")
 
 /** Picture/video preview, or the file type icon. */
 @Composable
@@ -1842,10 +1842,11 @@ fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false) {
             runCatching {
                 val sz = android.util.Size(256, 256)
                 // books, comics, PDFs, app icons and pictures the system can't preview (SVG, RAW, AVIF)
+                // pictures and videos Android has indexed: its own (cached) preview; videos are also kept on disk (picked 8C)
+                fun image() = com.multiapp.data.ImageCache.mediaThumb(ctx, f, false, 256) ?: android.media.ThumbnailUtils.createImageThumbnail(f, sz, null)
                 if (cover) com.multiapp.data.formats.Covers.load(ctx, f)?.asImageBitmap()
-                    ?: (if (k == Kind.IMAGE) android.media.ThumbnailUtils.createImageThumbnail(f, sz, null).asImageBitmap() else null)
-                else (if (k == Kind.IMAGE) android.media.ThumbnailUtils.createImageThumbnail(f, sz, null)
-                else android.media.ThumbnailUtils.createVideoThumbnail(f, sz, null)).asImageBitmap()
+                    ?: (if (k == Kind.IMAGE) image().asImageBitmap() else null)
+                else (if (k == Kind.IMAGE) image() else com.multiapp.data.ImageCache.videoThumb(ctx, f, 256))?.asImageBitmap()
             }.getOrNull()?.also { thumbCache.put(key, it) }
         }
         tried = true

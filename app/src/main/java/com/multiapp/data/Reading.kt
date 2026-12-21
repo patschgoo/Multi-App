@@ -70,17 +70,22 @@ data class ReaderPrefs(
  * is not rewritten on every page turn; written in the background a moment after the last change.
  */
 object Reading {
-    private var file: File? = null
+    @Volatile private var file: File? = null
     private val states = LinkedHashMap<String, ReadState>()
     /** series folder → comic mode */
     private val series = HashMap<String, String>()
-    var prefs by mutableStateOf(ReaderPrefs())
-        private set
+    private var prefsState by mutableStateOf(ReaderPrefs())
+    var prefs: ReaderPrefs
+        get() { ensure(); return prefsState }
+        private set(v) { prefsState = v }
     /** bumps on every change, so screens that show progress recompose */
     var version by mutableStateOf(0)
         private set
     private val io = Executors.newSingleThreadExecutor()
     private var cacheDir: File? = null
+
+    /** reading.json is read the first time something needs it (not at app start), or by the preload after the first frame. */
+    private fun ensure() { if (file == null) runCatching { load(Store.app) } }
 
     @Synchronized
     fun load(ctx: Context) {
@@ -110,10 +115,11 @@ object Reading {
     }
 
     @Synchronized
-    fun get(f: File): ReadState? = states[key(f)]
+    fun get(f: File): ReadState? { ensure(); return states[key(f)] }
 
     @Synchronized
     fun update(f: File, kind: String, title: String = f.nameWithoutExtension, change: (ReadState) -> ReadState) {
+        ensure()
         val k = key(f)
         val old = states[k] ?: ReadState(k, title, kind)
         val n = change(old).copy(path = k, kind = kind, time = System.currentTimeMillis())
@@ -140,11 +146,11 @@ object Reading {
     fun removeMark(f: File, kind: String, m: ReadMark) = update(f, kind) { it.copy(marks = it.marks - m) }
 
     @Synchronized
-    fun forget(f: File) { states.remove(key(f)); changed() }
+    fun forget(f: File) { ensure(); states.remove(key(f)); changed() }
 
     /** Comic mode: the file's own, else its series' (= folder), else the default. */
     @Synchronized
-    fun comicMode(f: File): String = states[key(f)]?.mode?.ifBlank { null } ?: series[f.parentFile?.absolutePath ?: ""] ?: prefs.comicMode
+    fun comicMode(f: File): String = run { ensure(); states[key(f)] }?.mode?.ifBlank { null } ?: series[f.parentFile?.absolutePath ?: ""] ?: prefs.comicMode
 
     @Synchronized
     fun setComicMode(f: File, mode: String, wholeSeries: Boolean) {
@@ -155,6 +161,7 @@ object Reading {
     /** Reading mode for a whole series: every folder its chapters are in, and no chapter keeps its own mode. "" = the default again. */
     @Synchronized
     fun setSeriesMode(files: List<File>, mode: String) {
+        ensure()
         files.mapNotNull { it.parentFile?.absolutePath }.distinct().forEach { if (mode.isBlank()) series.remove(it) else series[it] = mode }
         files.forEach { f -> states[key(f)]?.let { st -> if (st.mode.isNotBlank()) states[key(f)] = st.copy(mode = "") } }
         changed()
@@ -163,18 +170,19 @@ object Reading {
     /** The series' mode when all its chapters share one, else null. */
     fun seriesMode(files: List<File>): String? = files.map { comicMode(it) }.distinct().singleOrNull()
 
-    fun changePrefs(p: ReaderPrefs) { prefs = p; changed() }
+    fun changePrefs(p: ReaderPrefs) { ensure(); prefs = p; changed() }
 
     /** Files read lately that are not finished, newest first (for "Weiterlesen"). */
     @Synchronized
     fun recent(limit: Int = 3, days: Int = 30): List<ReadState> {
+        ensure()
         val since = System.currentTimeMillis() - days * 86_400_000L
         return states.values.filter { it.time >= since && !it.finished && it.kind != "video" && !it.path.startsWith("ext:") && File(it.path).isFile }
             .sortedByDescending { it.time }.take(limit)
     }
 
     @Synchronized
-    fun progress(path: String): Float? = states[path]?.takeIf { it.total > 0 }?.progress
+    fun progress(path: String): Float? = run { ensure(); states[path] }?.takeIf { it.total > 0 }?.progress
 
     private fun changed() {
         version++

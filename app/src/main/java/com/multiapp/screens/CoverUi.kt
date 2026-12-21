@@ -93,7 +93,7 @@ import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 
-private val seriesCovers = android.util.LruCache<String, ImageBitmap>(160)
+private val seriesCovers = com.multiapp.data.ImageCache.images("series")
 
 /**
  * The cover of a series: the person's own, else one found in the files (CoverFinder), else (books) a designed cover

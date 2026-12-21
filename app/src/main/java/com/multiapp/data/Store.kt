@@ -139,7 +139,9 @@ object Store {
     private lateinit var file: File
     /** The only thread that writes data.json (one write after the other, newest last). */
     private val io = Executors.newSingleThreadExecutor()
-    private var loaded = false
+    @Volatile private var loaded = false
+    /** True once data.json was read (false while the phone is still locked after a restart). */
+    val isLoaded get() = loaded
 
     /** Version of the data.json format (key "v"); files without it are version 1. */
     const val FORMAT = 2
@@ -331,7 +333,10 @@ object Store {
         NoteVersions.flush()
         if (!loaded || hold || !dirty) return
         dirty = false
-        write(json())
+        // The JSON is built on the writer thread from a read-only snapshot taken now (typing stays smooth);
+        // the single writer thread keeps the order of writes.
+        val snap = Snapshot.takeSnapshot()
+        write { try { snap.enter { json() } } finally { snap.dispose() } }
     }
 
     /**
@@ -344,12 +349,13 @@ object Store {
     }
 
     /** Hands [text] to the writer thread: temp file, synced, renamed; the first write of a day keeps a safety copy first. */
-    private fun write(text: String) {
+    private fun write(build: () -> String) {
         val f = file
         val clean = diskClean
         diskClean = true
         io.execute {
             try {
+                val text = build()
                 if (clean) runCatching { DailyCopies.maybeKeep(f, DailyCopies.dir(f.parentFile ?: f)) }
                 SafeFile.write(f, text.toByteArray())
             } catch (e: Exception) {

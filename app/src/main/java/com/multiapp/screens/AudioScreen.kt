@@ -918,7 +918,9 @@ private fun CoverSheet(a: AudioLib.Album, onDismiss: () -> Unit) {
 fun MiniPlayer() {
     val f = Music.current ?: return
     var pos by remember { mutableStateOf(0 to 0) }
-    LaunchedEffect(f, Music.playing) { while (true) { pos = Music.position(); delay(500) } }
+    // progress only while playing and visible (shared ticker, picked 7A)
+    val tick = com.multiapp.ui.rememberTicker(500, Music.playing)
+    LaunchedEffect(f, Music.playing, tick) { pos = Music.position() }
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = rs(16), tonalElevation = 3.dp,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clickable { Music.fullOpen = true }) {
         Column {
@@ -950,7 +952,8 @@ fun FullPlayer() {
     BackHandler { Music.fullOpen = false }
     var pos by remember { mutableStateOf(0 to 0) }
     var dragging by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(f, Music.playing) { while (true) { pos = Music.position(); delay(400) } }
+    val tick = com.multiapp.ui.rememberTicker(400, Music.playing)
+    LaunchedEffect(f, Music.playing, tick) { pos = Music.position() }
     var sleepDlg by remember { mutableStateOf(false) }
     var speedDlg by remember { mutableStateOf(false) }
     var eqDlg by remember { mutableStateOf(false) }

@@ -84,8 +84,7 @@ class AlarmActivity : ComponentActivity() {
 
 @Composable
 private fun RingPage(r: RingService.Ringing, onSnooze: () -> Unit, onDismiss: () -> Unit, onAdd: () -> Unit) {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(500) } }
+    val now = com.multiapp.ui.rememberTicker(500)
     val alarm = r.kind == "alarm"
     val accent = if (alarm) Color(0xFF0277BD) else Color(0xFF00838F)
     Box(Modifier.fillMaxSize().background(Color(0xFF0E1015)).systemBarsPadding()) {

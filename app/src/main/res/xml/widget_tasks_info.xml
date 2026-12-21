@@ -3,5 +3,5 @@
     android:minWidth="180dp" android:minHeight="110dp"
     android:minResizeWidth="110dp" android:minResizeHeight="60dp"
     android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
-    android:updatePeriodMillis="1800000" android:initialLayout="@layout/widget_tasks"
+    android:updatePeriodMillis="0" android:initialLayout="@layout/widget_tasks"
     android:previewLayout="@layout/widget_tasks" android:description="@string/widget_tasks" />

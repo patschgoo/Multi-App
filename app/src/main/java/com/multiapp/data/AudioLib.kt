@@ -319,7 +319,7 @@ object AudioLib {
 
     // ------------------------------------------------------------------ covers
 
-    private val coverCache = android.util.LruCache<String, Bitmap>(48)
+    private val coverCache = ImageCache.area("albums")
     private val noCover = HashSet<String>()
 
     /** The album's picture: own choice, the one inside the file, or cover.jpg/folder.jpg in its folder. Null = draw a coloured tile. */

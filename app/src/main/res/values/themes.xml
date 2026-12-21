@@ -3,9 +3,18 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">@color/bg</item>
-        <!-- Lets "Durchsichtig" show the phone wallpaper. Always on; MainActivity only swaps the window
-             background (solid or transparent), which takes effect at once. -->
+    </style>
+    <!-- "Durchsichtig" on (picked 4A): only then the window has the wallpaper layer behind it. MainActivity picks this
+         theme at start and makes the window again once when the setting changes. -->
+    <style name="Theme.MultiApp.SeeThrough">
         <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+    <!-- App start (picked 1B): Android's splash screen while data.json is read, then the normal theme -->
+    <style name="Theme.MultiApp.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.MultiApp</item>
     </style>
     <!-- „Vorlesen“ from other apps' text menus: only the small player over the other app -->
     <style name="Theme.MultiApp.ReadText" parent="android:Theme.Translucent.NoTitleBar">

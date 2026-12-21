@@ -156,15 +156,14 @@ private val fShortDay = DateTimeFormatter.ofPattern("EE", Locale.GERMANY)
 /** Live clock: ticks every [ms] milliseconds while shown. */
 @Composable
 private fun rememberNow(ms: Long): Long {
-    val v by produceState(System.currentTimeMillis(), ms) { while (true) { value = System.currentTimeMillis(); delay(ms) } }
-    return v
+    return com.multiapp.ui.rememberTicker(ms)
 }
 
 /** Like [rememberNow], in [Clock.mono] time (timers, stopwatch: no jumps when the phone's clock changes). */
 @Composable
 private fun rememberMono(ms: Long): Long {
-    val v by produceState(Clock.mono(), ms) { while (true) { value = Clock.mono(); delay(ms) } }
-    return v
+    val t = com.multiapp.ui.rememberTicker(ms)
+    return remember(t) { Clock.mono() }
 }
 
 @Composable

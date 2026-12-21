@@ -29,6 +29,11 @@ object ScanShortcuts {
     /** Called when the app starts; cheap, and keeps the shortcuts after an icon change. */
     fun publish(ctx: Context) {
         val sm = ctx.getSystemService(ShortcutManager::class.java) ?: return
+        // Only when something changed: the shortcuts are fixed per app version, so after an update or when they are gone
+        val sig = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+        val sp = ctx.getSharedPreferences("scan_shortcuts", Context.MODE_PRIVATE)
+        val have = runCatching { sm.dynamicShortcuts.map { it.id }.toSet() }.getOrDefault(emptySet())
+        if (sp.getLong("sig", -1L) == sig && have == setOf("scan", "scantext", "lastscan", "qr")) return
         fun sc(id: String, short: String, long: String, icon: Int, open: String, action: String?, rank: Int) =
             ShortcutInfo.Builder(ctx, id).setShortLabel(short).setLongLabel(long)
                 .setIcon(Icon.createWithResource(ctx, icon)).setIntent(intent(ctx, open, action)).setRank(rank).build()
@@ -38,7 +43,7 @@ object ScanShortcuts {
             sc("lastscan", "Letzter Scan", "Letzten Scan öffnen", R.drawable.ic_shortcut_last, "DATEIEN", "lastscan", 2),
             sc("qr", "QR-Code", "QR-Code scannen", R.drawable.ic_shortcut_qr, "QR", null, 3),
         )
-        runCatching { sm.setDynamicShortcuts(list) }
+        runCatching { sm.setDynamicShortcuts(list) }.onSuccess { sp.edit().putLong("sig", sig).apply() }
     }
 
     /** The widget's three buttons. */
@@ -71,9 +76,5 @@ object ScanShortcuts {
 }
 
 class ScanWidget : AppWidgetProvider() {
-    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) {
-        com.multiapp.data.Store.load(ctx)
-        val v = ScanShortcuts.views(ctx)
-        ids.forEach { runCatching { m.updateAppWidget(it, v) } }
-    }
+    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, ScanWidget::class.java, ids)
 }

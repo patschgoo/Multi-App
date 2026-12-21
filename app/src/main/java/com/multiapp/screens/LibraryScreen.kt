@@ -605,7 +605,7 @@ private fun SeriesCard(s: Library.Series, st: Library.Stats?, width: Dp?, onOpen
     }
 }
 
-private val coverCache = android.util.LruCache<String, ImageBitmap>(160)
+private val coverCache = com.multiapp.data.ImageCache.images("chapters")
 
 
 // ---------------------------------------------------------------------------------------------- series page

@@ -52,41 +52,83 @@ import com.multiapp.ui.SwitcherSheet
 class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val nav = Nav()
 
+    /** True once the UI is set up (data.json read); intents that come earlier wait in [early]. */
+    private var uiReady = false
+    private val early = mutableListOf<android.content.Intent>()
+    /** Whether this window was created with the see-through theme (wallpaper behind the app). */
+    private var themeSee = false
+    @Volatile private var dataReady = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // App start (picked 1B): Android's splash stays up only while data.json is read, on a background thread
+        val splash = androidx.core.splashscreen.SplashScreen.installSplashScreen(this)
+        // „Durchsichtig“ (picked 4A): only then the window carries the wallpaper layer (a copy of the setting is kept
+        // outside data.json, so the right window comes up before the data is read)
+        themeSee = getSharedPreferences(WIN_PREFS, MODE_PRIVATE).getBoolean("see", false)
+        if (themeSee) setTheme(R.style.Theme_MultiApp_SeeThrough)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // offline crash reports (Einstellungen › Hilfe und Über › Fehlerberichte); nothing is sent
         com.multiapp.data.CrashLog.install(this)
-        Store.load(this)
-        com.multiapp.data.Reading.load(this)
-        com.multiapp.data.Library.load(this)
-        com.multiapp.data.Clock.load(this)
-        // alarms, timers and all reminders are set again at every start, right after the first frame (covers anything
-        // Android dropped, e.g. after „Beenden“); reminders whose time passed meanwhile come as one „Verpasst“ notification
-        if (savedInstanceState == null) window.decorView.post {
-            runCatching { com.multiapp.data.Reminders.rescheduleAll(this) }
-            runCatching { com.multiapp.data.Reminders.checkMissed(this) }
-        } else runCatching { com.multiapp.data.ClockAlarms.rescheduleAll(this) }
-        com.multiapp.data.Updater.onAppStart(this)
+        // one picture cache for the app, emptied when Android needs memory (picked 8C)
+        com.multiapp.data.ImageCache.register(this)
         AppLock.load(this)
+        if (Store.isLoaded) startUi(savedInstanceState)
+        else {
+            dataReady = false
+            splash.setKeepOnScreenCondition { !dataReady }
+            Thread {
+                // Before the first unlock after a restart, load() returns without data (as before); the UI starts anyway
+                runCatching { Store.load(this) }
+                runOnUiThread {
+                    if (!isDestroyed) runCatching { startUi(savedInstanceState) }.onFailure { dataReady = true; throw it }
+                    dataReady = true
+                }
+            }.start()
+        }
+    }
+
+    /** Everything that needs data.json; runs on the main thread once it is read. */
+    private fun startUi(savedInstanceState: Bundle?) {
+        dataReady = true
+        com.multiapp.data.Clock.load(this)
+        com.multiapp.data.Updater.onAppStart(this)
         com.multiapp.data.Voice.load(this)
         // „Vorlesen“ in other apps' text menus follows the setting (also after a restore)
         com.multiapp.data.Speaker.syncSelectRead(this)
-        runCatching { com.multiapp.data.AppIcons.ensure(this) }
-        // shortcuts on the app icon: Scannen, Scan zu Text, Letzter Scan, QR-Code
-        runCatching { com.multiapp.data.scan.ScanShortcuts.publish(this) }
         com.multiapp.data.Setup.init(this)
-        // the last queue, title and place come back paused, with the mini player (picked 17B)
-        runCatching { com.multiapp.data.Music.restore(this) }
-        com.multiapp.data.CloudBackup.schedule(this)
-        Thread { runCatching { com.multiapp.data.FileOps.purgeTrash(applicationContext) } }.start()
-        // decrypted Tresor copies and tool work files never outlive an app start
-        if (savedInstanceState == null) Thread { runCatching { com.multiapp.data.ToolFiles.clearWork(applicationContext); com.multiapp.data.Safe.openDir(applicationContext).listFiles()?.forEach { it.delete() } } }.start()
+        // After the first frame, in the background: alarms, timers and all reminders set again (covers anything Android
+        // dropped, e.g. after „Beenden“; reminders whose time passed meanwhile come as one „Verpasst“ notification), the
+        // app icon, the icon shortcuts (only when changed), the last music queue (paused), backup jobs, and reading
+        // positions and the library read ahead (they are also read the first time something needs them)
+        val fresh = savedInstanceState == null
+        val ctx = applicationContext
+        window.decorView.post {
+            Thread {
+                if (fresh) {
+                    runCatching { com.multiapp.data.Reminders.rescheduleAll(ctx) }
+                    runCatching { com.multiapp.data.Reminders.checkMissed(ctx) }
+                } else runCatching { com.multiapp.data.ClockAlarms.rescheduleAll(ctx) }
+                runCatching { com.multiapp.data.AppIcons.ensure(ctx) }
+                // shortcuts on the app icon: Scannen, Scan zu Text, Letzter Scan, QR-Code
+                runCatching { com.multiapp.data.scan.ScanShortcuts.publish(ctx) }
+                // the last queue, title and place come back paused, with the mini player (picked 17B)
+                runCatching { com.multiapp.data.Music.restore(ctx) }
+                runCatching { com.multiapp.data.CloudBackup.schedule(ctx) }
+                runCatching { com.multiapp.data.Reading.load(ctx) }
+                runCatching { com.multiapp.data.Library.load(ctx) }
+                runCatching { com.multiapp.data.FileOps.purgeTrash(ctx) }
+                // decrypted Tresor copies and tool work files never outlive an app start
+                if (fresh) runCatching { com.multiapp.data.ToolFiles.clearWork(ctx); com.multiapp.data.Safe.openDir(ctx).listFiles()?.forEach { it.delete() } }
+            }.apply { priority = Thread.MIN_PRIORITY }.start()
+        }
         // Rotation, dark-mode switch or a restart after the app was closed in the background: back to the same area
         savedInstanceState?.getString(NAV_KEY)?.let { name -> Mod.entries.firstOrNull { it.name == name }?.let { nav.current = it } }
         // A launch intent (share, widget, tile, notification) is handled once: not again after a rotation
         // or when the app is reopened from the recent apps
         if (savedInstanceState == null && (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handle(intent)
+        uiReady = true
+        early.toList().also { early.clear() }.forEach { handle(it) }
         applyWallpaper(com.multiapp.data.Store.look.seeThrough)
         com.multiapp.ui.NavHolder.nav = nav
         setContent {
@@ -235,14 +277,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
 
-    /** "Durchsichtig": the wallpaper shows where the window background is transparent. */
+    /**
+     * "Durchsichtig" (picked 4A): the wallpaper layer only exists while it is on. The window background changes at once;
+     * when the setting itself changed, the window is made again once with the other theme (adding or clearing the
+     * wallpaper flag on a running window was slow and on some phones did nothing).
+     */
     private fun applyWallpaper(see: Boolean) {
-        // The wallpaper flag stays on all the time (set in the theme): adding or clearing it makes the system
-        // rebuild the window, which was slow and on some phones did nothing. Only the window background changes,
-        // which takes effect at once.
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         if (see) window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         else window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(windowColor()))
+        val sp = getSharedPreferences(WIN_PREFS, MODE_PRIVATE)
+        if (sp.getBoolean("see", false) != see) sp.edit().putBoolean("see", see).commit()
+        if (see != themeSee) { themeSee = see; recreate() }
     }
 
     /** Solid window colour in the app's own Hell/Dunkel choice, so a dark app never flashes light (start, keyboard). */
@@ -259,7 +304,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         nav.current?.let { outState.putString(NAV_KEY, it.name) }
     }
 
-    private companion object { const val NAV_KEY = "nav.current" }
+    private companion object { const val NAV_KEY = "nav.current"; const val WIN_PREFS = "window" }
 
     override fun onStart() {
         super.onStart(); AppLock.onForeground()
@@ -271,6 +316,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        if (!uiReady) { early.add(intent); return }
         handle(intent)
     }
 

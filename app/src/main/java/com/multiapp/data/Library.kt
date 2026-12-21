@@ -67,11 +67,17 @@ object Library {
         val docsOnAll: Boolean = false,
     )
 
-    private var file: File? = null
+    @Volatile private var file: File? = null
     private val metas = HashMap<String, Meta>()
-    var user by mutableStateOf(User())
+    private var userState by mutableStateOf(User())
+    var user: User
+        get() { ensure(); return userState }
+        private set(v) { userState = v }
         private set
-    var series by mutableStateOf<List<Series>>(emptyList())
+    private var seriesState by mutableStateOf<List<Series>>(emptyList())
+    var series: List<Series>
+        get() { ensure(); return seriesState }
+        private set(v) { seriesState = v }
         private set
     var scanning by mutableStateOf(false)
         private set
@@ -82,6 +88,9 @@ object Library {
     /** files found by the last scan (null = not scanned yet in this run) */
     private var lastFiles: List<File>? = null
     private val io = Executors.newSingleThreadExecutor()
+
+    /** library.json is read the first time something needs it (not at app start), or by the preload after the first frame. */
+    private fun ensure() { if (file == null) runCatching { load(Store.app) } }
 
     @Synchronized
     fun load(ctx: Context) {
