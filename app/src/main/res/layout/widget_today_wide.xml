@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Heute, large and wide (5B): appointments and tasks side by side, each list scrolls -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_bg">
+    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_accent" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+    <LinearLayout android:id="@+id/strip" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="4dp" android:visibility="gone" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:paddingTop="4dp">
+        <LinearLayout android:id="@+id/ev_box" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical">
+            <TextView android:id="@+id/ev_head" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/w_sub" android:textSize="12sp" android:text="Termine" />
+            <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:divider="@null" android:dividerHeight="0dp" />
+            <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:textColor="@color/w_sub" android:textSize="14sp" android:paddingTop="4dp" android:text="Keine Termine" android:visibility="gone" />
+        </LinearLayout>
+        <View android:layout_width="12dp" android:layout_height="1dp" />
+        <LinearLayout android:id="@+id/tk_box" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical">
+            <TextView android:id="@+id/tk_head" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/w_sub" android:textSize="12sp" android:text="Aufgaben für heute" />
+            <ListView android:id="@+id/list2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:divider="@null" android:dividerHeight="0dp" />
+            <TextView android:id="@+id/empty2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:textColor="@color/w_sub" android:textSize="14sp" android:paddingTop="4dp" android:text="Keine Aufgaben" android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

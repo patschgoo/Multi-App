@@ -4,4 +4,7 @@
     android:minResizeWidth="110dp" android:minResizeHeight="60dp"
     android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
     android:updatePeriodMillis="0" android:initialLayout="@layout/widget_bookmarks"
-    android:previewLayout="@layout/widget_bookmarks" android:description="@string/widget_bookmarks" />
+    android:previewLayout="@layout/widget_prev_bookmarks" android:previewImage="@drawable/widget_prev_bookmarks" android:description="@string/widget_bookmarks"
+    android:targetCellWidth="3" android:targetCellHeight="2"
+    android:configure="com.multiapp.screens.WidgetSetupActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uhr, look „Groß“ (7B): only the time and the date -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="@drawable/widget_bg">
+    <TextClock android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:format24Hour="HH:mm" android:format12Hour="HH:mm" android:textColor="@color/w_fg" android:textSize="64sp"
+        android:fontFamily="sans-serif-light" android:includeFontPadding="false" />
+    <TextClock android:id="@+id/date" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:format24Hour="EEE, d. MMM" android:format12Hour="EEE, d. MMM" android:textColor="@color/w_sub" android:textSize="15sp" />
+    <LinearLayout android:id="@+id/timer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:visibility="gone">
+        <TextView android:id="@+id/tname" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="@color/w_accent" android:textSize="13sp" android:maxLines="1" android:paddingEnd="6dp" />
+        <Chronometer android:id="@+id/chrono" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="@color/w_accent" android:textSize="13sp" />
+    </LinearLayout>
+</LinearLayout>

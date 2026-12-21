@@ -1,10 +1,10 @@
 <resources>
     <string name="app_name">Multi-App</string>
-    <string name="widget_today">Heute: Termine und Aufgaben</string>
-    <string name="widget_tasks">Aufgaben für heute</string>
-    <string name="widget_note">Schnelle Notiz</string>
+    <string name="widget_today">Heute: nächste Termine und Aufgaben für heute</string>
+    <string name="widget_tasks">Aufgaben: eine Liste zum Abhaken</string>
+    <string name="widget_note">Notiz: eine Notiz oder Checkliste, Häkchen setzen</string>
     <string name="widget_scan">Scanner: Scannen, Scan zu Text, letzter Scan</string>
-    <string name="widget_clock">Uhr: Uhrzeit, nächster Wecker und Weltuhr</string>
+    <string name="widget_clock">Uhr: digital, analog oder groß, mit Wecker, Weltuhr und Timer</string>
     <string name="widget_tasklist">Aufgabenliste: scrollen, abhaken, neue Aufgabe</string>
     <string name="widget_quicktask">Aufgabe hinzufügen (1×1)</string>
     <string name="widget_agenda">Termine der nächsten Tage</string>
@@ -12,5 +12,11 @@
     <string name="widget_week">Diese Woche: 7 Tage mit Anzahl Termine</string>
     <string name="widget_habits">Gewohnheiten: mit einem Tipp abhaken</string>
     <string name="widget_music">Musik: Titel, Titelbild, ⏮ ⏯ ⏭</string>
+    <string name="widget_todayweek">Heute + Woche: Wochenleiste, Termine und Aufgaben für heute</string>
+    <string name="widget_countdown">Countdown: Tage bis zu einem Termin oder Datum</string>
+    <string name="widget_timer">Timer und Stoppuhr: mit einem Tipp starten</string>
+    <string name="widget_photo">Fotorahmen: jeden Tag ein Foto aus einem Album</string>
+    <string name="widget_launch">Schnellstart: bis zu 8 Bereiche oder Aktionen</string>
+    <string name="widget_notelist">Notizliste: neueste Notizen, antippen öffnet sie</string>
     <string name="widget_bookmarks">Lesezeichen: Ordner mit einem Tipp öffnen</string>
 </resources>

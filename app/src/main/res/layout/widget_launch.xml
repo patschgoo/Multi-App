@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Schnellstart (pick 9D): up to 8 areas or actions -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical" android:padding="8dp" android:background="@drawable/widget_bg">
+    <LinearLayout android:id="@+id/cells" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" />
+    <LinearLayout android:id="@+id/cells2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="6dp" android:visibility="gone" />
+</LinearLayout>

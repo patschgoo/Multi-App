@@ -76,14 +76,53 @@ object ScanShortcuts {
         runCatching { sm.setDynamicShortcuts(list) }.onSuccess { sp.edit().putLong("sig", sig).putString("published", want.joinToString(",")).apply() }
     }
 
-    /** The widget's three buttons. */
-    fun views(ctx: Context): RemoteViews {
-        val v = RemoteViews(ctx.packageName, R.layout.widget_scan)
+    /**
+     * The widget's three buttons (notes pick 3A): „Symbole“ (default) shows the last scan as a small picture on its button,
+     * „Text“ only the words. Chosen per widget (hold the widget › Einstellungen).
+     */
+    fun views(ctx: Context, id: Int = 0): RemoteViews {
+        val v = Widgets.rv(ctx, R.layout.widget_scan)
+        val text = com.multiapp.data.WCfg.int(ctx, id, "scanlook", 0) == 1
         v.setOnClickPendingIntent(R.id.scan_new, Widgets.open(ctx, 71, "DATEIEN", "scan"))
         v.setOnClickPendingIntent(R.id.scan_text, Widgets.open(ctx, 72, "DATEIEN", "scantext"))
         v.setOnClickPendingIntent(R.id.scan_last, Widgets.open(ctx, 73, "DATEIEN", "lastscan"))
+        v.setOnClickPendingIntent(R.id.scan_pic, Widgets.open(ctx, 73, "DATEIEN", "lastscan"))
+        if (text) {
+            listOf(R.id.scan_new, R.id.scan_text, R.id.scan_last).forEach { v.setTextViewCompoundDrawables(it, 0, 0, 0, 0) }
+        } else {
+            val pic = runCatching { lastPicture(ctx) }.getOrNull()
+            if (pic != null) {
+                v.setImageViewBitmap(R.id.scan_pic, pic)
+                v.setViewVisibility(R.id.scan_pic, android.view.View.VISIBLE)
+                v.setViewVisibility(R.id.scan_last, android.view.View.GONE)
+            }
+        }
         return Widgets.styled(ctx, v, listOf(R.id.scan_new to 13f, R.id.scan_text to 13f, R.id.scan_last to 13f) to 0,
             chips = listOf(R.id.scan_new, R.id.scan_text, R.id.scan_last))
+    }
+
+    /** A small picture of the last scan (first page of a PDF), or null when there is none. */
+    private fun lastPicture(ctx: Context): android.graphics.Bitmap? {
+        val last = ScanStore.last(ctx) ?: return null
+        val size = android.util.Size(240, 240)
+        if (last.startsWith("content://")) return ctx.contentResolver.loadThumbnail(Uri.parse(last), size, null)
+        val f = File(last)
+        if (!f.isFile) return null
+        if (f.name.endsWith(".pdf", true)) {
+            android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                android.graphics.pdf.PdfRenderer(pfd).use { r ->
+                    if (r.pageCount == 0) return null
+                    r.openPage(0).use { pg ->
+                        val w = 200; val h = (w * pg.height / pg.width.coerceAtLeast(1)).coerceIn(50, 320)
+                        val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                        b.eraseColor(android.graphics.Color.WHITE)
+                        pg.render(b, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        return b
+                    }
+                }
+            }
+        }
+        return android.media.ThumbnailUtils.createImageThumbnail(f, size, null)
     }
 
     /**
@@ -107,4 +146,5 @@ object ScanShortcuts {
 
 class ScanWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, ScanWidget::class.java, ids)
+    override fun onDeleted(ctx: Context, ids: IntArray) = com.multiapp.data.WCfg.forget(ctx, ids)
 }
