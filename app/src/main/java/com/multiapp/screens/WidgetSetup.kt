@@ -190,6 +190,9 @@ class WidgetSetupActivity : ComponentActivity() {
 
     private val names = listOf("Glas", "Fläche", "Ohne", "Kontur", "Hintergrund")
     private val styleOf = listOf(1, 0, 2, 3, 4)
+    /** Corners (notes pick 1A): like Einstellungen › Aussehen › Ecken (default), or square, a little round, round. */
+    private val cornerNames = listOf("Wie die App", "Eckig", "Leicht", "Rund")
+    private val cornerOf = listOf(-1, 0, 2, 4)
 
     @Composable
     private fun LookSection(state: LookState) {
@@ -209,8 +212,10 @@ class WidgetSetupActivity : ComponentActivity() {
                 ChoiceRow(listOf(if (l.colors == 0) "Wie App" else "Wie Handy", "Hell", "Dunkel"), l.theme) { set(l.copy(theme = it)) }
             }
             LookSlider("Textgröße", l.text, .8f..1.4f, "${(l.text * 100).toInt()} %", steps = 5) { set(l.copy(text = (it * 10).toInt() / 10f)) }
+            Text("Ecken", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ChoiceRow(cornerNames, cornerOf.indexOf(l.corner).coerceAtLeast(0)) { set(l.copy(corner = cornerOf[it])) }
             TextButton(onClick = {
-                setLook(Store.look.copy(wStyle = l.style, wAlpha = l.alpha, wColors = l.colors, wTheme = l.theme, wText = l.text))
+                setLook(Store.look.copy(wStyle = l.style, wAlpha = l.alpha, wColors = l.colors, wTheme = l.theme, wText = l.text, wCorner = l.corner))
                 Widgets.requestUpdate(ctx); Widgets.publishPreviews(ctx)
                 state.set(null)
             }) { Text("Als Standard für alle übrigen Widgets") }
@@ -247,9 +252,10 @@ class WidgetSetupActivity : ComponentActivity() {
         val look = rememberLook()
         val clock = c == com.multiapp.data.ClockWidget::class.java
         var kind by remember { mutableStateOf(com.multiapp.data.ClockWidget.kind(ctx, id)) }
+        val extra = remember { Extra(c) }
         AlertDialog(
             onDismissRequest = { finish() },
-            title = { Text("Widget einrichten") },
+            title = { Text(extra.title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Preview(c, look.value)
@@ -258,16 +264,158 @@ class WidgetSetupActivity : ComponentActivity() {
                         ChoiceRow(listOf("Digital", "Analog", "Groß"), kind) { kind = it }
                         HorizontalDivider(Modifier.padding(vertical = 6.dp))
                     }
+                    if (extra.ExtraUi()) HorizontalDivider(Modifier.padding(vertical = 6.dp))
                     LookSection(look)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     if (clock) WCfg.put(ctx, id, "clock", kind)
+                    extra.save()
                     saveLook(look.value); done()
                 }) { Text("Fertig") }
             },
             dismissButton = { TextButton(onClick = { finish() }) { Text("Abbrechen") } },
         )
     }
+
+    /**
+     * The own choices of the widgets that have no list or note: Lesezeichen and Scanner look (notes pick 3A),
+     * which folders, Countdown target, Timer lengths, Fotorahmen album, Schnellstart actions.
+     */
+    private inner class Extra(val c: Class<*>) {
+        val ctx = this@WidgetSetupActivity
+        val title = when (c) {
+            com.multiapp.data.BookmarksWidget::class.java -> "Lesezeichen"
+            com.multiapp.data.scan.ScanWidget::class.java -> "Scanner"
+            com.multiapp.data.CountdownWidget::class.java -> "Countdown"
+            com.multiapp.data.TimerWidget::class.java -> "Timer"
+            com.multiapp.data.PhotoWidget::class.java -> "Fotorahmen"
+            com.multiapp.data.LaunchWidget::class.java -> "Schnellstart"
+            com.multiapp.data.ClockWidget::class.java -> "Uhr"
+            else -> "Widget einrichten"
+        }
+        var bmLook by mutableStateOf(WCfg.int(ctx, id, "bmlook", 0))
+        val bmAll = Store.prefs.bookmarks.filterNot { it.startsWith("net:") }
+        var bmSel by mutableStateOf(Widgets.bookmarksFor(ctx, id).toSet())
+        var scanLook by mutableStateOf(WCfg.int(ctx, id, "scanlook", 0))
+        // Countdown: 0 = next one (like the start page), event id, or own date
+        var cdEv by mutableLongStateOf(WCfg.long(ctx, id, "cd.ev", 0L))
+        var cdOwn by mutableStateOf(WCfg.long(ctx, id, "cd.day", Long.MIN_VALUE) != Long.MIN_VALUE)
+        var cdTitle by mutableStateOf(WCfg.str(ctx, id, "cd.title") ?: "")
+        var cdDate by mutableStateOf(WCfg.long(ctx, id, "cd.day", Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
+            ?.let { java.time.LocalDate.ofEpochDay(it).format(dmy) } ?: "")
+        val cdItems = if (c == com.multiapp.data.CountdownWidget::class.java && !AppLock.hidesAll(ctx))
+            runCatching { com.multiapp.data.Countdown.items(ctx, Store.settings.countdownIds, 20) }.getOrDefault(emptyList()) else emptyList()
+        var tm by mutableStateOf(com.multiapp.data.ExtraWidgets.lengthsOf(ctx, id).joinToString(", "))
+        var album by mutableLongStateOf(WCfg.long(ctx, id, "ph.album", 0L))
+        var phName by mutableStateOf(WCfg.bool(ctx, id, "ph.name", true))
+        var albums by mutableStateOf<List<Pair<Long, String>>>(emptyList())
+        var launch by mutableStateOf(com.multiapp.data.ExtraWidgets.launchKeys(ctx, id))
+
+        init {
+            if (c == com.multiapp.data.PhotoWidget::class.java && com.multiapp.data.Gallery.hasPermission(ctx)) Thread {
+                val l = runCatching {
+                    com.multiapp.data.Gallery.albums(com.multiapp.data.Gallery.load(ctx)).filter { a -> a.items.any { !it.video } }.map { it.id to it.name }
+                }.getOrDefault(emptyList())
+                runOnUiThread { albums = l }
+            }.start()
+        }
+
+        @Composable
+        private fun Label(t: String) = Text(t, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+
+        /** Shows the choices; false when this widget has none. */
+        @Composable
+        fun ExtraUi(): Boolean {
+            when (c) {
+                com.multiapp.data.BookmarksWidget::class.java -> {
+                    Label("Darstellung")
+                    ChoiceRow(listOf("Symbole", "Text"), bmLook) { bmLook = it }
+                    Label("Welche Ordner?")
+                    if (bmAll.isEmpty()) Text("Noch keine Lesezeichen. In Dateien einen Ordner mit ☆ merken.", style = MaterialTheme.typography.bodySmall)
+                    bmAll.forEach { path ->
+                        Row(Modifier.fillMaxWidth().clickable { bmSel = if (path in bmSel) bmSel - path else bmSel + path }, verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(path in bmSel, { on -> bmSel = if (on) bmSel + path else bmSel - path })
+                            Text(Widgets.bookmarkName(path), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                com.multiapp.data.scan.ScanWidget::class.java -> {
+                    Label("Darstellung")
+                    ChoiceRow(listOf("Symbole", "Text"), scanLook) { scanLook = it }
+                    Text("Symbole: der letzte Scan als kleines Bild auf seinem Knopf.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                com.multiapp.data.CountdownWidget::class.java -> {
+                    Label("Zählt bis")
+                    Choice("Nächster Countdown (wie Startseite)", !cdOwn && cdEv == 0L) { cdOwn = false; cdEv = 0L }
+                    cdItems.forEach { it2 -> Choice("${it2.ev.title} · ${it2.label}", !cdOwn && cdEv == it2.ev.id) { cdOwn = false; cdEv = it2.ev.id } }
+                    Choice("Eigenes Datum", cdOwn) { cdOwn = true }
+                    if (cdOwn) {
+                        androidx.compose.material3.OutlinedTextField(cdTitle, { cdTitle = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
+                        androidx.compose.material3.OutlinedTextField(cdDate, { cdDate = it }, Modifier.fillMaxWidth(), label = { Text("Datum (TT.MM.JJJJ)") },
+                            singleLine = true, isError = cdDate.isNotBlank() && parseDate(cdDate) == null)
+                    }
+                }
+                com.multiapp.data.TimerWidget::class.java -> {
+                    Label("Timer-Knöpfe")
+                    androidx.compose.material3.OutlinedTextField(tm, { tm = it }, Modifier.fillMaxWidth(), label = { Text("Minuten, bis zu 4 (z. B. 1, 5, 10, 15)") }, singleLine = true)
+                    Text("Der fünfte Knopf startet den zuletzt benutzten Timer.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                com.multiapp.data.PhotoWidget::class.java -> {
+                    Label("Fotos aus")
+                    Choice("Allen Fotos", album == 0L) { album = 0L }
+                    if (!com.multiapp.data.Gallery.hasPermission(ctx)) Text("Öffne einmal die Galerie und erlaube Fotos, dann erscheinen hier die Alben.",
+                        style = MaterialTheme.typography.bodySmall)
+                    albums.forEach { (aid, name) -> Choice(name, album == aid) { album = aid } }
+                    SwitchRow("Albumname zeigen", phName) { phName = it }
+                }
+                com.multiapp.data.LaunchWidget::class.java -> {
+                    Label("Knöpfe (bis zu 8, in dieser Reihenfolge)")
+                    com.multiapp.data.ExtraWidgets.actions.forEach { a ->
+                        val i = launch.indexOf(a.key)
+                        Row(Modifier.fillMaxWidth().clickable {
+                            launch = if (i >= 0) launch - a.key else if (launch.size < 8) launch + a.key else launch
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(i >= 0, { on -> launch = if (!on) launch - a.key else if (launch.size < 8) launch + a.key else launch })
+                            Text((if (i >= 0) "${i + 1}. " else "") + a.label, Modifier.weight(1f))
+                        }
+                    }
+                }
+                else -> return false
+            }
+            return true
+        }
+
+        fun save() {
+            when (c) {
+                com.multiapp.data.BookmarksWidget::class.java -> {
+                    WCfg.put(ctx, id, "bmlook", bmLook)
+                    WCfg.put(ctx, id, "bm", if (bmSel.containsAll(bmAll)) null else bmAll.filter { it in bmSel }.joinToString("\n"))
+                }
+                com.multiapp.data.scan.ScanWidget::class.java -> WCfg.put(ctx, id, "scanlook", scanLook)
+                com.multiapp.data.CountdownWidget::class.java -> {
+                    val d = if (cdOwn) parseDate(cdDate) else null
+                    WCfg.put(ctx, id, "cd.day", d?.toEpochDay())
+                    WCfg.put(ctx, id, "cd.title", if (d != null) cdTitle.trim().ifBlank { "Countdown" } else null)
+                    WCfg.put(ctx, id, "cd.ev", if (d == null) cdEv.takeIf { it != 0L } else null)
+                }
+                com.multiapp.data.TimerWidget::class.java -> {
+                    val l = tm.split(',', ';', ' ').mapNotNull { it.trim().toIntOrNull()?.takeIf { m -> m in 1..1440 } }.take(4)
+                    WCfg.put(ctx, id, "tm", l.takeIf { it.isNotEmpty() }?.joinToString(","))
+                }
+                com.multiapp.data.PhotoWidget::class.java -> {
+                    WCfg.put(ctx, id, "ph.album", album.takeIf { it != 0L }); WCfg.put(ctx, id, "ph.name", phName)
+                }
+                com.multiapp.data.LaunchWidget::class.java -> WCfg.put(ctx, id, "ln", launch.joinToString(",").ifEmpty { null })
+            }
+        }
+    }
+
+    private val dmy = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
+    private fun parseDate(t: String): java.time.LocalDate? = runCatching {
+        java.time.LocalDate.parse(t.trim(), java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy"))
+    }.getOrNull()
 }
