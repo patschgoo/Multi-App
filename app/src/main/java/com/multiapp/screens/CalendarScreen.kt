@@ -205,7 +205,10 @@ fun CalendarScreen(nav: Nav) {
             if (CalendarRepo.canWrite(ctx)) runCatching { CalendarRepo.writableCalendars(ctx).map { it.id }.toSet() }.getOrDefault(setOf(LocalCal.ID)) else setOf(LocalCal.ID)
         }
     }
-    fun longEv(e: Ev) { if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e }
+    // subscribed calendars (features 14B) open a read-only sheet; birthdays only say where they come from
+    var subSheet by remember { mutableStateOf<Ev?>(null) }
+    fun negTap(e: Ev) { if (com.multiapp.data.CalSubs.isSub(e.id)) subSheet = e else toast(ctx, "Geburtstag aus deinen Kontakten") }
+    fun longEv(e: Ev) { if (e.id < 0) negTap(e) else evMenu = e }
     // asks for the notification permission when an offline-calendar reminder is saved (Android 13+)
     val askNotif = com.multiapp.ui.rememberNotificationAsk()
     LaunchedEffect(nav.pending) {
@@ -370,7 +373,7 @@ fun CalendarScreen(nav: Nav) {
                     onEventLong = { longEv(it) },
                     canDrag = { canDragEvent(it, writable) },
                     onDrop = { e, days0, mins, resize -> moveEventAsk(ctx, e, days0, mins, resize) }) { e ->
-                    if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e
+                    if (e.id < 0) negTap(e) else evMenu = e
                 }
             } else if (view == 5) {
                 YearView(selected.year, prefs.yearLayout, events, hol, { d -> bands(d).isNotEmpty() }, ws) { m ->
@@ -380,7 +383,7 @@ fun CalendarScreen(nav: Nav) {
                 // Tagesnotiz on top of Liste (picked together 20A)
                 DayNoteCard(selected, nav)
                 AgendaView(selected, events, hol, nav, onEventLong = { longEv(it) }) { e ->
-                    if (e.id < 0) toast(ctx, "Geburtstag aus deinen Kontakten") else evMenu = e
+                    if (e.id < 0) negTap(e) else evMenu = e
                 }
             } else {
             // sideways (picked 12B): month grid left, the day list right, both always visible
@@ -392,7 +395,7 @@ fun CalendarScreen(nav: Nav) {
                     items(dayHols, key = { "h" + it.key }) { HolidayRow(it) }
                     items(dayBands) { BandRow(it.first, it.second) }
                     items(dayEvents, key = { "e${it.id}-${it.begin}" }) { e -> EventRow(e, onLong = { longEv(e) }) {
-                        if (e.id < 0) { toast(ctx, "Geburtstag aus deinen Kontakten"); return@EventRow }
+                        if (e.id < 0) { negTap(e); return@EventRow }
                         evMenu = e
                     } }
                     items(dayTasks, key = { "t${it.id}" }) { t ->
@@ -532,6 +535,7 @@ fun CalendarScreen(nav: Nav) {
     icsEvents?.let { IcsImportDialog(it, onOfflineImported = askNotif) { icsEvents = null } }
     if (showNew) EventDialog(selected, onReminderSaved = askNotif, onDismiss = { showNew = false })
     // one sheet for tap and long-press (picked 3A)
+    subSheet?.let { e -> SubEventSheet(e) { subSheet = null } }
     evMenu?.let { e ->
         EventSheet(e, nav, onDismiss = { evMenu = null },
             onEdit = { f -> evMenu = null; editing = f },

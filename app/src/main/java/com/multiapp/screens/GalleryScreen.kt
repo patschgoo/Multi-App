@@ -244,6 +244,9 @@ fun GalleryScreen(
     /** null = tabs; "album:<id>", "fav", "large", "trash" */
     var view by remember { mutableStateOf<String?>(null) }
     var viewer by remember { mutableStateOf<Pair<List<Media>, Int>?>(null) }
+    // the viewer starts as a slideshow (a memory was tapped)
+    var viewerPlay by remember { mutableStateOf(false) }
+    var memOpen by remember { mutableStateOf<Int?>(null) }
     var editing by remember { mutableStateOf<Media?>(null) }
     var moveTo by remember { mutableStateOf<List<java.io.File>?>(null) }
     var readText by remember { mutableStateOf<Media?>(null) }
@@ -266,6 +269,9 @@ fun GalleryScreen(
     LaunchedEffect(Unit) {
         val a = if (embedded) null else nav.takeFor(Mod.GALERIE)
         if (a == "trash") view = "trash"
+        // from Dateien › Speicheranalyse (features 18) and from the Heute card's „Vor 1 Jahr“ (16A)
+        if (a == "similar") view = "similar"
+        if (a?.startsWith("memory:") == true) memOpen = a.removePrefix("memory:").toIntOrNull()
         if (!allowed) perm.launch(Gallery.permissions())
     }
     // New photos from the camera: load again whenever the app comes back
@@ -282,6 +288,8 @@ fun GalleryScreen(
         if (!allowed) return@LaunchedEffect
         all = withContext(Dispatchers.IO) { Gallery.load(ctx) }
     }
+    // places, text and things are read while the phone charges (features 17C)
+    LaunchedEffect(allowed) { if (allowed) withContext(Dispatchers.IO) { com.multiapp.data.PhotoMore.load(ctx); com.multiapp.data.PhotoIndex.schedule(ctx) } }
     LaunchedEffect(view, tick) {
         if (view == "trash" && allowed) trash = withContext(Dispatchers.IO) { Gallery.load(ctx, trashed = true) }
     }
@@ -303,6 +311,18 @@ fun GalleryScreen(
     }
 
     val base = remember(all) { all.orEmpty().let { l -> if (onlyVideo == null) l else l.filter { it.video == onlyVideo } } }
+    // „Vor 1 Jahr / 3 Jahren“ (features 16A)
+    val memories = remember(all, com.multiapp.ui.DayTick.day, com.multiapp.data.PhotoMore.settings.memGallery) {
+        if (embedded || !com.multiapp.data.PhotoMore.settings.memGallery) emptyList()
+        else com.multiapp.data.PhotoMore.memories(all.orEmpty().filter { it.folder !in prefs.galHidden }, com.multiapp.ui.DayTick.day)
+    }
+    LaunchedEffect(memOpen, all) {
+        val y = memOpen ?: return@LaunchedEffect
+        val l = all ?: return@LaunchedEffect
+        memOpen = null
+        com.multiapp.data.PhotoMore.memories(l.filter { it.folder !in prefs.galHidden }, com.multiapp.ui.DayTick.day).firstOrNull { it.years == y }
+            ?.let { m -> viewerPlay = true; viewer = m.items to 0 }
+    }
     val visible = remember(base, prefs.galHidden) { base.filter { it.folder !in prefs.galHidden } }
     val albums = remember(visible, prefs.galSort) { Gallery.albums(visible, prefs.galSort) }
     val shownAll: List<Media> = remember(view, visible, base, filter, trash, prefs.galFav, prefs.galVideoRow) {
@@ -362,7 +382,23 @@ fun GalleryScreen(
     val chipOn = filter != 0 && view == null && tab == 0
     BackHandler(enabled = chipOn && find == null && sel.isEmpty()) { filter = 0 }
     BackHandler(enabled = shotApp != null && find == null && sel.isEmpty()) { shotApp = null }
-    val found = remember(find, visible) { find?.trim()?.takeIf { it.isNotEmpty() }?.let { q -> visible.filter { it.name.contains(q, true) || it.bucket.contains(q, true) } } }
+    // search by name and album, place, date, text and things in photos (features 17C)
+    var findKind by remember { mutableStateOf<com.multiapp.data.PhotoMore.Kind?>(null) }
+    var findPick by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(find) { findKind = null; findPick = null }
+    val hits by produceState<List<com.multiapp.data.PhotoMore.Hit>?>(null, find, visible, com.multiapp.data.PhotoIndex.version) {
+        val q = find?.trim()?.takeIf { it.isNotEmpty() }
+        value = if (q == null) null else withContext(Dispatchers.Default) {
+            kotlinx.coroutines.delay(150)
+            runCatching { com.multiapp.data.PhotoMore.search(ctx, q, visible) }.getOrDefault(emptyList())
+        }
+    }
+    val found = remember(hits, findKind, findPick) {
+        hits?.let { h ->
+            val pickHit = findPick?.let { h.getOrNull(it) }
+            (pickHit?.let { listOf(it) } ?: h.filter { findKind == null || it.kind == findKind }).flatMap { it.items }.distinctBy { it.id }.sortedByDescending { it.time }
+        }
+    }
 
     val title = when {
         view == "trash" -> "Papierkorb"
@@ -372,6 +408,11 @@ fun GalleryScreen(
         else -> embedTitle ?: Mod.GALERIE.title
     }
 
+    // „Ähnliche Fotos“ and „Unscharfe Fotos“ (features 18 A+B)
+    if (view == "similar") {
+        SimilarPhotos(visible.filter { !it.video }, onBack = { view = null }, onTrash = { items, after -> toTrash(items, after) })
+        return
+    }
     // the Galerie's part of the one Papierkorb: only photos and videos (picked 1C), plus what is still in Android's own bin
     if (view == "trash") {
         FileBin(BinScope.GALLERY, onBack = { view = null }, legacy = trash.orEmpty(), onLegacy = { ms, back ->
@@ -489,6 +530,9 @@ fun GalleryScreen(
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ZoomOut, null) }, text = { Text("Kleinere Vorschau") }, enabled = prefs.galCols < 6, onClick = { menu = false; Store.prefs = prefs.copy(galCols = prefs.galCols + 1); Store.save() })
                             }
                             if (tab == 1 && view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.SwapVert, null) }, text = { Text("Alben sortieren") }, onClick = { menu = false; sortDialog = true })
+                            if (view == null && (com.multiapp.data.PhotoMore.settings.similar || com.multiapp.data.PhotoMore.settings.blurry))
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Dashboard, null) },
+                                    text = { Text(if (com.multiapp.data.PhotoMore.settings.similar) "Ähnliche Fotos" else "Unscharfe Fotos") }, onClick = { menu = false; view = "similar" })
                             if (view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Papierkorb") }, onClick = { menu = false; view = "trash" })
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Tune, null) }, text = { Text("Ordneroptionen") }, onClick = { menu = false; foldersDialog = true })
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Settings, null) }, text = { Text("Galerie-Einstellungen") }, onClick = { menu = false; settingsDialog = true })
@@ -504,15 +548,22 @@ fun GalleryScreen(
         Column(Modifier.padding(pad).fillMaxSize()) {
             CopyProgress()
             find?.let { q ->
-                com.multiapp.ui.SearchField(q, { find = it }, "Name oder Album suchen", onClose = { find = null })
+                com.multiapp.ui.SearchField(q, { find = it }, "Name, Ort, Datum, Text oder Ding", onClose = { find = null })
             }
             if (allowed) PartialMediaBanner()
             when {
                 found != null && allowed && all != null -> {
-                    if (found.isEmpty()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „${find.orEmpty().trim()}“", "Gesucht wird in Datei- und Albumnamen.", size = com.multiapp.ui.EmptySize.SEARCH,
+                    if (found.isEmpty()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „${find.orEmpty().trim()}“",
+                        "Gesucht wird in Namen und Alben, nach Datum („Mai 2024“, „Sommer 2023“) und, sobald das Handy beim Laden die Fotos gelesen hat, nach Orten, Text und Dingen.", size = com.multiapp.ui.EmptySize.SEARCH,
                         onSearchAll = find?.trim()?.takeIf { it.isNotEmpty() }?.let { w -> { nav.searchEverywhere(w) } })
-                    else MediaGrid(found, prefs.galCols, headers = true, sel, badge = { null },
-                        onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }) { i -> viewer = found to i }
+                    else {
+                        val h = hits.orEmpty()
+                        MediaGrid(found, prefs.galCols, headers = true, sel, badge = { null },
+                            onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() },
+                            head = if (h.size > 1 || h.any { it.kind != com.multiapp.data.PhotoMore.Kind.NAME }) { {
+                                PhotoSearchHead(h, findKind, { findKind = it }, findPick, { findPick = it })
+                            } } else null) { i -> viewer = found to i }
+                    }
                 }
                 !allowed -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Zugriff auf Fotos und Videos", "Erlaube Multi-App den Zugriff, um deine Fotos und Videos ansehen zu können. Alles bleibt auf dem Handy.")
@@ -549,8 +600,12 @@ fun GalleryScreen(
                     TabRow(tab) {
                         Tab(tab == 0, { tab = 0; sel = emptySet(); if (!embedded) rememberTab(0) }, text = { Text("Fotos") })
                         Tab(tab == 1, { tab = 1; sel = emptySet(); if (!embedded) rememberTab(1) }, text = { Text("Alben") })
+                        // Personen, Tiere, Dinge as circles (17 follow-up C)
+                        if (!embedded && onlyVideo == null) Tab(tab == 2, { tab = 2; sel = emptySet(); rememberTab(2) }, text = { Text("Entdecken") })
                     }
-                    if (tab == 0) {
+                    if (tab == 2 && !embedded && onlyVideo == null) {
+                        DiscoverTab(remember(base, prefs.galHidden) { base.filter { it.folder !in prefs.galHidden } }) { list, i -> viewerPlay = false; viewer = list to i }
+                    } else if (tab == 0) {
                         // the chip row slides away while scrolling down and comes back as soon as you scroll up
                         val hide = com.multiapp.ui.rememberHideOnScroll()
                         com.multiapp.ui.ScrollAway(hide) {
@@ -567,8 +622,10 @@ fun GalleryScreen(
                         val showVids = onlyVideo == null && filter == 0 && prefs.galVideoRow && vids.isNotEmpty()
                         // a trip that just ended (picked together 15A): make an album or a collage of its photos
                         val trip = if (onlyVideo == null && filter == 0) trips.firstOrNull() else null
-                        val head: (@Composable () -> Unit)? = if (showVids || trip != null) { {
+                        val mems = if (onlyVideo == null && filter == 0) memories else emptyList()
+                        val head: (@Composable () -> Unit)? = if (showVids || trip != null || mems.isNotEmpty()) { {
                             Column {
+                                if (mems.isNotEmpty()) MemoryRow(mems, galEvents) { m -> viewerPlay = true; viewer = m.items to 0 }
                                 if (trip != null) TripCard(trip,
                                     onAlbum = {
                                         val items = trip.photos
@@ -609,7 +666,8 @@ fun GalleryScreen(
             onEdit = { m -> editing = m },
             onTrash = { m -> viewerAsk = m },
             nav = nav,
-        ) { viewer = null }
+            autoPlay = viewerPlay,
+        ) { viewer = null; viewerPlay = false }
         viewerAsk?.let { m ->
             com.multiapp.ui.TrashAskDialog(1, { viewerAsk = null }) {
                 viewerAsk = null
@@ -1012,6 +1070,9 @@ fun GallerySettingsDialog(onDismiss: () -> Unit) {
                             { Text(t, maxLines = 1) }, modifier = Modifier.weight(1f))
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                // features 16A, 17C, 18 A+B
+                PhotoMorePrefs()
                 Spacer(Modifier.height(8.dp))
                 Text("Als Standard-Galerie", style = MaterialTheme.typography.titleSmall)
                 Text("Öffne die Kamera, tippe auf das kleine Vorschaubild und wähle „Multi-App Galerie“ und dann „Immer“. " +

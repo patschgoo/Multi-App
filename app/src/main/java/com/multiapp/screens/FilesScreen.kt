@@ -822,7 +822,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 FView.Net -> NetworkHome { remoteConf = it }
                 FView.Analysis -> StorageAnalysis(refresh, selected, onToggle = { f -> selected = if (f in selected) selected - f else selected + f },
                     onShown = { shownRef[0] = it }, onFile = { openFile(it) }, startTab = analysisTab,
-                    onAccess = { FileOps.askAccess(ctx) { legacyAsk.launch(FileOps.LEGACY_PERMS) } })
+                    onAccess = { FileOps.askAccess(ctx) { legacyAsk.launch(FileOps.LEGACY_PERMS) } },
+                    onSimilar = { nav.jump(Mod.GALERIE, "similar") })
                 is FView.Dir -> {
                     val vr = volRoot(v.dir)
                     // the folder path slides away while scrolling down and comes back when scrolling up
@@ -1742,7 +1743,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
 /** Big files and duplicates. Long-press selects (as in every list); the selection bar puts them into the Papierkorb with „Rückgängig“. */
 @Composable
 private fun StorageAnalysis(refresh: Int, selected: Set<File>, onToggle: (File) -> Unit, onShown: (List<File>) -> Unit, onFile: (File) -> Unit,
-                            startTab: Int = 0, onAccess: () -> Unit = {}) {
+                            startTab: Int = 0, onAccess: () -> Unit = {}, onSimilar: () -> Unit = {}) {
     val ctx = LocalContext.current
     var tab by remember(startTab) { mutableStateOf(startTab) }
     val big by produceState<List<Pair<File, Long>>?>(null, refresh) { value = withContext(Dispatchers.IO) { FileOps.largest(ctx) } }
@@ -1757,6 +1758,10 @@ private fun StorageAnalysis(refresh: Int, selected: Set<File>, onToggle: (File) 
             FilterChip(tab == 1, { tab = 1 }, label = { Text("Doppelte Dateien") })
             // rules that tidy up while charging (Zusammenspiel 17A)
             FilterChip(tab == 2, { tab = 2 }, label = { Text("Aufräum-Regeln") })
+            // look-alike and blurry photos open in Galerie (features 18 A+B)
+            com.multiapp.data.PhotoMore.load(ctx)
+            if (com.multiapp.data.PhotoMore.settings.similar || com.multiapp.data.PhotoMore.settings.blurry)
+                FilterChip(false, onSimilar, label = { Text(if (com.multiapp.data.PhotoMore.settings.similar) "Ähnliche Fotos" else "Unscharfe Fotos") })
         }
         if (tab == 2) TidyRules(onAccess)
         else if (tab == 0) {

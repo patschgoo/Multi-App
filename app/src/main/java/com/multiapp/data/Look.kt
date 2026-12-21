@@ -43,7 +43,7 @@ data class Look(
     val cardStyle: Int = 0,
     /** order of the Heute card parts: ev (Termine), tk (Aufgaben), nt (Notiz), cd (Countdown), rd (Weiterlesen),
      *  hb (Gewohnheiten), al (Nächster Wecker), bd (Geburtstage) — the last three are switched in data.HomeExtras */
-    val cardOrder: List<String> = listOf("cd", "ev", "tk", "nt", "rd", "hb", "al", "bd"),
+    val cardOrder: List<String> = listOf("cd", "ev", "tk", "nt", "rd", "hb", "al", "bd", "mm"),
     val greet: Boolean = false,
     val name: String = "",
     // App icon (data.AppIcons)

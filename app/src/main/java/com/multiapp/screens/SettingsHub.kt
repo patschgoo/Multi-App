@@ -121,12 +121,13 @@ private val groups: List<SetGroup> = listOf(
             Section("Kurzbefehle am App-Symbol") { IconShortcutsEditor() }; Section("Im Textmenü anderer Apps") { TextMenuSection() }
         }),
     SetGroup("cal", "Kalender und Feiertage", Icons.Rounded.CalendarMonth, Color(0xFF3755C3), "kalender",
-        listOf("Handy-Kalender verbinden", "Nur in Multi-App", "Feiertage", "Land", "Region", "Kalenderwoche", "KW", "Wochenstart", "Schulferien", "Zeiträume", "Erinnerung für Termine", "Wochenenden", "Termine im Monat"),
+        listOf("Handy-Kalender verbinden", "Nur in Multi-App", "Feiertage", "Land", "Region", "Kalenderwoche", "KW", "Wochenstart", "Schulferien", "Zeiträume", "Erinnerung für Termine", "Wochenenden", "Termine im Monat",
+            "Kalender abonnieren", "Abo", "Link", "webcal", "ics", "DAVx5", "CalDAV", "Nextcloud"),
         summary = {
             val p = Store.prefs
             listOf(p.holRegion.ifBlank { p.holCountry }.ifBlank { "Keine Feiertage" }, "KW ${onOff(p.showKw)}").joinToString(" · ")
         },
-        content = { Section("Kalender") { CalendarPrefs() } }),
+        content = { Section("Kalender") { CalendarPrefs() }; Section("Abonnierte Kalender") { CalSubsSection() } }),
     SetGroup("tasks", "Aufgaben und Notizen", Icons.Rounded.TaskAlt, Color(0xFF2E7D5B), "aufgaben",
         listOf("Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Erledigte Aufgaben löschen", "Wischen", "Papierkorb für Notizen", "Versionen", "Notizen-Ansicht", "Vorschau", "Sortierung",
             "Formatierung", "Markdown", "Fett", "Überschrift", "Volle Formatierung", "Text in Fotos lesen", "Texterkennung",

@@ -830,6 +830,16 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
             runCatching { com.multiapp.data.Birthdays.events(ctx, today, today.plusDays(7)) }.getOrDefault(emptyList())
         }
     }
+    // „Vor 1 Jahr“ (features 16A): photos from this day a year or more ago
+    val memToday by androidx.compose.runtime.produceState<com.multiapp.data.PhotoMore.Memory?>(null, today, com.multiapp.data.PhotoMore.settings.memHeute) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (!com.multiapp.data.PhotoMore.load(ctx).memHeute || !com.multiapp.data.Gallery.hasPermission(ctx)) null
+            else runCatching {
+                val l = com.multiapp.data.Gallery.cache.ifEmpty { com.multiapp.data.Gallery.load(ctx) }
+                com.multiapp.data.PhotoMore.memories(l.filter { it.folder !in Store.prefs.galHidden }, today).firstOrNull()
+            }.getOrNull()
+        }
+    }
     // picked 4A and 18A: a line when the last backup is old, and „Dein Jahr“ in December and January
     val nudge = HomeExtras.nudge(ctx).also { HomeExtras.lastBackup; HomeExtras.nudgeHidden; HomeExtras.nudgeDays }
     val reviewYear = HomeExtras.reviewYear(today)?.takeIf { it != HomeExtras.reviewHidden }
@@ -982,6 +992,21 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                 }
             }
         }),
+        "mm" to ((com.multiapp.data.PhotoMore.settings.memHeute && memToday != null) to {
+            listOfNotNull(memToday?.let { m ->
+                CardLine {
+                    val sub = remember(m) { com.multiapp.data.PhotoMore.memorySub(ctx, m, emptyList()) }
+                    Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { nav.open(Mod.GALERIE, "memory:${m.years}") }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Thumb(m.items[m.items.size / 2], 160, Modifier.size(40.dp), corner = 10)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(m.title, color = onP, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(sub, color = onP.copy(alpha = .85f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            })
+        }),
         "nt" to ((pinned != null) to {
             // Sperre "Nur Notizen" and the notes not unlocked yet: no note text on the start page
             if (com.multiapp.data.AppLock.blocks(notes = true)) listOf(CardLine {
@@ -999,7 +1024,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
         }),
     )
     val heads = mapOf("cd" to "COUNTDOWN", "ev" to "TERMINE", "tk" to "AUFGABEN", "rd" to "WEITER", "nt" to "NOTIZ",
-        "hb" to "GEWOHNHEITEN · ${dueHabits.count { it.doneOn(today) }} von ${dueHabits.size}", "al" to "WECKER", "bd" to "GEBURTSTAGE")
+        "hb" to "GEWOHNHEITEN · ${dueHabits.count { it.doneOn(today) }} von ${dueHabits.size}", "al" to "WECKER", "bd" to "GEBURTSTAGE", "mm" to "RÜCKBLICK")
     val lines = buildList {
         // old backup (4A) and „Dein Jahr“ (18A) come first, each with its own way to put it away
         nudge?.let { days ->
@@ -1119,12 +1144,12 @@ fun CustomizeContent(scroll: Boolean = true) {
         if (s.showCard) {
             val names = mapOf("cd" to "Countdown (Reisen, Urlaub, markierte Termine)", "ev" to "Termine", "tk" to "Aufgaben", "nt" to "Angeheftete Notiz",
                 "rd" to "Weiterlesen (Bücher, Comics, PDFs)", "hb" to "Gewohnheiten (zum Abhaken)", "al" to "Nächster Wecker (in 24 Stunden)",
-                "bd" to "Geburtstage (nächste 7 Tage)")
+                "bd" to "Geburtstage (nächste 7 Tage)", "mm" to "Vor 1 Jahr (Fotos von diesem Tag)")
             val cctx = LocalContext.current
             HomeExtras.init(cctx)
             l.cardOrder.forEachIndexed { i, k ->
                 val on = when (k) { "cd" -> s.cardCountdown; "ev" -> s.cardEvents; "tk" -> s.cardTasks; "rd" -> com.multiapp.data.Reading.prefs.onToday
-                    "hb", "al", "bd" -> HomeExtras.partOn(k); else -> s.cardNote }
+                    "hb", "al", "bd" -> HomeExtras.partOn(k); "mm" -> com.multiapp.data.PhotoMore.load(cctx).memHeute; else -> s.cardNote }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(names[k] ?: k, Modifier.weight(1f))
                     IconButton(enabled = i > 0, onClick = { val o = l.cardOrder.toMutableList(); o.add(i - 1, o.removeAt(i)); setLook(l.copy(cardOrder = o)) },
@@ -1134,6 +1159,7 @@ fun CustomizeContent(scroll: Boolean = true) {
                     Switch(on, { v ->
                         if (k == "rd") com.multiapp.data.Reading.changePrefs(com.multiapp.data.Reading.prefs.copy(onToday = v))
                         else if (k == "hb" || k == "al" || k == "bd") HomeExtras.setCardPart(cctx, k, v)
+                        else if (k == "mm") com.multiapp.data.PhotoMore.set(cctx, com.multiapp.data.PhotoMore.load(cctx).copy(memHeute = v))
                         else set(when (k) { "cd" -> s.copy(cardCountdown = v); "ev" -> s.copy(cardEvents = v); "tk" -> s.copy(cardTasks = v); else -> s.copy(cardNote = v) })
                     })
                 }
