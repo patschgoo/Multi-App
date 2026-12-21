@@ -327,6 +327,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.toolList(page: String, groups
     item(key = "toollist-$page") { ToolListBody(page, groups) }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ToolListBody(page: String, groups: List<ToolGroup>) {
     val look = Store.prefs.toolList
@@ -396,6 +397,7 @@ private fun ToolGroupHead(name: String) {
 }
 
 /** Einstellungen › Werkzeuge: how tool pages (PDF …) list their tools. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ToolListLookPicker() = Column {
     Text("Werkzeug-Listen", style = MaterialTheme.typography.titleSmall)
