@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/readme/feature-graphic.png" alt="Multi-App: seven apps in one" width="820">
+  <img src="docs/readme/feature-graphic.png" alt="Multi-App: everything in one app" width="820">
 </p>
 
 <h1 align="center">Multi-App</h1>
 
 <p align="center">
-  <b>Seven apps in one.</b><br>
-  Calendar, tasks, notes, files, archives, calculator and app backup for Android, offline and without ads.
+  <b>A whole shelf of apps in one.</b><br>
+  Calendar, tasks, notes, files, gallery, clock, calculator, music, books, archives, tools, a safe and app backup for Android, offline and without ads.
 </p>
 
 <p align="center">
@@ -21,12 +21,12 @@
 
 <p align="center">
   <img src="docs/readme/preview.gif" alt="A short tour of Multi-App" width="820"><br>
-  <sub>A short tour: start page, tasks, notes, calendar, files, calculator, settings, help and setup.</sub>
+  <sub>A short tour: start page, calendar, tasks, notes, files, clock, gallery, Tresor, music, calculator and settings.</sub>
 </p>
 
 ## Why Multi-App
 
-It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Simple Notepad, Dateimanager+, RAR, Google Calculator, Google Clock, APK Extractor and Google Gallery. Everything lives in one place, shares one look and one backup, and works **without internet**.
+It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Simple Notepad, Dateimanager+, RAR, Google Calculator, Google Clock, APK Extractor, Google Gallery, a music player, an e-book and comic reader, a password safe and a PDF toolbox. Everything lives in one place, shares one look and one backup, and works **without internet**.
 
 <table>
   <tr>
@@ -66,25 +66,37 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="#user-content-tools"><b>🛠️ Werkzeuge</b></a><br><sub>PDF merge, split, sign, forms, compress, password, picture and video tools, scanner and an in-app QR scanner.</sub></td>
-    <td width="50%" valign="top"><a href="#user-content-safe"><b>🔐 Tresor</b></a><br><sub>An encrypted safe for photos and files, with fingerprint.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-safe"><b>🔐 Tresor</b></a><br><sub>An encrypted safe for photos, files, passwords and 2FA codes, with fingerprint.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="#user-content-files"><b>🎵 Music</b></a><br><sub>Library with shelves, a big player, lyrics, audiobooks and Android Auto.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-reader"><b>📖 Library</b></a><br><sub>Comics, webtoons and books by series, with covers and reading positions.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="#user-content-start"><b>🔗 Working together</b></a><br><sub>Link notes, tasks, events and files; one search finds everything.</sub></td>
+    <td width="50%" valign="top"><a href="#fast-and-light"><b>⚡ Fast and light</b></a><br><sub>Starts quickly, types without lag, and never phones home.</sub></td>
   </tr>
 </table>
 
 ## Screens
 
 <p align="center">
-  <img src="docs/readme/01-start.png" width="130" alt="">
-  <img src="docs/readme/02-calendar.png" width="130" alt="">
-  <img src="docs/readme/03-event.png" width="130" alt="">
-  <img src="docs/readme/04-tasks.png" width="130" alt="">
-  <img src="docs/readme/05-undo.png" width="130" alt="">
-  <img src="docs/readme/06-notes.png" width="130" alt="">
-  <img src="docs/readme/07-editor.png" width="130" alt="">
-  <img src="docs/readme/08-files.png" width="130" alt="">
-  <img src="docs/readme/09-calculator.png" width="130" alt="">
-  <img src="docs/readme/10-settings.png" width="130" alt="">
-  <img src="docs/readme/11-help.png" width="130" alt="">
-  <img src="docs/readme/13-setup.png" width="130" alt="">
+  <img src="docs/readme/start.png" width="120" alt="">
+  <img src="docs/readme/calendar-month.png" width="120" alt="">
+  <img src="docs/readme/event-sheet.png" width="120" alt="">
+  <img src="docs/readme/calendar-year.png" width="120" alt="">
+  <img src="docs/readme/04-tasks.png" width="120" alt="">
+  <img src="docs/readme/task.png" width="120" alt="">
+  <img src="docs/readme/notes.png" width="120" alt="">
+  <img src="docs/readme/note-format.png" width="120" alt="">
+  <img src="docs/readme/files.png" width="120" alt="">
+  <img src="docs/readme/alarms.png" width="120" alt="">
+  <img src="docs/readme/gallery-discover.png" width="120" alt="">
+  <img src="docs/readme/tresor.png" width="120" alt="">
+  <img src="docs/readme/lyrics.png" width="120" alt="">
+  <img src="docs/readme/calculator.png" width="120" alt="">
+  <img src="docs/readme/settings.png" width="120" alt="">
+  <img src="docs/readme/11-help.png" width="120" alt="">
 </p>
 
 <p align="center"><sub>The pictures are drawn after the app's screens with example data.</sub></p>
@@ -98,7 +110,7 @@ Tap a topic to open it. The tiles above jump to their topic.
 <a name="start"></a>
 <br>
 
-<p align="center"><img src="docs/readme/01-start.png" width="200" alt=""></p>
+<p align="center"><img src="docs/readme/start.png" width="200" alt=""></p>
 
 The app opens on one screen that never scrolls: the Heute card on top, then a tile for every area.
 
@@ -122,7 +134,8 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 <a name="calendar"></a>
 <br>
 
-<p align="center"><img src="docs/readme/02-calendar.png" width="200" alt=""> <img src="docs/readme/event-window.gif" width="200" alt="The new event window grows when you add a note"></p>
+<p align="center"><img src="docs/readme/calendar-month.png" width="190" alt=""> <img src="docs/readme/event-sheet.png" width="190" alt=""> <img src="docs/readme/calendar-week.png" width="190" alt=""> <img src="docs/readme/calendar-year.png" width="190" alt=""></p>
+<p align="center"><img src="docs/readme/event-window.gif" width="200" alt="The new event window grows when you add a note"></p>
 
 Your phone's calendars and an offline calendar inside the app, together in one view.
 
@@ -150,7 +163,7 @@ Your phone's calendars and an offline calendar inside the app, together in one v
 <a name="tasks"></a>
 <br>
 
-<p align="center"><img src="docs/readme/04-tasks.png" width="200" alt=""> <img src="docs/readme/05-undo.png" width="200" alt=""></p>
+<p align="center"><img src="docs/readme/04-tasks.png" width="190" alt=""> <img src="docs/readme/task.png" width="190" alt=""> <img src="docs/readme/habit.png" width="190" alt=""> <img src="docs/readme/05-undo.png" width="190" alt=""></p>
 
 Plan your day and keep lists, like Microsoft To Do, without an account.
 
@@ -177,7 +190,7 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 <a name="notes"></a>
 <br>
 
-<p align="center"><img src="docs/readme/06-notes.png" width="200" alt=""> <img src="docs/readme/07-editor.png" width="200" alt=""></p>
+<p align="center"><img src="docs/readme/notes.png" width="200" alt=""> <img src="docs/readme/note-format.png" width="200" alt=""> <img src="docs/readme/07-editor.png" width="200" alt=""></p>
 
 Quick notes and checklists that save as you type and can't get lost.
 
@@ -200,7 +213,7 @@ Quick notes and checklists that save as you type and can't get lost.
 <a name="files"></a>
 <br>
 
-<p align="center"><img src="docs/readme/08-files.png" width="200" alt=""></p>
+<p align="center"><img src="docs/readme/files.png" width="190" alt=""> <img src="docs/readme/file-tabs.png" width="190" alt=""> <img src="docs/readme/cleanup.png" width="190" alt=""> <img src="docs/readme/lyrics.png" width="190" alt=""></p>
 
 A file manager for every storage on the phone, plus a document scanner and network drives.
 
@@ -274,7 +287,7 @@ Open almost any archive and look inside before you extract.
 <a name="calculator"></a>
 <br>
 
-<p align="center"><img src="docs/readme/09-calculator.png" width="200" alt=""></p>
+<p align="center"><img src="docs/readme/calculator.png" width="200" alt=""></p>
 
 A calculator with a tape, a converter and small everyday tools.
 
@@ -291,6 +304,8 @@ A calculator with a tape, a converter and small everyday tools.
 <summary><b>⏰&nbsp; Clock</b></summary>
 <a name="clock"></a>
 <br>
+
+<p align="center"><img src="docs/readme/alarms.png" width="200" alt=""> <img src="docs/readme/focus.png" width="200" alt=""></p>
 
 Alarms, world clock, timers and stopwatch in one place, all offline.
 
@@ -353,6 +368,8 @@ Everyday tools for PDFs and pictures, all on the phone.
 <a name="safe"></a>
 <br>
 
+<p align="center"><img src="docs/readme/tresor.png" width="200" alt=""></p>
+
 A private safe for photos and files.
 
 - Everything inside is encrypted with AES-256 under your Tresor password, file names and thumbnails too. Optionally opens with your fingerprint.
@@ -372,6 +389,8 @@ A private safe for photos and files.
 <summary><b>🖼️&nbsp; Gallery</b></summary>
 <a name="gallery"></a>
 <br>
+
+<p align="center"><img src="docs/readme/gallery-discover.png" width="200" alt=""></p>
 
 All photos and videos on the phone, offline, like Google Gallery.
 
@@ -451,7 +470,7 @@ Make it yours, from the colours to the app icon.
 <a name="settings"></a>
 <br>
 
-<p align="center"><img src="docs/readme/10-settings.png" width="200" alt=""> <img src="docs/readme/11-help.png" width="200" alt=""> <img src="docs/readme/12-help-search.png" width="200" alt=""></p>
+<p align="center"><img src="docs/readme/settings.png" width="200" alt=""> <img src="docs/readme/11-help.png" width="200" alt=""> <img src="docs/readme/12-help-search.png" width="200" alt=""></p>
 
 Find any setting in seconds, and get help right where you are.
 
@@ -501,6 +520,15 @@ Small things that make daily use quicker and safer.
 - Messages show inside the app where the undo bar sits: an icon by kind (✓ done, ⚠ note, ✕ error), up to two lines, optional button, 3 s (6 s with a button), swipe down to close. Android toasts are only used while the app is in the background.
 - Errors appear right at the field in red: wrong Tresor, notes, archive or backup password, a folder or file name that is taken or not allowed.
 - Empty pages explain themselves with a symbol, a line and a button that helps; empty searches offer "In allen Bereichen suchen". Thumbnails show a grey placeholder of the final size and fade in.
+
+## Fast and light
+
+- Opens on Android's own start picture while your data loads in the background; the library and reading positions load only when you need them.
+- Typing in notes and tasks never waits for saving: it happens in the background, crash-safe.
+- Smaller download (unused code removed when building), and the phone wallpaper layer is only drawn when see-through is on.
+- Widgets update when something changes instead of every 30 minutes, pictures come from a shared cache, and all clocks and countdowns tick from one timer.
+- Up to date with Android 16 (SDK 36) and ready for phones with 16 KB memory pages; every build opens each area once on an emulator before it is published.
+- Calculator and calendar also work held sideways.
 
 ## Offline by default
 
@@ -554,8 +582,14 @@ release must use the same key, or Android refuses the update.
 
 To build locally, run `gradle :app:assembleRelease` with the Android SDK installed.
 
-Built with Kotlin 2.0 and Jetpack Compose (Material 3). Libraries: 7-Zip-JBinding, zip4j,
-Commons Compress, OpenCV, CameraX, ML Kit text and barcode recognition (without its usage statistics), ZXing, JSch, smbj,
-Commons Net, OkHttp and WorkManager.
+Before a release is published, the workflow installs the APK on an Android emulator and opens
+every tile, and it checks that all native libraries fit 16 KB memory pages. Dependabot
+suggests library updates once a week.
+
+Built with Kotlin 2.0 and Jetpack Compose (Material 3), compile and target SDK 36, minimum SDK 29.
+Libraries: 7-Zip-JBinding, zip4j, Commons Compress, XZ, PdfBox-Android, OpenCV, CameraX, Media3
+(ExoPlayer, Transformer), ML Kit text, barcode, image-label and face recognition (bundled, offline,
+without its usage statistics), ZXing, commonmark, AndroidSVG, jaudiotagger, JSch, smbj, Commons Net,
+OkHttp and WorkManager.
 
 </details>
