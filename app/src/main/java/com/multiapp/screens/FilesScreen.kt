@@ -849,7 +849,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
             }
             when (val v = view) {
                 // Dateien may use another tile look than the start page (Einstellungen › Dateien, picked 2B)
-                FView.Home -> androidx.compose.runtime.CompositionLocalProvider(com.multiapp.ui.LocalTileStyle provides TileStyle.forFiles) {
+                FView.Home -> androidx.compose.runtime.CompositionLocalProvider(com.multiapp.ui.LocalTileStyle provides TileStyle.forPart(com.multiapp.data.TilePart.FILES)) {
                     FilesHome(refresh, access, vols, onDir = { enter(it, FView.Home) }, onCat = { c -> view = FView.Cat(c) }, onNet = { view = FView.Net },
                     onTrash = { view = FView.Trash }, onFile = { openFile(it) }, onAnalysis = { view = FView.Analysis },
                     onScan = { scanning = true }, onScans = { enter(com.multiapp.data.scan.Pipeline.scansDir.apply { mkdirs() }, FView.Home) },
@@ -1315,7 +1315,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
     val ctx = LocalContext.current
     val p = Store.prefs
     // Kachel-Stil: TODAY draws the overview as before; A, B and C draw it as tiles (the arrangement decides tiles per row and recent count)
-    val ts = TileStyle.forFiles
+    val ts = TileStyle.forPart(com.multiapp.data.TilePart.FILES)
     val look = ts.files
     val styled = look != FilesArrangement.TODAY
     val recentN = if (styled) ts.recentFiles else p.filesRecent

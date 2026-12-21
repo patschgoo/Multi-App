@@ -67,6 +67,17 @@ import com.multiapp.data.TileColor
 import com.multiapp.data.TileShape
 import com.multiapp.data.TileSpacing
 import com.multiapp.data.TileStyle
+import com.multiapp.data.TilePart
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Palette
+import com.multiapp.data.Store
+import androidx.compose.material3.Switch
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import com.multiapp.ui.Mod
 import com.multiapp.ui.StyledTile
 import com.multiapp.ui.TileStylePreview
@@ -84,7 +95,7 @@ fun TileStyleSection() {
     var ask by remember { mutableStateOf<TileStyle?>(null) }
     var menu by remember { mutableStateOf<TileStyle?>(null) }
     fun tap(src: TileStyle) { if (cur.sameLayout(src)) TileStyle.choose(src, true) else ask = src }
-    Text("Ein Tipp wählt Form und Farben der Kacheln für Startseite, Werkzeuge, Dateien, Einstellungen, „Wechseln zu“ und Alben. Jetzt: ${cur.shownName}.",
+    Text("Ein Tipp wählt den Haupt-Stil: Form und Farben der Kacheln für Startseite, Werkzeuge, Dateien, Einstellungen, „Wechseln zu“ und Alben. Unter „Bereiche“ bekommt jeder Bereich auf Wunsch seinen eigenen. Jetzt: ${cur.shownName}.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     TileStyle.PRESETS.chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -112,6 +123,7 @@ fun TileStyleSection() {
         Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp)); Text(" Anpassen …")
     }
     if (custom) TileStyleCustomize { custom = false }
+    TilePartsSection()
     ask?.let { src ->
         AlertDialog(
             onDismissRequest = { ask = null },
@@ -127,6 +139,89 @@ fun TileStyleSection() {
         )
     }
     menu?.let { o -> OwnStyleDialog(o, onEdit = { if (!(cur.own && cur.name == o.name)) TileStyle.choose(o, true); custom = true }) { menu = null } }
+}
+
+/** Symbol of an area in the lists. */
+private fun partIcon(p: TilePart) = when (p) {
+    TilePart.START -> Icons.Rounded.Home; TilePart.TOOLS -> Icons.Rounded.Handyman; TilePart.FILES -> Icons.Rounded.Folder
+    TilePart.SETTINGS -> Icons.Rounded.Settings; TilePart.SWITCHER -> Icons.Rounded.Apps; TilePart.ALBUMS -> Icons.Rounded.PhotoLibrary
+}
+
+/**
+ * „Bereiche“ under the Kachel-Stil cards (picked 1B, 2C, 3C): the switch „Alle Bereiche gleich“ and, when it is off,
+ * one row per area with its style; a row opens [PartStyleSheet].
+ */
+@Composable
+private fun TilePartsSection() {
+    val cs = MaterialTheme.colorScheme
+    val same = Store.prefs.tileAllSame
+    var sheet by remember { mutableStateOf<TilePart?>(null) }
+    Text("Bereiche", style = MaterialTheme.typography.titleSmall, color = cs.primary, modifier = Modifier.padding(top = 18.dp))
+    Row(Modifier.fillMaxWidth().clickable { TileStyle.setAllSame(!same) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Alle Bereiche gleich")
+            Text(if (same) "Ein Stil für Startseite, Werkzeuge, Dateien, Einstellungen, „Wechseln zu“ und Alben."
+                else "Jeder Bereich hat seinen Stil. „Wie Haupt-Stil“ folgt den Karten oben.",
+                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+        Switch(same, { TileStyle.setAllSame(it) })
+    }
+    if (!same) TilePart.entries.forEach { p ->
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { sheet = p }.padding(vertical = 10.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(partIcon(p), null, Modifier.size(20.dp), tint = cs.onSurfaceVariant)
+            Text(p.label, Modifier.weight(1f).padding(start = 12.dp))
+            Text(TileStyle.partName(p), style = MaterialTheme.typography.bodyMedium, color = cs.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    Text("Auch direkt auf der Seite: ⋮ › „Stil …“ (Startseite: Regler-Symbol › „Stil …“).",
+        style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+    sheet?.let { p -> PartStyleSheet(p) { sheet = null } }
+}
+
+/** The style cards for one area, from below: „Wie Haupt-Stil“, „Meine Stile“ and the ten presets (picked 2C). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PartStyleSheet(part: TilePart, onDismiss: () -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+        val key = TileStyle.partKey(part)
+        val main = TileStyle.current
+        val cards: List<Triple<String, TileStyle, String>> =
+            listOf(Triple("", main, "Haupt-Stil")) +
+            TileStyle.mine.map { Triple("own:${it.name}", it, it.name) } +
+            TileStyle.PRESETS.map { Triple(it.preset, it, it.preset) }
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp).navigationBarsPadding()) {
+            Text("Stil: ${part.label}", style = MaterialTheme.typography.titleLarge)
+            Text(if (Store.prefs.tileAllSame) "Gilt nur hier. „Alle Bereiche gleich“ geht dafür aus, die anderen Bereiche bleiben, wie sie sind."
+                else "Gilt nur hier. Die Anordnung der Seite bleibt.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+            cards.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (k, s, name) ->
+                        StyleCard(s, name, if (k.isEmpty()) main.shownName else if (k.startsWith("own:")) "Eigener Stil" else TileStyle.SUBTITLES[k].orEmpty(),
+                            key == k, Modifier.weight(1f)) { TileStyle.setPart(part, k) }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/** ⋮ with „Stil …“ for a top bar whose page has no other menu (Einstellungen). */
+@Composable
+fun PartStyleMenu(part: TilePart) {
+    var menu by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+        androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+            com.multiapp.ui.MenuLine("Stil …", Icons.Rounded.Palette) { menu = false; sheet = true }
+        }
+    }
+    if (sheet) PartStyleSheet(part) { sheet = false }
 }
 
 /** Long-press on an own style: rename, edit or delete it. */

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.multiapp.data.FilesArrangement
 import com.multiapp.data.Store
 import com.multiapp.data.TileStyle
+import com.multiapp.data.TilePart
 import com.multiapp.ui.Mod
 import com.multiapp.ui.tileBack
 
@@ -42,7 +43,7 @@ import com.multiapp.ui.tileBack
  * The look of the Dateien overview, chosen in Dateien itself (picked 2B + 2C, 2026-12-21):
  * Einstellungen › Dateien shows [FilesLookPicker] inline, and Dateien › ⋮ › „Ansicht …“ opens [FilesLookSheet].
  * The arrangement (Bisher, Kacheln, Speicher, Leicht) is a page layout (TileStyle.setLayout);
- * the tile look can follow the start page or use any preset or own style (Prefs.filesTileLook).
+ * the tile look can follow the main style or use any preset or own style (TileStyle.setPart, area FILES).
  */
 
 private val ARR = listOf(FilesArrangement.TODAY to "Bisher", FilesArrangement.A to "Kacheln", FilesArrangement.B to "Speicher", FilesArrangement.C to "Leicht")
@@ -51,7 +52,7 @@ private val SAMPLE = listOf(Mod.GALERIE, Mod.MUSIK, Mod.KALENDER, Mod.DATEIEN, M
 @Composable
 fun FilesLookPicker() {
     val cur = TileStyle.current
-    val files = TileStyle.forFiles
+    val files = TileStyle.forPart(TilePart.FILES)
     Text("Aussehen der Übersicht", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         ARR.forEach { (a, label) ->
@@ -70,14 +71,14 @@ fun FilesLookPicker() {
         }
     }
     Text("Kachel-Look für Dateien", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
-    val key = Store.prefs.filesTileLook
-    fun pick(k: String) { Store.prefs = Store.prefs.copy(filesTileLook = k); Store.save() }
+    val key = TileStyle.partKey(TilePart.FILES)
+    fun pick(k: String) = TileStyle.setPart(TilePart.FILES, k)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(key.isEmpty() || TileStyle.resolve(key) == null, { pick("") }, { Text("Wie Startseite") })
+        FilterChip(key.isEmpty(), { pick("") }, { Text("Wie Haupt-Stil") })
         TileStyle.mine.forEach { o -> FilterChip(key == "own:${o.name}", { pick("own:${o.name}") }, { Text(o.name) }) }
         TileStyle.PRESETS.forEach { p -> FilterChip(key == p.preset, { pick(p.preset) }, { Text(p.preset) }) }
     }
-    Text(if (key.isEmpty()) "Dateien sieht aus wie die Startseite (${cur.shownName})." else "Nur Dateien nutzt diesen Look, die Startseite bleibt bei „${cur.shownName}“.",
+    Text(if (key.isEmpty()) "Dateien nutzt den Haupt-Stil (${cur.shownName})." else "Nur Dateien nutzt diesen Look. „Alle Bereiche gleich“ (Aussehen und Designs › Kachel-Stil) ist dafür aus.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
 }
 

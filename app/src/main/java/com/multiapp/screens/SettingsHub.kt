@@ -271,10 +271,10 @@ fun SettingsScreen(nav: Nav) {
     }
     val arr = com.multiapp.data.TileStyle.current.settings
     if (arr != com.multiapp.data.SettingsArrangement.TODAY) {
-        Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) }) { pad -> TiledOverview(arr, q, { q = it }, Modifier.padding(pad)) }
+        Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) { PartStyleMenu(com.multiapp.data.TilePart.SETTINGS) } }) { pad -> TiledOverview(arr, q, { q = it }, Modifier.padding(pad)) }
         return
     }
-    Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) }) { pad ->
+    Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) { PartStyleMenu(com.multiapp.data.TilePart.SETTINGS) } }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 TextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), singleLine = true,
@@ -317,7 +317,7 @@ private fun searchHits(t: String) = groups.flatMap { g ->
  */
 @Composable
 private fun TiledOverview(arr: com.multiapp.data.SettingsArrangement, q: String, setQ: (String) -> Unit, modifier: Modifier) {
-    val st = com.multiapp.data.TileStyle.current
+    val st = com.multiapp.ui.tileStyleHere()
     val gap = st.gap
     val side = 8.dp
     Column(modifier.fillMaxSize()) {
@@ -378,7 +378,7 @@ private fun TiledOverview(arr: com.multiapp.data.SettingsArrangement, q: String,
 /** A slim full-width tile: symbol, name and state (under the name when [stacked], else beside it), arrow at the end. */
 @Composable
 private fun SlimTile(g: SetGroup, stacked: Boolean, modifier: Modifier) {
-    val st = com.multiapp.data.TileStyle.current
+    val st = com.multiapp.ui.tileStyleHere()
     val shape = st.tileShape(16)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
@@ -404,7 +404,7 @@ private fun SlimTile(g: SetGroup, stacked: Boolean, modifier: Modifier) {
 /** Arrangement C: a big symbol in the style's form with the name under it, centred. */
 @Composable
 private fun BigSymbolTile(g: SetGroup, modifier: Modifier) {
-    val st = com.multiapp.data.TileStyle.current
+    val st = com.multiapp.ui.tileStyleHere()
     val shape = st.tileShape(20)
     Column(
         modifier.tileBack(g.color, shape, st).clip(shape).clickable { SettingsNav.page = g.key }.padding(horizontal = 7.dp, vertical = 6.dp),

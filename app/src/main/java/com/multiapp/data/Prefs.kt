@@ -197,8 +197,10 @@ data class Prefs(
     val tileStyle: TileStyle = TileStyle(),
     /** „Meine Stile“: own Kachel-Stile, up to TileStyle.MAX_OWN (picked 4B, 2026-12-21) */
     val ownTileStyles: List<TileStyle> = emptyList(),
-    /** look of the Dateien tiles: "" = like the start page, a preset name, or "own:<name>" (picked 2B) */
-    val filesTileLook: String = "",
+    /** „Alle Bereiche gleich“: one Kachel-Stil everywhere (picked 3C); off = [partStyles] */
+    val tileAllSame: Boolean = true,
+    /** own look per area (TilePart.key -> preset name or "own:<name>"), used while [tileAllSame] is off */
+    val partStyles: Map<String, String> = emptyMap(),
     // tog-w15: Bereiche zusammen
     /** habits pause on own Urlaub days ([Away]) */
     val habitsPauseAway: Boolean = true,
@@ -258,7 +260,8 @@ data class Prefs(
         .put("usePins", JSONObject().also { o -> usePins.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
         .put("backupAtt", backupAtt) // p6-w1
         .put("tileStyle", tileStyle.toJson()) // restyle
-        .put("ownTileStyles", org.json.JSONArray().apply { ownTileStyles.forEach { put(it.toJson()) } }).put("filesTileLook", filesTileLook)
+        .put("ownTileStyles", org.json.JSONArray().apply { ownTileStyles.forEach { put(it.toJson()) } }).put("tileAllSame", tileAllSame)
+        .put("partStyles", org.json.JSONObject().apply { partStyles.forEach { (k, v) -> put(k, v) } })
         .put("habitsPauseAway", habitsPauseAway).put("dayNote", dayNote).put("evPhotos", evPhotos).put("tplJson", tplJson) // tog-w15
         .put("calcFrac", calcFrac).put("calcProg", calcProg).put("lyricsWeb", lyricsWeb).put("lyricsWifi", lyricsWifi) // feat-w22
 
@@ -371,7 +374,10 @@ data class Prefs(
                 // an own style from before „Meine Stile“ becomes the first entry there
                 ownTileStyles = o.optJSONArray("ownTileStyles")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { TileStyle.from(it) }.filter { it.own } }
                     ?: TileStyle.from(o.optJSONObject("tileStyle")).let { t -> if (t.own) listOf(t) else emptyList() },
-                filesTileLook = o.optString("filesTileLook", d.filesTileLook),
+                // PR 60 had one own look for Dateien only ("filesTileLook"); it becomes the Dateien entry
+                tileAllSame = if (o.has("tileAllSame")) o.optBoolean("tileAllSame", d.tileAllSame) else o.optString("filesTileLook").isEmpty(),
+                partStyles = o.optJSONObject("partStyles")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) }.filterValues { it.isNotEmpty() } }
+                    ?: o.optString("filesTileLook").takeIf { it.isNotEmpty() }?.let { mapOf("files" to it) } ?: d.partStyles,
                 habitsPauseAway = o.optBoolean("habitsPauseAway", d.habitsPauseAway), // tog-w15
                 dayNote = o.optBoolean("dayNote", d.dayNote),
                 evPhotos = o.optBoolean("evPhotos", d.evPhotos),

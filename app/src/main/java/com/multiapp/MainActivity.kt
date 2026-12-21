@@ -184,7 +184,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     })) {
                     val peek = shownP > 0.001f && n.current != null
                     // the start page behind the shrinking area (not with "Durchsichtig": it would shine through)
-                    if (peek && n.from == null && !see) HomeScreen(n)
+                    if (peek && n.from == null && !see) com.multiapp.ui.InPart(com.multiapp.data.TilePart.START) { HomeScreen(n) }
                     AnimatedContent(n.current, modifier = Modifier.graphicsLayer {
                         if (peek) {
                             val sc = 1f - 0.1f * shownP
@@ -202,26 +202,26 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         }
                     }, label = "module") { m ->
                         when (m) {
-                            null -> HomeScreen(n)
+                            null -> com.multiapp.ui.InPart(com.multiapp.data.TilePart.START) { HomeScreen(n) }
                             Mod.KALENDER -> CalendarScreen(n)
                             Mod.AUFGABEN -> TasksScreen(n)
                             Mod.NOTIZEN -> if (!AppLock.blocks(notes = true)) NotesScreen(n)
-                            Mod.DATEIEN -> FilesScreen(n)
+                            Mod.DATEIEN -> com.multiapp.ui.InPart(com.multiapp.data.TilePart.FILES) { FilesScreen(n) }
                             Mod.RECHNER -> CalculatorScreen(n)
                             Mod.UHR -> com.multiapp.screens.ClockScreen(n)
-                            Mod.ARCHIVE -> ArchiveScreen(n)
+                            Mod.ARCHIVE -> com.multiapp.ui.InPart(com.multiapp.data.TilePart.FILES) { ArchiveScreen(n) }
                             Mod.APPS -> AppsScreen(n)
-                            Mod.WERKZEUGE -> com.multiapp.screens.ToolsScreen(n)
+                            Mod.WERKZEUGE -> com.multiapp.ui.InPart(com.multiapp.data.TilePart.TOOLS) { com.multiapp.screens.ToolsScreen(n) }
                             Mod.TRESOR -> com.multiapp.screens.SafeScreen(n)
-                            Mod.GALERIE -> com.multiapp.screens.GalleryScreen(n)
-                            Mod.EINSTELLUNGEN -> SettingsScreen(n)
+                            Mod.GALERIE -> com.multiapp.ui.InPart(com.multiapp.data.TilePart.ALBUMS) { com.multiapp.screens.GalleryScreen(n) }
+                            Mod.EINSTELLUNGEN -> com.multiapp.ui.InPart(com.multiapp.data.TilePart.SETTINGS) { SettingsScreen(n) }
                             Mod.BIBLIOTHEK -> com.multiapp.screens.LibraryScreen(n)
                             Mod.MUSIK -> com.multiapp.screens.MusicScreen(n)
                         }
                     }
                     }
                     val lockOn = AppLock.blocks(notes = n.current == Mod.NOTIZEN)
-                    if (!lockOn) SwitcherSheet(n)
+                    if (!lockOn) com.multiapp.ui.InPart(com.multiapp.data.TilePart.SWITCHER) { SwitcherSheet(n) }
                     // counts openings for "Nach Nutzung sortieren" (does nothing while that is off)
                     androidx.compose.runtime.LaunchedEffect(n.current) { n.current?.let { com.multiapp.screens.recordTileUse(it) } }
                     }
