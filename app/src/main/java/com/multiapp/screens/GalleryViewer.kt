@@ -3,7 +3,6 @@ package com.multiapp.screens
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Wallpaper
 import android.graphics.Bitmap
-import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,14 +41,13 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Gif
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,8 +55,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -136,6 +132,10 @@ fun GalleryViewer(
     }
     val cur = items.getOrNull(pager.currentPage) ?: items.first()
     val known = cur.id >= 0
+    // motion photo (picked feature 13A): ⋮ › „Video speichern“
+    val curMotion by produceState(MotionClips.cached(cur), cur) { if (value == null) value = withContext(Dispatchers.IO) { MotionClips.find(ctx, cur) } }
+    // Info › „Datum ändern“ (picked feature 14C)
+    var dateFor by remember { mutableStateOf<List<Media>?>(null) }
     // Galerie-Einstellungen › Betrachter (picked screens 9): 0 photo strip (standard), 1 thin position line
     val look = com.multiapp.data.Store.prefs.viewerStyle
     // drag down to close (both looks): the photo follows the finger and shrinks, the black fades
@@ -165,7 +165,7 @@ fun GalleryViewer(
             else ZoomImage(m) { chrome = !chrome }
         }
         // bars fade in and out (150 ms) instead of popping
-        androidx.compose.animation.AnimatedVisibility(chrome && dragY == 0f, Modifier.fillMaxSize(), enter = com.multiapp.ui.fadeEnter(), exit = com.multiapp.ui.fadeExit()) { Box(Modifier.fillMaxSize()) {
+        androidx.compose.animation.AnimatedVisibility(chrome && dragY == 0f && !com.multiapp.data.VideoBg.inPip, Modifier.fillMaxSize(), enter = com.multiapp.ui.fadeEnter(), exit = com.multiapp.ui.fadeExit()) { Box(Modifier.fillMaxSize()) {
             // soft gradients instead of flat black bars (picked screens 9)
             Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .6f), Color.Transparent)))
                 .statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 28.dp), verticalAlignment = Alignment.Top) {
@@ -187,8 +187,18 @@ fun GalleryViewer(
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr", tint = Color.White) }
                     DropdownMenu(menu, { menu = false }) {
                         if (items.size > 1) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Slideshow, null) }, text = { Text(if (slideshow) "Diashow beenden" else "Diashow") }, onClick = { menu = false; slideshow = !slideshow; chrome = !slideshow })
+                        // features 7C: the video's sound goes on in the background
+                        if (cur.video) com.multiapp.screens.viewers.AudioOnlyItem { menu = false }
                         if (!cur.video) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Wallpaper, null) }, text = { Text("Verwenden als … (Hintergrund, Kontakt)") }, onClick = { menu = false; Gallery.useAs(ctx, cur) })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Edit, null) }, text = { Text("In anderer App bearbeiten") }, onClick = { menu = false; if (!Gallery.editElsewhere(ctx, cur)) toast(ctx, "Keine passende App") })
+                        if (curMotion != null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Movie, null) }, text = { Text("Video speichern") }, onClick = {
+                            menu = false
+                            val m = cur
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) { MotionClips.save(ctx, m) }
+                                toast(ctx, if (ok) "Video gespeichert" else "Video konnte nicht gespeichert werden.")
+                            }
+                        })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Info, null) }, text = { Text("Info") }, onClick = { menu = false; info = true })
                     }
                 }
@@ -219,7 +229,12 @@ fun GalleryViewer(
     readText?.let { m -> PhotoTextSheet({ Gallery.decode(ctx, m.uri, 2400) }, nav) { readText = null } }
     if (info) ModalBottomSheet(onDismissRequest = { info = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
         MediaInfo(cur)
+        // picked feature 14C: the date of this photo (written into the photo and the file)
+        if (!secure && known && !cur.video) TextButton(onClick = { info = false; dateFor = listOf(cur) }, modifier = Modifier.padding(start = 12.dp, bottom = 16.dp)) {
+            Icon(Icons.Rounded.EditCalendar, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Datum ändern")
+        }
     }
+    dateFor?.let { l -> PhotoDateDialog(l, fromName = false) { dateFor = null } }
 }
 
 /** Row of small photos above the buttons, following the pager; the current one is bigger with a white edge (picked screens 9A). */
@@ -269,6 +284,17 @@ private fun ZoomImage(m: Media, onTap: () -> Unit) {
     }
     val preview = remember(m) { Gallery.cachedThumb(m) }
     val bmp by produceState<Bitmap?>(null, m) { value = withContext(Dispatchers.IO) { Gallery.decode(ctx, m.uri, 2560) } }
+    // motion photo (picked feature 13A): „Bewegt“ mark; a tap on it or a long press plays the few seconds
+    val motion by produceState(MotionClips.cached(m), m) { if (value == null) value = withContext(Dispatchers.IO) { MotionClips.find(ctx, m) } }
+    var motionFile by remember(m) { mutableStateOf<java.io.File?>(null) }
+    val motionScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun playMotion() {
+        if (motionFile != null) { motionFile = null; return }
+        motionScope.launch {
+            val f = withContext(Dispatchers.IO) { MotionClips.extract(ctx, m) }
+            if (f == null) toast(ctx, "Die Bewegung kann nicht abgespielt werden.") else motionFile = f
+        }
+    }
     var scale by remember(m) { mutableFloatStateOf(1f) }
     var ox by remember(m) { mutableFloatStateOf(0f) }
     var oy by remember(m) { mutableFloatStateOf(0f) }
@@ -309,7 +335,7 @@ private fun ZoomImage(m: Media, onTap: () -> Unit) {
     }
     Box(Modifier.fillMaxSize().onSizeChanged { box = it }
         .pointerInput(m) {
-            detectTapGestures(onTap = { onTap() }, onDoubleTap = { p ->
+            detectTapGestures(onTap = { onTap() }, onLongPress = { if (motion != null && scale <= 1f) playMotion() }, onDoubleTap = { p ->
                 if (scale > 1f) {
                     val s0 = scale; val x0 = ox; val y0 = oy
                     scope.launch {
@@ -341,6 +367,8 @@ private fun ZoomImage(m: Media, onTap: () -> Unit) {
             scaleX = scale; scaleY = scale; translationX = ox; translationY = oy
         }, contentScale = ContentScale.Fit)
         else if (bmp == null) androidx.compose.material3.CircularProgressIndicator(color = Color.White)
+        motionFile?.let { f -> MotionClipView(f) { motionFile = null } }
+        if (motion != null) MotionBadge(motionFile != null, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 64.dp)) { playMotion() }
     }
 }
 
@@ -362,48 +390,27 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.awaitEa
     }
 }
 
-/** A video with play/pause, position and sound; plays only while its page is shown. */
+/**
+ * A video page: its preview with a play button; once started, the same ExoPlayer as in Dateien (features 6A,
+ * [com.multiapp.screens.viewers.GalleryVideo]). Swiping away releases the player (one at a time); coming back
+ * goes on where it was.
+ */
 @Composable
 private fun VideoPage(m: Media, active: Boolean, chrome: Boolean, onTap: () -> Unit) {
     val ctx = LocalContext.current
-    var view by remember(m) { mutableStateOf<VideoView?>(null) }
-    var player by remember(m) { mutableStateOf<android.media.MediaPlayer?>(null) }
-    var playing by remember(m) { mutableStateOf(false) }
     var started by remember(m) { mutableStateOf(false) }
     var pos by remember(m) { mutableLongStateOf(0L) }
-    var dur by remember(m) { mutableLongStateOf(m.duration) }
-    var muted by remember(m) { mutableStateOf(false) }
     val thumb by produceState(Gallery.cachedThumb(m), m) { if (value == null) value = withContext(Dispatchers.IO) { Gallery.thumb(ctx, m, 640) } }
-    LaunchedEffect(active) { if (!active) { view?.pause(); playing = false } }
-    LaunchedEffect(playing) { while (playing) { pos = (view?.currentPosition ?: 0).toLong(); delay(200) } }
-    androidx.compose.runtime.DisposableEffect(m) { onDispose { runCatching { view?.stopPlayback() } } }
+    LaunchedEffect(active) { if (!active) started = false }
+    // the file itself, when it may be read: subtitle files next to it (Film.srt) come along
+    val file = remember(m) { m.path.takeIf { it.isNotEmpty() && com.multiapp.data.FileOps.hasAccess() }?.let { java.io.File(it) }?.takeIf { it.isFile } }
 
     Box(Modifier.fillMaxSize().pointerInput(m) { detectTapGestures(onTap = { onTap() }) }, contentAlignment = Alignment.Center) {
-        if (started) AndroidView({ c ->
-            VideoView(c).apply {
-                setVideoURI(m.uri)
-                setOnPreparedListener { mp -> player = mp; dur = mp.duration.toLong(); if (muted) mp.setVolume(0f, 0f); start(); playing = true }
-                setOnCompletionListener { playing = false; pos = dur }
-                setOnErrorListener { _, _, _ -> toast(c, "Video kann nicht abgespielt werden"); playing = false; true }
-                view = this
-            }
-        }, Modifier.fillMaxSize().padding(vertical = 1.dp))
-        else thumb?.let { Image(it.asImageBitmap(), m.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-        if (!playing && (chrome || !started)) Box(Modifier.size(72.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f))
-            .clickable { if (!started) started = true else { if (pos >= dur - 100) view?.seekTo(0); view?.start(); playing = true } }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.PlayArrow, "Video abspielen", tint = Color.White, modifier = Modifier.size(44.dp))
-        }
-        if (chrome && started) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 72.dp)
-            .clip(com.multiapp.ui.rs(16)).background(Color.Black.copy(alpha = .5f)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (playing) { view?.pause(); playing = false } else { view?.start(); playing = true } }) {
-                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Video anhalten" else "Video abspielen", tint = Color.White)
-            }
-            Text(Gallery.duration(pos), color = Color.White, fontSize = 12.sp)
-            Slider(pos.toFloat().coerceIn(0f, dur.coerceAtLeast(1).toFloat()), { pos = it.toLong(); view?.seekTo(it.toInt()) }, Modifier.weight(1f).padding(horizontal = 8.dp),
-                valueRange = 0f..dur.coerceAtLeast(1).toFloat(), colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White))
-            Text(Gallery.duration(dur), color = Color.White, fontSize = 12.sp)
-            IconButton(onClick = { muted = !muted; runCatching { player?.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f) } }) {
-                Icon(if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp, if (muted) "Ton an" else "Ton aus", tint = Color.White)
+        if (started) com.multiapp.screens.viewers.GalleryVideo(m.uri, file, m.name, chrome, pos, onPos = { pos = it }, onTap = onTap)
+        else {
+            thumb?.let { Image(it.asImageBitmap(), m.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+            Box(Modifier.size(72.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f)).clickable { started = true }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.PlayArrow, "Video abspielen", tint = Color.White, modifier = Modifier.size(44.dp))
             }
         }
     }

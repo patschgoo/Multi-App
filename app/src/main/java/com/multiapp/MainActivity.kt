@@ -283,7 +283,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     // „Vorlesen“: the small player over every screen (next to the + on the start page); never over the lock,
                     // and no sentence of a note while notes are locked
                     val sp = com.multiapp.data.Speaker
-                    if (sp.active && !lockShown && !AppLock.blocks(notes = sp.source?.startsWith("note:") == true) && !setupOn)
+                    // (the book reader shows its own player while it reads aloud)
+                    if (sp.active && !lockShown && !AppLock.blocks(notes = sp.source?.startsWith("note:") == true) && !setupOn &&
+                        !com.multiapp.screens.viewers.BookAloud.covering)
                         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
                             com.multiapp.screens.ReadPlayerBar(Modifier.align(androidx.compose.ui.Alignment.BottomStart).navigationBarsPadding().imePadding()
                                 .padding(start = 16.dp, end = 88.dp, bottom = if (n.current == null) 16.dp else 76.dp))

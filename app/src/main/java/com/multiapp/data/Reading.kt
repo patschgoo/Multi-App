@@ -12,6 +12,31 @@ import java.util.concurrent.Executors
 /** A place in a book, comic, PDF or video: [pos] is a page, chapter or millisecond, [frac] the part of it already read. */
 data class ReadMark(val pos: Int, val frac: Float = 0f, val label: String = "", val time: Long = System.currentTimeMillis())
 
+/**
+ * A marked passage in a book (reader 4A): [chapter] and the place in that chapter's text ([start] until [end], counted
+ * in the reader's own text of the chapter), the marked [text] (to find it again if the book changes, and for the export),
+ * one of four [color]s and an optional [note].
+ */
+data class Highlight(
+    val id: Long = System.currentTimeMillis(),
+    val chapter: Int,
+    val start: Int,
+    val end: Int,
+    val text: String,
+    /** 0 yellow, 1 green, 2 blue, 3 pink */
+    val color: Int = 0,
+    val note: String = "",
+    val time: Long = System.currentTimeMillis(),
+) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("c", chapter).put("s", start).put("e", end).put("t", text)
+        .put("col", color).put("n", note).put("tm", time)
+
+    companion object {
+        fun from(o: JSONObject) = Highlight(o.optLong("id"), o.optInt("c"), o.optInt("s"), o.optInt("e"), o.optString("t"),
+            o.optInt("col").coerceIn(0, 3), o.optString("n"), o.optLong("tm"))
+    }
+}
+
 /** Where reading stopped in one file, plus its bookmarks. */
 data class ReadState(
     val path: String,
@@ -25,6 +50,8 @@ data class ReadState(
     val mode: String = "",
     val time: Long = System.currentTimeMillis(),
     val marks: List<ReadMark> = emptyList(),
+    /** books: marked passages with notes */
+    val highlights: List<Highlight> = emptyList(),
 ) {
     /** 0…1 through the whole file */
     val progress: Float get() = if (total <= 0) 0f else ((pos + frac) / total).coerceIn(0f, 1f)
@@ -101,8 +128,9 @@ object Reading {
                 val marks = x.optJSONArray("marks")?.let { m ->
                     (0 until m.length()).map { j -> m.getJSONObject(j).let { ReadMark(it.optInt("p"), it.optDouble("f", 0.0).toFloat(), it.optString("l"), it.optLong("t")) } }
                 } ?: emptyList()
+                val hls = x.optJSONArray("hl")?.let { h -> (0 until h.length()).mapNotNull { j -> h.optJSONObject(j)?.let { Highlight.from(it) } } } ?: emptyList()
                 val st = ReadState(x.getString("path"), x.optString("title"), x.optString("kind"), x.optInt("pos"), x.optDouble("frac", 0.0).toFloat(),
-                    x.optInt("total"), x.optString("mode"), x.optLong("time"), marks)
+                    x.optInt("total"), x.optString("mode"), x.optLong("time"), marks, hls)
                 states[st.path] = st
             }
         }
@@ -144,6 +172,13 @@ object Reading {
     }
 
     fun removeMark(f: File, kind: String, m: ReadMark) = update(f, kind) { it.copy(marks = it.marks - m) }
+
+    /** Adds or replaces (same id) a marked passage of a book. */
+    fun putHighlight(f: File, h: Highlight, title: String = f.nameWithoutExtension) = update(f, "book", title) { st ->
+        st.copy(title = st.title.ifBlank { title }, highlights = (st.highlights.filter { it.id != h.id } + h).sortedWith(compareBy({ it.chapter }, { it.start })))
+    }
+
+    fun removeHighlight(f: File, id: Long) = update(f, "book") { st -> st.copy(highlights = st.highlights.filter { it.id != id }) }
 
     @Synchronized
     fun forget(f: File) { ensure(); states.remove(key(f)); changed() }
@@ -210,5 +245,6 @@ object Reading {
             JSONObject().put("path", s.path).put("title", s.title).put("kind", s.kind).put("pos", s.pos).put("frac", s.frac.toDouble())
                 .put("total", s.total).put("mode", s.mode).put("time", s.time)
                 .put("marks", JSONArray(s.marks.map { JSONObject().put("p", it.pos).put("f", it.frac.toDouble()).put("l", it.label).put("t", it.time) }))
+                .also { o -> if (s.highlights.isNotEmpty()) o.put("hl", JSONArray(s.highlights.map { it.toJson() })) }
         })).toString()
 }

@@ -9,12 +9,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.content.BroadcastReceiver
-import android.content.IntentFilter
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
-import android.media.MediaPlayer
 import android.os.IBinder
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
@@ -24,14 +18,21 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import com.multiapp.MainActivity
 import java.io.File
 
 /**
  * The music player for Dateien › Audio: a queue (album, playlist or folder), shuffle and repeat, speed, sleep timer,
- * an optional equalizer preset, and for audiobooks and podcasts the place where you stopped. Keeps playing in the background.
+ * „Klang“ (equalizer, Bass, Lauter; [SoundFx]), and for audiobooks and podcasts the place where you stopped, chapters and
+ * bookmarks. Keeps playing in the background. Plays on one ExoPlayer with the queue as its playlist: no gap between titles.
  */
+@androidx.annotation.OptIn(UnstableApi::class)
 object Music {
     var queue by mutableStateOf<List<File>>(emptyList())
         private set
@@ -54,64 +55,26 @@ object Music {
         private set
     /** queue order before shuffling, to go back */
     private var plain: List<File> = emptyList()
-    private var mp: MediaPlayer? = null
-    private var eq: android.media.audiofx.Equalizer? = null
+
+    /**
+     * One ExoPlayer with the whole queue as its playlist (features 8A): the next title is already loaded when one
+     * ends, so live albums and mixes play without a gap. [queue] and the playlist always have the same order.
+     */
+    private var exo: ExoPlayer? = null
     private lateinit var app: Context
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-    /** the player is still opening the file (prepareAsync), so it must not be asked anything yet */
-    private var preparing = false
-    /** which start() the callbacks belong to: an older player that is still preparing is ignored */
-    private var gen = 0
-    /** place to start from when there is no player yet (after a restart) or while it is preparing, in ms */
+    /** place to start from when there is no player yet (after a restart), in ms */
     private var pendingAt = -1
     /** length of the remembered title, shown before the player is made again */
     private var pendingDur = 0
+    /** last known place and length, for callers off the main thread (the player may only be asked on it) */
+    @Volatile private var lastPos = 0 to 0
 
-    // ---- playing nicely with the phone: calls, navigation prompts, headphones, lock screen and headset buttons ----
-    private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
-    private var focus: AudioFocusRequest? = null
-    /** paused because of a call or a short interruption: play on when it is over */
-    private var resumeOnGain = false
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        val m = mp ?: return@OnAudioFocusChangeListener
-        if (preparing) { if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) { playing = false; refresh() }; return@OnAudioFocusChangeListener }
-        when (change) {
-            AudioManager.AUDIOFOCUS_LOSS -> { resumeOnGain = false; if (m.isPlaying) pause() }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { if (m.isPlaying) { resumeOnGain = true; pause() } }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> runCatching { m.setVolume(0.2f, 0.2f) }
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                runCatching { m.setVolume(1f, 1f) }
-                if (resumeOnGain) { resumeOnGain = false; resume() }
-            }
-        }
-    }
-    /** headphones unplugged or Bluetooth gone: pause instead of playing out loud */
-    private val noisy = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { if (i.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && playing) pause() }
-    }
-    private var noisyOn = false
+    // ---- playing nicely with the phone: ExoPlayer takes audio focus (calls, navigation prompts duck or pause it)
+    // and pauses when headphones are unplugged or Bluetooth is gone; lock screen and headset buttons via the session
+    private val attrs = androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
     var session: MediaSessionCompat? = null
         private set
-
-    private fun requestFocus(): Boolean {
-        val am = app.getSystemService(AudioManager::class.java) ?: return true
-        val r = focus ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs)
-            .setOnAudioFocusChangeListener(focusListener).setWillPauseWhenDucked(false).build().also { focus = it }
-        return am.requestAudioFocus(r) != AudioManager.AUDIOFOCUS_REQUEST_FAILED
-    }
-
-    private fun abandonFocus() {
-        focus?.let { f -> app.getSystemService(AudioManager::class.java)?.abandonAudioFocusRequest(f) }
-    }
-
-    private fun setNoisy(on: Boolean) {
-        if (on == noisyOn) return
-        noisyOn = on
-        runCatching {
-            if (on) ContextCompat.registerReceiver(app, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
-            else app.unregisterReceiver(noisy)
-        }
-    }
 
     private fun ensureSession(): MediaSessionCompat = session ?: MediaSessionCompat(app, "Multi-App Musik").apply {
         setCallback(object : MediaSessionCompat.Callback() {
@@ -167,26 +130,106 @@ object Music {
 
     private fun savePlace() {
         val f = current ?: return
-        val m = mp ?: return
-        if (preparing) return
+        val p = exo ?: return
         if (!AudioLib.isBook(f)) return
-        val p = runCatching { m.currentPosition }.getOrNull() ?: return
-        if (p > 3000) AudioLib.savePosition(f, p.toLong())
+        if (p.currentMediaItemIndex != index) return
+        val ms = runCatching { p.currentPosition }.getOrNull() ?: return
+        if (ms > 3000) AudioLib.savePosition(f, ms)
     }
 
+    private fun itemOf(f: File): MediaItem = MediaItem.Builder().setUri(android.net.Uri.fromFile(f)).setMediaId(f.absolutePath).build()
+
+    /** Where an audiobook or podcast goes on (0 for music and finished books). */
+    private fun placeOf(f: File): Long =
+        if (AudioLib.isBook(f) && f.absolutePath !in AudioLib.user.done) AudioLib.user.pos[f.absolutePath] ?: 0L else 0L
+
+    private val listener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val p = exo ?: return
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
+            val auto = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            // the title that just ended: an audiobook counts as heard
+            if (auto) current?.let { if (AudioLib.isBook(it)) AudioLib.finished(it) }
+            index = p.currentMediaItemIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0))
+            val f = current ?: return
+            if (auto) placeOf(f).takeIf { it > 3000 }?.let { runCatching { p.seekTo(it) } }
+            titleStarted(f)
+        }
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // „Am Ende des Titels“ of the sleep timer: the player stopped at the end of the title
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && sleepAt == -1L) {
+                sleepAt = 0; exo?.setPauseAtEndOfMediaItems(false)
+            }
+            syncPlaying()
+        }
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) { syncPlaying() }
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val p = exo ?: return
+            if (playbackState == Player.STATE_READY) pendingDur = p.duration.takeIf { it != C.TIME_UNSET }?.toInt() ?: pendingDur
+            if (playbackState == Player.STATE_ENDED) current?.let { if (AudioLib.isBook(it)) AudioLib.finished(it) }
+            syncPlaying()
+            updateSession()
+        }
+        override fun onPlayerError(error: PlaybackException) {
+            val p = exo ?: return
+            com.multiapp.ui.toast(app, "Kann ${current?.name ?: "den Titel"} nicht abspielen")
+            // a broken file is skipped, the rest of the queue plays on
+            if (p.hasNextMediaItem()) { p.seekToNextMediaItem(); p.prepare() }
+            else { playing = false; refresh() }
+        }
+    }
+
+    /** [playing] follows the player: paused by us, by a call (focus) or at the end of the queue. */
+    private fun syncPlaying() {
+        val p = exo ?: return
+        val now = p.playWhenReady && p.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE && p.playbackState != Player.STATE_ENDED
+        if (now == playing) return
+        if (!now) savePlace()
+        playing = now
+        handler.removeCallbacks(tick); if (now) handler.postDelayed(tick, 5000)
+        refresh(); persist()
+    }
+
+    /** A new title is playing (by itself, or skipped to): speed of its kind, counted as played, shown everywhere. */
+    private fun titleStarted(f: File) {
+        speed = if (AudioLib.isBook(f)) AudioLib.user.bookSpeed else AudioLib.user.speed
+        exo?.setPlaybackSpeed(speed)
+        AudioLib.played(f)
+        refresh(); persist()
+    }
+
+    private fun ensurePlayer(): ExoPlayer = exo ?: ExoPlayer.Builder(app)
+        .setAudioAttributes(attrs, true)
+        .setHandleAudioBecomingNoisy(true)
+        .setWakeMode(C.WAKE_MODE_LOCAL)
+        .build().also { p ->
+            // an own audio session, known before the first sound: „Klang“ (features 17A) sits on it
+            val id = SoundFx.newSession(app)
+            if (id != 0) p.setAudioSessionId(id)
+            p.addListener(listener)
+            exo = p
+            SoundFx.attach(p.audioSessionId)
+        }
+
+    private fun repeatMode() = when (repeat) { 1 -> Player.REPEAT_MODE_ALL; 2 -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
+
     private fun pause() {
-        val m = mp ?: return
+        val p = exo ?: return
         savePlace()
-        if (!preparing) runCatching { m.pause() }
-        playing = false; setNoisy(false); handler.removeCallbacks(tick); refresh(); persist()
+        p.pause()
+        playing = false; handler.removeCallbacks(tick); refresh(); persist()
     }
 
     private fun resume() {
-        val m = mp
-        if (m == null) { if (current != null && ::app.isInitialized) start(); return }
-        if (!requestFocus()) return
-        if (!preparing) runCatching { m.start() }
-        playing = true; setNoisy(true); handler.removeCallbacks(tick); handler.postDelayed(tick, 5000); refresh()
+        val p = exo
+        if (p == null) { if (current != null && ::app.isInitialized) start(); return }
+        when (p.playbackState) {
+            Player.STATE_IDLE -> p.prepare()
+            // the queue played to its end: ⏯ plays the last title again
+            Player.STATE_ENDED -> p.seekTo(p.currentMediaItemIndex, 0L)
+        }
+        p.play()
+        playing = true; handler.removeCallbacks(tick); handler.postDelayed(tick, 5000); refresh()
     }
 
     fun play(ctx: Context, file: File) {
@@ -204,6 +247,7 @@ object Music {
         if (files.isEmpty()) return
         app = ctx.applicationContext
         AudioLib.load(ctx)
+        savePlace()
         plain = files
         shuffle = shuffled
         if (shuffled) {
@@ -218,81 +262,59 @@ object Music {
         start()
     }
 
+    /** Gives the whole queue to the player and plays from [index] (at the remembered place). */
     private fun start() {
         val f = current ?: return stop()
-        savePlaceOf(mp)
-        mp?.release(); mp = null; preparing = false
-        runCatching { eq?.release() }; eq = null
-        val focused = requestFocus()
-        val book = AudioLib.isBook(f)
+        val p = ensurePlayer()
         // a place remembered over a restart wins; audiobooks and podcasts otherwise go on where they stopped
-        val from = pendingAt.takeIf { it > 0 }
-            ?: if (book && f.absolutePath !in AudioLib.user.done) AudioLib.user.pos[f.absolutePath]?.toInt() ?: 0 else 0
+        val from = pendingAt.takeIf { it > 0 }?.toLong() ?: placeOf(f)
         pendingAt = -1
-        speed = if (book) AudioLib.user.bookSpeed else AudioLib.user.speed
-        val my = ++gen
-        // opening the file happens off the main thread (prepareAsync); it plays when it is ready
-        val m = runCatching {
-            MediaPlayer().apply {
-                setAudioAttributes(attrs)
-                setDataSource(f.absolutePath)
-                setOnCompletionListener { if (my == gen) completed() }
-                setOnErrorListener { _, _, _ ->
-                    if (my == gen) { preparing = false; playing = false; com.multiapp.ui.toast(app, "Kann ${f.name} nicht abspielen"); refresh() }
-                    true
-                }
-                setOnPreparedListener { p ->
-                    if (my != gen) return@setOnPreparedListener
-                    preparing = false; pendingDur = runCatching { p.duration }.getOrDefault(0)
-                    val at = if (pendingAt > 0) pendingAt else from
-                    pendingAt = -1
-                    if (at > 0 && at < p.duration - 2000) runCatching { p.seekTo(at) }
-                    if (playing) { runCatching { p.start() }; applySpeed(p) }
-                    applyEq()
-                    updateSession(); persist()
-                }
-            }
-        }.getOrNull()
-        if (m == null) { playing = false; com.multiapp.ui.toast(app, "Kann ${f.name} nicht abspielen"); return }
-        mp = m; preparing = true
-        playing = focused
-        if (runCatching { m.prepareAsync() }.isFailure) {
-            mp = null; preparing = false; playing = false; runCatching { m.release() }
-            com.multiapp.ui.toast(app, "Kann ${f.name} nicht abspielen"); return
-        }
-        AudioLib.played(f)
-        setNoisy(playing)
-        handler.removeCallbacks(tick); if (playing) handler.postDelayed(tick, 5000)
+        p.setMediaItems(queue.map(::itemOf), index, from)
+        p.repeatMode = repeatMode()
+        p.setPauseAtEndOfMediaItems(sleepAt == -1L)
+        p.prepare()
+        p.playWhenReady = true
+        playing = true
+        titleStarted(f)
+        handler.removeCallbacks(tick); handler.postDelayed(tick, 5000)
         ensureSession(); updateSession()
         runCatching { app.startForegroundService(Intent(app, MusicService::class.java)) }
         persist()
     }
 
-    private fun savePlaceOf(m: MediaPlayer?) { if (m != null) runCatching { savePlace() } }
-
-    private fun completed() {
-        current?.let { if (AudioLib.isBook(it)) AudioLib.finished(it) }
-        if (sleepAt == -1L) { sleepAt = 0; runCatching { mp?.seekTo(0) }; pause(); return }
-        when {
-            repeat == 2 -> start()
-            index < queue.lastIndex -> { index++; start() }
-            repeat == 1 && queue.isNotEmpty() -> { index = 0; start() }
-            else -> { playing = false; refresh() }
-        }
+    /** Skips to title [i] of the queue; the player keeps its playlist (no gap, nothing loaded twice). */
+    private fun goTo(i: Int) {
+        if (i !in queue.indices) return
+        savePlace()
+        index = i; pendingAt = -1
+        val p = exo
+        if (p == null || p.mediaItemCount != queue.size) { start(); return }
+        p.seekTo(i, placeOf(queue[i]))
+        if (p.playbackState == Player.STATE_IDLE) p.prepare()
+        p.playWhenReady = true
     }
 
-    private fun applySpeed(m: MediaPlayer) {
-        if (speed == 1f && runCatching { m.playbackParams.speed }.getOrDefault(1f) == 1f) return
-        runCatching { m.playbackParams = m.playbackParams.setSpeed(speed) }
+    /**
+     * After a change of the queue around the current title: the player's playlist gets the same order.
+     * The playing title stays in the player, only the titles before and after it are exchanged.
+     */
+    private fun syncPlaylist() {
+        val p = exo ?: return
+        if (queue.isEmpty()) return
+        val cur = p.currentMediaItemIndex
+        val n = p.mediaItemCount
+        if (n == 0 || cur !in 0 until n || p.getMediaItemAt(cur).mediaId != current?.absolutePath) { start(); return }
+        if (cur + 1 < n) p.removeMediaItems(cur + 1, n)
+        if (cur > 0) p.removeMediaItems(0, cur)
+        if (index > 0) p.addMediaItems(0, queue.subList(0, index).map(::itemOf))
+        if (index < queue.lastIndex) p.addMediaItems(queue.subList(index + 1, queue.size).map(::itemOf))
     }
 
     fun toggle() {
-        resumeOnGain = false
-        val m = mp
+        val p = exo
         // after a restart there is no player yet: tapping play opens the remembered title at the remembered place
-        if (m == null) { if (current != null && ::app.isInitialized) start(); return }
-        if (preparing) { if (playing) pause() else resume(); return }
-        if (m.isPlaying) pause() else { resume(); applySpeed(m) }
+        if (p == null) { if (current != null && ::app.isInitialized) start(); return }
+        if (playing) pause() else resume()
     }
 
     fun next() {
@@ -300,31 +322,34 @@ object Music {
         // the place remembered over a restart belongs to the old title: the next one starts at its beginning
         pendingAt = -1
         when {
-            index < queue.lastIndex -> { index++; start() }
-            repeat == 1 && queue.isNotEmpty() -> { index = 0; start() }
+            index < queue.lastIndex -> goTo(index + 1)
+            repeat == 1 && queue.isNotEmpty() -> goTo(0)
             else -> stop()
         }
     }
     fun prev() {
-        val m = mp?.takeIf { !preparing }
-        if (m == null && mp == null && pendingAt > 3000) { pendingAt = 0; persist(); return }
-        if (m != null && m.currentPosition > 3000 && !(current?.let { AudioLib.isBook(it) } ?: false)) { m.seekTo(0); return }
+        val p = exo
+        if (p == null && pendingAt > 3000) { pendingAt = 0; persist(); return }
+        val pos = p?.currentPosition ?: 0L
+        if (p != null && pos > 3000 && !(current?.let { AudioLib.isBook(it) } ?: false)) { p.seekTo(0L); return }
         savePlace()
-        if (index > 0) { index--; pendingAt = -1; start() } else m?.seekTo(0)
+        if (index > 0) goTo(index - 1) else p?.seekTo(0L)
     }
 
     fun position(): Pair<Int, Int> {
-        val m = mp
-        if (m == null || preparing) return pendingAt.coerceAtLeast(0) to pendingDur
-        return runCatching { m.currentPosition to m.duration }.getOrNull() ?: (0 to 0)
+        // the player may only be asked on the main thread; widgets may ask from elsewhere
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) return lastPos
+        val p = exo ?: return (pendingAt.coerceAtLeast(0) to pendingDur).also { lastPos = it }
+        val d = p.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.toInt() ?: pendingDur
+        return (p.currentPosition.toInt().coerceAtLeast(0) to d).also { lastPos = it }
     }
     fun seek(ms: Int) {
-        val m = mp
-        if (m == null || preparing) { pendingAt = ms; persist(); return }
-        runCatching { m.seekTo(ms) }; savePlace(); updateSession(); persist()
+        val p = exo
+        if (p == null) { pendingAt = ms; persist(); return }
+        p.seekTo(ms.toLong().coerceAtLeast(0)); savePlace(); updateSession(); persist()
     }
     fun seekBy(ms: Int) { val (p, d) = position(); seek((p + ms).coerceIn(0, (d - 500).coerceAtLeast(0))) }
-    fun jumpTo(i: Int) { if (i in queue.indices) { savePlace(); index = i; pendingAt = -1; start() } }
+    fun jumpTo(i: Int) { if (i in queue.indices) goTo(i) }
 
     fun toggleShuffle() {
         val cur = current ?: return
@@ -335,58 +360,64 @@ object Music {
             val base = plain.ifEmpty { queue }
             queue = base; index = base.indexOf(cur).coerceAtLeast(0); shuffle = false
         }
+        syncPlaylist()
         persist()
     }
-    fun cycleRepeat() { repeat = (repeat + 1) % 3; persist() }
+    fun cycleRepeat() { repeat = (repeat + 1) % 3; exo?.repeatMode = repeatMode(); persist() }
 
     fun changeSpeed(v: Float) {
         speed = v
         val book = current?.let { AudioLib.isBook(it) } ?: false
         AudioLib.changeQuiet { u -> if (book) u.copy(bookSpeed = v) else u.copy(speed = v) }
-        mp?.takeIf { !preparing }?.let { m -> runCatching { val was = m.isPlaying; m.playbackParams = m.playbackParams.setSpeed(v); if (!was) m.pause() } }
+        exo?.setPlaybackSpeed(v)
         updateSession()
     }
 
     /** minutes > 0: stop after that long; -1: at the end of this title; 0: off */
-    fun sleep(minutes: Int) { sleepAt = when { minutes > 0 -> System.currentTimeMillis() + minutes * 60_000L; minutes < 0 -> -1L; else -> 0L } }
+    fun sleep(minutes: Int) {
+        sleepAt = when { minutes > 0 -> System.currentTimeMillis() + minutes * 60_000L; minutes < 0 -> -1L; else -> 0L }
+        exo?.setPauseAtEndOfMediaItems(sleepAt == -1L)
+    }
 
     /** Equalizer presets the phone offers (empty if none). */
-    fun eqPresets(): List<String> = runCatching {
-        val e = eq ?: android.media.audiofx.Equalizer(0, mp?.audioSessionId ?: return emptyList())
-        val l = (0 until e.numberOfPresets).map { e.getPresetName(it.toShort()) }
-        if (eq == null) e.release()
-        l
-    }.getOrDefault(emptyList())
+    fun eqPresets(): List<String> = if (::app.isInitialized) SoundFx.info(app)?.presets.orEmpty() else emptyList()
 
-    fun setEq(preset: Int) {
-        AudioLib.changeQuiet { it.copy(eq = preset) }
-        applyEq()
-    }
+    fun setEq(preset: Int) = SoundFx.setPreset(preset)
 
-    private fun applyEq() {
-        val m = mp ?: return
-        val p = AudioLib.user.eq
-        if (p < 0) { runCatching { eq?.enabled = false; eq?.release() }; eq = null; return }
-        runCatching {
-            val e = eq ?: android.media.audiofx.Equalizer(0, m.audioSessionId).also { eq = it }
-            if (p < e.numberOfPresets) { e.usePreset(p.toShort()); e.enabled = true }
-        }
-    }
+    /** Chapter marks of the current audiobook, read once per file (features 9A). */
+    private val chapterCache = java.util.Collections.synchronizedMap(HashMap<String, List<com.multiapp.data.formats.Chapters.Chapter>>())
+    /** Chapters of [f] (reads the file the first time: call off the main thread). */
+    fun chapters(f: File): List<com.multiapp.data.formats.Chapters.Chapter> =
+        chapterCache.getOrPut(f.absolutePath + ":" + f.lastModified()) { com.multiapp.data.formats.Chapters.of(f) }
 
     // ---- the queue ("Warteschlange")
     fun playNext(ctx: Context, files: List<File>) {
         if (current == null) { playQueue(ctx, files, 0); return }
-        queue = queue.toMutableList().apply { addAll(index + 1, files) }; persist()
+        queue = queue.toMutableList().apply { addAll(index + 1, files) }; syncPlaylist(); persist()
     }
     fun enqueue(ctx: Context, files: List<File>) {
         if (current == null) { playQueue(ctx, files, 0); return }
-        queue = queue + files; persist()
+        queue = queue + files; syncPlaylist(); persist()
     }
     fun removeAt(i: Int) {
         if (i !in queue.indices) return
-        if (i == index) { if (queue.size == 1) { stop(); return }; queue = queue.toMutableList().apply { removeAt(i) }; if (index > queue.lastIndex) index = queue.lastIndex; start(); return }
+        if (i == index) {
+            if (queue.size == 1) { stop(); return }
+            queue = queue.toMutableList().apply { removeAt(i) }; if (index > queue.lastIndex) index = queue.lastIndex
+            val p = exo
+            if (p != null && i < p.mediaItemCount) {
+                // the player goes on with the title that moved up; nothing else is loaded again
+                p.removeMediaItem(i)
+                index = p.currentMediaItemIndex.coerceIn(0, queue.lastIndex)
+                if (p.playbackState == Player.STATE_ENDED || p.playbackState == Player.STATE_IDLE) { p.seekTo(index, placeOf(queue[index])); p.prepare() }
+                p.playWhenReady = true
+                current?.let { titleStarted(it) }
+            } else start()
+            persist(); return
+        }
         queue = queue.toMutableList().apply { removeAt(i) }
         if (i < index) index--
+        exo?.let { p -> if (i < p.mediaItemCount) p.removeMediaItem(i) }
         persist()
     }
     fun move(from: Int, to: Int) {
@@ -394,17 +425,18 @@ object Music {
         val cur = current
         queue = queue.toMutableList().apply { add(to, removeAt(from)) }
         index = queue.indexOf(cur).coerceAtLeast(0)
+        exo?.let { p -> if (from < p.mediaItemCount && to < p.mediaItemCount) p.moveMediaItem(from, to) }
         persist()
     }
 
     fun stop() {
         savePlace()
-        gen++; preparing = false; pendingAt = -1; pendingDur = 0
-        mp?.release(); mp = null; playing = false; queue = emptyList(); index = 0; resumeOnGain = false; fullOpen = false; sleepAt = 0
-        runCatching { eq?.release() }; eq = null
+        pendingAt = -1; pendingDur = 0
+        exo?.let { p -> runCatching { p.removeListener(listener); p.release() } }; exo = null
+        SoundFx.release()
+        playing = false; queue = emptyList(); index = 0; fullOpen = false; sleepAt = 0; lastPos = 0 to 0
         handler.removeCallbacks(tick)
         if (::app.isInitialized) {
-            setNoisy(false); abandonFocus()
             // the car (Android Auto) keeps its connection to the session: only stopped, not thrown away
             if (keepSession) session?.let { runCatching { updateSession() } }
             else { session?.let { runCatching { it.isActive = false; it.release() } }; session = null }
@@ -419,7 +451,7 @@ object Music {
         updateSession()
         // the player widget (features 5A)
         if (::app.isInitialized) runCatching { MoreWidgets.musicChanged(app) }
-        if (::app.isInitialized && mp != null) runCatching { app.startForegroundService(Intent(app, MusicService::class.java)) }
+        if (::app.isInitialized && exo != null) runCatching { app.startForegroundService(Intent(app, MusicService::class.java)) }
     }
 
     // ---- remembering the queue, the title and the place over a restart (picked 17B)
@@ -452,7 +484,7 @@ object Music {
      * Nothing plays until play is tapped. Does nothing while music is already loaded.
      */
     fun restore(ctx: Context) {
-        if (queue.isNotEmpty() || mp != null) return
+        if (queue.isNotEmpty() || exo != null) return
         val c = ctx.applicationContext
         val o = runCatching { org.json.JSONObject(lastFile(c).readText()) }.getOrNull() ?: return
         fun list(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { File(a.getString(it)) } }.orEmpty()
@@ -468,6 +500,7 @@ object Music {
         index = if (same) q.indexOf(cur).coerceAtLeast(0) else 0
         pendingAt = if (same) o.optInt("pos", 0) else 0
         pendingDur = if (same) o.optInt("dur", 0) else 0
+        lastPos = pendingAt.coerceAtLeast(0) to pendingDur
         shuffle = o.optBoolean("shuffle", false)
         repeat = o.optInt("repeat", 0).coerceIn(0, 2)
         playing = false

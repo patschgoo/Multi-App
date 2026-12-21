@@ -533,6 +533,59 @@ object Gallery {
         return Result.Done(if (ok) 1 else 0, if (ok) 0 else 1)
     }
 
+    // ------------------------------------------------------------------------------------------ date (picked feature 14C)
+
+    /**
+     * Sets when each photo was taken: EXIF DateTimeOriginal / DateTime / DateTimeDigitized (JPEG, PNG, WebP), the file's
+     * time, and the media index (scanned again, which reads the new EXIF; DATE_TAKEN also set directly where allowed).
+     * Without all-files access Android asks once for the whole batch (11+), like the other Galerie changes.
+     */
+    fun setDates(ctx: Context, items: List<Pair<Media, Long>>): Result {
+        if (items.isEmpty()) return Result.Done(0)
+        fun doIt(): Result.Done {
+            var ok = 0
+            items.forEach { (m, t) -> if (runCatching { writeDate(ctx, m, t) }.getOrDefault(false)) ok++ }
+            changed(ctx, items.mapNotNull { it.first.path.takeIf { p -> p.isNotEmpty() } })
+            return Result.Done(ok, items.size - ok)
+        }
+        if (Build.VERSION.SDK_INT >= 30 && !mayWrite(ctx)) {
+            val pi = MediaStore.createWriteRequest(ctx.contentResolver, items.map { it.first.uri })
+            return Result.Ask(pi.intentSender) { doIt() }
+        }
+        return doIt()
+    }
+
+    private val EXIF_WRITABLE = setOf("image/jpeg", "image/jpg", "image/png", "image/webp")
+
+    private fun writeDate(ctx: Context, m: Media, t: Long): Boolean {
+        val f = File(m.path)
+        val direct = m.path.isNotEmpty() && FileOps.hasAccess() && f.canWrite()
+        var done = false
+        if (!m.video && m.mime in EXIF_WRITABLE) {
+            val text = PhotoDates.exifText(t); val off = PhotoDates.exifOffset(t)
+            fun fill(e: androidx.exifinterface.media.ExifInterface) {
+                e.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_DATETIME_ORIGINAL, text)
+                e.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_DATETIME, text)
+                e.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_DATETIME_DIGITIZED, text)
+                e.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_OFFSET_TIME_ORIGINAL, off)
+                e.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_OFFSET_TIME, off)
+                e.saveAttributes()
+            }
+            done = runCatching {
+                if (direct) fill(androidx.exifinterface.media.ExifInterface(f.path))
+                else ctx.contentResolver.openFileDescriptor(m.uri, "rw")!!.use { fill(androidx.exifinterface.media.ExifInterface(it.fileDescriptor)) }
+                true
+            }.getOrDefault(false)
+        }
+        // the file's own time (needs file access; Android 11+ without it keeps the time of the write)
+        if (direct && f.setLastModified(t)) done = true
+        // the index; MediaStore may refuse DATE_TAKEN, the scan afterwards reads the new EXIF anyway
+        if (m.id >= 0) runCatching {
+            if (ctx.contentResolver.update(m.uri, ContentValues().apply { put(MediaStore.Images.ImageColumns.DATE_TAKEN, t) }, null, null) > 0) done = true
+        }
+        return done
+    }
+
     // ------------------------------------------------------------------------------------------ share, use as, pdf, collage
 
     fun share(ctx: Context, items: List<Media>) {

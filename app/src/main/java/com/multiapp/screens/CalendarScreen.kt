@@ -7,6 +7,8 @@ import androidx.compose.foundation.combinedClickable
 
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.ViewWeek
+import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Delete
@@ -160,6 +162,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.multiapp.data.Attachments
 import com.multiapp.data.LocalCal
 import androidx.compose.material.icons.rounded.EventAvailable
@@ -199,6 +203,8 @@ fun CalendarScreen(nav: Nav) {
     androidx.activity.compose.BackHandler(calQ != null) { calQ = null }
     var calsOpen by remember { mutableStateOf(false) }
     var exportOpen by remember { mutableStateOf(false) }
+    // features 15A: ⋮ › Drucken / als PDF
+    var printAsk by remember { mutableStateOf(false) }
     var tplPick by remember { mutableStateOf(false) }
     var tplNew by remember { mutableStateOf<com.multiapp.data.EventTpl?>(null) }
     var bdayRemind by remember { mutableStateOf(false) }
@@ -302,6 +308,7 @@ fun CalendarScreen(nav: Nav) {
                     })
                     // picked together 11A / 16C / 9A
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.IosShare, null) }, text = { Text("Exportieren (.ics)") }, onClick = { importMenu = false; exportOpen = true })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Print, null) }, text = { Text("Drucken / als PDF") }, onClick = { importMenu = false; printAsk = true })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Bookmarks, null) }, text = { Text("Termin aus Vorlage …") }, onClick = { importMenu = false; tplPick = true })
                     key(bdayTick) {
                         val on = Birthdays.enabled(ctx) && Birthdays.allowed(ctx)
@@ -377,7 +384,8 @@ fun CalendarScreen(nav: Nav) {
                     onNew = { d, hr -> if (view == 1) selected = d; draft = EventDraft(date = d, start = LocalTime.of(hr, 0)) },
                     onEventLong = { longEv(it) },
                     canDrag = { canDragEvent(it, writable) },
-                    onDrop = { e, days0, mins, resize -> moveEventAsk(ctx, e, days0, mins, resize) }) { e ->
+                    onDrop = { e, days0, mins, resize -> moveEventAsk(ctx, e, days0, mins, resize) },
+                    onTask = { t -> nav.jump(Mod.AUFGABEN, "open:${t.id}") }) { e ->
                     if (e.id < 0) negTap(e) else evMenu = e
                 }
             } else if (view == 5) {
@@ -528,6 +536,23 @@ fun CalendarScreen(nav: Nav) {
 
     if (calsOpen) CalendarsDialog { calsOpen = false }
     if (exportOpen) IcsExportDialog { exportOpen = false }
+    if (printAsk) {
+        val kw = weekStart.get(java.time.temporal.WeekFields.ISO.weekOfWeekBasedYear())
+        val shownMonth = if (view == 0) month else YearMonth.from(selected)
+        com.multiapp.ui.ChoiceSheet("Drucken / als PDF", listOf(
+            com.multiapp.ui.Choice(1, "Woche $kw", Icons.Rounded.ViewWeek, weekStart.deShort() + " – " + weekStart.plusDays(6).deShort()),
+            com.multiapp.ui.Choice(0, shownMonth.atDay(1).format(java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy", DE)), Icons.Rounded.CalendarMonth,
+                "Ganzer Monat auf einer Seite"),
+        ), if (view == 0) 0 else 1, onDismiss = { printAsk = false }) { which ->
+            scope.launch {
+                val job = withContext(Dispatchers.IO) {
+                    if (which == 1) com.multiapp.data.PrintPages.calendar(ctx, weekStart, weekStart.plusDays(7))
+                    else com.multiapp.data.PrintPages.calendar(ctx, startOfWeekOf(shownMonth.atDay(1), ws), shownMonth.atEndOfMonth().plusDays(1), shownMonth)
+                }
+                if (!com.multiapp.data.PrintPages.print(ctx, job)) toast(ctx, "Drucken ist auf diesem Gerät nicht möglich")
+            }
+        }
+    }
     if (bdayRemind) BirthdayRemindDialog { bdayRemind = false }
     if (tplPick) EventTemplatePicker(onDismiss = { tplPick = false }) { t -> tplPick = false; tplNew = t }
     tplNew?.let { t -> key(t) { EventDialog(selected, tpl = t, onReminderSaved = askNotif, onDismiss = { tplNew = null }) } }
@@ -705,7 +730,7 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
     val ez0 = edit?.tz?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: z
     fun day(ms: Long, allDay: Boolean) = java.time.Instant.ofEpochMilli(ms).atZone(if (allDay) java.time.ZoneOffset.UTC else ez0).toLocalDate()
     fun time(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(ez0).toLocalTime()
-    var tz by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.tz) }
+    var tz by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.tz ?: prefill?.tz) }
     var pendingAtt by remember { mutableStateOf(listOf<Uri>()) }
     var title by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.title ?: prefill?.title.orEmpty()) }
     var location by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(edit?.location ?: prefill?.location.orEmpty()) }
@@ -967,6 +992,30 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
 /** Drag state of an event in the day columns: which occurrence, length or position, and the distance so far. */
 private data class EvDrag(val id: Long, val begin: Long, val resize: Boolean, val off: Offset = Offset.Zero)
 
+/** Start of the week [d] is in, for week start [ws] (1 = Monday). */
+private fun startOfWeekOf(d: LocalDate, ws: Int): LocalDate = d.minusDays(((d.dayOfWeek.value - ws + 7) % 7).toLong())
+
+/** Features 11A: one task in the all-day strip of Woche / 3 Tage / Tag. Tap ticks it (with undo), hold opens it. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun WeekTaskChip(t: com.multiapp.data.Task, onOpen: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    Text((if (t.done) "✓ " else "○ ") + t.plainTitle.ifBlank { t.title }, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        color = if (t.done) cs.onSurfaceVariant else cs.onSecondaryContainer,
+        textDecoration = if (t.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+        modifier = Modifier.padding(vertical = 1.dp).fillMaxWidth().clip(rs(3))
+            .background(if (t.done) cs.surfaceContainerHigh else cs.secondaryContainer)
+            .semantics { contentDescription = "Aufgabe ${t.title}, " + (if (t.done) "erledigt" else "offen") + ". Tippen hakt ab, gedrückt halten öffnet." }
+            .combinedClickable(onClick = {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                val before = t
+                Store.upsertTask(t.copy(done = !t.done, doneAt = System.currentTimeMillis()))
+                com.multiapp.ui.Undo.show(if (t.done) "Wieder offen" else "Erledigt") { Store.upsertTask(before) }
+            }, onLongClick = onOpen)
+            .padding(horizontal = 2.dp))
+}
+
 /**
  * [days] (a week, 3 days or one day) with hours; events as blocks, all-day events on top. Tap a day header: [onHeader].
  * Events in [canDrag] calendars: hold and drag to move them (15-minute steps, other days too), or drag the bottom edge to
@@ -978,6 +1027,8 @@ private fun WeekView(days: List<LocalDate>, selected: LocalDate, events: List<Ev
                      onHeader: (LocalDate) -> Unit = onDay,
                      onNew: (LocalDate, Int) -> Unit = { _, _ -> }, onEventLong: (Ev) -> Unit = {},
                      canDrag: (Ev) -> Boolean = { false }, onDrop: (Ev, Long, Long, Boolean) -> Unit = { _, _, _, _ -> },
+                     /** features 11A: hold a task in the all-day strip */
+                     onTask: (com.multiapp.data.Task) -> Unit = {},
                      onEvent: (Ev) -> Unit) {
     // hour height from the setting (Klein 40 / Normal 56 / Groß 72), pinch with two fingers changes it (picked 4C)
     var hourDp by remember { mutableStateOf(Store.prefs.hourH.toFloat()) }
@@ -1006,7 +1057,9 @@ private fun WeekView(days: List<LocalDate>, selected: LocalDate, events: List<Ev
             }
         }
         val allDay = events.filter { it.allDay }
-        if (allDay.isNotEmpty() || days.any { hol[it] != null }) Row(Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp)) {
+        // features 11A: tasks due on each day as small rows in the all-day strip (open ones first); tap ticks, hold opens
+        val dayTasks = days.associateWith { d -> Store.tasks.filter { it.dueDate == d }.sortedBy { it.done } }
+        if (allDay.isNotEmpty() || days.any { hol[it] != null } || dayTasks.values.any { it.isNotEmpty() }) Row(Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp)) {
             Spacer(Modifier.width(gutter))
             days.forEach { d ->
                 Column(Modifier.weight(1f).padding(horizontal = 1.dp)) {
@@ -1019,6 +1072,11 @@ private fun WeekView(days: List<LocalDate>, selected: LocalDate, events: List<Ev
                             modifier = Modifier.padding(vertical = 1.dp).fillMaxWidth().clip(rs(3))
                                 .background(Color(e.color or 0xFF000000.toInt())).combinedClickable(onClick = { onEvent(e) }, onLongClick = { onEventLong(e) }).padding(horizontal = 2.dp))
                     }
+                    val ts = dayTasks[d].orEmpty()
+                    val maxT = if (days.size == 1) 6 else 3
+                    ts.take(maxT).forEach { t -> WeekTaskChip(t, onOpen = { onTask(t) }) }
+                    if (ts.size > maxT) Text("+${ts.size - maxT}", fontSize = 11.sp, color = cs.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().clickable { onHeader(d) }.padding(horizontal = 2.dp))
                 }
             }
         }

@@ -34,13 +34,16 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -77,6 +80,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,10 +95,13 @@ import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
 
+/** The PDF needs a password before it can be shown. */
+class PdfLocked : IllegalStateException("Die PDF ist mit einem Passwort geschützt.")
+
 /** The phone's own PDF renderer; one page at a time (it is not thread-safe). */
 class PdfDoc(file: File) : Closeable {
     private val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-    private val r = try { PdfRenderer(pfd) } catch (e: SecurityException) { pfd.close(); throw IllegalStateException("Die PDF ist mit einem Passwort geschützt. Öffne sie in einer anderen App.") }
+    private val r = try { PdfRenderer(pfd) } catch (e: SecurityException) { pfd.close(); throw PdfLocked() }
         catch (e: Exception) { pfd.close(); throw IllegalStateException("Die PDF ist beschädigt oder kein PDF.") }
     val count = r.pageCount
     val sizes: List<Pair<Int, Int>> = synchronized(this) { (0 until count).map { i -> r.openPage(i).use { it.width to it.height } } }
@@ -115,16 +122,84 @@ class PdfDoc(file: File) : Closeable {
 
 private val INVERT = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(-1f, 0f, 0f, 0f, 255f, 0f, -1f, 0f, 0f, 255f, 0f, 0f, -1f, 0f, 255f, 0f, 0f, 0f, 1f, 0f)))
 
-/** PDF reader: pages one under another, pinch or double-tap to zoom, search, bookmarks, night mode. */
+/**
+ * PDFs with a password (reader 5A): opened with PDFBox and the password, saved without protection as a copy in the
+ * app's cache that only this reader uses, deleted again when it closes (and any left over, e.g. after a crash, the
+ * next time). The password itself is never stored.
+ */
+object PdfUnlock {
+    private val inUse = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    private fun dir(ctx: android.content.Context) = File(ctx.cacheDir, "pdf-unlocked").apply { mkdirs() }
+
+    /** The open copy, or null when the password is wrong. Blocking. */
+    fun open(ctx: android.content.Context, file: File, password: String): File? {
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(ctx.applicationContext)
+        val d = dir(ctx)
+        d.listFiles()?.forEach { if (it.absolutePath !in inUse) it.delete() }
+        return try {
+            com.tom_roush.pdfbox.pdmodel.PDDocument.load(file, password).use { doc ->
+                doc.setAllSecurityToBeRemoved(true)
+                val out = File(d, "${System.nanoTime()}.pdf")
+                inUse += out.absolutePath
+                try { doc.save(out) } catch (e: Throwable) { release(out); throw e }
+                out
+            }
+        } catch (e: com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException) { null }
+    }
+
+    fun release(f: File) { inUse -= f.absolutePath; f.delete() }
+}
+
+/** One entry of the PDF's own table of contents ([page] -1: it points nowhere this reader can go). */
+private data class PdfOutline(val title: String, val page: Int, val depth: Int)
+
+/** The PDF's table of contents (outline / bookmarks of the file), nested. Blocking. */
+private fun pdfOutline(ctx: android.content.Context, f: File): List<PdfOutline> {
+    com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(ctx.applicationContext)
+    return com.tom_roush.pdfbox.pdmodel.PDDocument.load(f).use { d ->
+        val out = ArrayList<PdfOutline>()
+        fun walk(node: com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineNode, depth: Int) {
+            var next = node.firstChild
+            var n = 0
+            while (next != null && out.size < 5000 && n++ < 2000 && depth < 16) {
+                val item = next
+                val page = runCatching { item.findDestinationPage(d)?.let { p -> d.pages.indexOf(p) } }.getOrNull() ?: -1
+                out += PdfOutline(item.title?.replace(Regex("\\s+"), " ")?.trim().orEmpty().ifBlank { "…" }, page, depth)
+                walk(item, depth + 1)
+                next = item.nextSibling
+            }
+        }
+        d.documentCatalog.documentOutline?.let { walk(it, 0) }
+        out
+    }
+}
+
+/** The text of one page (0-based). Blocking. */
+private fun pdfPageText(ctx: android.content.Context, f: File, page: Int): String {
+    com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(ctx.applicationContext)
+    return com.tom_roush.pdfbox.pdmodel.PDDocument.load(f).use { d ->
+        val strip = com.tom_roush.pdfbox.text.PDFTextStripper()
+        strip.startPage = page + 1; strip.endPage = page + 1
+        strip.getText(d)
+    }
+}
+
+/** PDF reader: pages one under another, pinch or double-tap to zoom, search, bookmarks, night mode, password, contents. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    val res = loadResult(file) { PdfDoc(file) }
+    // with a password: the open copy in the cache (deleted when the reader closes)
+    var unlocked by remember(file) { mutableStateOf<File?>(null) }
+    DisposableEffect(unlocked) { val u = unlocked; onDispose { u?.let { PdfUnlock.release(it) } } }
+    val src = unlocked ?: file
+    val res = loadResult(src) { PdfDoc(src) }
     BackHandler { onClose() }
     val doc = res?.getOrNull()
     DisposableEffect(doc) { onDispose { doc?.close() } }
     if (res == null) { ViewerScaffold(file.name, onBack = onClose) { m -> Loading(m) }; return }
+    if (res.exceptionOrNull() is PdfLocked) { ViewerScaffold(file.name, onBack = onClose) { m -> PdfPassword(file, m, onOpen = { unlocked = it }, onCancel = onClose) }; return }
     if (doc == null) { ViewerScaffold(file.name, onBack = onClose) { m -> OpenError(file, errText(res.exceptionOrNull()!!), o, m) }; return }
     if (doc.count == 0) { ViewerScaffold(file.name, onBack = onClose) { m -> OpenError(file, "Die PDF hat keine Seiten.", o, m) }; return }
     KeepScreenOn()
@@ -138,6 +213,7 @@ fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
     var goto by remember { mutableStateOf(false) }
     var marksSheet by remember { mutableStateOf(false) }
     var searchSheet by remember { mutableStateOf(false) }
+    var outlineSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val page = list.firstVisibleItemIndex
     LaunchedEffect(list) {
@@ -150,6 +226,18 @@ fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
     // made with Multi-App's scanner and the page photos are still kept: it can be changed ("Scan bearbeiten")
     val scanId = remember(file) { runCatching { com.multiapp.data.scan.ScanStore.idFor(ctx, file) }.getOrNull() }
     fun editScan() { scanId?.let { com.multiapp.screens.ScanEdit.id = it; onClose() } }
+    /** „Text dieser Seite kopieren“ (the text inside the PDF; scans have none) */
+    fun copyPage() {
+        val p = page
+        scope.launch {
+            val t = withContext(Dispatchers.IO) { runCatching { pdfPageText(ctx, src, p) } }
+            t.onSuccess { text ->
+                val clean = text.trim()
+                if (clean.isEmpty()) toast(ctx, "Auf Seite ${p + 1} ist kein Text (z. B. nur ein Bild oder Scan).")
+                else com.multiapp.ui.copyText(ctx, clean, "PDF Seite ${p + 1}", msg = "Text von Seite ${p + 1} kopiert")
+            }.onFailure { toast(ctx, "Kopieren nicht möglich: ${errText(it)}") }
+        }
+    }
     Immersive(!chrome)
 
     Box(Modifier.fillMaxSize().background(if (night) Color(0xFF202020) else Color(0xFF6B6B6B))) {
@@ -206,6 +294,9 @@ fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem(text = { Text("Gehe zu Seite …") }, onClick = { menu = false; goto = true })
+                            DropdownMenuItem(text = { Text("Inhalt") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) }, onClick = { menu = false; outlineSheet = true })
+                            DropdownMenuItem(text = { Text("Text dieser Seite kopieren") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                                onClick = { menu = false; copyPage() })
                             DropdownMenuItem(text = { Text("Lesezeichen (${marks.size})") }, onClick = { menu = false; marksSheet = true })
                             DropdownMenuItem(text = { Text(if (night) "Nachtmodus aus" else "Nachtmodus") }, leadingIcon = { Icon(Icons.Rounded.DarkMode, null) },
                                 onClick = { menu = false; night = !night })
@@ -219,15 +310,23 @@ fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
             }
             if (scanId != null && chrome) androidx.compose.material3.ExtendedFloatingActionButton(
                 onClick = { editScan() }, icon = { Icon(Icons.Rounded.DocumentScanner, null) }, text = { Text("Scan bearbeiten") },
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = if (doc.count > 1) 72.dp else 16.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = if (doc.count > 1) 128.dp else 72.dp),
             )
-            if (doc.count > 1) Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = .96f), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                Row(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    var drag by remember(page) { mutableFloatStateOf(page.toFloat()) }
-                    Text("${page + 1}", Modifier.width(40.dp), fontSize = 13.sp)
-                    androidx.compose.material3.Slider(drag, { drag = it }, onValueChangeFinished = { scope.launch { list.scrollToItem(drag.toInt()) } },
-                        valueRange = 0f..(doc.count - 1).toFloat(), modifier = Modifier.weight(1f))
-                    Text("${doc.count}", Modifier.padding(start = 8.dp), fontSize = 13.sp)
+            Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = .96f), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                Column(Modifier.navigationBarsPadding()) {
+                    // „Inhalt“ · „Text kopieren“ · „Suchen“ (picked 5A)
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistChip(onClick = { outlineSheet = true }, label = { Text("Inhalt") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) })
+                        AssistChip(onClick = { copyPage() }, label = { Text("Text kopieren") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
+                        AssistChip(onClick = { searchSheet = true }, label = { Text("Suchen") }, leadingIcon = { Icon(Icons.Rounded.Search, null) })
+                    }
+                    if (doc.count > 1) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        var drag by remember(page) { mutableFloatStateOf(page.toFloat()) }
+                        Text("${page + 1}", Modifier.width(40.dp), fontSize = 13.sp)
+                        androidx.compose.material3.Slider(drag, { drag = it }, onValueChangeFinished = { scope.launch { list.scrollToItem(drag.toInt()) } },
+                            valueRange = 0f..(doc.count - 1).toFloat(), modifier = Modifier.weight(1f))
+                        Text("${doc.count}", Modifier.padding(start = 8.dp), fontSize = 13.sp)
+                    }
                 }
             }
         }
@@ -243,7 +342,8 @@ fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
     }
     if (marksSheet) MarksSheet(marks, { "Seite ${it.pos + 1}" }, onPick = { m -> marksSheet = false; scope.launch { list.scrollToItem(m.pos) } },
         onDelete = { Reading.removeMark(file, "pdf", it) }) { marksSheet = false }
-    if (searchSheet) PdfSearchSheet(file, onPick = { p -> searchSheet = false; scope.launch { list.scrollToItem(p) } }) { searchSheet = false }
+    if (outlineSheet) PdfOutlineSheet(src, page, onPick = { p -> outlineSheet = false; scope.launch { list.scrollToItem(p.coerceIn(0, doc.count - 1)) } }) { outlineSheet = false }
+    if (searchSheet) PdfSearchSheet(src, onPick = { p -> searchSheet = false; scope.launch { list.scrollToItem(p) } }) { searchSheet = false }
 }
 
 /** Full-text search through every page (the text inside the PDF, not in scanned pictures). */
@@ -302,6 +402,80 @@ private fun PdfSearchSheet(file: File, onPick: (Int) -> Unit, onDismiss: () -> U
                 Column(Modifier.fillMaxWidth().clickable { onPick(p) }.padding(horizontal = 20.dp, vertical = 8.dp)) {
                     Text("Seite ${p + 1}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Text("… $s …", maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+/** Asks for the password of a protected PDF (picked 5A); wrong ones are said in red. The password is not stored. */
+@Composable
+private fun PdfPassword(file: File, modifier: Modifier, onOpen: (File) -> Unit, onCancel: () -> Unit) {
+    val ctx = LocalContext.current
+    var pw by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(true) }
+    var fail by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    fun tryOpen(p: String, silent: Boolean) {
+        busy = true
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { PdfUnlock.open(ctx, file, p) } }
+            busy = false
+            r.onSuccess { f -> if (f != null) onOpen(f) else if (!silent) wrong = true }
+                .onFailure { fail = "Die PDF lässt sich nicht entschlüsseln: ${errText(it)}" }
+        }
+    }
+    // some files only have an empty password for opening
+    LaunchedEffect(file) { tryOpen("", silent = true) }
+    Box(modifier) {
+        val f = fail
+        if (f != null) OpenError(file, f, null)
+        else if (busy && pw.isEmpty()) Loading()
+        else AlertDialog(onDismissRequest = onCancel,
+            title = { Text("Passwort") },
+            text = {
+                OutlinedTextField(pw, { pw = it; wrong = false }, label = { Text("Passwort der PDF") }, singleLine = true, isError = wrong,
+                    visualTransformation = PasswordVisualTransformation(), enabled = !busy,
+                    supportingText = { Text(if (wrong) "Falsches Passwort" else "Wird nicht gespeichert.") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { if (pw.isNotEmpty() && !busy) tryOpen(pw, silent = false) }))
+            },
+            confirmButton = { TextButton(enabled = pw.isNotEmpty() && !busy, onClick = { tryOpen(pw, silent = false) }) { Text(if (busy) "Wird geöffnet …" else "Öffnen") } },
+            dismissButton = { TextButton(onClick = onCancel) { Text("Abbrechen") } })
+    }
+}
+
+/** „Inhalt“: the PDF's own table of contents, nested; a tap goes to the page. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PdfOutlineSheet(file: File, current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val items by produceState<Result<List<PdfOutline>>?>(null, file) { value = withContext(Dispatchers.IO) { runCatching { pdfOutline(ctx, file) } } }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text("Inhalt", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
+        val r = items
+        when {
+            r == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp))
+            r.isFailure -> Text("Inhalt nicht lesbar: ${errText(r.exceptionOrNull()!!)}", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp))
+            r.getOrNull().isNullOrEmpty() -> Text("Diese PDF hat kein Inhaltsverzeichnis.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp))
+            else -> {
+                val list = r.getOrNull()!!
+                // the entry for the page being read (the last one that starts on or before it)
+                val here = list.indexOfLast { it.page in 0..current }
+                LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                    items(list.size) { i ->
+                        val e = list[i]
+                        Row(Modifier.fillMaxWidth().clickable(enabled = e.page >= 0) { onPick(e.page) }
+                            .padding(start = (20 + e.depth * 16).dp, end = 20.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(e.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (i == here) androidx.compose.ui.text.font.FontWeight.Bold else null,
+                                color = when { i == here -> MaterialTheme.colorScheme.primary; e.page < 0 -> MaterialTheme.colorScheme.onSurfaceVariant; else -> Color.Unspecified })
+                            if (e.page >= 0) Text("${e.page + 1}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp))
+                        }
+                    }
                 }
             }
         }

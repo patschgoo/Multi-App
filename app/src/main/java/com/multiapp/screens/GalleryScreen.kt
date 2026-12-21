@@ -5,6 +5,9 @@ import com.multiapp.ui.anz
 import com.multiapp.ui.wird
 
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.EditCalendar
+import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.MotionPhotosOn
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TableRows
@@ -256,6 +259,8 @@ fun GalleryScreen(
     var renaming by remember { mutableStateOf<java.io.File?>(null) }
     var renamingAlbum by remember { mutableStateOf<java.io.File?>(null) }
     var details by remember { mutableStateOf<java.io.File?>(null) }
+    // picked feature 14C: photos whose date is changed, and whether from their names
+    var dateFix by remember { mutableStateOf<Pair<List<Media>, Boolean>?>(null) }
     var sel by remember { mutableStateOf(setOf<Long>()) }
     var menu by remember { mutableStateOf(false) }
     var selMenu by remember { mutableStateOf(false) }
@@ -427,6 +432,7 @@ fun GalleryScreen(
         })
         return
     }
+    dateFix?.let { (l, byName) -> PhotoDateDialog(l, byName) { dateFix = null; sel = emptySet(); reload() } }
     Scaffold(
         bottomBar = {
             // Galerie's own main actions below, the rest under „Mehr“
@@ -472,6 +478,13 @@ fun GalleryScreen(
                     },
                     com.multiapp.ui.SelAction(Icons.Rounded.Info, "Details", enabled = selected.size == 1 && selected[0].path.isNotBlank(), key = "details") {
                         details = java.io.File(selected[0].path)
+                    },
+                    // picked feature 14C: the date by hand, or from the file names (both show a preview first)
+                    com.multiapp.ui.SelAction(Icons.Rounded.EditCalendar, "Datum ändern …", enabled = photos > 0, key = "date") {
+                        dateFix = selected.filter { !it.video && it.id >= 0 } to false
+                    },
+                    com.multiapp.ui.SelAction(Icons.Rounded.EventRepeat, "Datum aus Dateiname übernehmen", key = "dateName") {
+                        dateFix = selected.filter { it.id >= 0 } to true
                     },
                     com.multiapp.ui.SelAction(Icons.Rounded.Lock, "In den Tresor", key = "safe") {
                         val paths = selected.mapNotNull { it.path.takeIf { p -> p.isNotBlank() } }
@@ -849,6 +862,9 @@ fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badg
         val pad = if (selected == true) 10.dp else 0.dp
         bmp?.let { Image(it.asImageBitmap(), m.name, Modifier.fillMaxSize().padding(pad).clip(rs(if (selected == true) 10 else corner)).graphicsLayer { alpha = fade }, contentScale = ContentScale.Crop) }
         if (m.id >= 0 && Gallery.isFav(m)) Icon(Icons.Rounded.Star, "Favorit", tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).size(16.dp))
+        // motion photo (picked feature 13A): known from the name, or already found in the viewer
+        if (!m.video && (MotionClips.nameHint(m.name) || MotionClips.cached(m) != null))
+            Icon(Icons.Rounded.MotionPhotosOn, "Bewegtes Foto", tint = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(4.dp).size(16.dp))
         // bottom right: size or days left, then the video length (top right is the selection circle, like every grid)
         Column(Modifier.align(Alignment.BottomEnd).padding(4.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             badge?.let {

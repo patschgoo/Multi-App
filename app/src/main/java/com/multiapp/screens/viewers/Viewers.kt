@@ -56,7 +56,7 @@ import java.io.File
 enum class VK { IMAGE, TEXT, AUDIO, PLAYLIST, COMIC, BOOK, PDF, DJVU, VIDEO, SHEET, MAIL, CONTACTS, FONT, TRACK, WEB, SQLITE, PASS, TORRENT, CERT, MODEL, APP, HEX }
 
 object Viewers {
-    val BOOK = setOf("epub", "fb2", "fbz", "md", "markdown", "txt", "docx", "odt", "rtf", "pptx", "odp")
+    val BOOK = setOf("epub", "fb2", "fbz", "md", "markdown", "txt", "docx", "odt", "rtf", "pptx", "odp") + com.multiapp.data.formats.Mobi.EXT
     val VIDEO = setOf("mp4", "mkv", "webm", "3gp", "mov", "m4v", "avi", "ogv", "flv")
     val SHEET = setOf("xlsx", "xlsm", "ods", "csv", "tsv")
     val WEB = setOf("html", "htm", "xhtml", "mht", "mhtml")

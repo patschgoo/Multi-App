@@ -43,8 +43,23 @@ data class Alarm(
     val wakeCode: String = "",
     /** „Bist du wach?“ 3 minutes after „Aus“; rings again when not answered */
     val awake: Boolean = false,
+    /** features 12: [AlarmRepeat.WEEKDAYS] (as before), [AlarmRepeat.WEEKS], [AlarmRepeat.SHIFTS] or [AlarmRepeat.DAYS] */
+    val repeat: Int = AlarmRepeat.WEEKDAYS,
+    /** every N weeks / days (for [AlarmRepeat.WEEKS] and [AlarmRepeat.DAYS]) */
+    val every: Int = 2,
+    /** start day (epochDay) of „Alle N Wochen“, „Alle N Tage“ and the shift pattern */
+    val from: Long? = null,
+    /** the shift pattern for [AlarmRepeat.SHIFTS] */
+    val shifts: List<AlarmRepeat.Shift> = emptyList(),
 ) {
     val time: String get() = "%02d:%02d".format(hour, minute)
+
+    /** Rings only once and then switches off (no days and no other repeat, or on one date). */
+    val once: Boolean get() = repeat == AlarmRepeat.WEEKDAYS && (days.isEmpty() || date != null)
+
+    /** The time it rings on day [d] by its repeat rule (shift blocks can have their own time), or null. */
+    fun ringTime(d: LocalDate): java.time.LocalTime? =
+        AlarmRepeat.ringTime(repeat, days, every, from?.let { LocalDate.ofEpochDay(it) }, shifts, hour, minute, d)
 
     fun toJson(withState: Boolean = true): JSONObject = JSONObject()
         .put("id", id).put("hour", hour).put("minute", minute)
@@ -54,6 +69,13 @@ data class Alarm(
         .apply {
             if (wake != 0) put("wake", wake).put("wakeCode", wakeCode)
             if (awake) put("awake", true)
+            if (repeat != AlarmRepeat.WEEKDAYS) {
+                put("repeat", repeat).put("every", every)
+                from?.let { put("from", LocalDate.ofEpochDay(it).toString()) }
+                if (shifts.isNotEmpty()) put("shifts", JSONArray().apply {
+                    shifts.forEach { s -> put(JSONObject().put("l", s.label).put("n", s.days).put("off", s.off).apply { s.time?.let { put("t", it) } }) }
+                })
+            }
             date?.let { put("date", LocalDate.ofEpochDay(it).toString()) }
             sound?.let { put("sound", it) }
             if (withState) { skip?.let { put("skip", it) }; snoozeUntil?.let { put("snoozeUntil", it) } }
@@ -77,6 +99,15 @@ data class Alarm(
                 after = o.optInt("after", 0).coerceIn(0, 2),
                 wake = o.optInt("wake", 0).coerceIn(0, 3), wakeCode = o.optString("wakeCode", "").take(500),
                 awake = o.optBoolean("awake", false),
+                repeat = o.optInt("repeat", 0).takeIf { it in 0..3 } ?: 0,
+                every = o.optInt("every", 2).coerceIn(1, 52),
+                from = o.optString("from", "").takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it).toEpochDay() }.getOrNull() },
+                shifts = o.optJSONArray("shifts")?.let { a ->
+                    (0 until a.length()).mapNotNull { i -> a.optJSONObject(i) }.map { s ->
+                        AlarmRepeat.Shift(s.optString("l", "").take(30), s.optInt("n", 1).coerceIn(0, 60),
+                            if (s.has("t")) s.optInt("t").coerceIn(0, 24 * 60 - 1) else null, s.optBoolean("off", false))
+                    }.take(20)
+                } ?: emptyList(),
                 skip = if (o.has("skip")) o.optLong("skip") else null,
                 snoozeUntil = if (o.has("snoozeUntil")) o.optLong("snoozeUntil") else null,
             )
@@ -311,26 +342,28 @@ object Clock {
             val t = java.time.Instant.ofEpochMilli(s).atZone(zone).toLocalDateTime()
             if (t.isAfter(now)) return t
         }
-        a.date?.let { d ->
+        a.date?.takeIf { a.repeat == AlarmRepeat.WEEKDAYS }?.let { d ->
             val t = LocalDate.ofEpochDay(d).atTime(a.hour, a.minute)
             return if (t.isAfter(now)) t else null
         }
+        if (a.repeat != AlarmRepeat.WEEKDAYS && !AlarmRepeat.canRing(a.repeat, a.shifts)) return null
         var d = now.toLocalDate()
-        repeat(400) {
-            val t = d.atTime(a.hour, a.minute)
-            val ok = t.isAfter(now) &&
-                (a.days.isEmpty() || d.dayOfWeek.value in a.days) &&
+        // two years: enough for „alle 52 Wochen“ and long shift cycles
+        repeat(740) {
+            val t = a.ringTime(d)?.let { d.atTime(it) }
+            val ok = t != null && t.isAfter(now) &&
                 a.skip != d.toEpochDay() &&
                 !(a.noHolidays && isHoliday(d)) &&
                 !(a.noVacation && isAway(d))
-            if (ok) return t
+            if (ok) return t!!
             d = d.plusDays(1)
         }
         return null
     }
 
-    fun nextMillis(a: Alarm, now: LocalDateTime = LocalDateTime.now()): Long? =
-        next(a, now)?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
+    /** As [next], in ms. A time in the summer-time gap (e.g. 02:30 on the last Sunday in March) rings an hour later, at 03:30. */
+    fun nextMillis(a: Alarm, now: LocalDateTime = LocalDateTime.now(), zone: ZoneId = ZoneId.systemDefault()): Long? =
+        next(a, now)?.atZone(zone)?.toInstant()?.toEpochMilli()
 
     /** The alarm that rings next and when. */
     fun upcoming(now: LocalDateTime = LocalDateTime.now()): Pair<Alarm, LocalDateTime>? =
@@ -346,6 +379,10 @@ object Clock {
     private val DOW = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 
     fun daysLabel(a: Alarm): String = when {
+        a.repeat == AlarmRepeat.WEEKS -> (if (a.every == 1) "Jede Woche" else "Alle ${a.every} Wochen") +
+            (if (a.days.isNotEmpty()) ": " + a.days.sorted().joinToString(", ") { DOW[it - 1] } else "")
+        a.repeat == AlarmRepeat.DAYS -> if (a.every == 1) "Täglich" else "Alle ${a.every} Tage"
+        a.repeat == AlarmRepeat.SHIFTS -> "Schicht: " + AlarmRepeat.shiftsText(a.shifts).ifBlank { "leer" }
         a.date != null -> java.time.format.DateTimeFormatter.ofPattern("EE, d. MMM yyyy", java.util.Locale.GERMANY).format(LocalDate.ofEpochDay(a.date))
         a.days.isEmpty() -> "Einmalig"
         a.days.size == 7 -> "Täglich"

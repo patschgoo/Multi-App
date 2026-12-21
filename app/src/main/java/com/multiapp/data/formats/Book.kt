@@ -11,7 +11,7 @@ data class Chapter(val title: String, val path: String)
 data class TocItem(val title: String, val chapter: Int, val anchor: String?, val depth: Int)
 
 /**
- * Something the book reader shows chapter by chapter in a web view: EPUB, FB2, Markdown, text and converted documents.
+ * Something the book reader shows chapter by chapter in a web view: EPUB, MOBI/AZW3, FB2, Markdown, text and converted documents.
  * Every chapter and picture is served from [resource] under one made-up address, so nothing is loaded from the internet.
  */
 interface Book : Closeable {
@@ -29,7 +29,7 @@ interface Book : Closeable {
     override fun close() {}
 
     companion object {
-        val EXT = setOf("epub", "fb2", "fbz", "md", "markdown", "txt", "docx", "odt", "rtf", "pptx", "odp")
+        val EXT = setOf("epub", "fb2", "fbz", "md", "markdown", "txt", "docx", "odt", "rtf", "pptx", "odp") + Mobi.EXT
 
         /** Opens [f] as a book; throws with a readable message when it can't. Blocking. */
         fun open(f: File): Book {
@@ -37,6 +37,7 @@ interface Book : Closeable {
             val n = f.name.lowercase()
             return when {
                 e == "epub" -> Epub(f)
+                e in Mobi.EXT -> Mobi(f)
                 e == "fb2" || e == "fbz" || n.endsWith(".fb2.zip") -> Fb2.open(f)
                 e == "md" || e == "markdown" -> HtmlBook(f.nameWithoutExtension, "", Markdown.toHtml(TextCodec.decode(f.readBytes()).text), f.parentFile)
                 e == "txt" -> TextBook(f)

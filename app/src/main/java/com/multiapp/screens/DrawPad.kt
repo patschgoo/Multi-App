@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Circle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Create
 import androidx.compose.material.icons.rounded.LineWeight
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +74,8 @@ fun DrawPad(
     start: List<Stroke>,
     ratio: Float,
     photo: Bitmap? = null,
+    /** offer the „Text“ tool (photo editor „Markieren“, picked feature 10A) */
+    withText: Boolean = false,
     onCancel: () -> Unit,
     onSave: (List<Stroke>) -> Unit,
 ) {
@@ -84,6 +87,8 @@ fun DrawPad(
     var widthStep by remember { mutableStateOf(1) }
     var live by remember { mutableStateOf<Stroke?>(null) }
     var askDiscard by remember { mutableStateOf(false) }
+    // Text tool: where the tap was (relative to the width), until the words are typed
+    var textAt by remember { mutableStateOf<Pair<Float, Float>?>(null) }
     val changed = undo.isNotEmpty()
     fun back() { if (changed) askDiscard = true else onCancel() }
     fun snapshot() { undo.add(strokes.toList()); if (undo.size > 60) undo.removeAt(0); redo.clear() }
@@ -125,6 +130,11 @@ fun DrawPad(
                                 val sw = size.width.toFloat().coerceAtLeast(1f)
                                 val pts = ArrayList<Float>()
                                 pts += down.position.x / sw; pts += down.position.y / sw
+                                if (tool == Tool.TEXT) {
+                                    down.consume()
+                                    textAt = pts[0] to pts[1]
+                                    return@awaitEachGesture
+                                }
                                 snapshot()
                                 if (tool == Tool.ERASER) {
                                     val left = DrawData.erase(strokes, pts[0], pts[1])
@@ -171,6 +181,7 @@ fun DrawPad(
                             T(Tool.MARKER, Icons.Rounded.BorderColor)
                             T(Tool.CIRCLE, Icons.Rounded.Circle)
                             T(Tool.ARROW, Icons.AutoMirrored.Rounded.ArrowForward)
+                            if (withText) T(Tool.TEXT, Icons.Rounded.TextFields)
                             T(Tool.ERASER, Icons.Rounded.AutoFixNormal)
                             Column(Modifier.clip(rs(12)).clickable { widthStep = (widthStep + 1) % 3 }.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(Icons.Rounded.LineWeight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -190,6 +201,19 @@ fun DrawPad(
                 }
             }
         }
+    }
+    textAt?.let { (tx, ty) ->
+        var words by remember { mutableStateOf("") }
+        androidx.compose.material3.AlertDialog(onDismissRequest = { textAt = null },
+            title = { Text("Text") },
+            text = { androidx.compose.material3.OutlinedTextField(words, { words = it }, placeholder = { Text("z. B. Hier!") }) },
+            confirmButton = { androidx.compose.material3.TextButton(enabled = words.isNotBlank(), onClick = {
+                snapshot()
+                // letters: thin 4 %, medium 6 %, thick 9 % of the width
+                strokes.add(Stroke(Tool.TEXT, color, listOf(.04f, .06f, .09f)[widthStep], floatArrayOf(tx, ty), words.trim()))
+                textAt = null
+            }) { Text("Einfügen") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { textAt = null }) { Text("Abbrechen") } })
     }
     if (askDiscard) ConfirmDialog("Änderungen verwerfen?", "Was du gezeichnet hast, wird nicht gespeichert.", "Verwerfen", { askDiscard = false }) {
         askDiscard = false; onCancel()

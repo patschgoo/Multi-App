@@ -87,7 +87,7 @@ fun PackDialog(defaultName: String, onDismiss: () -> Unit, onOk: (String, String
     var usePw by remember { mutableStateOf(false) }
     var pw by remember { mutableStateOf("") }
     var level by remember { mutableIntStateOf(ArchiveOps.level) }
-    // picked 9B: split into parts and a comment (ZIP only; 7-Zip can't write parts here)
+    // picked 9B: split into parts and a comment (comment ZIP only); 7z parts since picked feature 16A
     var split by remember { mutableIntStateOf(0) }
     var ownMb by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -96,7 +96,8 @@ fun PackDialog(defaultName: String, onDismiss: () -> Unit, onOk: (String, String
         title = { Text("Packen") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // one row (scrolls sideways): ZIP, 7z, TAR, TAR.GZ, TAR.XZ
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PackFormat.entries.forEach { f ->
                         FilterChip(selected = fmt == f, onClick = { fmt = f; if (!f.password) usePw = false }, label = { Text(f.label) })
                     }
@@ -109,7 +110,7 @@ fun PackDialog(defaultName: String, onDismiss: () -> Unit, onOk: (String, String
                     }
                     if (usePw) OutlinedTextField(pw, { pw = it }, label = { Text("Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                     if (usePw && fmt == PackFormat.SEVEN_Z) Text("7z verschlüsselt auch die Dateinamen.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else Text("TAR packt ohne Kompression und ohne Passwort.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else Text(if (fmt == PackFormat.TAR) "TAR packt ohne Kompression und ohne Passwort." else "${fmt.label} packt ohne Passwort (für Linux, NAS und Server).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (fmt != PackFormat.TAR) {
                     Text("Kompression", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -118,7 +119,7 @@ fun PackDialog(defaultName: String, onDismiss: () -> Unit, onOk: (String, String
                         }
                     }
                 }
-                if (fmt == PackFormat.ZIP) {
+                if (fmt.splits) {
                     Text("In Teile aufteilen", style = MaterialTheme.typography.labelLarge)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(0 to "Nein", 50 to "50 MB", 100 to "100 MB", 700 to "700 MB", -1 to "Eigene").forEach { (mb, n) ->
@@ -127,17 +128,18 @@ fun PackDialog(defaultName: String, onDismiss: () -> Unit, onOk: (String, String
                     }
                     if (split == -1) OutlinedTextField(ownMb, { t -> ownMb = t.filter { it.isDigit() }.take(6) }, label = { Text("Größe pro Teil") }, singleLine = true,
                         suffix = { Text("MB") }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
-                    if (split != 0) Text("Ergibt Name.z01, Name.z02 … und Name.zip. Zum Entpacken alle Teile in einen Ordner legen.",
+                    if (split != 0) Text(if (fmt == PackFormat.SEVEN_Z) "Ergibt Name.7z.001, Name.7z.002 … Zum Entpacken alle Teile in einen Ordner legen und Teil .001 öffnen."
+                        else "Ergibt Name.z01, Name.z02 … und Name.zip. Zum Entpacken alle Teile in einen Ordner legen.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(note, { note = it }, label = { Text("Kommentar (optional)") }, maxLines = 3)
+                    if (fmt == PackFormat.ZIP) OutlinedTextField(note, { note = it }, label = { Text("Kommentar (optional)") }, maxLines = 3)
                 }
             }
         },
         confirmButton = {
             val partMb = if (split == -1) ownMb.toIntOrNull() ?: 0 else split
-            TextButton(enabled = name.isNotBlank() && (!usePw || pw.isNotEmpty()) && (split != -1 || partMb > 0), onClick = {
+            TextButton(enabled = name.isNotBlank() && (!usePw || pw.isNotEmpty()) && (!fmt.splits || split != -1 || partMb > 0), onClick = {
                 ArchiveOps.level = level
-                ArchiveOps.splitMb = if (fmt == PackFormat.ZIP) partMb.coerceAtLeast(0) else 0
+                ArchiveOps.splitMb = if (fmt.splits) partMb.coerceAtLeast(0) else 0
                 ArchiveOps.comment = if (fmt == PackFormat.ZIP) note.trim() else ""
                 onOk(name.trim(), if (usePw) pw else null, fmt)
             }) { Text("Packen") }

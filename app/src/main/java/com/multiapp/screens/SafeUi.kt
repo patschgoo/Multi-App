@@ -351,6 +351,8 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                 com.multiapp.ui.AddKind(Icons.Rounded.Key, "Zugangsdaten") { newLogin = true },
                 com.multiapp.ui.AddKind(Icons.Rounded.Password, "Passwort erzeugen") { genPw = true },
                 com.multiapp.ui.AddKind(Icons.Rounded.QrCodeScanner, "Bestätigungscode (QR)") { tab = 5; scanCodeIntoSafe(ctx) },
+                // features 19A: the export QR codes of Google Authenticator, all accounts at once (same scanner)
+                com.multiapp.ui.AddKind(Icons.Rounded.QrCodeScanner, "Aus Google Authenticator") { tab = 5; scanCodeIntoSafe(ctx) },
                 com.multiapp.ui.AddKind(Icons.Rounded.FolderOpen, "Andere Dateien") { pickFiles() },
                 com.multiapp.ui.AddKind(Icons.Rounded.DocumentScanner, "Dokument scannen") { scanning = true },
                 com.multiapp.ui.AddKind(Icons.Rounded.PhotoCamera, "Foto aufnehmen") { takePhoto() },

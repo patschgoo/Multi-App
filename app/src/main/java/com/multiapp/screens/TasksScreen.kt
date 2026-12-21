@@ -113,6 +113,7 @@ import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -396,6 +397,12 @@ fun TasksScreen(nav: Nav) {
                             if (done.isNotEmpty()) "\n" + done.joinToString("\n") { "☑ " + it.title } else ""
                         runCatching { ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
                             .putExtra(android.content.Intent.EXTRA_TEXT, txt), "Liste teilen")) }
+                    })
+                    // features 15A: the list on paper or as PDF, with boxes
+                    if (!habits && (open.isNotEmpty() || done.isNotEmpty())) DropdownMenuItem(text = { Text("Drucken / als PDF") }, leadingIcon = { Icon(Icons.Rounded.Print, null) }, onClick = {
+                        menu = false
+                        if (!com.multiapp.data.PrintPages.print(ctx, com.multiapp.data.PrintPages.taskList(filter, open, done)))
+                            com.multiapp.ui.toast(ctx, "Drucken ist auf diesem Gerät nicht möglich")
                     })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.BarChart, null) }, text = { Text("Statistik") }, onClick = { menu = false; stats = true })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.MoveToInbox, null) }, text = { Text("Aus anderer App übernehmen …") }, onClick = { menu = false; foreign = true })

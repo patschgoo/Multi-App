@@ -45,7 +45,7 @@ object SettingsTerms {
             "Sortieren", "Papierkorb", "Kopieren", "Passwörter", "Schlüssel", "Sensible Dateien", "Vorschau", "Groß", "Blöcke", "Papierkorb als Raster",
             "Screenshots", "Aufräumen", "Tabs", "In Tab kopieren", "Leere Ordner", "WhatsApp-Medien", "Alte Downloads", "Unbenutzte Apps", "Scanner",
             "Scannen", "Seitengröße", "Papier", "A4", "Letter", "Start-Filter", "Startmodus", "Buch", "Ausweis", "Whiteboard", "Visitenkarte", "Kontakt",
-            "Speicherort", "Eigene Betrachter verwenden", "Tabs in Ordnern", "Passwort- und Schlüsseldateien normal zeigen", "Groß als Blöcke nach Art",
+            "Speicherort", "Eigene Betrachter verwenden", "Bild im Bild", "Video", "Nur Ton weiterspielen", "Tabs in Ordnern", "Passwort- und Schlüsseldateien normal zeigen", "Groß als Blöcke nach Art",
             "Cloud-Ordner in Dateien (online)", "Screenshots nach App filtern", "App-Symbol auf jeder Vorschau", "Geöffnete App merken",
             "Text in Screenshots lesen", "Alte Screenshots aufräumen", "Alt heißt älter als", "Automatisch auslösen", "Format", "Automatisch speichern",
             "Ordner fürs automatische Speichern", "Format fürs automatische Speichern", "Bereiche", "Scannen und Netzwerk", "Speicher",
@@ -77,7 +77,7 @@ object SettingsTerms {
             "Plus gedrückt halten", "Diktieren", "Satzzeichen automatisch", "Sprachnotiz", "Mikrofon im Rechner", "Vorlesen", "Heute-Karte vorlesen",
             "Plane deinen Tag vorlesen", "Morgens vorlesen", "Ergebnis vorlesen", "Erinnerungen ansagen", "Kopfhörer", "Vorlesen im Textmenü", "Stimme",
             "Sprechtempo", "Probe hören", "Offline-Prüfung", "Spracherkennung", "Sprachausgabe", "Nur auf dem Gerät", "Gesprochene Satzzeichen",
-            "„Vorlesen“ im Textmenü",
+            "„Vorlesen“ im Textmenü", "Bücher vorlesen",
         ),
         "widgets" to listOf(
             "Widgets", "Deckkraft", "Kacheln im Schnellmenü", "Schnelleinstellungen", "Neue Notiz", "QR-Code", "Aufgabenliste", "Termine-Widget", "Monat",

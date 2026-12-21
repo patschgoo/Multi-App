@@ -41,6 +41,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -994,6 +997,13 @@ fun FullPlayer() {
     var editTags by remember { mutableStateOf(false) }
     val t = AudioLib.trackOrGuess(f)
     val book = AudioLib.isBook(f)
+    // audiobooks (features 9A): chapters from the file, bookmarks with a note
+    val chapters by produceState(emptyList<com.multiapp.data.formats.Chapters.Chapter>(), f, book) {
+        value = if (book) withContext(Dispatchers.IO) { runCatching { Music.chapters(f) }.getOrDefault(emptyList()) } else emptyList()
+    }
+    var chapterSheet by remember { mutableStateOf(false) }
+    var markDlg by remember { mutableStateOf<Long?>(null) }
+    var marksSheet by remember { mutableStateOf(false) }
     val c = tileColor(t.albumKey)
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.copy(alpha = .75f), MaterialTheme.colorScheme.surface)))
         .background(MaterialTheme.colorScheme.surface.copy(alpha = .35f))) {
@@ -1025,35 +1035,57 @@ fun FullPlayer() {
                 }
             }
             val dur = pos.second.coerceAtLeast(1)
-            Slider(dragging ?: pos.first.toFloat(), { dragging = it }, valueRange = 0f..dur.toFloat(),
-                onValueChangeFinished = { dragging?.let { Music.seek(it.toInt()) }; dragging = null }, modifier = Modifier.padding(top = 8.dp))
+            // with chapters the bar is the current chapter (features 9A): start and end of the chapter, not of the file
+            val ci = chapterAt(chapters, pos.first.toLong())
+            val from = if (ci >= 0) chapters[ci].startMs.toFloat().coerceAtMost(dur.toFloat()) else 0f
+            val to = if (ci >= 0) (chapters.getOrNull(ci + 1)?.startMs?.toFloat() ?: dur.toFloat()).coerceIn(from + 1f, maxOf(from + 1f, dur.toFloat())) else dur.toFloat()
+            if (ci >= 0) Text("Kapitel ${ci + 1} von ${chapters.size} · ${chapters[ci].title}", Modifier.fillMaxWidth().padding(top = 10.dp).clickable { chapterSheet = true },
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Slider((dragging ?: pos.first.toFloat()).coerceIn(from, to), { dragging = it }, valueRange = from..to,
+                onValueChangeFinished = { dragging?.let { Music.seek(it.toInt()) }; dragging = null }, modifier = Modifier.padding(top = if (ci >= 0) 0.dp else 8.dp))
             Row {
-                Text(mmss((dragging ?: pos.first.toFloat()).toLong()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(mmss(((dragging ?: pos.first.toFloat()) - from).toLong().coerceAtLeast(0)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
-                Text("−" + mmss((pos.second - pos.first).toLong().coerceAtLeast(0)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("−" + mmss((to - (dragging ?: pos.first.toFloat())).toLong().coerceAtLeast(0)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 if (book) IconButton(onClick = { Music.seekBy(-30_000) }) { Icon(Icons.Rounded.Replay30, "30 Sekunden zurück", Modifier.size(30.dp)) }
                 else IconButton(onClick = { Music.toggleShuffle() }) {
                     Icon(Icons.Rounded.Shuffle, if (Music.shuffle) "Zufall aus" else "Zufall an", tint = if (Music.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = { Music.prev() }, Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipPrevious, "Zurück", Modifier.size(40.dp)) }
+                IconButton(onClick = {
+                    // with chapters: back to the start of this chapter, or (in its first seconds) to the one before
+                    val ci = chapterAt(chapters, pos.first.toLong())
+                    if (ci >= 0) Music.seek((if (pos.first - chapters[ci].startMs > 3000 || ci == 0) chapters[ci].startMs else chapters[ci - 1].startMs).toInt())
+                    else Music.prev()
+                }, Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipPrevious, if (chapters.isNotEmpty()) "Kapitel zurück" else "Zurück", Modifier.size(40.dp)) }
                 FilledIconButton(onClick = { Music.toggle() }, Modifier.size(76.dp)) {
                     Icon(if (Music.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (Music.playing) "Pause" else "Abspielen", Modifier.size(40.dp))
                 }
-                IconButton(onClick = { Music.next() }, Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipNext, "Weiter", Modifier.size(40.dp)) }
+                IconButton(onClick = {
+                    val ci = chapterAt(chapters, pos.first.toLong())
+                    val nx = if (ci >= 0) chapters.getOrNull(ci + 1) else null
+                    if (nx != null) Music.seek(nx.startMs.toInt()) else Music.next()
+                }, Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipNext, if (chapters.isNotEmpty()) "Nächstes Kapitel" else "Weiter", Modifier.size(40.dp)) }
                 if (book) IconButton(onClick = { Music.seekBy(30_000) }) { Icon(Icons.Rounded.Forward30, "30 Sekunden vor", Modifier.size(30.dp)) }
                 else IconButton(onClick = { Music.cycleRepeat() }) {
                     Icon(if (Music.repeat == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, when (Music.repeat) { 0 -> "Wiederholen aus"; 1 -> "Alle wiederholen"; else -> "Titel wiederholen" },
                         tint = if (Music.repeat > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            if (book) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                if (chapters.isNotEmpty()) PlayerExtra(Icons.AutoMirrored.Rounded.List, "Kapitel", false) { chapterSheet = true }
+                PlayerExtra(Icons.Rounded.BookmarkAdd, "Lesezeichen", false) { markDlg = Music.position().first.toLong() }
+                val n = AudioLib.user.marks[f.absolutePath]?.size ?: 0
+                PlayerExtra(Icons.Rounded.Bookmarks, if (n > 0) "Meine Stellen ($n)" else "Meine Stellen", false) { marksSheet = true }
+            }
             Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .7f), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
                 Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     val sleepLabel = when { Music.sleepAt == -1L -> "Titelende"; Music.sleepAt > 0 -> "${((Music.sleepAt - System.currentTimeMillis()) / 60000 + 1).coerceAtLeast(1)} Min."; else -> "Schlaf-Timer" }
                     PlayerExtra(Icons.Rounded.Bedtime, sleepLabel, Music.sleepAt != 0L) { sleepDlg = true }
                     PlayerExtra(Icons.Rounded.Speed, "%.2f×".format(Music.speed).replace(".", ",").replace(",00×", ",0×"), Music.speed != 1f) { speedDlg = true }
-                    PlayerExtra(Icons.Rounded.Equalizer, "Klang", AudioLib.user.eq >= 0) { eqDlg = true }
+                    PlayerExtra(Icons.Rounded.Equalizer, "Klang", com.multiapp.data.SoundFx.on) { eqDlg = true }
                     if (!book) PlayerExtra(Icons.Rounded.Subtitles, "Liedtext", lyricsOn) { lyricsOn = !lyricsOn }
                     PlayerExtra(Icons.AutoMirrored.Rounded.QueueMusic, "Warteschlange", false) { queueSheet = true }
                 }
@@ -1069,13 +1101,145 @@ fun FullPlayer() {
         ChoiceDialog("Tempo" + if (book) " (Hörbücher)" else "", speeds.map { "%.2f×".format(it).replace(".", ",") }, speeds.indexOf(Music.speed),
             onDismiss = { speedDlg = false }) { i -> Music.changeSpeed(speeds[i]); speedDlg = false }
     }
-    if (eqDlg) {
-        val presets = remember { Music.eqPresets() }
-        if (presets.isEmpty()) { LaunchedEffect(Unit) { toast(ctx, "Dieses Handy bietet keinen Equalizer an"); eqDlg = false } }
-        else ChoiceDialog("Klang", listOf("Aus") + presets, AudioLib.user.eq + 1, onDismiss = { eqDlg = false }) { i -> Music.setEq(i - 1); eqDlg = false }
-    }
+    if (eqDlg) SoundSheet { eqDlg = false }
     if (queueSheet) QueueSheet { queueSheet = false }
+    if (chapterSheet) ChapterSheet(chapters, chapterAt(chapters, pos.first.toLong())) { chapterSheet = false }
+    markDlg?.let { at -> MarkDialog(f, at, chapters) { markDlg = null } }
+    if (marksSheet) MarksSheet(f, chapters) { marksSheet = false }
     if (editTags) TagEditDialog(listOf(f)) { editTags = false }
+}
+
+/** Index of the chapter that [ms] is in (-1 without chapters). */
+private fun chapterAt(l: List<com.multiapp.data.formats.Chapters.Chapter>, ms: Long): Int =
+    if (l.isEmpty()) -1 else l.indexOfLast { it.startMs <= ms }.coerceAtLeast(0)
+
+/** „Kapitel“: the audiobook's chapters with their start; tap jumps there (features 9A). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChapterSheet(chapters: List<com.multiapp.data.formats.Chapters.Chapter>, now: Int, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text("Kapitel · ${chapters.size}", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.titleMedium)
+        val state = androidx.compose.foundation.lazy.rememberLazyListState((now - 2).coerceAtLeast(0))
+        LazyColumn(Modifier.heightIn(max = 520.dp), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
+            itemsIndexed(chapters) { i, c ->
+                ListItem(headlineContent = { Text(c.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = if (i == now) FontWeight.Medium else FontWeight.Normal) },
+                    leadingContent = { Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    trailingContent = { Text(mmss(c.startMs), style = MaterialTheme.typography.labelMedium) },
+                    colors = ListItemDefaults.colors(containerColor = if (i == now) MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f) else Color.Transparent),
+                    modifier = Modifier.clickable { Music.seek(c.startMs.toInt()); onDismiss() })
+            }
+        }
+    }
+}
+
+/** „Lesezeichen setzen“: the place (taken when tapped) and an own note. */
+@Composable
+private fun MarkDialog(f: File, at: Long, chapters: List<com.multiapp.data.formats.Chapters.Chapter>, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var note by remember { mutableStateOf("") }
+    val ci = chapterAt(chapters, at)
+    AlertDialog(onDismissRequest = onDismiss,
+        title = { Text("Lesezeichen setzen") },
+        text = {
+            Column {
+                Text((if (ci >= 0) "Kapitel ${ci + 1} · " else "") + "bei ${mmss(at)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("Notiz (freiwillig)") }, maxLines = 4)
+            }
+        },
+        confirmButton = { TextButton(onClick = { AudioLib.addMark(ctx, f, at, note); toast(ctx, "Lesezeichen gesetzt"); onDismiss() }) { Text("Setzen") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
+}
+
+/** „Meine Stellen“: the bookmarks of this audiobook; tap jumps, the bin deletes. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MarksSheet(f: File, chapters: List<com.multiapp.data.formats.Chapters.Chapter>, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val marks = AudioLib.user.marks[f.absolutePath].orEmpty().sortedBy { it.pos }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text("Meine Stellen", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.titleMedium)
+        if (marks.isEmpty()) Text("Noch keine Lesezeichen. Tippe im Player auf „Lesezeichen“, um die Stelle mit einer Notiz zu merken.",
+            Modifier.padding(horizontal = 20.dp, vertical = 12.dp).padding(bottom = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyColumn(Modifier.heightIn(max = 520.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(marks, key = { "${it.at}:${it.pos}" }) { m ->
+                val ci = chapterAt(chapters, m.pos)
+                ListItem(headlineContent = { Text(m.note.ifBlank { mmss(m.pos) }, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = { Text(mmss(m.pos) + if (ci >= 0) " · Kapitel ${ci + 1} · ${chapters[ci].title}" else "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingContent = { Icon(Icons.Rounded.Bookmark, null, tint = MaterialTheme.colorScheme.primary) },
+                    trailingContent = { IconButton(onClick = { AudioLib.removeMark(ctx, f, m) }) { Icon(Icons.Rounded.Delete, "Lesezeichen löschen") } },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable { Music.seek(m.pos.toInt()); onDismiss() })
+            }
+        }
+    }
+}
+
+/**
+ * „Klang“ (features 17A): the phone's presets as chips in one row, five band sliders, „Bass“ and „Lauter“.
+ * Each change is heard at once and kept (audio.json); the player puts it on again when it starts anew.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SoundSheet(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val info = remember { com.multiapp.data.SoundFx.info(ctx) }
+    val u = AudioLib.user
+    var levels by remember { mutableStateOf(info?.levels.orEmpty()) }
+    var bass by remember { mutableFloatStateOf(u.bass.toFloat()) }
+    var loud by remember { mutableFloatStateOf(u.loud.toFloat()) }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text("Klang", style = MaterialTheme.typography.titleMedium)
+            if (info == null || info.bands.isEmpty()) Text("Dieses Handy bietet keinen Equalizer an. Bass und „Lauter“ gehen trotzdem.",
+                Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else {
+                // presets in one row (scrolls sideways when there are many)
+                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(AudioLib.user.eq == -1, { com.multiapp.data.SoundFx.setPreset(-1); levels = info.bands.map { 0 } }, { Text("Aus") })
+                    info.presets.forEachIndexed { i, n ->
+                        FilterChip(AudioLib.user.eq == i, {
+                            com.multiapp.data.SoundFx.setPreset(i)
+                            com.multiapp.data.SoundFx.presetLevels(ctx, i)?.let { levels = it }
+                        }, { Text(n, maxLines = 1) })
+                    }
+                    if (AudioLib.user.eq == -2) FilterChip(true, {}, { Text("Eigene") })
+                }
+                Row(Modifier.fillMaxWidth().height(210.dp).padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    info.bands.forEach { b ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            val v = levels.getOrElse(b.index) { 0 }
+                            Text((if (v > 0) "+" else "") + "%.0f".format(v / 100f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            VerticalSlider(v.toFloat(), b.min.toFloat()..b.max.toFloat(), Modifier.weight(1f).width(44.dp),
+                                onChange = { nv -> levels = info.bands.map { x -> if (x.index == b.index) nv.toInt() else levels.getOrElse(x.index) { 0 } } },
+                                onDone = { com.multiapp.data.SoundFx.setBands(levels) })
+                            Text(if (b.hz >= 1000) "${b.hz / 1000}k" else "${b.hz}", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+            Text("Bass", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge)
+            Slider(bass, { bass = it }, valueRange = 0f..1000f, onValueChangeFinished = { com.multiapp.data.SoundFx.setBass(bass.toInt()) })
+            Text("Lauter", style = MaterialTheme.typography.labelLarge)
+            Text("Hilft bei leisen Hörbüchern und Aufnahmen.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Slider(loud, { loud = it }, valueRange = 0f..1000f, onValueChangeFinished = { com.multiapp.data.SoundFx.setLoud(loud.toInt()) })
+        }
+    }
+}
+
+/** A slider standing upright (lowest value at the bottom), for the equalizer bands. */
+@Composable
+private fun VerticalSlider(value: Float, range: ClosedFloatingPointRange<Float>, modifier: Modifier, onChange: (Float) -> Unit, onDone: () -> Unit) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Slider(value.coerceIn(range), onChange, valueRange = range, onValueChangeFinished = onDone,
+            modifier = Modifier
+                .graphicsLayer { rotationZ = 270f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }
+                .layout { measurable, c ->
+                    // measured lying down (width = the box's height), then turned upright
+                    val placeable = measurable.measure(androidx.compose.ui.unit.Constraints(minWidth = c.maxHeight, maxWidth = c.maxHeight, minHeight = 0, maxHeight = c.maxWidth))
+                    layout(placeable.height, placeable.width) { placeable.place(-placeable.width, 0) }
+                })
+    }
 }
 
 @Composable

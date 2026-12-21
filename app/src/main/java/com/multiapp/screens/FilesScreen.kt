@@ -477,7 +477,10 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     }
     // Search by name inside a folder or category (closed again by back or when leaving it)
     var find by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(view) { find = null }
+    // the chips under the search in a folder: „Auch Unterordner“, Typ, Größe, Datum (picked feature 1A)
+    val searchOpts = remember { FileSearchOpts() }
+    LaunchedEffect(view) { find = null; searchOpts.reset() }
+    LaunchedEffect(find == null) { if (find == null) searchOpts.reset() }
     // Screenshots › selection › „App festlegen“
     var setShotApp by remember { mutableStateOf(false) }
     var shotKnown by remember { mutableStateOf(emptyList<ShotIndex.App>()) }
@@ -500,7 +503,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     LaunchedEffect(view) { if (view != FView.Home) arrange = false }
     BackHandler(enabled = arrange && selected.isEmpty()) { arrange = false }
     if (layoutDlg) FilesLayoutDialog { layoutDlg = false }
-    fun found(l: List<File>): List<File> = find?.trim()?.takeIf { it.isNotEmpty() }?.let { q -> l.filter { it.name.contains(q, true) } } ?: l
+    // a word anywhere in the name, or a pattern with * and ? (picked feature 1A)
+    fun found(l: List<File>): List<File> = find?.trim()?.takeIf { it.isNotEmpty() }?.let { q -> val m = com.multiapp.data.NameSearch.matcher(q); l.filter { m(it.name) } } ?: l
 
     fun openFile(f: File) {
         val k = if (f.isDirectory) null else com.multiapp.screens.viewers.Viewers.kind(f)
@@ -848,6 +852,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
             ArchiveProgress()
             find?.let { q ->
                 com.multiapp.ui.SearchField(q, { find = it }, if ((view as? FView.Cat)?.cat == Cat.SCREENSHOTS && Store.prefs.shotRead) "Name oder Text im Bild" else "Name suchen", onClose = { find = null })
+                if (view is FView.Dir) FileSearchChips(searchOpts, Modifier.padding(bottom = 4.dp))
             }
             when (val v = view) {
                 // Dateien may use another tile look than the start page (Einstellungen › Dateien, picked 2B)
@@ -900,20 +905,32 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     val loaded by produceState<List<File>?>(null, v.dir, refresh, access, st.showHidden, st.fileSort, st.fileDesc) {
                         value = withContext(Dispatchers.IO) { FileOps.sorted(FileOps.list(v.dir, st.showHidden), st.fileSort, st.fileDesc) }
                     }
-                    val files = found(loaded ?: emptyList())
+                    // „Auch Unterordner“: hits stream in from the folders below, with their path (picked feature 1A)
+                    val deepOn = find != null && searchOpts.deep && (!find.isNullOrBlank() || searchOpts.filtered)
+                    val deep = if (deepOn) rememberDeepSearch(v.dir, find.orEmpty(), searchOpts, st.showHidden) else null
+                    val now = remember(loaded, find) { System.currentTimeMillis() }
+                    val files = if (deep != null) deep.files.toList()
+                        else found(loaded ?: emptyList()).let { l -> if (find != null && searchOpts.filtered) l.filter { searchOpts.fits(it, now) } else l }
                     shownRef[0] = files
                     // picked look 8A: the same word as the + button; a search without hits offers „Überall suchen“
                     if (loaded?.isEmpty() == true) com.multiapp.ui.EmptyState(Icons.Rounded.FolderOpen, Mod.DATEIEN.color, "Leerer Ordner", "Hier liegt noch nichts. Füge Dateien über „Hier einfügen“ ein.",
                         action = if (clip == null) "+ Neu" else null, onAction = { newMenu = true })
-                    else if (loaded != null && files.isEmpty() && !find.isNullOrBlank()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff,
-                        MaterialTheme.colorScheme.primary, "Nichts gefunden für „${find?.trim()}“", "Gesucht wird im Namen.", size = com.multiapp.ui.EmptySize.SEARCH,
+                    else if (loaded != null && files.isEmpty() && deep?.running != true && (!find.isNullOrBlank() || (find != null && searchOpts.filtered))) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff,
+                        MaterialTheme.colorScheme.primary, if (find.isNullOrBlank()) "Nichts gefunden" else "Nichts gefunden für „${find?.trim()}“",
+                        if (deep != null) "Gesucht wird im Namen, in diesem Ordner und allen darunter." else "Gesucht wird im Namen. Tipp: „Auch Unterordner“ sucht tiefer.",
+                        size = com.multiapp.ui.EmptySize.SEARCH,
                         onSearchAll = com.multiapp.ui.searchAllFor(find))
+                    if (deep != null && (deep.running || deep.capped)) Text(
+                        if (deep.capped) "Erste ${files.size} Treffer · Suche genauer eingrenzen" else "Sucht weiter … ${deep.folders} Ordner",
+                        Modifier.padding(horizontal = 20.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
                     val drag = com.multiapp.ui.rememberDragSel(files, selected) { selected = it }
                     Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
                         val mk = v.memKey()
                         val trash = { f: File -> com.multiapp.ui.trashWithUndo(ctx, listOf(f)) { refresh++ } }
-                        if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected + it }, state = memGrid(mk), drag = drag, onTrash = trash)
+                        if (deep != null) FileList(files, selected, onClick = click, onLong = { selected = selected + it }, drag = drag, onTrash = trash,
+                            pathOf = { f -> com.multiapp.data.NameSearch.relPath(v.dir.absolutePath, f.parent).ifEmpty { "Hier" } })
+                        else if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected + it }, state = memGrid(mk), drag = drag, onTrash = trash)
                         else FileList(files, selected, onClick = click, onLong = { selected = selected + it }, state = memList(mk), drag = drag, onTrash = trash)
                     }
                 }
@@ -1294,7 +1311,7 @@ private fun Modifier.fileActions(ctx: android.content.Context, f: File, onLong: 
 @Composable
 private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean = false, onClick: (File) -> Unit, onLong: (File) -> Unit, head: @Composable () -> Unit = {},
                      state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), drag: com.multiapp.ui.DragSel? = null,
-                     onTrash: ((File) -> Unit)? = null) {
+                     onTrash: ((File) -> Unit)? = null, pathOf: ((File) -> String)? = null) {
     val ctx = LocalContext.current
     val idx = remember(files) { files.withIndex().associate { it.value.absolutePath to it.index } }
     LazyColumn(Modifier.dragSelectList(state, drag) { k -> idx[k] }, state = state, contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -1316,6 +1333,9 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
                     val read = if (f.isDirectory) null else com.multiapp.data.Reading.version.let { com.multiapp.data.Reading.progress(f.absolutePath) }
                     val sub = if (f.isDirectory) anz(f.list()?.size ?: 0, "Element") else "${fmtSize(f.length())} · ${fmtDate(f.lastModified())}" +
                         (read?.let { p -> if (p >= .985f) " · gelesen" else " · ${(p * 100).toInt()} % gelesen" } ?: "")
+                    // deep search: where it lies below the searched folder, on its own line
+                    if (pathOf != null) Text(pathOf(f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(if (showPath) "$sub · ${f.parentFile?.name}" else sub, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }

@@ -52,6 +52,8 @@ class ViewerActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // „Video zeigen“ from the notification of a video's sound in the background: just come back (features 7C)
+        if (intent.getBooleanExtra(com.multiapp.data.VideoBg.SHOW, false)) return
         handle(intent)
     }
 

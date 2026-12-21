@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -146,8 +147,10 @@ private class EditState {
     var preset by mutableIntStateOf(0)
     var auto by mutableStateOf(false)
     var bri by mutableFloatStateOf(0f); var con by mutableFloatStateOf(0f); var sat by mutableFloatStateOf(0f); var warm by mutableFloatStateOf(0f)
+    /** „Gerade richten“ in degrees, -45..45 (picked feature 10A); the corners are cut off so none stays empty */
+    var straight by mutableFloatStateOf(0f)
 
-    val changed get() = turns != 0 || flip || l > 0f || t > 0f || r < 1f || b < 1f || preset != 0 || auto || bri != 0f || con != 0f || sat != 0f || warm != 0f
+    val changed get() = straight != 0f || turns != 0 || flip || l > 0f || t > 0f || r < 1f || b < 1f || preset != 0 || auto || bri != 0f || con != 0f || sat != 0f || warm != 0f
 
     fun matrix(autoM: android.graphics.ColorMatrix?): android.graphics.ColorMatrix {
         val m = android.graphics.ColorMatrix()
@@ -168,6 +171,26 @@ private fun turned(src: Bitmap, turns: Int, flip: Boolean): Bitmap {
     if (flip) m.postScale(-1f, 1f)
     m.postRotate(90f * turns)
     return Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+}
+
+/** How much a picture turned by [deg] must grow so it still covers its own frame (no empty corners). */
+fun straightenScale(w: Float, h: Float, deg: Float): Float {
+    val a = Math.toRadians(abs(deg).toDouble())
+    val k = maxOf(w / h, h / w)
+    return (kotlin.math.cos(a) + k * kotlin.math.sin(a)).toFloat()
+}
+
+/** [src] turned by [deg] around its middle and enlarged so the frame stays full; same size as [src]. */
+private fun straightened(src: Bitmap, deg: Float): Bitmap {
+    if (deg == 0f) return src
+    val w = src.width; val h = src.height
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val s = straightenScale(w.toFloat(), h.toFloat(), deg)
+    val m = Matrix().apply {
+        postTranslate(-w / 2f, -h / 2f); postRotate(deg); postScale(s, s); postTranslate(w / 2f, h / 2f)
+    }
+    Canvas(out).drawBitmap(src, m, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+    return out
 }
 
 /**
@@ -191,12 +214,18 @@ fun PhotoEditor(m: Media?, source: Uri, target: Uri? = null, canReplace: Boolean
     }
     val autoM = remember(src) { src?.let { runCatching { PhotoLooks.auto(it) }.getOrNull() } }
     val shown = remember(src, st.turns, st.flip) { src?.let { turned(it, st.turns, st.flip) } }
+    // the straightened picture for the other tabs (Zuschneiden shows it live, turned on the screen)
+    val shownStraight = if (tab != 0 && st.straight != 0f) remember(shown, st.straight) { shown?.let { runCatching { straightened(it, st.straight) }.getOrNull() } } else null
+    var lastTab by remember { mutableIntStateOf(0) }
+    var markBase by remember { mutableStateOf<Bitmap?>(null) }
     BackHandler { if (st.changed) askDiscard = true else onClose(null) }
 
     /** The edited picture at up to [max] pixels on the long side (null when it can't be made). */
     fun render(max: Int): Bitmap? {
         val big = Gallery.decode(ctx, source, max) ?: return null
-        val tb = turned(big, st.turns, st.flip)
+        val tb0 = turned(big, st.turns, st.flip)
+        val tb = straightened(tb0, st.straight)
+        if (tb !== tb0 && tb0 !== big) tb0.recycle()
         val x = (st.l * tb.width).toInt().coerceIn(0, tb.width - 1); val y = (st.t * tb.height).toInt().coerceIn(0, tb.height - 1)
         val w = ((st.r - st.l) * tb.width).toInt().coerceIn(1, tb.width - x); val h = ((st.b - st.t) * tb.height).toInt().coerceIn(1, tb.height - y)
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -204,6 +233,27 @@ fun PhotoEditor(m: Media?, source: Uri, target: Uri? = null, canReplace: Boolean
             Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(st.matrix(autoM)) })
         if (tb !== big) big.recycle()
         return out
+    }
+
+    /** „Markieren“ (picked feature 10A): the edited picture with the marks, always as a copy. */
+    fun saveMarked(strokes: List<com.multiapp.data.DrawData.Stroke>) {
+        saving = true
+        scope.launch {
+            val full = withContext(Dispatchers.IO) {
+                var res: Bitmap? = null
+                for (max in listOf(Int.MAX_VALUE, 6000, 4096)) {
+                    res = runCatching { render(max)?.let { r -> com.multiapp.data.DrawData.onPhoto(r, strokes).also { if (it !== r) r.recycle() } } }.getOrNull()
+                    if (res != null) break
+                }
+                res
+            }
+            if (full == null) { saving = false; toast(ctx, "Fehler beim Speichern"); return@launch }
+            runner.run("Gespeichert", { Gallery.saveEdited(ctx, m, full, false, target = target) }) { done ->
+                saving = false
+                if (done.ok > 0) { toast(ctx, "Kopie mit Markierungen gespeichert"); onClose(target ?: m?.uri ?: source) }
+                else toast(ctx, "Fehler beim Speichern")
+            }
+        }
     }
 
     fun save(replace: Boolean) {
@@ -248,8 +298,11 @@ fun PhotoEditor(m: Media?, source: Uri, target: Uri? = null, canReplace: Boolean
                     val boxW = maxWidth; val boxH = maxHeight
                     val (w, h) = if (boxW / boxH > ratio) (boxH * ratio) to boxH else boxW to (boxW / ratio)
                     Box(Modifier.size(w, h)) {
-                        if (tab == 0) {
-                            Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds,
+                        if (tab == 0 || tab == 3) {
+                            val sc = straightenScale(bmp.width.toFloat(), bmp.height.toFloat(), st.straight)
+                            Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize().clipToBounds().graphicsLayer {
+                                rotationZ = st.straight; scaleX = sc; scaleY = sc
+                            }, contentScale = ContentScale.FillBounds,
                                 colorFilter = ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(st.matrix(autoM).array)))
                             CropOverlay(st, ratio)
                         } else {
@@ -258,7 +311,7 @@ fun PhotoEditor(m: Media?, source: Uri, target: Uri? = null, canReplace: Boolean
                             val cr = ratio * cw / ch
                             val (iw, ih) = if (w / h > cr) (h * cr) to h else w to (w / cr)
                             Box(Modifier.align(Alignment.Center).size(iw, ih).clip(androidx.compose.ui.graphics.RectangleShape)) {
-                                Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize().graphicsLayer {
+                                Image((shownStraight ?: bmp).asImageBitmap(), null, Modifier.fillMaxSize().graphicsLayer {
                                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
                                     scaleX = 1f / cw; scaleY = 1f / ch
                                     translationX = -st.l * size.width / cw; translationY = -st.t * size.height / ch
@@ -277,7 +330,14 @@ fun PhotoEditor(m: Media?, source: Uri, target: Uri? = null, canReplace: Boolean
                         IconButton(onClick = { st.turns = (st.turns + 3) % 4; resetCrop(st) }) { Icon(Icons.Rounded.RotateLeft, "Nach links drehen") }
                         IconButton(onClick = { st.turns = (st.turns + 1) % 4; resetCrop(st) }) { Icon(Icons.Rounded.RotateRight, "Nach rechts drehen") }
                         IconButton(onClick = { st.flip = !st.flip; resetCrop(st) }) { Icon(Icons.Rounded.Flip, "Spiegeln") }
-                        TextButton(onClick = { resetCrop(st); st.aspect = 0 }) { Text("Zurücksetzen") }
+                        TextButton(onClick = { resetCrop(st); st.aspect = 0; st.straight = 0f }) { Text("Zurücksetzen") }
+                    }
+                    // „Gerade richten“ (picked feature 10A): -45° … +45°, the corners are cut off automatically
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Gerade richten", Modifier.width(112.dp), style = MaterialTheme.typography.bodyMedium)
+                        Slider(st.straight, { st.straight = (Math.round(it * 2f) / 2f) }, Modifier.weight(1f), valueRange = -45f..45f)
+                        Text(String.format(java.util.Locale.GERMANY, "%.1f°", st.straight), Modifier.width(52.dp).clickable { st.straight = 0f },
+                            textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall)
                     }
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ASPECTS.forEachIndexed { i, (label, a) ->
@@ -291,7 +351,7 @@ fun PhotoEditor(m: Media?, source: Uri, target: Uri? = null, canReplace: Boolean
                         LookChip(name, st.preset == i, null, PhotoLooks.matrix(p[0], p[1], p[2], p[3], p[4]), shown, autoM.takeIf { st.auto }) { st.preset = i }
                     }
                 }
-                else -> Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                2 -> Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                     AdjustRow("Helligkeit", st.bri) { st.bri = it }
                     AdjustRow("Kontrast", st.con) { st.con = it }
                     AdjustRow("Farbe", st.sat) { st.sat = it }
@@ -299,8 +359,21 @@ fun PhotoEditor(m: Media?, source: Uri, target: Uri? = null, canReplace: Boolean
                 }
             }
             TabRow(tab, containerColor = Color.Transparent) {
-                listOf("Zuschneiden", "Filter", "Anpassen").forEachIndexed { i, s -> Tab(tab == i, { tab = i }, text = { Text(s, maxLines = 1) }) }
+                listOf("Zuschneiden", "Filter", "Anpassen", "Markieren").forEachIndexed { i, s -> Tab(tab == i, {
+                    if (i == 3 && tab == 3) Unit
+                    else if (i == 3) {
+                        // Markieren draws on the edited picture in the drawing tool of Notizen (pen, marker, text, arrow)
+                        lastTab = tab; tab = 3
+                        scope.launch { markBase = withContext(Dispatchers.IO) { runCatching { render(2048) }.getOrNull() }; if (markBase == null) { tab = lastTab; toast(ctx, "Fehler beim Bearbeiten dieses Elements") } }
+                    } else tab = i
+                }, text = { Text(s, maxLines = 1) }) }
             }
+        }
+    }
+    markBase?.let { b ->
+        DrawPad("Markieren", emptyList(), 1f, photo = b, withText = true, onCancel = { markBase = null; tab = lastTab }) { strokes ->
+            markBase = null; tab = lastTab
+            if (strokes.isNotEmpty()) saveMarked(strokes)
         }
     }
     if (askDiscard) AlertDialog(

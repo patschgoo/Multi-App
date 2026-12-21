@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -72,6 +73,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.multiapp.data.FileOps
+import com.multiapp.data.Highlight
+import com.multiapp.data.Speaker
+import com.multiapp.data.Voice
 import com.multiapp.data.ReadMark
 import com.multiapp.data.ReaderPrefs
 import com.multiapp.data.Reading
@@ -146,7 +150,13 @@ private fun mime(p: String): String = when (p.substringAfterLast('.').lowercase(
     else -> "application/octet-stream"
 }
 
-/** EPUB, FB2, Markdown, text and office documents: one chapter at a time, with contents, bookmarks, font size, sepia and night. */
+/** Something to run in the page once a chapter has loaded (jump to a search hit). */
+private class Js(val code: String)
+
+/**
+ * EPUB, MOBI/AZW3, FB2, Markdown, text and office documents: one chapter at a time, with contents, bookmarks, font size,
+ * sepia and night; highlights with notes, search through the whole book and reading aloud (reader 3A/4A).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -196,6 +206,20 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf<String?>(null) }
     var hits by remember { mutableStateOf(0 to 0) }
+    var bookSearch by remember { mutableStateOf<String?>(null) }
+    var hlSheet by remember { mutableStateOf(false) }
+    /** the highlight whose small card is open, and the one whose note is being written */
+    var hlCard by remember { mutableStateOf<Highlight?>(null) }
+    var hlNote by remember { mutableStateOf<Highlight?>(null) }
+    var lastColor by remember { mutableIntStateOf(0) }
+    // reading aloud: which chapter the player reads; set while a chapter's text is asked for
+    remember { Voice.load(ctx) }
+    val aloudSrc = remember(file) { "book:" + Reading.key(file) }
+    var aloudChapter by remember { mutableIntStateOf(-1) }
+    val aloud = remember { BooleanArray(2) } // [0] text asked for, [1] read from the top once the next chapter is there
+    val alive = remember { booleanArrayOf(true) }
+    var pageLoads by remember { mutableIntStateOf(0) }
+    val reading = Speaker.active && (Speaker.source == aloudSrc || Speaker.source == "$aloudSrc#text")
     val prefs = Reading.prefs
     val day = !com.multiapp.ui.isAppDark()
     var web by remember { mutableStateOf<WebView?>(null) }
@@ -214,13 +238,79 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
         w.loadUrl("https://book.local/" + book.chapters[chapter].path)
     }
     LaunchedEffect(chapter, frac) { Reading.savePos(file, "book", chapter, frac, book.chapters.size, book.title) }
+
+    fun chapterMarks(i: Int) = Reading.get(file)?.highlights?.filter { it.chapter == i } ?: emptyList()
+    fun applyMarks() { web?.evaluateJavascript("window.maMarks&&maMarks(${marksJson(chapterMarks(chapter))})", null) }
+
+    /** Reads the next chapter aloud once it is there; without a web page (rare, e.g. stopped in the background) as plain text. */
+    fun nextAloud() {
+        if (!alive[0]) { Speaker.stop(); return }
+        val next = aloudChapter + 1
+        if (next > book.chapters.lastIndex) { Speaker.stop(); return }
+        aloud[0] = true; aloud[1] = true
+        load(next, 0f)
+        main.postDelayed({
+            if (aloud[0] && chapter == next && alive[0] && Speaker.active && (Speaker.source == aloudSrc || Speaker.source == "$aloudSrc#text")) {
+                aloud[0] = false; aloud[1] = false
+                aloudChapter = next
+                val t = runCatching { chapterText(book, next) }.getOrDefault("")
+                Speaker.read(ctx, t, shownTitle, "$aloudSrc#text", onEnd = { nextAloud() })
+            }
+        }, 6000)
+    }
+
+    /** The page's text came back (MA.aloud): read it from [at]. */
+    fun startAloud(text: String, at: Int) {
+        if (!aloud[0]) return
+        aloud[0] = false
+        aloudChapter = chapter
+        Speaker.read(ctx, text, shownTitle, aloudSrc, startAt = at, onEnd = { nextAloud() })
+    }
+
+    fun toggleAloud() {
+        if (reading) { Speaker.stop(); return }
+        aloud[0] = true; aloud[1] = false
+        web?.evaluateJavascript("window.maText&&maText(false)", null)
+    }
+
+    fun newHighlight(sel: Sel, withNote: Boolean) {
+        val h = Highlight(chapter = chapter, start = sel.start, end = sel.end, text = sel.text, color = lastColor)
+        Reading.putHighlight(file, h, book.title)
+        if (withNote) hlNote = h else hlCard = h
+    }
+
+    // highlights changed (added, colour, note, removed): draw them again
+    LaunchedEffect(Reading.version, pageLoads) { applyMarks() }
+    // the sentence being read
+    LaunchedEffect(Speaker.index, Speaker.source, Speaker.pieces, pageLoads, aloudChapter, chapter) {
+        val p = Speaker.current
+        if (Speaker.source == aloudSrc && aloudChapter == chapter && p != null && p.start >= 0) web?.evaluateJavascript("window.maSay&&maSay(${p.start},${p.end})", null)
+        else web?.evaluateJavascript("window.maSay&&maSay(-1,-1)", null)
+        // read as plain text (no page): remember the place by the sentence
+        if (Speaker.source == "$aloudSrc#text" && p != null && aloudChapter >= 0) {
+            val len = Speaker.pieces.lastOrNull()?.end?.coerceAtLeast(1) ?: 1
+            frac = (p.start.coerceAtLeast(0).toFloat() / len).coerceIn(0f, 1f)
+        }
+    }
+    DisposableEffect(reading) { BookAloud.covering = reading; onDispose { BookAloud.covering = false } }
+    DisposableEffect(Unit) { onDispose { alive[0] = false } }
     val marks = remember(Reading.version) { Reading.get(file)?.marks ?: emptyList() }
+    val highlights = remember(Reading.version) { Reading.get(file)?.highlights ?: emptyList() }
     val here = marks.firstOrNull { it.pos == chapter && kotlin.math.abs(it.frac - frac) < .02f }
 
     val (bg, fg, _) = THEMES[prefs.theme.coerceIn(0, 2)]
     Box(Modifier.fillMaxSize().background(Color(bg))) {
         AndroidView(factory = { c ->
-            WebView(c).apply {
+            BookWebView(c).apply {
+                onPick = { id, json ->
+                    val sel = parseSel(json)
+                    if (sel == null) toast(ctx, "Nichts ausgewählt")
+                    else when (id) {
+                        BookWebView.ID_MARK -> newHighlight(sel, withNote = false)
+                        BookWebView.ID_NOTE -> newHighlight(sel, withNote = true)
+                        else -> lookUp(ctx, sel.text)
+                    }
+                }
                 setBackgroundColor(bg.toInt())
                 settings.javaScriptEnabled = true
                 settings.allowFileAccess = false
@@ -254,6 +344,10 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                             }
                         }
                     }
+                    @JavascriptInterface fun aloud(t: String, at: Int) { main.post { startAloud(t, at) } }
+                    @JavascriptInterface fun mark(id: String) {
+                        main.post { hlCard = Reading.get(file)?.highlights?.firstOrNull { it.id.toString() == id } }
+                    }
                     @JavascriptInterface fun edge(d: Int) {
                         main.post {
                             if (d > 0 && chapter < book.chapters.lastIndex) load(chapter + 1, 0f)
@@ -278,7 +372,7 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                                 isSlides -> "<style>${slideCss(desk)}</style><script>//<![CDATA[\n$SLIDE_JS\n//]]></script>"
                                 else -> ""
                             }
-                            val inject = "<style id=\"ma-style\">${css(p, day)}</style><script>//<![CDATA[\n${script(next)}\n//]]></script>$extra"
+                            val inject = "<style id=\"ma-style\">${css(p, day)}</style><script>//<![CDATA[\n${script(next)}\n$MARK_JS\n//]]></script>$extra"
                             var s = String(bytes, Charsets.UTF_8)
                             val head = Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(s)
                             s = if (head != null) s.substring(0, head.range.last + 1) + inject + s.substring(head.range.last + 1)
@@ -305,6 +399,9 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                     }
 
                     override fun onPageFinished(view: WebView, url: String) {
+                        pageLoads++
+                        // reading aloud goes on with this chapter from its start
+                        if (aloud[0] && aloud[1]) { aloud[1] = false; view.evaluateJavascript("window.maText&&maText(true)", null) }
                         if (isSlides) {
                             val m = when (slideMode) { 0 -> "one"; 2 -> "show"; else -> "all" }
                             view.evaluateJavascript("maMode('$m')", null)
@@ -314,6 +411,7 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                             when (val at = pending[0]) {
                                 is String -> view.evaluateJavascript("maAnchor(${org.json.JSONObject.quote(at)})", null)
                                 is Float -> view.evaluateJavascript("maGo($at)", null)
+                                is Js -> view.evaluateJavascript(at.code, null)
                             }
                         }
                         go()
@@ -358,6 +456,8 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr", tint = onBar) }
                             DropdownMenu(menu, { menu = false }) {
                                 DropdownMenuItem(text = { Text("Lesezeichen (${marks.size})") }, onClick = { menu = false; marksSheet = true })
+                                DropdownMenuItem(text = { Text("Markierungen (${highlights.size})") }, onClick = { menu = false; hlSheet = true })
+                                DropdownMenuItem(text = { Text("Im ganzen Buch suchen") }, onClick = { menu = false; bookSearch = search ?: "" })
                                 if (file.extension.lowercase() in setOf("txt", "md", "markdown")) DropdownMenuItem(text = { Text("Als Text bearbeiten") }, onClick = { menu = false; o.switchTo(VK.TEXT) })
                                 DropdownMenuItem(text = { Text("Teilen") }, onClick = { menu = false; FileOps.share(ctx, listOf(file)) })
                                 DropdownMenuItem(text = { Text("In anderer App öffnen") }, onClick = { menu = false; FileOps.open(ctx, file) })
@@ -411,6 +511,7 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                                 if (v.isBlank()) web?.clearMatches() else web?.findAllAsync(v)
                             }, "Im Kapitel suchen", Modifier.weight(1f), onSearch = { web?.findNext(true) },
                                 suffix = { Text("${hits.first}/${hits.second}") }, outer = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp), trailing = {})
+                            if (book.chapters.size > 1) androidx.compose.material3.TextButton(onClick = { bookSearch = q }) { Text("Ganzes Buch", color = onBar, fontSize = 13.sp) }
                             IconButton(onClick = { web?.findNext(false) }) { Icon(Icons.Rounded.KeyboardArrowUp, "Vorheriger Treffer", tint = onBar) }
                             IconButton(onClick = { web?.findNext(true) }) { Icon(Icons.Rounded.KeyboardArrowDown, "Nächster Treffer", tint = onBar) }
                             IconButton(onClick = { search = null; web?.clearMatches() }) { Icon(Icons.Rounded.Close, "Suche schließen", tint = onBar) }
@@ -420,6 +521,19 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
             }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+        hlCard?.let { h0 ->
+            val h = highlights.firstOrNull { it.id == h0.id } ?: h0
+            HighlightCard(h,
+                onColor = { c -> lastColor = c; Reading.putHighlight(file, h.copy(color = c), book.title) },
+                onNote = { hlNote = h; hlCard = null },
+                onCopy = { com.multiapp.ui.copyText(ctx, h.text, "Zitat"); hlCard = null },
+                onLookUp = { lookUp(ctx, h.text); hlCard = null },
+                onDelete = { Reading.removeHighlight(file, h.id); hlCard = null; toast(ctx, "Markierung entfernt") },
+                onClose = { hlCard = null },
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).then(if (!chrome) Modifier.navigationBarsPadding() else Modifier))
+        }
+        if (reading && slideMode != 2) AloudPanel(book.chapters.getOrNull(aloudChapter.coerceAtLeast(0))?.title ?: "", Color(bg), Color(fg),
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().then(if (!chrome) Modifier.navigationBarsPadding() else Modifier))
         if (isSlides && slideMode == 0 && slideCount > 1) SlideStrip(slideTitles, slideIdx, Color(bg), Color(fg), chrome) { i -> web?.evaluateJavascript("maSlide($i)", null) }
         if (chrome && slideMode != 2) {
             val onBar = Color(fg)
@@ -430,6 +544,10 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
                         IconButton(enabled = chapter > 0, onClick = { load(chapter - 1, 0f) }) { Icon(Icons.Rounded.ChevronLeft, "Voriges Kapitel", tint = onBar) }
                         IconButton(onClick = { toc = true }) { Icon(Icons.AutoMirrored.Rounded.List, "Inhalt", tint = onBar) }
+                        // ▶ „Vorlesen“ (only when switched on in Einstellungen › Sprache und Vorlesen)
+                        if (Voice.readAloud) IconButton(onClick = { toggleAloud() }) {
+                            Icon(Icons.Rounded.RecordVoiceOver, if (reading) "Vorlesen beenden" else "Vorlesen", tint = if (reading) MaterialTheme.colorScheme.primary else onBar)
+                        }
                         Text("${(overall * 100).toInt()} % · ${chapter + 1}/${book.chapters.size}", color = onBar, fontSize = 13.sp)
                         IconButton(onClick = { looks = true }) { Icon(Icons.Rounded.FormatSize, "Schrift und Farben", tint = onBar) }
                         IconButton(enabled = chapter < book.chapters.lastIndex, onClick = { load(chapter + 1, 0f) }) { Icon(Icons.Rounded.ChevronRight, "Nächstes Kapitel", tint = onBar) }
@@ -483,4 +601,24 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
         }
     }
     if (marksSheet) MarksSheet(marks, { "Kapitel ${it.pos + 1}" }, onPick = { m -> marksSheet = false; load(m.pos, m.frac) }, onDelete = { Reading.removeMark(file, "book", it) }) { marksSheet = false }
+    if (hlSheet) HighlightsSheet(book, highlights,
+        onPick = { h ->
+            hlSheet = false
+            val jump = "window.maMarks&&maMarks(${marksJson(chapterMarks(h.chapter))});window.maShowMark&&maShowMark('${h.id}')"
+            if (h.chapter == chapter) web?.evaluateJavascript(jump, null) else load(h.chapter, Js(jump))
+        },
+        onEdit = { h -> hlSheet = false; hlNote = h },
+        onDelete = { h -> Reading.removeHighlight(file, h.id) },
+        onExport = { hlSheet = false; exportHighlights(ctx, book, shownTitle, highlights) },
+    ) { hlSheet = false }
+    hlNote?.let { h ->
+        HighlightNoteDialog(h, onSave = { t -> Reading.putHighlight(file, h.copy(note = t), book.title); hlNote = null; if (t.isNotBlank()) toast(ctx, "Notiz gespeichert") }) { hlNote = null }
+    }
+    bookSearch?.let { start ->
+        BookSearchSheet(book, start, onPick = { hit, q ->
+            bookSearch = null
+            val jump = "window.maFind&&maFind(${org.json.JSONObject.quote(q)},${hit.nth})"
+            if (hit.chapter == chapter) web?.evaluateJavascript(jump, null) else load(hit.chapter, Js(jump))
+        }) { bookSearch = null }
+    }
 }

@@ -27,6 +27,7 @@ import net.sf.sevenzipjbinding.IOutCreateCallback
 import net.sf.sevenzipjbinding.IOutFeatureSetEncryptHeader
 import net.sf.sevenzipjbinding.IOutFeatureSetLevel
 import net.sf.sevenzipjbinding.IOutItemAllFormats
+import net.sf.sevenzipjbinding.IOutStream
 import net.sf.sevenzipjbinding.ISequentialInStream
 import net.sf.sevenzipjbinding.ISequentialOutStream
 import net.sf.sevenzipjbinding.PropID
@@ -68,7 +69,12 @@ class WrongPassword : Exception("Falsches Passwort")
 
 /** Formats you can pack into. */
 enum class PackFormat(val ext: String, val label: String, val password: Boolean) {
-    ZIP("zip", "ZIP", true), SEVEN_Z("7z", "7z", true), TAR("tar", "TAR", false)
+    ZIP("zip", "ZIP", true), SEVEN_Z("7z", "7z", true), TAR("tar", "TAR", false),
+    // picked feature 16A: packed TAR (Linux, NAS, servers)
+    TAR_GZ("tar.gz", "TAR.GZ", false), TAR_XZ("tar.xz", "TAR.XZ", false);
+
+    /** ZIP and 7z can be split into parts */
+    val splits: Boolean get() = this == ZIP || this == SEVEN_Z
 }
 
 object ArchiveOps {
@@ -101,11 +107,15 @@ object ArchiveOps {
 
     fun uniqueFile(dir: File, name: String): File {
         var f = File(dir, name)
-        if (!f.exists()) return f
-        val base = name.substringBeforeLast('.', name)
-        val ext = name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+        // a split 7z is Name.7z.001 …: the name counts as taken when its first part is there
+        fun taken(x: File) = x.exists() || (x.name.endsWith(".7z", true) && File(x.path + ".001").exists())
+        if (!taken(f)) return f
+        // "Fotos.tar.gz" → "Fotos (2).tar.gz"
+        val double = Regex("(?i)\\.tar\\.(gz|xz|bz2)$").find(name)
+        val base = if (double != null) name.substring(0, double.range.first) else name.substringBeforeLast('.', name)
+        val ext = if (double != null) double.value else name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
         var i = 2
-        while (f.exists()) { f = File(dir, "$base ($i)$ext"); i++ }
+        while (taken(f)) { f = File(dir, "$base ($i)$ext"); i++ }
         return f
     }
 
@@ -217,7 +227,7 @@ object ArchiveOps {
     private fun sevenZip(file: File, password: String?, dest: File?, test: Boolean): Int {
         val volumes = Volumes(file, password)
         val archive: IInArchive = try {
-            SevenZip.openInArchive(null, volumes.open(file.absolutePath), volumes)
+            openIn(file, volumes)
         } catch (e: SevenZipException) {
             volumes.close()
             if (volumes.askedPassword) throw if (password.isNullOrEmpty()) NeedsPassword() else WrongPassword()
@@ -244,6 +254,19 @@ object ArchiveOps {
             runCatching { archive.close() }
             volumes.close()
         }
+    }
+
+    /**
+     * Opens [file] with 7-Zip. A split 7z (Name.7z.001, .002 …, picked feature 16A) is read as one stream over all its
+     * parts (7-Zip-JBinding's VolumedArchiveInStream asks [volumes] for each next part); RAR parts come by the callback.
+     */
+    private fun openIn(file: File, volumes: Volumes): IInArchive {
+        if (file.name.endsWith(".7z.001")) {
+            runCatching {
+                return SevenZip.openInArchive(ArchiveFormat.SEVEN_ZIP, net.sf.sevenzipjbinding.impl.VolumedArchiveInStream(file.absolutePath, volumes), volumes)
+            }
+        }
+        return SevenZip.openInArchive(null, volumes.open(file.absolutePath), volumes)
     }
 
     /** Opens the archive and, for split archives (.part1.rar, .7z.001, …), its other parts. */
@@ -359,7 +382,7 @@ object ArchiveOps {
             else {
                 val volumes = Volumes(file, null)
                 val archive: IInArchive = try {
-                    SevenZip.openInArchive(null, volumes.open(file.absolutePath), volumes)
+                    openIn(file, volumes)
                 } catch (e: SevenZipException) {
                     volumes.close()
                     if (volumes.askedPassword) return@runCatching Summary(-1, -1, true)
@@ -400,7 +423,7 @@ object ArchiveOps {
             else -> {
                 val volumes = Volumes(file, password)
                 val archive: IInArchive = try {
-                    SevenZip.openInArchive(null, volumes.open(file.absolutePath), volumes)
+                    openIn(file, volumes)
                 } catch (e: SevenZipException) {
                     volumes.close()
                     if (volumes.askedPassword) throw if (password.isNullOrEmpty()) NeedsPassword() else WrongPassword()
@@ -463,7 +486,7 @@ object ArchiveOps {
                 "xz", "txz", "lzma", "tlz" -> streamExtract(file, dest)
                 else -> {
                     val volumes = Volumes(file, password)
-                    val archive = try { SevenZip.openInArchive(null, volumes.open(file.absolutePath), volumes) }
+                    val archive = try { openIn(file, volumes) }
                     catch (e: SevenZipException) { volumes.close(); throw if (password.isNullOrEmpty()) NeedsPassword() else WrongPassword() }
                     try {
                         val idx = chosen.map { it.index }.sorted().toIntArray()
@@ -501,9 +524,11 @@ object ArchiveOps {
     fun packFiles(files: List<File>, dest: File, password: String?, format: PackFormat = PackFormat.ZIP) {
         ArchiveJob.start("Packe ${dest.name}")
         try {
-            val split = splitMb.takeIf { format == PackFormat.ZIP && it > 0 }
+            val split = splitMb.takeIf { format.splits && it > 0 }
             val note = comment.trim().takeIf { format == PackFormat.ZIP && it.isNotEmpty() }
-            if (split != null) zipSplit(files, dest, password, split.toLong() * 1024 * 1024, note)
+            if (split != null && format == PackFormat.SEVEN_Z) sevenPack(files, dest, password, format, split.toLong() * 1024 * 1024)
+            else if (split != null) zipSplit(files, dest, password, split.toLong() * 1024 * 1024, note)
+            else if (format == PackFormat.TAR_GZ || format == PackFormat.TAR_XZ) tarPack(files, dest, format)
             else if (format == PackFormat.ZIP) {
                 val z = ZipFile(dest, password?.takeIf { it.isNotEmpty() }?.toCharArray())
                 val p = params(password)
@@ -515,9 +540,11 @@ object ArchiveOps {
                 }
                 if (note != null) z.setComment(note)
             } else sevenPack(files, dest, password, format)
-            Store.addArchive(ArchiveEntry(dest.name, "Gepackt · ${anz(files.size, "Element")}" + if (!password.isNullOrEmpty()) " · Passwort" else "", "pack", path = dest.absolutePath))
+            val first = if (dest.exists()) dest else sevenParts(dest).firstOrNull() ?: dest
+            Store.addArchive(ArchiveEntry(first.name, "Gepackt · ${anz(files.size, "Element")}" + (if (!password.isNullOrEmpty()) " · Passwort" else "") +
+                (sevenParts(dest).size.takeIf { it > 1 }?.let { " · $it Teile" } ?: ""), "pack", path = first.absolutePath))
         } catch (e: Exception) {
-            dest.delete(); partsOf(dest).forEach { it.delete() }
+            dest.delete(); partsOf(dest).forEach { it.delete() }; sevenParts(dest).forEach { it.delete() }
             if (ArchiveJob.cancelled) throw ArchiveCancelled(); throw e
         } finally {
             splitMb = 0; comment = ""
@@ -528,6 +555,10 @@ object ArchiveOps {
     /** Set by the Packen dialog for the next ZIP (picked 9B): part size in MB (0 = one file) and an archive comment. */
     @Volatile var splitMb = 0
     @Volatile var comment = ""
+
+    /** The parts of a split 7z: Name.7z.001, Name.7z.002 … */
+    fun sevenParts(sevenZ: File): List<File> =
+        sevenZ.parentFile?.listFiles { f -> f.name.matches(Regex(Regex.escape(sevenZ.name) + "\\.\\d{3}")) }?.sortedBy { it.name }.orEmpty()
 
     /** The other parts of a split ZIP: Name.z01, Name.z02 … (the last part is the .zip itself). */
     fun partsOf(zip: File): List<File> {
@@ -741,7 +772,83 @@ object ArchiveOps {
         override fun cryptoGetTextPassword(): String = pw
     }
 
-    private fun sevenPack(files: List<File>, dest: File, password: String?, format: PackFormat) {
+    /**
+     * Writes a 7z straight into parts of [part] bytes: Name.7z.001, .002 … (picked feature 16A). 7-Zip goes back to the
+     * start to write the header at the end, so every part stays open until the archive is done.
+     */
+    private class SplitOutStream(val base: File, val part: Long) : IOutStream, java.io.Closeable {
+        private val parts = ArrayList<RandomAccessFile>()
+        private var pos = 0L
+        private var size = 0L
+        private fun name(i: Int) = File(base.path + "." + (i + 1).toString().padStart(3, '0'))
+        private fun raf(i: Int): RandomAccessFile {
+            while (parts.size <= i) parts += RandomAccessFile(name(parts.size), "rw").also { it.setLength(0) }
+            return parts[i]
+        }
+        override fun write(data: ByteArray): Int {
+            var off = 0
+            while (off < data.size) {
+                val i = (pos / part).toInt(); val at = pos % part
+                val n = minOf(part - at, (data.size - off).toLong()).toInt()
+                raf(i).apply { seek(at); write(data, off, n) }
+                off += n; pos += n
+            }
+            if (pos > size) size = pos
+            return data.size
+        }
+        override fun seek(offset: Long, seekOrigin: Int): Long {
+            pos = when (seekOrigin) { 0 -> offset; 1 -> pos + offset; 2 -> size + offset; else -> throw SevenZipException("seek $seekOrigin") }
+            return pos
+        }
+        override fun setSize(newSize: Long) {
+            size = newSize
+            val last = if (newSize <= 0) -1 else ((newSize - 1) / part).toInt()
+            while (parts.size - 1 > last) { val i = parts.lastIndex; runCatching { parts.removeAt(i).close() }; name(i).delete() }
+            if (last >= 0) raf(last).setLength(newSize - last * part)
+        }
+        override fun close() { parts.forEach { runCatching { it.close() } } }
+    }
+
+    /** TAR packed with gzip or xz (picked feature 16A), written in one go with Commons Compress. */
+    private fun tarPack(files: List<File>, dest: File, format: PackFormat) {
+        val items = mutableListOf<Pair<String, File>>()
+        fun walk(f: File, path: String) {
+            items += path to f
+            if (f.isDirectory) f.listFiles()?.sortedBy { it.name }?.forEach { walk(it, "$path/${it.name}") }
+        }
+        files.forEach { walk(it, it.name) }
+        val total = items.sumOf { if (it.second.isFile) it.second.length() else 0L }.coerceAtLeast(1L)
+        var done = 0L
+        val raw = FileOutputStream(dest).buffered(256 * 1024)
+        val packed: OutputStream = if (format == PackFormat.TAR_GZ)
+            org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream(raw,
+                org.apache.commons.compress.compressors.gzip.GzipParameters().apply { compressionLevel = level.coerceIn(0, 9) })
+        // xz: „Beste“ stops at preset 5 (about 94 MB while packing; 9 would need about 670 MB)
+        else org.apache.commons.compress.compressors.xz.XZCompressorOutputStream(raw, when { level <= 0 -> 0; level <= 2 -> 1; level >= 8 -> 5; else -> 3 })
+        org.apache.commons.compress.archivers.tar.TarArchiveOutputStream(packed).use { tar ->
+            tar.setLongFileMode(org.apache.commons.compress.archivers.tar.TarArchiveOutputStream.LONGFILE_POSIX)
+            tar.setBigNumberMode(org.apache.commons.compress.archivers.tar.TarArchiveOutputStream.BIGNUMBER_POSIX)
+            items.forEach { (path, f) ->
+                ArchiveJob.check()
+                ArchiveJob.detail = f.name
+                val e = org.apache.commons.compress.archivers.tar.TarArchiveEntry(f, if (f.isDirectory) "$path/" else path)
+                tar.putArchiveEntry(e)
+                if (f.isFile) FileInputStream(f).use { ins ->
+                    val buf = ByteArray(256 * 1024)
+                    while (true) {
+                        val n = ins.read(buf); if (n < 0) break
+                        tar.write(buf, 0, n); done += n
+                        ArchiveJob.progress = done.toFloat() / total
+                        ArchiveJob.check()
+                    }
+                }
+                tar.closeArchiveEntry()
+            }
+            tar.finish()
+        }
+    }
+
+    private fun sevenPack(files: List<File>, dest: File, password: String?, format: PackFormat, partBytes: Long? = null) {
         val items = mutableListOf<Pair<String, File>>()
         fun walk(f: File, path: String) {
             items += path to f
@@ -749,17 +856,20 @@ object ArchiveOps {
         }
         files.forEach { walk(it, it.name) }
         val pw = password?.takeIf { it.isNotEmpty() && format.password }
-        RandomAccessFile(dest, "rw").use { raf ->
+        fun write(stream: IOutStream) {
             val out = SevenZip.openOutArchive(if (format == PackFormat.SEVEN_Z) ArchiveFormat.SEVEN_ZIP else ArchiveFormat.TAR)
             try {
                 (out as? IOutFeatureSetLevel)?.setLevel(level.coerceIn(0, 9))
                 if (pw != null) (out as? IOutFeatureSetEncryptHeader)?.setHeaderEncryption(true)
                 val cb = if (pw != null) PackWithPassword(items, pw) else Pack(items)
-                out.createArchive(RandomAccessFileOutStream(raf), items.size, cb)
+                out.createArchive(stream, items.size, cb)
             } finally {
                 runCatching { out.close() }
             }
         }
+        // split 7z (picked feature 16A): straight into Name.7z.001, .002 …, at least 64 KB each
+        if (partBytes != null && format == PackFormat.SEVEN_Z) SplitOutStream(dest, partBytes.coerceAtLeast(65_536L)).use { write(it) }
+        else RandomAccessFile(dest, "rw").use { raf -> write(RandomAccessFileOutStream(raf)) }
     }
 
     /** Packs documents picked with the system picker. */
