@@ -8,6 +8,10 @@ android {
     namespace = "com.multiapp"
     compileSdk = 36
 
+    // CI passes the runner's NDK (-PndkVer / ORG_GRADLE_PROJECT_ndkVer) so the build can strip debug info from native
+    // libraries (7-Zip shipped 14 MB of it before, picked size 1A). Without it the build still works, unstripped.
+    (project.findProperty("ndkVer") as String?)?.let { ndkVersion = it }
+
     defaultConfig {
         applicationId = "com.multiapp"
         minSdk = 29
@@ -71,9 +75,13 @@ android {
     packaging {
         resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES",
             "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/INDEX.LIST", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
-        // Native libraries stay uncompressed and 16 KB aligned in the APK: Android loads them straight from the APK
-        // instead of unpacking a second copy at install (less space on the phone). CI checks every .so for 16 KB pages.
-        jniLibs.useLegacyPackaging = false
+        // Native libraries are compressed in the APK (picked size 8A): about 35 MB smaller download and update; Android
+        // unpacks them once at install (about 20 MB more space on the phone). CI still checks every .so for 16 KB pages.
+        jniLibs.useLegacyPackaging = true
+        // Data files and library metadata nobody reads on the phone (picked size 5A): Bouncy Castle's post-quantum
+        // tables (the app uses none), Kotlin/coroutines debug metadata, library version stamps.
+        resources.excludes += listOf("org/bouncycastle/pqc/**", "org/bouncycastle/x509/*.properties", "DebugProbesKt.bin",
+            "kotlin/**", "META-INF/*.version", "META-INF/*.kotlin_module")
     }
 }
 

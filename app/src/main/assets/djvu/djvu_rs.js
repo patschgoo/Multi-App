@@ -1,4 +1,3 @@
-import * as scalarModule from "./scalar/djvu_rs.js";
 import * as simd128Module from "./simd128/djvu_rs.js";
 
 const SIMD128_PROBE = new Uint8Array([
@@ -37,9 +36,12 @@ export default async function init(input) {
     return selectedModule;
   }
 
-  const useSimd128 = wasmSimd128Supported();
-  selectedVariant = useSimd128 ? "simd128" : "scalar";
-  selectedModule = useSimd128 ? simd128Module : scalarModule;
+  // Only the SIMD build ships (picked size 15A): every arm64 WebView since version 91 has WebAssembly SIMD.
+  if (!wasmSimd128Supported()) {
+    throw new Error("Dieses Android-WebView ist zu alt für DjVu (WebAssembly SIMD fehlt). Bitte Android System WebView aktualisieren.");
+  }
+  selectedVariant = "simd128";
+  selectedModule = simd128Module;
 
   const wasmInput = input ?? new URL(`./${selectedVariant}/djvu_rs_bg.wasm`, import.meta.url);
   await selectedModule.default({ module_or_path: wasmInput });
