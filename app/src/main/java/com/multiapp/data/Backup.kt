@@ -61,6 +61,7 @@ object Backup {
             (openTruncating(ctx, uri) ?: throw IllegalStateException("Datei konnte nicht geschrieben werden"))
                 .use { o -> tmp.inputStream().use { it.copyTo(o) } }
         } finally { tmp.delete() }
+        runCatching { HomeExtras.backedUp(ctx) }
         return summary(pw)
     }
 

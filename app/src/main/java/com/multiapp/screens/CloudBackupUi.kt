@@ -86,7 +86,7 @@ fun CloudBackupSection() {
                     Icon(Icons.Rounded.CloudUpload, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(job.name, fontWeight = FontWeight.Medium)
-                        Text("${job.where} · ${CloudBackup.scheduleLabel(job.schedule)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${job.where} · ${CloudBackup.scheduleLabel(job.schedule)}" + (if (job.onUsb) " · beim Einstecken" else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { editing = job }) { Icon(Icons.Rounded.Edit, "Bearbeiten") }
                     IconButton(onClick = { deleting = job }) { Icon(Icons.Rounded.Delete, "Löschen") }
@@ -156,6 +156,7 @@ private fun JobDialog(initial: BackupJob?, onDismiss: () -> Unit, onSave: (Backu
     var schedule by remember { mutableStateOf(initial?.schedule ?: 0) }
     var wifi by remember { mutableStateOf(initial?.wifiOnly ?: true) }
     var charge by remember { mutableStateOf(initial?.chargeOnly ?: false) }
+    var usb by remember { mutableStateOf(initial?.onUsb ?: false) }
     var pw by remember { mutableStateOf(initial?.pw?.takeIf { it.isNotEmpty() }?.let { Secret.open(it) } ?: "") }
     // A password was set but can't be opened on this phone (e.g. restored from another one): it must be typed again.
     val pwLost = remember { initial != null && initial.pw.isNotEmpty() && pw.isEmpty() }
@@ -238,6 +239,15 @@ private fun JobDialog(initial: BackupJob?, onDismiss: () -> Unit, onSave: (Backu
                     }
                     Switch(charge, { charge = it })
                 }
+                // picked 4A: also as soon as a USB stick or SD card is put in (any schedule, also „Von Hand“)
+                if (target != BackupJob.Target.SERVER) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Wenn USB-Stick oder SD-Karte erkannt")
+                        Text("Sichert, sobald ein Stick oder eine Karte eingesteckt wird, höchstens einmal pro Stunde", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(usb, { usb = it })
+                }
                 if (appData) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     OutlinedTextField(pw, { pw = it }, Modifier.fillMaxWidth(), label = { Text("Passwort für App-Daten (optional)") }, singleLine = true,
@@ -255,7 +265,7 @@ private fun JobDialog(initial: BackupJob?, onDismiss: () -> Unit, onSave: (Backu
                     id = initial?.id ?: System.currentTimeMillis(), name = name.trim(), appData = appData, folders = folders, target = target,
                     uri = if (target == BackupJob.Target.SERVER) "" else uri,
                     where = if (target == BackupJob.Target.SERVER) Store.servers.firstOrNull { it.id == serverId }?.let { "${it.name}${if (path.isNotBlank()) " · " + path.trim() else ""}" } ?: "" else where,
-                    serverId = serverId, path = path.trim(), schedule = schedule, wifiOnly = wifi, chargeOnly = charge,
+                    serverId = serverId, path = path.trim(), schedule = schedule, wifiOnly = wifi, chargeOnly = charge, onUsb = usb && target != BackupJob.Target.SERVER,
                     // keep the unreadable password until a new one is typed: never fall back to an unprotected backup
                     pw = if (pw.isEmpty()) (if (pwLost && appData) initial?.pw ?: "" else "") else Secret.seal(pw),
                     lastRun = initial?.lastRun ?: 0, lastOk = initial?.lastOk ?: true, lastResult = initial?.lastResult ?: "",

@@ -57,6 +57,8 @@ data class BackupJob(
     val wifiOnly: Boolean = true,
     /** automatic runs only while the phone is charging */
     val chargeOnly: Boolean = false,
+    /** also runs when a USB stick or SD card is put in (picked 4A), for a target on that stick or any other */
+    val onUsb: Boolean = false,
     /** sealed password for the app data (Keystore), empty = none */
     val pw: String = "",
     val lastRun: Long = 0,
@@ -67,7 +69,7 @@ data class BackupJob(
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("app", appData)
         .put("folders", JSONArray(folders)).put("target", target.name).put("uri", uri).put("where", where)
-        .put("server", serverId).put("path", path).put("schedule", schedule).put("wifi", wifiOnly).put("charge", chargeOnly).put("pw", pw)
+        .put("server", serverId).put("path", path).put("schedule", schedule).put("wifi", wifiOnly).put("charge", chargeOnly).put("usb", onUsb).put("pw", pw)
         .put("lastRun", lastRun).put("lastOk", lastOk).put("lastResult", lastResult)
 
     companion object {
@@ -76,7 +78,7 @@ data class BackupJob(
             folders = o.optJSONArray("folders")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
             target = runCatching { Target.valueOf(o.optString("target")) }.getOrDefault(Target.FILE),
             uri = o.optString("uri"), where = o.optString("where"), serverId = o.optLong("server"), path = o.optString("path"),
-            schedule = o.optInt("schedule"), wifiOnly = o.optBoolean("wifi", true), chargeOnly = o.optBoolean("charge", false), pw = o.optString("pw"),
+            schedule = o.optInt("schedule"), wifiOnly = o.optBoolean("wifi", true), chargeOnly = o.optBoolean("charge", false), onUsb = o.optBoolean("usb", false), pw = o.optString("pw"),
             lastRun = o.optLong("lastRun"), lastOk = o.optBoolean("lastOk", true), lastResult = o.optString("lastResult"),
         )
     }
@@ -122,6 +124,7 @@ object CloudBackup {
                         lastResult = res.fold({ it }, { ErrorText.of(it) }))
                     Store.save()
                 }
+                if (res?.isSuccess == true) HomeExtras.backedUp(ctx)
             }
         }
         return r ?: Result.failure(IllegalStateException(CANCELLED))
@@ -389,6 +392,15 @@ class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
     override suspend fun doWork(): Result {
         withContext(Dispatchers.Main) { Store.load(applicationContext) }
+        // a USB stick or SD card was put in: the jobs waiting for it, at most once an hour each
+        if (inputData.getBoolean(USB, false)) {
+            val usb = Store.backupJobs.toList().filter { it.onUsb && System.currentTimeMillis() - it.lastRun > 3600_000L }
+            if (usb.isEmpty()) return Result.success()
+            runCatching { setForeground(info()) }
+            usb.forEach { job -> record(job) }
+            withContext(Dispatchers.Main) { Store.flush() }
+            return Result.success()
+        }
         val wifi = CloudBackup.onWifi(applicationContext)
         val charging = CloudBackup.charging(applicationContext)
         val dueAll = Store.backupJobs.toList().filter { CloudBackup.due(it) }
@@ -398,8 +410,16 @@ class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         if (due.isEmpty()) return Result.success()
         // Big folders can take longer than WorkManager's 10 minutes: run with a small notification.
         runCatching { setForeground(info()) }
-        due.forEach { job -> CloudBackup.runAndRecord(applicationContext, job) }
+        due.forEach { job -> record(job) }
         withContext(Dispatchers.Main) { Store.flush() }
         return Result.success()
     }
+
+    /** Runs [job]; when it fails, a notification says why (picked 4A). */
+    private suspend fun record(job: BackupJob) {
+        val r = CloudBackup.runAndRecord(applicationContext, job)
+        r.exceptionOrNull()?.let { e -> HomeExtras.notifyFailed(applicationContext, job, ErrorText.of(e)) }
+    }
+
+    companion object { const val USB = "usb" }
 }

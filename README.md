@@ -104,7 +104,9 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 
 - Heute card with today's events, tasks, a pinned note and countdowns. Each part can be switched on or off, or the whole card hidden. It takes at most 40 % of the height; on busy days "+ N weitere" opens the whole day. Each part has a small header (TERMINE, AUFGABEN, WEITER …); events show their calendar colour, times, countdowns and progress sit in small pills on the right.
 - Tiles for every module, all 14 shown on a new install (the setup asks which you want). You can reorder and hide them (or switch on „Nach Nutzung sortieren“, off by default and asked in the setup), and they always fit on one screen without scrolling; with many tiles the page moves to one more column by itself.
-- Global search across tasks, notes, events and file names.
+- Global search across tasks, notes, events and file names, plus own sections for text inside documents, text in screenshots, music, the library and the help (3 hits each with "Alle zeigen"; the Tresor is never searched).
+- Heute card extras: today's habits to tick ("2 von 3"), the next alarm within 24 hours with "Überspringen", birthdays of the next 7 days, a line when the last backup is older than 14 days, and "Dein Jahr" (a shareable year in review) from mid-December through January.
+- A short tip above the Heute card every few days, each only once, with "Zeigen" and ✕ (Settings › Start page › Tipps).
 - QR and barcode scanner inside the app (camera, torch, from a picture, history; offline): open links, join Wi-Fi, save contacts and events, or keep any code as a note.
 - + menu: new event, task, note, checklist or photo note, scan a document or QR code, a timer or an alarm. "Menü anpassen …" (or a long-press on +, or Settings › Start page › Plus-Menü) hides, shows and sorts the entries; "Nach Nutzung sortieren" (off by default) puts the most used next to your thumb. The Files overview tiles, the unit converter, Tools and note templates can sort by use too (Settings › Bedienung, each off by default). Moving something by hand while it's on asks whether to switch it off or keep it on and pin that item where you put it.
 - Layout: 2 columns, 3 columns or a list, tile size, neutral or tinted tiles. Long-press a tile and drag it to move it; hold it still until the ring fills for its own colour and symbol.
@@ -156,6 +158,7 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 - Tasks can be imported from text or the share menu, and taken over from Google Tasks (Takeout), Todoist, TickTick and any CSV list (see Backup › From other apps). Pasting several lines into the input makes one task per line.
 - Sort each list on its own (important first, due date, A–Z, newest, oldest), share a list as text, and turn a step into its own task.
 - **Habits (Gewohnheiten):** tick once a day or on chosen weekdays, with streak 🔥, best streak and 30-day rate, the last 7 days to fix, and an optional daily reminder with "Erledigt". Setting "Gewohnheit antippen öffnet": nothing new (default), a full page (streak, record, strength curve, month calendar to tick past days, half-year heatmap) or a simple page (month calendar and longest streaks).
+- **Statistik** (⋮ in Aufgaben and in Gewohnheiten): tasks done, or habits ticked of due, per day of this week, per week of this month or per month of this year.
 - A task opens as three cards: title with check, star and steps; "Planen" (Mein Tag, Fällig, Erinnerung, Wiederholen); "Mehr" (Liste, attachments, note); created/done date at the bottom.
 - Long-press selects several tasks: important, share, select all, Papierkorb on top; done, date, list and Mein Tag below.
 - Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 7 days under ⋮ › Papierkorb. ⋮ › Erledigte aufräumen moves all done tasks of the list there at once; optionally they move there by themselves after 90 days.
@@ -398,7 +401,7 @@ Your tasks, notes, events and settings in one file, by hand or automatically.
   - a folder (SD card, USB stick, Nextcloud app; mirrored)
   - a server (SFTP/SMB/FTP/WebDAV; mirrored)
 
-  Jobs run by hand, daily or weekly, optionally only on Wi-Fi or only while charging ("Nur beim Laden"). Automatic jobs wait for enough battery and storage (and a network for servers); a missed run catches up at the next possible moment. Mirroring never deletes anything at the target. A new backup is uploaded under a new name and its size checked before it replaces the old one; the previous one stays as `Multi-App-Sicherung.vorher.zip`. If the target can't rename, the job says so.
+  Jobs run by hand, daily or weekly, optionally only on Wi-Fi or only while charging ("Nur beim Laden"), and also as soon as a USB stick or SD card is put in. A failed automatic run posts a notification with the reason, and the Heute card reminds you when the last backup is older than 7, 14 (default) or 30 days. Automatic jobs wait for enough battery and storage (and a network for servers); a missed run catches up at the next possible moment. Mirroring never deletes anything at the target. A new backup is uploaded under a new name and its size checked before it replaces the old one; the previous one stays as `Multi-App-Sicherung.vorher.zip`. If the target can't rename, the job says so.
 
 </details>
 

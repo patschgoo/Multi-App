@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.combinedClickable
 import com.multiapp.ui.rs
+import com.multiapp.data.HomeExtras
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
@@ -290,6 +291,7 @@ fun HomeScreen(nav: Nav) {
             val fullH = maxHeight
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (newLook) ts.gap.coerceAtLeast(6.dp) else 10.dp)) {
                 Updater.available?.let { rel -> UpdateBanner(rel) { updateDialog = true } }
+                TipBanner(nav)
                 if (settings.showCard) {
                     TodayCard(settings, events, countdown, nav, Modifier.heightIn(max = cardMax), onConnect = {
                         calPerm.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
@@ -817,6 +819,22 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
     val todayTasks = Store.tasks.filter { it.forToday && !it.done }.sortedByDescending { it.important }
     val pinned = if (s.cardNote) Store.notes.filter { it.pinned && !it.locked }.maxByOrNull { it.modified } else null
     val reading = remember(com.multiapp.data.Reading.version) { if (com.multiapp.data.Reading.prefs.onToday) com.multiapp.data.Reading.recent(2) else emptyList() }
+    // picked 6A: Gewohnheiten (tickable), the next alarm with „Überspringen“, birthdays of the next 7 days
+    HomeExtras.init(ctx)
+    val today = com.multiapp.ui.DayTick.day
+    val dueHabits = Store.habits.filter { !it.paused && it.due(today) }.sortedBy { it.doneOn(today) }
+    val nextAlarm = com.multiapp.data.Clock.alarms.toList().let { com.multiapp.data.Clock.upcoming() }
+        ?.takeIf { java.time.Duration.between(java.time.LocalDateTime.now(), it.second).toHours() < 24 }
+    val birthdays by androidx.compose.runtime.produceState(emptyList<Ev>(), today, HomeExtras.cardBirthdays) {
+        value = if (!HomeExtras.cardBirthdays) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.multiapp.data.Birthdays.events(ctx, today, today.plusDays(7)) }.getOrDefault(emptyList())
+        }
+    }
+    // picked 4A and 18A: a line when the last backup is old, and „Dein Jahr“ in December and January
+    val nudge = HomeExtras.nudge(ctx).also { HomeExtras.lastBackup; HomeExtras.nudgeHidden; HomeExtras.nudgeDays }
+    val reviewYear = HomeExtras.reviewYear(today)?.takeIf { it != HomeExtras.reviewHidden }
+    var review by remember { mutableStateOf<Int?>(null) }
+    review?.let { YearReviewDialog(it) { review = null } }
     if (look.cardStyle == 1) {
         // Compact: one line with the counts and the next countdown
         Surface(shape = rs(22), color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth()) {
@@ -914,6 +932,56 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                 }
             }
         }),
+        "hb" to ((HomeExtras.cardHabits && dueHabits.isNotEmpty()) to {
+            dueHabits.map { h ->
+                CardLine {
+                    val done = h.doneOn(today)
+                    Row(Modifier.fillMaxWidth().clickable { nav.open(Mod.AUFGABEN, "habits") }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(28.dp)) {
+                            RoundCheck(done, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); com.multiapp.data.Habits.toggleToday(ctx, h.id) }
+                        }
+                        Text((h.emoji.takeIf { it.isNotBlank() }?.let { "$it " } ?: "") + h.name, Modifier.weight(1f), color = if (done) onP.copy(alpha = .6f) else onP,
+                            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val streak = com.multiapp.data.HabitMath.streak(h, today)
+                        if (streak > 1) CardPill("$streak Tage", onP)
+                    }
+                }
+            }
+        }),
+        "al" to ((HomeExtras.cardAlarm && nextAlarm != null) to {
+            listOfNotNull(nextAlarm?.let { (a, at) ->
+                CardLine {
+                    Row(Modifier.fillMaxWidth().clickable { nav.open(Mod.UHR, "alarm:${a.id}") }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Alarm, null, tint = onP.copy(alpha = .85f), modifier = Modifier.padding(end = 8.dp).size(20.dp))
+                        Text("%02d:%02d".format(at.hour, at.minute) + (if (at.toLocalDate() != today) " morgen" else "") + (a.label.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                            Modifier.weight(1f), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Überspringen", color = onP, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                            modifier = Modifier.padding(start = 8.dp).clip(rs(11)).background(onP.copy(alpha = .16f)).clickable {
+                                val before = a
+                                com.multiapp.data.ClockAlarms.skipNext(ctx, a)
+                                com.multiapp.ui.Undo.show(if (a.days.isEmpty() && a.date == null) "Wecker ausgeschaltet" else "Wecker übersprungen") {
+                                    com.multiapp.data.Clock.upsert(ctx, before)
+                                }
+                            }.padding(horizontal = 8.dp, vertical = 3.dp))
+                    }
+                }
+            })
+        }),
+        "bd" to ((HomeExtras.cardBirthdays && birthdays.isNotEmpty()) to {
+            birthdays.sortedBy { it.begin }.map { b ->
+                CardLine {
+                    val d = java.time.Instant.ofEpochMilli(b.begin).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                    Row(Modifier.fillMaxWidth().clickable { nav.open(Mod.KALENDER, "day:${d.toEpochDay()}") }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(b.title, Modifier.weight(1f).padding(start = 0.dp), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        CardPill(when (java.time.temporal.ChronoUnit.DAYS.between(today, d)) {
+                            0L -> "heute"; 1L -> "morgen"
+                            else -> d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.GERMAN)
+                        }, onP, bold = d == today)
+                    }
+                }
+            }
+        }),
         "nt" to ((pinned != null) to {
             // Sperre "Nur Notizen" and the notes not unlocked yet: no note text on the start page
             if (com.multiapp.data.AppLock.blocks(notes = true)) listOf(CardLine {
@@ -930,8 +998,36 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
             })
         }),
     )
-    val heads = mapOf("cd" to "COUNTDOWN", "ev" to "TERMINE", "tk" to "AUFGABEN", "rd" to "WEITER", "nt" to "NOTIZ")
+    val heads = mapOf("cd" to "COUNTDOWN", "ev" to "TERMINE", "tk" to "AUFGABEN", "rd" to "WEITER", "nt" to "NOTIZ",
+        "hb" to "GEWOHNHEITEN · ${dueHabits.count { it.doneOn(today) }} von ${dueHabits.size}", "al" to "WECKER", "bd" to "GEBURTSTAGE")
     val lines = buildList {
+        // old backup (4A) and „Dein Jahr“ (18A) come first, each with its own way to put it away
+        nudge?.let { days ->
+            add(CardLine {
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Backup, null, tint = onP, modifier = Modifier.padding(end = 8.dp).size(20.dp))
+                    Text(if (HomeExtras.lastBackup == 0L && Store.backupJobs.none { it.lastOk && it.lastRun > 0 }) "Noch keine Sicherung" else "Letzte Sicherung vor $days Tagen",
+                        Modifier.weight(1f), color = onP, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Sichern", color = onP, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.clip(rs(11)).background(onP.copy(alpha = .16f)).clickable { SettingsNav.page = "backup"; nav.open(Mod.EINSTELLUNGEN) }
+                            .padding(horizontal = 8.dp, vertical = 3.dp))
+                    IconButton(onClick = { HomeExtras.hideNudge(ctx) }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.Close, "Später erinnern", tint = onP.copy(alpha = .8f), modifier = Modifier.size(16.dp))
+                    }
+                }
+            })
+        }
+        reviewYear?.let { y ->
+            add(CardLine {
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(rs(10)).clickable { review = y }, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = onP, modifier = Modifier.padding(end = 8.dp).size(20.dp))
+                    Text("Dein Jahr $y ansehen", Modifier.weight(1f), color = onP, fontWeight = FontWeight.Medium, maxLines = 1)
+                    IconButton(onClick = { HomeExtras.hideReview(ctx, y) }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.Close, "Ausblenden", tint = onP.copy(alpha = .8f), modifier = Modifier.size(16.dp))
+                    }
+                }
+            })
+        }
         look.cardOrder.mapNotNull { k -> parts[k]?.takeIf { it.first }?.second?.invoke()?.let { k to it } }.filter { it.second.isNotEmpty() }.forEachIndexed { i, (k, part) ->
             if (i > 0) add(CardLine(counts = false) { HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 6.dp), thickness = 0.5.dp, color = onP.copy(alpha = .2f)) })
             heads[k]?.let { h -> add(CardLine(counts = false) {
@@ -1022,9 +1118,13 @@ fun CustomizeContent(scroll: Boolean = true) {
         }
         if (s.showCard) {
             val names = mapOf("cd" to "Countdown (Reisen, Urlaub, markierte Termine)", "ev" to "Termine", "tk" to "Aufgaben", "nt" to "Angeheftete Notiz",
-                "rd" to "Weiterlesen (Bücher, Comics, PDFs)")
+                "rd" to "Weiterlesen (Bücher, Comics, PDFs)", "hb" to "Gewohnheiten (zum Abhaken)", "al" to "Nächster Wecker (in 24 Stunden)",
+                "bd" to "Geburtstage (nächste 7 Tage)")
+            val cctx = LocalContext.current
+            HomeExtras.init(cctx)
             l.cardOrder.forEachIndexed { i, k ->
-                val on = when (k) { "cd" -> s.cardCountdown; "ev" -> s.cardEvents; "tk" -> s.cardTasks; "rd" -> com.multiapp.data.Reading.prefs.onToday; else -> s.cardNote }
+                val on = when (k) { "cd" -> s.cardCountdown; "ev" -> s.cardEvents; "tk" -> s.cardTasks; "rd" -> com.multiapp.data.Reading.prefs.onToday
+                    "hb", "al", "bd" -> HomeExtras.partOn(k); else -> s.cardNote }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(names[k] ?: k, Modifier.weight(1f))
                     IconButton(enabled = i > 0, onClick = { val o = l.cardOrder.toMutableList(); o.add(i - 1, o.removeAt(i)); setLook(l.copy(cardOrder = o)) },
@@ -1033,6 +1133,7 @@ fun CustomizeContent(scroll: Boolean = true) {
                         modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
                     Switch(on, { v ->
                         if (k == "rd") com.multiapp.data.Reading.changePrefs(com.multiapp.data.Reading.prefs.copy(onToday = v))
+                        else if (k == "hb" || k == "al" || k == "bd") HomeExtras.setCardPart(cctx, k, v)
                         else set(when (k) { "cd" -> s.copy(cardCountdown = v); "ev" -> s.copy(cardEvents = v); "tk" -> s.copy(cardTasks = v); else -> s.copy(cardNote = v) })
                     })
                 }
@@ -1041,6 +1142,7 @@ fun CustomizeContent(scroll: Boolean = true) {
         SwitchRow("Begrüßung mit Namen", l.greet) { setLook(l.copy(greet = it)) }
         if (l.greet) OutlinedTextField(l.name, { setLook(Store.look.copy(name = it.take(30))) }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("Dein Name") })
+        TipsPref()
 
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Kacheln", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
