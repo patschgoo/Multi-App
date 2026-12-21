@@ -187,7 +187,7 @@ object Clock {
     private var lastId = 0L
     @Synchronized fun newId(): Long { val t = System.currentTimeMillis(); lastId = if (t > lastId) t else lastId + 1; return lastId }
 
-    fun load(ctx: Context, force: Boolean = false) {
+    @Synchronized fun load(ctx: Context, force: Boolean = false) {
         if (loaded && !force) return
         if (bootWall == null) initBoot(ctx)
         // device-protected storage, so alarms can ring before the first unlock after a restart
@@ -203,7 +203,7 @@ object Clock {
         if (!loaded) return
         val sp = DirectBoot.clockPrefs(ctx, PREFS) ?: return
         sp.edit().putString("json", toJson().toString()).apply()
-        if (!DirectBoot.locked(ctx)) Widgets.requestUpdate(ctx)
+        if (!DirectBoot.locked(ctx)) Widgets.requestUpdate(ctx, setOf(Widgets.Kind.CLOCK))
     }
 
     /** Small extra flags of the Uhr (e.g. "dndByUs", "relAsked"), in the same storage as the alarms. */

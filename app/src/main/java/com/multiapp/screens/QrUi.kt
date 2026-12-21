@@ -25,7 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.google.mlkit.vision.barcode.common.Barcode
+import com.multiapp.data.Code
+import com.multiapp.data.CodeType
+import com.multiapp.data.CodeWifi
 import com.multiapp.data.BookingParser
 import com.multiapp.data.EventDraft
 import com.multiapp.data.QrScanner
@@ -35,9 +37,10 @@ import com.multiapp.ui.toast
 
 /** What a scanned QR or barcode contains, with the fitting actions. */
 @Composable
-fun QrResultDialog(b: Barcode, nav: Nav) {
+fun QrResultDialog(b: Code, nav: Nav) {
     val ctx = LocalContext.current
-    val raw = b.rawValue ?: b.displayValue ?: ""
+    val raw = b.raw
+    val c = b.content
     fun done() { QrScanner.result = null }
     fun open(i: Intent) { runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { toast(ctx, "Keine passende App gefunden") }; done() }
 
@@ -51,21 +54,17 @@ fun QrResultDialog(b: Barcode, nav: Nav) {
         return
     }
 
-    val (kind, text) = when (b.valueType) {
-        Barcode.TYPE_URL -> "Link" to (b.url?.url ?: raw)
-        Barcode.TYPE_WIFI -> "WLAN" to "Netz: ${b.wifi?.ssid.orEmpty()}\nPasswort: ${b.wifi?.password.orEmpty()}"
-        Barcode.TYPE_CONTACT_INFO -> "Kontakt" to listOfNotNull(
-            b.contactInfo?.name?.formattedName, b.contactInfo?.organization,
-            b.contactInfo?.phones?.firstOrNull()?.number, b.contactInfo?.emails?.firstOrNull()?.address,
-        ).joinToString("\n")
-        Barcode.TYPE_CALENDAR_EVENT -> "Termin" to (b.calendarEvent?.summary ?: raw)
-        Barcode.TYPE_PHONE -> "Telefonnummer" to (b.phone?.number ?: raw)
-        Barcode.TYPE_EMAIL -> "E-Mail" to (b.email?.address ?: raw)
-        Barcode.TYPE_SMS -> "SMS" to "${b.sms?.phoneNumber.orEmpty()}\n${b.sms?.message.orEmpty()}"
-        Barcode.TYPE_GEO -> "Ort" to "${b.geoPoint?.lat}, ${b.geoPoint?.lng}"
-        Barcode.TYPE_ISBN -> "Buch (ISBN)" to raw
-        Barcode.TYPE_PRODUCT -> "Produkt" to raw
-        else -> (if (b.format == Barcode.FORMAT_QR_CODE) "QR-Code" else "Barcode") to raw
+    val kind = QrScanner.kindOf(b)
+    val text = when (c.type) {
+        CodeType.URL -> c.url ?: raw
+        CodeType.WIFI -> "Netz: ${c.wifi?.ssid.orEmpty()}\nPasswort: ${c.wifi?.password.orEmpty()}"
+        CodeType.CONTACT -> listOfNotNull(c.contact?.name, c.contact?.organization, c.contact?.phone, c.contact?.email).joinToString("\n")
+        CodeType.EVENT -> c.event?.summary ?: raw
+        CodeType.PHONE -> c.phone ?: raw
+        CodeType.EMAIL -> c.email?.address ?: raw
+        CodeType.SMS -> "${c.sms?.number.orEmpty()}\n${c.sms?.message.orEmpty()}"
+        CodeType.GEO -> "${c.lat}, ${c.lng}"
+        else -> raw
     }
 
     AlertDialog(
@@ -76,48 +75,49 @@ fun QrResultDialog(b: Barcode, nav: Nav) {
                 SelectionContainer(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
                     Text(text.ifBlank { raw }, style = MaterialTheme.typography.bodyLarge)
                 }
-                when (b.valueType) {
-                    Barcode.TYPE_URL -> Action("Öffnen") { open(Intent(Intent.ACTION_VIEW, Uri.parse(b.url?.url ?: raw))) }
-                    Barcode.TYPE_WIFI -> {
-                        val w = b.wifi
+                when (c.type) {
+                    CodeType.URL -> Action("Öffnen") { open(Intent(Intent.ACTION_VIEW, Uri.parse(c.url ?: raw))) }
+                    CodeType.WIFI -> {
+                        val w = c.wifi
                         // Android can add open and WPA networks; WEP only by hand in the Wi-Fi settings (with the copied password)
-                        if (w != null && Build.VERSION.SDK_INT >= 30 && w.encryptionType != Barcode.WiFi.TYPE_WEP) Action("Mit WLAN verbinden") {
+                        if (w != null && Build.VERSION.SDK_INT >= 30 && w.encryption != CodeWifi.Enc.WEP) Action("Mit WLAN verbinden") {
                             val list = ArrayList<WifiNetworkSuggestion>()
-                            if (w.encryptionType == Barcode.WiFi.TYPE_WPA) {
+                            if (w.encryption == CodeWifi.Enc.WPA) {
                                 // the code says only "WPA": offer WPA2 and WPA3, Android uses the one the network has
-                                list += WifiNetworkSuggestion.Builder().setSsid(w.ssid.orEmpty()).setWpa2Passphrase(w.password.orEmpty()).build()
-                                list += WifiNetworkSuggestion.Builder().setSsid(w.ssid.orEmpty()).setWpa3Passphrase(w.password.orEmpty()).build()
-                            } else list += WifiNetworkSuggestion.Builder().setSsid(w.ssid.orEmpty()).build()
+                                list += WifiNetworkSuggestion.Builder().setSsid(w.ssid).setWpa2Passphrase(w.password).build()
+                                list += WifiNetworkSuggestion.Builder().setSsid(w.ssid).setWpa3Passphrase(w.password).build()
+                            } else list += WifiNetworkSuggestion.Builder().setSsid(w.ssid).build()
                             open(Intent(Settings.ACTION_WIFI_ADD_NETWORKS).putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST, list))
                         }
-                        if (w != null && w.encryptionType == Barcode.WiFi.TYPE_WEP) Action("WLAN-Einstellungen öffnen") {
-                            if (!w.password.isNullOrEmpty()) copy(ctx, w.password.orEmpty())
+                        if (w != null && w.encryption == CodeWifi.Enc.WEP) Action("WLAN-Einstellungen öffnen") {
+                            if (w.password.isNotEmpty()) copy(ctx, w.password)
                             open(Intent(Settings.ACTION_WIFI_SETTINGS))
                         }
                         if (!w?.password.isNullOrEmpty()) Action("Passwort kopieren") { copy(ctx, w?.password.orEmpty()); done() }
                     }
-                    Barcode.TYPE_CONTACT_INFO -> Action("Als Kontakt speichern") {
-                        val c = b.contactInfo
+                    CodeType.CONTACT -> Action("Als Kontakt speichern") {
+                        val p = c.contact
                         open(Intent(ContactsContract.Intents.Insert.ACTION).setType(ContactsContract.RawContacts.CONTENT_TYPE)
-                            .putExtra(ContactsContract.Intents.Insert.NAME, c?.name?.formattedName)
-                            .putExtra(ContactsContract.Intents.Insert.COMPANY, c?.organization)
-                            .putExtra(ContactsContract.Intents.Insert.PHONE, c?.phones?.firstOrNull()?.number)
-                            .putExtra(ContactsContract.Intents.Insert.EMAIL, c?.emails?.firstOrNull()?.address))
+                            .putExtra(ContactsContract.Intents.Insert.NAME, p?.name)
+                            .putExtra(ContactsContract.Intents.Insert.COMPANY, p?.organization)
+                            .putExtra(ContactsContract.Intents.Insert.PHONE, p?.phone)
+                            .putExtra(ContactsContract.Intents.Insert.EMAIL, p?.email))
                     }
-                    Barcode.TYPE_PHONE -> Action("Anrufen") { open(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + (b.phone?.number ?: raw)))) }
-                    Barcode.TYPE_EMAIL -> Action("E-Mail schreiben") {
-                        open(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + b.email?.address.orEmpty()))
-                            .putExtra(Intent.EXTRA_SUBJECT, b.email?.subject).putExtra(Intent.EXTRA_TEXT, b.email?.body))
+                    CodeType.PHONE -> Action("Anrufen") { open(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + (c.phone ?: raw)))) }
+                    CodeType.EMAIL -> Action("E-Mail schreiben") {
+                        open(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + c.email?.address.orEmpty()))
+                            .putExtra(Intent.EXTRA_SUBJECT, c.email?.subject).putExtra(Intent.EXTRA_TEXT, c.email?.body))
                     }
-                    Barcode.TYPE_SMS -> Action("SMS schreiben") {
-                        open(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + b.sms?.phoneNumber.orEmpty())).putExtra("sms_body", b.sms?.message))
+                    CodeType.SMS -> Action("SMS schreiben") {
+                        open(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + c.sms?.number.orEmpty())).putExtra("sms_body", c.sms?.message))
                     }
-                    Barcode.TYPE_GEO -> Action("Auf der Karte zeigen") { open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${b.geoPoint?.lat},${b.geoPoint?.lng}"))) }
-                    Barcode.TYPE_ISBN, Barcode.TYPE_PRODUCT -> Action("Im Web suchen") {
+                    CodeType.GEO -> Action("Auf der Karte zeigen") { open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${c.lat},${c.lng}"))) }
+                    CodeType.ISBN, CodeType.PRODUCT -> Action("Im Web suchen") {
                         open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(raw))))
                     }
+                    else -> {}
                 }
-                Action("Als Notiz speichern") { done(); nav.jump(Mod.NOTIZEN, "text:" + (if (b.valueType == Barcode.TYPE_WIFI) text else raw)) }
+                Action("Als Notiz speichern") { done(); nav.jump(Mod.NOTIZEN, "text:" + (if (c.type == CodeType.WIFI) text else raw)) }
                 Action("Als Termin") {
                     EventDraft.pending = QrScanner.eventDraft(b) ?: BookingParser.parse(raw)
                     done(); nav.jump(Mod.KALENDER, "draft")

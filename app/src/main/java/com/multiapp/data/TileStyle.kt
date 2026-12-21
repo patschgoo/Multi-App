@@ -239,7 +239,8 @@ data class TileStyle(
         /** Gives an area its own style ([key] "" = like the main style); turns „Alle Bereiche gleich“ off. */
         fun setPart(p: TilePart, key: String) {
             val pr = Store.prefs
-            val m = if (pr.tileAllSame) emptyMap() else pr.partStyles
+            // the single choices are kept while „Alle Bereiche gleich“ is on (as its text promises), so start from them
+            val m = pr.partStyles
             Store.prefs = pr.copy(tileAllSame = false, partStyles = if (key.isEmpty()) m - p.key else m + (p.key to key)); Store.save()
         }
 

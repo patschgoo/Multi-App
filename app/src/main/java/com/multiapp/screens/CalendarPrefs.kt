@@ -227,6 +227,13 @@ fun CalendarPrefs() {
             periodEdit = -1 to Period("Urlaub", t, t + 6, PERIOD_COLORS[p.periods.size % PERIOD_COLORS.size])
         }) { Icon(Icons.Rounded.Add, null); Text("Zeitraum hinzufügen") }
     }
+    // which names count as Urlaub for events from other calendars (bugs 15B, words in several languages 15C)
+    PrefValue("Urlaubs-Wörter", (p.awayWords ?: com.multiapp.data.Away.DEFAULT_WORDS).joinToString(", ").ifEmpty { "Keine" },
+        "Termine und Zeiträume mit einem dieser Wörter im Namen zählen als Urlaub") { dlg = "awayWords" }
+    if (dlg == "awayWords") AwayWordsDialog(p.awayWords, onDismiss = { dlg = "" }) { w ->
+        setPrefs(Store.prefs.copy(awayWords = w)); dlg = ""
+        awayChanged(ctx)
+    }
     // picked together 8A / 20A / 15A
     TogetherCalendarPrefs()
     HorizontalDivider(Modifier.padding(vertical = 10.dp))
@@ -275,6 +282,9 @@ private fun PeriodDialog(p: Period, existing: Boolean, onDismiss: () -> Unit, on
     var to by remember { mutableStateOf(LocalDate.ofEpochDay(p.to)) }
     var color by remember { mutableStateOf(p.color) }
     var pick by remember { mutableStateOf("") }
+    // „Zählt als Urlaub“ (bugs 15A/B): follows the name until switched by hand
+    var away by remember { mutableStateOf(p.away) }
+    val awayShown = away ?: com.multiapp.data.Away.isAwayName(name)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (existing) "Zeitraum ändern" else "Neuer Zeitraum") },
@@ -291,12 +301,13 @@ private fun PeriodDialog(p: Period, existing: Boolean, onDismiss: () -> Unit, on
                             contentAlignment = Alignment.Center) { if (c == color) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = Color.White) }
                     }
                 }
+                PrefSwitch("Zählt als Urlaub", "Wecker mit „Nicht im Urlaub“ bleiben still", awayShown) { away = it }
                 if (existing) TextButton(onClick = onDelete) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
-                onSave(Period(name.trim(), minOf(from, to).toEpochDay(), maxOf(from, to).toEpochDay(), color))
+                onSave(Period(name.trim(), minOf(from, to).toEpochDay(), maxOf(from, to).toEpochDay(), color, awayShown))
             }) { Text("Speichern") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
@@ -305,6 +316,32 @@ private fun PeriodDialog(p: Period, existing: Boolean, onDismiss: () -> Unit, on
         "from" -> DatePick(from, { pick = "" }) { from = it; if (to.isBefore(it)) to = it; pick = "" }
         "to" -> DatePick(to, { pick = "" }) { to = it; pick = "" }
     }
+}
+
+/** Edits the Urlaubs-Wörter, one per line or split by commas; „Standard“ goes back to the built-in list (null). */
+@Composable
+private fun AwayWordsDialog(words: List<String>?, onDismiss: () -> Unit, onSave: (List<String>?) -> Unit) {
+    val def = com.multiapp.data.Away.DEFAULT_WORDS
+    var text by remember { mutableStateOf((words ?: def).joinToString(", ")) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Urlaubs-Wörter") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Mit Komma trennen. Ein Wort zählt auch in längeren Namen („Ferien“ in „Sommerferien“), sehr kurze Wörter nur am Wortanfang.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 120.dp), label = { Text("Wörter") })
+                TextButton(onClick = { text = def.joinToString(", ") }) { Text("Standard") }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val l = text.split(',', '\n', ';').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+                onSave(if (l == def) null else l)
+            }) { Text("Speichern") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
 }
 
 /** Own Urlaub periods changed: alarms with „Nicht im Urlaub“ and habit reminders are set again (picked together 8A). */

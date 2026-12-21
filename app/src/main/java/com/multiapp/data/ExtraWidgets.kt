@@ -126,7 +126,7 @@ object ExtraWidgets {
     private fun photo(ctx: Context, id: Int): RemoteViews {
         val v = Widgets.rv(ctx, R.layout.widget_photo)
         val album = WCfg.long(ctx, id, "ph.album", 0L)
-        val pic = if (AppLock.hidesAll(ctx) || !Gallery.hasPermission(ctx)) null else runCatching { photoOfDay(ctx, album) }.getOrNull()
+        val pic = if (AppLock.hidesAll(ctx) || !Gallery.hasPermission(ctx)) null else runCatching { photoOfDay(ctx, album, photoSizePx(ctx, id)) }.getOrNull()
         if (pic == null) {
             v.setViewVisibility(R.id.photo, View.GONE)
             v.setTextViewText(R.id.caption, when {
@@ -144,8 +144,53 @@ object ExtraWidgets {
         return Widgets.styled(ctx, v)
     }
 
-    /** One photo a day from the album (or from all photos), the same all day; its picture, at most 640 px. */
-    private fun photoOfDay(ctx: Context, album: Long): Triple<Uri, android.graphics.Bitmap, String>? {
+    /**
+     * The picture size for one Fotorahmen in px: the widget's own size (the largest the home screen may show it, from its
+     * options), at most [PHOTO_MAX] px on the long side. Android refuses widget updates whose pictures are too big, so the
+     * picture is kept small (picked 10A, 2026-12-21).
+     */
+    private fun photoSizePx(ctx: Context, id: Int): android.util.Size {
+        val o = runCatching { AppWidgetManager.getInstance(ctx).getAppWidgetOptions(id) }.getOrNull()
+        val (fw, fh) = Widgets.sizeDp(ctx, id)
+        val wDp = (o?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0) ?: 0).takeIf { it > 0 } ?: fw
+        val hDp = (o?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0).takeIf { it > 0 } ?: fh
+        val d = ctx.resources.displayMetrics.density
+        val w = (wDp * d).coerceAtLeast(1f)
+        val h = (hDp * d).coerceAtLeast(1f)
+        val k = minOf(1f, PHOTO_MAX / maxOf(w, h))
+        return android.util.Size(Math.round(w * k).coerceAtLeast(1), Math.round(h * k).coerceAtLeast(1))
+    }
+
+    private const val PHOTO_MAX = 400f
+
+    /**
+     * [src] cut to the shape of [size] (from the middle, as the widget's centerCrop would) and scaled to it, in RGB_565
+     * (half the bytes; a photo has no see-through parts).
+     */
+    private fun fitPhoto(src: android.graphics.Bitmap, size: android.util.Size): android.graphics.Bitmap {
+        val soft = if (src.config == android.graphics.Bitmap.Config.HARDWARE) src.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else src
+        val tw = size.width; val th = size.height
+        val sw = soft.width; val sh = soft.height
+        // the largest part of the photo with the widget's shape
+        val cut = if (sw.toLong() * th > sh.toLong() * tw) {
+            val w = (sh.toLong() * tw / th).toInt().coerceIn(1, sw)
+            android.graphics.Rect((sw - w) / 2, 0, (sw - w) / 2 + w, sh)
+        } else {
+            val h = (sw.toLong() * th / tw).toInt().coerceIn(1, sh)
+            android.graphics.Rect(0, (sh - h) / 2, sw, (sh - h) / 2 + h)
+        }
+        // never larger than the cut part itself (a small photo is not blown up)
+        val k = minOf(1f, cut.width().toFloat() / tw, cut.height().toFloat() / th)
+        val ow = Math.round(tw * k).coerceAtLeast(1); val oh = Math.round(th * k).coerceAtLeast(1)
+        val out = android.graphics.Bitmap.createBitmap(ow, oh, android.graphics.Bitmap.Config.RGB_565)
+        android.graphics.Canvas(out).drawBitmap(soft, cut, android.graphics.Rect(0, 0, ow, oh), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        if (soft !== src) soft.recycle()
+        src.recycle()
+        return out
+    }
+
+    /** One photo a day from the album (or from all photos), the same all day; its picture in [size] (see [photoSizePx]). */
+    private fun photoOfDay(ctx: Context, album: Long, size: android.util.Size): Triple<Uri, android.graphics.Bitmap, String>? {
         val ids = ArrayList<Pair<Long, String>>()
         val sel = if (album != 0L) "${MediaStore.Images.Media.BUCKET_ID}=?" else null
         val args = if (album != 0L) arrayOf(album.toString()) else null
@@ -158,7 +203,8 @@ object ExtraWidgets {
         val day = LocalDate.now().toEpochDay()
         val (mid, bucket) = ids[((day * 7919 + album) % ids.size).toInt().let { if (it < 0) it + ids.size else it }]
         val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mid)
-        val bmp = ctx.contentResolver.loadThumbnail(uri, android.util.Size(640, 640), null)
+        val long = maxOf(size.width, size.height)
+        val bmp = fitPhoto(ctx.contentResolver.loadThumbnail(uri, android.util.Size(long, long), null), size)
         return Triple(uri, bmp, bucket)
     }
 

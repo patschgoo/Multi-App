@@ -13,6 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,7 +69,12 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.text.style.TextAlign
 
-/** Standard VAT rates (and reduced rates) per country, as of 2025/2026. */
+/**
+ * Standard VAT rates (and reduced rates) per country, as of 2025/2026. Every other country can be picked too and asks
+ * for an own rate (bugs 14A/B), which is remembered per country. Brazil is left out on purpose: it has no single
+ * national rate (ICMS differs per state, e.g. 17–22 %, plus federal taxes), so it asks for the own rate as well.
+ * The US likewise (only state and city sales taxes).
+ */
 val VAT_RATES: Map<String, List<Double>> = mapOf(
     "DE" to listOf(19.0, 7.0), "AT" to listOf(20.0, 13.0, 10.0), "CH" to listOf(8.1, 2.6, 3.8), "NL" to listOf(21.0, 9.0),
     "BE" to listOf(21.0, 12.0, 6.0), "LU" to listOf(17.0, 14.0, 8.0, 3.0), "FR" to listOf(20.0, 10.0, 5.5, 2.1),
@@ -73,7 +85,7 @@ val VAT_RATES: Map<String, List<Double>> = mapOf(
     "SI" to listOf(22.0, 9.5, 5.0), "RO" to listOf(21.0, 11.0), "BG" to listOf(20.0, 9.0), "EE" to listOf(24.0, 13.0, 9.0),
     "LV" to listOf(21.0, 12.0, 5.0), "LT" to listOf(21.0, 9.0, 5.0), "CY" to listOf(19.0, 9.0, 5.0), "MT" to listOf(18.0, 7.0, 5.0),
     "TR" to listOf(20.0, 10.0, 1.0), "AU" to listOf(10.0), "NZ" to listOf(15.0), "JP" to listOf(10.0, 8.0), "CA" to listOf(5.0),
-    "IN" to listOf(18.0, 5.0, 40.0), "ZA" to listOf(15.0), "MX" to listOf(16.0), "BR" to listOf(17.0), "AE" to listOf(5.0),
+    "IN" to listOf(18.0, 5.0, 40.0), "ZA" to listOf(15.0), "MX" to listOf(16.0), "AE" to listOf(5.0),
 )
 
 private fun num(s: String): Double? = Money.parse(s, Store.look.decimalPoint)
@@ -135,40 +147,80 @@ private fun copyValue(ctx: android.content.Context, v: String) {
     com.multiapp.ui.copyText(ctx, v, "Rechner", msg = "Kopiert: $v")
 }
 
+/** Country of the MwSt tool: every country (bugs 14A), with its known rate, the remembered own rate or „Eigener Satz“. */
 @Composable
-private fun CountryButton(cc: String, choices: List<String>, label: String, onPick: (String) -> Unit) {
+private fun VatCountryButton(cc: String, own: Map<String, Double>, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Land", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedButton(onClick = { open = true }) { Text(Holidays.countryName(cc)) }
-        DropdownMenu(open, { open = false }) {
-            choices.sortedBy { Holidays.countryName(it) }.forEach { c ->
-                DropdownMenuItem(text = { Text(Holidays.countryName(c)) }, onClick = { open = false; onPick(c) })
-            }
-        }
     }
+    if (!open) return
+    var q by remember { mutableStateOf("") }
+    val all = remember { Holidays.allCountries() }
+    AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text("Land") },
+        text = {
+            Column {
+                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text("Land suchen") }, singleLine = true)
+                LazyColumn(Modifier.padding(top = 6.dp).heightIn(max = 380.dp)) {
+                    val list = all.filter { q.isBlank() || Holidays.countryName(it).contains(q.trim(), true) || it.equals(q.trim(), true) }
+                    items(list) { c ->
+                        Row(Modifier.fillMaxWidth().clickable { open = false; onPick(c) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(Holidays.countryName(c), Modifier.weight(1f))
+                            val hint = VAT_RATES[c]?.first()?.let { Calc.format(it) + " %" }
+                                ?: own[c]?.let { Calc.format(it) + " % · gemerkt" } ?: "Eigener Satz"
+                            Text(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { open = false }) { Text("Abbrechen") } },
+    )
 }
 
 @Composable
 private fun VatTool() {
     val p = Store.prefs
+    val cc = p.vatCountry
+    val known = VAT_RATES[cc].orEmpty()
+    val saved = p.vatOwn[cc]
     var amount by remember { mutableStateOf("100") }
-    var own by remember { mutableStateOf("") }
-    var rate by remember(p.vatCountry) { mutableStateOf(VAT_RATES[p.vatCountry]?.first() ?: 19.0) }
+    var own by remember(cc) { mutableStateOf("") }
+    // no silent 19 % any more (bugs 14A): without a known or remembered rate there is no rate until one is typed
+    var rate by remember(cc) { mutableStateOf<Double?>(known.firstOrNull() ?: saved) }
     var gross by remember { mutableStateOf(false) }
-    CountryButton(p.vatCountry, VAT_RATES.keys.toList(), "Land") { setPrefs(p.copy(vatCountry = it)) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        (VAT_RATES[p.vatCountry] ?: emptyList()).forEach { r ->
+    val ownFocus = remember { FocusRequester() }
+    VatCountryButton(cc, p.vatOwn) { setPrefs(Store.prefs.copy(vatCountry = it)) }
+    if (known.isEmpty() && saved == null) {
+        Text("Für dieses Land kennen wir keinen Satz. Gib ihn unten ein, er wird für dieses Land gemerkt.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LaunchedEffect(cc) { runCatching { ownFocus.requestFocus() } }
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        known.forEach { r ->
             FilterChip(own.isEmpty() && rate == r, { rate = r; own = "" }, label = { Text(Calc.format(r) + " %") })
         }
+        // the own rate remembered for this country (bugs 14B)
+        if (saved != null && saved !in known) FilterChip(own.isEmpty() && rate == saved, { rate = saved; own = "" }, label = { Text(Calc.format(saved) + " % · gemerkt") })
+        FilterChip(own.isNotEmpty(), { runCatching { ownFocus.requestFocus() } }, label = { Text("Eigener Satz …") })
     }
-    NumField("Eigener Satz", own, "%") { own = it }
+    NumField("Eigener Satz", own, "%", Modifier.fillMaxWidth().focusRequester(ownFocus)) { own = it }
+    // a typed rate is remembered for the country (not for countries with known rates: those have their chips)
+    val typed = num(own)?.takeIf { it >= 0 && it < 100 }
+    LaunchedEffect(cc, typed) {
+        if (typed == null || known.isNotEmpty() || typed == Store.prefs.vatOwn[cc]) return@LaunchedEffect
+        kotlinx.coroutines.delay(800)
+        setPrefs(Store.prefs.copy(vatOwn = Store.prefs.vatOwn + (cc to typed)))
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(!gross, { gross = false }, label = { Text("Betrag ist netto") })
         FilterChip(gross, { gross = true }, label = { Text("Betrag ist brutto") })
     }
     NumField("Betrag", amount) { amount = it }
-    val ratePct = num(own) ?: rate
+    val ratePct = typed ?: rate ?: return
     val r = ratePct / 100
     val a = num(amount) ?: return
     val v = Money.vat(a, ratePct, gross)

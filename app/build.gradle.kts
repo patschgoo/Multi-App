@@ -2,11 +2,18 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("androidx.baselineprofile")
 }
+
+val smallOpenCv: File? = System.getenv("OPENCV_SDK")?.let { file(it) }?.takeIf { it.resolve("java/src").exists() }
 
 android {
     namespace = "com.multiapp"
     compileSdk = 36
+
+    // CI passes the runner's NDK (-PndkVer / ORG_GRADLE_PROJECT_ndkVer) so the build can strip debug info from native
+    // libraries (7-Zip shipped 14 MB of it before, picked size 1A). Without it the build still works, unstripped.
+    (project.findProperty("ndkVer") as String?)?.let { ndkVersion = it }
 
     defaultConfig {
         applicationId = "com.multiapp"
@@ -47,6 +54,14 @@ android {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
+    // The app's own small OpenCV (picked size 3A): CI builds it (tools/opencv/build.sh) and passes OPENCV_SDK.
+    // Without it (local builds) the full OpenCV from Maven is used, see dependencies.
+    smallOpenCv?.let { sdk ->
+        sourceSets["main"].java.srcDir(sdk.resolve("java/src"))
+        sourceSets["main"].aidl.srcDir(sdk.resolve("java/src"))
+        sourceSets["main"].jniLibs.srcDir(sdk.resolve("native/libs"))
+        buildFeatures.aidl = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -71,10 +86,22 @@ android {
     packaging {
         resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES",
             "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/INDEX.LIST", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
-        // Native libraries stay uncompressed and 16 KB aligned in the APK: Android loads them straight from the APK
-        // instead of unpacking a second copy at install (less space on the phone). CI checks every .so for 16 KB pages.
-        jniLibs.useLegacyPackaging = false
+        // Native libraries are compressed in the APK (picked size 8A): about 35 MB smaller download and update; Android
+        // unpacks them once at install (about 20 MB more space on the phone). CI still checks every .so for 16 KB pages.
+        jniLibs.useLegacyPackaging = true
+        // several libraries bring the same C++ runtime
+        jniLibs.pickFirsts += "**/libc++_shared.so"
+        // Data files and library metadata nobody reads on the phone (picked size 5A): Bouncy Castle's post-quantum
+        // tables (the app uses none), Kotlin/coroutines debug metadata, library version stamps.
+        resources.excludes += listOf("org/bouncycastle/pqc/**", "org/bouncycastle/x509/*.properties", "DebugProbesKt.bin",
+            "kotlin/**", "META-INF/*.version", "META-INF/*.kotlin_module")
     }
+}
+
+// Normal builds only read the committed profile; only the "Baseline-Profil" workflow generates it on an emulator.
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
 }
 
 dependencies {
@@ -110,15 +137,15 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
-    implementation("org.opencv:opencv:4.10.0")
-    // QR and barcode scanner inside the app: ML Kit with the model bundled in the APK (offline, no Play services screen)
-    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    if (smallOpenCv == null) implementation("org.opencv:opencv:4.10.0")
+    // QR and barcode reading (scanner, wake-up task, screenshots): zxing-cpp, native, offline (picked 4A, replaces ML Kit's
+    // barcode model). 2.3.0 on purpose: 3.0+ is built with Kotlin 2.2+ (this project: 2.0.21) and 3.2+ needs compileSdk 37;
+    // the app's code uses only API that 3.x has too, so moving up later is a one-line change.
+    implementation("io.github.zxing-cpp:android:2.3.0")
     // Text recognition for scans (on the device, no internet)
     implementation("com.google.mlkit:text-recognition:16.0.1")
-    // what is in a photo (Hund, Auto, Essen …) for the Galerie search, bundled model, offline (features 17C)
-    implementation("com.google.mlkit:image-labeling:17.0.9")
-    // faces for „Gleiche Person“ in the Galerie (off until switched on), bundled model, offline
-    implementation("com.google.mlkit:face-detection:16.1.7")
+    // what is in a photo (Hund, Auto, Essen …) and faces for „Gleiche Person“ in the Galerie: OpenCV dnn with small models in
+    // assets/models (MobileNetV2 ImageNet int8, YuNet), offline (picks 6B, 7A; replace ML Kit image-labeling and face-detection)
     // Network: SFTP (Raspberry Pi, Linux), SMB (Windows/NAS shares), FTP, WebDAV (Nextcloud)
     implementation("com.github.mwiede:jsch:0.2.20")
     implementation("com.hierynomus:smbj:0.13.0")
@@ -141,6 +168,10 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     // Musik › „Infos bearbeiten“ and lyrics in the song (features 22B): reads and writes the tags of MP3, M4A, FLAC, OGG …
     implementation("net.jthink:jaudiotagger:3.0.1")
+
+    // installs the Baseline Profile (app/src/release/generated/baselineProfiles) on phones that don't get it from a store
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    baselineProfile(project(":baselineprofile"))
 
     testImplementation("junit:junit:4.13.2")
     // real org.json for parser tests (Android's is only a stub in unit tests)

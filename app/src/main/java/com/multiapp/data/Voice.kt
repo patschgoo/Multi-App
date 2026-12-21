@@ -66,7 +66,7 @@ object Voice {
 
     private var loaded = false
 
-    fun load(ctx: Context) {
+    @Synchronized fun load(ctx: Context) {
         if (loaded) return
         loaded = true
         val t = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("json", null) ?: return

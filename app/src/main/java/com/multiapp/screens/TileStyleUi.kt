@@ -179,7 +179,12 @@ private fun TilePartsSection() {
     sheet?.let { p -> PartStyleSheet(p) { sheet = null } }
 }
 
-/** The style cards for one area, from below: „Wie Haupt-Stil“, „Meine Stile“ and the ten presets (picked 2C). */
+/**
+ * The style cards for one area, from below: „Wie Haupt-Stil“, „Meine Stile“ and the ten presets (picked 2C).
+ * An area only takes a style's look, so every card is drawn with the page layout in use plus that card's look
+ * (what the area will really show), and styles that look the same are one card named with all of them
+ * („Ruhig · Klassisch · Leicht · Raster“; picked 5B, 2026-12-21). A tap on such a card uses the first name.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PartStyleSheet(part: TilePart, onDismiss: () -> Unit) {
@@ -188,26 +193,50 @@ fun PartStyleSheet(part: TilePart, onDismiss: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
         val key = TileStyle.partKey(part)
         val main = TileStyle.current
-        val cards: List<Triple<String, TileStyle, String>> =
-            listOf(Triple("", main, "Haupt-Stil")) +
-            TileStyle.mine.map { Triple("own:${it.name}", it, it.name) } +
-            TileStyle.PRESETS.map { Triple(it.preset, it, it.preset) }
+        // own styles and presets with the same look (on today's layouts) are put together, in the order of the cards
+        val groups = LinkedHashMap<TileStyle, MutableList<Pair<String, String>>>()
+        (TileStyle.mine.map { "own:${it.name}" to it } + TileStyle.PRESETS.map { it.preset to it }).forEach { (k, st) ->
+            val shown = main.withLook(st)
+            groups.getOrPut(shown) { mutableListOf() }.add(k to st.shownName)
+        }
+        val cards: List<PartCard> = listOf(PartCard(listOf(""), main, "Haupt-Stil", main.shownName)) + groups.map { (shown, ks) ->
+            val first = ks.first().first
+            val sub = when {
+                ks.size > 1 -> "Gleiches Aussehen"
+                first.startsWith("own:") -> "Eigener Stil"
+                else -> TileStyle.SUBTITLES[first].orEmpty()
+            }
+            PartCard(ks.map { it.first }, shown, ks.joinToString(" · ") { it.second }, sub)
+        }
+        // a card with several names gets two places in its row
+        val rows = mutableListOf<MutableList<PartCard>>()
+        cards.forEach { c ->
+            val last = rows.lastOrNull()
+            if (last == null || last.sumOf { it.span } + c.span > 3) rows.add(mutableListOf(c)) else last.add(c)
+        }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp).navigationBarsPadding()) {
             Text("Stil: ${part.label}", style = MaterialTheme.typography.titleLarge)
-            Text(if (Store.prefs.tileAllSame) "Gilt nur hier. „Alle Bereiche gleich“ geht dafür aus, die anderen Bereiche bleiben, wie sie sind."
-                else "Gilt nur hier. Die Anordnung der Seite bleibt.",
+            val others = (Store.prefs.partStyles - part.key).keys.any { k -> TilePart.entries.any { it.key == k } }
+            Text(if (Store.prefs.tileAllSame) "Gilt nur hier. „Alle Bereiche gleich“ geht dafür aus" +
+                    (if (others) ", die anderen Bereiche bekommen ihre früher gewählten Stile zurück." else ", die anderen Bereiche bleiben, wie sie sind.")
+                else "Gilt nur hier. Die Anordnung der Seite bleibt, die Vorschau zeigt sie so. Gleich aussehende Stile sind eine Karte.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
-            cards.chunked(3).forEach { row ->
+            rows.forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { (k, s, name) ->
-                        StyleCard(s, name, if (k.isEmpty()) main.shownName else if (k.startsWith("own:")) "Eigener Stil" else TileStyle.SUBTITLES[k].orEmpty(),
-                            key == k, Modifier.weight(1f)) { TileStyle.setPart(part, k) }
+                    row.forEach { c ->
+                        StyleCard(c.shown, c.title, c.sub, key in c.keys, Modifier.weight(c.span.toFloat())) { TileStyle.setPart(part, c.keys.first()) }
                     }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    val free = 3 - row.sumOf { it.span }
+                    if (free > 0) Spacer(Modifier.weight(free.toFloat()))
                 }
             }
         }
     }
+}
+
+/** One card in [PartStyleSheet]: the style keys it stands for, how the area looks with it, its title and line below. */
+private class PartCard(val keys: List<String>, val shown: TileStyle, val title: String, val sub: String) {
+    val span: Int get() = if (keys.size > 1) 2 else 1
 }
 
 /** ⋮ with „Stil …“ for a top bar whose page has no other menu (Einstellungen). */
@@ -242,8 +271,27 @@ private fun OwnStyleDialog(o: TileStyle, onEdit: () -> Unit, onClose: () -> Unit
         confirmButton = { TextButton(onClick = {
             if (name.trim() == o.name || TileStyle.rename(o.name, name)) onClose() else taken = true
         }) { Text("Fertig") } },
-        dismissButton = { TextButton(onClick = { TileStyle.delete(o.name); onClose() }) { Text("Löschen", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { deleteOwnStyle(o); onClose() }) { Text("Löschen", color = MaterialTheme.colorScheme.error) } },
     )
+}
+
+/** Deletes an own tile style with „Stil gelöscht · Rückgängig“ (bugs 18A): Rückgängig puts it back where it was used. */
+private fun deleteOwnStyle(o: TileStyle) {
+    val before = Store.prefs
+    val at = before.ownTileStyles.indexOfFirst { it.name == o.name }
+    TileStyle.delete(o.name)
+    val after = Store.prefs.tileStyle
+    com.multiapp.ui.Undo.show("Stil „${o.name}“ gelöscht") {
+        val now = Store.prefs
+        if (at < 0 || now.ownTileStyles.any { it.name == o.name }) return@show
+        val back = before.ownTileStyles[at]
+        Store.prefs = now.copy(
+            ownTileStyles = now.ownTileStyles.toMutableList().apply { add(at.coerceAtMost(size), back) },
+            // the style in use comes back only if nothing else was picked meanwhile
+            tileStyle = if (now.tileStyle == after) before.tileStyle else now.tileStyle,
+            partStyles = before.partStyles.filterValues { it == "own:${o.name}" } + now.partStyles,
+        ); Store.save()
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

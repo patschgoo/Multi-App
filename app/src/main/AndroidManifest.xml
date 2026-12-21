@@ -3639,7 +3639,7 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
         <!--
-            No usage statistics to Google. ML Kit (text and QR reading, all on the phone) brings Google's "datatransport"
+            No usage statistics to Google. ML Kit (text reading, all on the phone) brings Google's "datatransport"
             library, which sends anonymous statistics through the backend registered on this service. Without it the
             library finds no backend and drops every event; reading itself is unchanged.
         -->

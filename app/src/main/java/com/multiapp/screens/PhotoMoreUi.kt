@@ -79,13 +79,17 @@ fun MemoryRow(mems: List<PhotoMore.Memory>, events: List<Ev>, onOpen: (PhotoMore
     PhotoIndex.version
     LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(mems, key = { it.years }) { m ->
-            val sub = remember(m, events, PhotoIndex.version) { PhotoMore.memorySub(ctx, m, events) }
+            // the date at once, the event or place when the photo index was read (in the background)
+            val sub by produceState(PhotoMore.memoryDateSub(m), m, events, PhotoIndex.version) {
+                value = withContext(Dispatchers.IO) { runCatching { PhotoMore.memorySub(ctx, m, events) }.getOrDefault(value) }
+            }
             Box(Modifier.width(if (mems.size == 1) 220.dp else 128.dp).height(150.dp).clip(rs(16)).clickable { onOpen(m) }) {
                 Thumb(m.items[m.items.size / 2], 320, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .6f)))))
                 Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
                     Text(m.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-                    Text(sub, color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // two lines kept free, so the title stays put when the place replaces the date
+                    Text(sub, color = Color.White, fontSize = 12.sp, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

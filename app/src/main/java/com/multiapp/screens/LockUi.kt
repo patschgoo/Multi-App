@@ -203,21 +203,45 @@ fun LockSection() {
     }
     if (setup) LockSetupDialog(false) { setup = false }
     verifyFor?.let { action ->
+        // wrong password and the wait: red under the field, no Android toast (bugs 16A)
+        var wrong by remember { mutableStateOf(false) }
+        var busy by remember { mutableStateOf(false) }
+        var waitS by remember { mutableStateOf(0L) }
+        LaunchedEffect(AppLock.waitUntil) {
+            while (true) {
+                waitS = (AppLock.waitLeft() + 999) / 1000
+                if (waitS <= 0) break
+                kotlinx.coroutines.delay(1000)
+            }
+        }
+        fun tryPw() {
+            if (busy || waitS > 0 || pw.isEmpty()) return
+            busy = true
+            co.launch {
+                if (AppLock.check(pw)) { verifyFor = null; action() } else { wrong = true; pw = "" }
+                busy = false
+            }
+        }
         AlertDialog(
             onDismissRequest = { verifyFor = null },
             title = { Text("Passwort eingeben") },
             text = {
-                OutlinedTextField(pw, { pw = it }, singleLine = true, label = { Text("Aktuelles Passwort") },
-                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                OutlinedTextField(pw, { pw = it; wrong = false }, singleLine = true, label = { Text("Aktuelles Passwort") },
+                    isError = wrong || waitS > 0, enabled = waitS <= 0,
+                    supportingText = {
+                        val tries = AppLock.triesBeforeWait()
+                        when {
+                            waitS > 0 -> Text("Zu viele Fehlversuche. Bitte noch $waitS s warten.")
+                            wrong && tries in 1..3 -> Text("Falsches Passwort. Noch ${if (tries == 1) "1 Versuch" else "$tries Versuche"}, dann ${(com.multiapp.data.LockHash.delayAfter(5) / 1000)} Sek. warten.")
+                            wrong -> Text("Falsches Passwort")
+                        }
+                    },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { tryPw() }))
             },
             confirmButton = {
-                TextButton(onClick = {
-                    val left = AppLock.waitLeft()
-                    if (left > 0) android.widget.Toast.makeText(ctx, "Zu viele Fehlversuche. Bitte noch ${(left + 999) / 1000} s warten.", android.widget.Toast.LENGTH_SHORT).show()
-                    else co.launch {
-                        if (AppLock.check(pw)) { verifyFor = null; action() } else android.widget.Toast.makeText(ctx, "Falsches Passwort", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }) { Text("OK") }
+                TextButton(onClick = { tryPw() }, enabled = !busy && waitS <= 0) { Text("OK") }
             },
             dismissButton = { TextButton(onClick = { verifyFor = null }) { Text("Abbrechen") } },
         )

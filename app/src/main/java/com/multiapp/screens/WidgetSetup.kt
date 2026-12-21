@@ -27,12 +27,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.multiapp.data.AppLock
 import com.multiapp.data.NoteWidget
 import com.multiapp.data.Store
@@ -323,8 +326,6 @@ class WidgetSetupActivity : ComponentActivity() {
         var cdTitle by mutableStateOf(WCfg.str(ctx, id, "cd.title") ?: "")
         var cdDate by mutableStateOf(WCfg.long(ctx, id, "cd.day", Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
             ?.let { java.time.LocalDate.ofEpochDay(it).format(dmy) } ?: "")
-        val cdItems = if (c == com.multiapp.data.CountdownWidget::class.java && !AppLock.hidesAll(ctx))
-            runCatching { com.multiapp.data.Countdown.items(ctx, Store.settings.countdownIds, 20) }.getOrDefault(emptyList()) else emptyList()
         var tm by mutableStateOf(com.multiapp.data.ExtraWidgets.lengthsOf(ctx, id).joinToString(", "))
         var album by mutableLongStateOf(WCfg.long(ctx, id, "ph.album", 0L))
         var phName by mutableStateOf(WCfg.bool(ctx, id, "ph.name", true))
@@ -366,9 +367,17 @@ class WidgetSetupActivity : ComponentActivity() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 com.multiapp.data.CountdownWidget::class.java -> {
+                    // the appointments of the next year are read in the background, not while the dialog opens (speed 2A)
+                    val cdItems by produceState<List<com.multiapp.data.Countdown.Item>?>(null) {
+                        value = if (AppLock.hidesAll(ctx)) emptyList() else withContext(Dispatchers.IO) {
+                            runCatching { com.multiapp.data.Countdown.items(ctx, Store.settings.countdownIds, 20) }.getOrDefault(emptyList())
+                        }
+                    }
                     Label("Zählt bis")
                     Choice("Nächster Countdown (wie Startseite)", !cdOwn && cdEv == 0L) { cdOwn = false; cdEv = 0L }
-                    cdItems.forEach { it2 -> Choice("${it2.ev.title} · ${it2.label}", !cdOwn && cdEv == it2.ev.id) { cdOwn = false; cdEv = it2.ev.id } }
+                    if (cdItems == null) Text("Lädt …", Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    cdItems.orEmpty().forEach { it2 -> Choice("${it2.ev.title} · ${it2.label}", !cdOwn && cdEv == it2.ev.id) { cdOwn = false; cdEv = it2.ev.id } }
                     Choice("Eigenes Datum", cdOwn) { cdOwn = true }
                     if (cdOwn) {
                         androidx.compose.material3.OutlinedTextField(cdTitle, { cdTitle = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)

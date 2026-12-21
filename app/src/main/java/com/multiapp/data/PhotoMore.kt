@@ -101,9 +101,13 @@ object PhotoMore {
         val ev = events.firstOrNull { e -> m.items.any { it.time in e.begin..e.end } }?.title?.trim()
         val place = if (ev == null) m.items.mapNotNull { PhotoIndex.info(ctx, it)?.place?.takeIf { p -> p >= 0 } }
             .groupingBy { it }.eachCount().maxByOrNull { it.value }?.key?.let { PhotoIndex.placeName(ctx, it)?.substringBefore(',') } else null
-        val what = ev ?: place ?: "%d. %s %d".format(m.day.dayOfMonth, MONTHS[m.day.monthValue - 1].take(3) + ".", m.day.year)
-        return "$what · ${com.multiapp.ui.anz(m.items.size, "Foto")}"
+        return (ev ?: place ?: dateOf(m)) + " · " + com.multiapp.ui.anz(m.items.size, "Foto")
     }
+
+    /** "23. Dez. 2025 · 23 Fotos": shown at once while [memorySub] looks for the place (it reads the photo index). */
+    fun memoryDateSub(m: Memory): String = dateOf(m) + " · " + com.multiapp.ui.anz(m.items.size, "Foto")
+
+    private fun dateOf(m: Memory) = "%d. %s %d".format(m.day.dayOfMonth, MONTHS[m.day.monthValue - 1].take(3) + ".", m.day.year)
 
     // ------------------------------------------------------------------------------------------------ search (17C)
 
@@ -235,7 +239,10 @@ object PhotoMore {
 
     // ------------------------------------------------------------------------------------------------ labels
 
-    /** German names for the labels of ML Kit's built-in model (the rest stays English). */
+    /**
+     * German names for the English labels of ML Kit's model, used up to index version 2 (photos read before keep them
+     * until read again). New labels come in German from [ImageLabels] and pass through unchanged.
+     */
     private val DE = mapOf(
         "Dog" to "Hund", "Cat" to "Katze", "Bird" to "Vogel", "Horse" to "Pferd", "Fish" to "Fisch", "Insect" to "Insekt", "Butterfly" to "Schmetterling",
         "Bear" to "Bär", "Cattle" to "Rind", "Pet" to "Haustier", "Duck" to "Ente", "Turtle" to "Schildkröte", "Shell" to "Muschel", "Bee" to "Biene",
@@ -268,7 +275,7 @@ object PhotoMore {
     private val PEOPLE = setOf("Selfie", "Lächeln", "Baby", "Menschenmenge", "Gruppe", "Braut", "Bart", "Haare", "Wimpern", "Ohr", "Kind", "Person", "Tanz", "Hand")
     private val ANIMALS = setOf("Hund", "Katze", "Vogel", "Pferd", "Fisch", "Insekt", "Schmetterling", "Bär", "Rind", "Haustier", "Ente", "Schildkröte", "Biene")
 
-    fun labelGroup(de: String): Group = when (de) { in PEOPLE -> Group.PEOPLE; in ANIMALS -> Group.ANIMALS; else -> Group.THINGS }
+    fun labelGroup(de: String): Group = when (de) { in PEOPLE -> Group.PEOPLE; in ANIMALS, in ImageLabels.animals -> Group.ANIMALS; else -> Group.THINGS }
 
     /** Personen, Tiere, Dinge (17 follow-up A) */
     fun groupName(g: Group): String = when (g) { Group.PEOPLE -> "Personen"; Group.ANIMALS -> "Tiere"; Group.THINGS -> "Dinge" }

@@ -5,7 +5,9 @@ import org.json.JSONObject
 
 /**
  * Settings Android keeps outside data.json that travel with the Sicherung: automatic updates, birthdays in the
- * calendar, whether the Einrichtung was done, the voice settings and the Uhr (alarms, timers, world clock). The app lock (password, fingerprint) is left out on purpose.
+ * calendar, whether the Einrichtung was done, the voice settings, the Uhr (alarms, timers, world clock) and the Heute card
+ * extras (HomeExtras). The app lock (password, fingerprint) is left out on purpose. Widgets are not in it: Android keeps
+ * them with the launcher, so they are placed again on a new phone.
  */
 object DeviceSettings {
     fun json(ctx: Context): String = JSONObject()
@@ -16,6 +18,8 @@ object DeviceSettings {
         .put("clock", Clock.apply { load(ctx) }.toJson())
         // notes pinned in the status bar (re-check 20A)
         .put("notePins", org.json.JSONArray(NotePin.ids(ctx).toList()))
+        // Heute card parts, backup reminder, failed-backup notice, tips (picked 9A)
+        .put("home", HomeExtras.toJson(ctx))
         .toString()
 
     /** Applies the settings of a Sicherung (main thread). Missing parts stay as they are. */
@@ -28,6 +32,7 @@ object DeviceSettings {
         runCatching { o.optJSONObject("setup")?.let { if (it.optBoolean("done")) Setup.markDone(ctx) } }
         runCatching { o.optJSONArray("notePins")?.let { a -> NotePin.restore(ctx, (0 until a.length()).map { a.optLong(it) }.filter { it != 0L }.toSet()) } }
         runCatching { o.optJSONObject("voice")?.let { Voice.fromJson(it); Voice.save(ctx) } }
+        runCatching { o.optJSONObject("home")?.let { HomeExtras.restore(ctx, it) } }
         // Wecker, Timer, Weltuhr and Schlafenszeit; the old alarms are taken off Android first (Backup.apply sets all again)
         runCatching {
             o.optJSONObject("clock")?.let { c ->

@@ -210,7 +210,7 @@ object Store {
     @Synchronized
     fun load(ctx: Context) {
         app = ctx.applicationContext
-        if (onChanged == null) onChanged = { Widgets.requestUpdate(app) }
+        if (onChanged == null) onChanged = { kinds -> Widgets.requestUpdate(app, kinds) }
         if (loaded) return
         // Before the first unlock after a restart (only an alarm runs then) data.json can't be read yet: wait, never
         // treat that as "no data" (that would put the file aside as damaged)
@@ -319,6 +319,7 @@ object Store {
 
     /** Tidying after data was read: no note history for locked notes, old done tasks (when switched on). */
     private fun afterLoad() {
+        widgetPrint = widgetState()
         val locked = notes.filter { it.locked }.map { it.id } + noteTrash.filter { it.first.locked }.map { it.first.id }
         val ctx = app
         io.execute { runCatching { NoteVersions.dropAll(ctx, locked) } }
@@ -349,11 +350,20 @@ object Store {
 
     /**
      * For broadcast receivers (a tick in a notification while the app is closed): writes waiting changes and waits
-     * until they are on disk (at most 5 s), so Android can't end the process before. Call on the main thread.
+     * until they are on disk (at most 5 s), so Android can't end the process before. Can be called from any thread
+     * (widget receivers call it from a background thread): off the main thread the write is started on the main
+     * thread and this waits until it has really been handed over and finished.
      */
     fun flushSync() {
-        flush()
-        runCatching { io.submit { }.get(5, java.util.concurrent.TimeUnit.SECONDS) }
+        val end = System.nanoTime() + 5_000_000_000L
+        if (Looper.myLooper() == Looper.getMainLooper()) flush()
+        else {
+            val started = java.util.concurrent.CountDownLatch(1)
+            main.post { try { flush() } finally { started.countDown() } }
+            runCatching { started.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+        }
+        val left = (end - System.nanoTime()).coerceAtLeast(1L)
+        runCatching { io.submit { }.get(left, java.util.concurrent.TimeUnit.NANOSECONDS) }
     }
 
     /** Hands [text] to the writer thread: temp file, synced, renamed; the first write of a day keeps a safety copy first. */
@@ -456,7 +466,7 @@ object Store {
         afterLoad()
         dirty = true
         flush()
-        changed()
+        changed(Widgets.EVERYTHING)
         return bad
     }
 
@@ -531,9 +541,46 @@ object Store {
         if (::app.isInitialized) Reminders.schedule(app, notes[i])
     }
 
-    /** Lets home screen widgets refresh after data changes. */
-    var onChanged: (() -> Unit)? = null
-    private fun changed() { onChanged?.invoke() }
+    /** Lets home screen widgets refresh after data changes; null = what changed is found out by [widgetKinds]. */
+    var onChanged: ((Set<Widgets.Kind>?) -> Unit)? = null
+    private fun changed(kinds: Set<Widgets.Kind>? = null) { onChanged?.invoke(kinds) }
+
+    /** What the widgets show, as it was at the last widget update (speed 1C: only widgets whose part changed are drawn again). */
+    private class WidgetPrint(val tasks: Long, val notes: Long, val habits: Long, val cal: Long, val settings: Settings, val prefs: Prefs,
+        val look: Look)
+    @Volatile private var widgetPrint: WidgetPrint? = null
+
+    /** Entries are replaced, never changed in place: their identities tell whether a list changed (cheap, no deep compare). */
+    private fun ids(vararg lists: List<Any?>): Long {
+        var h = 17L
+        lists.forEach { l -> h = h * 31 + l.size; l.forEach { h = h * 31 + System.identityHashCode(it) } }
+        return h
+    }
+
+    private fun widgetState() = WidgetPrint(ids(tasks, taskLists), ids(notes, folders), ids(habits), ids(localEvents) * 31 + calVersion,
+        // how often areas were opened changes all the time and no widget shows it
+        settings.copy(tileUse = emptyMap(), plusUse = emptyMap()), prefs, look)
+
+    /** The kinds of widget content that changed since the last call (called by Widgets on the main thread). */
+    fun widgetKinds(): Set<Widgets.Kind> {
+        if (!loaded) return Widgets.DATA
+        val now = runCatching { widgetState() }.getOrNull() ?: return Widgets.DATA
+        val was = widgetPrint
+        widgetPrint = now
+        if (was == null) return Widgets.DATA
+        val k = HashSet<Widgets.Kind>()
+        if (now.tasks != was.tasks) k += Widgets.Kind.TASKS
+        if (now.notes != was.notes) k += Widgets.Kind.NOTES
+        if (now.habits != was.habits) k += Widgets.Kind.HABITS
+        if (now.cal != was.cal) k += Widgets.Kind.CALENDAR
+        if (now.settings != was.settings || now.prefs != was.prefs) k += Widgets.Kind.SETTINGS
+        if (now.settings.countdownIds != was.settings.countdownIds) k += Widgets.Kind.COUNTDOWN
+        val s = now.settings; val o = was.settings
+        // the widgets' colours follow the app's (theme, black, accent) and Einstellungen › Widgets (look)
+        if (now.look != was.look || s.themeMode != o.themeMode || s.black != o.black || s.accent != o.accent || s.customAccent != o.customAccent)
+            k += Widgets.Kind.LOOK
+        return k
+    }
 
     /** Deletes a task; it stays under "Zuletzt gelöscht" for [TASK_TRASH_DAYS] days. */
     fun deleteTask(id: Long) {

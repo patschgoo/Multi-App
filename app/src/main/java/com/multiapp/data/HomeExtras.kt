@@ -125,6 +125,34 @@ object HomeExtras {
         prefs(ctx).edit().putLong("nudgeHidden", nudgeHidden).apply()
     }
 
+    // ---- Sicherung (picked 9A, 2026-12-21) ----
+
+    /** The settings of the Heute card, backup reminder and tips for the Sicherung (not when the last backup ran). */
+    fun toJson(ctx: Context): org.json.JSONObject {
+        init(ctx)
+        return org.json.JSONObject()
+            .put("cardHabits", cardHabits).put("cardAlarm", cardAlarm).put("cardBirthdays", cardBirthdays)
+            .put("nudgeDays", nudgeDays).put("failNotify", failNotify)
+            .put("tipsOn", tipsOn).put("tipsSeen", org.json.JSONArray(tipsSeen.toList()))
+    }
+
+    /** Takes back what [toJson] wrote; missing values stay as they are. */
+    fun restore(ctx: Context, o: org.json.JSONObject) {
+        init(ctx)
+        val e = prefs(ctx).edit()
+        if (o.has("cardHabits")) { cardHabits = o.optBoolean("cardHabits", true); e.putBoolean("cardHabits", cardHabits) }
+        if (o.has("cardAlarm")) { cardAlarm = o.optBoolean("cardAlarm", true); e.putBoolean("cardAlarm", cardAlarm) }
+        if (o.has("cardBirthdays")) { cardBirthdays = o.optBoolean("cardBirthdays", true); e.putBoolean("cardBirthdays", cardBirthdays) }
+        if (o.has("nudgeDays")) { nudgeDays = o.optInt("nudgeDays", 14).coerceAtLeast(0); e.putInt("nudgeDays", nudgeDays) }
+        if (o.has("failNotify")) { failNotify = o.optBoolean("failNotify", true); e.putBoolean("failNotify", failNotify) }
+        if (o.has("tipsOn")) { tipsOn = o.optBoolean("tipsOn", true); e.putBoolean("tipsOn", tipsOn) }
+        o.optJSONArray("tipsSeen")?.let { a ->
+            tipsSeen = tipsSeen + (0 until a.length()).mapNotNull { a.optString(it).takeIf { k -> k.isNotEmpty() } }
+            e.putStringSet("tipsSeen", tipsSeen)
+        }
+        e.apply()
+    }
+
     // ---- tips ----
 
     fun setTips(ctx: Context, on: Boolean) { init(ctx); tipsOn = on; prefs(ctx).edit().putBoolean("tipsOn", on).apply() }

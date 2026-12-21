@@ -418,7 +418,7 @@ All photos and videos on the phone, offline, like Google Gallery.
 Your tasks, notes, events and settings in one file, by hand or automatically.
 
 - **One file:** tasks, notes with photos and earlier versions, offline events, templates and settings in one ZIP, optionally password-protected (AES-256, no size limit). Attachments of events and tasks are included while "Anhänge mitsichern" is on. Also the library, reading positions, playlists, document tags, recently opened, QR history and the Tresor (encrypted); "Was mitkommt" lists them. The lock is not included. Restore from any file, including from Google Drive. Tasks, notes and events are replaced; library, positions, playlists and QR history are merged (what is on the phone stays, missing entries are added). Attachments of phone-calendar events find their event again after a move.
-- **New phone:** Einstellungen › Sicherung › **Neues Handy** packs Multi-App itself (the APK) and all your data into one file, password-protected by default. Send it by Quick Share, Bluetooth, cable, USB stick or mail, no internet needed. On the new phone, tap the APK inside the file to install, then pick the same file under "Aus Sicherung wiederherstellen" at the first start. The lock and Android permissions are set up again there. Other apps' data can't be taken along this way, because Android keeps each app's data private; use Android's own "Copy apps & data" when setting up the new phone for those.
+- **New phone:** Einstellungen › Sicherung › **Neues Handy** packs Multi-App itself (the APK) and all your data into one file, password-protected by default. Send it by Quick Share, Bluetooth, cable, USB stick or mail, no internet needed. On the new phone, tap the APK inside the file to install, then pick the same file under "Aus Sicherung wiederherstellen" at the first start. The lock and Android permissions are set up again there, and so are home screen widgets: Android keeps them with the launcher, so place them again on the new phone and pick their content (list, countdown, album, per-widget look) again. The Heute card's settings (which parts it shows, backup reminder, tips) come along. Other apps' data can't be taken along this way, because Android keeps each app's data private; use Android's own "Copy apps & data" when setting up the new phone for those.
 - **From other apps:** Einstellungen › Sicherung › **Aus anderer App übernehmen** (also in ⋮ of Notes and Tasks) reads the export or backup file of another app, shows what is in it, and takes it over, offline. Notes and tasks that are already there are skipped, so importing twice is safe.
 
   | App | File | What comes over |
@@ -547,7 +547,7 @@ Everything works without internet. There is no account, no tracking and no ads. 
 
 Crash reports stay on the phone too: after a crash or a hang the app shows "Multi-App wurde unerwartet beendet · Bericht" once, and Einstellungen › Hilfe und Über › Fehlerberichte lists them (error, version, area and the last 20 steps, never your content) to read, copy or share yourself. Copied passwords and Wi-Fi keys are marked as secret, so Android shows dots in its clipboard preview and keyboards don't keep them. Downloads and uploads that break off (cloud folders, PC access, Wi-Fi transfer) are never kept under their real name.
 
-Text and QR recognition (ML Kit) always runs on the phone. The usage statistics Google's library would send are removed from the app, and every build checks that they stay removed.
+Text recognition (ML Kit), QR and barcode reading (zxing-cpp) and what is in a photo or who (OpenCV with two small models in the app) always run on the phone. The usage statistics Google's library would send are removed from the app, and every build checks that they stay removed.
 
 ## Install
 
@@ -588,8 +588,8 @@ suggests library updates once a week.
 
 Built with Kotlin 2.0 and Jetpack Compose (Material 3), compile and target SDK 36, minimum SDK 29.
 Libraries: 7-Zip-JBinding, zip4j, Commons Compress, XZ, PdfBox-Android, OpenCV, CameraX, Media3
-(ExoPlayer, Transformer), ML Kit text, barcode, image-label and face recognition (bundled, offline,
-without its usage statistics), ZXing, commonmark, AndroidSVG, jaudiotagger, JSch, smbj, Commons Net,
+(ExoPlayer, Transformer), ML Kit text recognition (bundled, offline, without its usage statistics),
+zxing-cpp (QR and barcode reading), OpenCV dnn with MobileNetV2 and YuNet from opencv_zoo (things and faces in photos), ZXing, commonmark, AndroidSVG, jaudiotagger, JSch, smbj, Commons Net,
 OkHttp and WorkManager.
 
 </details>

@@ -2,6 +2,7 @@ package com.multiapp.screens
 
 import com.multiapp.ui.searchEverywhere
 import com.multiapp.ui.anz
+import com.multiapp.ui.wird
 
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
@@ -240,7 +241,7 @@ fun GalleryScreen(
     var all by remember { mutableStateOf(Gallery.cache.takeIf { it.isNotEmpty() }) }
     var trash by remember { mutableStateOf<List<Media>?>(null) }
     var tick by remember { mutableIntStateOf(0) }
-    var tab by remember { mutableIntStateOf(if (embedded) 0 else Store.prefs.let { if (it.galStart == 2) it.galLastTab else it.galStart }) }
+    var tab by remember { mutableIntStateOf(if (embedded) 0 else Store.prefs.let { when (it.galStart) { 2 -> it.galLastTab; 3 -> 2; else -> it.galStart } }) }
     var filter by remember { mutableIntStateOf(if (embedded) 0 else start) }
     /** null = tabs; "album:<id>", "fav", "large", "trash" */
     var view by remember { mutableStateOf<String?>(null) }
@@ -263,7 +264,8 @@ fun GalleryScreen(
     var foldersDialog by remember { mutableStateOf(false) }
     var settingsDialog by remember { mutableStateOf(false) }
     var sortDialog by remember { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    // the question before deleting: its own title and verb per case (bugs 17A), no more „Sicher?“ / „Ja“
+    var confirm by remember { mutableStateOf<GalAsk?>(null) }
     val prefs = Store.prefs
 
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed = Gallery.hasPermission(ctx); tick++ }
@@ -497,7 +499,7 @@ fun GalleryScreen(
                                 runner.run("restore", { Gallery.restore(ctx, selected) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "Elemente aus dem Papierkorb wiederhergestellt.") }
                             }) { Icon(Icons.Rounded.Restore, "Wiederherstellen") }
                             IconButton(onClick = {
-                                confirm = "${anz(selected.size, "Element")} endgültig löschen? Das kann nicht rückgängig gemacht werden." to {
+                                confirm = GalAsk("Endgültig löschen?", "${anz(selected.size, "Element")} ${wird(selected.size)} sofort gelöscht. Das kann nicht rückgängig gemacht werden.", "Löschen") {
                                     runner.run("delete", { Gallery.deleteForever(ctx, selected) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "Elemente wurden gelöscht.") }
                                 }
                             }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
@@ -513,7 +515,7 @@ fun GalleryScreen(
                 actions = {
                     if (find == null && view == null && allowed) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                     if (inTrash && trash.orEmpty().isNotEmpty()) TextButton(onClick = {
-                        confirm = "Papierkorb leeren? Alle ${anz(trash.orEmpty().size, "Element")} werden endgültig gelöscht." to {
+                        confirm = GalAsk("Papierkorb leeren?", "Alle ${anz(trash.orEmpty().size, "Element")} ${wird(trash.orEmpty().size)} endgültig gelöscht. Das kann nicht rückgängig gemacht werden.", "Leeren") {
                             runner.run("empty", { Gallery.deleteForever(ctx, trash.orEmpty()) }) { d -> if (d.ok > 0) reload(); report(d, "Papierkorb wurde geleert") }
                         }
                     }) { Text("Leeren") }
@@ -527,7 +529,7 @@ fun GalleryScreen(
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Ordner ausblenden") }, onClick = { menu = false; Gallery.setHidden(m.folder, true); view = null })
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Ordner in den Papierkorb") }, onClick = {
                                     menu = false
-                                    confirm = "Alle ${anz(shown.size, "Element")} von „${m.bucket}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(shown) { view = null } }
+                                    confirm = GalAsk("Album in den Papierkorb?", "Alle ${anz(shown.size, "Element")} von „${m.bucket}“ kommen in den Papierkorb. Du kannst sie dort 30 Tage lang wiederherstellen.", "In den Papierkorb") { toTrash(shown) { view = null } }
                                 })
                             }
                             if (tab == 0 || view != null) {
@@ -540,7 +542,7 @@ fun GalleryScreen(
                                     text = { Text(if (com.multiapp.data.PhotoMore.settings.similar) "Ähnliche Fotos" else "Unscharfe Fotos") }, onClick = { menu = false; view = "similar" })
                             if (view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Papierkorb") }, onClick = { menu = false; view = "trash" })
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Tune, null) }, text = { Text("Ordneroptionen") }, onClick = { menu = false; foldersDialog = true })
-                            if (tab == 1 && view == null && !embedded) DropdownMenuItem(leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Palette, null) }, text = { Text("Stil …") }, onClick = { menu = false; albumStyle = true })
+                            if (tab == 1 && view == null) DropdownMenuItem(leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Palette, null) }, text = { Text("Stil …") }, onClick = { menu = false; albumStyle = true })
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Settings, null) }, text = { Text("Galerie-Einstellungen") }, onClick = { menu = false; settingsDialog = true })
                             if (onFiles != null && view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TableRows, null) }, text = { Text("Als Dateiliste") }, onClick = { menu = false; onFiles() })
                             HelpMenuItem(if (embedded) Mod.DATEIEN else Mod.GALERIE) { menu = false }
@@ -660,7 +662,7 @@ fun GalleryScreen(
                         }
                     } else AlbumsTab(albums, base, onOpen = { view = it }, onHide = { Gallery.setHidden(it.folder, true) },
                         onRename = { renamingAlbum = java.io.File(it.folder) },
-                        onTrash = { a -> confirm = "Alle ${anz(a.count, "Element")} von „${a.name}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(a.items) } })
+                        onTrash = { a -> confirm = GalAsk("Album in den Papierkorb?", "Alle ${anz(a.count, "Element")} von „${a.name}“ kommen in den Papierkorb. Du kannst sie dort 30 Tage lang wiederherstellen.", "In den Papierkorb") { toTrash(a.items) } })
                 }
             }
         }
@@ -712,10 +714,13 @@ fun GalleryScreen(
         listOf("Zuletzt geändert", "Name (A–Z)", "Name (Z–A)", "Größe", "Anzahl").mapIndexed { i, l -> com.multiapp.ui.Choice(i, l) },
         prefs.galSort, onDismiss = { sortDialog = false }) { i -> Store.prefs = Store.prefs.copy(galSort = i); Store.save() }
     if (askTrash) com.multiapp.ui.TrashAskDialog(selected.size, { askTrash = false }) { askTrash = false; toTrash(selected) }
-    confirm?.let { (text, action) ->
-        com.multiapp.ui.ConfirmDialog("Sicher?", text, "Ja", { confirm = null }) { confirm = null; action() }
+    confirm?.let { a ->
+        com.multiapp.ui.ConfirmDialog(a.title, a.text, a.verb, { confirm = null }) { confirm = null; a.action() }
     }
 }
+
+/** A question before deleting in the Galerie: title, text and the button's verb. */
+private class GalAsk(val title: String, val text: String, val verb: String, val action: () -> Unit)
 
 // ------------------------------------------------------------------------------------------------ grid
 
@@ -864,9 +869,13 @@ fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badg
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) -> Unit, onHide: (Album) -> Unit, onRename: (Album) -> Unit, onTrash: (Album) -> Unit) {
-    // Kachel-Stil: A 3 per row / C 2 per row wide, both with the text on the picture; TODAY = as before
+    // Kachel-Stil: A 3 per row / C 2 per row wide, both with the text on the picture; TODAY = as before.
+    // Always the „Galerie › Alben“ style, wherever the albums show (Galerie, Dateien › Bilder/Videos, picked 8A).
     val arr = com.multiapp.data.TileStyle.current.albums
-    if (arr != com.multiapp.data.AlbumsArrangement.TODAY) { AlbumsStyled(arr, albums, all, onOpen, onHide, onRename, onTrash); return }
+    if (arr != com.multiapp.data.AlbumsArrangement.TODAY) {
+        com.multiapp.ui.InPart(com.multiapp.data.TilePart.ALBUMS) { AlbumsStyled(arr, albums, all, onOpen, onHide, onRename, onTrash) }
+        return
+    }
     val primary = android.os.Environment.getExternalStorageDirectory().path
     LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1060,10 +1069,12 @@ fun GallerySettingsContent() {
     }
     Column {
         Text("Beim Öffnen zeigen", style = MaterialTheme.typography.titleSmall)
+        // four chips evenly in one row (bugs 12B); the stored numbers stay: 0 Fotos, 1 Alben, 2 Zuletzt, 3 Entdecken
+        val fit = com.multiapp.ui.rememberFitGroup()
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Fotos", "Alben", "Zuletzt").forEachIndexed { i, t ->
+            listOf(0 to "Fotos", 1 to "Alben", 3 to "Entdecken", 2 to "Zuletzt").forEach { (i, t) ->
                 FilterChip(Store.prefs.galStart == i, { Store.prefs = Store.prefs.copy(galStart = i); Store.save() },
-                    { Text(t, maxLines = 1) }, modifier = Modifier.weight(1f))
+                    { com.multiapp.ui.FitText(t, Modifier.fillMaxWidth(), group = fit) }, modifier = Modifier.weight(1f))
             }
         }
         Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { Store.prefs = Store.prefs.copy(galVideoRow = !Store.prefs.galVideoRow); Store.save() }

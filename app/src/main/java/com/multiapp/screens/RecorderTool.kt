@@ -172,6 +172,8 @@ private fun RecordCard(onRecord: () -> Unit) {
     val ctx = LocalContext.current
     var ms by remember { mutableLongStateOf(0L) }
     val levels = remember { mutableStateListOf<Float>() }
+    var askDiscard by remember { mutableStateOf(false) }
+    LaunchedEffect(Recordings.active) { if (!Recordings.active) askDiscard = false }
     LaunchedEffect(Recordings.active, Recordings.paused) {
         if (!Recordings.active) { levels.clear(); ms = 0L; return@LaunchedEffect }
         while (true) {
@@ -217,7 +219,18 @@ private fun RecordCard(onRecord: () -> Unit) {
                     toast(ctx, if (f != null) "Gespeichert: ${f.nameWithoutExtension}" else "Nichts aufgenommen")
                 }, enabled = Recordings.active) { Icon(Icons.Rounded.Stop, "Stopp und speichern") }
             }
-            if (Recordings.active) TextButton(onClick = { Recordings.cancel(ctx); toast(ctx, "Aufnahme verworfen") }) { Text("Verwerfen") }
+            if (Recordings.active) TextButton(onClick = { askDiscard = true }) { Text("Verwerfen") }
+        }
+    }
+    // ask first (bugs 2A), then „Aufnahme verworfen · Rückgängig“ for 6 s (2B)
+    if (askDiscard && Recordings.active) {
+        val len = Recordings.clock(ms)
+        com.multiapp.ui.ConfirmDialog("Aufnahme verwerfen?", "$len Min. Aufnahme gehen verloren.", "Verwerfen", onDismiss = { askDiscard = false }) {
+            val keep = Recordings.cancel(ctx)
+            if (keep != null) com.multiapp.ui.Undo.show("Aufnahme verworfen ($len)") {
+                keep()
+                toast(ctx, "Aufnahme wiederhergestellt")
+            } else toast(ctx, "Aufnahme verworfen")
         }
     }
 }

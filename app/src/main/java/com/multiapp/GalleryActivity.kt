@@ -62,15 +62,18 @@ class GalleryActivity : ComponentActivity() {
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
         setContent {
             MultiTheme {
+                // albums look as in Galerie › Alben (its own Kachel-Stil, picked 8A)
                 Surface(Modifier.fillMaxSize(), color = if (picking) androidx.compose.material3.MaterialTheme.colorScheme.background else Color.Black) {
-                    when {
-                        picking -> GalleryPicker(
-                            videos = when { type.startsWith("video") || type.endsWith("/video") -> true; type.startsWith("image") || type.endsWith("/image") -> false; else -> null },
-                            multiple = i.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false),
-                            onCancel = { setResult(RESULT_CANCELED); finish() },
-                        ) { picked -> answerPick(picked) }
-                        action == Intent.ACTION_EDIT -> EditFlow(i)
-                        else -> ViewFlow(i, secure)
+                    com.multiapp.ui.InPart(com.multiapp.data.TilePart.ALBUMS) {
+                        when {
+                            picking -> GalleryPicker(
+                                videos = when { type.startsWith("video") || type.endsWith("/video") -> true; type.startsWith("image") || type.endsWith("/image") -> false; else -> null },
+                                multiple = i.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false),
+                                onCancel = { setResult(RESULT_CANCELED); finish() },
+                            ) { picked -> answerPick(picked) }
+                            action == Intent.ACTION_EDIT -> EditFlow(i)
+                            else -> ViewFlow(i, secure)
+                        }
                     }
                 }
             }

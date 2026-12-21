@@ -77,13 +77,26 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         // one picture cache for the app, emptied when Android needs memory (picked 8C)
         com.multiapp.data.ImageCache.register(this)
         AppLock.load(this)
-        if (Store.isLoaded) startUi(savedInstanceState)
-        else {
+        if (Store.isLoaded) {
+            // the app was still running: Uhr, Sprache and Einrichtung are normally read already (then this costs nothing)
+            com.multiapp.data.Clock.load(this)
+            com.multiapp.data.Voice.load(this)
+            com.multiapp.data.Setup.init(this)
+            val ctx = applicationContext
+            Thread { runCatching { com.multiapp.data.Updater.onAppStart(ctx) } }.apply { priority = Thread.MIN_PRIORITY }.start()
+            startUi(savedInstanceState)
+        } else {
             dataReady = false
             splash.setKeepOnScreenCondition { !dataReady }
             Thread {
                 // Before the first unlock after a restart, load() returns without data (as before); the UI starts anyway
                 runCatching { Store.load(this) }
+                // read here too, not on the main thread (speed 4A): ready before the first frame, as before
+                val ctx = applicationContext
+                runCatching { com.multiapp.data.Clock.load(ctx) }
+                runCatching { com.multiapp.data.Updater.onAppStart(ctx) }
+                runCatching { com.multiapp.data.Voice.load(ctx) }
+                runCatching { com.multiapp.data.Setup.init(ctx) }
                 runOnUiThread {
                     if (!isDestroyed) runCatching { startUi(savedInstanceState) }.onFailure { dataReady = true; throw it }
                     dataReady = true
@@ -95,12 +108,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     /** Everything that needs data.json; runs on the main thread once it is read. */
     private fun startUi(savedInstanceState: Bundle?) {
         dataReady = true
-        com.multiapp.data.Clock.load(this)
-        com.multiapp.data.Updater.onAppStart(this)
-        com.multiapp.data.Voice.load(this)
-        // „Vorlesen“ in other apps' text menus follows the setting (also after a restore)
-        com.multiapp.data.Speaker.syncSelectRead(this)
-        com.multiapp.data.Setup.init(this)
+        // Uhr, Updater, Sprache and Einrichtung were read before this (see onCreate), off the main thread
         // After the first frame, in the background: alarms, timers and all reminders set again (covers anything Android
         // dropped, e.g. after „Beenden“; reminders whose time passed meanwhile come as one „Verpasst“ notification), the
         // app icon, the icon shortcuts (only when changed), the last music queue (paused), backup jobs, and reading
@@ -109,6 +117,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val ctx = applicationContext
         window.decorView.post {
             Thread {
+                // „Vorlesen“ in other apps' text menus follows the setting (also after a restore)
+                runCatching { com.multiapp.data.Speaker.syncSelectRead(ctx) }
+                // the widget list's examples: once per app version and look (speed 1C)
+                runCatching { com.multiapp.data.Widgets.publishPreviews(ctx) }
                 if (fresh) {
                     runCatching { com.multiapp.data.Reminders.rescheduleAll(ctx) }
                     runCatching { com.multiapp.data.Reminders.checkMissed(ctx) }
@@ -252,6 +264,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         if (!lockShown) com.multiapp.screens.ScanScreen(onClose = { com.multiapp.screens.ScanPhotos.files = null }, photos = fs) { f ->
                             com.multiapp.screens.ScanPhotos.files = null
                             f?.let { n.jump(Mod.DATEIEN, "open:" + it.path) }
+                        }
+                    }
+                    // „Scan verworfen · Rückgängig“: the scanner again with the discarded pages, over every screen
+                    com.multiapp.screens.ScanUndo.reopen?.let { h ->
+                        if (!lockShown) androidx.compose.runtime.key(h) {
+                            com.multiapp.screens.ScanScreen(onClose = { com.multiapp.screens.ScanUndo.reopen = null }, restored = h) { f ->
+                                com.multiapp.screens.ScanUndo.reopen = null
+                                f?.let { n.jump(Mod.DATEIEN, "open:" + it.path) }
+                            }
                         }
                     }
                     // own choosers for photos, videos and files, over every screen (also over sheets and dialogs)

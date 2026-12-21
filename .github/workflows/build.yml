@@ -13,7 +13,34 @@ env:
   VERSION_CODE: ${{ github.run_number }}
 
 jobs:
+  opencv:
+    # The app's own small OpenCV (picked size 3A): built once per change of tools/opencv, then taken from the cache.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Use the runner's NDK
+        run: echo "NDK_DIR=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: opencv-sdk
+          key: opencv-4.10.0-${{ hashFiles('tools/opencv/**') }}
+      - name: Build small OpenCV
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash tools/opencv/build.sh opencv-sdk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: opencv-sdk
+          path: opencv-sdk/OpenCV-android-sdk/sdk
+          retention-days: 3
+
   build:
+    needs: opencv
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -24,6 +51,31 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.11.1"
+
+      - name: Use the runner's NDK (lets the build strip debug info from native libraries)
+        run: |
+          ndk="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          v=$(sed -n 's/^Pkg.Revision *= *//p' "$ndk/source.properties")
+          echo "NDK $v at $ndk"
+          echo "ORG_GRADLE_PROJECT_ndkVer=$v" >> "$GITHUB_ENV"
+          echo "NDK_DIR=$ndk" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: opencv-sdk
+          path: opencv-sdk
+      - name: Use the small OpenCV
+        run: |
+          # OpenCV's optional Kotlin helpers (MatAt.kt …) crash this Kotlin compiler and aren't used
+          find opencv-sdk/java/src -name '*.kt' -print -delete
+          # its camera preview widgets need OpenCV's own resources; the app uses CameraX instead
+          find opencv-sdk/java/src/org/opencv/android \( -name '*Camera*.java' -o -name 'FpsMeter.java' \) -print -delete
+          # OpenCV is built against the shared C++ runtime; ship it next to it
+          for abi in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
+            d="opencv-sdk/native/libs/${abi%%:*}"; [ -d "$d" ] || continue
+            cp -v "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/${abi##*:}/libc++_shared.so" "$d/"
+          done
+          echo "OPENCV_SDK=$GITHUB_WORKSPACE/opencv-sdk" >> "$GITHUB_ENV"
 
       - name: Load release key
         env:
@@ -57,6 +109,9 @@ jobs:
             echo "::warning::R8 found missing classes (ignored). Rules it suggests:"
             cat "$m"
           fi
+
+      - name: Check that native libraries carry no debug info
+        run: bash tools/ci/check-strip.sh "Multi-App-1.0.${VERSION_CODE}.apk"
 
       - name: Check 16 KB page alignment
         run: bash tools/ci/check16k.sh "Multi-App-1.0.${VERSION_CODE}.apk"
@@ -102,6 +157,7 @@ jobs:
           path: Multi-App-*.apk
 
   smoke:
+    needs: opencv
     # Installs an x86_64 build of the same R8 release config on an emulator and opens every tile.
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -114,6 +170,31 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.11.1"
+
+      - name: Use the runner's NDK (lets the build strip debug info from native libraries)
+        run: |
+          ndk="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          v=$(sed -n 's/^Pkg.Revision *= *//p' "$ndk/source.properties")
+          echo "NDK $v at $ndk"
+          echo "ORG_GRADLE_PROJECT_ndkVer=$v" >> "$GITHUB_ENV"
+          echo "NDK_DIR=$ndk" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: opencv-sdk
+          path: opencv-sdk
+      - name: Use the small OpenCV
+        run: |
+          # OpenCV's optional Kotlin helpers (MatAt.kt …) crash this Kotlin compiler and aren't used
+          find opencv-sdk/java/src -name '*.kt' -print -delete
+          # its camera preview widgets need OpenCV's own resources; the app uses CameraX instead
+          find opencv-sdk/java/src/org/opencv/android \( -name '*Camera*.java' -o -name 'FpsMeter.java' \) -print -delete
+          # OpenCV is built against the shared C++ runtime; ship it next to it
+          for abi in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
+            d="opencv-sdk/native/libs/${abi%%:*}"; [ -d "$d" ] || continue
+            cp -v "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/${abi##*:}/libc++_shared.so" "$d/"
+          done
+          echo "OPENCV_SDK=$GITHUB_WORKSPACE/opencv-sdk" >> "$GITHUB_ENV"
 
       - name: Enable KVM
         run: |
