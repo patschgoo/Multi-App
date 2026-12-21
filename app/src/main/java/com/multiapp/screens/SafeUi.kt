@@ -103,14 +103,17 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
     var pendingPaths by remember { mutableStateOf<List<String>>(emptyList()) }
+    // copies made for the Tresor (shared into Multi-App, scans, own camera): no „Originale löschen“, removed after import
+    var pendingCopies by remember { mutableStateOf<List<String>>(emptyList()) }
 
     LaunchedEffect(handover) {
         val h = handover ?: return@LaunchedEffect
         onHandled()
         if (h.startsWith("add:")) pendingPaths = h.removePrefix("add:").split('\n').filter { it.isNotBlank() }
+        if (h.startsWith("addcopy:")) pendingCopies = h.removePrefix("addcopy:").split('\n').filter { it.isNotBlank() }
     }
 
-    suspend fun importAll(sources: List<Pair<Uri?, File?>>) {
+    suspend fun importAll(sources: List<Pair<Uri?, File?>>, copies: Boolean = false) {
         busy = "Wird verschlüsselt …"
         val added = mutableListOf<Safe.Item>()
         val wentIn = mutableListOf<Triple<Uri?, File?, Safe.Item>>()
@@ -133,8 +136,13 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         withContext(Dispatchers.IO) { runCatching { Safe.commit(ctx) } }
         busy = null
         if (failed > 0) toast(ctx, "${anz(failed, "Datei")} konnten nicht übernommen werden")
+        if (copies) {
+            // only cache copies: they go now, nothing outside the Tresor is left
+            withContext(Dispatchers.IO) { sources.forEach { (_, f) -> f?.let { runCatching { it.delete(); it.parentFile?.takeIf { d -> d.list().isNullOrEmpty() }?.delete() } } } }
+            if (added.isNotEmpty()) toast(ctx, "${anz(added.size, "Datei")} im Tresor")
+        }
         // only offer deleting the originals that really are in the safe now
-        if (wentIn.isNotEmpty()) askDeleteOriginals = wentIn
+        else if (wentIn.isNotEmpty()) askDeleteOriginals = wentIn
     }
 
     // own choosers: photos and videos like the Galerie, other files like Dateien; the original file is kept as a file
@@ -199,6 +207,39 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
             pendingPaths = emptyList()
             importAll(l.map { null to it })
         }
+    }
+    LaunchedEffect(Safe.open, pendingCopies) {
+        if (Safe.open && pendingCopies.isNotEmpty()) {
+            val cache = ctx.cacheDir.canonicalPath + "/"
+            // only copies Multi-App made in its own cache
+            val l = pendingCopies.map { File(it) }.filter { it.isFile && it.canonicalPath.startsWith(cache) }
+            pendingCopies = emptyList()
+            importAll(l.map { null to it }, copies = true)
+        }
+    }
+    // picked together 13A: „Foto aufnehmen“ and „Dokument scannen“ right inside the Tresor
+    var cameraFile by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val f = cameraFile?.let { File(it) }
+        cameraFile = null
+        if (f != null) {
+            if (!ok || f.length() == 0L) f.delete()
+            else scope.launch {
+                val named = File(f.parentFile, "Foto ${java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.GERMANY).format(java.util.Date())}.jpg")
+                val src = if (f.renameTo(named)) named else f
+                if (Safe.open) importAll(listOf(null to src), copies = true) else pendingCopies = listOf(src.absolutePath)
+            }
+        }
+    }
+    fun takePhoto() {
+        val (f, uri) = com.multiapp.data.NotePhotos.cameraTarget(ctx)
+        cameraFile = f.absolutePath
+        runCatching { camera.launch(uri) }.onFailure { cameraFile = null; f.delete(); toast(ctx, "Keine Kamera-App gefunden") }
+    }
+    var scanning by remember { mutableStateOf(false) }
+    if (scanning && Safe.open) {
+        ScanScreen(onClose = { scanning = false }, toSafe = { files -> scanning = false; scope.launch { importAll(files.map { null to it }, copies = true) } }) { scanning = false }
+        return
     }
 
     val hasBin = Safe.items.any { it.inBin }
@@ -269,6 +310,8 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         if (Safe.open && selected.isEmpty() && busy == null)
             com.multiapp.ui.AddFabMenu("Hinzufügen", listOf(
                 com.multiapp.ui.AddKind(Icons.Rounded.FolderOpen, "Andere Dateien") { pickFiles() },
+                com.multiapp.ui.AddKind(Icons.Rounded.DocumentScanner, "Dokument scannen") { scanning = true },
+                com.multiapp.ui.AddKind(Icons.Rounded.PhotoCamera, "Foto aufnehmen") { takePhoto() },
                 com.multiapp.ui.AddKind(Icons.Rounded.PhotoLibrary, "Fotos und Videos") { pickMedia() }), addMenu, { addMenu = it })
     }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {

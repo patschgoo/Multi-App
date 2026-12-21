@@ -7,6 +7,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
@@ -244,6 +245,7 @@ fun GalleryScreen(
     var viewer by remember { mutableStateOf<Pair<List<Media>, Int>?>(null) }
     var editing by remember { mutableStateOf<Media?>(null) }
     var moveTo by remember { mutableStateOf<List<java.io.File>?>(null) }
+    var readText by remember { mutableStateOf<Media?>(null) }
     var copyTo by remember { mutableStateOf<List<java.io.File>?>(null) }
     var renaming by remember { mutableStateOf<java.io.File?>(null) }
     var renamingAlbum by remember { mutableStateOf<java.io.File?>(null) }
@@ -386,6 +388,8 @@ fun GalleryScreen(
                             else toast(ctx, "Collage konnte nicht erstellt werden")
                         }
                     },
+                    // picked together 3A: the text in one photo or screenshot
+                    com.multiapp.ui.SelAction(Icons.Rounded.TextFields, "Text lesen", enabled = selected.size == 1 && photos == 1, key = "ocr") { readText = selected[0] },
                     com.multiapp.ui.SelAction(Icons.Rounded.PictureAsPdf, "Als PDF", enabled = vids == 0 && photos > 0, key = "pdf") {
                         scope.launch {
                             toast(ctx, "PDF wird vorbereitet")
@@ -558,10 +562,12 @@ fun GalleryScreen(
         }
     }
 
+    readText?.let { m -> PhotoTextSheet({ Gallery.decode(ctx, m.uri, 2400) }, nav) { readText = null; sel = emptySet() } }
     viewer?.let { (list, start) ->
         GalleryViewer(list, start,
             onEdit = { m -> editing = m },
             onTrash = { m -> viewerAsk = m },
+            nav = nav,
         ) { viewer = null }
         viewerAsk?.let { m ->
             com.multiapp.ui.TrashAskDialog(1, { viewerAsk = null }) {

@@ -109,17 +109,20 @@ fun IcsImportDialog(events: List<IcsEvent>, onOfflineImported: () -> Unit = {}, 
 /** Paste or share a list; one task per line. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun TaskImportDialog(initial: String, defaultList: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+fun TaskImportDialog(initial: String, defaultList: String, dates: Boolean = false, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     val ctx = LocalContext.current
     var text by remember { mutableStateOf(initial) }
     var list by remember { mutableStateOf(defaultList) }
     val items = Importers.parseTasks(text)
+    // from a note or a photo (picked together 2A): „morgen“, „am 3.2.“ in a line become its due date
+    val dated = if (dates) remember(text, list) { com.multiapp.data.Convert.tasksFromLines(text, list) } else emptyList()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Aufgaben importieren") },
+        title = { Text(if (dates) "Als Aufgaben" else "Aufgaben importieren") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Eine Aufgabe pro Zeile. Aufzählungszeichen werden entfernt, „[x]“ zählt als erledigt. In Microsoft To Do: Liste öffnen › Teilen › als Text kopieren.",
+                Text(if (dates) "Eine Aufgabe pro Zeile. Ein Datum in der Zeile („morgen“, „am 3.2.“) wird das Fälligkeitsdatum." + dated.count { it.due != null }.let { n -> if (n > 0) " Mit Datum: $n." else "" }
+                    else "Eine Aufgabe pro Zeile. Aufzählungszeichen werden entfernt, „[x]“ zählt als erledigt. In Microsoft To Do: Liste öffnen › Teilen › als Text kopieren.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 260.dp), placeholder = { Text("Milch kaufen\nZahnarzt anrufen\n…") })
                 Text("In Liste", style = MaterialTheme.typography.titleSmall)
@@ -132,7 +135,11 @@ fun TaskImportDialog(initial: String, defaultList: String, onDismiss: () -> Unit
         },
         confirmButton = {
             TextButton(enabled = items.isNotEmpty(), onClick = {
-                val n = Importers.addTasks(items, list)
+                val n = if (dates) {
+                    dated.forEach { Store.tasks.add(it) }
+                    if (list != Task.DEFAULT_LIST && list !in Store.taskLists) Store.taskLists.add(list)
+                    Store.save(); dated.size
+                } else Importers.addTasks(items, list)
                 toast(ctx, "${anz(n, "Aufgabe")} importiert")
                 onDone(list)
             }) { Text(if (items.isEmpty()) "Importieren" else "${items.size} importieren") }

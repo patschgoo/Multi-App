@@ -254,6 +254,9 @@ object Help {
             "Notizen und Checklisten" to "Plus-Knopf {add}: Notiz, Checkliste, aus Vorlage oder Foto-Notiz. Mit Farben, Ordnern, Fotos und Anheften. Alles speichert sich automatisch. Das Suchfeld steht immer oben.",
             "Werkzeuge" to "In einer Notiz unten: Farbe, Erinnern, Anheften, Sperren und Teilen. Oben Rückgängig, Wiederholen und {more} für Ordner, Vorlage, Versionen und Löschen.",
             "Fotos" to "In einer Notiz {more} › „Foto aufnehmen“ oder „Foto aus Galerie“, auch mehrere. Antippen zeigt das Foto groß (mit zwei Fingern zoomen), dort lässt es sich auch entfernen.",
+            "Umwandeln" to "In einer Notiz {more} › „Als Aufgaben …“ (jede Zeile eine Aufgabe, ein Datum wie „morgen“ wird das Fälligkeitsdatum) oder „Als Termin“. In einer Aufgabe oben „Im Kalender einplanen“, bei einem Termin {more} › „Besprechungsnotiz“, im Rechner eine Rechnung lange drücken › „In Notiz“.",
+            "QR-Etikett" to "In einer Notiz {more} › „Als QR-Etikett“: drucken oder teilen und auf eine Kiste oder einen Ordner kleben. Der QR-Scanner von Multi-App öffnet dann genau diese Notiz.",
+            "Aus anderen Apps" to "In einer anderen App Fotos oder Dateien teilen › „Multi-App“: In Notiz, In den Tresor, In Dateien speichern, An Aufgabe anhängen, bei Fotos auch Als PDF und Wie Scan verbessern.",
             "Sperren" to "Einzelne Notizen mit Passwort sperren. Titel, Text, Fotos und Sprachmemo werden dann mit AES-256 verschlüsselt; in der Liste steht nur „Gesperrte Notiz“.",
             "Vorlagen" to "Packliste, Einkauf, Umzug, Besprechung, Wochenplan, Rezept und eigene Vorlagen aus jeder Notiz. Eine eigene Vorlage lange drücken: Löschen (mit Rückgängig).",
             "Rückgängig und Versionen" to "Beim Schreiben rückgängig und wiederholen. Frühere Versionen einer Notiz wiederherstellen.",
@@ -401,6 +404,7 @@ object Help {
         )),
         HelpTopic("tresor", "Tresor", "Verschlüsselte Fotos und Dateien", listOf(
             "Suchen" to "Im offenen Tresor oben {search} tippen und einen Namen eingeben.",
+            "Foto und Scan im Tresor" to "Im offenen Tresor „Hinzufügen“ › „Foto aufnehmen“ oder „Dokument scannen“: das Bild geht gleich verschlüsselt hinein, außerhalb bleibt nichts. Auch im Scanner unter „Weiter“ gibt es „In den Tresor“.",
             "Einrichten" to "Beim ersten Öffnen ein Tresor-Passwort festlegen. Wer es vergisst, kommt nicht mehr an die Dateien; es gibt keine Hintertür.",
             "Hineinlegen" to "„Hinzufügen“ oder in Dateien lange tippen › {more} › „In den Tresor“. Danach fragt die App, ob die Originale gelöscht werden sollen, damit sie nicht mehr in der Galerie stehen (nur die, die wirklich im Tresor sind). Sie kommen nicht in den normalen Papierkorb, sondern 30 Tage verschlüsselt unter dem Chip „Gelöscht“ im Tresor; dort wählen und „Wiederherstellen“ legt sie an ihren alten Platz (oder nach Download/Multi-App).",
             "Verschlüsselung" to "AES-256, auch Dateinamen und Vorschaubilder. Ohne Passwort kann niemand die Dateien öffnen, auch nicht über einen PC.",
@@ -451,6 +455,7 @@ object Help {
         )),
         HelpTopic("galerie", "Galerie", "Fotos, Alben, Videos, Bearbeiten und Papierkorb", listOf(
             "Suchen" to "Oben {search} tippen: findet Fotos und Videos nach Dateiname oder Album.",
+            "Text im Foto" to "Im Foto unten „Text“ (oder ein Foto oder einen Screenshot wählen › „Text lesen“): der Text wird auf dem Handy gelesen, ohne Internet. Eine Zeile antippen kopiert sie; darunter Alles kopieren, Als Notiz, Als Aufgabe und Als Termin.",
             "Fotos" to "Alle Fotos und Videos nach Tagen, neueste oben. Filter in einer Zeile: Alle, Fotos, Videos, Favoriten, Screenshots. Bei „Screenshots“ wird die Zeile zu App-Chips (WhatsApp, Instagram …); der Chip „← Screenshots“ oder Zurück bringt die normalen Chips wieder. Über {more} größere oder kleinere Vorschau.",
             "Alben" to "Jeder Ordner mit Fotos, die Kamera zuerst; SD-Karte und USB-Stick sind markiert. Sortieren nach Datum, Name, Größe oder Anzahl. Oben Favoriten, Große Dateien und Papierkorb.",
             "Alben umbenennen" to "Im Album {more} › „Album umbenennen“ oder in Alben lange auf ein Album tippen › „Umbenennen“. Benennt den Ordner um; Favoriten und ausgeblendete Ordner bleiben erhalten. Einzelne Fotos benennst du über die Auswahl um, die Endung ist dabei geschützt.",

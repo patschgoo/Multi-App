@@ -1,5 +1,8 @@
 package com.multiapp
 
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -236,6 +239,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         }
                     }
                     if (!lockShown) com.multiapp.data.QrScanner.result?.let { com.multiapp.screens.QrResultDialog(it, n) }
+                    // photos and files shared into Multi-App: where they go (picked together 1A)
+                    if (!lockShown) com.multiapp.screens.ShareInHost(n)
+                    if (!lockShown && com.multiapp.data.ShareIn.busy) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        androidx.compose.material3.CircularProgressIndicator()
+                    }
+                    // „Wie Scan verbessern“ for shared photos: the scanner with them as pages, over every screen
+                    com.multiapp.screens.ScanPhotos.files?.let { fs ->
+                        if (!lockShown) com.multiapp.screens.ScanScreen(onClose = { com.multiapp.screens.ScanPhotos.files = null }, photos = fs) { f ->
+                            com.multiapp.screens.ScanPhotos.files = null
+                            f?.let { n.jump(Mod.DATEIEN, "open:" + it.path) }
+                        }
+                    }
                     // own choosers for photos, videos and files, over every screen (also over sheets and dialogs)
                     if (!lockShown) com.multiapp.screens.PickerHost()
                     if (lockShown)
@@ -320,6 +335,22 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         handle(intent)
     }
 
+    /** Copies shared photos and files into the cache (background), then shows the sheet with the targets. */
+    private fun receiveShared(i: android.content.Intent, uris: List<android.net.Uri>) {
+        val text = i.getStringExtra(android.content.Intent.EXTRA_TEXT)?.trim().orEmpty()
+        val share = com.multiapp.data.ShareIn
+        share.busy = true
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val (got, failed) = runCatching { share.receive(this@MainActivity, uris) }.getOrDefault(emptyList<com.multiapp.data.ShareIn.Item>() to uris.size)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                share.busy = false
+                if (failed > 0) com.multiapp.ui.toast(this@MainActivity,
+                    if (got.isEmpty()) "Das Geteilte konnte nicht gelesen werden" else "${com.multiapp.ui.anz(failed, "Datei")} konnten nicht gelesen werden")
+                if (got.isNotEmpty()) { share.text = text; share.items = got }
+            }
+        }
+    }
+
     /** Intents that arrived while the lock covered their target; [handle]d again after unlocking. */
     private val waiting = mutableListOf<android.content.Intent>()
 
@@ -330,7 +361,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val open = i.getStringExtra("open")
         val forNotes = open == Mod.NOTIZEN.name ||
             (i.action == android.content.Intent.ACTION_SEND && i.component?.className.orEmpty().endsWith("ShareAsNote"))
-        val acts = i.action == android.content.Intent.ACTION_SEND || i.action == android.content.Intent.ACTION_VIEW || i.action == android.content.Intent.ACTION_INSERT
+        val acts = i.action == android.content.Intent.ACTION_SEND || i.action == android.content.Intent.ACTION_SEND_MULTIPLE ||
+            i.action == android.content.Intent.ACTION_VIEW || i.action == android.content.Intent.ACTION_INSERT
         if ((open != null || acts) && AppLock.blocks(notes = forNotes)) {
             if (waiting.size >= 5) waiting.removeAt(0)
             waiting += i
@@ -344,10 +376,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             Mod.entries.firstOrNull { it.name == name }?.let { nav.open(it, com.multiapp.data.OwnIntents.allowedAction(i.getStringExtra("action"), own)) }
         }
         when (i.action) {
-            android.content.Intent.ACTION_SEND -> {
+            android.content.Intent.ACTION_SEND, android.content.Intent.ACTION_SEND_MULTIPLE -> {
+                val cls = i.component?.className.orEmpty()
+                // photos and files (picked together 1A): copied in, then the „Multi-App“ sheet asks where they go
+                val streams = if (cls.endsWith("ShareFiles") || i.action == android.content.Intent.ACTION_SEND_MULTIPLE) com.multiapp.data.ShareIn.uris(i) else emptyList()
+                if (streams.isNotEmpty()) { receiveShared(i, streams); return }
                 val text = i.getStringExtra(android.content.Intent.EXTRA_TEXT)?.trim().orEmpty()
                 if (text.isEmpty()) return
-                val cls = i.component?.className.orEmpty()
+                if (cls.endsWith("ShareFiles")) { nav.open(Mod.NOTIZEN, "text:$text"); return }
                 when {
                     cls.endsWith("ShareAsNote") -> nav.open(Mod.NOTIZEN, "text:$text")
                     cls.endsWith("ShareAsEvent") -> {

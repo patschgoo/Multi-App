@@ -6,6 +6,9 @@ import com.multiapp.ui.anz
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.AddTask
+import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.TextFields
 
 import androidx.compose.ui.draw.scale
@@ -619,6 +622,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
     var findReplace by remember { mutableStateOf(false) }
     var fontDlg by remember { mutableStateOf(false) }
     var saveFile by remember { mutableStateOf(false) }
+    var qrLabel by remember { mutableStateOf(false) }
     val alive = remember(n.id) { java.util.concurrent.atomic.AtomicBoolean(true) }
     val photoScope = rememberCoroutineScope()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -666,6 +670,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
     if (findReplace) FindReplaceDialog(body, onDismiss = { findReplace = false }) { body = it; findReplace = false }
     if (fontDlg) NoteFontDialog(n.font, n.textSize, onDismiss = { fontDlg = false }) { f, sz -> fontDlg = false; put(current().copy(font = f, textSize = sz)) }
     if (saveFile) SaveNotesAsFile(listOf(current())) { saveFile = false }
+    if (qrLabel) NoteQrLabel(current()) { qrLabel = false }
 
     // more photos: camera (full size) or gallery; on a locked note they are encrypted right after (NoteVault.seal)
     fun addPhotos(paths: List<String>) {
@@ -748,6 +753,20 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, text = { Text("In Ordner verschieben") }, onClick = { menu = false; folderDlg = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TextFields, null) }, text = { Text("Schrift …") }, onClick = { menu = false; fontDlg = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.SaveAlt, null) }, text = { Text("Als Datei speichern") }, onClick = { menu = false; save(); saveFile = true })
+                        // picked together 2A: one thing into another; the note stays as it is
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.AddTask, null) }, text = { Text("Als Aufgaben …") }, onClick = {
+                            menu = false; save()
+                            val c = current()
+                            val lines = if (c.checklist) c.items.filter { it.title.isNotBlank() }.joinToString("\n") { (if (it.done) "[x] " else "") + it.title } else c.body
+                            if (lines.isBlank()) toast(ctx, "Die Notiz hat keinen Text") else nav.jump(Mod.AUFGABEN, "convert:" + lines)
+                        })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.EventAvailable, null) }, text = { Text("Als Termin") }, onClick = {
+                            menu = false; save()
+                            com.multiapp.data.EventDraft.pending = com.multiapp.data.Convert.eventFromNote(current())
+                            nav.jump(Mod.KALENDER, "draft")
+                        })
+                        // picked together 21A: a printable label; Multi-App's own QR scanner opens this note
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.QrCode2, null) }, text = { Text("Als QR-Etikett") }, onClick = { menu = false; save(); qrLabel = true })
                         DropdownMenuItem(leadingIcon = { Icon(if (n.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive, null) },
                             text = { Text(if (n.archived) "Aus dem Archiv holen" else "Archivieren") }, onClick = {
                                 menu = false
