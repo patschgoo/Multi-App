@@ -7,7 +7,7 @@ set -euo pipefail
 out="$(realpath -m "$1")"; ver=4.10.0
 src="$RUNNER_TEMP/opencv-$ver"
 if [ ! -d "$src" ]; then
-  curl -sSL "https://github.com/opencv/opencv/archive/refs/tags/$ver.tar.gz" | tar xz -C "$RUNNER_TEMP"
+  git clone -q --depth 1 --branch "$ver" https://github.com/opencv/opencv.git "$src"
 fi
 mkdir -p "$out"
 python3 "$src/platforms/android/build_sdk.py" "$out" "$src" \
