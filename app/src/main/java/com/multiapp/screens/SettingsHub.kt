@@ -73,8 +73,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onGloballyPositioned
+import kotlinx.coroutines.launch
 import com.multiapp.data.AppLock
 import com.multiapp.data.Help
+import com.multiapp.data.SettingsTerms
 import com.multiapp.data.Setup
 import com.multiapp.data.Store
 import com.multiapp.data.Updater
@@ -87,35 +90,46 @@ import com.multiapp.ui.StyleSymbol
 import com.multiapp.ui.gap
 import com.multiapp.ui.tileBack
 import com.multiapp.ui.tileShape
+import com.multiapp.ui.tint
 import androidx.compose.material.icons.rounded.SearchOff
 
 /**
  * One group of settings: an entry on the overview with its current state, and its own page.
- * [terms] are the names of the settings inside, for the search field.
+ * [terms] are the names of the settings inside, for the search field (kept in [SettingsTerms]).
+ * [mod]: the area the group belongs to; it then shows in that area's start-tile colour (look 5A), else in its [own] colour.
+ * [jumps]: chips on top of a long page that jump to its parts (look 13C): chip label to the part's Section title.
  */
 private class SetGroup(
-    val key: String, val title: String, val icon: ImageVector, val color: Color, val help: String,
+    val key: String, val title: String, val icon: ImageVector, private val own: Color, val help: String,
     val terms: List<String>, val summary: @Composable () -> String, val content: @Composable () -> Unit,
-)
+    val mod: com.multiapp.ui.Mod? = null, val jumps: List<Pair<String, String>> = emptyList(),
+) {
+    /** Colour on the overview: Aussehen › „Farben in Einstellungen“ „Wie die Bereiche“ (also own tile colours) or „Einheitlich“. */
+    val color: Color get() = when {
+        Store.prefs.setColors == 1 -> SAME_COLOR
+        mod != null -> mod.tint()
+        else -> own
+    }
+}
+
+/** The one neutral colour of all groups with „Farben in Einstellungen: Einheitlich“ (look 5B). */
+private val SAME_COLOR = Color(0xFF4A4F6B)
 
 private fun onOff(b: Boolean) = if (b) "an" else "aus"
 
 private val groups: List<SetGroup> = listOf(
-    SetGroup("look", "Aussehen und Designs", Icons.Rounded.Palette, Color(0xFF6A3FB5), "einstellungen",
-        listOf("Design", "Hell", "Dunkel", "Tiefschwarz", "Akzentfarbe", "Eigene Farbe", "Farben vom Hintergrundbild", "Farbstil", "Durchsichtig",
-            "Farbverlauf", "Ecken", "Schrift", "Textgröße", "Designs", "Design teilen", "App-Symbol",
-            "Kachel-Stil", "Kacheln", "Ruhig", "Bunt", "Kompakt", "Klassisch", "Luftig", "Akzent", "Live", "Leicht", "Raster", "Anordnung"),
+    SetGroup("look", "Aussehen und Designs", Icons.Rounded.Palette, Color(0xFF6B5B95), "einstellungen",
+        SettingsTerms.of("look"),
         summary = {
             val s = Store.settings
             listOf(listOf("System", "Hell", "Dunkel")[s.themeMode.coerceIn(0, 2)],
                 com.multiapp.ui.Accents.getOrNull(s.accent)?.first ?: "Eigene Farbe",
                 if (s.black) "Tiefschwarz" else null, "Kacheln: " + com.multiapp.data.TileStyle.current.shownName).filterNotNull().joinToString(" · ")
         },
-        content = { Section("Kachel-Stil") { TileStyleSection() }; Section("Aussehen") { LookSection() }; Section("Designs") { DesignsSection() }; Section("App-Symbol") { IconSection() } }),
-    SetGroup("start", "Startseite", Icons.Rounded.Home, Color(0xFF3755C3), "start",
-        listOf("Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown", "Plus-Menü", "Plus", "Schnell anlegen",
-            "Gewohnheiten auf der Heute-Karte", "Nächster Wecker", "Geburtstage", "Tipps",
-            "Kurzbefehle", "App-Symbol gedrückt halten", "Schnelleinstellungen", "Textmenü", "Ausrechnen", "Als Aufgabe", "In Notiz"),
+        content = { Section("Kachel-Stil") { TileStyleSection() }; Section("Aussehen") { LookSection() }; Section("Designs") { DesignsSection() }; Section("App-Symbol") { IconSection() } },
+        jumps = listOf("Kachel-Stil" to "Kachel-Stil", "Farben" to "Aussehen", "Designs" to "Designs", "Symbol" to "App-Symbol")),
+    SetGroup("start", "Startseite", Icons.Rounded.Home, Color(0xFF4A6491), "start",
+        SettingsTerms.of("start"),
         summary = { "Heute-Karte ${onOff(Store.settings.showCard)} · ${com.multiapp.ui.Mod.entries.size - Store.settings.hiddenTiles.size} Kacheln" },
         content = {
             Section("Startseite") { CustomizeContent(scroll = false) }; Section("Plus-Menü") { PlusMenuEditor() }
@@ -123,8 +137,7 @@ private val groups: List<SetGroup> = listOf(
             Section("Kurzbefehle am App-Symbol") { IconShortcutsEditor() }; Section("Im Textmenü anderer Apps") { TextMenuSection() }
         }),
     SetGroup("cal", "Kalender und Feiertage", Icons.Rounded.CalendarMonth, Color(0xFF3755C3), "kalender",
-        listOf("Handy-Kalender verbinden", "Nur in Multi-App", "Feiertage", "Land", "Region", "Kalenderwoche", "KW", "Wochenstart", "Schulferien", "Zeiträume", "Erinnerung für Termine", "Wochenenden", "Termine im Monat",
-            "Kalender abonnieren", "Abo", "Link", "webcal", "ics", "DAVx5", "CalDAV", "Nextcloud"),
+        SettingsTerms.of("cal"), mod = com.multiapp.ui.Mod.KALENDER,
         summary = {
             val p = Store.prefs
             listOf(p.holRegion.ifBlank { p.holCountry }.ifBlank { "Keine Feiertage" }, "KW ${onOff(p.showKw)}").joinToString(" · ")
@@ -132,72 +145,64 @@ private val groups: List<SetGroup> = listOf(
         content = { Section("Kalender") { CalendarPrefs() }; Section("Abonnierte Kalender") { CalSubsSection() } }),
     // re-check 17A: the Uhr settings, also here so the search finds them
     SetGroup("clock", "Uhr", Icons.Rounded.Alarm, Color(0xFF3755C3), "uhr",
-        listOf("Wecker", "Wecker-Ansicht", "Schlummern", "Verstummt", "Lautstärketasten", "Hinweis vor dem Wecker", "Timer", "Timer-Ton", "Timer vibrieren",
-            "Timer-Vorlagen", "Vorlagen", "Eier", "Fokus", "Bist du wach?", "Wach-Aufgabe", "Rechenaufgabe", "Schütteln", "Analoge Uhr", "Sekunden", "Heimatzeit", "Weltuhr", "Zeitzone"),
+        SettingsTerms.of("clock"), mod = com.multiapp.ui.Mod.UHR,
         summary = { "Wecker, Timer und Weltuhr" },
         content = { Section("Uhr") { ClockSettingsContent() } }),
     SetGroup("tasks", "Aufgaben und Notizen", Icons.Rounded.TaskAlt, Color(0xFF2E7D5B), "aufgaben",
-        listOf("Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Erledigte Aufgaben löschen", "Wischen", "Papierkorb für Notizen", "Versionen", "Notizen-Ansicht", "Vorschau", "Sortierung",
-            "Formatierung", "Markdown", "Fett", "Überschrift", "Volle Formatierung", "Text in Fotos lesen", "Texterkennung",
-            "Schlagwörter", "Schlummern", "Priorität"),
+        SettingsTerms.of("tasks"), mod = com.multiapp.ui.Mod.AUFGABEN,
         summary = { "Datum im Titel ${onOff(Store.prefs.dateParse != 0)} · Versionen ${onOff(Store.prefs.noteVersions)}" },
         content = { Section("Aufgaben") { TasksPrefs() }; Section("Notizen") { NotesPrefs() } }),
     SetGroup("files", "Dateien", Icons.Rounded.Folder, Color(0xFFD9622B), "dateien",
-        listOf("Übersicht anpassen", "Anordnen", "Ausblenden", "Kacheln pro Reihe", "Speicher kompakt", "Zuletzt", "Versteckte Dateien", "Raster", "Sortieren", "Papierkorb", "Kopieren", "Passwörter", "Schlüssel", "Sensible Dateien", "Vorschau", "Groß", "Blöcke", "Papierkorb als Raster", "Screenshots", "Aufräumen", "Tabs", "In Tab kopieren", "Leere Ordner", "WhatsApp-Medien", "Alte Downloads", "Unbenutzte Apps",
-            "Scanner", "Scannen", "Seitengröße", "Papier", "A4", "Letter", "Start-Filter", "Startmodus", "Buch", "Ausweis", "Whiteboard", "Visitenkarte", "Kontakt", "Speicherort"),
+        SettingsTerms.of("files"), mod = com.multiapp.ui.Mod.DATEIEN,
         summary = { "${if (Store.settings.fileGrid) "Raster" else "Liste"} · versteckte Dateien ${onOff(Store.settings.showHidden)}" },
         content = { Section("Dateien") { FilesPrefs() }; Section("Scanner") { ScannerPrefs() } }),
     // re-check 17A: the Galerie settings, also here so the search finds them
     SetGroup("gallery", "Galerie", Icons.Rounded.PhotoLibrary, Color(0xFFD9622B), "galerie",
-        listOf("Galerie", "Beim Öffnen zeigen", "Videos als Reihe", "Betrachter", "Fotostreifen", "Positionslinie", "Vor 1 Jahr", "Erinnerungen",
-            "Ähnliche Fotos", "Unscharfe Fotos", "Orte", "Text in Fotos", "Personen", "Tiere", "Dinge", "Gleiche Person", "Gesichter", "Entdecken",
-            "Standard-Galerie", "Medien verwalten"),
+        SettingsTerms.of("gallery"), mod = com.multiapp.ui.Mod.GALERIE,
         summary = { "Fotos, Betrachter und Suche" },
         content = { Section("Galerie") { GallerySettingsContent() } }),
     SetGroup("library", "Bibliothek", Icons.Rounded.AutoStories, Color(0xFF8E5BD0), "bibliothek",
-        listOf("Titelbilder", "Cover", "Comics", "Manga", "Webtoons", "Bücher", "Bilder der Kapitel", "Bild aus dem Buch", "Online suchen", "AniList", "MangaDex", "Open Library", "Dokumente", "PDF", "Dokumente unter Alle", "Weiterlesen", "Ausgeblendet", "Lesemodus"),
+        SettingsTerms.of("library"), mod = com.multiapp.ui.Mod.BIBLIOTHEK,
         summary = { val p = Store.prefs; listOf(if (p.chapterPic == 0) "Bestes Bild" else "Erste echte Seite", "online ${onOff(p.coverWeb)}", "Dokumente ${onOff(com.multiapp.data.Library.user.docs)}").joinToString(" · ") },
         content = { Section("Titelbilder und Dokumente") { LibraryPrefs() } }),
     SetGroup("calc", "Rechner", Icons.Rounded.Calculate, Color(0xFF00796B), "rechner",
-        listOf("Tastenform", "Tastenton", "Vibration", "Dezimalzeichen", "Nachkommastellen", "Brüche", "a/b", "Programmierer", "HEX", "Binär", "Hexadezimal"),
+        SettingsTerms.of("calc"), mod = com.multiapp.ui.Mod.RECHNER,
         summary = { "Tasten, Ton und Nachkommastellen" },
         content = { Section("Rechner") { CalcPrefs() } }),
     SetGroup("tools", "Werkzeuge", Icons.Rounded.Handyman, Color(0xFFC2185B), "werkzeuge",
-        listOf("Werkzeuge anpassen", "Karten", "Ausblenden", "Reihenfolge", "PDF", "Bilder", "Videos", "Text", "QR erstellen", "Messen", "Lautstärke"),
+        SettingsTerms.of("tools"), mod = com.multiapp.ui.Mod.WERKZEUGE,
         summary = { val n = Store.prefs.toolsHidden.size; "${ToolPart.entries.size - n} Karten" + if (n > 0) " · $n ausgeblendet" else "" },
         content = { Section("Werkzeuge") { ToolsLayoutPref(); ByUseSwitch(com.multiapp.data.ByUse.TOOLS, onText = "Meistgenutzte Karten oben."); Spacer(Modifier.height(8.dp)); ToolListLookPicker() } }),
-    SetGroup("feel", "Bedienung", Icons.Rounded.TouchApp, Color(0xFFC2185B), "einstellungen",
-        listOf("Animationen", "Vibration", "Wischen zwischen Bereichen", "Konfetti", "Zurück", "Zurück-Geste", "Reiter", "Tabs",
-            "Nach Nutzung sortieren", "Meistgenutzt", "Anheften", "Umrechner", "Werkzeuge", "Vorlagen", "Kacheln", "Plus-Menü"),
+    SetGroup("feel", "Bedienung", Icons.Rounded.TouchApp, Color(0xFF5F6368), "einstellungen",
+        SettingsTerms.of("feel"),
         summary = { "Animationen, Vibration und Wischen" },
         content = { Section("Bedienung") { FeelSection() }; Section("Nach Nutzung sortieren") { ByUseSection() } }),
-    SetGroup("voice", "Sprache und Vorlesen", Icons.Rounded.RecordVoiceOver, Color(0xFF7B1FA2), "sprache",
-        voiceTerms, summary = { voiceSummary() }, content = { VoiceSettings() }),
-    SetGroup("widgets", "Widgets und Schnelleinstellungen", Icons.Rounded.Widgets, Color(0xFFB08A00), "widgets",
-        listOf("Widgets", "Deckkraft", "Kacheln im Schnellmenü", "Schnelleinstellungen", "Neue Notiz", "QR-Code",
-            "Aufgabenliste", "Termine-Widget", "Monat", "Woche", "Gewohnheiten-Widget", "Musik-Widget", "Android Auto", "Auto", "Notiz anheften", "Statusleiste"),
+    SetGroup("voice", "Sprache und Vorlesen", Icons.Rounded.RecordVoiceOver, Color(0xFF7E5A8C), "sprache",
+        SettingsTerms.of("voice"), summary = { voiceSummary() }, content = { VoiceSettings() }),
+    SetGroup("widgets", "Widgets und Schnelleinstellungen", Icons.Rounded.Widgets, Color(0xFF8A7A3E), "widgets",
+        SettingsTerms.of("widgets"),
         summary = { "Aussehen der Widgets · 5 Schnell-Kacheln" },
         content = { Section("Widgets") { WidgetLookSection() }; Section("Schnelleinstellungen") { QuickTilesSection() } }),
-    SetGroup("lock", "Sperre und Berechtigungen", Icons.Rounded.Lock, Color(0xFFC62828), "einstellungen",
-        listOf("Sperre", "Fingerabdruck", "Passwort", "Berechtigungen", "Kalender-Zugriff", "Kontakte", "Alle Dateien", "Benachrichtigungen",
-            "Datenschutz", "Bildschirmfoto", "Screenshot", "Letzte Apps", "Tresor", "Zugangsdaten", "Passwort-Generator", "Bestätigungscodes", "2FA", "Autofill"),
+    SetGroup("lock", "Sperre und Berechtigungen", Icons.Rounded.Lock, Color(0xFFA04A4A), "einstellungen",
+        SettingsTerms.of("lock"),
         summary = { "Sperre: ${AppLock.scope.label}" },
         content = { Section("Sperre") { LockSection() }; Section("Datenschutz") { PrivacySection() }; Section("Berechtigungen") { PermissionsContent() } }),
-    SetGroup("backup", "Sicherung", Icons.Rounded.Backup, Color(0xFF00838F), "sicherung",
-        listOf("Sichern", "Wiederherstellen", "Neues Handy", "Umzug", "Handywechsel", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive", "Dropbox", "OneDrive", "Nextcloud", "SD-Karte", "USB-Stick", "Erinnern", "Sicherung fehlgeschlagen", "Frühere Stände",
-            "Importieren", "Aus anderer App", "Simple Notepad", "Google Keep", "Google Tasks", "Takeout", "Evernote", "ColorNote", "Todoist", "TickTick", "Notion", "Obsidian", "CSV"),
+    SetGroup("backup", "Sicherung", Icons.Rounded.Backup, Color(0xFF4F7A73), "sicherung",
+        SettingsTerms.of("backup"),
         summary = { val n = Store.backupJobs.size; if (n == 0) "Keine automatische Sicherung" else "$n ${if (n == 1) "Auftrag" else "Aufträge"}" },
         content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() }; Section("Erinnern") { BackupRemindPrefs() }; Section("Frühere Stände") { SafetyCopiesSection() }
-            Section("Aus anderer App übernehmen") { ForeignImportSection() } }),
-    SetGroup("online", "Online-Funktionen", Icons.Rounded.CloudOff, Color(0xFF5D5E67), "einstellungen",
-        listOf("Automatische Updates", "Währungskurse", "Schulferien", "Feiertage", "Titelbilder", "Internet", "Liedtexte", "LRCLIB", "Lyrics", "Abonnierte Kalender", "Abo", "webcal", "ics-Link"),
+            Section("Aus anderer App übernehmen") { ForeignImportSection() } },
+        jumps = listOf("Datei" to "Sicherung als Datei", "Automatisch" to "Automatische Sicherung", "Erinnern" to "Erinnern",
+            "Stände" to "Frühere Stände", "Andere App" to "Aus anderer App übernehmen")),
+    SetGroup("online", "Online-Funktionen", Icons.Rounded.CloudOff, Color(0xFF6E6A62), "einstellungen",
+        SettingsTerms.of("online"),
         summary = {
             val n = listOf(Updater.auto, Store.settings.ratesAuto, Store.prefs.schoolHol, Store.prefs.holOnline, Store.prefs.coverWeb, Store.prefs.lyricsWeb).count { it } + com.multiapp.data.CalSubs.subs.size
             if (n == 0) "Alles aus" else "$n an"
         },
         content = { Section("Online-Funktionen") { OnlineContent() } }),
-    SetGroup("about", "Hilfe und Über", Icons.AutoMirrored.Rounded.Help, Color(0xFF2E7D32), "start",
-        listOf("Hilfe", "Einrichtung", "Updates", "Version", "Über", "Fehlerberichte", "Absturz", "Dein Jahr", "Jahresrückblick"),
+    SetGroup("about", "Hilfe und Über", Icons.AutoMirrored.Rounded.Help, Color(0xFF5A7A4E), "start",
+        SettingsTerms.of("about"),
         summary = { "Version ${Updater.currentName(LocalContext.current)}" },
         content = {
             Section("Hilfe und Einrichtung") {
@@ -262,9 +267,18 @@ fun SettingsScreen(nav: Nav) {
                 IconButton(onClick = { Help.open(page.help) }) { Icon(Icons.AutoMirrored.Rounded.HelpOutline, "Hilfe") }
             }
         }) { pad ->
-            Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-                page.content()
-                Spacer(Modifier.height(24.dp))
+            val scroll = rememberScrollState()
+            val spots = remember(page.key) { SectionSpots() }
+            Column(Modifier.padding(pad).fillMaxSize()) {
+                // long pages (look 13C): one row of part chips stays on top, a tap jumps to that part
+                if (page.jumps.isNotEmpty()) SectionChips(page.jumps, spots, scroll)
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
+                    .onGloballyPositioned { spots.content = it }.padding(horizontal = 12.dp)) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalSectionSpots provides (if (page.jumps.isNotEmpty()) spots else null)) {
+                        page.content()
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
             }
         }
         return
@@ -292,11 +306,13 @@ fun SettingsScreen(nav: Nav) {
             val t = q.trim()
             if (t.isNotEmpty()) {
                 val hits = searchHits(t)
-                if (hits.isEmpty()) item {
+                val help = helpHits(t)
+                if (hits.isEmpty() && help.isEmpty()) item {
                     com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „$t“", "Keine Einstellung heißt so.", size = com.multiapp.ui.EmptySize.SEARCH,
                         action = "In der Hilfe suchen", onAction = { Help.open(); Help.query = t })
                 }
                 items(hits) { (term, g) -> GroupRow(g, term, g.title) }
+                items(help) { h -> HelpHitRow(h) }
             } else {
                 item { QuickSwitches() }
                 items(groups, key = { it.key }) { g -> GroupRow(g, g.title, g.summary()) }
@@ -305,10 +321,68 @@ fun SettingsScreen(nav: Nav) {
     }
 }
 
+/**
+ * The row of part chips on top of a long settings page (look 13C): one row, equally wide chips that fill the width;
+ * the part in view is marked, a tap scrolls to that part.
+ */
+@Composable
+private fun SectionChips(jumps: List<Pair<String, String>>, spots: SectionSpots, scroll: androidx.compose.foundation.ScrollState) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val slack = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.roundToPx() }
+    // the last part whose heading has reached the top; the last one when the page is scrolled to the end
+    val cur by remember(jumps) {
+        androidx.compose.runtime.derivedStateOf {
+            val v = scroll.value
+            if (scroll.maxValue in 1..v) jumps.lastIndex
+            else jumps.indexOfLast { (spots.top(it.second) ?: Int.MAX_VALUE) <= v + slack }.coerceAtLeast(0)
+        }
+    }
+    ChoiceRow(jumps.map { it.first }, cur, Modifier.padding(horizontal = 12.dp)) { i ->
+        spots.top(jumps[i].second)?.let { y -> scope.launch { scroll.animateScrollTo(y) } }
+    }
+}
+
 /** Search hits for [t] across all groups: the matching word and its group. */
 private fun searchHits(t: String) = groups.flatMap { g ->
     (listOf(g.title) + g.terms).filter { it.contains(t, true) }.map { it to g }
 }.distinctBy { it.first + it.second.key }
+
+/** A help tip or chapter found by the settings search (look 4C): its name, the chapter key and the chapter title. */
+private class HelpHit(val name: String, val key: String, val chapter: String)
+
+/**
+ * Help chapters and tips matching [t] (look 4C), shown under the settings hits: names first,
+ * then tips whose text has the word (from 4 letters on, so short words don't list half the help). At most 8.
+ */
+private fun helpHits(t: String): List<HelpHit> {
+    val byName = mutableListOf<HelpHit>()
+    val byText = mutableListOf<HelpHit>()
+    Help.topics.forEach { top ->
+        if (top.title.contains(t, true)) byName += HelpHit(top.title, top.key, top.title)
+        top.tips.forEach { (name, text) ->
+            when {
+                name.contains(t, true) -> byName += HelpHit(name, top.key, top.title)
+                t.length >= 4 && Help.plain(text).contains(t, true) -> byText += HelpHit(name, top.key, top.title)
+            }
+        }
+    }
+    return (byName + byText).distinctBy { it.key + "|" + it.name.lowercase() }.take(8)
+}
+
+/** One help hit: opens that help chapter. */
+@Composable
+private fun HelpHitRow(h: HelpHit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().clickable { Help.open(h.key) }.padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        IconTile(Icons.AutoMirrored.Rounded.HelpOutline, SAME_COLOR, 40.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text("Hilfe: ${h.name}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Hilfe › ${h.chapter}", style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = muted)
+    }
+}
 
 /**
  * The overview in the Kachel-Stil arrangements: slim search field, the quick switches as one row of chips,
@@ -325,12 +399,14 @@ private fun TiledOverview(arr: com.multiapp.data.SettingsArrangement, q: String,
         val t = q.trim()
         if (t.isNotEmpty()) {
             val hits = searchHits(t)
+            val help = helpHits(t)
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                if (hits.isEmpty()) item {
+                if (hits.isEmpty() && help.isEmpty()) item {
                     com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „$t“", "Keine Einstellung heißt so.", size = com.multiapp.ui.EmptySize.SEARCH,
                         action = "In der Hilfe suchen", onAction = { Help.open(); Help.query = t })
                 }
                 items(hits) { (term, g) -> GroupRow(g, term, g.title) }
+                items(help) { h -> HelpHitRow(h) }
             }
         } else {
             QuickChips(Modifier.padding(horizontal = side, vertical = 2.dp))

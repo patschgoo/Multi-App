@@ -299,12 +299,3 @@ internal fun voiceSummary(): String {
         Voice.readAloud, Voice.dayButton, Voice.dayNotif, Voice.dayAuto, Voice.calcSpeak, Voice.announce, Voice.selectRead).count { it }
     return (if (n == 0) "Alles aus" else "$n an") + if (Voice.onDeviceOnly) " · nur auf dem Gerät" else " · auch online"
 }
-
-/** Search words for the group: every switch and setting. */
-internal val voiceTerms = listOf(
-    "Sprache", "Sprechen", "Mikrofon", "Mikrofon in Eingabefeldern", "Spracheingabe", "Sprechen im Plus-Menü", "Schnell-Kachel Sprechen",
-    "Plus gedrückt halten", "Diktieren", "Satzzeichen automatisch", "Sprachnotiz", "Mikrofon im Rechner",
-    "Vorlesen", "Heute-Karte vorlesen", "Plane deinen Tag vorlesen", "Morgens vorlesen", "Ergebnis vorlesen", "Erinnerungen ansagen", "Kopfhörer",
-    "Vorlesen im Textmenü", "Stimme", "Sprechtempo", "Probe hören", "Offline-Prüfung", "Spracherkennung", "Sprachausgabe", "Nur auf dem Gerät",
-    "Gesprochene Satzzeichen",
-)
