@@ -16,23 +16,41 @@ class TileStyleTest {
         assertEquals(TileStyle.PRESETS.size, TileStyle.SUBTITLES.size)
     }
 
-    @Test fun changeMarksOwnAndResetGoesBack() {
-        val s = TileStyle.preset("Luftig").change { copy(live = LiveContent.TWO) }
-        assertTrue(s.own)
-        assertEquals("Luftig", s.preset)
-        assertEquals("Eigene (Luftig)", s.shownName)
-        assertEquals(TileStyle.preset("Luftig"), s.reset())
-        assertFalse(s.reset().own)
+    @Test fun lookAndLayoutAreSeparate() {
+        val leicht = TileStyle.preset("Leicht")
+        val bunt = TileStyle.preset("Bunt")
+        // „Nur Aussehen“: the look of Bunt, the page layouts of Leicht
+        val onlyLook = bunt.withLayout(leicht)
+        assertTrue(onlyLook.sameLook(bunt))
+        assertTrue(onlyLook.sameLayout(leicht))
+        assertFalse(onlyLook.sameLayout(bunt))
+        assertEquals(StartArrangement.C, onlyLook.start)
+        assertEquals(TileShape.HEADER, onlyLook.shape)
+    }
+
+    @Test fun ownStyleName() {
+        val s = TileStyle.preset("Luftig").copy(own = true, name = "Mein Abend", live = LiveContent.TWO)
+        assertEquals("Mein Abend", s.shownName)
+        assertEquals("Luftig", TileStyle.preset("Luftig").shownName)
     }
 
     @Test fun jsonRoundTrip() {
-        val own = TileStyle.preset("Bunt").change { copy(spacing = TileSpacing.AIRY, start = StartArrangement.D) }
+        val own = TileStyle.preset("Bunt").copy(own = true, name = "Eigene 1", spacing = TileSpacing.AIRY, start = StartArrangement.D)
         assertEquals(own, TileStyle.from(own.toJson()))
         TileStyle.PRESETS.forEach { assertEquals(it, TileStyle.from(it.toJson())) }
         assertEquals(TileStyle(), TileStyle.from(null))
         // unknown values fall back to the preset's
         val o = own.toJson().put("shape", "WAVY")
         assertEquals(TileShape.HEADER, TileStyle.from(o).shape)
+        // a preset used with other page layouts keeps them
+        val mixed = TileStyle.preset("Bunt").withLayout(TileStyle.preset("Leicht"))
+        assertEquals(mixed, TileStyle.from(mixed.toJson()))
+        // saved before own styles had names
+        val old = org.json.JSONObject().put("preset", "Dunkel").put("own", true).put("symbol", "CIRCLE")
+        assertEquals("Eigene", TileStyle.from(old).shownName)
+        assertEquals(SymbolStyle.CIRCLE, TileStyle.from(old).symbol)
+        // an unchanged preset from before keeps following the preset
+        assertEquals(TileStyle.preset("Raster"), TileStyle.from(org.json.JSONObject().put("preset", "Raster").put("own", false)))
     }
 
     @Test fun spacingCorners() {

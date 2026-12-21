@@ -1116,7 +1116,7 @@ fun CustomizeContent(scroll: Boolean = true) {
         val ts = TileStyle.current
         Label("Anordnung", 0)
         ChoiceRow(listOf("Bisher", "Suche", "+ oben", "Leicht", "3er"), ts.start.ordinal) { i ->
-            TileStyle.set(ts.change { copy(start = StartArrangement.entries[i]) })
+            TileStyle.setLayout { copy(start = StartArrangement.entries[i]) }
         }
         Text(when (ts.start) {
             StartArrangement.TODAY -> "Wie bisher: Spalten, Größe und Farben stellst du hier ein."

@@ -493,6 +493,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     // long-press on the overview: arrange its parts and tiles right there
     var arrange by remember { mutableStateOf(false) }
     var layoutDlg by remember { mutableStateOf(false) }
+    var lookSheet by remember { mutableStateOf(false) }
+    if (lookSheet) FilesLookSheet { lookSheet = false }
     LaunchedEffect(view) { if (view != FView.Home) arrange = false }
     BackHandler(enabled = arrange && selected.isEmpty()) { arrange = false }
     if (layoutDlg) FilesLayoutDialog { layoutDlg = false }
@@ -579,6 +581,16 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     if (FilesLayout.NET !in Store.prefs.filesHidden) IconButton(onClick = { view = FView.Net }) { Icon(Icons.Rounded.Lan, "Netzwerk") }
                 }
                 if ((view is FView.Dir || view is FView.Cat || view == FView.Recent) && find == null) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
+                // overview: ⋮ with „Ansicht …“ (look of the overview and its tiles, picked 2C) and „Anordnen“
+                if (view == FView.Home) Box {
+                    var homeMenu by remember { mutableStateOf(false) }
+                    IconButton(onClick = { homeMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                    DropdownMenu(homeMenu, { homeMenu = false }) {
+                        com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.Dashboard) { homeMenu = false; lookSheet = true }
+                        com.multiapp.ui.MenuLine("Anordnen", Icons.Rounded.Tune) { homeMenu = false; arrange = true }
+                        HelpMenuItem(Mod.DATEIEN) { homeMenu = false }
+                    }
+                }
                 // the own views (Installierbar, Archive, Screenshots …) have their own layout: no grid button there
                 val catV = (view as? FView.Cat)?.cat
                 if (catV == Cat.DOWNLOADS && find == null) IconButton(onClick = { enter(ArchiveOps.downloads, view) }) { Icon(Icons.Rounded.FolderOpen, "Als Ordner öffnen") }
@@ -836,10 +848,13 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 com.multiapp.ui.SearchField(q, { find = it }, if ((view as? FView.Cat)?.cat == Cat.SCREENSHOTS && Store.prefs.shotRead) "Name oder Text im Bild" else "Name suchen", onClose = { find = null })
             }
             when (val v = view) {
-                FView.Home -> FilesHome(refresh, access, vols, onDir = { enter(it, FView.Home) }, onCat = { c -> view = FView.Cat(c) }, onNet = { view = FView.Net },
+                // Dateien may use another tile look than the start page (Einstellungen › Dateien, picked 2B)
+                FView.Home -> androidx.compose.runtime.CompositionLocalProvider(com.multiapp.ui.LocalTileStyle provides TileStyle.forFiles) {
+                    FilesHome(refresh, access, vols, onDir = { enter(it, FView.Home) }, onCat = { c -> view = FView.Cat(c) }, onNet = { view = FView.Net },
                     onTrash = { view = FView.Trash }, onFile = { openFile(it) }, onAnalysis = { view = FView.Analysis },
                     onScan = { scanning = true }, onScans = { enter(com.multiapp.data.scan.Pipeline.scansDir.apply { mkdirs() }, FView.Home) },
                     onServer = { remoteConf = it }, arrange = arrange, onArrange = { arrange = true }, onRecentAll = { view = FView.Recent })
+                }
                 FView.Recent -> {
                     val ps = Store.prefs
                     val list by produceState(emptyList<File>(), refresh, access, ps.catSort, ps.catDesc) {
@@ -1300,7 +1315,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
     val ctx = LocalContext.current
     val p = Store.prefs
     // Kachel-Stil: TODAY draws the overview as before; A, B and C draw it as tiles (the arrangement decides tiles per row and recent count)
-    val ts = TileStyle.current
+    val ts = TileStyle.forFiles
     val look = ts.files
     val styled = look != FilesArrangement.TODAY
     val recentN = if (styled) ts.recentFiles else p.filesRecent

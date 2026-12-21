@@ -195,6 +195,10 @@ data class Prefs(
     val toolsHidden: Set<String> = emptySet(),
     // restyle: Kachel-Stil (preset + single values), see TileStyle
     val tileStyle: TileStyle = TileStyle(),
+    /** „Meine Stile“: own Kachel-Stile, up to TileStyle.MAX_OWN (picked 4B, 2026-12-21) */
+    val ownTileStyles: List<TileStyle> = emptyList(),
+    /** look of the Dateien tiles: "" = like the start page, a preset name, or "own:<name>" (picked 2B) */
+    val filesTileLook: String = "",
     // tog-w15: Bereiche zusammen
     /** habits pause on own Urlaub days ([Away]) */
     val habitsPauseAway: Boolean = true,
@@ -254,6 +258,7 @@ data class Prefs(
         .put("usePins", JSONObject().also { o -> usePins.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
         .put("backupAtt", backupAtt) // p6-w1
         .put("tileStyle", tileStyle.toJson()) // restyle
+        .put("ownTileStyles", org.json.JSONArray().apply { ownTileStyles.forEach { put(it.toJson()) } }).put("filesTileLook", filesTileLook)
         .put("habitsPauseAway", habitsPauseAway).put("dayNote", dayNote).put("evPhotos", evPhotos).put("tplJson", tplJson) // tog-w15
         .put("calcFrac", calcFrac).put("calcProg", calcProg).put("lyricsWeb", lyricsWeb).put("lyricsWifi", lyricsWifi) // feat-w22
 
@@ -363,6 +368,10 @@ data class Prefs(
                 selBars = o.optJSONObject("selBars")?.let { a -> a.keys().asSequence().associateWith { k -> a.optJSONArray(k)?.let { j -> (0 until j.length()).map { j.optString(it) } } ?: emptyList() } } ?: d.selBars,
                 backupAtt = o.optBoolean("backupAtt", d.backupAtt), // p6-w1
                 tileStyle = TileStyle.from(o.optJSONObject("tileStyle")), // restyle
+                // an own style from before „Meine Stile“ becomes the first entry there
+                ownTileStyles = o.optJSONArray("ownTileStyles")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { TileStyle.from(it) }.filter { it.own } }
+                    ?: TileStyle.from(o.optJSONObject("tileStyle")).let { t -> if (t.own) listOf(t) else emptyList() },
+                filesTileLook = o.optString("filesTileLook", d.filesTileLook),
                 habitsPauseAway = o.optBoolean("habitsPauseAway", d.habitsPauseAway), // tog-w15
                 dayNote = o.optBoolean("dayNote", d.dayNote),
                 evPhotos = o.optBoolean("evPhotos", d.evPhotos),
