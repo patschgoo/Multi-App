@@ -14,6 +14,8 @@ object DeviceSettings {
         .put("setup", JSONObject().put("done", Setup.isDone(ctx)))
         .put("voice", Voice.apply { load(ctx) }.toJson())
         .put("clock", Clock.apply { load(ctx) }.toJson())
+        // notes pinned in the status bar (re-check 20A)
+        .put("notePins", org.json.JSONArray(NotePin.ids(ctx).toList()))
         .toString()
 
     /** Applies the settings of a Sicherung (main thread). Missing parts stay as they are. */
@@ -24,6 +26,7 @@ object DeviceSettings {
         }
         runCatching { o.optJSONObject("birthdays")?.let { Birthdays.setEnabled(ctx, it.optBoolean("on", true)) } }
         runCatching { o.optJSONObject("setup")?.let { if (it.optBoolean("done")) Setup.markDone(ctx) } }
+        runCatching { o.optJSONArray("notePins")?.let { a -> NotePin.restore(ctx, (0 until a.length()).map { a.optLong(it) }.filter { it != 0L }.toSet()) } }
         runCatching { o.optJSONObject("voice")?.let { Voice.fromJson(it); Voice.save(ctx) } }
         // Wecker, Timer, Weltuhr and Schlafenszeit; the old alarms are taken off Android first (Backup.apply sets all again)
         runCatching {

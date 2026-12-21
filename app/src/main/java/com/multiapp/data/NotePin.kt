@@ -30,6 +30,13 @@ object NotePin {
         if (on) post(ctx, n) else cancel(ctx, n.id)
     }
 
+    /** After a restore (re-check 20A): the pinned notes of the backup come back into the status bar. */
+    fun restore(ctx: Context, more: Set<Long>) {
+        if (more.isEmpty()) return
+        prefs(ctx).edit().putStringSet("ids", (ids(ctx) + more).map { it.toString() }.toSet()).apply()
+        refresh(ctx)
+    }
+
     private fun nid(id: Long) = 0x6E000000 + (id % 100_000).toInt().let { if (it < 0) -it else it }
 
     fun cancel(ctx: Context, id: Long) { runCatching { NotificationManagerCompat.from(ctx).cancel(nid(id)) } }

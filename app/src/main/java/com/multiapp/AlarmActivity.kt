@@ -59,7 +59,8 @@ class AlarmActivity : ComponentActivity() {
             (if (Build.VERSION.SDK_INT < 27) WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON else 0))
         com.multiapp.data.Store.load(this)
         Clock.load(this)
-        com.multiapp.data.TaskMore.ensure(this)
+        // before the first unlock tasks_more.json can't be read (re-check 2A): don't load defaults into memory then
+        if (!com.multiapp.data.DirectBoot.locked(this)) com.multiapp.data.TaskMore.ensure(this)
         morning.value = intent?.getBooleanExtra("morning", false) == true
         if (morning.value) androidx.core.app.NotificationManagerCompat.from(this).cancel("morning", 1)
         setContent {
@@ -90,7 +91,9 @@ class AlarmActivity : ComponentActivity() {
 
     private fun send(what: String) {
         val r = RingService.current
-        val showDay = what == "dismiss" && r?.kind == "alarm" && Clock.alarm(r.id)?.after == 1
+        // re-check 1: before the first unlock the day waits for the unlock (a notification), unless the reduced page is switched on
+        val showDay = what == "dismiss" && r?.kind == "alarm" && Clock.alarm(r.id)?.after == 1 &&
+            (!com.multiapp.data.DirectBoot.locked(this) || Clock.morningLocked)
         RingService.command(this, what, fromPage = true)
         if (showDay) morning.value = true else finish()
     }

@@ -39,7 +39,12 @@ object CalSubs {
     /** event ids of subscribed calendars lie at or below this (birthdays use small negative ids) */
     const val EV_BASE = -(1L shl 40)
 
-    data class Occ(val title: String, val location: String, val description: String, val begin: Long, val end: Long, val allDay: Boolean)
+    /** [key]: stable number from the event's UID and start, so links and attachments keep their event after a refresh (re-check 8A) */
+    data class Occ(val title: String, val location: String, val description: String, val begin: Long, val end: Long, val allDay: Boolean,
+                   val key: Int = CalSubs.keyOf(null, title, begin))
+
+    /** 0 … 9 999 999, from UID (or title) and start */
+    fun keyOf(uid: String?, title: String, begin: Long): Int = Math.floorMod(((uid ?: title) + "@" + begin).hashCode(), 10_000_000)
 
     data class Sub(
         val num: Int, val name: String, val url: String, val color: Int,
@@ -77,6 +82,27 @@ object CalSubs {
         version++
     }
 
+    /**
+     * Restore (re-check 8A): the subscriptions of a backup next to the phone's. One with the same link stays the phone's;
+     * the others get a free number, so two never share a calendar or event ids. Pure JSON, no network.
+     */
+    fun mergeText(phone: String?, backup: String): String {
+        val mine = phone?.let { runCatching { JSONObject(it).optJSONArray("subs") }.getOrNull() } ?: JSONArray()
+        val theirs = runCatching { JSONObject(backup).optJSONArray("subs") }.getOrNull() ?: JSONArray()
+        val urls = HashSet<String>(); var max = 0
+        for (i in 0 until mine.length()) mine.optJSONObject(i)?.let { urls += it.optString("url"); max = maxOf(max, it.optInt("n")) }
+        val out = JSONArray(); for (i in 0 until mine.length()) out.put(mine.get(i))
+        for (i in 0 until theirs.length()) {
+            val o = theirs.optJSONObject(i) ?: continue
+            if (!urls.add(o.optString("url"))) continue
+            out.put(JSONObject(o.toString()).put("n", ++max))
+        }
+        return JSONObject().put("subs", out).toString()
+    }
+
+    /** Reads cal_subs.json again and plans the refreshes (after a restore). */
+    fun reload(ctx: Context) { synchronized(this) { loadedStamp = -1L }; load(ctx); Store.calVersion++; schedule(ctx) }
+
     @Synchronized
     private fun save(ctx: Context, list: List<Sub>) {
         subs = list
@@ -92,29 +118,30 @@ object CalSubs {
     private fun subJson(s: Sub): JSONObject = JSONObject().put("n", s.num).put("name", s.name).put("url", s.url).put("c", s.color)
         .put("every", s.every).put("wifi", s.wifiOnly).put("run", s.lastRun).put("ok", s.lastOk).apply { s.error?.let { put("err", it) } }
         .put("occ", JSONArray().apply {
-            s.occ.forEach { o -> put(JSONObject().put("t", o.title).put("l", o.location).put("d", o.description).put("b", o.begin).put("e", o.end).put("a", o.allDay)) }
+            s.occ.forEach { o -> put(JSONObject().put("t", o.title).put("l", o.location).put("d", o.description).put("b", o.begin).put("e", o.end).put("a", o.allDay).put("k", o.key)) }
         })
 
     private fun subFrom(o: JSONObject): Sub = Sub(
         o.getInt("n"), o.optString("name"), o.optString("url"), o.optInt("c", 0xFF8D6E63.toInt()), o.optInt("every", 1), o.optBoolean("wifi", true),
         o.optLong("run"), o.optLong("ok"), if (o.has("err")) o.optString("err") else null,
         o.optJSONArray("occ")?.let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { x ->
-            Occ(x.optString("t"), x.optString("l"), x.optString("d"), x.getLong("b"), x.getLong("e"), x.optBoolean("a"))
+            val t = x.optString("t"); val b = x.getLong("b")
+            Occ(t, x.optString("l"), x.optString("d"), b, x.getLong("e"), x.optBoolean("a"), if (x.has("k")) x.optInt("k") else keyOf(null, t, b))
         } } }.orEmpty(),
     )
 
     fun isSub(evId: Long) = evId <= EV_BASE
     fun isSubCal(calId: Long) = calId <= -1001L && subs.any { it.calId == calId }
 
-    private fun evId(s: Sub, i: Int) = EV_BASE - s.num * 10_000_000L - i
+    private fun evId(s: Sub, o: Occ) = EV_BASE - s.num * 10_000_000L - o.key
 
     /** The subscribed occurrence behind an [Ev] id, with its calendar. */
     fun find(evId: Long): Pair<Sub, Occ>? {
         if (!isSub(evId)) return null
         val rest = EV_BASE - evId
-        val num = (rest / 10_000_000L).toInt(); val i = (rest % 10_000_000L).toInt()
+        val num = (rest / 10_000_000L).toInt(); val k = (rest % 10_000_000L).toInt()
         val s = subs.firstOrNull { it.num == num } ?: return null
-        return s.occ.getOrNull(i)?.let { s to it }
+        return s.occ.firstOrNull { it.key == k }?.let { s to it }
     }
 
     /** Occurrences of the shown subscriptions that overlap [from, to) (epoch ms). */
@@ -122,7 +149,7 @@ object CalSubs {
         load(ctx)
         val hidden = Store.prefs.calHidden
         return subs.filter { it.calId !in hidden }.flatMap { s ->
-            s.occ.mapIndexedNotNull { i, o -> if (o.begin < to && o.end > from) Ev(evId(s, i), o.title, o.begin, o.end, o.allDay, o.location, s.color, s.calId) else null }
+            s.occ.mapNotNull { o -> if (o.begin < to && o.end > from) Ev(evId(s, o), o.title, o.begin, o.end, o.allDay, o.location, s.color, s.calId) else null }
         }
     }
 
@@ -186,11 +213,13 @@ object CalSubs {
                 if (!t.contains("BEGIN:VCALENDAR", true)) error("Unter dem Link liegt kein Kalender (.ics)")
                 Ics.parse(t)
             }
-            val updated = parsed.fold(
-                onSuccess = { evs -> s.copy(lastRun = now, lastOk = now, error = null, occ = expandAll(evs, now)) },
-                onFailure = { e -> s.copy(lastRun = now, error = ErrorText.of(e)) },
-            )
             load(ctx)
+            // only the refresh results go into the subscription as it is NOW: a rename or colour change made during the download stays (re-check 8A)
+            val cur = subs.firstOrNull { it.num == s.num } ?: s
+            val updated = parsed.fold(
+                onSuccess = { evs -> cur.copy(lastRun = now, lastOk = now, error = null, occ = expandAll(evs, now)) },
+                onFailure = { e -> cur.copy(lastRun = now, error = ErrorText.of(e)) },
+            )
             save(ctx, if (subs.any { it.num == s.num }) subs.map { if (it.num == s.num) updated else it }
                 else if (parsed.isSuccess) subs + updated else subs)
             return updated.error
@@ -252,6 +281,7 @@ object CalSubs {
         val from = now - 2L * 366 * 86_400_000L
         val to = now + 3L * 366 * 86_400_000L
         val out = ArrayList<Occ>()
+        val used = HashSet<Int>()
         for (e in evs) {
             val dur = (e.end - e.start).coerceAtLeast(0)
             val starts = if (e.rrule.isNullOrBlank()) listOf(e.start) else expand(e.start, e.allDay, e.tz, e.rrule, from, to)
@@ -259,7 +289,10 @@ object CalSubs {
             for (b in starts) {
                 if (b in ex) continue
                 if (b + maxOf(dur, 1) <= from || b >= to) continue
-                out += Occ(e.title, e.location, e.description, b, b + dur, e.allDay)
+                // a clash of two keys (rare) moves the second one on
+                var k = keyOf(e.uid, e.title, b)
+                while (!used.add(k)) k = (k + 1) % 10_000_000
+                out += Occ(e.title, e.location, e.description, b, b + dur, e.allDay, k)
                 if (out.size >= 20_000) return out
             }
         }

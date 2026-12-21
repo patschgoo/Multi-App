@@ -393,11 +393,13 @@ object ClockAlarms {
         val sleep = wake?.let { java.time.Duration.between(bed, it) }
         // the first appointment of the next morning and whether any alarm rings before it (picked together 8A)
         val day = if (bed.hour < 12) bed.toLocalDate() else bed.toLocalDate().plusDays(1)
-        val first = runCatching { CalendarRepo.events(ctx, day, day.plusDays(1)) }.getOrDefault(emptyList())
+        val first = (if (DirectBoot.locked(ctx)) null else runCatching { CalendarRepo.events(ctx, day, day.plusDays(1)) }.getOrNull()).orEmpty()
             .filter { !it.allDay && it.startDate == day && it.begin > System.currentTimeMillis() }.minByOrNull { it.begin }
         val firstT = first?.let { java.time.Instant.ofEpochMilli(it.begin).atZone(ZoneId.systemDefault()).toLocalDateTime() }
         val ringsBefore = firstT?.let { t -> Clock.alarms.mapNotNull { Clock.next(it, bed) }.filter { it.isBefore(t) }.minOrNull() }
-        val hide = AppLock.hidesAll(ctx)
+        // before the first unlock nothing private can be read (re-check 1): no Sperre, no calendar
+        val boot = DirectBoot.locked(ctx)
+        val hide = boot || AppLock.hidesAll(ctx)
         val firstText = if (first != null && firstT != null) "Morgen ${hm(firstT)} " + (if (hide) "Termin" else first.title) else null
         val text = when {
             firstText != null && ringsBefore != null -> "$firstText · Wecker ${hm(ringsBefore)} an"
@@ -598,8 +600,8 @@ class RingService : Service() {
                     runCatching { app.startForegroundService(Intent(app, ReadService::class.java).setAction("day")) }
                 }, 600)
             }
-            1 -> if (!fromPage) {
-                // switched off in the notification: the day comes as a notification that opens the page
+            1 -> if (!fromPage || (DirectBoot.locked(this) && !Clock.morningLocked)) {
+                // switched off in the notification, or before the first unlock (re-check 1A): the day comes as a notification that opens the page
                 val open = PendingIntent.getActivity(this, 0x7A44, Intent(this, AlarmActivity::class.java).putExtra("morning", true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 val n = NotificationCompat.Builder(this, ClockAlarms.CH_BED)

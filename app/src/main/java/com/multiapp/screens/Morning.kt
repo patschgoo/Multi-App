@@ -72,7 +72,9 @@ import java.util.Locale
 fun MorningPage(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val today = remember { LocalDate.now() }
-    val locked = remember { AppLock.hidesAll(ctx) }
+    // before the first unlock after a restart the Sperre and the data can't be read (re-check 1): reduced page, nothing private
+    val boot = remember { com.multiapp.data.DirectBoot.locked(ctx) }
+    val locked = remember { boot || AppLock.hidesAll(ctx) }
     var events by remember { mutableStateOf<List<Ev>?>(null) }
     LaunchedEffect(Unit) {
         events = if (locked) emptyList() else withContext(Dispatchers.IO) {
@@ -99,7 +101,12 @@ fun MorningPage(onClose: () -> Unit) {
                 Text(today.format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMANY)), color = mu, style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.height(10.dp))
                 if (locked) {
-                    Text("Multi-App ist gesperrt. Öffne die App, um deinen Tag zu sehen.", color = tx)
+                    if (boot) {
+                        Text("Entsperre dein Handy, dann zeigt Multi-App deine Termine, Aufgaben und Gewohnheiten.", color = tx)
+                        // only the Uhr can be read before the first unlock: the next alarm, without its name
+                        val next = remember { runCatching { com.multiapp.data.Clock.alarms.mapNotNull { com.multiapp.data.Clock.next(it, java.time.LocalDateTime.now(), { false }, { false }) }.minOrNull() }.getOrNull() }
+                        if (next != null) Text("Nächster Wecker: " + next.format(DateTimeFormatter.ofPattern("EEE HH:mm", Locale.GERMANY)), color = mu)
+                    } else Text("Multi-App ist gesperrt. Öffne die App, um deinen Tag zu sehen.", color = tx)
                 } else {
                     Head("Termine", mu)
                     val ev = events

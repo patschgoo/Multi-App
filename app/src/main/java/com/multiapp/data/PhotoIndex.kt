@@ -37,6 +37,9 @@ object PhotoIndex {
         val labels: List<Pair<String, Float>> = emptyList(),
         /** variance of the Laplacian on a 320 px picture; -1 = not measured */
         val sharp: Float = -1f,
+        /** text / labels were looked for (false = read while that switch was off: read again once it is on, re-check 7A) */
+        val tx: Boolean = true,
+        val lb: Boolean = true,
     )
 
     @Volatile private var map: HashMap<Long, Info>? = null
@@ -60,7 +63,7 @@ object PhotoIndex {
                 o.keys().forEach { k ->
                     val x = o.getJSONObject(k)
                     val labels = x.optString("l").split(';').filter { it.contains(':') }.map { it.substringBefore(':') to (it.substringAfter(':').toFloatOrNull() ?: 0f) }
-                    m[k.toLong()] = Info(x.optLong("m"), x.optInt("p", -1), x.optString("t"), labels, x.optDouble("s", -1.0).toFloat())
+                    m[k.toLong()] = Info(x.optLong("m"), x.optInt("p", -1), x.optString("t"), labels, x.optDouble("s", -1.0).toFloat(), x.optBoolean("x", true), x.optBoolean("b", true))
                 }
             }
         }
@@ -81,12 +84,24 @@ object PhotoIndex {
                 if (v.text.isNotEmpty()) put("t", v.text)
                 if (v.labels.isNotEmpty()) put("l", v.labels.joinToString(";") { "${it.first}:${"%.2f".format(Locale.ROOT, it.second)}" })
                 if (v.sharp >= 0) put("s", v.sharp.toDouble())
+                if (!v.tx) put("x", false)
+                if (!v.lb) put("b", false)
             })
         }
         val text = o.toString()
         val f = file(ctx)
         io.execute { runCatching { SafeFile.write(f, text.toByteArray()) } }
         version++
+    }
+
+    /** „Text“ or „Dinge“ was switched on: photos read without it are read again (re-check 7A). */
+    fun markUnread(ctx: Context, text: Boolean, labels: Boolean) {
+        load(ctx)
+        synchronized(this) {
+            val mm = map ?: return
+            for (k in mm.keys.toList()) { val v = mm.getValue(k); mm[k] = v.copy(tx = v.tx && !(text && v.text.isEmpty()), lb = v.lb && !(labels && v.labels.isEmpty())) }
+        }
+        save(ctx, null)
     }
 
     fun forget(ctx: Context) {
@@ -166,7 +181,11 @@ object PhotoIndex {
     fun readAll(ctx: Context, all: List<Media>, stop: () -> Boolean) {
         val photos = all.filter { !it.video && !it.mime.contains("gif") }
         val m = load(ctx)
-        val todo = photos.filter { m[it.id]?.mtime != it.time }.sortedByDescending { it.time }
+        val doText = PhotoMore.settings.text
+        val doLabels = PhotoMore.settings.things
+        // also photos read while „Text“ or „Dinge“ was off, once it is on (re-check 7A)
+        val todo = photos.filter { p -> m[p.id].let { it == null || it.mtime != p.time || (doText && !it.tx) || (doLabels && !it.lb) } }
+            .sortedByDescending { it.time }
         if (todo.isEmpty()) {
             save(ctx, photos.mapTo(HashSet()) { it.id })
             if (PhotoMore.settings.faces && !stop()) Faces.readAll(ctx, photos, stop)
@@ -175,14 +194,12 @@ object PhotoIndex {
         val labeler = runCatching {
             com.google.mlkit.vision.label.ImageLabeling.getClient(com.google.mlkit.vision.label.defaults.ImageLabelerOptions.DEFAULT_OPTIONS)
         }.getOrNull()
-        val doText = PhotoMore.settings.text
-        val doLabels = PhotoMore.settings.things
         try {
             var done = photos.size - todo.size
             for ((i, p) in todo.withIndex()) {
                 if (stop()) break
                 reading = "$done von ${photos.size}"
-                val info = runCatching { read(ctx, p, labeler.takeIf { doLabels }, doText) }.getOrNull() ?: Info(p.time)
+                val info = (runCatching { read(ctx, p, labeler.takeIf { doLabels }, doText) }.getOrNull() ?: Info(p.time)).copy(tx = doText, lb = doLabels)
                 synchronized(this) { map?.put(p.id, info) }
                 done++
                 if (i % 40 == 39) save(ctx, null)

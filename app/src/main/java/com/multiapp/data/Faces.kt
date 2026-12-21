@@ -42,6 +42,8 @@ object Faces {
     private val done = HashMap<Long, Long>()
     private var next = 1
     private var loaded = false
+    /** bumped by [forget] and [reload]: a reading that started before writes nothing afterwards (re-check 5A) */
+    @Volatile private var gen = 0
     var version by mutableIntStateOf(0)
         private set
     private val io = Executors.newSingleThreadExecutor()
@@ -68,8 +70,18 @@ object Faces {
         }
     }
 
+    /** Reads faces.json again, e.g. after a backup was restored (re-check 3A). */
+    @Synchronized
+    fun reload(ctx: Context) {
+        faces.clear(); groups.clear(); done.clear(); next = 1; loaded = false; gen++
+        load(ctx)
+        version++
+    }
+
     @Synchronized
     private fun save(ctx: Context) {
+        // switched off meanwhile: nothing about faces is written (re-check 5A)
+        if (!PhotoMore.load(ctx).faces) return
         val o = JSONObject().put("next", next)
         o.put("done", JSONObject().apply { done.forEach { (k, v) -> put(k.toString(), v) } })
         o.put("faces", JSONArray().apply { faces.forEach { f ->
@@ -87,7 +99,7 @@ object Faces {
     /** Forget everything (switch off + „Gesichter vergessen“). Names go too. */
     @Synchronized
     fun forget(ctx: Context) {
-        faces.clear(); groups.clear(); done.clear(); next = 1; loaded = true
+        faces.clear(); groups.clear(); done.clear(); next = 1; loaded = true; gen++
         io.execute { file(ctx).delete() }
         version++
     }
@@ -153,6 +165,9 @@ object Faces {
     /** Looks for faces in the photos not looked at yet, newest first, until [stop] says so. */
     fun readAll(ctx: Context, photos: List<Media>, stop: () -> Boolean) {
         load(ctx)
+        val myGen = gen
+        // stops as soon as „Gleiche Person“ is switched off or the data was forgotten/reloaded (re-check 5A)
+        val off = { gen != myGen || !PhotoMore.settings.faces }
         val todo = synchronized(this) { photos.filter { done[it.id] != it.time } }.sortedByDescending { it.time }
         if (todo.isEmpty()) return
         val det = runCatching {
@@ -164,15 +179,17 @@ object Faces {
         }.getOrNull() ?: return
         try {
             for ((i, m) in todo.withIndex()) {
-                if (stop()) break
+                if (stop() || off()) break
                 val found = runCatching { read(ctx, m, det) }.getOrDefault(emptyList())
                 synchronized(this) {
+                    if (off()) return
                     faces.removeAll { it.photo == m.id && !it.removed }
                     found.forEach { v -> faces += Face(m.id, m.time, assign(v)) }
                     done[m.id] = m.time
                 }
-                if (i % 40 == 39) save(ctx)
+                if (i % 40 == 39 && !off()) save(ctx)
             }
+            if (off()) return
             synchronized(this) {
                 // photos that are gone
                 val ids = photos.mapTo(HashSet()) { it.id }

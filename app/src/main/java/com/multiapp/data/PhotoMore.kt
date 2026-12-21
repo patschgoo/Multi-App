@@ -54,12 +54,18 @@ object PhotoMore {
         return settings
     }
 
+    /** Reads photo_more.json again, e.g. after a backup was restored (re-check 3A). */
+    fun reload(ctx: Context) { loaded = false; load(ctx) }
+
     fun set(ctx: Context, s: Settings) {
         load(ctx)
+        val before = settings
         settings = s
         val o = JSONObject().put("memGallery", s.memGallery).put("memHeute", s.memHeute).put("similar", s.similar).put("blurry", s.blurry)
             .put("places", s.places).put("text", s.text).put("things", s.things).put("faces", s.faces)
         runCatching { SafeFile.write(File(ctx.filesDir, FILE), o.toString().toByteArray()) }
+        // switched on: photos read while it was off are read again (re-check 7A)
+        if ((s.text && !before.text) || (s.things && !before.things)) PhotoIndex.markUnread(ctx, s.text && !before.text, s.things && !before.things)
         PhotoIndex.schedule(ctx)
         // switched off: the faces and names are forgotten (nothing about faces stays on the phone)
         if (!s.faces) Faces.forget(ctx)
@@ -80,10 +86,12 @@ object PhotoMore {
         val byYear = HashMap<Int, MutableList<Media>>()
         photos.forEach { m ->
             val d = day(m)
-            val years = today.year - d.year
-            if (years !in 1..15) return@forEach
-            val target = runCatching { today.minusYears(years.toLong()) }.getOrNull() ?: return@forEach
-            if (Math.abs(ChronoUnit.DAYS.between(target, d)) <= 3) byYear.getOrPut(years) { mutableListOf() }.add(m)
+            // the ±3 days can cross New Year: 30 Dec 2024 is „vor 1 Jahr“ on 1 Jan 2026 (re-check 9A)
+            for (years in (today.year - d.year - 1)..(today.year - d.year + 1)) {
+                if (years !in 1..15) continue
+                val target = runCatching { today.minusYears(years.toLong()) }.getOrNull() ?: continue
+                if (Math.abs(ChronoUnit.DAYS.between(target, d)) <= 3) { byYear.getOrPut(years) { mutableListOf() }.add(m); break }
+            }
         }
         return byYear.filter { it.value.size >= 3 }.map { (y, l) -> Memory(y, today.minusYears(y.toLong()), l.sortedBy { it.time }) }.sortedBy { it.years }
     }

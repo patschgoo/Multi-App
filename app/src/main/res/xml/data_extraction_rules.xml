@@ -8,6 +8,8 @@
         <exclude domain="database" path="." />
         <exclude domain="sharedpref" path="." />
         <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_sharedpref" path="." />
     </cloud-backup>
     <device-transfer>
         <include domain="root" path="." />
@@ -15,5 +17,8 @@
         <include domain="database" path="." />
         <include domain="sharedpref" path="." />
         <include domain="external" path="." />
+        <!-- alarms, timers and world clocks live in device-protected storage, so they ring before the first unlock -->
+        <include domain="device_root" path="." />
+        <include domain="device_sharedpref" path="." />
     </device-transfer>
 </data-extraction-rules>

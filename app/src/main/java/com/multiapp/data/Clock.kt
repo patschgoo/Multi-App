@@ -136,6 +136,8 @@ object Clock {
     var silenceMin by mutableStateOf(10)
     /** volume buttons while it rings: 0 nothing, 1 snooze, 2 off */
     var volumeKeys by mutableStateOf(1)
+    /** re-check 1B: before the first unlock after a restart show a reduced „Mein Tag“ (no names) instead of waiting for the unlock */
+    var morningLocked by mutableStateOf(false)
     /** notification some hours before an alarm, with „Überspringen“ */
     var preNotify by mutableStateOf(true)
     var timerSound by mutableStateOf<String?>(null)
@@ -212,7 +214,7 @@ object Clock {
         .put("timers", JSONArray().apply { timers.forEach { put(it.toJson()) } })
         .put("places", JSONArray().apply { places.forEach { put(JSONObject().put("name", it.name).put("zone", it.zone)) } })
         .put("sw", JSONObject().put("acc", swAcc).put("laps", JSONArray(laps.toList())).apply { swStart?.let { put("start", it) } })
-        .put("set", JSONObject().put("snooze", snoozeMin).put("silence", silenceMin).put("keys", volumeKeys).put("pre", preNotify)
+        .put("set", JSONObject().put("snooze", snoozeMin).put("silence", silenceMin).put("keys", volumeKeys).put("mlk", morningLocked).put("pre", preNotify)
             .put("tVib", timerVibrate).put("analog", analog).put("seconds", seconds).put("homeAuto", homeAuto).put("home", homeZone)
             .apply { timerSound?.let { put("tSound", it) } })
         .put("bed", JSONObject().put("on", bedOn).put("time", bedTime).put("days", JSONArray(bedDays.sorted()))
@@ -241,6 +243,7 @@ object Clock {
             snoozeMin = s?.optInt("snooze", 10)?.coerceIn(1, 60) ?: 10
             silenceMin = s?.optInt("silence", 10)?.coerceIn(0, 60) ?: 10
             volumeKeys = s?.optInt("keys", 1)?.coerceIn(0, 2) ?: 1
+            morningLocked = s?.optBoolean("mlk", false) ?: false
             preNotify = s?.optBoolean("pre", true) ?: true
             timerSound = if (s?.has("tSound") == true) s.optString("tSound") else null
             timerVibrate = s?.optBoolean("tVib", true) ?: true

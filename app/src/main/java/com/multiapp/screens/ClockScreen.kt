@@ -1179,6 +1179,10 @@ private fun ClockSettings(onClose: () -> Unit) {
             ChoiceRow("Schlummern", listOf(5, 10, 15, 20, 30).map { it to "$it Min." }, Clock.snoozeMin) { Clock.snoozeMin = it; save() }
             ChoiceRow("Wecker verstummt nach", listOf(5, 10, 15, 30, 0).map { it to if (it == 0) "Nie" else "$it Min." }, Clock.silenceMin) { Clock.silenceMin = it; save() }
             ChoiceRow("Lautstärketasten beim Klingeln", listOf(0 to "Nichts", 1 to "Schlummern", 2 to "Ausschalten"), Clock.volumeKeys) { Clock.volumeKeys = it; save() }
+            // re-check 1B: off = „Mein Tag“ waits for the first unlock after a restart
+            SwitchRow("Mein Tag vor dem Entsperren", "Nach einem Neustart, bevor das Handy entsperrt ist: kurze Seite ohne Namen statt Warten aufs Entsperren", Clock.morningLocked) {
+                Clock.morningLocked = it; save()
+            }
             SwitchRow("Hinweis vor dem Wecker", "2 Stunden vorher, mit „Überspringen“", Clock.preNotify) {
                 Clock.preNotify = it; save(); ClockAlarms.rescheduleAll(ctx)
             }

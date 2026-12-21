@@ -34,9 +34,11 @@ object Backup {
         // features 10C/13A: own task views, snooze buttons, „Wie ein Wecker erinnern“
         TaskMore.FILE,
         // abonnierte Kalender (features 14B) and the photo switches (16A, 17C, 18)
-        CalSubs.FILE, PhotoMore.FILE, Faces.FILE,
-        // Aufnahmen marks and own lyrics (features 23A, 22A)
-        Recordings.FILE, Lyrics.FILE)
+        CalSubs.FILE, PhotoMore.FILE,
+        // Aufnahmen marks (features 23A); lyrics.json is only the lrclib.net cache and stays out (re-check 19A)
+        Recordings.FILE)
+    /** Names and face data of „Gleiche Person“: only in backups with a password (re-check 18B) */
+    val PRIVATE_EXTRAS = listOf(Faces.FILE)
     const val QR_HISTORY = "qr-history.json"
     /** Old protected backups (ENC1) are decrypted in memory; anything bigger is not one of ours. */
     private const val MAX_ENCRYPTED = 256L * 1024 * 1024
@@ -107,9 +109,9 @@ object Backup {
         ctx.getSharedPreferences("qr", Context.MODE_PRIVATE).getString("history", null)
 
     /** The extra data files as they are on the phone now (name → text). */
-    private fun extras(ctx: Context): Map<String, String> {
+    private fun extras(ctx: Context, withPrivate: Boolean = false): Map<String, String> {
         val m = LinkedHashMap<String, String>()
-        EXTRAS.forEach { n -> File(ctx.filesDir, n).takeIf { it.isFile }?.let { f -> runCatching { f.readText() }.getOrNull()?.let { m[n] = it } } }
+        (if (withPrivate) EXTRAS + PRIVATE_EXTRAS else EXTRAS).forEach { n -> File(ctx.filesDir, n).takeIf { it.isFile }?.let { f -> runCatching { f.readText() }.getOrNull()?.let { m[n] = it } } }
         qrHistory(ctx)?.let { m[QR_HISTORY] = it }
         return m
     }
@@ -130,7 +132,7 @@ object Backup {
                     File(ctx.filesDir, "images").listFiles()?.filter { it.isFile &&
                         // „Anhänge mitsichern“ (p6 5A)
                         (Store.prefs.backupAtt || !it.name.startsWith(Attachments.PREFIX)) }.orEmpty(),
-                    extras(ctx), Safe.backupFiles(ctx))
+                    extras(ctx, withPrivate = !pw.isNullOrEmpty()), Safe.backupFiles(ctx))
                 o.fd.sync()
             }
             verify(f, pw)
@@ -319,7 +321,7 @@ object Backup {
                     com.multiapp.data.scan.ScanStore.fromZip(z, e.name, stage)
                 e.name.startsWith(EXTRA) && !e.isDirectory -> {
                     val n = e.name.removePrefix(EXTRA)
-                    if (n in EXTRAS || n == QR_HISTORY) extras[n] = z.readBytes().toString(Charsets.UTF_8)
+                    if (n in EXTRAS || n in PRIVATE_EXTRAS || n == QR_HISTORY) extras[n] = z.readBytes().toString(Charsets.UTF_8)
                 }
                 e.name.startsWith(TRESOR) && !e.isDirectory && stage != null -> {
                     val n = e.name.removePrefix(TRESOR)
@@ -402,7 +404,14 @@ object Backup {
         val f = File(ctx.filesDir, name)
         val phone = if (f.isFile) runCatching { f.readText() }.getOrNull() else null
         // the music queue is one state, not a list of things: only taken when the phone has none
-        val merged = if (name == "music_last.json") phone ?: text else JsonMerge.mergeText(phone, text)
+        val merged = when (name) {
+            "music_last.json" -> phone ?: text
+            // the face groups are one state: only taken when the phone has none
+            Faces.FILE -> phone ?: text
+            // subscriptions get their own numbers (re-check 8A)
+            CalSubs.FILE -> CalSubs.mergeText(phone, text)
+            else -> JsonMerge.mergeText(phone, text)
+        }
         SideFiles.write(f, merged)
     }
 
@@ -416,5 +425,10 @@ object Backup {
         if (Links.FILE in names) runCatching { Links.reload(ctx) }
         if (Tidy.FILE in names) runCatching { Tidy.reload(ctx) }
         if (TaskMore.FILE in names) runCatching { TaskMore.reload(ctx) }
+        // re-check 3A: these keep their file in memory too
+        if (NoteExtras.FILE in names) runCatching { NoteExtras.load(ctx) }
+        if (CalSubs.FILE in names) runCatching { CalSubs.reload(ctx) }
+        if (PhotoMore.FILE in names) runCatching { PhotoMore.reload(ctx) }
+        if (Faces.FILE in names) runCatching { Faces.reload(ctx) }
     }
 }

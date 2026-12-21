@@ -85,6 +85,8 @@ object TaskMore {
     fun ensure(ctx: Context? = null) {
         if (loaded) return
         val c = ctx ?: runCatching { Store.app }.getOrNull() ?: return
+        // before the first unlock the file can't be seen: stay unloaded, so it is read once the phone is unlocked (re-check 2A)
+        if (DirectBoot.locked(c)) return
         loaded = true
         val f = File(c.filesDir, FILE)
         val o = SideFiles.readObject(f, "Aufgaben-Extras", c) ?: return
