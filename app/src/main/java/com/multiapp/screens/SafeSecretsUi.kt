@@ -20,6 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Password
@@ -78,63 +80,61 @@ private fun Letter(name: String) {
     }
 }
 
-/** Zugangsdaten list (Tresor chip „Zugangsdaten“, features 21A). */
+/** Zugangsdaten list (Tresor chip „Zugangsdaten“, features 21A). Long-press selects (re-check 12A); the bars are in SafeUi. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SafeLogins(find: String?, onEdit: (SafeSecrets.Login) -> Unit) {
+fun SafeLogins(find: String?, sel: MutableList<Long>, onEdit: (SafeSecrets.Login) -> Unit) {
     val ctx = LocalContext.current
-    val q = find?.trim().orEmpty()
-    val list = SafeSecrets.logins.filter { q.isEmpty() || it.site.contains(q, true) || it.user.contains(q, true) || it.url.contains(q, true) }
-        .sortedBy { it.site.lowercase() }
-    var del by remember { mutableStateOf<SafeSecrets.Login?>(null) }
+    val list = shownLogins(find)
     if (list.isEmpty()) {
+        val q = find?.trim().orEmpty()
         com.multiapp.ui.EmptyState(Icons.Rounded.Key, Color(0xFF5E35B1), if (q.isEmpty()) "Noch keine Zugangsdaten" else "Nichts gefunden",
             if (q.isEmpty()) "Mit „Hinzufügen“ › „Zugangsdaten“ Benutzer und Passwort einer Seite oder App sicher ablegen." else "Kein Eintrag passt zu „$q“.")
         return
     }
     LazyColumn(contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(list, key = { it.id }) { l ->
-            var menu by remember { mutableStateOf(false) }
-            Box {
-                Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()
-                    .clip(rs(16)).combinedClickable(onClick = { onEdit(l) }, onLongClick = { menu = true })) {
-                    Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Letter(l.site.ifBlank { l.user })
-                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(l.site.ifBlank { "Ohne Namen" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(listOf(l.user, "Passwort ••••••").filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        IconButton(onClick = { SafeSecrets.copySecret(ctx, l.pw) }) { Icon(Icons.Rounded.ContentCopy, "Passwort kopieren") }
+            val on = l.id in sel
+            Surface(shape = rs(16), color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth().clip(rs(16)).combinedClickable(
+                    onClick = { if (sel.isNotEmpty()) { if (on) sel.remove(l.id) else sel.add(l.id) } else onEdit(l) },
+                    onLongClick = { if (on) sel.remove(l.id) else sel.add(l.id) })) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Letter(l.site.ifBlank { l.user })
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(l.site.ifBlank { "Ohne Namen" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOf(l.user, "Passwort ••••••").filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                }
-                DropdownMenu(menu, { menu = false }) {
-                    if (l.user.isNotBlank()) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, text = { Text("Benutzer kopieren") },
-                        onClick = { menu = false; com.multiapp.ui.copyText(ctx, l.user, "Benutzer") })
-                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Password, null) }, text = { Text("Passwort kopieren") },
-                        onClick = { menu = false; SafeSecrets.copySecret(ctx, l.pw) })
-                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Edit, null) }, text = { Text("Bearbeiten") }, onClick = { menu = false; onEdit(l) })
-                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Löschen") }, onClick = { menu = false; del = l })
+                    // the circle on the right while selecting, like every list
+                    if (sel.isNotEmpty()) com.multiapp.ui.SelCircle(on)
+                    else IconButton(onClick = { SafeSecrets.copySecret(ctx, l.pw) }) { Icon(Icons.Rounded.ContentCopy, "Passwort kopieren") }
                 }
             }
         }
     }
-    del?.let { l ->
-        ConfirmDialog("Zugangsdaten löschen?", "„${l.site.ifBlank { l.user }}“ wird endgültig aus dem Tresor gelöscht.", onDismiss = { del = null }) {
-            SafeSecrets.remove(ctx, setOf(l.id), emptySet()); del = null
-        }
-    }
 }
 
-/** Bestätigungscodes (2FA, features 21B): 6-digit codes with a countdown ring, tap copies. */
+/** The logins shown for a search (also used by „Alle auswählen“). */
+fun shownLogins(find: String?): List<SafeSecrets.Login> {
+    val q = find?.trim().orEmpty()
+    return SafeSecrets.logins.filter { q.isEmpty() || it.site.contains(q, true) || it.user.contains(q, true) || it.url.contains(q, true) }
+        .sortedBy { it.site.lowercase() }
+}
+
+fun shownCodes(find: String?): List<SafeSecrets.Code> {
+    val q = find?.trim().orEmpty()
+    return SafeSecrets.codes.filter { q.isEmpty() || it.issuer.contains(q, true) || it.account.contains(q, true) }
+}
+
+/** Bestätigungscodes (2FA, features 21B): 6-digit codes with a countdown ring, tap copies. Long-press selects (re-check 12A). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SafeCodes(find: String?, onScan: () -> Unit) {
+fun SafeCodes(find: String?, sel: MutableList<Long>, onScan: () -> Unit) {
     val ctx = LocalContext.current
     val q = find?.trim().orEmpty()
-    val list = SafeSecrets.codes.filter { q.isEmpty() || it.issuer.contains(q, true) || it.account.contains(q, true) }
+    val list = shownCodes(find)
     val now = rememberTicker(1000L, list.isNotEmpty())
-    var del by remember { mutableStateOf<SafeSecrets.Code?>(null) }
     if (list.isEmpty()) {
         com.multiapp.ui.EmptyState(Icons.Rounded.QrCodeScanner, Color(0xFF5E35B1), if (q.isEmpty()) "Noch keine Bestätigungscodes" else "Nichts gefunden",
             if (q.isEmpty()) "Auf der Webseite die Zwei-Faktor-Anmeldung mit einer Authenticator-App einschalten und den QR-Code hier einlesen. Alles bleibt offline im Tresor." else "Kein Code passt zu „$q“.",
@@ -143,37 +143,71 @@ fun SafeCodes(find: String?, onScan: () -> Unit) {
     }
     LazyColumn(contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(list, key = { it.id }) { c ->
-            var menu by remember { mutableStateOf(false) }
+            val on = c.id in sel
             val code = SafeSecrets.code(c, now)
             val left = SafeSecrets.secondsLeft(c, now)
-            Box {
-                Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clip(rs(16))
-                    .combinedClickable(onClick = { code?.let { SafeSecrets.copySecret(ctx, it, "Code kopiert") } }, onLongClick = { menu = true })) {
-                    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Letter(c.issuer.ifBlank { c.account })
-                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(listOf(c.issuer, c.account).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(code?.let { it.chunked(3).joinToString(" ") } ?: "Schlüssel ungültig", fontSize = 26.sp, letterSpacing = 2.sp,
-                                fontFamily = FontFamily.Monospace, color = if (code == null) MaterialTheme.colorScheme.error else if (left <= 5) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                        }
-                        Box(contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(progress = { left / c.period.toFloat() }, modifier = Modifier.size(30.dp), strokeWidth = 3.dp)
-                            Text("$left", style = MaterialTheme.typography.labelSmall)
-                        }
+            Surface(shape = rs(16), color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth().clip(rs(16)).combinedClickable(
+                    onClick = { if (sel.isNotEmpty()) { if (on) sel.remove(c.id) else sel.add(c.id) } else code?.let { SafeSecrets.copySecret(ctx, it, "Code kopiert") } },
+                    onLongClick = { if (on) sel.remove(c.id) else sel.add(c.id) })) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Letter(c.issuer.ifBlank { c.account })
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(listOf(c.issuer, c.account).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(code?.let { it.chunked(3).joinToString(" ") } ?: "Schlüssel ungültig", fontSize = 26.sp, letterSpacing = 2.sp,
+                            fontFamily = FontFamily.Monospace, color = if (code == null) MaterialTheme.colorScheme.error else if (left <= 5) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                     }
-                }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, text = { Text("Code kopieren") },
-                        onClick = { menu = false; code?.let { SafeSecrets.copySecret(ctx, it, "Code kopiert") } })
-                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Löschen") }, onClick = { menu = false; del = c })
+                    if (sel.isNotEmpty()) com.multiapp.ui.SelCircle(on)
+                    else Box(contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(progress = { left / c.period.toFloat() }, modifier = Modifier.size(30.dp), strokeWidth = 3.dp)
+                        Text("$left", style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }
     }
-    del?.let { c ->
-        ConfirmDialog("Code löschen?", "Ohne diesen Code kommst du bei „${c.issuer.ifBlank { c.account }}“ vielleicht nicht mehr hinein. Schalte die Zwei-Faktor-Anmeldung dort vorher um.",
-            onDismiss = { del = null }) { SafeSecrets.remove(ctx, emptySet(), setOf(c.id)); del = null }
+}
+
+/** Moves the picked logins/codes to „Gelöscht“ with „Rückgängig“ (re-check 12A). */
+fun trashSecrets(ctx: android.content.Context, loginIds: Set<Long>, codeIds: Set<Long>) {
+    if (loginIds.isEmpty() && codeIds.isEmpty()) return
+    SafeSecrets.remove(ctx, loginIds, codeIds)
+    val what = when {
+        codeIds.isEmpty() -> if (loginIds.size == 1) "Zugangsdaten gelöscht" else "${loginIds.size} Zugangsdaten gelöscht"
+        loginIds.isEmpty() -> (if (codeIds.size == 1) "Code" else "${codeIds.size} Codes") + " gelöscht"
+        else -> "${loginIds.size + codeIds.size} Einträge gelöscht"
+    }
+    com.multiapp.ui.Undo.show("$what, ${com.multiapp.ui.anz(com.multiapp.data.Safe.BIN_DAYS, "Tag")} unter „Gelöscht“") { SafeSecrets.restore(ctx, loginIds, codeIds) }
+}
+
+/** Deleted logins and codes on top of the Tresor's „Gelöscht“ (re-check 12A): restore or delete for good. */
+@Composable
+fun SafeSecretsBin() {
+    val ctx = LocalContext.current
+    if (SafeSecrets.binLogins.isEmpty() && SafeSecrets.binCodes.isEmpty()) return
+    var forever by remember { mutableStateOf<Pair<Set<Long>, Set<Long>>?>(null) }
+    val now = System.currentTimeMillis()
+    fun left(g: Long) = com.multiapp.ui.anz((com.multiapp.data.Safe.BIN_DAYS - (now - g) / 86_400_000L).coerceAtLeast(0).toInt(), "Tag")
+    Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        (SafeSecrets.binLogins.map { (l, g) -> Triple(l.site.ifBlank { l.user }, "Zugangsdaten · noch ${left(g)}", setOf(l.id) to emptySet<Long>()) } +
+            SafeSecrets.binCodes.map { (c, g) -> Triple(c.issuer.ifBlank { c.account }, "Code · noch ${left(g)}", emptySet<Long>() to setOf(c.id)) }).forEach { (name, sub, ids) ->
+            Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Letter(name)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(name.ifBlank { "Ohne Namen" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { SafeSecrets.restore(ctx, ids.first, ids.second); toast(ctx, "Wiederhergestellt") }) { Icon(Icons.Rounded.RestoreFromTrash, "Wiederherstellen") }
+                    IconButton(onClick = { forever = ids }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
+                }
+            }
+        }
+    }
+    forever?.let { ids ->
+        ConfirmDialog("Endgültig löschen?", if (ids.second.isNotEmpty()) "Ohne diesen Code kommst du dort vielleicht nicht mehr hinein." else "Die Zugangsdaten sind dann weg.",
+            onDismiss = { forever = null }) { SafeSecrets.purge(ctx, ids.first, ids.second); forever = null }
     }
 }
 

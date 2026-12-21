@@ -130,17 +130,28 @@ object Faces {
         save(ctx)
     }
 
-    /** [from] goes into [into]; the name of [into] stays, else the one of [from]. */
+    /** [from] goes into [into]; the name of [into] stays, else the one of [from]. Returns how to undo it (re-check 14A). */
     @Synchronized
-    fun merge(ctx: Context, into: Int, from: Int) {
-        if (into == from) return
-        val a = groups[into] ?: return
-        val b = groups[from] ?: return
+    fun merge(ctx: Context, into: Int, from: Int): (() -> Unit)? {
+        if (into == from) return null
+        val a = groups[into] ?: return null
+        val b = groups[from] ?: return null
+        val moved = faces.filter { it.group == from }.map { it.photo to it.mtime }.toSet()
         val n = (a.count + b.count).coerceAtLeast(1)
         val c = FloatArray(a.centroid.size) { i -> (a.centroid[i] * a.count + b.centroid.getOrElse(i) { 0f } * b.count) / n }
         groups[into] = a.copy(name = a.name.ifBlank { b.name }, centroid = norm(c), count = a.count + b.count)
         groups.remove(from)
         faces.replaceAll { if (it.group == from) it.copy(group = into) else it }
+        save(ctx)
+        return { unmerge(ctx, a, b, moved) }
+    }
+
+    /** Puts two merged groups back as they were. */
+    @Synchronized
+    private fun unmerge(ctx: Context, a: Group, b: Group, moved: Set<Pair<Long, Long>>) {
+        groups[a.id] = a
+        groups[b.id] = b
+        faces.replaceAll { if (it.group == a.id && (it.photo to it.mtime) in moved) it.copy(group = b.id) else it }
         save(ctx)
     }
 

@@ -35,6 +35,9 @@ object SafeSecrets {
 
     val logins = mutableStateListOf<Login>()
     val codes = mutableStateListOf<Code>()
+    /** Deleted ones with the time they were deleted (re-check 12A): kept under „Gelöscht“ for [Safe.BIN_DAYS] days. */
+    val binLogins = mutableStateListOf<Pair<Login, Long>>()
+    val binCodes = mutableStateListOf<Pair<Code, Long>>()
 
     private fun file(ctx: Context) = File(Safe.dir(ctx), FILE)
 
@@ -42,6 +45,8 @@ object SafeSecrets {
     fun load(ctx: Context) {
         val k = Safe.key() ?: return
         val l = mutableListOf<Login>(); val c = mutableListOf<Code>()
+        val bl = mutableListOf<Pair<Login, Long>>(); val bc = mutableListOf<Pair<Code, Long>>()
+        val keepFrom = System.currentTimeMillis() - Safe.BIN_DAYS * 86_400_000L
         runCatching {
             val f = file(ctx)
             if (f.isFile) {
@@ -52,19 +57,35 @@ object SafeSecrets {
                 o.optJSONArray("c")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let {
                     c += Code(it.getLong("id"), it.optString("i"), it.optString("a"), it.optString("k"), it.optInt("d", 6), it.optInt("t", 30), it.optString("h", "SHA1"))
                 } }
+                // deleted ones, older than the bin's days are dropped
+                o.optJSONArray("dl")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let {
+                    val g = it.optLong("g")
+                    if (g >= keepFrom) bl += Login(it.getLong("id"), it.optString("s"), it.optString("u"), it.optString("p"), it.optString("w"), it.optString("n"), it.optLong("c")) to g
+                } }
+                o.optJSONArray("dc")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let {
+                    val g = it.optLong("g")
+                    if (g >= keepFrom) bc += Code(it.getLong("id"), it.optString("i"), it.optString("a"), it.optString("k"), it.optInt("d", 6), it.optInt("t", 30), it.optString("h", "SHA1")) to g
+                } }
             }
         }
         // state lists are changed on the main thread
-        Handler(Looper.getMainLooper()).post { if (Safe.key() != null) { logins.clear(); logins.addAll(l); codes.clear(); codes.addAll(c) } }
+        Handler(Looper.getMainLooper()).post {
+            if (Safe.key() != null) {
+                logins.clear(); logins.addAll(l); codes.clear(); codes.addAll(c)
+                binLogins.clear(); binLogins.addAll(bl); binCodes.clear(); binCodes.addAll(bc)
+            }
+        }
     }
 
-    fun clear() { logins.clear(); codes.clear() }
+    fun clear() { logins.clear(); codes.clear(); binLogins.clear(); binCodes.clear() }
 
     private fun save(ctx: Context) {
         val k = Safe.key() ?: return
         val o = JSONObject()
             .put("l", JSONArray(logins.map { JSONObject().put("id", it.id).put("s", it.site).put("u", it.user).put("p", it.pw).put("w", it.url).put("n", it.note).put("c", it.changed) }))
             .put("c", JSONArray(codes.map { JSONObject().put("id", it.id).put("i", it.issuer).put("a", it.account).put("k", it.secret).put("d", it.digits).put("t", it.period).put("h", it.algo) }))
+            .put("dl", JSONArray(binLogins.map { (it, g) -> JSONObject().put("id", it.id).put("s", it.site).put("u", it.user).put("p", it.pw).put("w", it.url).put("n", it.note).put("c", it.changed).put("g", g) }))
+            .put("dc", JSONArray(binCodes.map { (it, g) -> JSONObject().put("id", it.id).put("i", it.issuer).put("a", it.account).put("k", it.secret).put("d", it.digits).put("t", it.period).put("h", it.algo).put("g", g) }))
         ChunkCrypt.encryptBytes(k, o.toString().toByteArray(), file(ctx))
     }
 
@@ -85,9 +106,28 @@ object SafeSecrets {
         runCatching { save(ctx) }
     }
 
+    /** Moves logins and codes to „Gelöscht“ (re-check 12A); [restore] takes them back. */
     fun remove(ctx: Context, loginIds: Set<Long>, codeIds: Set<Long>) {
+        val now = System.currentTimeMillis()
+        binLogins.addAll(logins.filter { it.id in loginIds }.map { it to now })
+        binCodes.addAll(codes.filter { it.id in codeIds }.map { it to now })
         logins.removeAll { it.id in loginIds }
         codes.removeAll { it.id in codeIds }
+        runCatching { save(ctx) }
+    }
+
+    fun restore(ctx: Context, loginIds: Set<Long>, codeIds: Set<Long>) {
+        binLogins.filter { it.first.id in loginIds }.forEach { (l, _) -> if (logins.none { it.id == l.id }) logins.add(l) }
+        binCodes.filter { it.first.id in codeIds }.forEach { (c, _) -> if (codes.none { it.id == c.id }) codes.add(c) }
+        binLogins.removeAll { it.first.id in loginIds }
+        binCodes.removeAll { it.first.id in codeIds }
+        runCatching { save(ctx) }
+    }
+
+    /** Deletes from „Gelöscht“ for good. */
+    fun purge(ctx: Context, loginIds: Set<Long>, codeIds: Set<Long>) {
+        binLogins.removeAll { it.first.id in loginIds }
+        binCodes.removeAll { it.first.id in codeIds }
         runCatching { save(ctx) }
     }
 
@@ -193,21 +233,26 @@ object SafeSecrets {
 
     // ------------------------------------------------------------------ matching for Autofill
 
-    /** Logins that fit an app ([pkg]) or website ([domain]); best first. */
+    /** The host of a saved address („https://www.bank.de/login“ → „bank.de“), or the app package as typed; null = none. */
+    fun hostOf(url: String): String? {
+        val u = url.trim().lowercase()
+        if (u.isEmpty()) return null
+        val h = u.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':').removePrefix("www.")
+        return h.ifBlank { null }
+    }
+
+    /**
+     * Logins that fit an app ([pkg]) or website ([domain]) exactly (re-check 6A): the site's host is the saved host or a
+     * subdomain of it („login.bank.de“ fits „bank.de“, „bank.de.evil.com“ does not); an app fits only its exact package.
+     * In a browser the website counts, not the browser's package. Everything else goes through „Andere Zugangsdaten …“.
+     */
     fun matching(pkg: String?, domain: String?): List<Login> {
-        val d = domain?.lowercase()?.removePrefix("www.").orEmpty()
-        val p = pkg?.lowercase().orEmpty()
-        val pkgWords = p.split('.').filter { it.length >= 4 && it !in setOf("com", "android", "mobile", "app", "apps", "client") }
-        fun score(l: Login): Int {
-            val url = l.url.lowercase(); val site = l.site.lowercase()
-            return when {
-                p.isNotEmpty() && url == p -> 4
-                d.isNotEmpty() && (url.contains(d) || d.contains(url.removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore('/').ifBlank { "\u0000" })) -> 3
-                d.isNotEmpty() && site.isNotBlank() && d.contains(site.replace(" ", "")) -> 2
-                pkgWords.any { w -> site.replace(" ", "").contains(w) || w.contains(site.replace(" ", "").ifBlank { "\u0000" }) } -> 1
-                else -> 0
-            }
+        val d = domain?.lowercase()?.trim()?.removePrefix("www.")?.substringBefore(':').orEmpty()
+        val p = pkg?.lowercase()?.trim().orEmpty()
+        fun fits(l: Login): Boolean {
+            val h = hostOf(l.url) ?: return false
+            return if (d.isNotEmpty()) d == h || d.endsWith(".$h") else p.isNotEmpty() && h == p
         }
-        return logins.map { it to score(it) }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
+        return logins.filter { fits(it) }
     }
 }
