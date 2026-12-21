@@ -11,7 +11,7 @@ fun TaskExtrasPrefs() {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { TaskMore.ensure(ctx) }
     PrefSwitch("Schlagwörter als Chips", "„@büro“ im Titel: eine Reihe mit den Schlagwörtern und eigenen Ansichten über der Liste",
-        TaskMore.tagChips, def = true) { TaskMore.setTagChips(it) }
+        TaskMore.tagChips, def = true) { TaskMore.changeTagChips(it) }
     val keys = TaskMore.SNOOZE_CHOICES
     val names = keys.map { TaskMore.label(it) }
     val cur = TaskMore.snooze
@@ -23,7 +23,7 @@ fun TaskExtrasPrefs() {
             val l = cur.toMutableList()
             while (l.size <= i) l.add(TaskMore.DEFAULT_SNOOZE[l.size])
             l[i] = keys[k]
-            TaskMore.setSnooze(l)
+            TaskMore.changeSnooze(l)
         }
     }
 }

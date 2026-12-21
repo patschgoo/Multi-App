@@ -107,8 +107,8 @@ object TaskMore {
 
     fun addView(v: TaskView) { ensure(); views = views.filter { it.name != v.name } + v; save() }
     fun removeView(name: String) { ensure(); views = views.filter { it.name != name }; save() }
-    fun setSnooze(l: List<String>) { ensure(); snooze = l.filter { it in SNOOZE_CHOICES }.distinct().take(3).ifEmpty { DEFAULT_SNOOZE }; save() }
-    fun setTagChips(on: Boolean) { ensure(); tagChips = on; save() }
+    fun changeSnooze(l: List<String>) { ensure(); snooze = l.filter { it in SNOOZE_CHOICES }.distinct().take(3).ifEmpty { DEFAULT_SNOOZE }; save() }
+    fun changeTagChips(on: Boolean) { ensure(); tagChips = on; save() }
 
     fun rings(kind: String, id: Long): Boolean { ensure(); return "$kind:$id" in ring }
     fun setRing(kind: String, id: Long, on: Boolean) {
