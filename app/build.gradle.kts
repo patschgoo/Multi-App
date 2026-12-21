@@ -2,7 +2,10 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("androidx.baselineprofile")
 }
+
+val smallOpenCv: File? = System.getenv("OPENCV_SDK")?.let { file(it) }?.takeIf { it.resolve("java/src").exists() }
 
 android {
     namespace = "com.multiapp"
@@ -51,6 +54,14 @@ android {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
+    // The app's own small OpenCV (picked size 3A): CI builds it (tools/opencv/build.sh) and passes OPENCV_SDK.
+    // Without it (local builds) the full OpenCV from Maven is used, see dependencies.
+    smallOpenCv?.let { sdk ->
+        sourceSets["main"].java.srcDir(sdk.resolve("java/src"))
+        sourceSets["main"].aidl.srcDir(sdk.resolve("java/src"))
+        sourceSets["main"].jniLibs.srcDir(sdk.resolve("native/libs"))
+        buildFeatures.aidl = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -78,6 +89,8 @@ android {
         // Native libraries are compressed in the APK (picked size 8A): about 35 MB smaller download and update; Android
         // unpacks them once at install (about 20 MB more space on the phone). CI still checks every .so for 16 KB pages.
         jniLibs.useLegacyPackaging = true
+        // several libraries bring the same C++ runtime
+        jniLibs.pickFirsts += "**/libc++_shared.so"
         // Data files and library metadata nobody reads on the phone (picked size 5A): Bouncy Castle's post-quantum
         // tables (the app uses none), Kotlin/coroutines debug metadata, library version stamps.
         resources.excludes += listOf("org/bouncycastle/pqc/**", "org/bouncycastle/x509/*.properties", "DebugProbesKt.bin",
@@ -118,7 +131,7 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
-    implementation("org.opencv:opencv:4.10.0")
+    if (smallOpenCv == null) implementation("org.opencv:opencv:4.10.0")
     // QR and barcode reading (scanner, wake-up task, screenshots): zxing-cpp, native, offline (picked 4A, replaces ML Kit's
     // barcode model). 2.3.0 on purpose: 3.0+ is built with Kotlin 2.2+ (this project: 2.0.21) and 3.2+ needs compileSdk 37;
     // the app's code uses only API that 3.x has too, so moving up later is a one-line change.
@@ -149,6 +162,10 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     // Musik › „Infos bearbeiten“ and lyrics in the song (features 22B): reads and writes the tags of MP3, M4A, FLAC, OGG …
     implementation("net.jthink:jaudiotagger:3.0.1")
+
+    // installs the Baseline Profile (app/src/release/generated/baselineProfiles) on phones that don't get it from a store
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    baselineProfile(project(":baselineprofile"))
 
     testImplementation("junit:junit:4.13.2")
     // real org.json for parser tests (Android's is only a stub in unit tests)

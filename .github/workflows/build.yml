@@ -13,7 +13,30 @@ env:
   VERSION_CODE: ${{ github.run_number }}
 
 jobs:
+  opencv:
+    # The app's own small OpenCV (picked size 3A): built once per change of tools/opencv, then taken from the cache.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Use the runner's NDK
+        run: echo "NDK_DIR=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: opencv-sdk
+          key: opencv-4.10.0-${{ hashFiles('tools/opencv/**') }}
+      - name: Build small OpenCV
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash tools/opencv/build.sh opencv-sdk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: opencv-sdk
+          path: opencv-sdk/OpenCV-android-sdk/sdk
+          retention-days: 3
+
   build:
+    needs: opencv
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -32,6 +55,13 @@ jobs:
           echo "NDK $v at $ndk"
           echo "ORG_GRADLE_PROJECT_ndkVer=$v" >> "$GITHUB_ENV"
           echo "NDK_DIR=$ndk" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: opencv-sdk
+          path: opencv-sdk
+      - name: Use the small OpenCV
+        run: echo "OPENCV_SDK=$GITHUB_WORKSPACE/opencv-sdk" >> "$GITHUB_ENV"
 
       - name: Load release key
         env:
@@ -113,6 +143,7 @@ jobs:
           path: Multi-App-*.apk
 
   smoke:
+    needs: opencv
     # Installs an x86_64 build of the same R8 release config on an emulator and opens every tile.
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -133,6 +164,13 @@ jobs:
           echo "NDK $v at $ndk"
           echo "ORG_GRADLE_PROJECT_ndkVer=$v" >> "$GITHUB_ENV"
           echo "NDK_DIR=$ndk" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: opencv-sdk
+          path: opencv-sdk
+      - name: Use the small OpenCV
+        run: echo "OPENCV_SDK=$GITHUB_WORKSPACE/opencv-sdk" >> "$GITHUB_ENV"
 
       - name: Enable KVM
         run: |

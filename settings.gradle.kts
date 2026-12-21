@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Multi-App"
 include(":app")
+include(":baselineprofile")

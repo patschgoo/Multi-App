@@ -4,9 +4,9 @@
 -keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod,*Annotation*,Exceptions
 -keep class kotlin.Metadata { *; }
 
-# The app's own code is small next to the libraries; keep it whole (reflection on StorageVolume, enums by name,
-# WebView bridges, receivers/services named in the manifest).
--keep class com.multiapp.** { *; }
+# The app's own code is shrunk and optimised too (picked size 2A). Activities, receivers, services and widget providers
+# are kept through the manifest (WidgetSetup finds providers by name), StorageVolume is a framework class, WebView
+# bridges are kept below. Enums keep values()/valueOf() through the default rules.
 -keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
 
 # Native code (JNI) and libraries that load classes by name
@@ -16,7 +16,11 @@
 -keep class com.jcraft.jsch.** { *; }
 -keep class com.hierynomus.** { *; }
 -keep class net.engio.mbassy.** { *; }
--keep class org.bouncycastle.** { *; }
+# Bouncy Castle: only what the network clients use (smbj's MD4/HMAC, jsch's ChaCha20/Poly1305 …); the rest, including
+# 900 post-quantum classes, is removed (picked size 2A)
+-keep class org.bouncycastle.crypto.digests.** { *; }
+-keep class org.bouncycastle.crypto.engines.** { *; }
+-keep class org.bouncycastle.crypto.macs.** { *; }
 -keep class org.apache.commons.compress.** { *; }
 -keep class org.apache.commons.net.** { *; }
 -keep class org.tukaani.xz.** { *; }
@@ -30,7 +34,6 @@
 -keep class zxingcpp.** { *; }
 # ML Kit text recognition (scanner, screenshots, notes)
 -keep class com.google.mlkit.** { *; }
--keep class com.google.android.gms.internal.mlkit_** { *; }
 
 # Optional parts of libraries that are not in the app
 -dontwarn org.slf4j.**
