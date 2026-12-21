@@ -17,6 +17,11 @@ object QrScanner {
     var result by mutableStateOf<Barcode?>(null)
     /** True while the scanner screen is shown. */
     var scanning by mutableStateOf(false)
+    /**
+     * Set by an area that scans for itself (Tresor › Codes): the read text goes only there, not into the history and
+     * not into the result window (a 2FA secret must not stay anywhere unencrypted). Cleared when the scanner closes.
+     */
+    var consumer: ((String) -> Unit)? = null
 
     /** Opens the scanner (kept with the old signature for the start page, tiles and the result dialog). */
     @Suppress("UNUSED_PARAMETER")

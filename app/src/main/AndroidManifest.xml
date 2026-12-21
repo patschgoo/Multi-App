@@ -3200,6 +3200,24 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Autofill from the Tresor (features 21C): off until switched on in Tresor › ⋮ › „Autofill in anderen Apps“ -->
+        <service
+            android:name=".SafeAutofillService"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Multi-App Tresor"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name=".SafeAutofillActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MultiApp.ReadText" />
+
         <!-- „Vorlesen“ in the text menu of other apps; off until Einstellungen › Sprache und Vorlesen turns it on -->
         <activity
             android:name=".ReadTextActivity"

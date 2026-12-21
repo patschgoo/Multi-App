@@ -90,8 +90,12 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty() || find != null) { if (selected.isNotEmpty()) selected.clear() else find = null }
     var viewing by remember { mutableStateOf<Safe.Item?>(null) }
     var askDeleteOriginals by remember { mutableStateOf<List<Triple<Uri?, File?, Safe.Item>>>(emptyList()) }
-    // chips (p6 4B): 0 Alle, 1 Fotos und Videos, 2 Dokumente, 3 Gelöscht (the Tresor's own bin)
+    // chips (p6 4B): 0 Alle, 1 Fotos und Videos, 2 Dokumente, 3 Gelöscht (the Tresor's own bin); features 21A/21B: 4 Zugangsdaten, 5 Codes
     var tab by remember { mutableIntStateOf(0) }
+    var editLogin by remember { mutableStateOf<com.multiapp.data.SafeSecrets.Login?>(null) }
+    var newLogin by remember { mutableStateOf(false) }
+    var genPw by remember { mutableStateOf(false) }
+    var autofillDlg by remember { mutableStateOf(false) }
     // originals that are MediaStore items: Android asks once to delete them (first = done before, second = all)
     var mediaDone by remember { mutableStateOf(0 to 0) }
     val mediaAsk = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
@@ -250,6 +254,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         (if (inBin) i.inBin else !i.inBin && when (tab) {
             1 -> i.mime.startsWith("image/") || i.mime.startsWith("video/")
             2 -> !(i.mime.startsWith("image/") || i.mime.startsWith("video/"))
+            4, 5 -> false
             else -> true
         }) && (find.isNullOrBlank() || i.name.contains(find!!.trim(), true))
     }.sortedByDescending { it.del ?: it.added }
@@ -282,7 +287,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         ) else
         ToolBar("Tresor", nav, onBack = { if (find != null) find = null else onBack() }) {
             if (Safe.open) {
-                if (find == null && Safe.items.isNotEmpty()) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
+                if (find == null && (Safe.items.isNotEmpty() || com.multiapp.data.SafeSecrets.logins.isNotEmpty() || com.multiapp.data.SafeSecrets.codes.isNotEmpty())) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                 IconButton(onClick = { Safe.close(ctx) }) { Icon(Icons.Rounded.Lock, "Tresor schließen") }
             }
             if (exists) Box {
@@ -299,6 +304,8 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                                 else bioPrompt(act, "Fingerabdruck für den Tresor", c) { ok -> toast(ctx, if (Safe.enableBio(ctx, ok)) "Tresor öffnet jetzt auch mit Fingerabdruck" else "Hat nicht geklappt") }
                             }
                         })
+                        // features 21C: off until switched on
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Key, null) }, text = { Text("Autofill in anderen Apps …") }, onClick = { menu = false; autofillDlg = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Backup, null) }, text = { Text("Tresor sichern …") }, onClick = { menu = false; backupTo.launch("Multi-App-Tresor-${LocalDate.now()}.zip") })
                     }
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Restore, null) }, text = { Text("Tresor wiederherstellen …") }, onClick = { menu = false; dialog = "restore" })
@@ -309,6 +316,10 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     }, floatingActionButton = {
         if (Safe.open && selected.isEmpty() && busy == null)
             com.multiapp.ui.AddFabMenu("Hinzufügen", listOf(
+                // features 21A/21B: Zugangsdaten, a generated password, a 2FA code from the website's QR
+                com.multiapp.ui.AddKind(Icons.Rounded.Key, "Zugangsdaten") { newLogin = true },
+                com.multiapp.ui.AddKind(Icons.Rounded.Password, "Passwort erzeugen") { genPw = true },
+                com.multiapp.ui.AddKind(Icons.Rounded.QrCodeScanner, "Bestätigungscode (QR)") { tab = 5; scanCodeIntoSafe(ctx) },
                 com.multiapp.ui.AddKind(Icons.Rounded.FolderOpen, "Andere Dateien") { pickFiles() },
                 com.multiapp.ui.AddKind(Icons.Rounded.DocumentScanner, "Dokument scannen") { scanning = true },
                 com.multiapp.ui.AddKind(Icons.Rounded.PhotoCamera, "Foto aufnehmen") { takePhoto() },
@@ -342,10 +353,10 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                         safeErr = if (ok) null else "Falsches Passwort. Bitte noch einmal."
                     }
                 }
-                Safe.items.isEmpty() -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Safe.items.isEmpty() && com.multiapp.data.SafeSecrets.logins.isEmpty() && com.multiapp.data.SafeSecrets.codes.isEmpty() -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Icon(Icons.Rounded.Lock, null, Modifier.size(64.dp), tint = SafeViolet)
                     Text("Der Tresor ist leer", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
-                    Text("Mit „Hinzufügen“ Fotos und Dateien hineinlegen. Sie werden verschlüsselt und sind nur hier mit deinem Passwort zu sehen. In Dateien geht es auch über ⋮ › „In den Tresor“.",
+                    Text("Mit „Hinzufügen“ Fotos, Dateien, Zugangsdaten und Bestätigungscodes hineinlegen. Sie werden verschlüsselt und sind nur hier mit deinem Passwort zu sehen. In Dateien geht es auch über ⋮ › „In den Tresor“.",
                         textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 }
                 else -> Column {
@@ -354,10 +365,12 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                     }
                     // one row of chips; „Gelöscht“ only while the Tresor's bin has something (p6 4B)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        (listOf("Alle", "Fotos und Videos", "Dokumente") + if (hasBin) listOf("Gelöscht") else emptyList()).forEachIndexed { i, l ->
+                        (listOf(0 to "Alle", 1 to "Fotos und Videos", 2 to "Dokumente", 4 to "Zugangsdaten", 5 to "Codes") + if (hasBin) listOf(3 to "Gelöscht") else emptyList()).forEach { (i, l) ->
                             FilterChip(tab == i, { tab = i }, label = { Text(l) })
                         }
                     }
+                    if (tab == 4) { SafeLogins(find) { editLogin = it }; return@Column }
+                    if (tab == 5) { SafeCodes(find) { scanCodeIntoSafe(ctx) }; return@Column }
                     val live = Safe.items.filter { !it.inBin }
                     Text(if (inBin) "Gelöschte Originale bleiben ${anz(Safe.BIN_DAYS, "Tag")} verschlüsselt hier. „Wiederherstellen“ legt sie zurück an ihren Platz."
                         else "${anz(live.size, "Datei")} · ${fmtSize(live.sumOf { it.size })} · verschlüsselt", style = MaterialTheme.typography.bodySmall,
@@ -401,6 +414,9 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     }
 
     viewing?.let { v -> SafeViewer(v, onDismiss = { viewing = null }) }
+    if (Safe.open && (newLogin || editLogin != null)) LoginDialog(editLogin) { newLogin = false; editLogin = null }
+    if (genPw) PasswordGenDialog(onUse = null) { genPw = false }
+    if (autofillDlg) SafeAutofillDialog { autofillDlg = false }
 
     if (askDeleteOriginals.isNotEmpty()) AlertDialog(
         onDismissRequest = { askDeleteOriginals = emptyList() },
