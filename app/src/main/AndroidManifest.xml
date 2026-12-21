@@ -3206,6 +3206,15 @@
                 <action android:name="android.intent.action.TIME_SET" />
             </intent-filter>
         </receiver>
+        <!-- a USB stick or SD card was put in: backup jobs set to „Wenn USB-Stick oder SD-Karte erkannt“ -->
+        <receiver
+            android:name=".data.MountReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_MOUNTED" />
+                <data android:scheme="file" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name=".data.PlanReceiver"
             android:exported="false" />

@@ -24,6 +24,7 @@ import com.multiapp.ui.appear
 import com.multiapp.ui.anz
 
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -199,6 +200,8 @@ fun TasksScreen(nav: Nav) {
     var importText by remember { mutableStateOf<String?>(null) }
     var foreign by remember { mutableStateOf(false) }
     if (foreign) ForeignImportDialog(onDismiss = { foreign = false })
+    // picked 18B: Statistik per week, month and year
+    var stats by remember { mutableStateOf(false) }
     var suggest by remember { mutableStateOf(false) }
     var trashView by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
@@ -276,6 +279,7 @@ fun TasksScreen(nav: Nav) {
     val done = Store.tasks.filter { it.done && matches(it) }.sortedByDescending { it.doneAt ?: 0 }
     val ownList = filter !in listOf(F_MYDAY, F_IMPORTANT, F_PLANNED, F_ALL, F_HABITS)
     val habits = filter == F_HABITS
+    if (stats) StatsDialog(habits) { stats = false }
     var habitEdit by remember { mutableStateOf<com.multiapp.data.Habit?>(null) }
 
     if (picked.isNotEmpty() && picked.any { id -> Store.tasks.none { it.id == id } }) picked = picked.filter { id -> Store.tasks.any { it.id == id } }.toSet()
@@ -362,6 +366,7 @@ fun TasksScreen(nav: Nav) {
                         runCatching { ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
                             .putExtra(android.content.Intent.EXTRA_TEXT, txt), "Liste teilen")) }
                     })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.BarChart, null) }, text = { Text("Statistik") }, onClick = { menu = false; stats = true })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.MoveToInbox, null) }, text = { Text("Aus anderer App übernehmen …") }, onClick = { menu = false; foreign = true })
                     // all finished tasks shown here at once into the Papierkorb, with "Rückgängig"
                     if (done.isNotEmpty())

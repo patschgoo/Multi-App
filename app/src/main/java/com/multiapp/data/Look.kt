@@ -41,8 +41,9 @@ data class Look(
     val tileSize: Int = 1,
     /** Heute card: 0 detailed, 1 compact */
     val cardStyle: Int = 0,
-    /** order of the Heute card parts: ev (Termine), tk (Aufgaben), nt (Notiz), cd (Countdown), rd (Weiterlesen) */
-    val cardOrder: List<String> = listOf("cd", "ev", "tk", "nt", "rd"),
+    /** order of the Heute card parts: ev (Termine), tk (Aufgaben), nt (Notiz), cd (Countdown), rd (Weiterlesen),
+     *  hb (Gewohnheiten), al (Nächster Wecker), bd (Geburtstage) — the last three are switched in data.HomeExtras */
+    val cardOrder: List<String> = listOf("cd", "ev", "tk", "nt", "rd", "hb", "al", "bd"),
     val greet: Boolean = false,
     val name: String = "",
     // App icon (data.AppIcons)

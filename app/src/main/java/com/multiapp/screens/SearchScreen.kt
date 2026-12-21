@@ -61,7 +61,10 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class Hit(val mod: Mod, val title: String, val sub: String, val open: () -> Unit)
+private data class Hit(val mod: Mod, val title: String, val sub: String, val section: String? = null, val open: () -> Unit)
+
+/** The sections added with picked 5A: they show 3 hits, the rest behind „Alle zeigen“. */
+private val SHORT_SECTIONS = setOf("Im Inhalt von Dateien", "In Screenshots", "Musik", "Bibliothek", "Hilfe")
 
 /** One search over notes, tasks, events and files, opened from the start page. */
 @Composable
@@ -85,7 +88,7 @@ fun SearchScreen(nav: Nav, start: String = "", onClose: () -> Unit) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }
                 TextField(q, { q = it }, Modifier.weight(1f).focusRequester(focus), singleLine = true,
-                    placeholder = { Text("Notizen, Aufgaben, Termine, Dateien") },
+                    placeholder = { Text("Überall suchen") },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
@@ -94,19 +97,28 @@ fun SearchScreen(nav: Nav, start: String = "", onClose: () -> Unit) {
             }
             if (searching) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             else if (q.trim().length >= 2 && hits.isEmpty()) Text("Nichts gefunden", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            var opened by remember { mutableStateOf(setOf<String>()) }
             LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
-                hits.groupBy { it.mod }.forEach { (mod, list) ->
-                    item(key = "h" + mod.name) {
-                        Text(mod.title, Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                hits.groupBy { it.section ?: it.mod.title }.forEach { (head, all) ->
+                    val short = head in SHORT_SECTIONS && head !in opened && all.size > 3
+                    val list = if (short) all.take(3) else all
+                    item(key = "h$head") {
+                        Text(head, Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                     }
                     items(list) { h ->
+                        val mod = h.mod
                         Row(Modifier.fillMaxWidth().clickable { h.open() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconTile(mod.icon, mod.color, 36.dp)
                             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                 Text(h.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (h.sub.isNotBlank()) Text(h.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    maxLines = if (h.section != null) 2 else 1, overflow = TextOverflow.Ellipsis)
                             }
+                        }
+                    }
+                    if (short) item(key = "m$head") {
+                        androidx.compose.material3.TextButton(onClick = { opened = opened + head }, modifier = Modifier.padding(start = 62.dp)) {
+                            Text("Alle zeigen (${all.size})")
                         }
                     }
                 }
@@ -233,8 +245,50 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
             }
         }
     }
+    // picked 5A: inside files, text in screenshots, music, the Bibliothek and the help; never the Tresor
+    val more = mutableListOf<Hit>()
+    val hidden = listOf(java.io.File(ctx.filesDir, "tresor").absolutePath, java.io.File(ctx.cacheDir, "tresor-open").absolutePath)
+    fun allowed(f: File) = !hidden.any { f.absolutePath.startsWith(it) }
+    fun openFile(f: File) {
+        if (com.multiapp.screens.viewers.Viewers.kind(f) != null) go(Mod.DATEIEN, "open:${f.absolutePath}")
+        else if (!FileOps.open(ctx, f)) go(Mod.DATEIEN, "dir:${f.parent}")
+    }
+    runCatching { com.multiapp.data.ShotIndex.load(ctx) }
+    runCatching { com.multiapp.data.AudioLib.load(ctx) }
+    val shots = com.multiapp.data.ShotIndex.texts
+    val tracks = com.multiapp.data.AudioLib.visible()
+    withContext(Dispatchers.IO) {
+        runCatching { com.multiapp.data.DocIndex.search(ctx, q, 60) }.getOrDefault(emptyList())
+            .filter { allowed(it.file) }.distinctBy { it.file.absolutePath }.take(30).forEach { h ->
+                more += Hit(Mod.DATEIEN, h.file.name, h.where + " · " + h.snippet.replace('\n', ' '), "Im Inhalt von Dateien") { close(); openFile(h.file) }
+            }
+        shots.entries.filter { (p, t) -> t.text.lowercase().contains(l) && allowed(File(p)) }.sortedByDescending { it.value.mtime }.take(30).forEach { (p, t) ->
+            val f = File(p)
+            if (!f.isFile) return@forEach
+            val text = t.text.replace('\n', ' ')
+            val i = text.lowercase().indexOf(l)
+            more += Hit(Mod.GALERIE, f.name, if (i > 30) "…" + text.substring(i - 20) else text, "In Screenshots") { close(); go(Mod.DATEIEN, "open:$p") }
+        }
+        tracks.filter { t -> (t.title.lowercase().contains(l) || t.artist.lowercase().contains(l) || t.album.lowercase().contains(l)) && allowed(t.file) }
+            .take(30).forEach { t ->
+                more += Hit(Mod.MUSIK, t.title, listOf(t.artist, t.album).filter { it.isNotBlank() }.joinToString(" · "), "Musik") {
+                    com.multiapp.data.Music.play(ctx, t.file); go(Mod.MUSIK, "")
+                }
+            }
+        runCatching { com.multiapp.data.Library.series }.getOrDefault(emptyList())
+            .filter { s -> s.title.lowercase().contains(l) || s.author.lowercase().contains(l) || s.items.any { it.name.lowercase().contains(l) } }
+            .take(30).forEach { s ->
+                more += Hit(Mod.BIBLIOTHEK, s.title, listOf(if (s.comic) "Comic" else "Buch", s.author, if (s.items.size > 1) "${s.items.size} Bände" else "")
+                    .filter { it.isNotBlank() }.joinToString(" · "), "Bibliothek") { go(Mod.BIBLIOTHEK, "series:${s.key}") }
+            }
+    }
+    com.multiapp.data.Help.topics.forEach { t ->
+        t.tips.filter { (title, text) -> title.lowercase().contains(l) || com.multiapp.data.Help.plain(text).lowercase().contains(l) }.forEach { (title, text) ->
+            more += Hit(Mod.EINSTELLUNGEN, title, t.title + " · " + com.multiapp.data.Help.plain(text), "Hilfe") { close(); com.multiapp.data.Help.open(t.key) }
+        }
+    }
     // calendar hits after the tasks: coming ones by time, then past ones, newest first
     val (coming, past) = cal.partition { it.first >= startOfToday() }
     val calHits = (coming.sortedBy { it.first } + past.sortedByDescending { it.first }).map { it.second }.take(30)
-    return out.subList(0, calAt) + calHits + extra + out.subList(calAt, out.size)
+    return out.subList(0, calAt) + calHits + extra + out.subList(calAt, out.size) + more
 }

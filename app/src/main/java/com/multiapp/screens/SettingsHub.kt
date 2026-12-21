@@ -111,7 +111,8 @@ private val groups: List<SetGroup> = listOf(
         },
         content = { Section("Kachel-Stil") { TileStyleSection() }; Section("Aussehen") { LookSection() }; Section("Designs") { DesignsSection() }; Section("App-Symbol") { IconSection() } }),
     SetGroup("start", "Startseite", Icons.Rounded.Home, Color(0xFF3755C3), "start",
-        listOf("Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown", "Plus-Menü", "Plus", "Schnell anlegen"),
+        listOf("Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown", "Plus-Menü", "Plus", "Schnell anlegen",
+            "Gewohnheiten auf der Heute-Karte", "Nächster Wecker", "Geburtstage", "Tipps"),
         summary = { "Heute-Karte ${onOff(Store.settings.showCard)} · ${com.multiapp.ui.Mod.entries.size - Store.settings.hiddenTiles.size} Kacheln" },
         content = { Section("Startseite") { CustomizeContent(scroll = false) }; Section("Plus-Menü") { PlusMenuEditor() } }),
     SetGroup("cal", "Kalender und Feiertage", Icons.Rounded.CalendarMonth, Color(0xFF3755C3), "kalender",
@@ -159,10 +160,10 @@ private val groups: List<SetGroup> = listOf(
         summary = { "Sperre: ${AppLock.scope.label}" },
         content = { Section("Sperre") { LockSection() }; Section("Datenschutz") { PrivacySection() }; Section("Berechtigungen") { PermissionsContent() } }),
     SetGroup("backup", "Sicherung", Icons.Rounded.Backup, Color(0xFF00838F), "sicherung",
-        listOf("Sichern", "Wiederherstellen", "Neues Handy", "Umzug", "Handywechsel", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive", "Dropbox", "OneDrive", "Nextcloud", "SD-Karte", "Frühere Stände",
+        listOf("Sichern", "Wiederherstellen", "Neues Handy", "Umzug", "Handywechsel", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive", "Dropbox", "OneDrive", "Nextcloud", "SD-Karte", "USB-Stick", "Erinnern", "Sicherung fehlgeschlagen", "Frühere Stände",
             "Importieren", "Aus anderer App", "Simple Notepad", "Google Keep", "Google Tasks", "Takeout", "Evernote", "ColorNote", "Todoist", "TickTick", "Notion", "Obsidian", "CSV"),
         summary = { val n = Store.backupJobs.size; if (n == 0) "Keine automatische Sicherung" else "$n ${if (n == 1) "Auftrag" else "Aufträge"}" },
-        content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() }; Section("Frühere Stände") { SafetyCopiesSection() }
+        content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() }; Section("Erinnern") { BackupRemindPrefs() }; Section("Frühere Stände") { SafetyCopiesSection() }
             Section("Aus anderer App übernehmen") { ForeignImportSection() } }),
     SetGroup("online", "Online-Funktionen", Icons.Rounded.CloudOff, Color(0xFF5D5E67), "einstellungen",
         listOf("Automatische Updates", "Währungskurse", "Schulferien", "Feiertage", "Titelbilder", "Internet"),
@@ -172,7 +173,7 @@ private val groups: List<SetGroup> = listOf(
         },
         content = { Section("Online-Funktionen") { OnlineContent() } }),
     SetGroup("about", "Hilfe und Über", Icons.AutoMirrored.Rounded.Help, Color(0xFF2E7D32), "start",
-        listOf("Hilfe", "Einrichtung", "Updates", "Version", "Über", "Fehlerberichte", "Absturz"),
+        listOf("Hilfe", "Einrichtung", "Updates", "Version", "Über", "Fehlerberichte", "Absturz", "Dein Jahr", "Jahresrückblick"),
         summary = { "Version ${Updater.currentName(LocalContext.current)}" },
         content = {
             Section("Hilfe und Einrichtung") {
@@ -182,6 +183,7 @@ private val groups: List<SetGroup> = listOf(
                     OutlinedButton(onClick = { Setup.show = true }, modifier = Modifier.weight(1f)) { Text("Einrichtung") }
                 }
             }
+            Section("Dein Jahr") { YearReviewEntry() }
             Section("Fehlerberichte") { CrashReportsSection() }
             Section("Über") {
                 UpdateSection()
@@ -218,6 +220,10 @@ internal fun settingsSummary(key: String): String = groups.firstOrNull { it.key 
 @Composable
 fun SettingsScreen(nav: Nav) {
     var q by rememberSaveable { mutableStateOf("") }
+    // a notification or tip can open one page directly ("set:<group>")
+    androidx.compose.runtime.LaunchedEffect(nav.pending) {
+        nav.takeFor(com.multiapp.ui.Mod.EINSTELLUNGEN)?.takeIf { it.startsWith("set:") }?.let { SettingsNav.page = it.removePrefix("set:") }
+    }
     val page = groups.firstOrNull { it.key == SettingsNav.page }
     // A page opened straight from another area (Kalender › Kalender-Einstellungen, a help link): back returns there
     val direct = remember { if (nav.from != null) SettingsNav.page else null }
