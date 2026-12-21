@@ -329,7 +329,7 @@ internal fun HabitDaySheet(h0: Habit, day: LocalDate, onClose: () -> Unit) {
                 Text("Erledigt", Modifier.padding(start = 14.dp).weight(1f))
             }
             OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Notiz zum Tag") },
-                placeholder = { Text("z. B. Knie tat weh, nur 20 min") }, leadingIcon = { Icon(Icons.Rounded.EditNote, null) })
+                placeholder = { Text("z. B. Knie tat weh, nur 20 Min.") }, leadingIcon = { Icon(Icons.Rounded.EditNote, null) })
             Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { skip = !skip; if (skip) done = false }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Block, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {

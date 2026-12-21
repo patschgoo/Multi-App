@@ -210,7 +210,7 @@ fun WakeQrCamera(onCode: (String) -> Unit) {
 @Composable
 fun WakeTaskRow(a: Alarm, onChange: (Alarm) -> Unit) {
     var setup by remember { mutableStateOf(false) }
-    Text("Aufgabe zum Ausschalten", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
+    Text("Wach-Aufgabe", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         WAKE_TASKS.forEachIndexed { i, l ->
             FilterChip(a.wake == i, {

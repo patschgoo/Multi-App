@@ -171,7 +171,7 @@ private fun rememberMono(ms: Long): Long {
 fun ClockScreen(nav: Nav) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { Clock.load(ctx) }
-    // Opens on the first tab, or on the one used last when "Letzten Reiter merken" is on
+    // Opens on the first tab, or on the one used last when "Letzten Tab merken" is on
     var tab by remember { mutableIntStateOf(com.multiapp.data.Store.prefs.let { if (it.lastTabs) it.clockTab else 0 }) }
     LaunchedEffect(tab) { val p = com.multiapp.data.Store.prefs; if (p.lastTabs && p.clockTab != tab) setPrefs(p.copy(clockTab = tab)) }
     var newAlarm by remember { mutableStateOf(false) }
@@ -1164,49 +1164,56 @@ private fun ChoiceRow(title: String, options: List<Pair<Int, String>>, value: In
 
 @Composable
 private fun ClockSettings(onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).navigationBarsPadding()) {
+            Text("Uhr-Einstellungen", style = MaterialTheme.typography.titleLarge)
+            ClockSettingsContent()
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/** The Uhr settings, also in Einstellungen › Uhr (re-check 17A). Doesn't scroll by itself. */
+@Composable
+fun ClockSettingsContent() {
     val ctx = LocalContext.current
     var homePick by remember { mutableStateOf(false) }
     val (tones, file) = rememberSoundPicker({ Clock.timerSound }) { Clock.timerSound = it; Clock.save(ctx) }
     fun save() { Clock.save(ctx) }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Uhr-Einstellungen", style = MaterialTheme.typography.titleLarge)
-            ChoiceRow("Wecker-Ansicht", listOf(1 to "Wochentage", 0 to "Karten", 2 to "Kompakt", 3 to "2 pro Reihe"), com.multiapp.data.Store.prefs.alarmView) {
-                com.multiapp.data.Store.prefs = com.multiapp.data.Store.prefs.copy(alarmView = it); com.multiapp.data.Store.save()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ChoiceRow("Wecker-Ansicht", listOf(1 to "Wochentage", 0 to "Karten", 2 to "Kompakt", 3 to "2 pro Reihe"), com.multiapp.data.Store.prefs.alarmView) {
+            com.multiapp.data.Store.prefs = com.multiapp.data.Store.prefs.copy(alarmView = it); com.multiapp.data.Store.save()
+        }
+        ChoiceRow("Schlummern", listOf(5, 10, 15, 20, 30).map { it to "$it Min." }, Clock.snoozeMin) { Clock.snoozeMin = it; save() }
+        ChoiceRow("Wecker verstummt nach", listOf(5, 10, 15, 30, 0).map { it to if (it == 0) "Nie" else "$it Min." }, Clock.silenceMin) { Clock.silenceMin = it; save() }
+        ChoiceRow("Lautstärketasten beim Klingeln", listOf(0 to "Nichts", 1 to "Schlummern", 2 to "Ausschalten"), Clock.volumeKeys) { Clock.volumeKeys = it; save() }
+        // re-check 1B: off = „Mein Tag“ waits for the first unlock after a restart
+        SwitchRow("Mein Tag vor dem Entsperren", "Nach einem Neustart, bevor das Handy entsperrt ist: kurze Seite ohne Namen statt Warten aufs Entsperren", Clock.morningLocked) {
+            Clock.morningLocked = it; save()
+        }
+        SwitchRow("Hinweis vor dem Wecker", "2 Stunden vorher, mit „Überspringen“", Clock.preNotify) {
+            Clock.preNotify = it; save(); ClockAlarms.rescheduleAll(ctx)
+        }
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { tones() }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Timer-Ton", style = MaterialTheme.typography.bodyLarge)
+                Text(soundName(ctx, Clock.timerSound), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            ChoiceRow("Schlummern", listOf(5, 10, 15, 20, 30).map { it to "$it Min." }, Clock.snoozeMin) { Clock.snoozeMin = it; save() }
-            ChoiceRow("Wecker verstummt nach", listOf(5, 10, 15, 30, 0).map { it to if (it == 0) "Nie" else "$it Min." }, Clock.silenceMin) { Clock.silenceMin = it; save() }
-            ChoiceRow("Lautstärketasten beim Klingeln", listOf(0 to "Nichts", 1 to "Schlummern", 2 to "Ausschalten"), Clock.volumeKeys) { Clock.volumeKeys = it; save() }
-            // re-check 1B: off = „Mein Tag“ waits for the first unlock after a restart
-            SwitchRow("Mein Tag vor dem Entsperren", "Nach einem Neustart, bevor das Handy entsperrt ist: kurze Seite ohne Namen statt Warten aufs Entsperren", Clock.morningLocked) {
-                Clock.morningLocked = it; save()
+            TextButton(onClick = { file() }) { Text("Eigene Datei") }
+        }
+        SwitchRow("Timer vibrieren", on = Clock.timerVibrate) { Clock.timerVibrate = it; save() }
+        SwitchRow("Timer-Vorlagen", "Eier 7 Min., Tee 4 Min., Wäsche 1:30 Std. … als Knöpfe über den Zahlen, eigene dazu", Clock.presetsOn) { Clock.presetsOn = it; save() }
+        HorizontalDivider()
+        SwitchRow("Analoge Uhr", "Zeiger statt Ziffern in der Weltuhr", Clock.analog) { Clock.analog = it; save() }
+        SwitchRow("Sekunden zeigen", on = Clock.seconds) { Clock.seconds = it; save() }
+        SwitchRow("Heimatzeit auf Reisen", "Zeigt die Uhrzeit zu Hause, wenn das Handy in einer anderen Zeitzone ist", Clock.homeAuto) { Clock.homeAuto = it; save() }
+        Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { homePick = true }.padding(vertical = 8.dp)) {
+            Column {
+                Text("Heimatzeitzone", style = MaterialTheme.typography.bodyLarge)
+                Text(Clock.homeZone.replace('_', ' '), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            SwitchRow("Hinweis vor dem Wecker", "2 Stunden vorher, mit „Überspringen“", Clock.preNotify) {
-                Clock.preNotify = it; save(); ClockAlarms.rescheduleAll(ctx)
-            }
-            HorizontalDivider()
-            Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { tones() }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Timer-Ton", style = MaterialTheme.typography.bodyLarge)
-                    Text(soundName(ctx, Clock.timerSound), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(onClick = { file() }) { Text("Eigene Datei") }
-            }
-            SwitchRow("Timer vibrieren", on = Clock.timerVibrate) { Clock.timerVibrate = it; save() }
-            SwitchRow("Timer-Vorlagen", "Eier 7 Min., Tee 4 Min., Wäsche 1:30 Std. … als Knöpfe über den Zahlen, eigene dazu", Clock.presetsOn) { Clock.presetsOn = it; save() }
-            HorizontalDivider()
-            SwitchRow("Analoge Uhr", "Zeiger statt Ziffern in der Weltuhr", Clock.analog) { Clock.analog = it; save() }
-            SwitchRow("Sekunden zeigen", on = Clock.seconds) { Clock.seconds = it; save() }
-            SwitchRow("Heimatzeit auf Reisen", "Zeigt die Uhrzeit zu Hause, wenn das Handy in einer anderen Zeitzone ist", Clock.homeAuto) { Clock.homeAuto = it; save() }
-            Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { homePick = true }.padding(vertical = 8.dp)) {
-                Column {
-                    Text("Heimatzeitzone", style = MaterialTheme.typography.bodyLarge)
-                    Text(Clock.homeZone.replace('_', ' '), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Spacer(Modifier.height(16.dp))
         }
     }
     if (homePick) PlacePicker("Heimatzeitzone", onDismiss = { homePick = false }) { p -> Clock.homeZone = p.zone; save() }

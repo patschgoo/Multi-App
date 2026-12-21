@@ -233,7 +233,7 @@ private fun JobDialog(initial: BackupJob?, onDismiss: () -> Unit, onSave: (Backu
                 }
                 if (schedule > 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Nur beim Laden")
+                        Text("Nur beim Aufladen")
                         Text("Startet, sobald das Handy am Ladekabel hängt", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

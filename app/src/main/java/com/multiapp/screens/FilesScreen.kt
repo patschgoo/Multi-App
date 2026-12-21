@@ -1106,20 +1106,15 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     moveTo?.let { (l, mv) -> MoveToSheet(l, mv, onDismiss = { moveTo = null }) { refresh++ } }
     toTab?.let { (files, move) ->
         val cur = (view as? FView.Dir)?.dir
-        androidx.compose.material3.AlertDialog(onDismissRequest = { toTab = null },
-            title = { Text(if (move) "In welchen Tab verschieben?" else "In welchen Tab kopieren?") },
-            text = {
-                Column {
-                    tabs.filterIndexed { i, t -> i != tabAt && t != cur }.forEach { t ->
-                        Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { toTab = null; pasteInto(files, t, move) }.padding(vertical = 12.dp, horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Folder, null, tint = Mod.DATEIEN.color)
-                            Text(com.multiapp.data.FileTabs.label(t), Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
+        // one way to pick (re-check 15A): the choice sheet from the bottom
+        com.multiapp.ui.ChoiceSheet(
+            title = if (move) "In welchen Tab verschieben?" else "In welchen Tab kopieren?",
+            options = tabs.filterIndexed { i, t -> i != tabAt && t != cur }.map { t ->
+                com.multiapp.ui.Choice(t, com.multiapp.data.FileTabs.label(t), Icons.Rounded.Folder)
             },
-            confirmButton = {}, dismissButton = { TextButton(onClick = { toTab = null }) { Text("Abbrechen") } })
+            selected = null,
+            onDismiss = { toTab = null },
+        ) { t -> pasteInto(files, t, move) }
     }
     conflicts?.let { (c, dir, move) ->
         ConflictDialog(c, dir, onCancel = { conflicts = null }) { choice ->

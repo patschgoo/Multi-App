@@ -1024,7 +1024,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
         }),
     )
     val heads = mapOf("cd" to "COUNTDOWN", "ev" to "TERMINE", "tk" to "AUFGABEN", "rd" to "WEITER", "nt" to "NOTIZ",
-        "hb" to "GEWOHNHEITEN · ${dueHabits.count { it.doneOn(today) }} von ${dueHabits.size}", "al" to "WECKER", "bd" to "GEBURTSTAGE", "mm" to "RÜCKBLICK")
+        "hb" to "GEWOHNHEITEN · ${dueHabits.count { it.doneOn(today) }} von ${dueHabits.size}", "al" to "WECKER", "bd" to "GEBURTSTAGE", "mm" to "VOR 1 JAHR")
     val lines = buildList {
         // old backup (4A) and „Dein Jahr“ (18A) come first, each with its own way to put it away
         nudge?.let { days ->

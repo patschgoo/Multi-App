@@ -25,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -128,6 +130,12 @@ private val groups: List<SetGroup> = listOf(
             listOf(p.holRegion.ifBlank { p.holCountry }.ifBlank { "Keine Feiertage" }, "KW ${onOff(p.showKw)}").joinToString(" · ")
         },
         content = { Section("Kalender") { CalendarPrefs() }; Section("Abonnierte Kalender") { CalSubsSection() } }),
+    // re-check 17A: the Uhr settings, also here so the search finds them
+    SetGroup("clock", "Uhr", Icons.Rounded.Alarm, Color(0xFF3755C3), "uhr",
+        listOf("Wecker", "Wecker-Ansicht", "Schlummern", "Verstummt", "Lautstärketasten", "Hinweis vor dem Wecker", "Timer", "Timer-Ton", "Timer vibrieren",
+            "Timer-Vorlagen", "Vorlagen", "Eier", "Fokus", "Bist du wach?", "Wach-Aufgabe", "Rechenaufgabe", "Schütteln", "Analoge Uhr", "Sekunden", "Heimatzeit", "Weltuhr", "Zeitzone"),
+        summary = { "Wecker, Timer und Weltuhr" },
+        content = { Section("Uhr") { ClockSettingsContent() } }),
     SetGroup("tasks", "Aufgaben und Notizen", Icons.Rounded.TaskAlt, Color(0xFF2E7D5B), "aufgaben",
         listOf("Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Erledigte Aufgaben löschen", "Wischen", "Papierkorb für Notizen", "Versionen", "Notizen-Ansicht", "Vorschau", "Sortierung",
             "Formatierung", "Markdown", "Fett", "Überschrift", "Volle Formatierung", "Text in Fotos lesen", "Texterkennung",
@@ -139,6 +147,13 @@ private val groups: List<SetGroup> = listOf(
             "Scanner", "Scannen", "Seitengröße", "Papier", "A4", "Letter", "Start-Filter", "Startmodus", "Buch", "Ausweis", "Whiteboard", "Visitenkarte", "Kontakt", "Speicherort"),
         summary = { "${if (Store.settings.fileGrid) "Raster" else "Liste"} · versteckte Dateien ${onOff(Store.settings.showHidden)}" },
         content = { Section("Dateien") { FilesPrefs() }; Section("Scanner") { ScannerPrefs() } }),
+    // re-check 17A: the Galerie settings, also here so the search finds them
+    SetGroup("gallery", "Galerie", Icons.Rounded.PhotoLibrary, Color(0xFFD9622B), "galerie",
+        listOf("Galerie", "Beim Öffnen zeigen", "Videos als Reihe", "Betrachter", "Fotostreifen", "Positionslinie", "Vor 1 Jahr", "Erinnerungen",
+            "Ähnliche Fotos", "Unscharfe Fotos", "Orte", "Text in Fotos", "Personen", "Tiere", "Dinge", "Gleiche Person", "Gesichter", "Entdecken",
+            "Standard-Galerie", "Medien verwalten"),
+        summary = { "Fotos, Betrachter und Suche" },
+        content = { Section("Galerie") { GallerySettingsContent() } }),
     SetGroup("library", "Bibliothek", Icons.Rounded.AutoStories, Color(0xFF8E5BD0), "bibliothek",
         listOf("Titelbilder", "Cover", "Comics", "Manga", "Webtoons", "Bücher", "Bilder der Kapitel", "Bild aus dem Buch", "Online suchen", "AniList", "MangaDex", "Open Library", "Dokumente", "PDF", "Dokumente unter Alle", "Weiterlesen", "Ausgeblendet", "Lesemodus"),
         summary = { val p = Store.prefs; listOf(if (p.chapterPic == 0) "Bestes Bild" else "Erste echte Seite", "online ${onOff(p.coverWeb)}", "Dokumente ${onOff(com.multiapp.data.Library.user.docs)}").joinToString(" · ") },

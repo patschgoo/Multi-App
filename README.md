@@ -141,6 +141,7 @@ Your phone's calendars and an offline calendar inside the app, together in one v
 - **From other apps:** Multi-App appears for "Add to calendar", a booking shared with "Als Termin" (flight, train, hotel) becomes a prefilled event, and .ics files can be imported.
 - **Countdown** on the Heute card for trips, holidays and events you mark.
 - **Duplicate** an event to save a copy with changes.
+- **Subscribe by link** (Einstellungen › Kalender › Abonnierte Kalender, nothing until you add one): read-only .ics/webcal calendars in their own colour, refreshed by hand, daily or weekly, optionally only on Wi-Fi. A help card points to DAVx⁵ for calendars you want to edit (Nextcloud, CalDAV).
 
 </details>
 
@@ -160,7 +161,10 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 - Repeats: daily, weekly, monthly, yearly, every N days/weeks/months, chosen weekdays, with an end date or counted from completion.
 - Tasks can be imported from text or the share menu, and taken over from Google Tasks (Takeout), Todoist, TickTick and any CSV list (see Backup › From other apps). Pasting several lines into the input makes one task per line.
 - Sort each list on its own (important first, due date, A–Z, newest, oldest), share a list as text, and turn a step into its own task.
+- **@tags** typed in the title become chips above the list; **own views** show tasks by tag, due date, list, star or priority. **Priority** (Niedrig, Mittel, Hoch) shows as a coloured circle, with the sort "Nach Priorität".
+- **Reminders:** choose your own snooze buttons (default 15 Min., 1 Std., Morgen 9:00), and "Wie ein Wecker erinnern" per task or offline event rings full screen like an alarm.
 - **Habits (Gewohnheiten):** tick once a day or on chosen weekdays, with streak 🔥, best streak and 30-day rate, the last 7 days to fix, and an optional daily reminder with "Erledigt". Setting "Gewohnheit antippen öffnet": nothing new (default), a full page (streak, record, strength curve, month calendar to tick past days, half-year heatmap) or a simple page (month calendar and longest streaks).
+- **Habit goals:** yes/no or measurable (2 l, 20 Seiten), on weekdays or X times per week or month, with a note per day and "Übersprungen" that keeps the streak.
 - **Statistik** (⋮ in Aufgaben and in Gewohnheiten): tasks done, or habits ticked of due, per day of this week, per week of this month or per month of this year.
 - A task opens as three cards: title with check, star and steps; "Planen" (Mein Tag, Fällig, Erinnerung, Wiederholen); "Mehr" (Liste, attachments, note); created/done date at the bottom.
 - Long-press selects several tasks: important, share, select all, Papierkorb on top; done, date, list and Mein Tag below.
@@ -209,11 +213,13 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **View:** sort by name, date, size or type, hidden files, and a grid with thumbnails (sort and bookmark under ⋮).
 - **Selecting:** long-press selects in every list in the app (files, photos, documents, music, notes, tasks, apps, Tresor); single big things (a series, an album, a start tile) open a menu instead. Every row shows a circle at its right end while selecting, pictures and tiles one in the top right corner, and a picked picture or tile gets a little smaller. The top bar is always star (where there are favourites), share, select all, Papierkorb and ⋮; the bottom bar has up to three actions that fit what is selected (Entpacken for archives, Installieren for APKs, Bearbeiten for one PDF or picture …) and "Mehr" for the rest as a list. The bottom bar fits the kind of file: pictures Bearbeiten, Als PDF, Collage and Als GIF; videos Als GIF and Kürzen; several PDFs Zusammenfügen; archives Entpacken, Testen and Entpacken nach …. Actions that don't fit are left out instead of greyed. Outside folders, copy and move become "Kopieren nach …" / "Verschieben nach …" and ask for the target right away (recent targets, bookmarks, storages, new folder). Long-press the bar (or Mehr › Leiste anpassen) to pick your own three per kind. **Videos:** trim without quality loss, or make a GIF from a part (size, frames per second, speed, looping preview) or from several photos; also under Werkzeuge › Videos. All offline. Moving to the Papierkorb shows "Rückgängig" instead of asking; only Galerie and Dokumente ask first, with the same question. Every ⋮ menu row has an icon, and "Hilfe zu …" is always last. More long-presses: files on a network server, the QR history and habits can be selected; a server row, a calendar event, a task on the Heute card and a line in the calculator history open a menu; folder, list and shelf chips can be renamed or deleted; a day or an hour in the calendar starts a new event there; and a setting offers "Auf Standard zurücksetzen" and "Was macht das?".
 - **Storage warning:** at 90 % full the Dateien tile says so.
+- **Tabs** in folders: each tab remembers its folder; with a second tab open, the selection gets "In Tab kopieren" and "In Tab verschieben".
 - **Arrange the overview** like the start page: long-press it to drag tiles and hide or move parts (storage, each SD card or USB stick, tiles, Scannen and Netzwerk, Zuletzt). "Dateien anpassen" (also in Einstellungen › Dateien) sets 3, 4 or 5 tiles per row, counts on or off, all storages in one compact card, how many recent files show, and Scannen and Netzwerk as cards, tiles or top-bar icons.
 - **Built-in viewers:** almost every file opens inside the app, see [Reader and viewers](#user-content-reader).
 - **Copy and move** in the background with progress, pause and cancel. Conflicts can be skipped, replaced, kept as both, or replaced only if newer; folders are merged. Replaced files go to the Papierkorb, and cancelling leaves everything as it was.
 - **Organize:** bookmarks (also on SD and network), folder shortcuts on the home screen, and properties with folder size and checksums.
 - **Clean-up:** a Papierkorb (`.Papierkorb-MultiApp`) on each storage, internal, SD card or USB stick (emptied after 30 days, survives reinstalling) and a storage analysis for big and duplicate files.
+- **Aufräumen** (first chip in Speicheranalyse): empty folders, old WhatsApp media, old downloads, unused apps and big videos on one page, each with the space it frees; everything goes to the Papierkorb with Rückgängig.
 - **Aufräum-Regeln** (Speicheranalyse › Aufräum-Regeln, all off at first): screenshots older than 30 days (or 1 week, 3 months, 1 year) and installers whose app is already installed go to the Papierkorb, files right in Download are sorted into folders by type (Bilder, PDFs, Archive, Apps …), and an optional weekly "1,2 GB aufgeräumt" notification. Runs only while charging; nothing is deleted at once. The page shows what the next run would do.
 - **Document scanner:** live page outline, auto capture, modes for documents, books (two pages per photo), ID cards (front and back on one sheet) and whiteboards, crop with magnifier, clean-up presets plus "Verbessern" (shadows, wrinkles, fingers, brightness, contrast, sharpness). Scan and Text tabs: tap a line to copy it, or correct the recognised text (on the phone). Save or share as searchable PDF, JPG, PNG, Word or text, in A4, Letter, Legal, A5 or the scan's own size, print, or save to Galerie or any folder. Scans saved as PDF stay editable ("Scan bearbeiten" in the PDF viewer), also after renaming or moving them, and their pages are part of the backup. Optional auto-save of every scan (folder and format: PDF, PDF with text, JPG, Word), pages reordered in grid, strip or list view, app icon shortcuts (Scannen, Scan zu Text, Letzter Scan, QR-Code) and a scanner widget. Defaults in Einstellungen › Dateien › Scanner. Edge detection and clean-up come from [Docs+](https://github.com/patschgoo/docs-).
 - **Netzwerk:**
@@ -295,6 +301,9 @@ Alarms, world clock, timers and stopwatch in one place, all offline.
 - **Wecker-Ansicht** (Uhr settings): Wochentage (default: seven day circles per alarm, tap one to switch that day on or off, off alarms faded, a "Nächster Wecker" card with the time left), Karten (the old cards), Kompakt (64 dp rows, days as "Mo–Fr") or 2 pro Reihe (days as dots).
 - **World clock** for any number of places (offline list of cities plus every time zone), digital or analog, with "Zuhause" while you travel.
 - **Timers**: several at once, typed like a microwave or picked from quick buttons, with names, pause and +1 min, also from the notification.
+- **Timer-Vorlagen** (Uhr settings, off at first): buttons like Eier 7 Min. or Wäsche 1:30 Std. above the keypad, plus your own.
+- **Wach-Aufgabe** per alarm (Keine by default): solve a sum, scan a QR code or shake the phone to switch it off, and optionally "Bist du wach?" 3 minutes later.
+- **Fokus** tab: rounds of work and break (25/5 by default), optional Nicht stören, minutes counted per day.
 - **Stopwatch** with laps (fastest green, slowest red), share the laps or save them as CSV. Keeps running when the app is closed.
 - **Bedtime**: reminder, wake-up time with sleep length, optional Do Not Disturb until the alarm, and sleep sounds (noise, waves, rain) made on the phone.
 - Night clock for the bedside table, a home screen widget with time, next alarm and three places, and "set alarm" / "set timer" from other apps and the assistant.
@@ -353,6 +362,9 @@ A private safe for photos and files.
 - While the safe or an unlocked locked note is on screen, screenshots and screen recording are blocked and "Recent apps" shows a blank card (Einstellungen › Sperre und Berechtigungen › Datenschutz, on by default). Everywhere else screenshots work as usual.
 - Part of the backup and of "Neues Handy", still encrypted; it opens on the new phone with your Tresor password. If the phone already has a Tresor, restore asks whether to keep yours or take the backup's (yours is kept until the new one has been opened once).
 - "Tresor sichern" saves it on its own. "Tresor wiederherstellen" only goes into an empty Tresor; the file is fully unpacked and checked first, so your current Tresor is never touched by a broken file.
+- **Zugangsdaten:** user, password and site with a password generator; copied passwords are marked secret and cleared after 30 s. "Foto aufnehmen" takes a photo straight into the Tresor.
+- **Bestätigungscodes (2FA):** scan a site's QR code, the 6-digit code shows with a countdown, like an authenticator app.
+- **Autofill** in other apps after fingerprint or Tresor password (off until switched on).
 
 </details>
 
@@ -374,6 +386,10 @@ All photos and videos on the phone, offline, like Google Gallery.
 - **Fotos or Alben first:** ⋮ › Galerie-Einstellungen › „Beim Öffnen zeigen“ (Fotos, Alben or the one you used last).
 - **Viewer:** fading gradient bars, drag a picture down to close it (it shrinks as you drag); Galerie-Einstellungen › Betrachter picks a thumbnail strip above the actions (default) or a thin position line.
 - With „Medien verwalten“ (Android 12+) or all-files access, Android doesn't ask each time you trash or move.
+- **Search** by name, album, date ("Mai 2024", "Sommer 2023"), place (from the photo's location, built-in world list of cities), text in photos and **Personen, Tiere, Dinge** (recognised on the phone while charging; who someone is is not known).
+- **Entdecken** tab: circles for Personen, Tiere and Dinge, tap one for all its photos. **Gleiche Person** (off until switched on): faces of the same person are grouped on the phone, you name them once and find them by name; groups can be merged or photos taken out.
+- **Vor 1 Jahr:** photos from this day one or more years ago on top of Fotos and on the Heute card, tap for a slideshow.
+- **Ähnliche und unscharfe Fotos:** shots taken seconds apart are grouped and the sharpest is kept; blurry photos as a second group (switch). The rest goes to the Papierkorb with Rückgängig.
 
 </details>
 
@@ -409,7 +425,7 @@ Your tasks, notes, events and settings in one file, by hand or automatically.
   - a folder (SD card, USB stick, Nextcloud app; mirrored)
   - a server (SFTP/SMB/FTP/WebDAV; mirrored)
 
-  Jobs run by hand, daily or weekly, optionally only on Wi-Fi or only while charging ("Nur beim Laden"), and also as soon as a USB stick or SD card is put in. A failed automatic run posts a notification with the reason, and the Heute card reminds you when the last backup is older than 7, 14 (default) or 30 days. Automatic jobs wait for enough battery and storage (and a network for servers); a missed run catches up at the next possible moment. Mirroring never deletes anything at the target. A new backup is uploaded under a new name and its size checked before it replaces the old one; the previous one stays as `Multi-App-Sicherung.vorher.zip`. If the target can't rename, the job says so.
+  Jobs run by hand, daily or weekly, optionally only on Wi-Fi or only while charging ("Nur beim Aufladen"), and also as soon as a USB stick or SD card is put in. A failed automatic run posts a notification with the reason, and the Heute card reminds you when the last backup is older than 7, 14 (default) or 30 days. Automatic jobs wait for enough battery and storage (and a network for servers); a missed run catches up at the next possible moment. Mirroring never deletes anything at the target. A new backup is uploaded under a new name and its size checked before it replaces the old one; the previous one stays as `Multi-App-Sicherung.vorher.zip`. If the target can't rename, the job says so.
 
 </details>
 

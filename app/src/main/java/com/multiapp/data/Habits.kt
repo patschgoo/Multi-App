@@ -50,7 +50,7 @@ data class Habit(
     /** 0 = on fixed weekdays ([days]); 1 = [times] per week; 2 = [times] per month */
     val per: Int = 0,
     val times: Int = 3,
-    /** a note for a day („Knie tat weh, nur 20 min“) */
+    /** a note for a day („Knie tat weh, nur 20 Min.“) */
     val dayNotes: Map<Long, String> = emptyMap(),
     /** days marked „Übersprungen“: they don't count and never break the streak */
     val skipped: Set<Long> = emptySet(),

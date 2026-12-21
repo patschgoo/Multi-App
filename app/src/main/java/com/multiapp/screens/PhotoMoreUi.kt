@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -172,7 +173,7 @@ fun SimilarPhotos(all: List<Media>, onBack: () -> Unit, onTrash: (List<Media>, (
                 val l = blurry
                 val photos = remember(all) { all.filter { !it.video } }
                 val read = remember(photos, PhotoIndex.version) { PhotoIndex.doneCount(ctx, photos) }
-                if (read < photos.size) Text("Geprüft: $read von ${photos.size} Fotos. Der Rest wird beim Laden des Handys gelesen.",
+                if (read < photos.size) Text("Geprüft: $read von ${photos.size} Fotos. Der Rest wird beim Aufladen des Handys gelesen.",
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 when {
                     l == null -> Busy("Suche unscharfe Fotos …")
@@ -231,20 +232,20 @@ fun PhotoSearchHead(hits: List<PhotoMore.Hit>, kind: PhotoMore.Kind?, onKind: (P
 
 // ------------------------------------------------------------------------------------------------ settings
 
-/** Galerie-Einstellungen: Rückblick, Ähnliche/Unscharfe Fotos, what is read while charging. */
+/** Galerie-Einstellungen: Vor 1 Jahr, Ähnliche/Unscharfe Fotos, what is read while charging. */
 @Composable
 fun PhotoMorePrefs() {
     val ctx = LocalContext.current
     val s = remember(PhotoMore.settings) { PhotoMore.load(ctx) }
     fun set(n: PhotoMore.Settings) = PhotoMore.set(ctx, n)
     Column {
-        Text("Rückblick", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+        Text("Vor 1 Jahr", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
         PrefSwitch("„Vor 1 Jahr“ in Galerie › Fotos", "Fotos von diesem Tag vor einem Jahr oder mehr, antippen startet die Diashow.", s.memGallery, true) { set(s.copy(memGallery = it)) }
         PrefSwitch("„Vor 1 Jahr“ auf der Heute-Karte", null, s.memHeute, true) { set(s.copy(memHeute = it)) }
-        Text("Aufräumen", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+        Text("Ähnliche und unscharfe Fotos", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
         PrefSwitch("Ähnliche Fotos", "Fotos, die Sekunden nacheinander aufgenommen wurden: das schärfste bleibt.", s.similar, true) { set(s.copy(similar = it)) }
-        PrefSwitch("Unscharfe Fotos", "Verwackelte Fotos als zweite Gruppe. Wird beim Laden geprüft.", s.blurry, false) { set(s.copy(blurry = it)) }
-        Text("Suche in Fotos (beim Laden, alles auf dem Handy)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+        PrefSwitch("Unscharfe Fotos", "Verwackelte Fotos als zweite Gruppe. Wird beim Aufladen geprüft.", s.blurry, false) { set(s.copy(blurry = it)) }
+        Text("Suche in Fotos (beim Aufladen, alles auf dem Handy)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
         PrefSwitch("Orte", "Aus den Standortdaten der Fotos, mit einer eingebauten Ortsliste (GeoNames).", s.places, true) { set(s.copy(places = it)) }
         PrefSwitch("Text in Fotos", null, s.text, true) { set(s.copy(text = it)) }
         PrefSwitch("Personen, Tiere und Dinge", "Person, Hund, Auto, Essen … erkennt das Handy selbst, für die Suche und „Entdecken“. Wer jemand ist, weiß es dabei nicht.", s.things, true) { set(s.copy(things = it)) }
@@ -406,31 +407,22 @@ private fun DiscoverGrid(o: DiscoverOpen, people: List<com.multiapp.data.Faces.P
         )
     }
     if (merging && o.person != null) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { merging = false },
-            title = { Text("Mit wem zusammenführen?") },
-            text = {
-                LazyColumn(Modifier.height(360.dp)) {
-                    items(people.filter { it.id != o.person }, key = { it.id }) { p ->
-                        Row(Modifier.fillMaxWidth().clip(rs(10)).clickable {
-                            // the one with a name keeps it
-                            val undo = if (o.title == "Ohne Namen" && p.name.isNotBlank()) com.multiapp.data.Faces.merge(ctx, p.id, o.person)
-                                else com.multiapp.data.Faces.merge(ctx, o.person, p.id)
-                            merging = false
-                            undo?.let { u -> com.multiapp.ui.Undo.show("Zusammengeführt mit „${p.name.ifBlank { "Ohne Namen" }}“") { u() } }
-                            if (o.title == "Ohne Namen" && p.name.isNotBlank()) onClose()
-                        }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Thumb(p.photos.first(), 160, Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape))
-                            Column(Modifier.padding(start = 12.dp)) {
-                                Text(p.name.ifBlank { "Ohne Namen" })
-                                Text(anz(p.photos.size, "Foto"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
+        // re-check 15A: picked in the choice sheet from the bottom
+        com.multiapp.ui.ChoiceSheet(
+            title = "Mit wem zusammenführen?",
+            options = people.filter { it.id != o.person }.map { p ->
+                com.multiapp.ui.Choice(p.id, p.name.ifBlank { "Ohne Namen" }, Icons.Rounded.Person, sub = anz(p.photos.size, "Foto"))
             },
-            confirmButton = {},
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { merging = false }) { Text("Abbrechen") } },
-        )
+            selected = null,
+            onDismiss = { merging = false },
+        ) { pid ->
+            val p = people.first { it.id == pid }
+            // the one with a name keeps it
+            val keepOther = o.title == "Ohne Namen" && p.name.isNotBlank()
+            val undo = if (keepOther) com.multiapp.data.Faces.merge(ctx, p.id, o.person) else com.multiapp.data.Faces.merge(ctx, o.person, p.id)
+            merging = false
+            undo?.let { u -> com.multiapp.ui.Undo.show("Zusammengeführt mit „${p.name.ifBlank { "Ohne Namen" }}“") { u() } }
+            if (keepOther) onClose()
+        }
     }
 }

@@ -1192,13 +1192,13 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
                 // features 10C: three levels as a coloured circle
                 Box {
                     PlanRow(Icons.Rounded.Flag, "Priorität", PRIO_NAMES.getOrNull(t.prio)?.takeIf { t.prio > 0 }, onClear = { upd(cur().copy(prio = 0)) }) { prioMenu = true }
-                    DropdownMenu(prioMenu, { prioMenu = false }) {
-                        listOf(3, 2, 1, 0).forEach { p ->
-                            DropdownMenuItem(text = { Text(if (p == 0) "Keine" else PRIO_NAMES[p]) },
-                                leadingIcon = { Icon(Icons.Rounded.Flag, null, tint = if (p == 0) MaterialTheme.colorScheme.outline else prioColor(p)) },
-                                onClick = { prioMenu = false; upd(cur().copy(prio = p)) })
-                        }
-                    }
+                    // re-check 15A: the choice sheet instead of a menu
+                    if (prioMenu) com.multiapp.ui.ChoiceSheet(
+                        title = "Priorität",
+                        options = listOf(3, 2, 1, 0).map { p -> com.multiapp.ui.Choice(p, if (p == 0) "Keine" else PRIO_NAMES[p], Icons.Rounded.Flag) },
+                        selected = cur().prio,
+                        onDismiss = { prioMenu = false },
+                    ) { p -> upd(cur().copy(prio = p)) }
                 }
                 PlanDivider()
                 Box {
