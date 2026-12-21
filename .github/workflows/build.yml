@@ -70,6 +70,11 @@ jobs:
           find opencv-sdk/java/src -name '*.kt' -print -delete
           # its camera preview widgets need OpenCV's own resources; the app uses CameraX instead
           find opencv-sdk/java/src/org/opencv/android \( -name '*Camera*.java' -o -name 'FpsMeter.java' \) -print -delete
+          # OpenCV is built against the shared C++ runtime; ship it next to it
+          for abi in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
+            d="opencv-sdk/native/libs/${abi%%:*}"; [ -d "$d" ] || continue
+            cp -v "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/${abi##*:}/libc++_shared.so" "$d/"
+          done
           echo "OPENCV_SDK=$GITHUB_WORKSPACE/opencv-sdk" >> "$GITHUB_ENV"
 
       - name: Load release key
@@ -184,6 +189,11 @@ jobs:
           find opencv-sdk/java/src -name '*.kt' -print -delete
           # its camera preview widgets need OpenCV's own resources; the app uses CameraX instead
           find opencv-sdk/java/src/org/opencv/android \( -name '*Camera*.java' -o -name 'FpsMeter.java' \) -print -delete
+          # OpenCV is built against the shared C++ runtime; ship it next to it
+          for abi in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
+            d="opencv-sdk/native/libs/${abi%%:*}"; [ -d "$d" ] || continue
+            cp -v "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/${abi##*:}/libc++_shared.so" "$d/"
+          done
           echo "OPENCV_SDK=$GITHUB_WORKSPACE/opencv-sdk" >> "$GITHUB_ENV"
 
       - name: Enable KVM
