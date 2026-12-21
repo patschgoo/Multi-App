@@ -135,10 +135,14 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
     fun go(m: Mod, a: String) { close(); nav.fromSearch(m, a, q) }
     // Notes (locked notes only by title; none while the notes lock is active)
     if (!(AppLock.scope == AppLock.Scope.NOTES && AppLock.locked)) {
+        runCatching { com.multiapp.data.NoteExtras.load(ctx) }
         Store.notes.filter { n ->
-            n.title.lowercase().contains(l) || (!n.locked && (n.body.lowercase().contains(l) || n.items.any { it.title.lowercase().contains(l) }))
+            n.title.lowercase().contains(l) || (!n.locked && (n.body.lowercase().contains(l) || n.items.any { it.title.lowercase().contains(l) }
+                || com.multiapp.data.NoteExtras.textOf(n).lowercase().contains(l)))
         }.sortedByDescending { it.modified }.take(20).forEach { n ->
-            val text = if (n.locked) "Gesperrt" else if (n.checklist) n.items.joinToString(", ") { it.title } else n.body.replace('\n', ' ')
+            val photo = com.multiapp.data.NoteExtras.textOf(n).replace('\n', ' ')
+            val text = if (n.locked) "Gesperrt" else if (n.checklist) n.items.joinToString(", ") { it.title }
+                else if (!n.body.lowercase().contains(l) && photo.lowercase().contains(l)) "Im Foto: $photo" else com.multiapp.data.NoteMarkup.preview(n.body).replace('\n', ' ')
             val i = text.lowercase().indexOf(l)
             out += Hit(Mod.NOTIZEN, n.displayTitle, if (i > 30) "…" + text.substring(i - 20) else text) { go(Mod.NOTIZEN, "open:${n.id}") }
         }

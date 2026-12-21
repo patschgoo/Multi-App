@@ -251,7 +251,29 @@ private fun CameraView(
     val analysisExec = remember { Executors.newSingleThreadExecutor() }
     DisposableEffect(Unit) { onDispose { analysisExec.shutdown() } }
 
+    // „Visitenkarte“ (features 8B): the card is read on the phone and offered as a new contact, no page is added
+    var bizCard by remember { mutableStateOf<com.multiapp.data.scan.BizCard.Info?>(null) }
+    bizCard?.let { info -> BizCardDialog(info, onAgain = { bizCard = null }, onDismiss = { bizCard = null }) }
+
     suspend fun addPhoto(photo: Bitmap, hint: List<Pt>?) {
+        if (mode == ScanMode.CARD) {
+            val info = withContext(Dispatchers.Default) {
+                runCatching {
+                    val id = System.nanoTime()
+                    val f = File(dir, "$id.jpg")
+                    f.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                    val small = Pipeline.decode(f, 1600)
+                    val c = pickCorners(runCatching { Detector.detect(small) }.getOrNull(), hint)
+                    small.recycle()
+                    val cut = Pipeline.render(ScanPage(id, f, c, enhance = Enhance.of(Preset.ORIGINAL)), 2200)
+                    val text = com.multiapp.data.scan.Ocr.read(cut).text
+                    cut.recycle(); f.delete()
+                    com.multiapp.data.scan.BizCard.parse(text)
+                }.getOrNull()
+            }
+            if (info == null) toast(ctx, "Die Karte konnte nicht gelesen werden") else bizCard = info
+            return
+        }
         val page = withContext(Dispatchers.Default) {
             val id = System.nanoTime()
             val f = File(dir, "$id.jpg")
@@ -314,7 +336,7 @@ private fun CameraView(
         val moved = a == null || q.zip(a).any { (p, r) -> abs(p.x - r.x) > 0.03f || abs(p.y - r.y) > 0.03f }
         if (moved) { anchor = q; steadySince = now; steady = 0f; return@LaunchedEffect }
         steady = ((now - steadySince) / 1200f).coerceAtMost(1f)
-        if (steady >= 1f) { cooldownUntil = now + 2500; steady = 0f; anchor = null; shoot() }
+        if (steady >= 1f && bizCard == null) { cooldownUntil = now + 2500; steady = 0f; anchor = null; shoot() }
     }
     LaunchedEffect(torch, camera.value) { camera.value?.cameraControl?.enableTorch(torch) }
     LaunchedEffect(flash) { if (flash) { delay(120); flash = false } }
@@ -390,6 +412,7 @@ private fun CameraView(
             !granted -> null
             busy -> "Aufnahme…"
             quad == null -> when (mode) { ScanMode.ID -> "Suche nach dem Ausweis…"; ScanMode.BOOK -> "Suche nach dem Buch…"; ScanMode.BOARD -> "Suche nach dem Whiteboard…"; else -> "Suche nach einer Seite…" }
+            mode == ScanMode.CARD -> "Visitenkarte: Auslöser tippen"
             mode == ScanMode.ID -> if (cards % 2 == 0) "Vorderseite. Danach die Rückseite" else "Jetzt die Rückseite"
             mode == ScanMode.BOOK && !auto -> "Buch: 2 Seiten. Auslöser tippen"
             mode == ScanMode.BOOK -> "Buch: 2 Seiten gefunden. Ruhig halten"

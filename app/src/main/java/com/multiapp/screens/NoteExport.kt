@@ -68,7 +68,8 @@ object NoteExport {
 
     private fun lines(n: Note, md: Boolean): String =
         if (n.checklist) n.items.filter { it.title.isNotBlank() }.joinToString("\n") { (if (md) (if (it.done) "- [x] " else "- [ ] ") else (if (it.done) "☑ " else "☐ ")) + it.title }
-        else n.body
+        // .txt and PDF: without the Markdown signs; .md keeps Markdown (the tags of the full formatting go either way)
+        else if (md) com.multiapp.data.NoteMarkup.plain(n.body) else com.multiapp.data.NoteMarkup.preview(n.body)
 
     fun text(n: Note): String = (if (n.title.isNotBlank()) n.title + "\n\n" else "") + lines(n, false)
     fun markdown(n: Note): String = (if (n.title.isNotBlank()) "# " + n.title + "\n\n" else "") + lines(n, true)
