@@ -1,6 +1,9 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,9 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +48,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import com.multiapp.ui.TileLayout
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -62,99 +73,201 @@ import com.multiapp.ui.TileStylePreview
 import com.multiapp.ui.gap
 
 /**
- * Einstellungen › Aussehen und Designs › Kachel-Stil (restyle, picked 14A): the ten presets as cards, three per row,
- * and „Anpassen …“ for the single switches.
+ * Einstellungen › Aussehen und Designs › Kachel-Stil: the ten presets as cards, three per row, then „Meine Stile“
+ * (own styles, up to six, picked 4B) and „Anpassen …“. Tapping a card whose page layouts differ from today asks
+ * „Nur Aussehen“ or „Aussehen und Anordnung“ (picked 1C, 2026-12-21).
  */
 @Composable
 fun TileStyleSection() {
     val cur = TileStyle.current
     var custom by remember { mutableStateOf(false) }
-    Text("Ein Tipp stellt Form, Farben und Anordnung von Startseite, Werkzeugen, Dateien, Einstellungen, „Wechseln zu“ und Alben zusammen. Jetzt: ${cur.shownName}.",
+    var ask by remember { mutableStateOf<TileStyle?>(null) }
+    var menu by remember { mutableStateOf<TileStyle?>(null) }
+    fun tap(src: TileStyle) { if (cur.sameLayout(src)) TileStyle.choose(src, true) else ask = src }
+    Text("Ein Tipp wählt Form und Farben der Kacheln für Startseite, Werkzeuge, Dateien, Einstellungen, „Wechseln zu“ und Alben. Jetzt: ${cur.shownName}.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     TileStyle.PRESETS.chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { p -> PresetCard(p, cur.preset == p.preset, cur.own, Modifier.weight(1f)) { TileStyle.set(p) } }
+            row.forEach { p -> StyleCard(p, p.preset, TileStyle.SUBTITLES[p.preset].orEmpty(), !cur.own && cur.preset == p.preset, Modifier.weight(1f)) { tap(p) } }
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
+    Text("Meine Stile", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 14.dp))
+    val mine: List<TileStyle?> = TileStyle.mine + if (TileStyle.mine.size < TileStyle.MAX_OWN) listOf(null) else emptyList()
+    mine.chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { o ->
+                if (o == null) NewCard(Modifier.weight(1f)) { if (TileStyle.newOwn(cur) != null) custom = true }
+                else {
+                    val on = cur.own && cur.name == o.name
+                    StyleCard(o, o.name, "aus ${o.preset}", on, Modifier.weight(1f), onLong = { menu = o }) { if (on) custom = true else tap(o) }
+                }
+            }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    Text("Tippen: wählen, nochmal tippen: bearbeiten. Halten: umbenennen oder löschen. Bis zu ${TileStyle.MAX_OWN} eigene Stile.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     OutlinedButton(onClick = { custom = true }, modifier = Modifier.padding(top = 10.dp)) {
         Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp)); Text(" Anpassen …")
     }
     if (custom) TileStyleCustomize { custom = false }
+    ask?.let { src ->
+        AlertDialog(
+            onDismissRequest = { ask = null },
+            title = { Text("„${src.shownName}“ übernehmen") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Auch die Anordnung von Startseite, Dateien, Einstellungen, „Wechseln zu“ und Alben ändern?")
+                    OutlinedButton(onClick = { TileStyle.choose(src, false); ask = null }, modifier = Modifier.fillMaxWidth()) { Text("Nur Aussehen") }
+                    OutlinedButton(onClick = { TileStyle.choose(src, true); ask = null }, modifier = Modifier.fillMaxWidth()) { Text("Aussehen und Anordnung") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { ask = null }) { Text("Abbrechen") } },
+        )
+    }
+    menu?.let { o -> OwnStyleDialog(o, onEdit = { if (!(cur.own && cur.name == o.name)) TileStyle.choose(o, true); custom = true }) { menu = null } }
 }
 
+/** Long-press on an own style: rename, edit or delete it. */
 @Composable
-private fun PresetCard(p: TileStyle, selected: Boolean, own: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun OwnStyleDialog(o: TileStyle, onEdit: () -> Unit, onClose: () -> Unit) {
+    var name by remember { mutableStateOf(o.name) }
+    var taken by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(o.name) },
+        text = {
+            Column {
+                OutlinedTextField(name, { name = it; taken = false }, label = { Text("Name") }, singleLine = true, isError = taken,
+                    supportingText = { if (taken) Text("Den Namen gibt es schon.") })
+                TextButton(onClick = { onClose(); onEdit() }) { Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp)); Text(" Bearbeiten") }
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            if (name.trim() == o.name || TileStyle.rename(o.name, name)) onClose() else taken = true
+        }) { Text("Fertig") } },
+        dismissButton = { TextButton(onClick = { TileStyle.delete(o.name); onClose() }) { Text("Löschen", color = MaterialTheme.colorScheme.error) } },
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StyleCard(p: TileStyle, title: String, sub: String, selected: Boolean, modifier: Modifier, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(13.dp)
-    Column(modifier.clip(shape).border(if (selected) 2.dp else 1.dp, if (selected) cs.primary else cs.outlineVariant, shape).clickable(onClick = onClick).padding(5.dp)) {
+    Column(modifier.clip(shape).border(if (selected) 2.dp else 1.dp, if (selected) cs.primary else cs.outlineVariant, shape)
+        .combinedClickable(onLongClick = onLong, onClick = onClick).padding(5.dp)) {
         TileStylePreview(p, Modifier.fillMaxWidth().height(58.dp))
         Row(Modifier.padding(top = 5.dp, start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(p.preset, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 fontWeight = if (selected) FontWeight.SemiBold else null)
             if (selected) Icon(Icons.Rounded.CheckCircle, null, Modifier.size(16.dp), tint = cs.primary)
         }
-        Text(if (selected && own) "Eigene" else TileStyle.SUBTITLES[p.preset].orEmpty(), Modifier.padding(start = 2.dp),
-            style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(sub, Modifier.padding(start = 2.dp), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** „Kachel-Stil anpassen“: every switch with only the picked options, and „Zurücksetzen“ to the preset. */
+/** „+ Neu“: a new own style from the style in use. */
+@Composable
+private fun NewCard(modifier: Modifier, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(13.dp)
+    Column(modifier.height(98.dp).clip(shape).border(1.dp, cs.outline, shape).clickable(onClick = onClick).padding(5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(Icons.Rounded.Add, null, Modifier.size(26.dp), tint = cs.primary)
+        Text("Neu", style = MaterialTheme.typography.labelLarge, color = cs.primary)
+    }
+}
+
+/** A small copy of the start page in [s] (Kachel-Stil anpassen, picked 3C). */
+@Composable
+private fun MiniStart(s: TileStyle, modifier: Modifier) {
+    val mods = listOf(Mod.AUFGABEN to "3 offen", Mod.NOTIZEN to "12 Notizen", Mod.KALENDER to "14:00 Zahnarzt", Mod.UHR to "Wecker 07:00",
+        Mod.RECHNER to "Letzte: 42", Mod.DATEIEN to "73 GB belegt", Mod.TRESOR to "Verschlüsselt", Mod.GALERIE to "Fotos und Videos", Mod.MUSIK to "Musik")
+    val cols = if (s.start == StartArrangement.D) 3 else 2
+    val list = mods.take(if (cols == 3) 9 else 8)
+    val layout = when (s.start) { StartArrangement.C -> TileLayout.SIDE; StartArrangement.D -> TileLayout.COLUMN; else -> TileLayout.STACK }
+    val g = (s.gap / 2).coerceAtLeast(2.dp)
+    Column(modifier.padding(g * 2), verticalArrangement = Arrangement.spacedBy(g)) {
+        list.chunked(cols).forEach { row ->
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(g)) {
+                row.forEach { (m, info) ->
+                    StyledTile(m.icon, m.color, m.title, Modifier.weight(1f).fillMaxHeight(), info = info, style = s, layout = layout,
+                        nameSize = 11.sp, infoSize = 9.sp, symbolSize = 18.dp, pad = 6.dp, corner = 14, markSize = 40.dp, nameLines = 1, infoLines = 1, onClick = {})
+                }
+            }
+        }
+    }
+}
+
+/**
+ * „Kachel-Stil anpassen“ (picked 3C): a solid page with a small copy of the start page on top and every switch in a sheet below.
+ * Every change goes into an own style (a preset in use first becomes „Eigene N“ under „Meine Stile“, picked 4B).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TileStyleCustomize(onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        val cs = MaterialTheme.colorScheme
+        // solid: in see-through mode the colours carry the wallpaper alpha, which let the page behind show through
+        Surface(Modifier.fillMaxSize(), color = cs.surface.copy(alpha = 1f)) {
             val cur = TileStyle.current
-            fun set(edit: TileStyle.() -> TileStyle) = TileStyle.set(cur.change(edit))
+            var full by remember { mutableStateOf(false) }
+            fun set(edit: TileStyle.() -> TileStyle) { full = !TileStyle.edit(edit) }
             Column(Modifier.fillMaxSize()) {
                 TopAppBar(
-                    title = { Text("Kachel-Stil anpassen") },
+                    title = { com.multiapp.ui.TitleText(if (cur.own) "„${cur.name}“ anpassen" else "Kachel-Stil anpassen") },
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
-                    actions = { TextButton(enabled = cur.own, onClick = { TileStyle.set(cur.reset()) }) { Text("Zurücksetzen") } },
+                    actions = { TextButton(enabled = cur.own && !cur.sameLook(TileStyle.preset(cur.preset)), onClick = { TileStyle.resetOwn() }) { Text("Zurücksetzen") } },
+                    colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = cs.surface.copy(alpha = 1f)),
                 )
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()) {
-                    Text(if (cur.own) "Grundlage „${cur.preset}“, von dir geändert. „Zurücksetzen“ stellt „${cur.preset}“ wieder her."
-                        else "Grundlage „${cur.preset}“. Eine Änderung macht daraus „Eigene“.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    // live sample in the current style
-                    Row(Modifier.fillMaxWidth().height(116.dp).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(cur.gap)) {
-                        listOf(Mod.AUFGABEN to "3 offen", Mod.KALENDER to "14:00 Zahnarzt").forEach { (m, info) ->
-                            StyledTile(m.icon, m.color, m.title, Modifier.weight(1f).fillMaxHeight(), info = info, style = cur,
-                                nameSize = 16.5.sp,
-                                infoSize = 13.sp,
-                                symbolSize = 30.dp, pad = 10.dp, markSize = 80.dp, onClick = {})
+                // the small start page: every change shows here at once
+                MiniStart(cur, Modifier.fillMaxWidth().weight(.42f).padding(horizontal = 36.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(22.dp)).background(cs.surfaceContainerLowest.copy(alpha = 1f))
+                    .border(1.dp, cs.outlineVariant, RoundedCornerShape(22.dp)))
+                Surface(Modifier.fillMaxWidth().weight(.58f).padding(top = 8.dp), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+                    color = cs.surfaceContainer.copy(alpha = 1f)) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()) {
+                        Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.width(32.dp).height(4.dp).clip(CircleShape).background(cs.onSurfaceVariant.copy(alpha = .4f)))
                         }
-                    }
+                        Text(when {
+                            full -> "Es gibt schon ${TileStyle.MAX_OWN} eigene Stile. Lösche einen unter „Meine Stile“, um einen neuen anzulegen."
+                            cur.own -> "„${cur.name}“ (aus „${cur.preset}“). Änderungen werden darin gespeichert."
+                            else -> "Grundlage „${cur.preset}“. Die erste Änderung legt unter „Meine Stile“ einen neuen Stil an, die Vorlage bleibt."
+                        }, style = MaterialTheme.typography.bodySmall, color = if (full) cs.error else cs.onSurfaceVariant)
 
-                    Label("Form", 14)
-                    ChoiceRow(TileShape.entries.map { it.label }, cur.shape.ordinal) { i -> set { copy(shape = TileShape.entries[i]) } }
-                    Label("Farbe")
-                    ChoiceRow(TileColor.entries.map { it.label }, cur.color.ordinal) { i -> set { copy(color = TileColor.entries[i]) } }
-                    Label("Symbol")
-                    ChoiceRow(SymbolStyle.entries.map { it.label }, cur.symbol.ordinal) { i -> set { copy(symbol = SymbolStyle.entries[i]) } }
-                    Label("Abstände")
-                    ChoiceRow(TileSpacing.entries.map { it.label }, cur.spacing.ordinal) { i -> set { copy(spacing = TileSpacing.entries[i]) } }
-                    Label("Info-Zeile")
-                    ChoiceRow(InfoPos.entries.map { it.label }, cur.infoPos.ordinal) { i -> set { copy(infoPos = InfoPos.entries[i]) } }
-                    Label("Inhalt der Start-Kacheln")
-                    ChoiceRow(LiveContent.entries.map { it.label }, cur.live.ordinal) { i -> set { copy(live = LiveContent.entries[i]) } }
+                        Label("Form", 12)
+                        ChoiceRow(TileShape.entries.map { it.label }, cur.shape.ordinal) { i -> set { copy(shape = TileShape.entries[i]) } }
+                        Label("Farbe")
+                        ChoiceRow(TileColor.entries.map { it.label }, cur.color.ordinal) { i -> set { copy(color = TileColor.entries[i]) } }
+                        Label("Symbol")
+                        ChoiceRow(SymbolStyle.entries.map { it.label }, cur.symbol.ordinal) { i -> set { copy(symbol = SymbolStyle.entries[i]) } }
+                        Label("Abstände")
+                        ChoiceRow(TileSpacing.entries.map { it.label }, cur.spacing.ordinal) { i -> set { copy(spacing = TileSpacing.entries[i]) } }
+                        Label("Info-Zeile")
+                        ChoiceRow(InfoPos.entries.map { it.label }, cur.infoPos.ordinal) { i -> set { copy(infoPos = InfoPos.entries[i]) } }
+                        Label("Inhalt der Start-Kacheln")
+                        ChoiceRow(LiveContent.entries.map { it.label }, cur.live.ordinal) { i -> set { copy(live = LiveContent.entries[i]) } }
 
-                    Label("Seiten", 18)
-                    Text("„Bisher“ zeigt die Seite wie vor der Überarbeitung.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    PageChoice("Startseite", listOf("Bisher", "Suche", "+ oben", "Leicht", "3er"), cur.start.ordinal, cur.start.label) { i ->
-                        set { copy(start = StartArrangement.entries[i]) } }
-                    PageChoice("Dateien", listOf("Bisher", "Kacheln", "Speicher", "Leicht"), cur.files.ordinal, cur.files.label) { i ->
-                        set { copy(files = FilesArrangement.entries[i]) } }
-                    PageChoice("Einstellungen", listOf("Bisher", "2er", "Liste", "3er"), cur.settings.ordinal, cur.settings.label) { i ->
-                        set { copy(settings = SettingsArrangement.entries[i]) } }
-                    PageChoice("Wechseln zu", listOf("4er", "2er", "Hell", "Dunkel"), cur.switcher.ordinal, cur.switcher.label) { i ->
-                        set { copy(switcher = SwitcherArrangement.entries[i]) } }
-                    PageChoice("Galerie › Alben", listOf("Bisher", "3er", "Breit"), cur.albums.ordinal, cur.albums.label) { i ->
-                        set { copy(albums = AlbumsArrangement.entries[i]) } }
+                        Label("Seiten", 18)
+                        Text("„Bisher“ zeigt die Seite wie vor der Überarbeitung. Die Anordnung gehört zum Stil.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        PageChoice("Startseite", listOf("Bisher", "Suche", "+ oben", "Leicht", "3er"), cur.start.ordinal, cur.start.label) { i ->
+                            set { copy(start = StartArrangement.entries[i]) } }
+                        PageChoice("Dateien", listOf("Bisher", "Kacheln", "Speicher", "Leicht"), cur.files.ordinal, cur.files.label) { i ->
+                            set { copy(files = FilesArrangement.entries[i]) } }
+                        PageChoice("Einstellungen", listOf("Bisher", "2er", "Liste", "3er"), cur.settings.ordinal, cur.settings.label) { i ->
+                            set { copy(settings = SettingsArrangement.entries[i]) } }
+                        PageChoice("Wechseln zu", listOf("4er", "2er", "Hell", "Dunkel"), cur.switcher.ordinal, cur.switcher.label) { i ->
+                            set { copy(switcher = SwitcherArrangement.entries[i]) } }
+                        PageChoice("Galerie › Alben", listOf("Bisher", "3er", "Breit"), cur.albums.ordinal, cur.albums.label) { i ->
+                            set { copy(albums = AlbumsArrangement.entries[i]) } }
 
-                    OutlinedButton(enabled = cur.own, onClick = { TileStyle.set(cur.reset()) }, modifier = Modifier.padding(top = 16.dp, bottom = 24.dp)) {
-                        Text("Zurücksetzen auf „${cur.preset}“")
+                        OutlinedButton(enabled = cur.own && !cur.sameLook(TileStyle.preset(cur.preset)), onClick = { TileStyle.resetOwn() },
+                            modifier = Modifier.padding(top = 16.dp, bottom = 24.dp)) {
+                            Text("Aussehen wie „${cur.preset}“")
+                        }
                     }
                 }
             }

@@ -15,7 +15,11 @@ import org.json.JSONObject
  *    TileStyle.current.recentFiles how many recent files Dateien shows (the preset decides: 4 … 7)
  *  - the style switches: shape, color, symbol, spacing, infoPos, live (see the enums); drawn by ui/StyledTile.kt
  *  - TileStyle.preset(name) / TileStyle.PRESETS: the ten ready-made styles; TileStyle.set(s) saves one
- *  - s.change { copy(...) } changes single values and marks the style „Eigene“ (own = true), keeping the preset name
+ *  - own styles („Meine Stile“, picked 4B, 2026-12-21): Prefs.ownTileStyles, up to [MAX_OWN], each with a [name];
+ *    TileStyle.edit { copy(...) } changes the active own style (a preset in use first becomes a new own style)
+ *  - a style = look (shape … live) + the layouts of the pages (start … recentFiles). Tapping a card asks whether the
+ *    layouts come along (picked 1C): TileStyle.choose(src, withLayout); page settings use TileStyle.setLayout { … }
+ *  - Dateien can use another look than the start page (picked 2B): Prefs.filesTileLook, TileStyle.forFiles
  */
 
 /** Tile shape: big faint symbol (base), coloured header strip, coloured side strip, plain. */
@@ -62,8 +66,10 @@ enum class AlbumsArrangement(val label: String) { TODAY("Wie bisher"), A("3 pro 
 data class TileStyle(
     /** name of the preset this style comes from (see [PRESETS]) */
     val preset: String = "Ruhig",
-    /** true once a single value was changed under „Anpassen“: shown as „Eigene“ */
+    /** true for one of „Meine Stile“ (then [name] is its name and [preset] the preset it started from) */
     val own: Boolean = false,
+    /** name of an own style */
+    val name: String = "",
     val shape: TileShape = TileShape.BASE,
     val color: TileColor = TileColor.OUTLINE,
     val infoStyle: InfoStyle = InfoStyle.COMMA,
@@ -79,17 +85,25 @@ data class TileStyle(
     /** recent files on the Dateien overview */
     val recentFiles: Int = 5,
 ) {
-    /** The name shown in Einstellungen: the preset, or „Eigene (Preset)“ after changes. */
-    val shownName: String get() = if (own) "Eigene ($preset)" else preset
+    /** The name shown in Einstellungen: the preset, or the own style's name. */
+    val shownName: String get() = if (own) name.ifBlank { "Eigene" } else preset
 
-    /** A changed copy marked „Eigene“; the preset name stays so „Zurücksetzen“ knows where to go back to. */
-    fun change(edit: TileStyle.() -> TileStyle): TileStyle = edit(this).copy(preset = preset, own = true)
+    /** This style with the look (form, colour, symbol, spacing, info line, live content) of [src]; the page layouts stay. */
+    fun withLook(src: TileStyle): TileStyle = copy(shape = src.shape, color = src.color, infoStyle = src.infoStyle, symbol = src.symbol,
+        spacing = src.spacing, infoPos = src.infoPos, live = src.live)
 
-    /** Back to the preset this style came from. */
-    fun reset(): TileStyle = preset(preset)
+    /** This style with the page layouts of [src]. */
+    fun withLayout(src: TileStyle): TileStyle = copy(start = src.start, files = src.files, settings = src.settings,
+        switcher = src.switcher, albums = src.albums, recentFiles = src.recentFiles)
+
+    /** True when [o] arranges the pages the same way. */
+    fun sameLayout(o: TileStyle): Boolean = withLayout(o) == this
+
+    /** True when [o] looks the same (ignoring names and layouts). */
+    fun sameLook(o: TileStyle): Boolean = withLook(o) == this
 
     fun toJson(): JSONObject = JSONObject()
-        .put("preset", preset).put("own", own)
+        .put("v", 2).put("preset", preset).put("own", own).put("name", name)
         .put("shape", shape.name).put("color", color.name).put("infoStyle", infoStyle.name).put("symbol", symbol.name)
         .put("spacing", spacing.name).put("infoPos", infoPos.name).put("live", live.name)
         .put("start", start.name).put("files", files.name).put("settings", settings.name)
@@ -127,6 +141,83 @@ data class TileStyle(
 
         fun preset(name: String): TileStyle = PRESETS.firstOrNull { it.preset == name } ?: PRESETS[0]
 
+        /** At most this many own styles. */
+        const val MAX_OWN = 6
+
+        /** „Meine Stile“. */
+        val mine: List<TileStyle> get() = Store.prefs.ownTileStyles
+
+        /**
+         * Uses [src] (a preset or an own style). [withLayout] false keeps how the pages are arranged now
+         * and only takes the look („Nur Aussehen“, picked 1C).
+         */
+        fun choose(src: TileStyle, withLayout: Boolean) = set(if (withLayout) src else src.withLayout(current))
+
+        private fun nextName(): String { var n = 1; while (mine.any { it.name == "Eigene $n" }) n++; return "Eigene $n" }
+
+        /** A new own style from [from] (named „Eigene N“), made the active one; null when [MAX_OWN] are taken. */
+        fun newOwn(from: TileStyle = current): TileStyle? {
+            if (mine.size >= MAX_OWN) return null
+            val s = from.copy(own = true, name = nextName())
+            Store.prefs = Store.prefs.copy(tileStyle = s, ownTileStyles = mine + s); Store.save()
+            return s
+        }
+
+        /** Saves [s] (an own style) as the active one and in „Meine Stile“. */
+        private fun saveOwn(s: TileStyle) {
+            val list = if (mine.any { it.name == s.name }) mine.map { if (it.name == s.name) s else it } else mine + s
+            Store.prefs = Store.prefs.copy(tileStyle = s, ownTileStyles = list); Store.save()
+        }
+
+        /**
+         * Changes single values (Kachel-Stil anpassen). A preset in use first becomes a new own style, so the ten presets
+         * never change (picked 4B). False when that is not possible because [MAX_OWN] own styles exist.
+         */
+        fun edit(e: TileStyle.() -> TileStyle): Boolean {
+            val cur = if (current.own) current else newOwn(current) ?: return false
+            saveOwn(e(cur).copy(own = true, name = cur.name, preset = cur.preset))
+            return true
+        }
+
+        /** Changes how a page is arranged (Startseite anpassen, Dateien …) without making a new own style. */
+        fun setLayout(e: TileStyle.() -> TileStyle) {
+            val s = e(current)
+            if (s.own) saveOwn(s) else set(s)
+        }
+
+        /** Gives the own style [old] the name [new]; false if the name is empty or taken. */
+        fun rename(old: String, new: String): Boolean {
+            val n = new.trim()
+            if (n.isEmpty() || mine.any { it.name == n && it.name != old }) return false
+            val cur = current
+            Store.prefs = Store.prefs.copy(
+                ownTileStyles = mine.map { if (it.name == old) it.copy(name = n) else it },
+                tileStyle = if (cur.own && cur.name == old) cur.copy(name = n) else cur,
+                filesTileLook = if (Store.prefs.filesTileLook == "own:$old") "own:$n" else Store.prefs.filesTileLook,
+            ); Store.save()
+            return true
+        }
+
+        /** Deletes the own style [name]; if it is in use, its preset's look takes over (the layouts stay). */
+        fun delete(name: String) {
+            val cur = current
+            Store.prefs = Store.prefs.copy(
+                ownTileStyles = mine.filter { it.name != name },
+                tileStyle = if (cur.own && cur.name == name) cur.withLook(preset(cur.preset)).copy(own = false, name = "") else cur,
+                filesTileLook = if (Store.prefs.filesTileLook == "own:$name") "" else Store.prefs.filesTileLook,
+            ); Store.save()
+        }
+
+        /** Puts the look of the active own style back to the preset it started from. */
+        fun resetOwn() { val c = current; if (c.own) saveOwn(c.withLook(preset(c.preset))) }
+
+        /** A preset by name or an own style by "own:name". */
+        fun resolve(key: String): TileStyle? =
+            if (key.startsWith("own:")) mine.firstOrNull { it.name == key.removePrefix("own:") } else PRESETS.firstOrNull { it.preset == key }
+
+        /** The style of the Dateien pages: the start page style, or another look picked in Einstellungen › Dateien (2B). */
+        val forFiles: TileStyle get() = Store.prefs.filesTileLook.takeIf { it.isNotEmpty() }?.let(::resolve)?.let { current.withLook(it) } ?: current
+
         /** The style in use; reading it inside a composable recomposes when it changes. */
         val current: TileStyle get() = Store.prefs.tileStyle
 
@@ -139,13 +230,19 @@ data class TileStyle(
         fun from(o: JSONObject?): TileStyle {
             if (o == null) return TileStyle()
             val base = preset(o.optString("preset", "Ruhig"))
-            // a preset that was not changed always follows the preset's current definition
-            if (!o.optBoolean("own", false)) return base
-            return TileStyle(
-                preset = base.preset, own = true,
+            val own = o.optBoolean("own", false)
+            // before own styles (no "v"): a preset that was not changed always follows the preset's current definition
+            if (!own && !o.has("v")) return base
+            // a preset in use follows the preset's current look; its page layouts are kept (they may differ, picked 1C)
+            val look = if (own) TileStyle(
                 shape = o.enumOf("shape", base.shape), color = o.enumOf("color", base.color),
                 infoStyle = o.enumOf("infoStyle", base.infoStyle), symbol = o.enumOf("symbol", base.symbol),
                 spacing = o.enumOf("spacing", base.spacing), infoPos = o.enumOf("infoPos", base.infoPos), live = o.enumOf("live", base.live),
+            ) else base
+            return TileStyle(
+                preset = base.preset, own = own, name = if (own) o.optString("name").ifBlank { "Eigene" } else "",
+                shape = look.shape, color = look.color, infoStyle = look.infoStyle, symbol = look.symbol,
+                spacing = look.spacing, infoPos = look.infoPos, live = look.live,
                 start = o.enumOf("start", base.start), files = o.enumOf("files", base.files), settings = o.enumOf("settings", base.settings),
                 switcher = o.enumOf("switcher", base.switcher), albums = o.enumOf("albums", base.albums),
                 recentFiles = o.optInt("recentFiles", base.recentFiles).coerceIn(0, 20),

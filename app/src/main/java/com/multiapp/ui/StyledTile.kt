@@ -70,6 +70,13 @@ import com.multiapp.data.TileStyle
  * Spacing helpers: TileStyle.gap, TileStyle.pagePad, TileStyle.tileShape(base corner).
  */
 
+/** A page can draw its tiles in another style than the start page (Dateien, picked 2B); null = TileStyle.current. */
+val LocalTileStyle = androidx.compose.runtime.compositionLocalOf<TileStyle?> { null }
+
+/** The style the tiles here are drawn in. */
+@Composable
+fun tileStyleHere(): TileStyle = LocalTileStyle.current ?: TileStyle.current
+
 /** Gap between tiles in this style. */
 val TileStyle.gap: Dp get() = spacing.gapDp.dp
 
@@ -94,7 +101,7 @@ fun liteOf(color: Color): Color = if (darkSurface()) lerp(color, Color.White, .5
 
 /** The small symbol in the style's form: muted square, filled square or filled circle. */
 @Composable
-fun StyleSymbol(icon: ImageVector, color: Color, size: Dp = 40.dp, style: SymbolStyle = TileStyle.current.symbol) {
+fun StyleSymbol(icon: ImageVector, color: Color, size: Dp = 40.dp, style: SymbolStyle = tileStyleHere().symbol) {
     val dark = darkSurface()
     when (style) {
         SymbolStyle.FILLED -> Box(Modifier.size(size).clip(RoundedCornerShape(size * .3f)).background(color), contentAlignment = Alignment.Center) {
@@ -123,7 +130,7 @@ fun ShrinkText(text: String, style: TextStyle, lines: Int, weight: FontWeight? =
 
 /** Background and outline of a tile in [style]: outline (thin line in the colour), dark see-through, or soft tint. */
 @Composable
-fun Modifier.tileBack(color: Color, shape: Shape, style: TileStyle = TileStyle.current): Modifier {
+fun Modifier.tileBack(color: Color, shape: Shape, style: TileStyle = tileStyleHere()): Modifier {
     val dark = darkSurface()
     val base = MaterialTheme.colorScheme.surfaceContainerLowest
     return when (style.color) {
@@ -157,7 +164,7 @@ fun StyledTile(
     info: String = "",
     lines: List<TileLine> = emptyList(),
     layout: TileLayout = TileLayout.STACK,
-    style: TileStyle = TileStyle.current,
+    style: TileStyle = tileStyleHere(),
     nameSize: TextUnit = 17.sp,
     infoSize: TextUnit = 14.sp,
     symbolSize: Dp = 40.dp,

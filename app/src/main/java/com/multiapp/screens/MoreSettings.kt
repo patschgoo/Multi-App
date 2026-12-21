@@ -179,6 +179,8 @@ fun NotesPrefs() {
 @Composable
 fun FilesPrefs() {
     val p = Store.prefs
+    // the look of the overview and its own tile look, also in Dateien › ⋮ › Ansicht (picked 2B + 2C)
+    FilesLookPicker()
     FilesLayoutPref()
     PrefSwitch("Eigene Betrachter verwenden", "Bilder, Textdateien und Musik direkt in der App öffnen (aus = mit anderen Apps)", p.ownViewers, def = com.multiapp.data.Prefs().ownViewers) {
         setPrefs(p.copy(ownViewers = it))
