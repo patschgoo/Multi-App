@@ -173,7 +173,7 @@ private val groups: List<SetGroup> = listOf(
         content = { Section("Bedienung") { FeelSection() }; Section("Nach Nutzung sortieren") { ByUseSection() } }),
     SetGroup("voice", "Sprache und Vorlesen", Icons.Rounded.RecordVoiceOver, Color(0xFF7B1FA2), "sprache",
         voiceTerms, summary = { voiceSummary() }, content = { VoiceSettings() }),
-    SetGroup("widgets", "Widgets und Schnelleinstellungen", Icons.Rounded.Widgets, Color(0xFFB08A00), "einstellungen",
+    SetGroup("widgets", "Widgets und Schnelleinstellungen", Icons.Rounded.Widgets, Color(0xFFB08A00), "widgets",
         listOf("Widgets", "Deckkraft", "Kacheln im Schnellmenü", "Schnelleinstellungen", "Neue Notiz", "QR-Code",
             "Aufgabenliste", "Termine-Widget", "Monat", "Woche", "Gewohnheiten-Widget", "Musik-Widget", "Android Auto", "Auto", "Notiz anheften", "Statusleiste"),
         summary = { "Aussehen der Widgets · 5 Schnell-Kacheln" },

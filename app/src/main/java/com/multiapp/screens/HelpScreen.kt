@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Backup
@@ -102,6 +103,7 @@ private val topicLook: Map<String, Pair<ImageVector, Color>> = mapOf(
     "apps" to (Icons.Rounded.Android to Color(0xFF3F8F3A)),
     "sicherung" to (Icons.Rounded.Backup to Color(0xFF00838F)),
     "sprache" to (Icons.Rounded.RecordVoiceOver to Color(0xFF7B1FA2)),
+    "widgets" to (Icons.Rounded.Widgets to Color(0xFFB08A00)),
     "einstellungen" to (Icons.Rounded.Palette to Color(0xFF6A3FB5)),
 )
 private fun look(key: String) = topicLook[key] ?: (Icons.Rounded.Lightbulb to Color(0xFF5D5E67))

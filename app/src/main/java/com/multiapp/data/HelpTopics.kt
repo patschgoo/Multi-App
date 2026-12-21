@@ -38,6 +38,8 @@ object Help {
         "sicherung/Neues Handy" to listOf("Einstellungen › Sicherung › „Neues Handy“", "„Senden“ (z. B. Quick Share) oder „Speichern“", "Auf dem neuen Handy die Datei öffnen und die APK darin antippen", "Multi-App öffnen › „Aus Sicherung wiederherstellen“ › dieselbe Datei"),
         "lesen/Comics" to listOf("Comic in Dateien antippen", "Oben auf die Art tippen: Seiten, Manga oder Webtoon", "„Für alle Comics in … merken“ angekreuzt lassen, damit alle Bände im Ordner so öffnen"),
         "galerie/Standard-Galerie" to listOf("Kamera öffnen und ein Foto machen", "Auf das kleine Vorschaubild tippen", "„Multi-App Galerie“ wählen", "„Immer“ tippen"),
+        "widgets/Widget hinzufügen" to listOf("Startbildschirm lange drücken", "„Widgets“ tippen und zu Multi-App blättern", "Ein Widget auf den Startbildschirm ziehen", "Inhalt und Aussehen wählen, „Fertig“"),
+        "widgets/Aussehen je Widget" to listOf("Widget lange drücken", "„Einstellungen“ tippen (ab Android 12)", "Unter „Aussehen“ ein eigenes Aussehen wählen", "„Fertig“"),
         "galerie/Ordner ausblenden" to listOf("In der Galerie oben {more} tippen", "„Ordneroptionen“ wählen", "Haken beim Ordner entfernen"),
         "start/Kacheln" to listOf("Auf der Startseite oben {tune} tippen", "Mit den Pfeilen sortieren oder mit dem Auge ausblenden"),
         "einstellungen/Sperre" to listOf("Einstellungen › Sperre und Berechtigungen öffnen", "Ganze App oder nur Notizen wählen", "Fingerabdruck oder Passwort festlegen"),
@@ -82,6 +84,8 @@ object Help {
         "aufgaben/Listen" to ("Aufgaben öffnen" to "mod:AUFGABEN"),
         "notizen/Werkzeuge" to ("Notizen öffnen" to "mod:NOTIZEN"),
         "einstellungen/Widgets" to ("Zu den Widgets" to "set:widgets"),
+        "widgets/Aussehen je Widget" to ("Zu den Widgets" to "set:widgets"),
+        "widgets/Hintergrund" to ("Zu den Widgets" to "set:widgets"),
         "einstellungen/Schnelleinstellungen" to ("Zu den Schnelleinstellungen" to "set:widgets"),
         "einstellungen/Online-Funktionen" to ("Zu den Online-Funktionen" to "set:online"),
         "einstellungen/Updates" to ("Zu den Updates" to "set:about"),
@@ -94,6 +98,7 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Widgets: Vorschauen mit Beispielinhalt in der Widget-Liste, eigenes Aussehen je Widget (gedrückt halten › Einstellungen) mit Glas, Fläche, Ohne Hintergrund, Kontur oder Hintergrundfarben und Ecken; neue Widgets Heute + Woche, Notizliste, Countdown, Timer, Fotorahmen und Schnellstart; Uhr digital, analog oder groß; Scanner mit Bild vom letzten Scan; Heute mit Abhaken; Hilfe-Thema „Widgets“",
         "Nachgebessert: Wecker vor dem ersten Entsperren ohne Absturz (Mein Tag danach oder als kurze Seite), Erinnerungs-Einstellungen bleiben nach dem Neustart, Wiederherstellen lädt Gesichter, Foto-Einstellungen und Abos neu, Wecker und Timer ziehen mit „Apps & Daten kopieren“ um, Abo-Kalender behalten Namen, Farbe und Verknüpfungen beim Aktualisieren, „Vor 1 Jahr“ auch über Neujahr, angeheftete Notizen kommen nach dem Wiederherstellen zurück",
         "Neue Widgets: Aufgabenliste zum Scrollen und Abhaken mit +, „Mein Tag“-Widget mit Kreisen zum Abhaken und Liste nach Wahl, kleines „Aufgabe“-Widget; Termine der nächsten Tage, Monat (Tag antippen öffnet ihn) und Woche mit Anzahl; jedes Notiz-Widget zeigt die Notiz deiner Wahl, Checklisten abhaken, Notiz ⋮ › „Auf Startbildschirm“ und „In Statusleiste anheften“; Gewohnheiten mit einem Tipp abhaken; Musik-Widget und Android Auto (Playlists, Alben, Interpreten im Auto)",
         "Notizen: Formatierung beim Schreiben (fett, kursiv, Überschriften, Listen, Häkchen; auf Wunsch auch unterstrichen, Farben und Größen), #Schlagwörter als Chips neben den Ordnern und [[Links]] zu anderen Notizen mit „Verlinkt“ und „Verlinkt von“; „Text übernehmen“ aus einem Notizfoto und die Suche findet Text in Fotos; Scanner-Modus „Visitenkarte“ für neue Kontakte; neue Zeichnung-Notiz und Fotos markieren (Kreis, Pfeil, Marker)",
@@ -551,6 +556,21 @@ object Help {
             "Vorlesen im Textmenü" to "In anderen Apps Text markieren › „Vorlesen“. In Multi-App selbst bieten die Textfelder diesen Eintrag nicht an.",
             "Stimme und Tempo" to "Deutsche Stimme des Handys und Sprechtempo wählen, mit „Probe hören“.",
         )),
+        HelpTopic("widgets", "Widgets", "19 Widgets für den Startbildschirm, Aussehen je Widget, Schnelleinstellungen", listOf(
+            "Widget hinzufügen" to "Startbildschirm lange drücken › Widgets › Multi-App. Die Liste zeigt jedes Widget mit Beispielinhalt in deinem Aussehen. Nach dem Ablegen fragt das Widget, was es zeigen soll (Liste, Notiz, Album, Ordner …) und wie es aussehen soll; „Fertig“ übernimmt.",
+            "Alle Widgets" to "Heute, Heute + Woche, Aufgaben (Mein Tag oder eine Liste), Aufgabenliste (scrollt, abhaken, +), Aufgabe (1×1), Termine, Monat, Woche, Schnelle Notiz, Notizliste, Gewohnheiten, Musik, Uhr, Scanner, Lesezeichen, Countdown, Timer und Stoppuhr, Fotorahmen und Schnellstart.",
+            "Aussehen je Widget" to "Widget lange drücken › Einstellungen (ab Android 12) öffnet „Widget einrichten“ wieder. Unter „Aussehen“: „Wie Einstellungen › Widgets“ oder ein eigenes Aussehen nur für dieses Widget. „Als Standard für alle übrigen Widgets“ übernimmt es für alle, die kein eigenes haben.",
+            "Hintergrund" to "Glas (Standard, halb durchsichtig), Fläche, Ohne (nur Text mit leichtem Schatten), Kontur (dünner Rahmen) oder Farben vom Hintergrundbild (ab Android 12). Dazu Deckkraft (auch auf Android 10 und 11), Hell, Dunkel oder Wie Handy, Farben wie die App oder Klassisch blau und die Textgröße.",
+            "Ecken" to "Wie die App (folgt Einstellungen › Aussehen › Ecken, Standard), Eckig, Leicht oder Rund, für jedes Widget einzeln.",
+            "Größe" to "Ein größer gezogenes Widget zeigt mehr: Heute klein, mittel oder groß, Listen scrollen, Aufgaben zeigt so viele Zeilen, wie passen, die Uhr auf Wunsch einen laufenden Timer oder die Stoppuhr.",
+            "Heute und Heute + Woche" to "Termine antippen öffnet sie, Aufgaben hakst du direkt ab, darüber der nächste Countdown. „Heute + Woche“ zeigt darunter zusätzlich einen Streifen mit den Tagen dieser Woche, Punkte zeigen, wo Termine sind.",
+            "Aufgaben und Notizen" to "Aufgaben-Widgets fragen „Welche Liste?“ und zeigen auf Wunsch Fälligkeit und „✓ N erledigt“. Häkchen werden sofort gespeichert. Schnelle Notiz fragt „Welche Notiz?“ (oder „Neueste angeheftete“), Checklisten lassen sich abhaken; Notizliste zeigt deine Notizen, angeheftete zuerst, Checklisten mit „2/5 erledigt“; + legt eine neue an.",
+            "Uhr" to "Digital, Analog oder Groß. Antippen der Weckzeit öffnet die Wecker, ein Ort öffnet die Weltuhr.",
+            "Scanner und Lesezeichen" to "Symbole (Standard: der letzte Scan als kleines Bild auf seinem Knopf) oder Text. Lesezeichen zeigt die Ordner, die du wählst; Ordner merkst du in Dateien mit ☆.",
+            "Countdown, Timer, Fotorahmen, Schnellstart" to "Countdown: der nächste wie auf der Startseite oder ein eigenes Datum mit Namen. Timer: bis zu 4 Knöpfe mit Minuten, der fünfte startet den zuletzt benutzten Timer. Fotorahmen: jeden Tag ein Foto aus einem Album (oder allen Fotos), auf Wunsch mit Albumname. Schnellstart: bis zu 8 Knöpfe für Bereiche und Aktionen (Neue Notiz, Neue Aufgabe, Scannen, QR-Code …) in deiner Reihenfolge.",
+            "Notiz auf den Startbildschirm" to "Notiz ⋮ › „Auf Startbildschirm“ legt ein Widget mit genau dieser Notiz an, „In Statusleiste anheften“ zeigt sie als ruhige Mitteilung mit „Lösen“.",
+            "Gesperrt" to "Ist die Sperre an, zeigen Widgets keinen Inhalt, bis du die App entsperrst.",
+        )),
         HelpTopic("einstellungen", "Aussehen und Einstellungen", "Farben, Designs, App-Symbol, Sperre, Widgets und Online-Funktionen", listOf(
             "Listen-Stil" to "Einstellungen › Aussehen › Listen-Stil: „Flach“ zeigt Zeilen über die ganze Breite mit dünnen Linien, „Karten“ zeigt Aufgaben, Termine, Wecker und Gewohnheiten als einzelne Karten. Dateien bleiben flach, markierte bekommen eine runde Fläche.",
             "Farbe der Benachrichtigungen" to "Einstellungen › Aussehen: „Bereichsfarbe“ färbt das Symbol einer Benachrichtigung wie die Kachel ihres Bereichs (Wecker wie die Uhr, Musik wie Musik), „Akzentfarbe“ alle gleich.",
@@ -575,7 +595,7 @@ object Help {
             "Schnelleinstellungen" to "Kacheln für neue Notiz, neue Aufgabe, Rechner, Scanner und QR-Code im Wischmenü von oben, dazu „Sprechen“, wenn es unter Sprache und Vorlesen eingeschaltet ist.",
             "Online-Funktionen" to "Alles funktioniert offline. Automatische Updates, Währungskurse, Schulferien, Feiertage für Länder ohne eingebaute Regeln und Cloud-Sicherung gehen nur ins Internet, wenn du sie einschaltest. Updates und Kurse sind empfohlen.",
             "Updates" to "Einstellungen › Hilfe und Über: nach Updates suchen. Mit automatischen Updates prüft die App (zweimal täglich, täglich oder wöchentlich, wahlweise nur im WLAN) und installiert still. Läuft gerade etwas (Kopieren, Archiv, Sicherung, Musik, Vorlesen, Wecker, Timer oder du nutzt die App), wartet das Update und versucht es nach 1 Stunde wieder.",
-            "Einrichtung" to "Die Fragen vom ersten Start unter Einstellungen › Hilfe und Über › Einrichtung erneut durchgehen.",
+            "Einrichtung" to "Die Fragen vom ersten Start unter Einstellungen › Hilfe und Über › Einrichtung erneut durchgehen: „Schnell“ (5 Schritte: Aussehen, Kalender, Sperre, Startseite) oder „Ausführlich“ (8 Schritte, auch Feiertage, Berechtigungen und Online-Funktionen).",
         )),
     )
 
