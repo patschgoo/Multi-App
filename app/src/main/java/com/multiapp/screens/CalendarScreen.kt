@@ -23,6 +23,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import com.multiapp.ui.rs
+import com.multiapp.ui.appear
+import com.multiapp.ui.listMove
+import com.multiapp.ui.rowActions
 import android.Manifest
 import android.net.Uri
 import androidx.compose.material.icons.rounded.MoreVert
@@ -262,6 +265,8 @@ fun CalendarScreen(nav: Nav) {
         value = withContext(Dispatchers.IO) { CalendarRepo.events(ctx, from, to) }
     }
     var editing by remember { mutableStateOf<CalendarRepo.Full?>(null) }
+    // TalkBack actions on event rows (picked look 16A)
+    val evActions = remember { EvActions(edit = { editing = it }, move = { moveEv = it }, delete = { delEv = it }) }
     // holidays, school holidays and own periods (all offline except school holidays, which the user switches on)
     LaunchedEffect(from.year, to.year, prefs) { Holidays.ensure(ctx, scope, from.year..to.year) }
     val hol = remember(from, to, prefs, Holidays.version) { Holidays.between(from, to.plusDays(1)) }
@@ -382,7 +387,7 @@ fun CalendarScreen(nav: Nav) {
             } else if (view == 2) {
                 // Tagesnotiz on top of Liste (picked together 20A)
                 DayNoteCard(selected, nav)
-                AgendaView(selected, events, hol, nav, onEventLong = { longEv(it) }) { e ->
+                AgendaView(selected, events, hol, nav, onEventLong = { longEv(it) }, onNew = { showNew = true }, actions = evActions) { e ->
                     if (e.id < 0) negTap(e) else evMenu = e
                 }
             } else {
@@ -394,7 +399,7 @@ fun CalendarScreen(nav: Nav) {
                 LazyColumn(modifier) {
                     items(dayHols, key = { "h" + it.key }) { HolidayRow(it) }
                     items(dayBands) { BandRow(it.first, it.second) }
-                    items(dayEvents, key = { "e${it.id}-${it.begin}" }) { e -> EventRow(e, onLong = { longEv(e) }) {
+                    items(dayEvents, key = { "e${it.id}-${it.begin}" }) { e -> EventRow(e, onLong = { longEv(e) }, actions = evActions.takeIf { e.id >= 0 }) {
                         if (e.id < 0) { negTap(e); return@EventRow }
                         evMenu = e
                     } }
@@ -472,9 +477,7 @@ fun CalendarScreen(nav: Nav) {
                         if (empty) {
                             dayHols.forEach { HolidayRow(it) }
                             dayBands.forEach { BandRow(it.first, it.second) }
-                            Text("${selected.deLong()}: keine Termine. Tippe auf +, um einen anzulegen.",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                            NoEventsDay(selected) { showNew = true }
                         } else DayItems(Modifier.weight(1f))
                     }
                 }
@@ -502,9 +505,7 @@ fun CalendarScreen(nav: Nav) {
             if (mg == 2) {
                 if (daySheet) DaySheet({ daySheet = false }) {
                     DayHead()
-                    if (empty) Text("${selected.deLong()}: keine Termine. Tippe auf +, um einen anzulegen.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                    if (empty) NoEventsDay(selected) { showNew = true }
                     else DayItems(Modifier.fillMaxWidth().heightIn(max = 480.dp))
                 }
             } else if (empty) {
@@ -512,9 +513,7 @@ fun CalendarScreen(nav: Nav) {
                     dayHols.forEach { HolidayRow(it) }
                     dayBands.forEach { BandRow(it.first, it.second) }
                 }
-                Text("${selected.deLong()}: keine Termine. Tippe auf +, um einen anzulegen.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                NoEventsDay(selected) { showNew = true }
                 if (mg == 0) Spacer(Modifier.height(72.dp))
             } else {
                 DayHead()
@@ -639,9 +638,15 @@ private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.
 /** One event: tap opens it, long-press its menu (Bearbeiten, Duplizieren, Verschieben auf …, Teilen, Löschen). */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun EventRow(e: Ev, onLong: () -> Unit = {}, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().thingOuter()) {
-    com.multiapp.ui.ThingSurface(false, modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLong)) {
+private fun EventRow(e: Ev, onLong: () -> Unit = {}, modifier: Modifier = Modifier, actions: EvActions? = null, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    Box(modifier.fillMaxWidth().thingOuter()) {
+    // TalkBack (picked look 16A): the whole row at once, with Bearbeiten, Verschieben and Löschen in the actions menu
+    com.multiapp.ui.ThingSurface(false, modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLong).rowActions(
+        "Bearbeiten" to actions?.let { a -> { CalendarRepo.load(ctx, e.id)?.let { a.edit(it) } ?: toast(ctx, "Termin nicht gefunden") } },
+        "Verschieben …" to actions?.move?.let { m -> { m(e) } },
+        "Löschen" to actions?.delete?.let { d -> { d(e) } },
+    )) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(52.dp)) {
                 if (e.allDay) Text("Ganzt.", style = MaterialTheme.typography.bodySmall)
@@ -659,6 +664,15 @@ private fun EventRow(e: Ev, onLong: () -> Unit = {}, onClick: () -> Unit) {
     }
     }
 }
+
+/** A day without events under the month grid (picked look 8A): a small empty card with „+ Termin“. */
+@Composable
+private fun NoEventsDay(day: LocalDate, onNew: () -> Unit) =
+    com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.EventAvailable, MaterialTheme.colorScheme.primary, "Keine Termine", day.deLong(),
+        size = com.multiapp.ui.EmptySize.SECTION, action = "+ Termin", onAction = onNew)
+
+/** What TalkBack offers on an event row (only for the app's own events, not for birthdays or subscriptions). */
+private class EvActions(val edit: (CalendarRepo.Full) -> Unit, val move: (Ev) -> Unit, val delete: (Ev) -> Unit)
 
 /** All-day events: minutes before midnight of the day, e.g. 900 = 9:00 the day before. */
 val allDayReminderChoices = listOf(0, 360, 540, 900, 1980, 2340, 9180, 9540)
@@ -794,7 +808,8 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
     androidx.compose.ui.window.Dialog(onDismissRequest = { leave() },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(shape = rs(28), color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 6.dp,
-            modifier = Modifier.fillMaxWidth().systemBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 16.dp)) {
+            // picked look 15A: slides in from the right like the other detail pages
+            modifier = Modifier.fillMaxWidth().systemBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 16.dp).appear()) {
             Column {
                 Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 14.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { leave() }) { Icon(Icons.Rounded.Close, "Abbrechen") }
@@ -1124,7 +1139,8 @@ private fun WeekView(days: List<LocalDate>, selected: LocalDate, events: List<Ev
 /** Upcoming events and due tasks grouped by day. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, List<Holiday>>, nav: Nav, onEventLong: (Ev) -> Unit = {}, onEvent: (Ev) -> Unit) {
+private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, List<Holiday>>, nav: Nav, onEventLong: (Ev) -> Unit = {},
+                       onNew: (() -> Unit)? = null, actions: EvActions? = null, onEvent: (Ev) -> Unit) {
     val days = (0 until 90).map { from.plusDays(it.toLong()) }
     val rows = days.mapNotNull { d ->
         val evs = events.filter { it.on(d) }
@@ -1132,7 +1148,8 @@ private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, Li
         if (evs.isEmpty() && ts.isEmpty() && hol[d].isNullOrEmpty()) null else Triple(d, evs, ts)
     }
     if (rows.isEmpty()) {
-        com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.EventAvailable, MaterialTheme.colorScheme.primary, "Keine Termine", "In den nächsten 90 Tagen ist nichts geplant. Mit + legst du einen an.")
+        com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.EventAvailable, MaterialTheme.colorScheme.primary, "Keine Termine", "In den nächsten 90 Tagen ist nichts geplant.",
+            action = "+ Termin", onAction = onNew)
         return
     }
     LazyColumn(Modifier.fillMaxSize()) {
@@ -1144,7 +1161,8 @@ private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, Li
                     color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
             }
             items(hol[d].orEmpty(), key = { "h${it.key}-$d" }) { HolidayRow(it) }
-            items(evs, key = { "e${it.id}-${it.begin}-$d" }) { e -> EventRow(e, onLong = { onEventLong(e) }) { onEvent(e) } }
+            // picked look 15A: event rows glide into place in the Liste view
+            items(evs, key = { "e${it.id}-${it.begin}-$d" }) { e -> EventRow(e, onLong = { onEventLong(e) }, modifier = Modifier.listMove(this), actions = actions.takeIf { e.id >= 0 }) { onEvent(e) } }
             items(ts, key = { "t${it.id}" }) { t ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     RoundCheck(t.done) { Store.upsertTask(t.copy(done = !t.done, doneAt = System.currentTimeMillis())) }

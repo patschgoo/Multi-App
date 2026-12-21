@@ -83,13 +83,15 @@ private fun Letter(name: String) {
 /** Zugangsdaten list (Tresor chip „Zugangsdaten“, features 21A). Long-press selects (re-check 12A); the bars are in SafeUi. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SafeLogins(find: String?, sel: MutableList<Long>, onEdit: (SafeSecrets.Login) -> Unit) {
+fun SafeLogins(find: String?, sel: MutableList<Long>, onNew: (() -> Unit)? = null, onEdit: (SafeSecrets.Login) -> Unit) {
     val ctx = LocalContext.current
     val list = shownLogins(find)
     if (list.isEmpty()) {
         val q = find?.trim().orEmpty()
         com.multiapp.ui.EmptyState(Icons.Rounded.Key, Color(0xFF5E35B1), if (q.isEmpty()) "Noch keine Zugangsdaten" else "Nichts gefunden",
-            if (q.isEmpty()) "Mit „Hinzufügen“ › „Zugangsdaten“ Benutzer und Passwort einer Seite oder App sicher ablegen." else "Kein Eintrag passt zu „$q“.")
+            if (q.isEmpty()) "Benutzer und Passwort einer Seite oder App sicher ablegen." else "Kein Eintrag passt zu „$q“.",
+            // picked look 8A: the same word as the + menu's entry
+            action = if (q.isEmpty() && onNew != null) "+ Zugangsdaten" else null, onAction = onNew)
         return
     }
     LazyColumn(contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

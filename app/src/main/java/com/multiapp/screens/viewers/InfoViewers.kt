@@ -477,8 +477,8 @@ fun CertViewer(file: File, onClose: () -> Unit) {
                     val now = java.util.Date()
                     val (state, col) = when {
                         now.after(c.until) -> "Abgelaufen" to MaterialTheme.colorScheme.error
-                        now.before(c.from) -> "Noch nicht gültig" to Color(0xFFB26A00)
-                        else -> "Gültig, noch ${((c.until.time - now.time) / 86_400_000L)} Tage" to Color(0xFF2E7D32)
+                        now.before(c.from) -> "Noch nicht gültig" to com.multiapp.ui.Status.ACHTUNG.fg()
+                        else -> "Gültig, noch ${((c.until.time - now.time) / 86_400_000L)} Tage" to com.multiapp.ui.Status.GUT.fg()
                     }
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp)) {
@@ -566,7 +566,7 @@ fun HexViewer(file: File, onClose: () -> Unit) {
                         if (compare.length >= 32) {
                             val hit = s.entries.firstOrNull { it.value.equals(compare.replace(" ", "").replace(":", ""), true) }
                             Text(if (hit != null) "✓ Stimmt überein (${hit.key})" else "✗ Stimmt nicht überein", fontWeight = FontWeight.Bold,
-                                color = if (hit != null) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error)
+                                color = if (hit != null) com.multiapp.ui.Status.GUT.fg() else com.multiapp.ui.Status.FEHLER.fg())
                         }
                     }
                     HorizontalDivider(Modifier.padding(top = 6.dp))

@@ -132,7 +132,7 @@ fun AppFileViewer(file: File, o: Open, onClose: (Boolean) -> Unit) {
                 }
                 d.info?.let { i ->
                     Text(i.status.text + (d.installedVersion?.let { if (i.status != ApkInfo.Status.NOT_INSTALLED) " · installiert: $it" else "" } ?: ""),
-                        fontWeight = FontWeight.Medium, color = if (i.status == ApkInfo.Status.NEWER) androidx.compose.ui.graphics.Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary)
+                        fontWeight = FontWeight.Medium, color = if (i.status == ApkInfo.Status.NEWER) com.multiapp.ui.Status.GUT.fg() else MaterialTheme.colorScheme.primary)
                 }
                 if (d.sameSigner == false) Text("Achtung: Anders signiert als die installierte App. Ein Update ist so nicht möglich, nur Deinstallieren und neu installieren.",
                     color = MaterialTheme.colorScheme.error)

@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.multiapp.data.Habit
+import com.multiapp.ui.rowActions
 import com.multiapp.data.HabitMath
 import com.multiapp.data.Habits
 import com.multiapp.data.Store
@@ -64,8 +65,10 @@ fun HabitsPane(modifier: Modifier, onEdit: (Habit) -> Unit) {
     val list = Store.habits.sortedWith(compareBy<Habit>({ it.paused }, { !it.due(today) || it.doneOn(today) }, { it.name.lowercase() }))
     LazyColumn(modifier, contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp)) {
         if (list.isEmpty()) item {
-            EmptyState(Icons.Rounded.LocalFireDepartment, Color(0xFFD9622B), "Neue Gewohnheit",
-                "Wasser trinken, lesen, laufen: einmal am Tag abhaken und die Serie wachsen sehen. Tippe auf „Gewohnheit“.")
+            // picked look 8A: the same word as the + button
+            EmptyState(Icons.Rounded.LocalFireDepartment, Color(0xFFD9622B), "Noch keine Gewohnheiten",
+                "Wasser trinken, lesen, laufen: einmal am Tag abhaken und die Serie wachsen sehen.",
+                action = "+ Gewohnheit", onAction = { onEdit(Habit(name = "")) })
         } else item {
             val due = list.count { !it.paused && it.due(today) }
             val done = list.count { !it.paused && it.due(today) && it.doneOn(today) }
@@ -89,7 +92,12 @@ private fun HabitCard(h: Habit, today: LocalDate, modifier: Modifier = Modifier,
     sheetDay?.let { d -> HabitDaySheet(h, d) { sheetDay = null } }
     fun tap(d: LocalDate) { if (h.measurable) amountDay = d else onToggle(d) }
     Box(modifier.thingOuter()) {
-    com.multiapp.ui.ThingSurface(sel, modifier = Modifier.combinedClickable(onClick = onOpen, onLongClick = { HabitSel.toggle(h.id) })) {
+    // TalkBack (picked look 16A): the whole card at once, its actions in the actions menu
+    com.multiapp.ui.ThingSurface(sel, modifier = Modifier.combinedClickable(onClick = onOpen, onLongClick = { HabitSel.toggle(h.id) }).rowActions(
+        (if (h.doneOn(today)) "Heute nicht erledigt" else "Heute abhaken") to { tap(today) },
+        "Notiz zu heute" to { sheetDay = today },
+        "Auswählen" to { HabitSel.toggle(h.id) },
+    )) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(c.copy(alpha = .18f)), contentAlignment = Alignment.Center) {

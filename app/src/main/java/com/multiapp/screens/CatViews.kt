@@ -90,7 +90,8 @@ import java.util.Locale
  * Papierkorb. Each can be swapped for the plain file list (⋮ › „Als Dateiliste“, the „Übersicht“ chip leads back).
  */
 
-private val RED = Color(0xFFE5484D)
+// the app's error colour (picked look 9B): readable in Hell and Dunkel
+private val RED: Color @Composable get() = com.multiapp.ui.Status.FEHLER.fg()
 
 private fun dayOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
@@ -500,7 +501,7 @@ private fun TrashGridBody(items: List<TrashItem>, busy: Boolean, onRestore: (Tra
                     TrashPreview(i, 48.dp, true)
                     val d = daysLeft(i)
                     Text("$d T.", Modifier.align(Alignment.BottomEnd).padding(4.dp).background(if (d <= 5) RED else Color.Black.copy(alpha = .55f), rs(6)).padding(horizontal = 4.dp),
-                        color = Color.White, fontSize = 11.sp)
+                        color = if (d <= 5) MaterialTheme.colorScheme.onError else Color.White, fontSize = 11.sp)
                 }
                 Text(trashName(i), Modifier.padding(top = 3.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 DropdownMenu(menu, { menu = false }) {

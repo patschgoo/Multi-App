@@ -400,7 +400,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                             FilterChip(tab == i, { tab = i }, label = { Text(l) })
                         }
                     }
-                    if (tab == 4) { SafeLogins(find, secSel) { editLogin = it }; return@Column }
+                    if (tab == 4) { SafeLogins(find, secSel, onNew = { newLogin = true }) { editLogin = it }; return@Column }
                     if (tab == 5) { SafeCodes(find, secSel) { scanCodeIntoSafe(ctx) }; return@Column }
                     // deleted Zugangsdaten and Codes on top of „Gelöscht“ (re-check 12A)
                     if (inBin) SafeSecretsBin()

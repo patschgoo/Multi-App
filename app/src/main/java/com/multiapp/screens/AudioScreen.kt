@@ -55,6 +55,8 @@ import com.multiapp.ui.EmptyState
 import com.multiapp.ui.FitText
 import com.multiapp.ui.Mod
 import com.multiapp.ui.rememberFitGroup
+import com.multiapp.ui.listMove
+import com.multiapp.ui.rowActions
 import com.multiapp.ui.rs
 import com.multiapp.ui.toast
 import kotlinx.coroutines.Dispatchers
@@ -235,7 +237,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
             if (q != null) {
                 com.multiapp.ui.SearchField(q, { search = it }, "Titel, Künstler, Album", onClose = { search = null })
                 val hits = remember(q, base) { if (q.isBlank()) emptyList() else base.filter { it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true) } }
-                TrackList(hits, actions, onPlay = { i -> playAll(hits.map { it.file }, i) })
+                TrackList(hits, actions, words = q, onPlay = { i -> playAll(hits.map { it.file }, i) })
                 return@Column
             }
             val types = listOf("Alle", "Musik", "Hörbücher") + if (u.showTones) listOf("Töne") else emptyList()
@@ -260,7 +262,9 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
             when {
                 all.isEmpty() && AudioLib.scanning -> Text("Suche Musik …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 all.isEmpty() -> EmptyState(Icons.Rounded.MusicNote, Color(0xFF9C5FC9), "Keine Musik gefunden",
-                    "MP3, M4A, FLAC, OGG und andere Audiodateien auf dem Handy erscheinen hier nach Alben, Künstlern und Ordnern sortiert.")
+                    "MP3, M4A, FLAC, OGG und andere Audiodateien auf dem Handy erscheinen hier nach Alben, Künstlern und Ordnern sortiert.",
+                    // Musik has no + button: the button reads the phone again (the menu's „Neu einlesen“)
+                    action = "Neu einlesen", onAction = { scope.launch { withContext(Dispatchers.IO) { AudioLib.scan(ctx) } } })
                 else -> when (u.tab) {
                     0 -> StartTab(base, albums, onAlbum = { page = APage.Album(it.key) }, onFolder = { page = APage.Folder(it) }, onPlay = { l, i -> playAll(l, i) })
                     1 -> {
@@ -476,6 +480,9 @@ private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = nu
     val sel = t.path in AudioSel.paths
     // no buttons on the row: long-press selects, the bars on top and below do the rest
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (selecting) AudioSel.toggle(t.path) else onClick() }, onLongClick = { AudioSel.toggle(t.path) })
+        // TalkBack (picked look 16A): the whole row at once, the song actions in the actions menu
+        .rowActions("Als Nächstes spielen" to { actions.onNext(t.file) }, "Zur Warteschlange" to { actions.onQueue(t.file) },
+            "Zur Playlist …" to { actions.onPlaylist(t.file) })
         .fileSelected(sel)
         .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -502,11 +509,13 @@ private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = nu
 }
 
 @Composable
-private fun TrackList(list: List<AudioLib.Track>, actions: TrackActions, onPlay: (Int) -> Unit) {
+private fun TrackList(list: List<AudioLib.Track>, actions: TrackActions, words: String? = null, onPlay: (Int) -> Unit) {
     AudioSel.shown = list
-    if (list.isEmpty()) { com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.MusicNote, MaterialTheme.colorScheme.primary, "Nichts gefunden", "Hier ist noch nichts. Anderes Suchwort oder anderer Filter?", size = com.multiapp.ui.EmptySize.SEARCH); return }
+    if (list.isEmpty()) { com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.MusicNote, MaterialTheme.colorScheme.primary, "Nichts gefunden", "Hier ist noch nichts. Anderes Suchwort oder anderer Filter?", size = com.multiapp.ui.EmptySize.SEARCH,
+        onSearchAll = com.multiapp.ui.searchAllFor(words)); return }
     LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
-        itemsIndexed(list, key = { _, t -> t.path }) { i, t -> TrackRow(t, actions, onClick = { onPlay(i) }) }
+        // picked look 15A: rows glide into place
+        itemsIndexed(list, key = { _, t -> t.path }) { i, t -> Box(Modifier.listMove(this)) { TrackRow(t, actions, onClick = { onPlay(i) }) } }
     }
 }
 

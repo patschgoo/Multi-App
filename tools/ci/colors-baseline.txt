@@ -1,0 +1,23 @@
+# file colour count — fixed greens/reds in screens that are not a status colour (written by check-colors.sh --update)
+CalendarPrefs.kt 0xFFE5484D 1
+FilesScreen.kt 0xFF4CAF50 1
+FilesScreen.kt 0xFF8FD6A6 3
+MeasureTools.kt 0xFFE53935 1
+PdfUi.kt 0xFFD32F2F 1
+PdfUi.kt 0xFFE53935 1
+PhotoMoreUi.kt 0xFF4CAF50 1
+RecentTools.kt 0xFFD32F2F 1
+RecorderTool.kt 0xFFE53935 3
+SafeSecretsUi.kt 0xFF2E7D32 1
+SafeSecretsUi.kt 0xFFD32F2F 1
+SettingsHub.kt 0xFF2E7D32 1
+SettingsHub.kt 0xFFC62828 1
+TaskLists.kt 0xFF43A047 1
+TaskLists.kt 0xFFE53935 1
+TasksScreen.kt 0xFFE53935 1
+ToolsScreen.kt 0xFFD32F2F 1
+ToolsScreen.kt 0xFFE53935 1
+viewers/InfoViewers.kt 0xFF2E7D32 1
+viewers/InfoViewers.kt 0xFFC62828 1
+viewers/Syntax.kt 0xFF2E7D32 1
+viewers/Syntax.kt 0xFFC62828 1

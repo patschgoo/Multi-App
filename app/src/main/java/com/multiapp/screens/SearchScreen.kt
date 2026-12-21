@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -93,7 +94,8 @@ fun SearchScreen(nav: Nav, start: String = "", onClose: () -> Unit) {
                     onSearch = { keys?.hide() }, outer = PaddingValues(start = 0.dp, end = 8.dp, top = 4.dp, bottom = 4.dp))
             }
             if (searching) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-            else if (q.trim().length >= 2 && hits.isEmpty()) Text("Nichts gefunden", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else if (q.trim().length >= 2 && hits.isEmpty()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary,
+                "Nichts gefunden für „${q.trim()}“", "Anders schreiben oder ein kürzeres Wort versuchen.", size = com.multiapp.ui.EmptySize.SEARCH)
             var opened by remember { mutableStateOf(setOf<String>()) }
             LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
                 hits.groupBy { it.section ?: it.mod.title }.forEach { (head, all) ->
