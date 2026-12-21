@@ -595,7 +595,7 @@ object Help {
             "Schnelleinstellungen" to "Kacheln für neue Notiz, neue Aufgabe, Rechner, Scanner und QR-Code im Wischmenü von oben, dazu „Sprechen“, wenn es unter Sprache und Vorlesen eingeschaltet ist.",
             "Online-Funktionen" to "Alles funktioniert offline. Automatische Updates, Währungskurse, Schulferien, Feiertage für Länder ohne eingebaute Regeln und Cloud-Sicherung gehen nur ins Internet, wenn du sie einschaltest. Updates und Kurse sind empfohlen.",
             "Updates" to "Einstellungen › Hilfe und Über: nach Updates suchen. Mit automatischen Updates prüft die App (zweimal täglich, täglich oder wöchentlich, wahlweise nur im WLAN) und installiert still. Läuft gerade etwas (Kopieren, Archiv, Sicherung, Musik, Vorlesen, Wecker, Timer oder du nutzt die App), wartet das Update und versucht es nach 1 Stunde wieder.",
-            "Einrichtung" to "Die Fragen vom ersten Start unter Einstellungen › Hilfe und Über › Einrichtung erneut durchgehen.",
+            "Einrichtung" to "Die Fragen vom ersten Start unter Einstellungen › Hilfe und Über › Einrichtung erneut durchgehen: „Schnell“ (5 Schritte: Aussehen, Kalender, Sperre, Startseite) oder „Ausführlich“ (8 Schritte, auch Feiertage, Berechtigungen und Online-Funktionen).",
         )),
     )
 
