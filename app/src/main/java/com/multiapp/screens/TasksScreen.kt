@@ -230,6 +230,8 @@ fun TasksScreen(nav: Nav) {
     LaunchedEffect(nav.pending) {
         val a = nav.takeFor(Mod.AUFGABEN) ?: return@LaunchedEffect
         if (a == "new") adding = true
+        // the + of a list widget (features 1A): a new task in that list
+        if (a?.startsWith("newin:") == true) { a.removePrefix("newin:").takeIf { it in TaskListMeta.all() }?.let { filter = it }; adding = true }
         if (a?.startsWith("import:") == true) importText = a.removePrefix("import:")
         // picked together 2A: lines of a note or a photo's text; dates in the lines become due dates
         if (a?.startsWith("convert:") == true) { importDated = true; importText = a.removePrefix("convert:") }

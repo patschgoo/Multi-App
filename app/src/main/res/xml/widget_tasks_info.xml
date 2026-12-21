@@ -4,4 +4,6 @@
     android:minResizeWidth="110dp" android:minResizeHeight="60dp"
     android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
     android:updatePeriodMillis="0" android:initialLayout="@layout/widget_tasks"
-    android:previewLayout="@layout/widget_tasks" android:description="@string/widget_tasks" />
+    android:previewLayout="@layout/widget_tasks" android:description="@string/widget_tasks"
+    android:configure="com.multiapp.screens.WidgetSetupActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

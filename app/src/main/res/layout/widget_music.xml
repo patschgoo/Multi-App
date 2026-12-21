@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical" android:padding="10dp" android:background="@drawable/widget_bg">
+    <ImageView android:id="@+id/cover" android:layout_width="64dp" android:layout_height="64dp" android:scaleType="centerCrop"
+        android:src="@android:drawable/ic_media_play" android:contentDescription="Titelbild" />
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingStart="10dp">
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/w_fg" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:text="Musik" />
+        <TextView android:id="@+id/artist" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/w_sub" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+        <ProgressBar android:id="@+id/prog" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent"
+            android:layout_height="4dp" android:layout_marginTop="4dp" android:max="1000" android:progress="0" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:orientation="horizontal" android:gravity="center">
+            <ImageView android:id="@+id/prev" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+                android:src="@android:drawable/ic_media_previous" android:contentDescription="Zurück" />
+            <ImageView android:id="@+id/toggle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+                android:src="@android:drawable/ic_media_play" android:contentDescription="Abspielen oder Pause" />
+            <ImageView android:id="@+id/next" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+                android:src="@android:drawable/ic_media_next" android:contentDescription="Weiter" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
