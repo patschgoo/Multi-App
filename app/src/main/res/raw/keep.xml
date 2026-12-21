@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Resource shrinking: AppIcons looks up the launcher foregrounds by name (getIdentifier), so keep them. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_fg_*,@mipmap/*,@xml/*" />
