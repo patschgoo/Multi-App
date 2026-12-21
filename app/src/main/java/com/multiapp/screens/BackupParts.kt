@@ -12,6 +12,8 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.QrCode
 import androidx.compose.material3.Icon
@@ -37,6 +39,8 @@ private fun partIcon(name: String): ImageVector = when (name) {
     "qr_code" -> Icons.Rounded.QrCode
     "history" -> Icons.Rounded.History
     "lock" -> Icons.Rounded.Lock
+    "link" -> Icons.Rounded.Link
+    "cleaning" -> Icons.Rounded.CleaningServices
     else -> Icons.Rounded.Checklist
 }
 

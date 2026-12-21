@@ -112,9 +112,14 @@ private val groups: List<SetGroup> = listOf(
         content = { Section("Kachel-Stil") { TileStyleSection() }; Section("Aussehen") { LookSection() }; Section("Designs") { DesignsSection() }; Section("App-Symbol") { IconSection() } }),
     SetGroup("start", "Startseite", Icons.Rounded.Home, Color(0xFF3755C3), "start",
         listOf("Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown", "Plus-Menü", "Plus", "Schnell anlegen",
-            "Gewohnheiten auf der Heute-Karte", "Nächster Wecker", "Geburtstage", "Tipps"),
+            "Gewohnheiten auf der Heute-Karte", "Nächster Wecker", "Geburtstage", "Tipps",
+            "Kurzbefehle", "App-Symbol gedrückt halten", "Schnelleinstellungen", "Textmenü", "Ausrechnen", "Als Aufgabe", "In Notiz"),
         summary = { "Heute-Karte ${onOff(Store.settings.showCard)} · ${com.multiapp.ui.Mod.entries.size - Store.settings.hiddenTiles.size} Kacheln" },
-        content = { Section("Startseite") { CustomizeContent(scroll = false) }; Section("Plus-Menü") { PlusMenuEditor() } }),
+        content = {
+            Section("Startseite") { CustomizeContent(scroll = false) }; Section("Plus-Menü") { PlusMenuEditor() }
+            // Zusammenspiel 10A and 12A
+            Section("Kurzbefehle am App-Symbol") { IconShortcutsEditor() }; Section("Im Textmenü anderer Apps") { TextMenuSection() }
+        }),
     SetGroup("cal", "Kalender und Feiertage", Icons.Rounded.CalendarMonth, Color(0xFF3755C3), "kalender",
         listOf("Handy-Kalender verbinden", "Nur in Multi-App", "Feiertage", "Land", "Region", "Kalenderwoche", "KW", "Wochenstart", "Schulferien", "Zeiträume", "Erinnerung für Termine", "Wochenenden", "Termine im Monat"),
         summary = {

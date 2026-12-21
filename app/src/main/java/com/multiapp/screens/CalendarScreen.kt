@@ -759,6 +759,8 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
             if (err == null && nid != null) {
                 // attachments follow an event that got a new id; files picked for a new event are copied now
                 if (edit != null && nid != edit.id) Attachments.rekey(ctx, Attachments.eventKey(edit.id), Attachments.eventKey(nid))
+                // links (Zusammenspiel 14A) follow too, with the new title
+                if (edit != null) com.multiapp.data.Links.rekey(ctx, com.multiapp.data.Links.Kind.EVENT, edit.id.toString(), nid.toString(), title.trim().ifBlank { "Termin" })
                 val att = pendingAtt
                 if (att.isNotEmpty()) { val app = ctx.applicationContext; Thread { att.forEach { Attachments.add(app, Attachments.eventKey(nid), it) } }.start() }
                 // Duplizieren: the copy gets the attachments of the original too

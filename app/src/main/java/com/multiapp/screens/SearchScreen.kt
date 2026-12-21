@@ -290,5 +290,17 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
     // calendar hits after the tasks: coming ones by time, then past ones, newest first
     val (coming, past) = cal.partition { it.first >= startOfToday() }
     val calHits = (coming.sortedBy { it.first } + past.sortedByDescending { it.first }).map { it.second }.take(30)
-    return out.subList(0, calAt) + calHits + extra + out.subList(calAt, out.size) + more
+    // what is linked with a hit is found too (Zusammenspiel 14A): „Kroatien“ finds the Packliste linked with „Urlaub Kroatien“
+    val linked = mutableListOf<Hit>()
+    runCatching { com.multiapp.data.Links.load(ctx) }
+    val notesHidden = AppLock.scope == AppLock.Scope.NOTES && AppLock.locked
+    val seen = HashSet<String>()
+    com.multiapp.data.Links.all.flatMap { lk -> listOf(lk.a to lk.b, lk.b to lk.a) }.forEach { (hit, other) ->
+        val name = com.multiapp.data.Links.labelOf(hit) ?: return@forEach
+        if (!name.lowercase().contains(l) || com.multiapp.data.Links.labelOf(other) == null) return@forEach
+        if (notesHidden && (hit.kind == com.multiapp.data.Links.Kind.NOTE || other.kind == com.multiapp.data.Links.Kind.NOTE)) return@forEach
+        if (!seen.add(other.key)) return@forEach
+        linked += Hit(linkMod(other.kind), linkText(other), "Verknüpft mit „$name“") { openLinked(ctx, nav, other) { m, a -> go(m, a) } }
+    }
+    return out.subList(0, calAt) + calHits + extra + out.subList(calAt, out.size) + more + linked.take(20)
 }

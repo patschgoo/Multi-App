@@ -101,6 +101,7 @@ import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -197,6 +198,7 @@ fun TasksScreen(nav: Nav) {
     var tplList by remember { mutableStateOf(false) }
     var saveTpl by remember { mutableStateOf<String?>(null) }
     var groupList by remember { mutableStateOf<String?>(null) }
+    var linkList by remember { mutableStateOf<String?>(null) }
     var groupMenu by remember { mutableStateOf<String?>(null) }
     var renameGroup by remember { mutableStateOf<String?>(null) }
     var openGroups by remember { mutableStateOf(setOf<String>()) }
@@ -234,6 +236,8 @@ fun TasksScreen(nav: Nav) {
         if (a?.startsWith("open:") == true) { openId = a.removePrefix("open:").toLongOrNull(); leaveOnClose = true }
         if (a == "plan") { filter = F_MYDAY; suggest = true }
         if (a == "habits") filter = F_HABITS
+        // a linked list (Zusammenspiel 14A)
+        if (a?.startsWith("list:") == true) a.removePrefix("list:").takeIf { it in TaskListMeta.all() }?.let { filter = it }
     }
 
     openId?.let { id ->
@@ -473,6 +477,7 @@ fun TasksScreen(nav: Nav) {
                                     DropdownMenuItem(text = { Text("Farbe und Symbol …") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) }, onClick = { listMenu = null; styleList = n })
                                     DropdownMenuItem(text = { Text("In Gruppe …") }, leadingIcon = { Icon(Icons.Rounded.Folder, null) }, onClick = { listMenu = null; groupList = n })
                                     DropdownMenuItem(text = { Text("Als Vorlage speichern") }, leadingIcon = { Icon(Icons.Rounded.BookmarkAdd, null) }, onClick = { listMenu = null; saveTpl = n })
+                                    DropdownMenuItem(text = { Text("Verknüpfungen …") }, leadingIcon = { Icon(Icons.Rounded.Link, null) }, onClick = { listMenu = null; linkList = n })
                                     if (n != Task.DEFAULT_LIST) DropdownMenuItem(text = { Text("Liste löschen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { listMenu = null; listAsk = n })
                                 }
                             }) { filter = n }
@@ -608,6 +613,7 @@ fun TasksScreen(nav: Nav) {
                 Store.tasks.filter { it.list == old }.forEach { Store.upsertTask(it.copy(list = n)) }
                 val i = Store.taskLists.indexOf(old); if (i >= 0) Store.taskLists[i] = n
                 TaskListMeta.rename(old, n)
+                com.multiapp.data.Links.rekey(ctx, com.multiapp.data.Links.Kind.LIST, old, n, n)
                 Store.save(); if (filter == old) filter = n
             }
         }
@@ -616,6 +622,7 @@ fun TasksScreen(nav: Nav) {
     if (tplList) ListFromTemplateDialog(onDismiss = { tplList = false }) { name -> filter = name }
     saveTpl?.let { l -> SaveListTemplateDialog(l) { saveTpl = null } }
     groupList?.let { l -> ListGroupDialog(l) { groupList = null } }
+    linkList?.let { l -> LinksSheet(com.multiapp.data.Links.End.list(l), nav) { linkList = null } }
     renameGroup?.let { old ->
         NameDialog("Gruppe umbenennen", old) { name ->
             renameGroup = null
@@ -1129,6 +1136,12 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
                 Row(Modifier.padding(horizontal = 2.dp, vertical = 4.dp)) {
                     Icon(AttachIcon, null, Modifier.padding(top = 10.dp).size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Column(Modifier.weight(1f).padding(start = 16.dp)) { AttachmentList(com.multiapp.data.Attachments.taskKey(t.id)) }
+                }
+                PlanDivider()
+                // „Verknüpft mit“ (Zusammenspiel 14A): a note, an event, a file … ; both sides show it
+                Row(Modifier.padding(horizontal = 2.dp, vertical = 4.dp)) {
+                    Icon(Icons.Rounded.Link, null, Modifier.padding(top = 10.dp).size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LinkedWith(com.multiapp.data.Links.End.task(t), nav, Modifier.weight(1f).padding(start = 16.dp, top = 4.dp), title = false)
                 }
                 PlanDivider()
                 TextField(note, { note = it }, Modifier.fillMaxWidth().heightIn(min = 96.dp), placeholder = { Text("Notiz hinzufügen") }, colors = clearColors())

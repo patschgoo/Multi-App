@@ -111,6 +111,9 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 - + menu: new event, task, note, checklist or photo note, scan a document or QR code, a timer or an alarm. "Menü anpassen …" (or a long-press on +, or Settings › Start page › Plus-Menü) hides, shows and sorts the entries; "Nach Nutzung sortieren" (off by default) puts the most used next to your thumb. The Files overview tiles, the unit converter, Tools and note templates can sort by use too (Settings › Bedienung, each off by default). Moving something by hand while it's on asks whether to switch it off or keep it on and pin that item where you put it.
 - Layout: 2 columns, 3 columns or a list, tile size, neutral or tinted tiles. Long-press a tile and drag it to move it; hold it still until the ring fills for its own colour and symbol.
 - Heute card: detailed, compact or off, with the order of its parts and an optional greeting with your name.
+- **Areas working together:** a note, task, task list, event, file or folder can be linked with any other ("Verknüpfen …" in the note's ⋮, under the attachments of a task or event, in a list's menu and in Dateien's selection ⋮). Only a reference is kept, never a copy; both sides show "Verknüpft mit" chips that open the other side, ✕ unlinks with undo, and the global search also lists what is linked with a hit. Links follow renamed files, lists and events, and go into the backup.
+- App-icon shortcuts: hold the Multi-App icon for up to four of Aufgabe, Notiz, Termin, Timer (starts the length used last), Scannen, Wecker, QR-Code, Scan zu Text and Letzter Scan. Pick and order them in Settings › Start page › Kurzbefehle am App-Symbol (Aufgabe, Notiz, Termin and Timer at first).
+- Text menu of other apps: mark text and choose "Ausrechnen" (result with Kopieren or Ersetzen), "Als Aufgabe" (a date in it counts like when typing) or "In Notiz", without opening the app. Each can be switched off in Settings › Start page.
 
 </details>
 
@@ -209,6 +212,7 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **Copy and move** in the background with progress, pause and cancel. Conflicts can be skipped, replaced, kept as both, or replaced only if newer; folders are merged. Replaced files go to the Papierkorb, and cancelling leaves everything as it was.
 - **Organize:** bookmarks (also on SD and network), folder shortcuts on the home screen, and properties with folder size and checksums.
 - **Clean-up:** a Papierkorb (`.Papierkorb-MultiApp`) on each storage, internal, SD card or USB stick (emptied after 30 days, survives reinstalling) and a storage analysis for big and duplicate files.
+- **Aufräum-Regeln** (Speicheranalyse › Aufräum-Regeln, all off at first): screenshots older than 30 days (or 1 week, 3 months, 1 year) and installers whose app is already installed go to the Papierkorb, files right in Download are sorted into folders by type (Bilder, PDFs, Archive, Apps …), and an optional weekly "1,2 GB aufgeräumt" notification. Runs only while charging; nothing is deleted at once. The page shows what the next run would do.
 - **Document scanner:** live page outline, auto capture, modes for documents, books (two pages per photo), ID cards (front and back on one sheet) and whiteboards, crop with magnifier, clean-up presets plus "Verbessern" (shadows, wrinkles, fingers, brightness, contrast, sharpness). Scan and Text tabs: tap a line to copy it, or correct the recognised text (on the phone). Save or share as searchable PDF, JPG, PNG, Word or text, in A4, Letter, Legal, A5 or the scan's own size, print, or save to Galerie or any folder. Scans saved as PDF stay editable ("Scan bearbeiten" in the PDF viewer), also after renaming or moving them, and their pages are part of the backup. Optional auto-save of every scan (folder and format: PDF, PDF with text, JPG, Word), pages reordered in grid, strip or list view, app icon shortcuts (Scannen, Scan zu Text, Letzter Scan, QR-Code) and a scanner widget. Defaults in Einstellungen › Dateien › Scanner. Edge detection and clean-up come from [Docs+](https://github.com/patschgoo/docs-).
 - **Netzwerk:**
   - Browse and transfer files on a Raspberry Pi or Linux (SFTP), Windows/NAS shares (SMB), FTP and Nextcloud (WebDAV).
@@ -467,7 +471,7 @@ Speak instead of typing, and let the app read to you. Everything runs on the pho
 Small things that make daily use quicker and safer.
 
 - Optional lock for the whole app or only notes, with fingerprint or password. While locked, widgets, the Heute card, reminders and the recent-apps preview show no content. "Passwort vergessen?" unlocks with the phone's own screen lock.
-- Widgets: Heute, Mein Tag, Schnelle Notiz, Lesezeichen and Scanner, with opacity, colours like the app (theme and accent) or the classic blue, light/dark and text size. Quick settings tiles: new note, new task, calculator, scanner, QR code and (when switched on) Sprechen.
+- Widgets: Heute, Mein Tag, Schnelle Notiz, Lesezeichen and Scanner, with opacity, colours like the app (theme and accent) or the classic blue, light/dark and text size. Quick settings tiles: new note, new task, calculator, scanner, QR code and (when switched on) Sprechen. Also "PC-Zugriff" and "WLAN-Übertragung" as switches that show the address while on, and "Timer" that starts the length used last.
 
 </details>
 

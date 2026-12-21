@@ -114,8 +114,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     runCatching { com.multiapp.data.Reminders.checkMissed(ctx) }
                 } else runCatching { com.multiapp.data.ClockAlarms.rescheduleAll(ctx) }
                 runCatching { com.multiapp.data.AppIcons.ensure(ctx) }
-                // shortcuts on the app icon: Scannen, Scan zu Text, Letzter Scan, QR-Code
+                // shortcuts on the app icon (chosen in Einstellungen › Startseite; Aufgabe, Notiz, Termin, Timer at first)
                 runCatching { com.multiapp.data.scan.ScanShortcuts.publish(ctx) }
+                // Aufräum-Regeln run while charging, only when one is on (Zusammenspiel 17A)
+                runCatching { com.multiapp.data.Tidy.schedule(ctx) }
                 // the last queue, title and place come back paused, with the mini player (picked 17B)
                 runCatching { com.multiapp.data.Music.restore(ctx) }
                 runCatching { com.multiapp.data.CloudBackup.schedule(ctx) }

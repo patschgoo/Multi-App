@@ -87,6 +87,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoveToInbox
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.StickyNote2
@@ -623,6 +624,8 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
     var fontDlg by remember { mutableStateOf(false) }
     var saveFile by remember { mutableStateOf(false) }
     var qrLabel by remember { mutableStateOf(false) }
+    // „Verknüpfen …“ (Zusammenspiel 14A): events, tasks, lists, files and other notes
+    var linking by remember { mutableStateOf(false) }
     val alive = remember(n.id) { java.util.concurrent.atomic.AtomicBoolean(true) }
     val photoScope = rememberCoroutineScope()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -751,6 +754,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
                             menu = false; gallery()
                         })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, text = { Text("In Ordner verschieben") }, onClick = { menu = false; folderDlg = true })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Link, null) }, text = { Text("Verknüpfen …") }, onClick = { menu = false; save(); linking = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TextFields, null) }, text = { Text("Schrift …") }, onClick = { menu = false; fontDlg = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.SaveAlt, null) }, text = { Text("Als Datei speichern") }, onClick = { menu = false; save(); saveFile = true })
                         // picked together 2A: one thing into another; the note stays as it is
@@ -867,6 +871,8 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
             }
             if (transcribing) Text("Text zum Sprachmemo wird erkannt …", Modifier.padding(horizontal = 20.dp),
                 style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = .7f))
+            // what this note is linked with (an event, a list, a file …); only shown when there is something
+            LinkedWith(com.multiapp.data.Links.End.note(n), nav, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), add = false)
             TextField(title, { title = it }, Modifier.fillMaxWidth(), placeholder = { Text("Titel") },
                 textStyle = noteTextStyle(MaterialTheme.typography.headlineSmall, n.font, 0), colors = fieldColors)
             if (n.checklist) {
@@ -910,6 +916,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onClos
         }
     }
 
+    if (linking) LinkPicker(com.multiapp.data.Links.End.note(n), onDismiss = { linking = false })
     if (lockDlg) {
         if (n.locked) ConfirmDialog("Sperre entfernen?", "Die Notiz ist dann ohne Passwort lesbar.", "Entfernen", { lockDlg = false }) {
             val c = current()
