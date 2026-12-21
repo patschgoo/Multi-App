@@ -15,6 +15,9 @@ import java.util.concurrent.Executors
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.sqrt
+import org.opencv.core.Mat as CvMat
+import org.opencv.core.Size as CvSize
+import org.opencv.objdetect.FaceDetectorYN as CvFaceDetectorYN
 
 /**
  * „Gleiche Person“ (follow-up to features 17, pick B): faces found on the phone (OpenCV's YuNet face detector, small
@@ -188,7 +191,7 @@ object Faces {
         val det = runCatching {
             if (!com.multiapp.data.scan.Pipeline.ensureCv()) return
             val model = Models.file(ctx, Models.YUNET) ?: return
-            org.opencv.objdetect.FaceDetectorYN.create(model.absolutePath, "", org.opencv.core.Size(320.0, 320.0), MIN_SCORE, 0.3f, 5000)
+            CvFaceDetectorYN.create(model.absolutePath, "", CvSize(320.0, 320.0), MIN_SCORE, 0.3f, 5000)
         }.getOrNull() ?: return
         for ((i, m) in todo.withIndex()) {
             if (stop() || off()) break
@@ -222,13 +225,13 @@ object Faces {
         return best
     }
 
-    private fun read(ctx: Context, m: Media, det: org.opencv.objdetect.FaceDetectorYN): List<FloatArray> {
+    private fun read(ctx: Context, m: Media, det: CvFaceDetectorYN): List<FloatArray> {
         val b = Gallery.decode(ctx, m.uri, 1280) ?: return emptyList()
         val img = Models.mat(b)
-        val found = org.opencv.core.Mat()
+        val found = CvMat()
         try {
             if (img == null) return emptyList()
-            det.setInputSize(org.opencv.core.Size(img.cols().toDouble(), img.rows().toDouble()))
+            det.setInputSize(CvSize(img.cols().toDouble(), img.rows().toDouble()))
             det.detect(img, found)
             val row = FloatArray(15)
             return (0 until found.rows()).mapNotNull { r ->

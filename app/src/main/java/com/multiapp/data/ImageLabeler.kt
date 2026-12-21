@@ -2,25 +2,34 @@ package com.multiapp.data
 
 import android.content.Context
 import android.graphics.Bitmap
+import org.opencv.core.Core as CvCore
+import org.opencv.core.CvType
+import org.opencv.core.Mat as CvMat
+import org.opencv.core.Scalar as CvScalar
+import org.opencv.core.Size as CvSize
+import org.opencv.dnn.Dnn as CvDnn
+import org.opencv.dnn.Net as CvNet
+import org.opencv.imgproc.Imgproc as CvImgproc
+import org.opencv.objdetect.FaceDetectorYN as CvFaceDetectorYN
 
 /**
  * What is in a picture: MobileNetV2 (ImageNet, int8, opencv_zoo) for things and animals, and YuNet for people (ImageNet
  * has no „person“ class): one face or two give „Person“, from 3 „Gruppe“, from 8 „Menschenmenge“. One per reading run of [PhotoIndex], one thread.
  */
-internal class ImageLabeler private constructor(val net: org.opencv.dnn.Net, val faces: org.opencv.objdetect.FaceDetectorYN?) {
+internal class ImageLabeler private constructor(val net: CvNet, val faces: CvFaceDetectorYN?) {
     companion object {
         fun open(ctx: Context): ImageLabeler? {
             if (!com.multiapp.data.scan.Pipeline.ensureCv()) return null
             val model = Models.file(ctx, Models.MOBILENET) ?: return null
-            val net = org.opencv.dnn.Dnn.readNetFromONNX(model.absolutePath)
+            val net = CvDnn.readNetFromONNX(model.absolutePath)
             if (net.empty()) return null
             val faces = runCatching {
-                Models.file(ctx, Models.YUNET)?.let { org.opencv.objdetect.FaceDetectorYN.create(it.absolutePath, "", org.opencv.core.Size(320.0, 320.0), 0.85f, 0.3f, 5000) }
+                Models.file(ctx, Models.YUNET)?.let { CvFaceDetectorYN.create(it.absolutePath, "", CvSize(320.0, 320.0), 0.85f, 0.3f, 5000) }
             }.getOrNull()
             return ImageLabeler(net, faces)
         }
-        private val MEAN = org.opencv.core.Scalar(0.485, 0.456, 0.406)
-        private val STD = org.opencv.core.Scalar(0.229, 0.224, 0.225)
+        private val MEAN = CvScalar(0.485, 0.456, 0.406)
+        private val STD = CvScalar(0.229, 0.224, 0.225)
     }
 
     fun labels(b: Bitmap): List<Pair<String, Float>> {
@@ -31,17 +40,17 @@ internal class ImageLabeler private constructor(val net: org.opencv.dnn.Net, val
     }
 
     /** opencv_zoo's MobileNet preprocessing: RGB, 256×256, middle 224×224, /255, minus mean, divided by std, NCHW. */
-    private fun classify(rgb: org.opencv.core.Mat): List<Pair<String, Float>> {
-        val small = org.opencv.core.Mat(); val f = org.opencv.core.Mat()
-        var blob: org.opencv.core.Mat? = null; var out: org.opencv.core.Mat? = null; var flat: org.opencv.core.Mat? = null
+    private fun classify(rgb: CvMat): List<Pair<String, Float>> {
+        val small = CvMat(); val f = CvMat()
+        var blob: CvMat? = null; var out: CvMat? = null; var flat: CvMat? = null
         try {
-            org.opencv.imgproc.Imgproc.resize(rgb, small, org.opencv.core.Size(256.0, 256.0), 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_AREA)
+            CvImgproc.resize(rgb, small, CvSize(256.0, 256.0), 0.0, 0.0, CvImgproc.INTER_AREA)
             val crop = small.submat(16, 240, 16, 240)
-            crop.convertTo(f, org.opencv.core.CvType.CV_32FC3, 1.0 / 255.0)
+            crop.convertTo(f, CvType.CV_32FC3, 1.0 / 255.0)
             crop.release()
-            org.opencv.core.Core.subtract(f, MEAN, f)
-            org.opencv.core.Core.divide(f, STD, f)
-            blob = org.opencv.dnn.Dnn.blobFromImage(f)
+            CvCore.subtract(f, MEAN, f)
+            CvCore.divide(f, STD, f)
+            blob = CvDnn.blobFromImage(f)
             net.setInput(blob)
             out = net.forward()
             flat = out.reshape(1, 1)
@@ -54,14 +63,14 @@ internal class ImageLabeler private constructor(val net: org.opencv.dnn.Net, val
     }
 
     /** People words from the faces YuNet finds (on a picture of at most 640 px; BGR as it expects). */
-    private fun people(rgb: org.opencv.core.Mat): List<Pair<String, Float>> {
+    private fun people(rgb: CvMat): List<Pair<String, Float>> {
         val det = faces ?: return emptyList()
         val scale = minOf(1.0, 640.0 / maxOf(rgb.cols(), rgb.rows()))
-        val bgr = org.opencv.core.Mat(); val found = org.opencv.core.Mat()
+        val bgr = CvMat(); val found = CvMat()
         try {
-            val size = org.opencv.core.Size(maxOf(1.0, Math.round(rgb.cols() * scale).toDouble()), maxOf(1.0, Math.round(rgb.rows() * scale).toDouble()))
-            org.opencv.imgproc.Imgproc.resize(rgb, bgr, size, 0.0, 0.0, org.opencv.imgproc.Imgproc.INTER_AREA)
-            org.opencv.imgproc.Imgproc.cvtColor(bgr, bgr, org.opencv.imgproc.Imgproc.COLOR_RGB2BGR)
+            val size = CvSize(maxOf(1.0, Math.round(rgb.cols() * scale).toDouble()), maxOf(1.0, Math.round(rgb.rows() * scale).toDouble()))
+            CvImgproc.resize(rgb, bgr, size, 0.0, 0.0, CvImgproc.INTER_AREA)
+            CvImgproc.cvtColor(bgr, bgr, CvImgproc.COLOR_RGB2BGR)
             det.setInputSize(size)
             det.detect(bgr, found)
             val n = found.rows()
