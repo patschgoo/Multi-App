@@ -496,6 +496,9 @@ Everything works without internet. There is no account, no tracking and no ads. 
 | Currency rates (recommended) | European Central Bank |
 | School holidays | public school-holiday data |
 | Holidays for countries without built-in rules | public holiday data (Nager.Date) |
+| Online covers for comics and books (by hand or automatic) | AniList, MangaDex, Open Library (only the title) |
+| Online lyrics for songs without an .lrc file | lrclib.net (title, artist, album, length; optionally only on Wi-Fi) |
+| Subscribed calendars (.ics links you add) | only the links you add, daily, weekly or by hand |
 | Backup jobs and network connections | only the targets you set up |
 
 Crash reports stay on the phone too: after a crash or a hang the app shows "Multi-App wurde unerwartet beendet · Bericht" once, and Einstellungen › Hilfe und Über › Fehlerberichte lists them (error, version, area and the last 20 steps, never your content) to read, copy or share yourself. Copied passwords and Wi-Fi keys are marked as secret, so Android shows dots in its clipboard preview and keyboards don't keep them. Downloads and uploads that break off (cloud folders, PC access, Wi-Fi transfer) are never kept under their real name.

@@ -115,7 +115,7 @@ fun LyricsView(f: File, posMs: Long, modifier: Modifier = Modifier) {
     }
 }
 
-/** „Liedtexte online suchen (LRCLIB)“: the only online part of Musik, off until switched on. */
+/** „Liedtexte online suchen (lrclib.net)“: the only online part of Musik, off until switched on. */
 @Composable
 fun LyricsWebRow(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
@@ -123,7 +123,7 @@ fun LyricsWebRow(modifier: Modifier = Modifier) {
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Liedtexte online suchen (LRCLIB)", fontWeight = FontWeight.Medium)
+                Text(LYRICS_ONLINE, fontWeight = FontWeight.Medium)
                 Text("Nur wenn keine .lrc-Datei da ist. Gesendet werden nur Titel, Interpret, Album und Länge an lrclib.net.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

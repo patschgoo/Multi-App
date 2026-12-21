@@ -85,9 +85,13 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     var exists by remember { mutableStateOf(Safe.exists(ctx)) }
     var busy by remember { mutableStateOf<String?>(null) }
     val selected = remember { mutableStateListOf<Long>() }
+    // selected Zugangsdaten / Codes (re-check 12A), same bars as the files
+    val secSel = remember { mutableStateListOf<Long>() }
     // search by file name (only while the Tresor is open)
     var find by remember { mutableStateOf<String?>(null) }
-    androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty() || find != null) { if (selected.isNotEmpty()) selected.clear() else find = null }
+    androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty() || secSel.isNotEmpty() || find != null) {
+        if (secSel.isNotEmpty()) secSel.clear() else if (selected.isNotEmpty()) selected.clear() else find = null
+    }
     var viewing by remember { mutableStateOf<Safe.Item?>(null) }
     var askDeleteOriginals by remember { mutableStateOf<List<Triple<Uri?, File?, Safe.Item>>>(emptyList()) }
     // chips (p6 4B): 0 Alle, 1 Fotos und Videos, 2 Dokumente, 3 Gelöscht (the Tresor's own bin); features 21A/21B: 4 Zugangsdaten, 5 Codes
@@ -246,9 +250,10 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         return
     }
 
-    val hasBin = Safe.items.any { it.inBin }
+    val hasBin = Safe.items.any { it.inBin } || com.multiapp.data.SafeSecrets.binLogins.isNotEmpty() || com.multiapp.data.SafeSecrets.binCodes.isNotEmpty()
     LaunchedEffect(hasBin) { if (!hasBin && tab == 3) tab = 0 }
-    LaunchedEffect(tab) { selected.clear() }
+    LaunchedEffect(tab) { selected.clear(); secSel.clear() }
+    val secTab = tab == 4 || tab == 5
     val inBin = tab == 3
     val shown = Safe.items.filter { i ->
         (if (inBin) i.inBin else !i.inBin && when (tab) {
@@ -259,6 +264,19 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         }) && (find.isNullOrBlank() || i.name.contains(find!!.trim(), true))
     }.sortedByDescending { it.del ?: it.added }
     Scaffold(bottomBar = {
+        if (Safe.open && secTab && secSel.isNotEmpty()) {
+            val one = secSel.singleOrNull()
+            val login = if (tab == 4) com.multiapp.data.SafeSecrets.logins.firstOrNull { it.id == one } else null
+            val code = if (tab == 5) com.multiapp.data.SafeSecrets.codes.firstOrNull { it.id == one } else null
+            com.multiapp.ui.SelBar(listOf(
+                com.multiapp.ui.SelAction(Icons.Rounded.Password, "Passwort kopieren", enabled = login != null) { login?.let { com.multiapp.data.SafeSecrets.copySecret(ctx, it.pw) }; secSel.clear() },
+                com.multiapp.ui.SelAction(Icons.Rounded.ContentCopy, "Benutzer kopieren", enabled = login?.user?.isNotBlank() == true) { login?.let { com.multiapp.ui.copyText(ctx, it.user, "Benutzer") }; secSel.clear() },
+                com.multiapp.ui.SelAction(Icons.Rounded.Edit, "Bearbeiten", enabled = login != null) { login?.let { editLogin = it }; secSel.clear() },
+                com.multiapp.ui.SelAction(Icons.Rounded.ContentCopy, "Code kopieren", enabled = code != null) {
+                    code?.let { c -> com.multiapp.data.SafeSecrets.code(c, System.currentTimeMillis())?.let { com.multiapp.data.SafeSecrets.copySecret(ctx, it, "Code kopiert") } }; secSel.clear()
+                },
+            ), title = login?.site ?: code?.issuer ?: if (tab == 4) "${secSel.size} Zugangsdaten" else "${secSel.size} Codes", kind = if (tab == 4) "safeLogins" else "safeCodes")
+        } else
         // same selection bars as everywhere: select all and delete on top, Herausholen below (in „Gelöscht“: Wiederherstellen)
         if (Safe.open && selected.isNotEmpty()) com.multiapp.ui.SelBar(listOf(
             if (inBin) com.multiapp.ui.SelAction(Icons.Rounded.RestoreFromTrash, "Wiederherstellen") {
@@ -278,6 +296,19 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
             } else com.multiapp.ui.SelAction(Icons.Rounded.Output, "Herausholen") { exportTo.launch(null) },
         ), title = Safe.items.firstOrNull { it.id == selected.singleOrNull() }?.name ?: "${anz(selected.size, "Datei")}", kind = "safe")
     }, topBar = {
+        if (Safe.open && secTab && secSel.isNotEmpty()) {
+            val ids = if (tab == 4) shownLogins(find).map { it.id } else shownCodes(find).map { it.id }
+            com.multiapp.ui.SelTopBar(
+                secSel.size, onClose = { secSel.clear() },
+                onSelectAll = { secSel.clear(); secSel.addAll(ids) },
+                onInvert = { val inv = ids.filterNot { it in secSel }; secSel.clear(); secSel.addAll(inv) },
+                // to „Gelöscht“ with „Rückgängig“, like everywhere (re-check 12A)
+                onDelete = {
+                    val picked = secSel.toSet(); secSel.clear()
+                    if (tab == 4) trashSecrets(ctx, picked, emptySet()) else trashSecrets(ctx, emptySet(), picked)
+                },
+            )
+        } else
         if (Safe.open && selected.isNotEmpty()) com.multiapp.ui.SelTopBar(
             selected.size, onClose = { selected.clear() },
             onSelectAll = { selected.clear(); selected.addAll(shown.map { it.id }) },
@@ -353,7 +384,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                         safeErr = if (ok) null else "Falsches Passwort. Bitte noch einmal."
                     }
                 }
-                Safe.items.isEmpty() && com.multiapp.data.SafeSecrets.logins.isEmpty() && com.multiapp.data.SafeSecrets.codes.isEmpty() -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Safe.items.isEmpty() && com.multiapp.data.SafeSecrets.logins.isEmpty() && com.multiapp.data.SafeSecrets.codes.isEmpty() && com.multiapp.data.SafeSecrets.binLogins.isEmpty() && com.multiapp.data.SafeSecrets.binCodes.isEmpty() -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Icon(Icons.Rounded.Lock, null, Modifier.size(64.dp), tint = SafeViolet)
                     Text("Der Tresor ist leer", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
                     Text("Mit „Hinzufügen“ Fotos, Dateien, Zugangsdaten und Bestätigungscodes hineinlegen. Sie werden verschlüsselt und sind nur hier mit deinem Passwort zu sehen. In Dateien geht es auch über ⋮ › „In den Tresor“.",
@@ -369,8 +400,10 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                             FilterChip(tab == i, { tab = i }, label = { Text(l) })
                         }
                     }
-                    if (tab == 4) { SafeLogins(find) { editLogin = it }; return@Column }
-                    if (tab == 5) { SafeCodes(find) { scanCodeIntoSafe(ctx) }; return@Column }
+                    if (tab == 4) { SafeLogins(find, secSel) { editLogin = it }; return@Column }
+                    if (tab == 5) { SafeCodes(find, secSel) { scanCodeIntoSafe(ctx) }; return@Column }
+                    // deleted Zugangsdaten and Codes on top of „Gelöscht“ (re-check 12A)
+                    if (inBin) SafeSecretsBin()
                     val live = Safe.items.filter { !it.inBin }
                     Text(if (inBin) "Gelöschte Originale bleiben ${anz(Safe.BIN_DAYS, "Tag")} verschlüsselt hier. „Wiederherstellen“ legt sie zurück an ihren Platz."
                         else "${anz(live.size, "Datei")} · ${fmtSize(live.sumOf { it.size })} · verschlüsselt", style = MaterialTheme.typography.bodySmall,

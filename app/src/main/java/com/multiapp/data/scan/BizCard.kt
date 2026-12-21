@@ -22,7 +22,30 @@ object BizCard {
     private val phoneRx = Regex("""(?:\+|00)?\d[\d\s/().\-]{5,}\d""")
     private val companyRx = Regex("""(?i)\b(GmbH|AG|KG|SE|e\.\s?V\.|mbH|Ltd|Inc|OHG|UG|GbR|Co\.|Holding|Group|Verlag|Praxis|Kanzlei|Studio)\b""")
     private val jobRx = Regex("""(?i)\b(Geschäftsführer\w*|Inhaber\w*|Leiter\w*|Manager\w*|Berater\w*|Assistent\w*|Ingenieur\w*|Entwickler\w*|Vertrieb\w*|Direktor\w*|Rechtsanwalt|Rechtsanwältin|Dr\.\s*med\.|CEO|CTO|CFO|Sales|Engineer|Designer\w*|Consultant)\b""")
-    private val addrRx = Regex("""(?i)\b\d{4,5}\s+[A-ZÄÖÜ][\wäöüß\-]+|\b[\wäöüß\-]+(straße|str\.|weg|platz|allee|gasse|ring)\s*\d+""")
+    /**
+     * Addresses in any country (re-check 11A): postcodes of many countries („10115 Berlin“, „1012 AB Amsterdam“,
+     * „SW1A 1AA“, „NY 10001“, „H2X 1Y4“, „00-950“, „1000-001“, „114 55“) and street lines in many languages, with the
+     * house number in front or behind.
+     */
+    private val postRx = Regex(
+        """\b\d{4,5}\s+\p{Lu}[\p{L}\-]+""" +                        // DE, AT, CH, FR, IT, ES, BE, DK, NO …: 10115 Berlin
+        """|\b\d{4}\s?[A-Z]{2}\b""" +                                  // NL: 1012 AB
+        """|\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b""" +              // UK: SW1A 1AA
+        """|\b[A-Z]{2}\s+\d{5}(-\d{4})?\b""" +                       // US: NY 10001
+        """|\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b""" +                       // CA: H2X 1Y4
+        """|\b\d{2}-\d{3}\s+\p{Lu}""" +                              // PL: 00-950 Warszawa
+        """|\b\d{4}-\d{3}\b""" +                                      // PT: 1000-001
+        """|\b\d{3}\s\d{2}\s+\p{Lu}""" +                            // SE, CZ, SK, GR: 114 55 Stockholm
+        """|\b\d{3}-\d{4}\b(?=.*\p{L})""")                            // JP: 100-0001 Tokyo
+    private const val STREET = "straße|strasse|str\\.|weg|platz|allee|gasse|ring|damm|ufer|chaussee|steig|" +
+        "street|st\\.|road|rd\\.|avenue|ave\\.?|lane|ln\\.|drive|dr\\.|boulevard|blvd\\.?|way|square|place|" +
+        "straat|laan|plein|gracht|kade|gade|vej|gata|gatan|vägen|väg|veien|gate|katu|tie|utca|út|ulica|ul\\.|ulice|cesta"
+    private val streetRx = Regex(
+        """(?i)[\p{L}\-]+(""" + STREET + """)\s*\d+""" +              // Hauptstraße 5, Kalverstraat 12
+        """|(?i)\b[\p{L}\-.]+\s+(""" + STREET + """)\s+\d+""" +        // Unter den Linden weg 5 / Karl Johans gate 1
+        """|(?i)\b\d+[a-z]?,?\s+(\p{L}[\p{L}\-.']*\s+){0,4}(""" + STREET + """)\b""" + // 221B Baker Street, 5 Main St.
+        """|(?i)\b(rue|avenue|av\.|boulevard|bd|chemin|place|via|viale|piazza|corso|calle|avenida|av\.|plaza|paseo|rua|travessa|ul\.|ulica)\s+\S+""" + // 12 rue de Rivoli, Via Roma 1
+        """|(?i)\b\d+[a-z]?,?\s+(rue|avenue|boulevard|chemin|place)\b""")
     private val labelRx = Regex("""(?i)^(tel(efon)?|fon|phone|mobil|mobile|handy|cell|fax|t|m|f|p)\.?\s*[:.]?\s*""")
 
     fun parse(text: String): Info {
@@ -42,7 +65,17 @@ object BizCard {
         }
         val company = lines.firstOrNull { companyRx.containsMatchIn(it) && !mailRx.containsMatchIn(it) }.orEmpty()
         val job = lines.firstOrNull { jobRx.containsMatchIn(it) && it != company }.orEmpty()
-        val address = lines.filter { addrRx.containsMatchIn(it) && !phoneRx.containsMatchIn(it.replace(Regex("""\b\d{4,5}\b"""), "")) }.take(2).joinToString(", ")
+        // a line is an address line when it has a street or a postcode and isn't a phone number once the postcode is gone
+        fun notPhone(l: String) = !phoneRx.containsMatchIn(postRx.replace(l, "").replace(Regex("""\b\d{4,5}\b"""), ""))
+        val okLine = { l: String -> !mailRx.containsMatchIn(l) && !webRx.containsMatchIn(l) && notPhone(l) }
+        val streetI = lines.indexOfFirst { streetRx.containsMatchIn(it) && okLine(it) }
+        val postI = lines.indexOfFirst { postRx.containsMatchIn(it) && okLine(it) }
+        val parts = mutableListOf<Int>()
+        if (streetI >= 0) parts += streetI
+        if (postI >= 0 && postI != streetI) parts += postI
+        // no street word found: the line just before the postcode is usually the street (with a number)
+        if (streetI < 0 && postI > 0) lines[postI - 1].takeIf { l -> l.any { it.isDigit() } && okLine(l) && l != lines.getOrNull(postI) }?.let { parts.add(0, postI - 1) }
+        val address = parts.distinct().sorted().joinToString(", ") { lines[it] }
         // the name: a line of 2–4 words starting with capitals, no digits, not the company or job
         val name = lines.firstOrNull { l ->
             val words = l.split(Regex("""\s+"""))

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -122,20 +123,20 @@ object SafeAutofill {
     fun presentation(ctx: Context, text: String): RemoteViews =
         RemoteViews(ctx.packageName, android.R.layout.simple_list_item_1).apply { setTextViewText(android.R.id.text1, text) }
 
-    /** Datasets for the found logins (fitting ones first, then the rest, at most 8). */
+    /** The answer for one chosen login (re-check 6A: the person picks it after unlocking; nothing else is handed over). */
     @Suppress("DEPRECATION")
-    fun response(ctx: Context, f: Form): FillResponse? {
-        val fit = SafeSecrets.matching(f.pkg, f.domain)
-        val list = (fit + SafeSecrets.logins.filter { it !in fit }).take(8)
-        if (list.isEmpty()) return null
-        val b = FillResponse.Builder()
-        list.forEach { l ->
-            val ds = Dataset.Builder(presentation(ctx, l.site.ifBlank { l.user } + if (l.user.isNotBlank()) " · " + l.user else ""))
-            f.user?.let { ds.setValue(it, AutofillValue.forText(l.user)) }
-            f.pass?.let { ds.setValue(it, AutofillValue.forText(l.pw)) }
-            b.addDataset(ds.build())
-        }
-        return b.build()
+    fun response(ctx: Context, f: Form, l: SafeSecrets.Login): FillResponse {
+        val ds = Dataset.Builder(presentation(ctx, l.site.ifBlank { l.user } + if (l.user.isNotBlank()) " · " + l.user else ""))
+        f.user?.let { ds.setValue(it, AutofillValue.forText(l.user)) }
+        f.pass?.let { ds.setValue(it, AutofillValue.forText(l.pw)) }
+        return FillResponse.Builder().addDataset(ds.build()).build()
+    }
+
+    /** What is being filled, in words: „Webseite bank.de (in Chrome)“ or „App Sparkasse“. */
+    fun targetName(ctx: Context, f: Form): String {
+        val app = runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(f.pkg, 0)).toString() }.getOrNull()
+            ?.takeIf { it.isNotBlank() } ?: f.pkg
+        return if (!f.domain.isNullOrBlank()) "Webseite ${f.domain} (in $app)" else "App $app"
     }
 }
 
@@ -161,53 +162,111 @@ class SafeAutofillService : AutofillService() {
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) { callback.onSuccess() }
 }
 
-/** Asks for the fingerprint (or the Tresor password), then hands the fitting Zugangsdaten to Android. */
+/**
+ * Asks for the fingerprint (or the Tresor password) every time, also when the Tresor is open (re-check 6A), then shows
+ * the Zugangsdaten that fit this site or app exactly. „Andere Zugangsdaten …“ shows all others with the target named,
+ * so nothing goes to a strange app by mistake.
+ */
 class SafeAutofillActivity : FragmentActivity() {
     private var wasOpen = false
+    /** 0 = unlock, 1 = fitting ones, 2 = all others */
+    private var phase by mutableStateOf(0)
+
+    private val form: SafeAutofill.Form
+        @Suppress("DEPRECATION")
+        get() = SafeAutofill.Form(intent.getParcelableExtra("user"), intent.getParcelableExtra("pass"), intent.getStringExtra("pkg").orEmpty(), intent.getStringExtra("domain"))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // the process may have been started just for this
         runCatching { com.multiapp.data.Store.load(this) }
         wasOpen = Safe.open
-        if (Safe.open) { finishWith(); return }
+        // never shown in screenshots or the recent apps (passwords on screen)
+        window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
             MultiTheme {
-                var pw by remember { mutableStateOf("") }
-                var err by remember { mutableStateOf<String?>(null) }
-                var busy by remember { mutableStateOf(false) }
-                val bio = Safe.bioEnabled(this) && BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
-                androidx.compose.runtime.LaunchedEffect(Unit) { if (bio) askBio { err = it } }
-                AlertDialog(
-                    onDismissRequest = { setResult(RESULT_CANCELED); finish() },
-                    title = { Text("Multi-App Tresor") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Zum Ausfüllen den Tresor öffnen.")
-                            OutlinedTextField(pw, { pw = it; err = null }, label = { Text("Tresor-Passwort") }, singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(), isError = err != null, modifier = Modifier.fillMaxWidth())
-                            err?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(enabled = pw.isNotEmpty() && !busy, onClick = {
-                            busy = true
-                            lifecycleScope.launch {
-                                val ok = withContext(Dispatchers.IO) { runCatching { Safe.unlock(this@SafeAutofillActivity, pw) }.getOrDefault(false) }
-                                busy = false
-                                if (ok) finishWith() else err = "Falsches Passwort"
-                            }
-                        }) { Text("Öffnen") }
-                    },
-                    dismissButton = {
-                        Row {
-                            if (bio) TextButton(onClick = { askBio { err = it } }) { Text("Fingerabdruck") }
-                            TextButton(onClick = { setResult(RESULT_CANCELED); finish() }) { Text("Abbrechen") }
-                        }
-                    },
-                )
+                when (phase) {
+                    0 -> UnlockDialog()
+                    else -> PickDialog(all = phase == 2)
+                }
             }
         }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun UnlockDialog() {
+        var pw by remember { mutableStateOf("") }
+        var err by remember { mutableStateOf<String?>(null) }
+        var busy by remember { mutableStateOf(false) }
+        val bio = Safe.bioEnabled(this) && BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+        androidx.compose.runtime.LaunchedEffect(Unit) { if (bio) askBio { err = it } }
+        AlertDialog(
+            onDismissRequest = { cancel() },
+            title = { Text("Multi-App Tresor") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Zum Ausfüllen für ${SafeAutofill.targetName(this@SafeAutofillActivity, form)} den Tresor bestätigen.")
+                    OutlinedTextField(pw, { pw = it; err = null }, label = { Text("Tresor-Passwort") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(), isError = err != null, modifier = Modifier.fillMaxWidth())
+                    err?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = pw.isNotEmpty() && !busy, onClick = {
+                    busy = true
+                    lifecycleScope.launch {
+                        val ok = withContext(Dispatchers.IO) { runCatching { Safe.unlock(this@SafeAutofillActivity, pw) }.getOrDefault(false) }
+                        busy = false
+                        if (ok) unlocked() else err = "Falsches Passwort"
+                    }
+                }) { Text("Bestätigen") }
+            },
+            dismissButton = {
+                Row {
+                    if (bio) TextButton(onClick = { askBio { err = it } }) { Text("Fingerabdruck") }
+                    TextButton(onClick = { cancel() }) { Text("Abbrechen") }
+                }
+            },
+        )
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun PickDialog(all: Boolean) {
+        val f = form
+        val fit = remember(SafeSecrets.logins.size) { SafeSecrets.matching(f.pkg, f.domain) }
+        val list = if (all) SafeSecrets.logins.filter { it !in fit }.sortedBy { it.site.lowercase() } else fit
+        AlertDialog(
+            onDismissRequest = { cancel() },
+            title = { Text(if (all) "Andere Zugangsdaten" else "Zugangsdaten einsetzen") },
+            text = {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Für: " + SafeAutofill.targetName(this@SafeAutofillActivity, f), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+                    if (all) Text("Diese Einträge gehören zu einer anderen Seite oder App. Nur einsetzen, wenn du sicher bist, dass sie hierher gehören.",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(vertical = 4.dp))
+                    if (list.isEmpty()) Text(if (all) "Keine weiteren Zugangsdaten im Tresor." else "Keine passenden Zugangsdaten.",
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+                    list.forEach { l ->
+                        TextButton(onClick = { choose(l) }, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(l.site.ifBlank { "Ohne Namen" })
+                                Text(listOf(l.user, SafeSecrets.hostOf(l.url).orEmpty()).filter { it.isNotBlank() }.joinToString(" · "),
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    if (!all && SafeSecrets.logins.size > fit.size) TextButton(onClick = { phase = 2 }) { Text("Andere Zugangsdaten …") }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                Row {
+                    if (all && fit.isNotEmpty()) TextButton(onClick = { phase = 1 }) { Text("Zurück") }
+                    TextButton(onClick = { cancel() }) { Text("Abbrechen") }
+                }
+            },
+        )
     }
 
     private fun askBio(onErr: (String) -> Unit) {
@@ -217,7 +276,7 @@ class SafeAutofillActivity : FragmentActivity() {
                 val ok = result.cryptoObject?.cipher ?: return
                 lifecycleScope.launch {
                     val r = withContext(Dispatchers.IO) { Safe.unlockBio(this@SafeAutofillActivity, ok) }
-                    if (r) finishWith() else onErr("Hat nicht geklappt, bitte das Passwort eingeben")
+                    if (r) unlocked() else onErr("Hat nicht geklappt, bitte das Passwort eingeben")
                 }
             }
         })
@@ -226,22 +285,28 @@ class SafeAutofillActivity : FragmentActivity() {
             BiometricPrompt.CryptoObject(c))
     }
 
-    @Suppress("DEPRECATION")
-    private fun finishWith() {
+    private fun unlocked() {
         lifecycleScope.launch {
             // the lists are filled on the main thread right after opening
             var tries = 0
             while (SafeSecrets.logins.isEmpty() && tries < 10) { kotlinx.coroutines.delay(50); tries++ }
-            val i = intent
-            val form = SafeAutofill.Form(i.getParcelableExtra("user"), i.getParcelableExtra("pass"), i.getStringExtra("pkg").orEmpty(), i.getStringExtra("domain"))
-            val resp = SafeAutofill.response(this@SafeAutofillActivity, form)
-            // opened only for this: close the Tresor again right away
-            if (!wasOpen) Safe.close(this@SafeAutofillActivity)
-            if (resp == null) {
-                android.widget.Toast.makeText(this@SafeAutofillActivity, "Keine Zugangsdaten im Tresor", android.widget.Toast.LENGTH_SHORT).show()
-                setResult(RESULT_CANCELED)
-            } else setResult(RESULT_OK, Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, resp))
-            finish()
+            if (SafeSecrets.logins.isEmpty()) {
+                com.multiapp.ui.toast(this@SafeAutofillActivity, "Keine Zugangsdaten im Tresor")
+                cancel(); return@launch
+            }
+            phase = if (SafeSecrets.matching(form.pkg, form.domain).isEmpty()) 2 else 1
         }
     }
+
+    private fun choose(l: SafeSecrets.Login) {
+        val resp = SafeAutofill.response(this, form, l)
+        closeIfOpenedHere()
+        setResult(RESULT_OK, Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, resp))
+        finish()
+    }
+
+    private fun cancel() { closeIfOpenedHere(); setResult(RESULT_CANCELED); finish() }
+
+    /** opened only for this: close the Tresor again right away */
+    private fun closeIfOpenedHere() { if (!wasOpen && Safe.open) Safe.close(this) }
 }

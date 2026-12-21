@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -118,8 +119,11 @@ fun SimilarPhotos(all: List<Media>, onBack: () -> Unit, onTrash: (List<Media>, (
     }
     Scaffold(
         topBar = {
-            TopAppBar(colors = com.multiapp.ui.barColors(),
-                title = { com.multiapp.ui.TitleText(if (tab == 0) "Ähnliche Fotos" else "Unscharfe Fotos") },
+            // the shared top bar of every area (re-check 14A)
+            val nav = com.multiapp.ui.NavHolder.nav
+            val t = if (tab == 0) "Ähnliche Fotos" else "Unscharfe Fotos"
+            if (nav != null) com.multiapp.ui.ModuleTopBar(t, nav, onBack = onBack)
+            else TopAppBar(colors = com.multiapp.ui.barColors(), title = { com.multiapp.ui.TitleText(t) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } })
         },
         bottomBar = {
@@ -295,12 +299,10 @@ fun DiscoverTab(all: List<Media>, onShow: (List<Media>, Int) -> Unit) {
     }
     if (d == null) { Busy("Wird zusammengestellt …"); return }
     if (d.peopleAll.isEmpty() && d.animals.isEmpty() && d.things.isEmpty() && d.people.isEmpty()) {
-        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Noch nichts zu entdecken", style = MaterialTheme.typography.titleMedium)
-            Text("Das Handy liest die Fotos, während es lädt. Danach stehen hier Personen, Tiere und Dinge. Alles bleibt auf dem Handy.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-            PhotoIndex.reading?.let { Text("Wird gelesen: $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
-        }
+        // the shared empty page (re-check 14A)
+        com.multiapp.ui.EmptyState(Icons.Rounded.PhotoLibrary, MaterialTheme.colorScheme.primary, "Noch nichts zu entdecken",
+            "Das Handy liest die Fotos, während es lädt. Danach stehen hier Personen, Tiere und Dinge. Alles bleibt auf dem Handy." +
+                (PhotoIndex.reading?.let { "\n\nWird gelesen: $it" } ?: ""))
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -357,9 +359,12 @@ private fun DiscoverGrid(o: DiscoverOpen, people: List<com.multiapp.data.Faces.P
     var naming by remember { mutableStateOf(false) }
     var merging by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
-    var last by remember { mutableStateOf<Long?>(null) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        // the shared top bar (re-check 14A)
+        val nav = com.multiapp.ui.NavHolder.nav
+        if (nav != null) com.multiapp.ui.ModuleTopBar(o.title, nav, onBack = onClose) {
+            Text(anz(o.items.size, "Foto"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 4.dp))
+        } else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }
             Text(o.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(anz(o.items.size, "Foto"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
@@ -368,18 +373,23 @@ private fun DiscoverGrid(o: DiscoverOpen, people: List<com.multiapp.data.Faces.P
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(false, { naming = true }, { Text(if (o.title == "Ohne Namen") "+ Name" else "Name ändern", maxLines = 1) })
                 FilterChip(false, { merging = true }, { Text("Zusammenführen …", maxLines = 1) }, enabled = people.size > 1)
-                FilterChip(removing, { removing = !removing; last = null }, { Text("Fotos herausnehmen", maxLines = 1) })
+                FilterChip(removing, { removing = !removing }, { Text("Fotos herausnehmen", maxLines = 1) })
             }
-            if (removing) Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Antippen nimmt ein Foto aus dieser Gruppe, die Person wird darin nicht mehr gesucht.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                last?.let { id -> androidx.compose.material3.TextButton(onClick = { com.multiapp.data.Faces.restore(ctx, o.person, id); last = null }) { Text("Rückgängig") } }
-            }
+            if (removing) Text("Antippen nimmt ein Foto aus dieser Gruppe, die Person wird darin nicht mehr gesucht.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
         }
-        if (o.items.isEmpty()) { Text("Keine Fotos mehr in dieser Gruppe", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp)); return@Column }
+        if (o.items.isEmpty()) {
+            com.multiapp.ui.EmptyState(Icons.Rounded.PhotoLibrary, MaterialTheme.colorScheme.primary, "Keine Fotos mehr", "In dieser Gruppe ist kein Foto mehr.")
+            return@Column
+        }
         MediaGrid(o.items, Store.prefs.galCols, headers = true, emptySet(), badge = { null }, onToggle = { _, _ -> }) { i ->
             val m = o.items.getOrNull(i) ?: return@MediaGrid
-            if (removing && o.person != null) { com.multiapp.data.Faces.remove(ctx, o.person, m.id); last = m.id }
+            if (removing && o.person != null) {
+                val pid = o.person
+                com.multiapp.data.Faces.remove(ctx, pid, m.id)
+                // the app-wide message bar with „Rückgängig“ (re-check 14A)
+                com.multiapp.ui.Undo.show("Foto aus „${o.title}“ genommen") { com.multiapp.data.Faces.restore(ctx, pid, m.id) }
+            }
             else onShow(o.items, i)
         }
     }
@@ -404,9 +414,10 @@ private fun DiscoverGrid(o: DiscoverOpen, people: List<com.multiapp.data.Faces.P
                     items(people.filter { it.id != o.person }, key = { it.id }) { p ->
                         Row(Modifier.fillMaxWidth().clip(rs(10)).clickable {
                             // the one with a name keeps it
-                            if (o.title == "Ohne Namen" && p.name.isNotBlank()) com.multiapp.data.Faces.merge(ctx, p.id, o.person)
-                            else com.multiapp.data.Faces.merge(ctx, o.person, p.id)
+                            val undo = if (o.title == "Ohne Namen" && p.name.isNotBlank()) com.multiapp.data.Faces.merge(ctx, p.id, o.person)
+                                else com.multiapp.data.Faces.merge(ctx, o.person, p.id)
                             merging = false
+                            undo?.let { u -> com.multiapp.ui.Undo.show("Zusammengeführt mit „${p.name.ifBlank { "Ohne Namen" }}“") { u() } }
                             if (o.title == "Ohne Namen" && p.name.isNotBlank()) onClose()
                         }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Thumb(p.photos.first(), 160, Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape))

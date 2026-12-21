@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,10 +105,39 @@ fun RecorderTool(nav: Nav, onBack: () -> Unit) {
         value = withContext(Dispatchers.IO) { runCatching { Recordings.list(ctx) }.getOrDefault(emptyList()) }
     }
     var renameFor by remember { mutableStateOf<File?>(null) }
+    // long-press selects, like every list (re-check 13A)
+    val sel = remember { mutableStateListOf<String>() }
+    val q0 = query.orEmpty().trim().lowercase()
+    val shownNow = if (q0.isEmpty()) list else list.filter { it.title.lowercase().contains(q0) }
+    LaunchedEffect(list) { sel.retainAll(list.map { it.file.absolutePath }.toSet()) }
+    androidx.activity.compose.BackHandler(enabled = sel.isNotEmpty()) { sel.clear() }
+    val picked = list.filter { it.file.absolutePath in sel }
 
     Scaffold(topBar = {
-        ToolBar("Aufnahmen", nav, onBack) {
+        if (sel.isNotEmpty()) com.multiapp.ui.SelTopBar(sel.size, onClose = { sel.clear() },
+            onSelectAll = { sel.clear(); sel.addAll(shownNow.map { it.file.absolutePath }) },
+            onInvert = { val inv = shownNow.map { it.file.absolutePath }.filterNot { it in sel }; sel.clear(); sel.addAll(inv) })
+        else ToolBar("Aufnahmen", nav, onBack) {
             IconButton(onClick = { query = if (query == null) "" else null }) { Icon(Icons.Rounded.Search, "Suchen") }
+        }
+    }, bottomBar = {
+        if (sel.isNotEmpty()) {
+            val one = picked.singleOrNull()
+            com.multiapp.ui.SelBar(listOf(
+                com.multiapp.ui.SelAction(Icons.Rounded.Share, "Teilen") { com.multiapp.data.FileOps.share(ctx, picked.map { it.file }); sel.clear() },
+                com.multiapp.ui.SelAction(Icons.Rounded.DriveFileRenameOutline, "Umbenennen", enabled = one != null) { one?.let { renameFor = it.file }; sel.clear() },
+                com.multiapp.ui.SelAction(Icons.Rounded.Delete, "Papierkorb") {
+                    if (picked.any { Music.current == it.file }) Music.stop()
+                    com.multiapp.ui.trashWithUndo(ctx, picked.map { it.file }) { Recordings.changed() }
+                    sel.clear()
+                },
+                com.multiapp.ui.SelAction(Icons.Rounded.BookmarkAdd, "Marke hier setzen", enabled = one != null && Music.current == one.file) {
+                    one?.let { Recordings.setMarks(ctx, it.file, it.marks + Music.position().first.toLong()) }; sel.clear()
+                },
+                com.multiapp.ui.SelAction(Icons.Rounded.Close, "Marken löschen", enabled = picked.any { it.marks.isNotEmpty() }) {
+                    picked.filter { it.marks.isNotEmpty() }.forEach { Recordings.setMarks(ctx, it.file, emptyList()) }; sel.clear()
+                },
+            ), title = one?.title ?: "${sel.size} Aufnahmen", kind = "recordings")
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -121,7 +151,10 @@ fun RecorderTool(nav: Nav, onBack: () -> Unit) {
                     else EmptyState(Icons.Rounded.Search, MaterialTheme.colorScheme.outline, "Nichts gefunden", "Keine Aufnahme heißt so.")
                 }
             } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(shown, key = { it.file.absolutePath }) { r -> RecRow(r, onRename = { renameFor = r.file }) }
+                items(shown, key = { it.file.absolutePath }) { r ->
+                    val k = r.file.absolutePath
+                    RecRow(r, selecting = sel.isNotEmpty(), selected = k in sel) { if (k in sel) sel.remove(k) else sel.add(k) }
+                }
             }
         }
     }
@@ -189,18 +222,21 @@ private fun RecordCard(onRecord: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun RecRow(r: Recordings.Rec, onRename: () -> Unit) {
+private fun RecRow(r: Recordings.Rec, selecting: Boolean, selected: Boolean, onToggle: () -> Unit) {
     val ctx = LocalContext.current
-    var menu by remember { mutableStateOf(false) }
     val now = Music.current == r.file
     fun play(at: Long = 0) {
         if (!now) Music.playQueue(ctx, listOf(r.file), 0)
         else if (!Music.playing) Music.toggle()
         if (at > 0) Music.seek(at.toInt())
     }
-    Surface(shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)) {
-        Column(Modifier.clickable { if (now && Music.playing) Music.toggle() else play() }.padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) {
+    // no buttons on rows: long-press selects, the bars hold rename, share and delete (re-check 13A)
+    Surface(shape = rs(14), color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)) {
+        Column(Modifier.combinedClickable(onLongClick = onToggle) { if (selecting) onToggle() else if (now && Music.playing) Music.toggle() else play() }
+            .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (now && Music.playing) Icons.Rounded.Pause else Icons.Rounded.PlayCircle, if (now && Music.playing) "Pause" else "Abspielen",
                     tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
@@ -211,25 +247,7 @@ private fun RecRow(r: Recordings.Rec, onRename: () -> Unit) {
                     Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(Recordings.clock(r.dur), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Umbenennen") }, leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) }, onClick = { menu = false; onRename() })
-                        DropdownMenuItem(text = { Text("Teilen") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { menu = false; com.multiapp.data.FileOps.share(ctx, listOf(r.file)) })
-                        if (now) DropdownMenuItem(text = { Text("Marke hier setzen") }, leadingIcon = { Icon(Icons.Rounded.BookmarkAdd, null) }, onClick = {
-                            menu = false
-                            Recordings.setMarks(ctx, r.file, r.marks + Music.position().first.toLong())
-                        })
-                        if (r.marks.isNotEmpty()) DropdownMenuItem(text = { Text("Marken löschen") }, leadingIcon = { Icon(Icons.Rounded.Close, null) }, onClick = {
-                            menu = false; Recordings.setMarks(ctx, r.file, emptyList())
-                        })
-                        DropdownMenuItem(text = { Text("In den Papierkorb") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = {
-                            menu = false
-                            if (now) Music.stop()
-                            com.multiapp.ui.trashWithUndo(ctx, listOf(r.file)) { Recordings.changed() }
-                        })
-                    }
-                }
+                if (selecting) com.multiapp.ui.SelCircle(selected, Modifier.padding(start = 10.dp))
             }
             // marks: tap jumps there
             if (r.marks.isNotEmpty()) LazyRow(Modifier.padding(start = 40.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
