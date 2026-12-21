@@ -20,12 +20,14 @@ import java.util.concurrent.TimeUnit
 
 /**
  * What the phone reads in photos while it charges (features 17C, all offline): the place from the photo's GPS data
- * (nearest town from a built-in list, GeoNames), the text in it (ML Kit text recognition), what is in it (ML Kit image
- * labeling, its built-in model) and how sharp it is (for „Unscharfe Fotos“). Kept in files/photo_index.json; it can
+ * (nearest town from a built-in list, GeoNames), the text in it (ML Kit text recognition), what is in it (MobileNetV2 and
+ * the YuNet face finder, run by OpenCV; see [ImageLabels]) and how sharp it is (for „Unscharfe Fotos“). Kept in files/photo_index.json; it can
  * always be read again, so it is not part of the backup.
  */
 object PhotoIndex {
     private const val FILE = "photo_index.json"
+    /** 2: labels from MobileNetV2 (German words) instead of ML Kit (English): photos with older labels are read again */
+    private const val LABELS_VERSION = 2
 
     data class Info(
         /** MediaStore date of the photo when it was read (read again when it changes) */
@@ -33,7 +35,7 @@ object PhotoIndex {
         /** line of places.txt, -1 = no GPS */
         val place: Int = -1,
         val text: String = "",
-        /** English labels of ML Kit's model with their confidence */
+        /** German words of [ImageLabels] with their score (English ML Kit labels in files from before version 2) */
         val labels: List<Pair<String, Float>> = emptyList(),
         /** variance of the Laplacian on a 320 px picture; -1 = not measured */
         val sharp: Float = -1f,
@@ -60,10 +62,13 @@ object PhotoIndex {
             val f = file(ctx)
             if (f.exists()) {
                 val o = JSONObject(f.readText())
+                val old = o.optInt("_v", 1) < LABELS_VERSION
                 o.keys().forEach { k ->
+                    if (k.startsWith("_")) return@forEach
                     val x = o.getJSONObject(k)
                     val labels = x.optString("l").split(';').filter { it.contains(':') }.map { it.substringBefore(':') to (it.substringAfter(':').toFloatOrNull() ?: 0f) }
-                    m[k.toLong()] = Info(x.optLong("m"), x.optInt("p", -1), x.optString("t"), labels, x.optDouble("s", -1.0).toFloat(), x.optBoolean("x", true), x.optBoolean("b", true))
+                    // old labels stay findable until the photo is read again (only while charging, as always)
+                    m[k.toLong()] = Info(x.optLong("m"), x.optInt("p", -1), x.optString("t"), labels, x.optDouble("s", -1.0).toFloat(), x.optBoolean("x", true), x.optBoolean("b", true) && !old)
                 }
             }
         }
@@ -77,7 +82,7 @@ object PhotoIndex {
     private fun save(ctx: Context, keep: Set<Long>?) {
         val m = map ?: return
         if (keep != null) m.keys.retainAll(keep)
-        val o = JSONObject()
+        val o = JSONObject().put("_v", LABELS_VERSION)
         m.forEach { (k, v) ->
             o.put(k.toString(), JSONObject().put("m", v.mtime).apply {
                 if (v.place >= 0) put("p", v.place)
@@ -191,9 +196,7 @@ object PhotoIndex {
             if (PhotoMore.settings.faces && !stop()) Faces.readAll(ctx, photos, stop)
             return
         }
-        val labeler = runCatching {
-            com.google.mlkit.vision.label.ImageLabeling.getClient(com.google.mlkit.vision.label.defaults.ImageLabelerOptions.DEFAULT_OPTIONS)
-        }.getOrNull()
+        val labeler = if (doLabels) runCatching { ImageLabeler.open(ctx) }.getOrNull() else null
         try {
             var done = photos.size - todo.size
             for ((i, p) in todo.withIndex()) {
@@ -207,13 +210,12 @@ object PhotoIndex {
             save(ctx, photos.mapTo(HashSet()) { it.id })
         } finally {
             reading = null
-            runCatching { labeler?.close() }
         }
         // „Gleiche Person“ (17 follow-up B): faces after the rest, only when switched on
         if (PhotoMore.settings.faces && !stop()) runCatching { Faces.readAll(ctx, photos, stop) }
     }
 
-    private fun read(ctx: Context, m: Media, labeler: com.google.mlkit.vision.label.ImageLabeler?, doText: Boolean): Info {
+    private fun read(ctx: Context, m: Media, labeler: ImageLabeler?, doText: Boolean): Info {
         val place = runCatching {
             val uri = runCatching { android.provider.MediaStore.setRequireOriginal(m.uri) }.getOrDefault(m.uri)
             (runCatching { ctx.contentResolver.openInputStream(uri) }.getOrNull() ?: ctx.contentResolver.openInputStream(m.uri))!!.use { st ->
@@ -229,10 +231,7 @@ object PhotoIndex {
             val b = Gallery.decode(ctx, m.uri, 1280)
             if (b != null) try {
                 if (doText) text = runCatching { com.multiapp.data.scan.Ocr.read(b).text }.getOrDefault("").replace(Regex("\\s+"), " ").trim().take(400)
-                if (labeler != null) labels = runCatching {
-                    com.google.android.gms.tasks.Tasks.await(labeler.process(com.google.mlkit.vision.common.InputImage.fromBitmap(b, 0)))
-                        .filter { it.confidence >= 0.7f }.sortedByDescending { it.confidence }.take(8).map { it.text to it.confidence }
-                }.getOrDefault(emptyList())
+                if (labeler != null) labels = runCatching { labeler.labels(b) }.getOrDefault(emptyList())
             } finally { b.recycle() }
         }
         return Info(m.time, place, text, labels, sharp)

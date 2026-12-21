@@ -17,8 +17,8 @@ import kotlin.math.hypot
 import kotlin.math.sqrt
 
 /**
- * „Gleiche Person“ (follow-up to features 17, pick B): faces found on the phone (ML Kit face detection, bundled model,
- * offline) are put into groups of the same person, and the person names a group once (Lea, Tom). Off until switched on
+ * „Gleiche Person“ (follow-up to features 17, pick B): faces found on the phone (OpenCV's YuNet face detector, small
+ * model in the APK, offline; pick 6B) are put into groups of the same person, and the person names a group once (Lea, Tom). Off until switched on
  * in Galerie-Einstellungen.
  *
  * There is no face-recognition model on the phone, so a face is compared by a small, aligned grey picture of it
@@ -32,6 +32,10 @@ object Faces {
     private const val H = 28
     /** cosine similarity from which a face joins a group */
     private const val SAME = 0.80f
+    /** YuNet's score from which a face counts */
+    private const val MIN_SCORE = 0.85f
+    /** nose tip sideways from the eye middle, in eye distances; about 30° of turn */
+    private const val MAX_TURN = 0.3f
 
     data class Face(val photo: Long, val mtime: Long, val group: Int, val removed: Boolean = false)
     data class Group(val id: Int, val name: String = "", val centroid: FloatArray, val count: Int = 0)
@@ -182,33 +186,29 @@ object Faces {
         val todo = synchronized(this) { photos.filter { done[it.id] != it.time } }.sortedByDescending { it.time }
         if (todo.isEmpty()) return
         val det = runCatching {
-            com.google.mlkit.vision.face.FaceDetection.getClient(
-                com.google.mlkit.vision.face.FaceDetectorOptions.Builder()
-                    .setPerformanceMode(com.google.mlkit.vision.face.FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
-                    .setLandmarkMode(com.google.mlkit.vision.face.FaceDetectorOptions.LANDMARK_MODE_ALL)
-                    .setMinFaceSize(0.1f).build())
+            if (!com.multiapp.data.scan.Pipeline.ensureCv()) return
+            val model = Models.file(ctx, Models.YUNET) ?: return
+            org.opencv.objdetect.FaceDetectorYN.create(model.absolutePath, "", org.opencv.core.Size(320.0, 320.0), MIN_SCORE, 0.3f, 5000)
         }.getOrNull() ?: return
-        try {
-            for ((i, m) in todo.withIndex()) {
-                if (stop() || off()) break
-                val found = runCatching { read(ctx, m, det) }.getOrDefault(emptyList())
-                synchronized(this) {
-                    if (off()) return
-                    faces.removeAll { it.photo == m.id && !it.removed }
-                    found.forEach { v -> faces += Face(m.id, m.time, assign(v)) }
-                    done[m.id] = m.time
-                }
-                if (i % 40 == 39 && !off()) save(ctx)
-            }
-            if (off()) return
+        for ((i, m) in todo.withIndex()) {
+            if (stop() || off()) break
+            val found = runCatching { read(ctx, m, det) }.getOrDefault(emptyList())
             synchronized(this) {
-                // photos that are gone
-                val ids = photos.mapTo(HashSet()) { it.id }
-                done.keys.retainAll(ids)
-                faces.removeAll { it.photo !in ids }
+                if (off()) return
+                faces.removeAll { it.photo == m.id && !it.removed }
+                found.forEach { v -> faces += Face(m.id, m.time, assign(v)) }
+                done[m.id] = m.time
             }
-            save(ctx)
-        } finally { runCatching { det.close() } }
+            if (i % 40 == 39 && !off()) save(ctx)
+        }
+        if (off()) return
+        synchronized(this) {
+            // photos that are gone
+            val ids = photos.mapTo(HashSet()) { it.id }
+            done.keys.retainAll(ids)
+            faces.removeAll { it.photo !in ids }
+        }
+        save(ctx)
     }
 
     /** The group a face belongs to (a new one if none is close enough). Called with the lock held. */
@@ -222,18 +222,39 @@ object Faces {
         return best
     }
 
-    private fun read(ctx: Context, m: Media, det: com.google.mlkit.vision.face.FaceDetector): List<FloatArray> {
+    private fun read(ctx: Context, m: Media, det: org.opencv.objdetect.FaceDetectorYN): List<FloatArray> {
         val b = Gallery.decode(ctx, m.uri, 1280) ?: return emptyList()
+        val img = Models.mat(b)
+        val found = org.opencv.core.Mat()
         try {
-            val list = com.google.android.gms.tasks.Tasks.await(det.process(com.google.mlkit.vision.common.InputImage.fromBitmap(b, 0)))
-            return list.mapNotNull { f ->
-                // only faces seen from the front and big enough to compare
-                if (kotlin.math.abs(f.headEulerAngleY) > 30f || f.boundingBox.width() < 64) return@mapNotNull null
-                val le = f.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)?.position ?: return@mapNotNull null
-                val re = f.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)?.position ?: return@mapNotNull null
-                feature(b, le.x, le.y, re.x, re.y)
+            if (img == null) return emptyList()
+            det.setInputSize(org.opencv.core.Size(img.cols().toDouble(), img.rows().toDouble()))
+            det.detect(img, found)
+            val row = FloatArray(15)
+            return (0 until found.rows()).mapNotNull { r ->
+                // a row: x, y, w, h, right eye, left eye, nose tip, right and left mouth corner (x, y each), score
+                found.get(r, 0, row)
+                // only faces big enough to compare (also ML Kit's minimum face size: a tenth of the picture)
+                if (row[2] < 64f || row[2] < 0.1f * minOf(img.cols(), img.rows())) return@mapNotNull null
+                // YuNet's landmark 0 is the person's right eye (left in the picture), 1 the left eye: same meaning as
+                // ML Kit's RIGHT_EYE/LEFT_EYE before, so faces stay comparable with the groups made back then
+                val rx = row[4]; val ry = row[5]; val lx = row[6]; val ly = row[7]
+                if (!frontal(lx, ly, rx, ry, row[8], row[9])) return@mapNotNull null
+                feature(b, lx, ly, rx, ry)
             }
-        } finally { b.recycle() }
+        } finally { found.release(); img?.release(); b.recycle() }
+    }
+
+    /**
+     * Only faces seen from the front (ML Kit's turn angle up to 30° before): YuNet has no angle, so it is guessed from how
+     * far the nose tip sits sideways from the middle between the eyes, measured along the eye line, in eye distances.
+     */
+    internal fun frontal(lx: Float, ly: Float, rx: Float, ry: Float, nx: Float, ny: Float): Boolean {
+        val ex = lx - rx; val ey = ly - ry
+        val d = hypot(ex, ey)
+        if (d < 1f) return false
+        val side = ((nx - (lx + rx) / 2f) * ex + (ny - (ly + ry) / 2f) * ey) / (d * d)
+        return kotlin.math.abs(side) <= MAX_TURN
     }
 
     /** Aligned grey face picture (eyes level, 10 px apart), light-normalised, as a unit vector. */

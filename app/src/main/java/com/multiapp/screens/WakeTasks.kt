@@ -65,10 +65,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
 import com.multiapp.data.Alarm
 import com.multiapp.ui.rs
 import java.util.concurrent.Executors
@@ -164,7 +160,7 @@ private fun ShakeTask(onSolved: () -> Unit) {
     Text("$shakes von $need", color = Color(0xFFC5C6D0))
 }
 
-/** A small camera view that reports every code it reads (back camera, ML Kit on the phone). */
+/** A small camera view that reports every code it reads (back camera, zxing-cpp on the phone). */
 @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
 @Composable
 fun WakeQrCamera(onCode: (String) -> Unit) {
@@ -173,10 +169,10 @@ fun WakeQrCamera(onCode: (String) -> Unit) {
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
-    val scanner = remember { BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS).build()) }
+    val scanner = remember { runCatching { com.multiapp.data.CodeReader.camera() }.getOrNull() }
     val exec = remember { Executors.newSingleThreadExecutor() }
     val busy = remember { AtomicBoolean(false) }
-    DisposableEffect(Unit) { onDispose { runCatching { scanner.close() }; exec.shutdown() } }
+    DisposableEffect(Unit) { onDispose { exec.shutdown() } }
     if (!granted) {
         Box(Modifier.fillMaxSize().background(Color(0xFF22252C)), contentAlignment = Alignment.Center) {
             TextButton(onClick = { ask.launch(Manifest.permission.CAMERA) }) { Text("Kamera erlauben") }
@@ -191,11 +187,9 @@ fun WakeQrCamera(onCode: (String) -> Unit) {
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
             val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
             analysis.setAnalyzer(exec) { img ->
-                val media = img.image
-                if (media == null || !busy.compareAndSet(false, true)) { img.close(); return@setAnalyzer }
-                scanner.process(InputImage.fromMediaImage(media, img.imageInfo.rotationDegrees))
-                    .addOnSuccessListener { l -> l.firstOrNull { !it.rawValue.isNullOrEmpty() }?.rawValue?.let { v -> ContextCompat.getMainExecutor(c).execute { onCode(v) } } }
-                    .addOnCompleteListener { img.close(); busy.set(false) }
+                if (scanner == null || !busy.compareAndSet(false, true)) { img.close(); return@setAnalyzer }
+                val v = try { runCatching { com.multiapp.data.CodeReader.read(scanner, img) }.getOrNull()?.firstOrNull()?.raw } finally { img.close(); busy.set(false) }
+                if (v != null) ContextCompat.getMainExecutor(c).execute { onCode(v) }
             }
             runCatching {
                 provider.unbindAll()
