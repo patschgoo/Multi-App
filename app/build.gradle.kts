@@ -98,6 +98,12 @@ android {
     }
 }
 
+// Normal builds only read the committed profile; only the "Baseline-Profil" workflow generates it on an emulator.
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.04.01")
     implementation(composeBom)
