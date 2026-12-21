@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Backspace
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
@@ -193,7 +194,7 @@ fun ClockScreen(nav: Nav) {
     LaunchedEffect(nav.pending) {
         val a = nav.takeFor(Mod.UHR) ?: return@LaunchedEffect
         when {
-            a.startsWith("tab:") -> tab = a.removePrefix("tab:").toIntOrNull()?.coerceIn(0, 4) ?: 0
+            a.startsWith("tab:") -> tab = a.removePrefix("tab:").toIntOrNull()?.coerceIn(0, 5) ?: 0
             a == "newalarm" -> { tab = 0; newAlarm = true }
             a == "newtimer" -> { tab = 2; newTimer = true }
             // app-icon shortcut „Timer“ (Zusammenspiel 10A): the length used last starts right away
@@ -278,7 +279,7 @@ fun ClockScreen(nav: Nav) {
         Column(Modifier.fillMaxSize().padding(pad)) {
             PrimaryTabRow(selectedTabIndex = tab) {
                 listOf(Icons.Rounded.Alarm to "Wecker", Icons.Rounded.Language to "Weltuhr", Icons.Rounded.Timer to "Timer",
-                    Icons.Rounded.Flag to "Stoppuhr", Icons.Rounded.Bedtime to "Schlaf").forEachIndexed { i, (ic, t) ->
+                    Icons.Rounded.Flag to "Stoppuhr", Icons.Rounded.Bedtime to "Schlaf", Icons.Rounded.CenterFocusStrong to "Fokus").forEachIndexed { i, (ic, t) ->
                     Tab(selected = tab == i, onClick = { tab = i }, icon = { Icon(ic, null) },
                         text = { Text(t, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) })
                 }
@@ -288,7 +289,9 @@ fun ClockScreen(nav: Nav) {
                 1 -> WorldTab(color)
                 2 -> TimersTab(color, onAsk = askNotif)
                 3 -> StopwatchTab(color, onAsk = askNotif)
-                else -> BedTab(color, onAsk = askNotif)
+                4 -> BedTab(color, onAsk = askNotif)
+                // features 12B
+                else -> FocusTab(color, onAsk = askNotif)
             }
         }
     }
@@ -638,6 +641,9 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
                 Text(away?.let { "Nächster Urlaubstag: " + LocalDate.ofEpochDay(it).format(java.time.format.DateTimeFormatter.ofPattern("EE, d. MMM", java.util.Locale.GERMANY)) }
                     ?: "Kein Urlaub eingetragen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            // features 15A: a task before „Aus“ works, and „Bist du wach?“
+            WakeTaskRow(a) { a = it }
+            SwitchRow("„Bist du wach?“", "3 Min. nach „Aus“ fragen; ohne Antwort klingelt er noch einmal", a.awake, pad = 0.dp) { a = a.copy(awake = it) }
             ChoiceRow("Nach dem Ausschalten", listOf(0 to "Nichts", 1 to "Meinen Tag zeigen", 2 to "Tag vorlesen"), a.after) { a = a.copy(after = it) }
             Text(when (a.after) {
                 1 -> "Nach „Aus“: Termine, Aufgaben und Gewohnheiten von heute, mit Vorlesen und „Plane deinen Tag“."
@@ -931,6 +937,8 @@ private fun TimerKeypad(color: Color, onAsk: () -> Unit, onDone: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        // Timer-Vorlagen (features 15B, Uhr-Einstellungen): tap starts, long-press removes, „+ Vorlage“ keeps the time typed above
+        if (Clock.presetsOn) TimerPresets(digitsMs = ms, onStart = { p -> label = p.name; start(p.ms) })
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(1, 3, 5, 10, 15, 30, 60).forEach { min ->
                 FilterChip(false, { start(min * 60_000L) }, { Text(if (min == 60) "1 Std." else "$min Min.") })
@@ -1183,6 +1191,7 @@ private fun ClockSettings(onClose: () -> Unit) {
                 TextButton(onClick = { file() }) { Text("Eigene Datei") }
             }
             SwitchRow("Timer vibrieren", on = Clock.timerVibrate) { Clock.timerVibrate = it; save() }
+            SwitchRow("Timer-Vorlagen", "Eier 7 Min., Tee 4 Min., Wäsche 1:30 Std. … als Knöpfe über den Zahlen, eigene dazu", Clock.presetsOn) { Clock.presetsOn = it; save() }
             HorizontalDivider()
             SwitchRow("Analoge Uhr", "Zeiger statt Ziffern in der Weltuhr", Clock.analog) { Clock.analog = it; save() }
             SwitchRow("Sekunden zeigen", on = Clock.seconds) { Clock.seconds = it; save() }

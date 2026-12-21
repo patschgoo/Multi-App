@@ -137,6 +137,8 @@ fun TasksPrefs() {
     // Gewohnheiten: what tapping a habit opens (picked 7: today is the default, both pages selectable)
     PrefChoice("Gewohnheit antippen öffnet", "In Aufgaben › Gewohnheiten", listOf("Nichts Neues", "Ausführliche Seite", "Einfache Seite"),
         Store.look.habitTap, def = com.multiapp.data.Look().habitTap) { setLook(Store.look.copy(habitTap = it)) }
+    // features 10C and 13A: @tag chips, snooze buttons
+    TaskExtrasPrefs()
 }
 
 @Composable

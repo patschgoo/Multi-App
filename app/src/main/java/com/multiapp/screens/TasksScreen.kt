@@ -1,5 +1,10 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.widthIn
@@ -176,6 +181,8 @@ private const val F_IMPORTANT = "Wichtig"
 private const val F_PLANNED = "Geplant"
 private const val F_ALL = "Alle"
 private const val F_HABITS = "Gewohnheiten"
+/** filter key of an own view (features 10C) */
+private const val VIEW = "view:"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -272,7 +279,10 @@ fun TasksScreen(nav: Nav) {
             F_IMPORTANT -> t.important
             F_PLANNED -> t.due != null
             F_ALL -> true
-            else -> t.list == filter
+            // @tag chips and own views (features 10C)
+            else -> if (filter.startsWith("@")) filter.drop(1) in t.tags
+                else if (filter.startsWith(VIEW)) com.multiapp.data.TaskMore.views.firstOrNull { it.name == filter.removePrefix(VIEW) }?.matches(t, today) == true
+                else t.list == filter
         }
     }
     val sortMode = Store.prefs.taskSort[filter] ?: 0
@@ -282,6 +292,8 @@ fun TasksScreen(nav: Nav) {
         3 -> compareByDescending<Task> { it.created }
         4 -> compareBy<Task> { it.created }
         5 -> compareBy<Task>({ it.order ?: Long.MAX_VALUE }, { it.created })
+        // features 10C: high first, then by due date
+        6 -> compareBy<Task>({ -it.prio }, { it.due ?: Long.MAX_VALUE }, { it.created })
         else -> compareBy<Task>({ !it.important }, { it.due ?: Long.MAX_VALUE }, { it.created })
     })
     var sortMenu by remember { mutableStateOf(false) }
@@ -292,7 +304,10 @@ fun TasksScreen(nav: Nav) {
     BackHandler(enabled = arrangeTasks) { arrangeTasks = false }
     LaunchedEffect(filter) { arrangeTasks = false }
     val done = Store.tasks.filter { it.done && matches(it) }.sortedByDescending { it.doneAt ?: 0 }
-    val ownList = filter !in listOf(F_MYDAY, F_IMPORTANT, F_PLANNED, F_ALL, F_HABITS)
+    val ownList = filter !in listOf(F_MYDAY, F_IMPORTANT, F_PLANNED, F_ALL, F_HABITS) && !filter.startsWith("@") && !filter.startsWith(VIEW)
+    var newView by remember { mutableStateOf(false) }
+    var viewMenu by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { com.multiapp.data.TaskMore.ensure(ctx) }
     val habits = filter == F_HABITS
     if (stats) StatsDialog(habits) { stats = false }
     var habitEdit by remember { mutableStateOf<com.multiapp.data.Habit?>(null) }
@@ -374,6 +389,7 @@ fun TasksScreen(nav: Nav) {
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, text = { Text("Aus Text importieren") }, onClick = { menu = false; importText = "" })
                     if (!habits) DropdownMenuItem(text = { Text("Sortieren …") }, leadingIcon = { Icon(Icons.Rounded.SwapVert, null) }, onClick = { menu = false; sortMenu = true })
+                    if (!habits) DropdownMenuItem(text = { Text("Eigene Ansicht …") }, leadingIcon = { Icon(Icons.Rounded.FilterList, null) }, onClick = { menu = false; newView = true })
                     if (!habits && open.isNotEmpty()) DropdownMenuItem(text = { Text("Liste als Text teilen") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = {
                         menu = false
                         val txt = filter + "\n" + open.joinToString("\n") { "☐ " + it.title + (it.dueDate?.let { d -> " (" + relDay(d) + ")" } ?: "") } +
@@ -495,11 +511,41 @@ fun TasksScreen(nav: Nav) {
                     }) { newList = true }
                 }
             }
+            // @tags and own views (features 10C): one more row, only when there are some
+            val tagList = com.multiapp.data.TaskTags.all()
+            val views = com.multiapp.data.TaskMore.views
+            if (!habits && com.multiapp.data.TaskMore.tagChips && (tagList.isNotEmpty() || views.isNotEmpty())) {
+                LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(views, key = { "v:" + it.name }) { v ->
+                        val key = VIEW + v.name
+                        val c = Store.tasks.count { !it.done && v.matches(it, today) }
+                        com.multiapp.ui.LongChip(filter == key, if (c > 0) "${v.name} · $c" else v.name, leading = Icons.Rounded.FilterList,
+                            onLong = { viewMenu = v.name }, menu = {
+                                DropdownMenu(viewMenu == v.name, { viewMenu = null }) {
+                                    DropdownMenuItem(text = { Text("Ansicht löschen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = {
+                                        viewMenu = null
+                                        com.multiapp.data.TaskMore.removeView(v.name)
+                                        if (filter == key) filter = F_MYDAY
+                                        com.multiapp.ui.Undo.show("Ansicht „${v.name}“ gelöscht") { com.multiapp.data.TaskMore.addView(v) }
+                                    })
+                                }
+                            }) { filter = key }
+                    }
+                    items(tagList, key = { "t:$it" }) { tg ->
+                        val key = "@$tg"
+                        val c = Store.tasks.count { !it.done && tg in it.tags }
+                        FilterChip(filter == key, { filter = if (filter == key) F_ALL else key }, label = { Text(if (c > 0) "@$tg · $c" else "@$tg") })
+                    }
+                    item {
+                        com.multiapp.ui.LongChip(false, "Ansicht", leading = Icons.Rounded.Add, onLong = { newView = true }) { newView = true }
+                    }
+                }
+            }
             if (habits) HabitsPane(Modifier.weight(1f)) { habitEdit = it }
             else LazyColumn(Modifier.weight(1f).reorderViewport(taskOrder), state = taskListState, contentPadding = PaddingValues(bottom = 96.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 4.dp)) {
-                        Text(filter, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                        Text(filter.removePrefix(VIEW), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.weight(1f))
                         if (sortMode == 5 && open.size > 1 && picked.isEmpty())
                             Text(if (arrangeTasks) "Fertig" else "Reihenfolge ändern", Modifier.clickable { arrangeTasks = !arrangeTasks }.padding(horizontal = 8.dp),
@@ -554,12 +600,16 @@ fun TasksScreen(nav: Nav) {
     }
     if (sortMenu) com.multiapp.ui.ChoiceSheet("„$filter“ sortieren",
         listOf("Wichtige, dann nach Fälligkeit" to Icons.Rounded.Star, "Nach Fälligkeit" to Icons.Rounded.Event, "Alphabetisch" to Icons.Rounded.SortByAlpha,
-            "Neueste zuerst" to Icons.Rounded.ArrowDownward, "Älteste zuerst" to Icons.Rounded.ArrowUpward, "Eigene Reihenfolge" to Icons.Rounded.DragIndicator)
+            "Neueste zuerst" to Icons.Rounded.ArrowDownward, "Älteste zuerst" to Icons.Rounded.ArrowUpward, "Eigene Reihenfolge" to Icons.Rounded.DragIndicator,
+            "Nach Priorität" to Icons.Rounded.Flag)
             .mapIndexed { i, (l, ic) -> com.multiapp.ui.Choice(i, l, ic) },
         sortMode, onDismiss = { sortMenu = false }) { i ->
         Store.prefs = Store.prefs.copy(taskSort = Store.prefs.taskSort + (filter to i)); Store.save()
     }
     habitEdit?.let { h -> HabitDialog(h) { habitEdit = null } }
+    if (newView) NewTaskViewDialog(filter.takeIf { it.startsWith("@") }?.drop(1), onDismiss = { newView = false }) { v ->
+        newView = false; com.multiapp.data.TaskMore.addView(v); filter = VIEW + v.name
+    }
     if (suggest) SuggestSheet { suggest = false }
     if (newList) NameDialog("Neue Liste", "") { name ->
         newList = false
@@ -704,7 +754,8 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
         if (n.done && wait > 0) { ticking = true; scope.launch { kotlinx.coroutines.delay(wait.toLong()); ticking = false; commit() } } else commit()
     }
     val due = t.dueDate?.let { if (t.overdue) "überfällig, ${relDay(it)}" else "fällig ${relDay(it)}" }
-    val spoken = listOfNotNull(t.title, if (t.done) "erledigt" else "nicht erledigt", if (t.important) "wichtig" else null, due,
+    val spoken = listOfNotNull(t.plainTitle, if (t.done) "erledigt" else "nicht erledigt", if (t.important) "wichtig" else null,
+        PRIO_NAMES.getOrNull(t.prio)?.takeIf { t.prio > 0 }?.let { "Priorität $it" }, t.tags.takeIf { it.isNotEmpty() }?.joinToString(" ") { "@$it" }, due,
         t.reminder?.let { "Erinnerung ${millisToTime(it).de()}" }, if (filter != t.list) "Liste ${t.list}" else null).joinToString(", ")
     androidx.compose.material3.SwipeToDismissBox(
         state = state,
@@ -742,13 +793,13 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
             },
     ) {
         Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundCheck(shownDone) { toggle() }
+            PrioCheck(shownDone, t.prio) { toggle() }
             Column(Modifier.weight(1f).padding(vertical = 10.dp, horizontal = 0.dp).padding(end = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Wichtig: a small yellow star before the title, also while selecting (picked 9A; no star button on the row, 14A)
                     if (t.important) Icon(Icons.Rounded.Star, "Wichtig", Modifier.padding(end = 4.dp).size(17.dp), tint = Color(0xFFF6C344))
                     val lineColor = MaterialTheme.colorScheme.outline
-                    Text(t.title, textDecoration = if (t.done && strike >= .999f) TextDecoration.LineThrough else null,
+                    Text(t.plainTitle, textDecoration = if (t.done && strike >= .999f) TextDecoration.LineThrough else null,
                         color = if (shownDone) MaterialTheme.colorScheme.outline else Color.Unspecified,
                         modifier = Modifier.drawWithContent {
                             drawContent()
@@ -763,6 +814,10 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
                     t.dueDate?.let { add(if (t.overdue) "Überfällig, ${relDay(it)}" else relDay(it)) }
                     t.reminder?.let { add("Erinnerung ${millisToTime(it).de()}") }
                     com.multiapp.data.RepeatRule.labelOf(t.repeat)?.let { add(it) }
+                }
+                // @tags as small chips under the title (features 10C)
+                if (t.tags.isNotEmpty()) Row(Modifier.padding(top = 2.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    t.tags.take(4).forEach { tg -> TagPill(tg) }
                 }
                 if (parts.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (t.steps.isNotEmpty()) Icon(Icons.Rounded.AccountTree, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -787,6 +842,10 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
     var due by remember { mutableStateOf<LocalDate?>(if (filter == F_PLANNED) LocalDate.now() else null) }
     val baseList = if (filter in Store.taskLists || filter == Task.DEFAULT_LIST) filter else Task.DEFAULT_LIST
     var pickDate by remember { mutableStateOf(false) }
+    // features 10C: priority chip, and the @tag of the tag chip that is open
+    var prio by remember { mutableStateOf(0) }
+    val tagOfView = filter.takeIf { it.startsWith("@") }?.drop(1)
+    fun withTag(s: String) = if (tagOfView != null && tagOfView !in com.multiapp.data.TaskTags.of(s)) "$s @$tagOfView" else s
     val mode = Store.prefs.dateParse
     /** words the user wants to keep as typed (tapped ✕ on a chip) */
     var keepWords by remember { mutableStateOf(false) }
@@ -800,8 +859,8 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
         // several lines pasted at once: every line becomes a task
         val lines = title.lines().map { it.trim().trimStart('-', '*', '•', '–').trim() }.filter { it.isNotBlank() }
         if (lines.size > 1) {
-            lines.forEach { l -> Store.upsertTask(Task(title = l, list = baseList, important = important,
-                myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = due?.toEpochDay())) }
+            lines.forEach { l -> Store.upsertTask(Task(title = withTag(l), list = baseList, important = important,
+                myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = due?.toEpochDay(), prio = prio)) }
             com.multiapp.ui.toast(ctx, "${anz(lines.size, "Aufgabe")} angelegt")
             title = ""; keepWords = false; accepted = false
             return
@@ -811,19 +870,24 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
         if (p?.list != null && p.list != Task.DEFAULT_LIST && p.list !in Store.taskLists) { Store.taskLists.add(p.list); Store.save() }
         val d = p?.date ?: due
         val rem = p?.time?.let { (d ?: LocalDate.now()).atTime(it).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
-        val t = Task(title = (p?.title ?: title).trim(), list = list, important = important || p?.important == true,
-            myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = d?.toEpochDay(), reminder = rem)
+        val t = Task(title = withTag((p?.title ?: title).trim()), list = list, important = important || p?.important == true,
+            myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = d?.toEpochDay(), reminder = rem, prio = prio)
         Store.upsertTask(t)
         if (rem != null) Reminders.schedule(ctx, t)
         title = ""; keepWords = false; accepted = false
     }
     val hiColor = MaterialTheme.colorScheme.secondaryContainer
     val hiText = MaterialTheme.colorScheme.onSecondaryContainer
-    val visual = remember(parsed, use, hiColor) {
+    val tagColor = MaterialTheme.colorScheme.primary
+    val visual = remember(parsed, use, hiColor, tagColor) {
         androidx.compose.ui.text.input.VisualTransformation { t ->
             val b = androidx.compose.ui.text.AnnotatedString.Builder(t.text)
             if (use) parsed.spans.forEach { r ->
                 if (r.last < t.text.length) b.addStyle(androidx.compose.ui.text.SpanStyle(background = hiColor, color = hiText), r.first, r.last + 1)
+            }
+            // @tags show in the accent colour while typing (features 10C)
+            com.multiapp.data.TaskTags.spans(t.text).forEach { r ->
+                if (r.last < t.text.length) b.addStyle(androidx.compose.ui.text.SpanStyle(color = tagColor, fontWeight = FontWeight.Medium), r.first, r.last + 1)
             }
             androidx.compose.ui.text.input.TransformedText(b.toAnnotatedString(), androidx.compose.ui.text.input.OffsetMapping.Identity)
         }
@@ -860,7 +924,13 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
                 FilterChip(important, { important = !important }, label = { Text("Wichtig") }, leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(18.dp)) })
                 FilterChip(due != null, { if (due != null) due = null else pickDate = true },
                     label = { Text(due?.let { relDay(it) } ?: "Fällig") }, leadingIcon = { Icon(Icons.Rounded.Event, null, Modifier.size(18.dp)) })
+                // tap: Hoch → Mittel → Niedrig → none (features 10C)
+                FilterChip(prio > 0, { prio = when (prio) { 0 -> 3; 3 -> 2; 2 -> 1; else -> 0 } },
+                    label = { Text(if (prio > 0) PRIO_NAMES[prio] else "Priorität") },
+                    leadingIcon = { Icon(Icons.Rounded.Flag, null, Modifier.size(18.dp), tint = if (prio > 0) prioColor(prio) else androidx.compose.material3.LocalContentColor.current) })
             }
+            if (com.multiapp.data.TaskTags.all().isEmpty()) Text("Tipp: @wort im Titel wird zum Schlagwort, z. B. „Druckerpapier @büro“.", Modifier.padding(top = 6.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { add(); onDone() }) { Text("Fertig") }
                 TextButton(onClick = { add() }, enabled = title.isNotBlank()) { Text("Hinzufügen") }
@@ -1014,6 +1084,7 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
         onDispose { owner.lifecycle.removeObserver(obs); persist() }
     }
     var repeatMenu by remember { mutableStateOf(false) }
+    var prioMenu by remember { mutableStateOf(false) }
     var customRepeat by remember { mutableStateOf(false) }
     BackHandler { close() }
     // steps: which one is being edited, and the ⠿ order mode
@@ -1043,7 +1114,7 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
             // picked 6A: three cards. 1) title with steps
             DetailCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RoundCheck(t.done, size = 28.dp) { if (!t.done) com.multiapp.data.Feel.tick(ctx); upd(t.copy(done = !t.done, doneAt = System.currentTimeMillis())) }
+                    PrioCheck(t.done, t.prio, size = 28.dp) { if (!t.done) com.multiapp.data.Feel.tick(ctx); upd(t.copy(done = !t.done, doneAt = System.currentTimeMillis())) }
                     TextField(title, { title = it }, Modifier.weight(1f), textStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp), colors = clearColors())
                     IconButton(onClick = { upd(t.copy(important = !t.important)) }) {
                         Icon(if (t.important) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Wichtig",
@@ -1109,6 +1180,26 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
                 PlanDivider()
                 PlanRow(Icons.Rounded.Notifications, "Erinnerung", t.reminder?.let { "${relDay(millisToDate(it))}, ${millisToTime(it).de()}" },
                     onClear = { upd(t.copy(reminder = null)) }) { askNotif(); pick = "remDate" }
+                // features 13A: this reminder rings full screen like an alarm
+                if (t.reminder != null) {
+                    PlanDivider()
+                    val ring = com.multiapp.data.TaskMore.rings("task", t.id)
+                    PlanRow(Icons.Rounded.Alarm, "Wie ein Wecker erinnern", if (ring) "An" else "Aus", clearable = false, onClear = {}) {
+                        com.multiapp.data.TaskMore.setRing("task", t.id, !ring)
+                    }
+                }
+                PlanDivider()
+                // features 10C: three levels as a coloured circle
+                Box {
+                    PlanRow(Icons.Rounded.Flag, "Priorität", PRIO_NAMES.getOrNull(t.prio)?.takeIf { t.prio > 0 }, onClear = { upd(cur().copy(prio = 0)) }) { prioMenu = true }
+                    DropdownMenu(prioMenu, { prioMenu = false }) {
+                        listOf(3, 2, 1, 0).forEach { p ->
+                            DropdownMenuItem(text = { Text(if (p == 0) "Keine" else PRIO_NAMES[p]) },
+                                leadingIcon = { Icon(Icons.Rounded.Flag, null, tint = if (p == 0) MaterialTheme.colorScheme.outline else prioColor(p)) },
+                                onClick = { prioMenu = false; upd(cur().copy(prio = p)) })
+                        }
+                    }
+                }
                 PlanDivider()
                 Box {
                     PlanRow(Icons.Rounded.Repeat, "Wiederholen", com.multiapp.data.RepeatRule.labelOf(t.repeat), onClear = { upd(t.copy(repeat = null)) }) { repeatMenu = true }
@@ -1249,4 +1340,74 @@ private fun TaskTrashBin(onClose: () -> Unit) {
             if (t.note.isNotBlank()) Text(t.note, Modifier.padding(top = 10.dp))
         }
     }
+}
+
+
+/** Priority names, index = [Task.prio] (features 10C). */
+internal val PRIO_NAMES = listOf("", "Niedrig", "Mittel", "Hoch")
+
+internal fun prioColor(p: Int): Color = when (p) { 3 -> Color(0xFFE53935); 2 -> Color(0xFFFB8C00); 1 -> Color(0xFF1E88E5); else -> Color.Unspecified }
+
+/** The tick circle; with a priority its ring is red, orange or blue (features 10C). */
+@Composable
+private fun PrioCheck(checked: Boolean, prio: Int, size: androidx.compose.ui.unit.Dp = 24.dp, onToggle: () -> Unit) {
+    if (prio <= 0 || checked) { RoundCheck(checked, size = size, onToggle = onToggle); return }
+    val c = prioColor(prio)
+    Box(
+        Modifier.size(size + 16.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .toggleable(value = false, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { onToggle() })
+            .semantics { contentDescription = "Erledigt, Priorität ${PRIO_NAMES[prio]}" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(size).clip(androidx.compose.foundation.shape.CircleShape).background(c.copy(alpha = .14f))
+            .border(2.5.dp, c, androidx.compose.foundation.shape.CircleShape))
+    }
+}
+
+/** A small @tag pill under a task title. */
+@Composable
+private fun TagPill(tag: String) {
+    Text("@$tag", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.clip(rs(6)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 6.dp, vertical = 1.dp))
+}
+
+/** „Eigene Ansicht“ (features 10C): a name and what it shows. */
+@Composable
+private fun NewTaskViewDialog(tag: String?, onDismiss: () -> Unit, onOk: (com.multiapp.data.TaskView) -> Unit) {
+    var name by remember { mutableStateOf(tag?.let { "@$it" } ?: "") }
+    var kind by remember { mutableStateOf(if (tag != null) "tag" else "due") }
+    var value by remember { mutableStateOf(tag ?: "heute") }
+    val kinds = listOf("tag" to "Schlagwort", "due" to "Fälligkeit", "list" to "Liste", "star" to "Wichtig", "prio" to "Priorität")
+    val values: List<Pair<String, String>> = when (kind) {
+        "tag" -> com.multiapp.data.TaskTags.all().map { it to "@$it" }
+        "due" -> listOf("heute" to "Heute und überfällig", "woche" to "Nächste 7 Tage", "ueberfaellig" to "Überfällig", "ohne" to "Ohne Datum", "alle" to "Mit Datum")
+        "list" -> TaskListMeta.all().map { it to TaskListMeta.label(it) }
+        "prio" -> listOf("3" to "Nur Hoch", "2" to "Mittel und Hoch", "1" to "Mit Priorität")
+        else -> emptyList()
+    }
+    LaunchedEffect(kind) { if (values.none { it.first == value }) value = values.firstOrNull()?.first ?: "" }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Eigene Ansicht") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(name, { name = it.take(30) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
+                Text("Zeigt offene Aufgaben nach", Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    kinds.forEach { (k, l) -> FilterChip(kind == k, { kind = k }, label = { Text(l) }) }
+                }
+                if (values.isNotEmpty()) {
+                    Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        values.forEach { (k, l) -> FilterChip(value == k, { value = k }, label = { Text(l) }) }
+                    }
+                } else if (kind == "tag") Text("Noch keine Schlagwörter. Schreib @wort in einen Aufgabentitel.", Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            val ok = name.isNotBlank() && (kind == "star" || value.isNotBlank())
+            TextButton(onClick = { onOk(com.multiapp.data.TaskView(name.trim(), kind, value)) }, enabled = ok) { Text("Anlegen") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
 }

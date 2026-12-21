@@ -135,6 +135,43 @@ object ClockAlarms {
         scheduleBed(ctx)
         Clock.save(ctx)
         updateOngoing(ctx)
+        // Fokus (features 12B)
+        runCatching { Focus.rearm(ctx); Focus.ongoing(ctx) }
+    }
+
+    // ---------------------------------------------------------------- „Bist du wach?“ (features 15A)
+
+    private fun awakePi(ctx: Context, id: Long) = broadcast(ctx, "awake:$id", code(0x40000000, id))
+    private fun awake2Pi(ctx: Context, id: Long) = broadcast(ctx, "awake2:$id", code(0x50000000, id))
+
+    /** 3 minutes after „Aus“ the question comes. */
+    fun awakeLater(ctx: Context, id: Long) = exact(ctx, System.currentTimeMillis() + 3 * 60_000L, awakePi(ctx, id))
+
+    /** „Bist du wach?“ with „Ja, wach“; without an answer the alarm rings again after one minute. */
+    fun awakeAsk(ctx: Context, id: Long) {
+        channels(ctx)
+        val n = NotificationCompat.Builder(ctx, CH_ALARM)
+            .look(com.multiapp.data.NotifLook.Kind.ALARM)
+            .setContentTitle("Bist du wach?")
+            .setContentText("Tippe auf „Ja, wach“, sonst klingelt der Wecker in einer Minute noch einmal.")
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setContentIntent(broadcast(ctx, "awakeok:$id", code(0x60000000, id)))
+            .addAction(0, "Ja, wach", broadcast(ctx, "awakeok:$id", code(0x60000000, id)))
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(ctx).notify("awake", id.toInt(), n) }
+        exact(ctx, System.currentTimeMillis() + 60_000L, awake2Pi(ctx, id))
+    }
+
+    fun awakeOk(ctx: Context, id: Long) {
+        am(ctx)?.cancel(awake2Pi(ctx, id))
+        NotificationManagerCompat.from(ctx).cancel("awake", id.toInt())
+    }
+
+    fun awakeRing(ctx: Context, id: Long) {
+        NotificationManagerCompat.from(ctx).cancel("awake", id.toInt())
+        RingService.start(ctx, "alarm", id, again = true)
     }
 
     fun showPre(ctx: Context, a: Alarm) {
@@ -467,6 +504,11 @@ class ClockReceiver : BroadcastReceiver() {
             }
             // buttons of the ringing notification
             "ring" -> RingService.command(ctx, act.substringAfter(':'))
+            // Fokus (features 12B) and „Bist du wach?“ (15A)
+            "focus" -> Focus.onAction(ctx, act.substringAfter(':'))
+            "awake" -> { RingWake.hold(ctx); ClockAlarms.awakeAsk(ctx, id) }
+            "awake2" -> { RingWake.hold(ctx); ClockAlarms.awakeRing(ctx, id) }
+            "awakeok" -> ClockAlarms.awakeOk(ctx, id)
         }
     }
 }
@@ -476,14 +518,17 @@ class ClockReceiver : BroadcastReceiver() {
  * page. Stops by itself after Clock.silenceMin minutes.
  */
 class RingService : Service() {
-    data class Ringing(val kind: String, val id: Long, val title: String, val sub: String, val since: Long)
+    /** [kind]: alarm, timer, or task / event (a reminder set to „Wie ein Wecker erinnern“, features 13A); [again]: rung by „Bist du wach?“ */
+    data class Ringing(val kind: String, val id: Long, val title: String, val sub: String, val since: Long, val again: Boolean = false) {
+        val reminder get() = kind == "task" || kind == "event"
+    }
 
     companion object {
         var current by mutableStateOf<Ringing?>(null)
             private set
 
-        fun start(ctx: Context, kind: String, id: Long) {
-            val i = Intent(ctx, RingService::class.java).setAction("ring").putExtra("kind", kind).putExtra("id", id)
+        fun start(ctx: Context, kind: String, id: Long, again: Boolean = false) {
+            val i = Intent(ctx, RingService::class.java).setAction("ring").putExtra("kind", kind).putExtra("id", id).putExtra("again", again)
             runCatching { if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i) }
         }
 
@@ -509,13 +554,20 @@ class RingService : Service() {
         Store.load(this); Clock.load(this)
         if (intent?.action != "ring") RingWake.release()
         when (intent?.action) {
-            "ring" -> ring(intent.getStringExtra("kind") ?: "alarm", intent.getLongExtra("id", 0L))
-            "snooze" -> current?.let { r -> if (r.kind == "alarm") ClockAlarms.snooze(this, r.id); stopRing() } ?: stopIfIdle()
+            "ring" -> ring(intent.getStringExtra("kind") ?: "alarm", intent.getLongExtra("id", 0L), intent.getBooleanExtra("again", false))
+            "snooze" -> current?.let { r -> if (r.kind == "alarm") ClockAlarms.snooze(this, r.id) else if (r.reminder) snoozeReminder(r); stopRing() } ?: stopIfIdle()
             "dismiss" -> current?.let { r ->
                 if (r.kind == "timer") Clock.timers.firstOrNull { it.id == r.id }?.let { ClockAlarms.resetTimer(this, it) }
+                else if (r.kind == "task") Store.tasks.firstOrNull { it.id == r.id }?.let { t ->
+                    // „Erledigt“ on the ringing page of a task reminder
+                    Store.upsertTask(t.copy(done = true, doneAt = System.currentTimeMillis())); Reminders.cancel(this, t); Store.flushSync()
+                }
+                else if (r.kind == "event") Unit
                 else Clock.alarm(r.id)?.let { a ->
                     if (a.snoozeUntil != null) Clock.upsert(this, a.copy(snoozeUntil = null))
                     afterDismiss(a, intent?.getBooleanExtra("fromPage", false) == true)
+                    // „Bist du wach?“ 3 minutes later (not again after the second ring)
+                    if (a.awake && !r.again) ClockAlarms.awakeLater(this, a.id)
                 }
                 stopRing()
             } ?: stopIfIdle()
@@ -529,6 +581,12 @@ class RingService : Service() {
     }
 
     private fun stopIfIdle() { if (current == null) { stopForegroundCompat(); stopSelf() } }
+
+    /** A reminder ringing like an alarm, snoozed: back after the first snooze button's time (features 13A). */
+    private fun snoozeReminder(r: Ringing) {
+        TaskMore.ensure(this)
+        Reminders.snoozeAt(this, r.kind, r.id, r.title, TaskMore.at(TaskMore.snooze.first()))
+    }
 
     /** „Nach dem Ausschalten“ of the alarm (picked together 7): show the day or read it aloud. */
     private fun afterDismiss(a: Alarm, fromPage: Boolean) {
@@ -555,28 +613,34 @@ class RingService : Service() {
         }
     }
 
-    private fun ring(kind: String, id: Long) {
-        // Something else still rings: it counts as dismissed (a timer) or snoozed (an alarm), the new one takes over
-        current?.let { old -> if (old.kind == "alarm") ClockAlarms.snooze(this, old.id) else Clock.timers.firstOrNull { it.id == old.id }?.let { ClockAlarms.resetTimer(this, it) } }
+    private fun ring(kind: String, id: Long, again: Boolean = false) {
+        // Something else still rings: it counts as dismissed (a timer) or snoozed (an alarm or reminder), the new one takes over
+        current?.let { old -> if (old.kind == "alarm") ClockAlarms.snooze(this, old.id) else if (old.reminder) snoozeReminder(old)
+            else Clock.timers.firstOrNull { it.id == old.id }?.let { ClockAlarms.resetTimer(this, it) } }
         stopSound()
         ClockAlarms.channels(this)
         val alarm = if (kind == "alarm") Clock.alarm(id) else null
         val timer = if (kind == "timer") Clock.timers.firstOrNull { it.id == id } else null
         // before the first unlock the Sperre can't be read: names stay hidden then
         val hide = DirectBoot.locked(this) || AppLock.hidesAll(this)
+        val reminder = kind == "task" || kind == "event"
         val title = when {
             alarm != null -> if (alarm.label.isNotBlank() && !hide) alarm.label else "Wecker"
             timer != null -> if (timer.label.isNotBlank() && !hide) timer.label else "Timer"
+            kind == "task" -> if (hide) "Aufgabe" else Store.tasks.firstOrNull { it.id == id }?.plainTitle ?: "Aufgabe"
+            kind == "event" -> if (hide) "Termin" else LocalCal.find(id)?.title?.ifBlank { null } ?: "Termin"
             else -> "Wecker"
         }
-        val sub = if (timer != null) "Zeit abgelaufen · " + Clock.fmtDuration(timer.total) else java.time.LocalTime.now().toString().take(5)
-        val r = Ringing(kind, id, title, sub, System.currentTimeMillis())
+        val sub = if (timer != null) "Zeit abgelaufen · " + Clock.fmtDuration(timer.total)
+            else if (reminder) (if (kind == "task") "Erinnerung · " else "Termin · ") + java.time.LocalTime.now().toString().take(5)
+            else java.time.LocalTime.now().toString().take(5)
+        val r = Ringing(kind, id, title, sub, System.currentTimeMillis(), again)
         current = r
 
         val full = PendingIntent.getActivity(this, 0x7A40, Intent(this, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(this, ClockAlarms.CH_ALARM)
-            .look(if (kind == "timer") com.multiapp.data.NotifLook.Kind.TIMER else com.multiapp.data.NotifLook.Kind.ALARM)
+            .look(if (kind == "timer") com.multiapp.data.NotifLook.Kind.TIMER else if (reminder) com.multiapp.data.NotifLook.Kind.REMINDER else com.multiapp.data.NotifLook.Kind.ALARM)
             .setContentTitle(title)
             .setContentText(sub)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -588,7 +652,11 @@ class RingService : Service() {
             .apply {
                 if (kind == "alarm") {
                     addAction(0, "Schlummern", ClockAlarms.broadcast(this@RingService, "ring:snooze", 0x7A41))
-                    addAction(0, "Aus", ClockAlarms.broadcast(this@RingService, "ring:dismiss", 0x7A42))
+                    // with a wake-up task „Aus“ only works on the ringing page (features 15A)
+                    if ((alarm?.wake ?: 0) == 0) addAction(0, "Aus", ClockAlarms.broadcast(this@RingService, "ring:dismiss", 0x7A42))
+                } else if (reminder) {
+                    addAction(0, "Schlummern", ClockAlarms.broadcast(this@RingService, "ring:snooze", 0x7A41))
+                    addAction(0, if (kind == "task") "Erledigt" else "Aus", ClockAlarms.broadcast(this@RingService, "ring:dismiss", 0x7A42))
                 } else {
                     addAction(0, "+1 Min.", ClockAlarms.broadcast(this@RingService, "ring:add1", 0x7A43))
                     addAction(0, "Stopp", ClockAlarms.broadcast(this@RingService, "ring:dismiss", 0x7A42))
@@ -598,8 +666,8 @@ class RingService : Service() {
         if (Build.VERSION.SDK_INT >= 29) startForeground(ClockAlarms.RING_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         else startForeground(ClockAlarms.RING_ID, n)
 
-        val sound = if (alarm != null) alarm.sound else Clock.timerSound
-        val vibrate = alarm?.vibrate ?: Clock.timerVibrate
+        val sound = if (alarm != null) alarm.sound else if (reminder) null else Clock.timerSound
+        val vibrate = alarm?.vibrate ?: (reminder || Clock.timerVibrate)
         val rise = alarm?.rise ?: false
         // awake while it rings (also when it only vibrates), then the short start lock of the receiver can go
         holdAwake()
@@ -666,9 +734,9 @@ class RingService : Service() {
         ClockAlarms.channels(this)
         val n = NotificationCompat.Builder(this, ClockAlarms.CH_MISSED)
             .look(com.multiapp.data.NotifLook.Kind.ALARM)
-            .setContentTitle(if (r.kind == "alarm") "Verpasster Wecker" else "Verpasster Timer")
+            .setContentTitle(if (r.kind == "alarm") "Verpasster Wecker" else if (r.reminder) "Verpasste Erinnerung" else "Verpasster Timer")
             .setContentText("${r.title} · ${java.time.Instant.ofEpochMilli(r.since).atZone(ZoneId.systemDefault()).toLocalTime().toString().take(5)}, nach ${Clock.silenceMin} Min. stumm geschaltet")
-            .setContentIntent(ClockAlarms.openPi(this, if (r.kind == "alarm") "tab:0" else "tab:2", 0x7A05))
+            .setContentIntent(ClockAlarms.openPi(this, if (r.kind == "timer") "tab:2" else "tab:0", 0x7A05))
             .setAutoCancel(true)
             .build()
         runCatching { NotificationManagerCompat.from(this).notify("missed", r.id.toInt(), n) }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,25 +72,41 @@ fun HabitDetail(h: Habit, full: Boolean, onEdit: () -> Unit, onClose: () -> Unit
     val ctx = LocalContext.current
     val today = LocalDate.now()
     val c = Color(h.color)
+    // features 11C: a day's amount, note and „Übersprungen“
+    var sheetDay by remember { mutableStateOf<LocalDate?>(null) }
+    sheetDay?.let { d -> HabitDaySheet(h, d) { sheetDay = null } }
     BackHandler { onClose() }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.systemBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }
-                    Text((if (h.emoji.isNotBlank()) h.emoji + " " else "") + h.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                    Column(Modifier.weight(1f)) {
+                        Text((if (h.emoji.isNotBlank()) h.emoji + " " else "") + h.name, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                        if (h.goalText.isNotBlank()) Text(h.goalText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, "Bearbeiten") }
                 }
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (full) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Num(Modifier.weight(1f), "${HabitMath.streak(h, today)}", "Serie", c)
+                            Num(Modifier.weight(1f), "${HabitMath.streak(h, today)}", if (h.per == 0) "Serie" else "Serie (${com.multiapp.ui.plural(2, HabitMath.streakUnit(h))})", c)
                             Num(Modifier.weight(1f), "${HabitMath.best(h, today)}", "Rekord", c)
                             Num(Modifier.weight(1f), "${(HabitMath.strength(h, today) * 100).toInt()} %", "Stärke", c)
                         }
                         Card("Stärke, letzte 90 Tage") { StrengthCurve(HabitMath.strengthSeries(h, today.minusDays(89), today), c) }
                     }
-                    Card("Kalender") { MonthGrid(h, c, today) { d -> Habits.toggleToday(ctx, h.id, d) } }
+                    Card("Kalender") { MonthGrid(h, c, today, onLong = { sheetDay = it }) { d -> if (h.measurable) sheetDay = d else Habits.toggleToday(ctx, h.id, d) } }
+                    // notes of the last days (features 11C)
+                    val notes = h.dayNotes.entries.sortedByDescending { it.key }.take(5)
+                    if (notes.isNotEmpty()) Card("Notizen") {
+                        notes.forEach { (e, t) ->
+                            Row(Modifier.fillMaxWidth().clickable { sheetDay = LocalDate.ofEpochDay(e) }.padding(vertical = 5.dp)) {
+                                Text(LocalDate.ofEpochDay(e).format(DayFmt), Modifier.width(64.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(t, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
                     if (full) Card("Letztes halbes Jahr") { Heatmap(h, c, today) }
                     else Card("Längste Serien") {
                         val runs = HabitMath.bestRuns(h, today)
@@ -97,13 +114,13 @@ fun HabitDetail(h: Habit, full: Boolean, onEdit: () -> Unit, onClose: () -> Unit
                         runs.forEachIndexed { i, r ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${i + 1}.", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(anz(r.first, "Tag"), Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                                Text(anz(r.first, HabitMath.streakUnit(h)), Modifier.weight(1f), fontWeight = FontWeight.Medium)
                                 Text("${r.second.format(DayFmt)} – ${r.third.format(DayFmt)}", style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
-                    Text("Tippe auf einen Tag, um ihn abzuhaken oder den Haken wegzunehmen.", style = MaterialTheme.typography.bodySmall,
+                    Text(if (h.measurable) "Tippe auf einen Tag für die Menge, die Notiz oder „Übersprungen“." else "Tippe auf einen Tag, um ihn abzuhaken oder den Haken wegzunehmen. Lange drücken: Notiz zum Tag oder „Übersprungen“.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
                     Spacer(Modifier.height(24.dp))
                 }
@@ -147,8 +164,9 @@ private fun StrengthCurve(values: List<Float>, c: Color) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun MonthGrid(h: Habit, c: Color, today: LocalDate, onToggle: (LocalDate) -> Unit) {
+private fun MonthGrid(h: Habit, c: Color, today: LocalDate, onLong: (LocalDate) -> Unit = {}, onToggle: (LocalDate) -> Unit) {
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     val first = LocalDate.ofEpochDay(minOf(h.created, h.done.minOrNull() ?: h.created))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -181,8 +199,11 @@ private fun MonthGrid(h: Habit, c: Color, today: LocalDate, onToggle: (LocalDate
                                 due && !future -> Modifier.border(1.5.dp, c.copy(alpha = .5f), CircleShape)
                                 else -> Modifier
                             })
-                            .then(if (future) Modifier else Modifier.clickable { onToggle(d) }),
+                            .then(if (future) Modifier else Modifier.combinedClickable(onClick = { onToggle(d) }, onLongClick = { onLong(d) })),
                             contentAlignment = Alignment.Center) {
+                            // a small dot: there is a note for the day
+                            if (h.noteOn(d) != null) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(5.dp).clip(CircleShape)
+                                .background(if (done) onColor(c) else c))
                             Text("${d.dayOfMonth}", style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal,
                                 color = when {
