@@ -53,6 +53,8 @@ enum class ToolPart(val key: String, val title: String, val info: String, val ic
     QRMAKE("qrmake", "QR erstellen", "Link, WLAN, Kontakt, Telefon, E-Mail, Text", Icons.Rounded.QrCode2, Color(0xFF00897B)),
     MESSEN("messen", "Messen", "Wasserwaage, Lineal, Kompass, Lupe", Icons.Rounded.Straighten, Color(0xFF3949AB)),
     LAUT("laut", "Lautstärke", "Lärm in dB messen, Min, Ø und Max", Icons.Rounded.GraphicEq, Color(0xFFEF6C00)),
+    // picked features 23A
+    AUFNAHMEN("aufnahmen", "Aufnahmen", "Aufnehmen mit Pause und Marken, Liste mit Suche", Icons.Rounded.Mic, Color(0xFFE53935)),
     RECENT("recent", "Zuletzt erstellt", "Dateien aus den Werkzeugen", Icons.Rounded.History, Color(0xFF546E7A)),
 }
 
@@ -68,6 +70,8 @@ fun ToolsScreen(nav: Nav) {
     LaunchedEffect(nav.pending) {
         val a = nav.takeFor(Mod.WERKZEUGE) ?: return@LaunchedEffect
         val k = a.substringBefore(':')
+        // „Aufnahme“ from the + menu (starts recording) and the recorder's notification
+        if (k == "aufnahmen") { if (a == "aufnahmen:rec") com.multiapp.data.Recordings.autoStart = true; part = k; handedFrom = nav.from; return@LaunchedEffect }
         ToolPart.entries.firstOrNull { it.key == k && (it == ToolPart.PDF || it == ToolPart.BILD) }?.let { part = it.key; handedFrom = nav.from }
         handover = a.substringAfter(':', "").ifEmpty { null }
     }
@@ -101,6 +105,7 @@ fun ToolsScreen(nav: Nav) {
         ToolPart.QRMAKE -> QrMakeTool(nav, back)
         ToolPart.MESSEN -> MeasureTool(nav, back)
         ToolPart.LAUT -> SoundMeterTool(nav, back)
+        ToolPart.AUFNAHMEN -> RecorderTool(nav, back)
         ToolPart.RECENT -> RecentTools(nav, back)
         ToolPart.SCAN, ToolPart.QR -> part = null
         null -> Scaffold(topBar = {

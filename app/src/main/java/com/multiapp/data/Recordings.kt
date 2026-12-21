@@ -1,0 +1,255 @@
+package com.multiapp.data
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.MediaRecorder
+import android.os.Build
+import android.os.Environment
+import android.os.IBinder
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.multiapp.MainActivity
+import com.multiapp.data.NotifLook.look
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
+/**
+ * Werkzeuge › Aufnahmen (picked features 23A): a voice recorder with pause and marks. Recordings are ordinary .m4a files
+ * in Recordings/Multi-App (other apps and the PC see them); the marks are kept in recordings.json (in the backup).
+ * Recording goes on with the screen off: a small foreground service holds the microphone.
+ */
+object Recordings {
+    data class Rec(val file: File, val dur: Long, val marks: List<Long>) {
+        val title: String get() = file.nameWithoutExtension
+    }
+
+    const val FILE = "recordings.json"
+
+    var active by mutableStateOf(false)
+        private set
+    var paused by mutableStateOf(false)
+        private set
+    /** marks of the recording that is running, in ms from its start */
+    var marks by mutableStateOf<List<Long>>(emptyList())
+        private set
+    var current: File? = null
+        private set
+    /** bumped when the list on disk changes */
+    var version by mutableStateOf(0)
+        private set
+    /** the + menu asked to start right away */
+    @Volatile var autoStart = false
+
+    private var rec: MediaRecorder? = null
+    private var runningSince = 0L
+    private var before = 0L
+
+    fun dir(ctx: Context): File {
+        val pub = File(Environment.getExternalStorageDirectory(), "Recordings/Multi-App")
+        val d = if (FileOps.hasAccess()) pub else (ctx.getExternalFilesDir("Aufnahmen") ?: File(ctx.filesDir, "aufnahmen"))
+        d.mkdirs()
+        return d
+    }
+
+    /** ms recorded so far (pauses not counted) */
+    fun elapsed(): Long = before + if (active && !paused) SystemClock.elapsedRealtime() - runningSince else 0L
+
+    /** loudness 0..1 */
+    fun level(): Float = if (!active || paused) 0f else runCatching { ((rec?.maxAmplitude ?: 0) / 20_000f).coerceIn(0f, 1f) }.getOrDefault(0f)
+
+    private fun newFile(ctx: Context): File {
+        val base = "Aufnahme " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss"))
+        return File(dir(ctx), "$base.m4a")
+    }
+
+    /** Starts recording (needs the microphone permission); false when the microphone could not be used. */
+    fun start(ctx: Context): Boolean {
+        if (active) return true
+        val app = ctx.applicationContext
+        val f = newFile(app)
+        val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(app) else @Suppress("DEPRECATION") MediaRecorder()
+        val ok = runCatching {
+            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioChannels(1)
+            r.setAudioSamplingRate(44_100)
+            r.setAudioEncodingBitRate(96_000)
+            r.setOutputFile(f.absolutePath)
+            r.prepare()
+            r.start()
+            true
+        }.getOrElse { false }
+        if (!ok) { runCatching { r.release() }; f.delete(); return false }
+        rec = r; current = f
+        before = 0L; runningSince = SystemClock.elapsedRealtime()
+        marks = emptyList(); paused = false; active = true
+        runCatching { ContextCompat.startForegroundService(app, Intent(app, RecorderService::class.java)) }
+        return true
+    }
+
+    fun pause(ctx: Context) {
+        val r = rec ?: return
+        if (paused) return
+        if (runCatching { r.pause(); true }.getOrDefault(false)) {
+            before += SystemClock.elapsedRealtime() - runningSince; paused = true
+            RecorderService.refresh(ctx)
+        }
+    }
+
+    fun resume(ctx: Context) {
+        val r = rec ?: return
+        if (!paused) return
+        if (runCatching { r.resume(); true }.getOrDefault(false)) {
+            runningSince = SystemClock.elapsedRealtime(); paused = false
+            RecorderService.refresh(ctx)
+        }
+    }
+
+    fun mark() { if (active) marks = marks + elapsed() }
+
+    /** Stops; returns the file when something usable was recorded. */
+    fun stop(ctx: Context): File? {
+        val r = rec ?: return null
+        val f = current
+        val m = marks
+        val ok = runCatching { r.stop(); true }.getOrDefault(false)
+        runCatching { r.release() }
+        rec = null; current = null; active = false; paused = false; marks = emptyList()
+        RecorderService.end(ctx)
+        if (f == null || !ok || f.length() == 0L) { f?.delete(); return null }
+        if (m.isNotEmpty()) setMarks(ctx, f, m)
+        // other apps (and the music library) see the new file
+        runCatching { android.media.MediaScannerConnection.scanFile(ctx.applicationContext, arrayOf(f.absolutePath), null, null) }
+        version++
+        return f
+    }
+
+    /** Stops and throws the recording away. */
+    fun cancel(ctx: Context) {
+        val r = rec ?: return
+        runCatching { r.stop() }; runCatching { r.release() }
+        current?.delete()
+        rec = null; current = null; active = false; paused = false; marks = emptyList()
+        RecorderService.end(ctx)
+    }
+
+    // ---------------------------------------------------------------- list and marks
+
+    private fun store(ctx: Context) = File(ctx.filesDir, FILE)
+
+    private fun readMarks(ctx: Context): JSONObject = SideFiles.readObject(store(ctx), "Aufnahmen", ctx) ?: JSONObject()
+
+    @Synchronized
+    private fun writeMarks(ctx: Context, o: JSONObject) = SideFiles.write(store(ctx), o.toString())
+
+    fun marksOf(ctx: Context, f: File): List<Long> = readMarks(ctx).optJSONArray(f.name)?.let { a -> (0 until a.length()).map { a.optLong(it) } } ?: emptyList()
+
+    fun setMarks(ctx: Context, f: File, m: List<Long>) {
+        val o = readMarks(ctx)
+        if (m.isEmpty()) o.remove(f.name) else o.put(f.name, JSONArray(m.sorted()))
+        writeMarks(ctx, o)
+        version++
+    }
+
+    /** All recordings, newest first (reads lengths: call off the main thread). */
+    fun list(ctx: Context): List<Rec> {
+        val o = readMarks(ctx)
+        val files = dir(ctx).listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("m4a", "mp3", "aac", "ogg", "wav", "3gp", "amr", "opus") && it != current }
+            ?: emptyList()
+        return files.sortedByDescending { it.lastModified() }.map { f ->
+            Rec(f, VoiceMemo.durationMs(f.absolutePath), o.optJSONArray(f.name)?.let { a -> (0 until a.length()).map { a.optLong(it) } } ?: emptyList())
+        }
+    }
+
+    /** Renames a recording (its marks go along); false when the name is taken or not allowed. */
+    fun rename(ctx: Context, f: File, name: String): Boolean {
+        val clean = name.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        if (clean.isEmpty()) return false
+        val to = File(f.parentFile, clean + "." + f.extension)
+        if (to.exists() || !f.renameTo(to)) return false
+        val o = readMarks(ctx)
+        o.optJSONArray(f.name)?.let { o.remove(f.name); o.put(to.name, it) }
+        writeMarks(ctx, o)
+        runCatching { android.media.MediaScannerConnection.scanFile(ctx.applicationContext, arrayOf(f.absolutePath, to.absolutePath), null, null) }
+        version++
+        return true
+    }
+
+    fun changed() { version++ }
+
+    fun clock(ms: Long): String {
+        val s = (ms / 1000).coerceAtLeast(0)
+        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)
+    }
+}
+
+/** Keeps the microphone while recording with the screen off; the notification has Pause/Weiter, Marke and Stopp. */
+class RecorderService : Service() {
+    companion object {
+        const val ID = 0x3B1
+        const val CH = "recorder"
+        fun refresh(ctx: Context) {
+            if (!Recordings.active) return
+            runCatching { ctx.getSystemService(NotificationManager::class.java).notify(ID, note(ctx.applicationContext)) }
+        }
+        fun end(ctx: Context) { runCatching { ctx.applicationContext.stopService(Intent(ctx.applicationContext, RecorderService::class.java)) } }
+
+        private fun pi(ctx: Context, action: String, code: Int) = PendingIntent.getService(ctx, code, Intent(ctx, RecorderService::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+        fun note(ctx: Context): Notification {
+            val open = PendingIntent.getActivity(ctx, 0x3B2, OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java).putExtra("open", "WERKZEUGE")
+                .putExtra("action", "aufnahmen").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val paused = Recordings.paused
+            return NotificationCompat.Builder(ctx, CH)
+                .look(NotifLook.Kind.MUSIC)
+                .setContentTitle(if (paused) "Aufnahme pausiert" else "Aufnahme läuft")
+                .setContentText(Recordings.current?.nameWithoutExtension ?: "Aufnahmen")
+                .setUsesChronometer(!paused)
+                .setWhen(System.currentTimeMillis() - Recordings.elapsed())
+                .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setContentIntent(open)
+                .addAction(0, if (paused) "Weiter" else "Pause", pi(ctx, "toggle", 1))
+                .addAction(0, "Marke", pi(ctx, "mark", 2))
+                .addAction(0, "Stopp", pi(ctx, "stop", 3))
+                .build()
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CH, "Aufnahmen", NotificationManager.IMPORTANCE_LOW))
+        val n = note(this)
+        if (Build.VERSION.SDK_INT >= 30) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(ID, n)
+        when (intent?.action) {
+            "toggle" -> if (Recordings.paused) Recordings.resume(this) else Recordings.pause(this)
+            "mark" -> { Recordings.mark(); com.multiapp.ui.toast(this, "Marke gesetzt") }
+            "stop" -> {
+                val f = Recordings.stop(this)
+                com.multiapp.ui.toast(this, if (f != null) "Aufnahme gespeichert" else "Nichts aufgenommen")
+            }
+        }
+        if (!Recordings.active) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        // swiped away from the recent apps while recording: keep what was recorded
+        if (Recordings.active) Recordings.stop(this)
+        super.onDestroy()
+    }
+}

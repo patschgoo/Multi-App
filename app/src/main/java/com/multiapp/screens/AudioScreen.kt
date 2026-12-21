@@ -327,10 +327,12 @@ private fun AudioSelBottom(actions: TrackActions, playlist: String? = null, plTr
     var copyTo by remember { mutableStateOf<List<File>?>(null) }
     var renaming by remember { mutableStateOf<File?>(null) }
     var details by remember { mutableStateOf<File?>(null) }
+    var tagsFor by remember { mutableStateOf<List<File>?>(null) }
     fun rescan() { kotlin.concurrent.thread { runCatching { AudioLib.scan(ctx) } } }
     copyTo?.let { l -> MoveToSheet(l, false, onDismiss = { copyTo = null; AudioSel.clear() }) { rescan() } }
     renaming?.let { f -> RenameFileDialog(f, onDismiss = { renaming = null; AudioSel.clear() }) { rescan() } }
     details?.let { f -> PropertiesSheet(f) { details = null } }
+    tagsFor?.let { l -> TagEditDialog(l) { tagsFor = null; AudioSel.clear() } }
     com.multiapp.ui.SelBar(listOfNotNull(
         com.multiapp.ui.SelAction(Icons.Rounded.PlayArrow, "Abspielen") { AudioSel.clear(); Music.playQueue(ctx, files, 0) },
         com.multiapp.ui.SelAction(Icons.AutoMirrored.Rounded.QueueMusic, "Warteschlange") { AudioSel.clear(); Music.enqueue(ctx, files); toast(ctx, "Zur Warteschlange hinzugefügt") },
@@ -349,6 +351,8 @@ private fun AudioSelBottom(actions: TrackActions, playlist: String? = null, plTr
         com.multiapp.ui.SelAction(Icons.Rounded.FileCopy, "Kopieren nach …", key = "copy") { copyTo = files },
         com.multiapp.ui.SelAction(Icons.Rounded.DriveFileRenameOutline, "Umbenennen", enabled = one != null, key = "rename") { renaming = one?.file },
         com.multiapp.ui.SelAction(Icons.Rounded.Info, "Details", enabled = one != null, key = "details") { details = one?.file },
+        // picked features 22B: title, artist, album … written into the files, several at once
+        com.multiapp.ui.SelAction(Icons.Rounded.Edit, "Infos bearbeiten", enabled = files.all { com.multiapp.data.TagEdit.canEdit(it) }, key = "tags") { tagsFor = files },
     ), title = one?.title ?: "${sel.size} Titel", kind = "audio")
 }
 
@@ -958,6 +962,9 @@ fun FullPlayer() {
     var speedDlg by remember { mutableStateOf(false) }
     var eqDlg by remember { mutableStateOf(false) }
     var queueSheet by remember { mutableStateOf(false) }
+    // lyrics in place of the cover (features 22A), „Infos bearbeiten“ (22B)
+    var lyricsOn by remember { mutableStateOf(false) }
+    var editTags by remember { mutableStateOf(false) }
     val t = AudioLib.trackOrGuess(f)
     val book = AudioLib.isBook(f)
     val c = tileColor(t.albumKey)
@@ -970,9 +977,11 @@ fun FullPlayer() {
                     Text(if (book) "Hörbuch" else "Aus Album", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(t.album, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (com.multiapp.data.TagEdit.canEdit(f)) IconButton(onClick = { editTags = true }) { Icon(Icons.Rounded.Edit, "Infos bearbeiten") }
                 IconButton(onClick = { Music.stop() }) { Icon(Icons.Rounded.Close, "Stopp") }
             }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (lyricsOn) LyricsView(f, pos.first.toLong(), Modifier.weight(1f).fillMaxWidth())
+            else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val s = minOf(this.maxWidth, this.maxHeight)
                 TrackArt(f, s, 20)
             }
@@ -1017,6 +1026,7 @@ fun FullPlayer() {
                     PlayerExtra(Icons.Rounded.Bedtime, sleepLabel, Music.sleepAt != 0L) { sleepDlg = true }
                     PlayerExtra(Icons.Rounded.Speed, "%.2f×".format(Music.speed).replace(".", ",").replace(",00×", ",0×"), Music.speed != 1f) { speedDlg = true }
                     PlayerExtra(Icons.Rounded.Equalizer, "Klang", AudioLib.user.eq >= 0) { eqDlg = true }
+                    if (!book) PlayerExtra(Icons.Rounded.Subtitles, "Liedtext", lyricsOn) { lyricsOn = !lyricsOn }
                     PlayerExtra(Icons.AutoMirrored.Rounded.QueueMusic, "Warteschlange", false) { queueSheet = true }
                 }
             }
@@ -1037,11 +1047,12 @@ fun FullPlayer() {
         else ChoiceDialog("Klang", listOf("Aus") + presets, AudioLib.user.eq + 1, onDismiss = { eqDlg = false }) { i -> Music.setEq(i - 1); eqDlg = false }
     }
     if (queueSheet) QueueSheet { queueSheet = false }
+    if (editTags) TagEditDialog(listOf(f)) { editTags = false }
 }
 
 @Composable
 private fun PlayerExtra(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
-    Column(Modifier.clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp).widthIn(min = 64.dp),
+    Column(Modifier.clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp).widthIn(min = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
         Text(label, style = MaterialTheme.typography.labelSmall, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)

@@ -403,4 +403,10 @@ fun CalcPrefs() {
     Label("Nachkommastellen")
     val opts = listOf(0, 2, 4, 10)
     ChoiceRow(listOf("Auto", "2", "4", "10"), opts.indexOf(l.decimals).coerceAtLeast(0)) { setLook(l.copy(decimals = opts[it])) }
+    // picked 24A and 24B: both off at the start, the Rechner stays as it was
+    Label("Mehr")
+    PrefSwitch("Brüche", "Ergebnisse wie ½ oder 1 ¾ statt 0,5. Taste „a/b“ oder Tippen aufs Ergebnis wechselt zur Kommazahl.",
+        Store.prefs.calcFrac, def = false) { setPrefs(Store.prefs.copy(calcFrac = it)) }
+    PrefSwitch("Reiter „Programmierer“", "Ganze Zahlen in HEX, DEC, OCT und BIN, mit AND, OR, XOR, NOT und Verschieben.",
+        Store.prefs.calcProg, def = false) { setPrefs(Store.prefs.copy(calcProg = it)) }
 }
