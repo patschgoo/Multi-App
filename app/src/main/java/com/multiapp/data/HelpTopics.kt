@@ -91,6 +91,7 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Zuverlässiger: Wecker klingeln nach einem Neustart auch vor dem Entsperren, Uhr › ⋮ › „Wecker zuverlässig?“ prüft alles Nötige, verpasste Erinnerungen kommen gesammelt als „Verpasst“, Updates warten, bis nichts mehr läuft, Übertragungen bleiben wach",
         "Neuer Kachel-Stil: zehn Vorlagen (Ruhig, Bunt, Kompakt, Klassisch, Dunkel, Luftig, Akzent, Live, Leicht, Raster) unter Einstellungen › Aussehen und Designs, dazu „Anpassen …“ für Form, Farbe, Symbol, Abstände, Info-Zeile und Live-Inhalt; Startseite neu mit dem + oben (oder Suchfeld neben dem +, Symbol links, 3 pro Zeile), ganzer Text auf jeder Kachel; Werkzeuge folgen dem Stil; „1 Termin heute“ statt „1 Termine heute“",
         "Werkzeuge sehen aus wie die Startseite: 2 Kacheln pro Reihe, alles auf einer Seite, ganzer Text (kleiner statt abgeschnitten); neue Kachel „Zuletzt erstellt“ mit den Dateien aus den Werkzeugen; Hinweise jetzt unter ⋮",
         "Kalender: einen Termin einer Serie löschen oder verschieben fragt „Nur dieser Termin“, „Dieser und folgende“ oder „Alle Termine“; Rückgängig stellt genau das wieder her",
@@ -226,7 +227,7 @@ object Help {
             "Datum im Titel" to "„Zahnarzt morgen 9 Uhr“ setzt Datum und Uhrzeit, „!“ macht die Aufgabe wichtig, „#Einkauf“ legt sie in die Liste Einkauf. Abschaltbar.",
             "Plane deinen Tag" to "Vorschläge aus überfälligen und bald fälligen Aufgaben für Mein Tag, optional mit Benachrichtigung am Morgen.",
             "Wiederholen" to "Täglich, wöchentlich, monatlich, jährlich oder eigene Regeln: alle N Tage/Wochen/Monate, bestimmte Wochentage, mit Ende oder ab Erledigung.",
-            "Erinnerungen" to "Kommen auf die Minute. In der Benachrichtigung „Erledigt“ oder „10 Min. später“.",
+            "Erinnerungen" to "Kommen auf die Minute. In der Benachrichtigung „Erledigt“ oder „10 Min. später“. Was in den letzten 24 Stunden verpasst wurde (Handy aus, App beendet), kommt beim nächsten Start als eine Meldung „Verpasst: …“ mit „Anzeigen“ und „Erledigt“.",
             "Importieren" to "Aufgaben aus Text oder über das Teilen-Menü anderer Apps anlegen. {more} › „Aus anderer App übernehmen“ liest Google Tasks (Takeout), Todoist, TickTick und andere CSV-Listen. Mehrere Zeilen auf einmal ins Eingabefeld einfügen: jede Zeile wird eine Aufgabe.",
             "Sortieren und teilen" to "{more} › „Sortieren …“ für jede Liste einzeln: wichtige zuerst, nach Fälligkeit, alphabetisch, neueste oder älteste zuerst oder „Eigene Reihenfolge“: dann oben „Reihenfolge ändern“ und die Aufgaben am Griff ⠿ verschieben. {more} › „Liste als Text teilen“ schickt die Liste z. B. per Messenger.",
             "Schritte bearbeiten" to "In einer Aufgabe einen Schritt antippen ändert seinen Text. Lange drücken zeigt Griffe ⠿ zum Verschieben; „Reihenfolge fertig“ beendet das.",
@@ -343,7 +344,7 @@ object Help {
         HelpTopic("netzwerk", "Netzwerk und PC", "Server, Zugriff vom PC und WLAN-Übertragung", listOf(
             "Lange drücken" to "Auf eine Server-Zeile: Lesezeichen, Bearbeiten, Löschen. In einem Server wählt lange drücken Dateien aus: unten Herunterladen, oben Alle auswählen und Löschen (fragt vorher, auf dem Server ist es endgültig).",
             "Server" to "Dateien › Netzwerk: Raspberry Pi oder Linux (SFTP), Windows- und NAS-Freigaben (SMB), FTP und Nextcloud (WebDAV). Durchsuchen, herunter- und hochladen. Passwörter werden verschlüsselt gespeichert. Bei der ersten SFTP-Verbindung zeigt die App den Fingerabdruck des Servers; das Passwort geht erst danach raus.",
-            "Zugriff vom PC" to "Das Handy wird zum FTP-Laufwerk, solange du es einschaltest. Adresse in den Windows-Explorer tippen. Nach 30 Minuten ohne Nutzung schaltet es sich selbst aus.",
+            "Zugriff vom PC" to "Das Handy wird zum FTP-Laufwerk, solange du es einschaltest. Adresse in den Windows-Explorer tippen. Nach 30 Minuten ohne Nutzung schaltet es sich selbst aus. Solange ein Gerät verbunden ist oder kopiert wird, bleiben WLAN und Handy wach; „Bildschirm anlassen während Übertragung“ hält zusätzlich den Bildschirm an, solange die Seite offen ist.",
             "Abbrechen" to "Beim Hoch- und Herunterladen steht „Abbrechen“ unter dem Fortschritt; die halbe Datei wird gelöscht, auf dem Handy und auf dem Server.",
             "WLAN-Übertragung" to "Eine Adresse im Browser eines PCs öffnen, den Code eingeben und Dateien hinein ziehen oder herunterladen.",
             "Sicherheit" to "Beides läuft nur, solange du es einschaltest (Benachrichtigung mit „Stoppen“) und höchstens 30 Minuten ohne Nutzung, nur im WLAN oder mit eingeschaltetem Hotspot und nur für Geräte im selben Netz. Nach 10 falschen Codes ist Schluss, bis du es neu startest.",
@@ -416,6 +417,7 @@ object Help {
         HelpTopic("uhr", "Uhr", "Wecker, Weltuhr, Timer, Stoppuhr und Schlafenszeit", listOf(
             "Wecker" to "Auf {add} tippen und die Uhrzeit wählen. Antippen öffnet Name, Tage, Datum, Weckton (auch eigene Audiodatei), Vibration, „Langsam lauter“ und „Nicht an Feiertagen“ (Land aus Einstellungen › Kalender und Feiertage). Er klingelt auch im Lautlos-Modus und über dem Sperrbildschirm. Lange drücken wählt Wecker aus: unten Ein/Aus und Bearbeiten, oben Löschen (mit Rückgängig). „Löschen“ im geöffneten Wecker fragt nicht mehr, unten erscheint „Rückgängig“.",
             "Klingeln" to "Groß „Aus“ oder „Schlummern“. Die Lautstärketasten schlummern (einstellbar). Nach 10 Minuten verstummt er von selbst und hinterlässt „Verpasster Wecker“.",
+            "Wecker zuverlässig?" to "Uhr › {more} › „Wecker zuverlässig?“ prüft Benachrichtigungen, Vollbild-Wecker, genaue Wecker und Akku-Optimierung („Ausnehmen“) und zeigt bei Samsung, Xiaomi, Huawei, Oppo, OnePlus und vivo den Hinweis zum Autostart. Fehlt beim ersten Wecker etwas, fragt die App einmal nach. Nach einem Neustart klingeln Wecker schon vor dem ersten Entsperren; Feiertage kennt die App erst danach.",
             "Überspringen" to "Zwei Stunden vorher kommt ein Hinweis mit „Nur diesmal überspringen“. Im Wecker geht das auch mit „Nächsten überspringen“.",
             "Wecker exportieren" to "Oben {more} › „Wecker exportieren“ speichert alle Wecker als JSON-Datei, „Wecker importieren“ holt sie zurück (doppelte werden übersprungen). Sie sind auch in der normalen Sicherung.",
             "Weltuhr" to "Uhrzeit hier und an beliebig vielen Orten, ganz ohne Internet. Antippen eines Orts zeigt groß Uhrzeit, Datum und Zeitunterschied; lange drücken: sortieren, als Heimatzeit, entfernen (mit Rückgängig). Auf Reisen zeigt sie automatisch „Zuhause“.",
@@ -489,7 +491,7 @@ object Help {
             "Widgets" to "Heute, Mein Tag, Schnelle Notiz und Lesezeichen für den Startbildschirm. Einstellungen › Widgets und Schnelleinstellungen: Deckkraft (ab Android 12), Farben „Wie die App“ (Design und Akzentfarbe) oder „Klassisch blau“, hell oder dunkel, und Textgröße.",
             "Schnelleinstellungen" to "Kacheln für neue Notiz, neue Aufgabe, Rechner, Scanner und QR-Code im Wischmenü von oben, dazu „Sprechen“, wenn es unter Sprache und Vorlesen eingeschaltet ist.",
             "Online-Funktionen" to "Alles funktioniert offline. Automatische Updates, Währungskurse, Schulferien, Feiertage für Länder ohne eingebaute Regeln und Cloud-Sicherung gehen nur ins Internet, wenn du sie einschaltest. Updates und Kurse sind empfohlen.",
-            "Updates" to "Einstellungen › Hilfe und Über: nach Updates suchen. Mit automatischen Updates prüft die App (zweimal täglich, täglich oder wöchentlich, wahlweise nur im WLAN) und installiert still.",
+            "Updates" to "Einstellungen › Hilfe und Über: nach Updates suchen. Mit automatischen Updates prüft die App (zweimal täglich, täglich oder wöchentlich, wahlweise nur im WLAN) und installiert still. Läuft gerade etwas (Kopieren, Archiv, Sicherung, Musik, Vorlesen, Wecker, Timer oder du nutzt die App), wartet das Update und versucht es nach 1 Stunde wieder.",
             "Einrichtung" to "Die Fragen vom ersten Start unter Einstellungen › Hilfe und Über › Einrichtung erneut durchgehen.",
         )),
     )

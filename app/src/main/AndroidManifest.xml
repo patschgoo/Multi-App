@@ -26,6 +26,10 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- awake between "alarm due" and "sound plays", and during transfers to the PC -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Uhr › ⋮ › Wecker zuverlässig?: "Ausnehmen" asks Android once to leave the app awake -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Reminders on the minute -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
@@ -3189,8 +3193,11 @@
             android:exported="false" />
         <receiver
             android:name=".data.BootReceiver"
+            android:directBootAware="true"
             android:exported="true">
             <intent-filter>
+                <!-- before the first unlock: only the alarms (their file is readable then) -->
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
@@ -3244,6 +3251,7 @@
         </activity-alias>
         <activity
             android:name=".AlarmActivity"
+            android:directBootAware="true"
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleInstance"
@@ -3253,9 +3261,11 @@
             android:theme="@style/Theme.MultiApp" />
         <receiver
             android:name=".data.ClockReceiver"
+            android:directBootAware="true"
             android:exported="false" />
         <service
             android:name=".data.RingService"
+            android:directBootAware="true"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <service

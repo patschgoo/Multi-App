@@ -203,7 +203,7 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **Document scanner:** live page outline, auto capture, modes for documents, books (two pages per photo), ID cards (front and back on one sheet) and whiteboards, crop with magnifier, clean-up presets plus "Verbessern" (shadows, wrinkles, fingers, brightness, contrast, sharpness). Scan and Text tabs: tap a line to copy it, or correct the recognised text (on the phone). Save or share as searchable PDF, JPG, PNG, Word or text, in A4, Letter, Legal, A5 or the scan's own size, print, or save to Galerie or any folder. Scans saved as PDF stay editable ("Scan bearbeiten" in the PDF viewer), also after renaming or moving them, and their pages are part of the backup. Optional auto-save of every scan (folder and format: PDF, PDF with text, JPG, Word), pages reordered in grid, strip or list view, app icon shortcuts (Scannen, Scan zu Text, Letzter Scan, QR-Code) and a scanner widget. Defaults in Einstellungen › Dateien › Scanner. Edge detection and clean-up come from [Docs+](https://github.com/patschgoo/docs-).
 - **Netzwerk:**
   - Browse and transfer files on a Raspberry Pi or Linux (SFTP), Windows/NAS shares (SMB), FTP and Nextcloud (WebDAV).
-  - "Zugriff vom PC" turns the phone into an FTP drive. It and the browser transfer switch themselves off after 30 minutes without use.
+  - "Zugriff vom PC" turns the phone into an FTP drive. It and the browser transfer switch themselves off after 30 minutes without use. While a device is connected or a copy runs, Wi-Fi and the phone stay awake; "Bildschirm anlassen während Übertragung" also keeps the screen on while the page is open.
   - "WLAN-Übertragung" lets any browser on the same Wi-Fi upload and download with a 6-digit code.
   - Both run only while switched on, only on Wi-Fi or with the hotspot on, and only for devices in the same network.
   - SFTP shows the server's fingerprint on the first connection, before the password is sent.
@@ -274,6 +274,7 @@ Alarms, world clock, timers and stopwatch in one place, all offline.
 
 - **Alarms** ring on silent and over the lock screen. Name, days or a date, your own tone or audio file, vibration, getting louder, and "not on public holidays" (country from the calendar settings). Snooze and off are big buttons, the volume keys snooze.
 - A notice two hours before lets you skip just this one. Alarms that ring too long stop by themselves and leave a "missed" note.
+- Alarms ring after a restart even before the phone is unlocked. ⋮ › "Wecker zuverlässig?" checks notifications, full-screen alarms, exact alarms and battery optimisation (with "Ausnehmen") and gives the autostart hint for Samsung, Xiaomi, Huawei, Oppo/OnePlus and vivo; when the first alarm is set and something is missing, the app asks once.
 - **Export and import** all alarms as a JSON file; they are also in the normal backup and the "Neues Handy" file.
 - **World clock** for any number of places (offline list of cities plus every time zone), digital or analog, with "Zuhause" while you travel.
 - **Timers**: several at once, typed like a microwave or picked from quick buttons, with names, pause and +1 min, also from the notification.
@@ -437,6 +438,7 @@ Speak instead of typing, and let the app read to you. Everything runs on the pho
 - **Read aloud, also with the screen off:** notes, text files, scanned text and help tips, with a player (previous/pause/next sentence, 0.75×–2.0×), notification, lock screen and headset buttons.
 - **Your day:** a small 🔊 on the Heute card and in the "Plane deinen Tag" notification, and optionally read once in the morning at first opening (never on silent or Do Not Disturb).
 - **Calculator:** speak a sum ("zwölf Komma fünf mal vier") and hear the result.
+- **Missed reminders** from the last 24 hours (phone off, app stopped) come as one "Verpasst: …" notification on the next start.
 - **Reminders** can be announced, only with headphones or always; while the lock is on they only say "Erinnerung".
 - **"Vorlesen" in the text menu** of other apps.
 
@@ -480,7 +482,7 @@ Multi-App is only available here on GitHub, not on Google Play. The app can upda
 <summary><b>Updating</b></summary>
 <br>
 
-Open Einstellungen › Hilfe und Über and tap **Nach Updates suchen**. With automatic updates switched on (off by default, recommended), the app checks twice a day, daily or weekly, optionally only on Wi-Fi, and installs silently. On Android 12 and newer this needs no tap from the second update on. Your data stays.
+Open Einstellungen › Hilfe und Über and tap **Nach Updates suchen**. With automatic updates switched on (off by default, recommended), the app checks twice a day, daily or weekly, optionally only on Wi-Fi, and installs silently. While something is running (copy, archive, backup, music, read-aloud, an alarm or timer, or you are using the app) the update waits and tries again an hour later. On Android 12 and newer this needs no tap from the second update on. Your data stays.
 
 </details>
 

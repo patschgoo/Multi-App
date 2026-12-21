@@ -220,11 +220,11 @@ object CalendarRepo {
             val sMs = s.toInstant().toEpochMilli()
             // single deleted/moved days and the end of a series stay; a moved series takes them along
             val shift = if (old != null) sMs - old.begin else 0L
-            LocalCal.save(ctx, LocalEvent(newId, title, location, description, sMs,
+            val ev = LocalEvent(newId, title, location, description, sMs,
                 e.toInstant().toEpochMilli(), allDay, rule, color, reminders, old?.uid,
-                if (allDay) null else tzId?.id,
-                ex = if (rule != null && old != null) old.ex.map { it + shift } else emptyList(),
-                until = if (rule != null) old?.until?.let { it + shift } else null))
+                if (allDay) null else tzId?.id)
+            LocalCal.save(ctx, if (rule != null && old != null)
+                LocalCal.withEx(ev, LocalCal.exMs(old).map { it + shift }, LocalCal.untilMs(old)?.let { it + shift }) else ev)
             onId(newId)
             return null
         }

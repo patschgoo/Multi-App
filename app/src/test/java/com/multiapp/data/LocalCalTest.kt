@@ -42,4 +42,28 @@ class LocalCalTest {
         val timed = e.copy(allDay = false)
         assertEquals(e.begin - 30 * 60_000L, LocalCal.alarmAt(timed, e.begin, 30))
     }
+
+    @Test fun floatingExceptionStaysInOtherTimeZone() {
+        val old = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Berlin"))
+            val z = java.time.ZoneId.systemDefault()
+            val b = LocalDateTime.of(2026, 3, 20, 9, 0).atZone(z).toInstant().toEpochMilli()
+            val e0 = LocalEvent(title = "Sport", begin = b, end = b + 3_600_000L, rrule = "FREQ=DAILY")
+            // skip 1 April 09:00 (after the switch to summer time)
+            val skip = LocalDateTime.of(2026, 4, 1, 9, 0).atZone(z).toInstant().toEpochMilli()
+            val e = e0.copy(ex = listOf(LocalCal.key(e0, skip)))
+            // the event survives a JSON round trip unchanged (no second migration)
+            assertEquals(e, LocalEvent.from(e.toJson()))
+            // in a zone without summer time the occurrence of 1 April is still the one left out
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Tokyo"))
+            val tz = java.time.ZoneId.systemDefault()
+            val from = LocalDateTime.of(2026, 3, 31, 0, 0).atZone(tz).toInstant().toEpochMilli()
+            val to = LocalDateTime.of(2026, 4, 3, 0, 0).atZone(tz).toInstant().toEpochMilli()
+            val days = LocalCal.occurrences(e, from, to).map { LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it), tz).toLocalDate().toString() }
+            assertEquals(listOf("2026-03-31", "2026-04-02"), days)
+        } finally {
+            java.util.TimeZone.setDefault(old)
+        }
+    }
 }

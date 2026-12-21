@@ -177,6 +177,8 @@ fun ClockScreen(nav: Nav) {
     var settings by remember { mutableStateOf(false) }
     var night by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var reliable by remember { mutableStateOf(false) }
+    var firstAsk by remember { mutableStateOf(false) }
     val askNotif = rememberNotificationAsk()
     val color = Mod.UHR.tint()
     // long-press on a Wecker selects (as in every list): Ein/Aus and Löschen with „Rückgängig“ (picked 15A)
@@ -251,6 +253,7 @@ fun ClockScreen(nav: Nav) {
                         DropdownMenuItem({ Text("Wecker importieren") }, leadingIcon = { Icon(Icons.Rounded.Download, null) }, onClick = {
                             menu = false; import.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
                         })
+                        DropdownMenuItem({ Text("Wecker zuverlässig?") }, leadingIcon = { Icon(Icons.Rounded.Alarm, null) }, onClick = { menu = false; reliable = true })
                         DropdownMenuItem({ Text("Uhr-Einstellungen") }, leadingIcon = { Icon(Icons.Rounded.Settings, null) }, onClick = { menu = false; settings = true })
                         DropdownMenuItem({ Text("Hilfe zur Uhr") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, null) }, onClick = {
                             menu = false; com.multiapp.data.Help.open("uhr")
@@ -291,8 +294,12 @@ fun ClockScreen(nav: Nav) {
             val a = Alarm(Clock.newId(), t.hour, t.minute)
             Clock.upsert(ctx, a)
             Clock.nextMillis(a)?.let { toast(ctx, "Wecker klingelt " + Clock.inText(it - System.currentTimeMillis())) }
+            // once, when something Android-side could keep it from ringing (picked 9C)
+            if (AlarmCheck.shouldAsk(ctx)) firstAsk = true
         }
     }
+    if (reliable) AlarmReliabilityDialog { reliable = false }
+    if (firstAsk) FirstAlarmAsk { firstAsk = false }
     edit?.let { a -> AlarmSheet(a, color) { edit = null } }
     if (newTimer) NewTimerSheet(color, onAsk = askNotif) { newTimer = false }
     if (addPlace) PlacePicker("Ort hinzufügen", onDismiss = { addPlace = false }) { p ->

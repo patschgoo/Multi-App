@@ -147,18 +147,25 @@ object Clock {
 
     fun load(ctx: Context, force: Boolean = false) {
         if (loaded && !force) return
-        loaded = true
         if (bootWall == null) initBoot(ctx)
-        val text = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("json", null)
+        // device-protected storage, so alarms can ring before the first unlock after a restart
+        val sp = DirectBoot.clockPrefs(ctx, PREFS) ?: return
+        loaded = true
+        val text = sp.getString("json", null)
         val o = text?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
         fromJson(o)
         if (homeZone.isBlank()) { homeZone = ZoneId.systemDefault().id; save(ctx) }
     }
 
     fun save(ctx: Context) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("json", toJson().toString()).apply()
-        Widgets.requestUpdate(ctx)
+        if (!loaded) return
+        val sp = DirectBoot.clockPrefs(ctx, PREFS) ?: return
+        sp.edit().putString("json", toJson().toString()).apply()
+        if (!DirectBoot.locked(ctx)) Widgets.requestUpdate(ctx)
     }
+
+    /** Small extra flags of the Uhr (e.g. "dndByUs", "relAsked"), in the same storage as the alarms. */
+    fun flags(ctx: Context): android.content.SharedPreferences? = DirectBoot.clockPrefs(ctx, PREFS)
 
     fun toJson(): JSONObject = JSONObject()
         .put("alarms", JSONArray().apply { alarms.forEach { put(it.toJson()) } })
@@ -351,10 +358,12 @@ object Clock {
     fun toWall(m: Long): Long = m - mono() + System.currentTimeMillis()
 
     private fun initBoot(ctx: Context) {
-        val sp = ctx.getSharedPreferences(PREFS + "_boot", Context.MODE_PRIVATE)
+        val sp = DirectBoot.clockPrefs(ctx, PREFS + "_boot")
         val count = runCatching { android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT) }.getOrDefault(-1)
-        val stored = sp.getLong("wall", Long.MIN_VALUE)
-        bootWall = if (count >= 0 && sp.getInt("count", -2) == count && stored != Long.MIN_VALUE) stored
-        else (System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()).also { sp.edit().putInt("count", count).putLong("wall", it).apply() }
+        val stored = sp?.getLong("wall", Long.MIN_VALUE) ?: Long.MIN_VALUE
+        bootWall = if (count >= 0 && sp?.getInt("count", -2) == count && stored != Long.MIN_VALUE) stored
+        else (System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()).also { w ->
+            if (sp != null) sp.edit().putInt("count", count).putLong("wall", w).apply()
+        }
     }
 }

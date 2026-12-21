@@ -71,23 +71,21 @@ object ClockAlarms {
         val i = Intent(ctx, MainActivity::class.java).putExtra("open", "UHR").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .setData(Uri.parse("multiapp://clock/$code"))
         if (action != null) i.putExtra("action", action)
-        return PendingIntent.getActivity(ctx, code, OwnIntents.sign(ctx, i), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // before the first unlock the app's key can't be read: the tap then just opens the app
+        return PendingIntent.getActivity(ctx, code, if (DirectBoot.locked(ctx)) i else OwnIntents.sign(ctx, i), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     /** Exact wake-up at a [Clock.mono] time (timers): counted from boot, so a changed clock doesn't move it. */
     private fun exactMono(ctx: Context, at: Long, p: PendingIntent) {
         val am = am(ctx) ?: return
         am.cancel(p)
-        val e = Clock.toElapsed(at)
-        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, e, p)
-        else am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, e, p)
+        WakeAt.set(am, AlarmManager.ELAPSED_REALTIME_WAKEUP, Clock.toElapsed(at), p)
     }
 
     private fun exact(ctx: Context, at: Long, p: PendingIntent) {
         val am = am(ctx) ?: return
         am.cancel(p)
-        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
-        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
+        WakeAt.set(am, AlarmManager.RTC_WAKEUP, at, p)
     }
 
     // ---------------------------------------------------------------- alarms
@@ -353,7 +351,7 @@ object ClockAlarms {
         if (!Clock.bedDnd || !nm.isNotificationPolicyAccessGranted) return
         if (nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) {
             nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
-            ctx.getSharedPreferences("clock", Context.MODE_PRIVATE).edit().putBoolean("dndByUs", true).apply()
+            Clock.flags(ctx)?.edit()?.putBoolean("dndByUs", true)?.apply()
         }
         // ends with the wake-up alarm, or after 9 hours when there is none
         val wake = Clock.alarm(Clock.wakeAlarm)?.let { Clock.nextMillis(it) }
@@ -361,7 +359,7 @@ object ClockAlarms {
     }
 
     fun bedEnd(ctx: Context) {
-        val sp = ctx.getSharedPreferences("clock", Context.MODE_PRIVATE)
+        val sp = Clock.flags(ctx) ?: return
         if (!sp.getBoolean("dndByUs", false)) return
         sp.edit().putBoolean("dndByUs", false).apply()
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
@@ -374,6 +372,9 @@ object ClockAlarms {
 class ClockReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val act = intent.action ?: return
+        // awake until the ring service plays (released there, or after 60 s at the latest)
+        if (act.startsWith("alarm:") || act.startsWith("timer:")) RingWake.hold(ctx)
+        // before the first unlock after a restart only the Uhr's own file can be read (Store waits by itself)
         Store.load(ctx)
         Clock.load(ctx)
         val id = act.substringAfter(':', "").toLongOrNull() ?: 0L
@@ -447,6 +448,7 @@ class RingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Store.load(this); Clock.load(this)
+        if (intent?.action != "ring") RingWake.release()
         when (intent?.action) {
             "ring" -> ring(intent.getStringExtra("kind") ?: "alarm", intent.getLongExtra("id", 0L))
             "snooze" -> current?.let { r -> if (r.kind == "alarm") ClockAlarms.snooze(this, r.id); stopRing() } ?: stopIfIdle()
@@ -473,7 +475,8 @@ class RingService : Service() {
         ClockAlarms.channels(this)
         val alarm = if (kind == "alarm") Clock.alarm(id) else null
         val timer = if (kind == "timer") Clock.timers.firstOrNull { it.id == id } else null
-        val hide = AppLock.hidesAll(this)
+        // before the first unlock the Sperre can't be read: names stay hidden then
+        val hide = DirectBoot.locked(this) || AppLock.hidesAll(this)
         val title = when {
             alarm != null -> if (alarm.label.isNotBlank() && !hide) alarm.label else "Wecker"
             timer != null -> if (timer.label.isNotBlank() && !hide) timer.label else "Timer"
@@ -511,8 +514,11 @@ class RingService : Service() {
         val sound = if (alarm != null) alarm.sound else Clock.timerSound
         val vibrate = alarm?.vibrate ?: Clock.timerVibrate
         val rise = alarm?.rise ?: false
+        // awake while it rings (also when it only vibrates), then the short start lock of the receiver can go
+        holdAwake()
         play(sound, rise)
         if (vibrate) vibrate()
+        RingWake.release()
         if (Clock.silenceMin > 0) handler.postDelayed({ timeout() }, Clock.silenceMin * 60_000L)
     }
 
@@ -534,6 +540,7 @@ class RingService : Service() {
             val p = runCatching {
                 MediaPlayer().apply {
                     setAudioAttributes(attrs)
+                    setWakeMode(applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
                     setDataSource(this@RingService, u)
                     isLooping = true
                     prepare()
@@ -582,8 +589,18 @@ class RingService : Service() {
         stopRing()
     }
 
+    private var awake: android.os.PowerManager.WakeLock? = null
+
+    private fun holdAwake() {
+        val pm = getSystemService(android.os.PowerManager::class.java) ?: return
+        if (awake == null) awake = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "multiapp:ringing").apply { setReferenceCounted(false) }
+        val max = (if (Clock.silenceMin > 0) Clock.silenceMin else 60) * 60_000L + 60_000L
+        runCatching { awake?.acquire(max) }
+    }
+
     private fun stopSound() {
         handler.removeCallbacksAndMessages(null)
+        runCatching { if (awake?.isHeld == true) awake?.release() }
         runCatching { player?.stop() }; runCatching { player?.release() }; player = null
         runCatching { vib?.cancel() }; vib = null
         if (Build.VERSION.SDK_INT >= 26) focus?.let { f -> getSystemService(AudioManager::class.java)?.abandonAudioFocusRequest(f) }
@@ -604,6 +621,7 @@ class RingService : Service() {
 
     override fun onDestroy() {
         stopSound()
+        RingWake.release()
         current = null
         super.onDestroy()
     }

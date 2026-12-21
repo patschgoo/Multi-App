@@ -57,8 +57,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         com.multiapp.data.Reading.load(this)
         com.multiapp.data.Library.load(this)
         com.multiapp.data.Clock.load(this)
-        // alarms and running timers are set again at every start (cheap; covers anything Android dropped)
-        runCatching { com.multiapp.data.ClockAlarms.rescheduleAll(this) }
+        // alarms, timers and all reminders are set again at every start, right after the first frame (covers anything
+        // Android dropped, e.g. after „Beenden“); reminders whose time passed meanwhile come as one „Verpasst“ notification
+        if (savedInstanceState == null) window.decorView.post {
+            runCatching { com.multiapp.data.Reminders.rescheduleAll(this) }
+            runCatching { com.multiapp.data.Reminders.checkMissed(this) }
+        } else runCatching { com.multiapp.data.ClockAlarms.rescheduleAll(this) }
         com.multiapp.data.Updater.onAppStart(this)
         AppLock.load(this)
         com.multiapp.data.Voice.load(this)
