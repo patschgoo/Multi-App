@@ -28,8 +28,14 @@ object AppLock {
     var locked by mutableStateOf(false)
     /** Wrong passwords in a row; after 5 the lock screen makes the person wait ([waitUntil]). */
     private var fails = 0
+    /**
+     * End of the wait as [android.os.SystemClock.elapsedRealtime] (0 = none), so setting the phone's clock doesn't
+     * shorten it. Kept with the boot count; after a reboot the full wait starts again.
+     */
     var waitUntil by mutableStateOf(0L)
         private set
+    /** length of the current wait (ms), to start it again after a reboot */
+    private var waitMs = 0L
     private var hash: String? = null
     private var backgroundAt = 0L
     private var app: Context? = null
@@ -43,7 +49,13 @@ object AppLock {
         method = Method.entries.firstOrNull { it.key == p.getString("method", "bio") } ?: Method.BIOMETRIC
         hash = p.getString("hash", null)
         fails = p.getInt("fails", 0)
-        waitUntil = p.getLong("waitUntil", 0L)
+        waitMs = p.getLong("waitMs", 0L)
+        val el = p.getLong("waitEl", 0L)
+        waitUntil = when {
+            el <= 0L || waitMs <= 0L -> 0L
+            p.getInt("waitBoot", -2) == bootCount(ctx) && bootCount(ctx) >= 0 -> el
+            else -> android.os.SystemClock.elapsedRealtime() + waitMs   // rebooted (or unknown): wait the full time again
+        }
         if (!loadedOnce) { locked = scope != Scope.OFF; loadedOnce = true }
     }
 
@@ -70,10 +82,10 @@ object AppLock {
     fun configureHashed(ctx: Context, s: Scope, m: Method, newHash: String?) {
         scope = s; method = m
         if (newHash != null) hash = newHash
-        fails = 0; waitUntil = 0L
+        fails = 0; waitUntil = 0L; waitMs = 0L
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("scope", s.key).putString("method", m.key).putString("hash", hash).putBoolean("asked", true)
-            .putInt("fails", 0).putLong("waitUntil", 0L).apply()
+            .putInt("fails", 0).putLong("waitEl", 0L).putLong("waitMs", 0L).remove("waitUntil").apply()
         locked = false
         Widgets.requestUpdate(ctx)
     }
@@ -81,7 +93,17 @@ object AppLock {
     fun hasPassword() = hash != null
 
     /** Milliseconds the person still has to wait before the next try (0 = may try now). */
-    fun waitLeft() = (waitUntil - System.currentTimeMillis()).coerceAtLeast(0L)
+    fun waitLeft() = if (waitUntil <= 0L) 0L else (waitUntil - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+
+    private fun bootCount(ctx: Context): Int = runCatching {
+        android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT)
+    }.getOrDefault(-1)
+
+    private fun saveWait(p: android.content.SharedPreferences?) {
+        val c = app?.let { bootCount(it) } ?: -1
+        p?.edit()?.putInt("fails", fails)?.putLong("waitEl", waitUntil)?.putLong("waitMs", waitMs)?.putInt("waitBoot", c)
+            ?.remove("waitUntil")?.apply()
+    }
 
     /**
      * Checks the password (PBKDF2, off the main thread). An old unsalted hash is replaced by the new format after
@@ -98,13 +120,14 @@ object AppLock {
                 hash = h
                 p?.edit()?.putString("hash", h)?.apply()
             }
-            fails = 0; waitUntil = 0L
+            fails = 0; waitUntil = 0L; waitMs = 0L
         } else {
             fails++
             val d = LockHash.delayAfter(fails)
-            waitUntil = if (d > 0) System.currentTimeMillis() + d else 0L
+            waitMs = d.coerceAtLeast(0L)
+            waitUntil = if (d > 0) android.os.SystemClock.elapsedRealtime() + d else 0L
         }
-        p?.edit()?.putInt("fails", fails)?.putLong("waitUntil", waitUntil)?.apply()
+        saveWait(p)
         return ok
     }
 
@@ -126,8 +149,8 @@ object AppLock {
         if (!deviceSecure(activity) && !biometricAvailable(activity)) { switchOffNoDeviceLock(activity); return }
         val p = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                fails = 0; waitUntil = 0L
-                app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putInt("fails", 0)?.putLong("waitUntil", 0L)?.apply()
+                fails = 0; waitUntil = 0L; waitMs = 0L
+                saveWait(app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
                 locked = false
                 android.widget.Toast.makeText(activity, "Entsperrt. Ein neues Passwort legst du in Einstellungen › Sperre fest.", android.widget.Toast.LENGTH_LONG).show()
             }

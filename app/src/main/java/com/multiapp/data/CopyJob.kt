@@ -66,6 +66,8 @@ object CopyJob {
     /** Jobs started while another one runs: they wait and run one after the other. */
     private class Waiting(val files: List<File>, val dir: File, val move: Boolean, val decide: (File) -> Conflict)
     private val queue = java.util.concurrent.ConcurrentLinkedQueue<Waiting>()
+    /** start() and the end of a job hand over under this lock, so a job started in that moment is never lost */
+    private val gate = Any()
     /** how many jobs wait after the running one */
     var queued by mutableIntStateOf(0)
         private set
@@ -73,7 +75,10 @@ object CopyJob {
     fun start(ctx: Context, files: List<File>, dir: File, move: Boolean, decide: (File) -> Conflict) {
         val app = ctx.applicationContext
         // a second copy/move while one runs is queued instead of dropped
-        if (running) { queue.add(Waiting(files, dir, move, decide)); queued = queue.size; return }
+        synchronized(gate) {
+            if (running) { queue.add(Waiting(files, dir, move, decide)); queued = queue.size; return }
+            running = true
+        }
         runJob(app, files, dir, move, decide)
     }
 
@@ -122,10 +127,11 @@ object CopyJob {
                 .setAutoCancel(true).build())
             finished++
             // the next waiting job (cancelling stops only the running one)
-            val next = queue.poll()
+            // taken and "not running any more" in one step: a job started right now is either taken here or runs itself
+            val next = synchronized(gate) { queue.poll().also { if (it == null) running = false } }
             queued = queue.size
             if (next != null) { runJob(app, next.files, next.dir, next.move, next.decide); return@launch }
-            running = false; paused = false; current = ""
+            paused = false; current = ""
             Store.app.let { a -> a.stopService(Intent(a, CopyService::class.java)) }
         }
     }
@@ -235,6 +241,9 @@ class CopyService : Service() {
         nm.createNotificationChannel(NotificationChannel(CH, "Kopieren", NotificationManager.IMPORTANCE_LOW))
         startForeground(ID, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         if (!CopyJob.running) { stopSelf(); return START_NOT_STICKY }
+        // the processor stays awake while copying, also with the screen off (released when done)
+        if (awake == null) awake = getSystemService(android.os.PowerManager::class.java)
+            ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "multiapp:copy")?.apply { setReferenceCounted(false); runCatching { acquire(6 * 3_600_000L) } }
         if (intent?.action == null) scope.launch {
             while (CopyJob.running) { nm.notify(ID, note()); delay(1000) }
             stopSelf()
@@ -242,7 +251,12 @@ class CopyService : Service() {
         return START_NOT_STICKY
     }
 
-    override fun onDestroy() { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel(); super.onDestroy() }
+    private var awake: android.os.PowerManager.WakeLock? = null
+
+    override fun onDestroy() {
+        runCatching { if (awake?.isHeld == true) awake?.release() }; awake = null
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel(); super.onDestroy()
+    }
 
     private fun pi(action: String, code: Int) = PendingIntent.getService(this, code, Intent(this, CopyService::class.java).setAction(action),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

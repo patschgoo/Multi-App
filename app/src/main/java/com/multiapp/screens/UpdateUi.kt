@@ -152,7 +152,12 @@ fun UpdateSection() {
             }
         }
     }
-    Text(if (Updater.auto) "Automatisch: ${Updater.everyLabel(Updater.every)}${if (Updater.wifi) ", nur im WLAN" else ""}" else "Automatische Updates sind aus (Online-Funktionen oben).",
+    Text(if (Updater.auto) "Automatisch: ${Updater.everyLabel(Updater.every)}${if (Updater.wifi) ", nur im WLAN" else ""}. Wartet, bis nichts mehr läuft." else "Automatische Updates sind aus (Online-Funktionen oben).",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+    // an automatic update that waits for running work (copying, music, an alarm …)
+    if (Updater.auto) Updater.waiting?.let { w ->
+        Text("Update $w · neuer Versuch in 1 Std.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+    }
     if (dialog && rel != null) UpdateDialog(rel) { dialog = false }
 }

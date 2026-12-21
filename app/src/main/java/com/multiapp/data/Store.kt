@@ -202,6 +202,9 @@ object Store {
         app = ctx.applicationContext
         if (onChanged == null) onChanged = { Widgets.requestUpdate(app) }
         if (loaded) return
+        // Before the first unlock after a restart (only an alarm runs then) data.json can't be read yet: wait, never
+        // treat that as "no data" (that would put the file aside as damaged)
+        if (DirectBoot.locked(ctx)) return
         file = File(ctx.filesDir, "data.json")
         if (!file.exists()) {
             folders.addAll(listOf("Privat", "Arbeit"))
@@ -329,6 +332,15 @@ object Store {
         if (!loaded || hold || !dirty) return
         dirty = false
         write(json())
+    }
+
+    /**
+     * For broadcast receivers (a tick in a notification while the app is closed): writes waiting changes and waits
+     * until they are on disk (at most 5 s), so Android can't end the process before. Call on the main thread.
+     */
+    fun flushSync() {
+        flush()
+        runCatching { io.submit { }.get(5, java.util.concurrent.TimeUnit.SECONDS) }
     }
 
     /** Hands [text] to the writer thread: temp file, synced, renamed; the first write of a day keeps a safety copy first. */

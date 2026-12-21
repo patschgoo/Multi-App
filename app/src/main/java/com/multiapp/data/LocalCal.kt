@@ -25,9 +25,13 @@ data class LocalEvent(
     val uid: String? = null,
     /** time zone of a timed event (null = the phone's) */
     val tz: String? = null,
-    /** starts (epoch ms) of single occurrences that were deleted or moved away („Nur dieser Termin“) */
+    /**
+     * starts of single occurrences that were deleted or moved away („Nur dieser Termin“). Epoch ms; for a floating
+     * event (timed, no own [tz]) counted in local wall time from [begin], so it stays right in any time zone and
+     * across summer time (see [LocalCal.key]).
+     */
     val ex: List<Long> = emptyList(),
-    /** the series stops before this start (epoch ms; „Dieser und folgende“), null = runs on */
+    /** the series stops before this start („Dieser und folgende“; same form as [ex]), null = runs on */
     val until: Long? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().put("id", id).put("t", title).put("l", location).put("d", description).put("b", begin).put("e", end)
@@ -35,10 +39,18 @@ data class LocalEvent(
         .put("ms", org.json.JSONArray(reminders)).apply {
             if (uid != null) put("u", uid); if (tz != null) put("z", tz)
             if (ex.isNotEmpty()) put("x", org.json.JSONArray(ex)); if (until != null) put("un", until)
+            if (!allDay && tz == null) put("xf", true)   // ex/until counted in wall time (LocalCal.key)
         }
 
     companion object {
-        fun from(o: JSONObject) = LocalEvent(
+        fun from(o: JSONObject): LocalEvent = parse(o).let { e ->
+            // older versions kept ex/until of floating events as epoch ms: turn them into local wall times once,
+            // read in the zone the phone has now (the one they were most likely made in)
+            if (e.allDay || e.tz != null || o.optBoolean("xf")) e
+            else e.copy(ex = e.ex.map { LocalCal.key(e, it) }, until = e.until?.let { LocalCal.key(e, it) })
+        }
+
+        private fun parse(o: JSONObject) = LocalEvent(
             o.getLong("id"), o.optString("t"), o.optString("l"), o.optString("d"), o.getLong("b"), o.getLong("e"), o.optBoolean("a"),
             if (o.isNull("r")) null else o.optString("r"), if (o.isNull("c")) null else o.optInt("c"),
             o.optJSONArray("ms")?.let { a -> (0 until a.length()).map { a.getInt(it) } } ?: (if (o.isNull("m")) emptyList() else listOf(o.optInt("m"))),
@@ -90,8 +102,44 @@ object LocalCal {
         else e.tz?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
 
     /** Start times (epoch ms) of all occurrences that overlap [from, to). Supports the dialog's repeat choices. */
-    fun occurrences(e: LocalEvent, from: Long, to: Long): List<Long> =
-        allOccurrences(e, from, minOf(to, e.until ?: Long.MAX_VALUE)).filter { it !in e.ex }
+    fun occurrences(e: LocalEvent, from: Long, to: Long): List<Long> {
+        val until = e.until
+        val all = allOccurrences(e, from, minOf(to, untilMs(e) ?: Long.MAX_VALUE))
+        if (e.ex.isEmpty() && until == null) return all
+        return all.filter { val k = key(e, it); k !in e.ex && (until == null || k < until) }
+    }
+
+    /** Floating = timed and without its own time zone: it keeps its wall time when the phone's zone changes. */
+    fun floating(e: LocalEvent) = !e.allDay && e.tz == null
+
+    /** Local wall time of [ms] in the phone's zone, written as epoch ms as if it were UTC. */
+    private fun wallKey(ms: Long): Long {
+        val t = LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault())
+        return t.toEpochSecond(ZoneOffset.UTC) * 1000 + t.nano / 1_000_000
+    }
+
+    private fun fromWallKey(k: Long): Long =
+        LocalDateTime.ofEpochSecond(Math.floorDiv(k, 1000L), Math.floorMod(k, 1000L).toInt() * 1_000_000, ZoneOffset.UTC)
+            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    /**
+     * The form an occurrence start [ms] is kept in [LocalEvent.ex]/[LocalEvent.until] of [e]: for a floating event
+     * the start plus the local wall-time distance from it, so the same occurrence (n-th day/week … at the series'
+     * time) gives the same value whatever zone the phone is in; otherwise [ms] itself.
+     */
+    fun key(e: LocalEvent, ms: Long): Long = if (floating(e)) e.begin + wallKey(ms) - wallKey(e.begin) else ms
+
+    private fun unkey(e: LocalEvent, k: Long): Long = if (floating(e)) fromWallKey(wallKey(e.begin) + (k - e.begin)) else k
+
+    /** [LocalEvent.ex] of [e] as epoch ms (in the phone's zone of now for floating events). */
+    fun exMs(e: LocalEvent): List<Long> = e.ex.map { unkey(e, it) }
+
+    /** [LocalEvent.until] of [e] as epoch ms. */
+    fun untilMs(e: LocalEvent): Long? = e.until?.let { unkey(e, it) }
+
+    /** [e] with exceptions and end given as epoch ms, converted into the form [e] keeps them in. */
+    fun withEx(e: LocalEvent, exMs: List<Long>, untilMs: Long?): LocalEvent =
+        e.copy(ex = exMs.map { key(e, it) }.distinct(), until = untilMs?.let { key(e, it) })
 
     private fun allOccurrences(e: LocalEvent, from: Long, to: Long): List<Long> {
         val dur = e.end - e.begin

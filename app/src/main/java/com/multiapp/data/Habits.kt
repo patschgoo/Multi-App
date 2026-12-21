@@ -184,8 +184,7 @@ object Habits {
         val at = nextRing(h)
         if (at == null) { am.cancel(p); return }
         val ms = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, p)
-        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, p)
+        WakeAt.set(am, AlarmManager.RTC_WAKEUP, ms, p)
     }
 
     fun cancel(ctx: Context, h: Habit) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, h.id)) }
@@ -224,7 +223,7 @@ class HabitReceiver : BroadcastReceiver() {
             "done" -> {
                 NotificationManagerCompat.from(ctx).cancel(Habits.notifId(id))
                 if (!h.doneOn(LocalDate.now())) Habits.toggleToday(ctx, id)
-                Store.flush()
+                Store.flushSync()
             }
             else -> {
                 if (h.due(LocalDate.now()) && !h.doneOn(LocalDate.now()) && !h.paused) Habits.show(ctx, h)

@@ -30,8 +30,8 @@ object CalSeries {
         if (local != null) {
             val old = local
             val changed = when (scope) {
-                Scope.ONE -> old.copy(ex = (old.ex + occ).distinct())
-                Scope.FOLLOWING -> if (occ <= old.begin) null else old.copy(until = occ)
+                Scope.ONE -> old.copy(ex = (old.ex + LocalCal.key(old, occ)).distinct())
+                Scope.FOLLOWING -> if (occ <= old.begin) null else old.copy(until = LocalCal.key(old, occ))
                 Scope.ALL -> null
             } ?: return bad("ALL")
             LocalCal.save(ctx, changed)
@@ -70,7 +70,7 @@ object CalSeries {
             when (scope) {
                 Scope.ONE -> {
                     val single = old.copy(id = System.nanoTime(), begin = newBegin, end = newEnd, rrule = null, uid = null, ex = emptyList(), until = null)
-                    LocalCal.save(ctx, old.copy(ex = (old.ex + occ).distinct()))
+                    LocalCal.save(ctx, old.copy(ex = (old.ex + LocalCal.key(old, occ)).distinct()))
                     LocalCal.save(ctx, single)
                     Attachments.copy(ctx, Attachments.eventKey(old.id), Attachments.eventKey(single.id))
                     return Done(null) {
@@ -81,9 +81,9 @@ object CalSeries {
                 Scope.FOLLOWING -> {
                     if (occ <= old.begin) return bad("ALL")
                     val shift = newBegin - occ
-                    val rest = old.copy(id = System.nanoTime(), begin = newBegin, end = newEnd, uid = null,
-                        ex = old.ex.filter { it > occ }.map { it + shift }, until = old.until?.let { it + shift })
-                    LocalCal.save(ctx, old.copy(until = occ))
+                    val rest = LocalCal.withEx(old.copy(id = System.nanoTime(), begin = newBegin, end = newEnd, uid = null),
+                        LocalCal.exMs(old).filter { it > occ }.map { it + shift }, LocalCal.untilMs(old)?.let { it + shift })
+                    LocalCal.save(ctx, old.copy(until = LocalCal.key(old, occ)))
                     LocalCal.save(ctx, rest)
                     Attachments.copy(ctx, Attachments.eventKey(old.id), Attachments.eventKey(rest.id))
                     return Done(null) {
@@ -110,9 +110,15 @@ object CalSeries {
             Scope.FOLLOWING -> {
                 val oldRule = f.rrule ?: return bad("ALL")
                 if (occ <= f.begin) return bad("ALL")
+                // a series with COUNT: the new part gets what is left (old count minus the occurrences before the
+                // split, counted before the rule changes); UNTIL stays as it is
+                val count = ruleParts(oldRule)["COUNT"]?.toIntOrNull()
+                val left = count?.let { c -> countBefore(ctx, f, occ)?.let { c - it } }
+                if (left != null && left <= 0) return bad("Verschieben nicht möglich")
                 if (!setRule(ctx, f, untilRule(oldRule, occ, f.allDay))) return bad("Verschieben nicht möglich")
-                // the new part repeats on; a count of the old rule can't be split, so it runs without one
-                val restRule = stripParts(oldRule, setOf("COUNT"))
+                val restRule = if (count == null) stripParts(oldRule, emptySet())
+                    else if (left != null) stripParts(oldRule, setOf("COUNT")) + ";COUNT=" + left
+                    else stripParts(oldRule, setOf("COUNT"))   // count unknown (no calendar access): runs on as before
                 val z = com.multiapp.screens.zoneOf(f)
                 val b = Instant.ofEpochMilli(newBegin).atZone(z)
                 val e = Instant.ofEpochMilli(newEnd).atZone(z)
@@ -159,6 +165,30 @@ object CalSeries {
         else DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").format(Instant.ofEpochMilli(occ - 1000).atZone(ZoneOffset.UTC))
         return stripParts(rule, setOf("UNTIL", "COUNT")) + ";UNTIL=" + until
     }
+
+    private fun ruleParts(rule: String): Map<String, String> =
+        rule.removePrefix("RRULE:").split(';').filter { it.isNotBlank() }
+            .associate { it.substringBefore('=').trim().uppercase() to it.substringAfter('=', "").trim() }
+
+    /**
+     * How many occurrences of the series [f] start before [occ]: its own instances plus exceptions (moved or
+     * deleted single occurrences) whose original start lies before [occ], since COUNT counts those too.
+     * null if the calendar can't be read.
+     */
+    private fun countBefore(ctx: Context, f: CalendarRepo.Full, occ: Long): Int? = runCatching {
+        val cr = ctx.contentResolver
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
+            ContentUris.appendId(it, f.begin); ContentUris.appendId(it, occ)
+        }.build()
+        val own = cr.query(uri, arrayOf(CalendarContract.Instances.BEGIN),
+            "${CalendarContract.Instances.EVENT_ID} = ? AND ${CalendarContract.Instances.BEGIN} < ?",
+            arrayOf(f.id.toString(), occ.toString()), null)?.use { it.count } ?: return@runCatching null
+        val ex = cr.query(CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events._ID),
+            "${CalendarContract.Events.ORIGINAL_ID} = ? AND ${CalendarContract.Events.ORIGINAL_INSTANCE_TIME} >= ? AND " +
+                "${CalendarContract.Events.ORIGINAL_INSTANCE_TIME} < ?",
+            arrayOf(f.id.toString(), f.begin.toString(), occ.toString()), null)?.use { it.count } ?: 0
+        own + ex
+    }.getOrNull()
 
     private fun stripParts(rule: String, drop: Set<String>): String =
         rule.removePrefix("RRULE:").split(';').filter { it.isNotBlank() && it.substringBefore('=').trim().uppercase() !in drop }.joinToString(";")

@@ -120,6 +120,15 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
     fun ensureNotif() { if (Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS) }
     // Kept up to date by the service when Wi-Fi changes
     val ip = ShareService.ip
+    // „Bildschirm anlassen während Übertragung“ (picked 20C): while this page is open and something transfers
+    val sharePrefs = remember { ctx.getSharedPreferences("share", android.content.Context.MODE_PRIVATE) }
+    var screenOn by remember { mutableStateOf(sharePrefs.getBoolean("screenOn", false)) }
+    val transferring = ShareService.ftpOn || ShareService.webOn || com.multiapp.data.CopyJob.running
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(screenOn, transferring) {
+        view.keepScreenOn = screenOn && transferring
+        onDispose { view.keepScreenOn = false }
+    }
 
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
         item { Head("Verbindungen") }
@@ -198,6 +207,14 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
                     Text("Statt des ganzen Speichers (gilt beim nächsten Einschalten)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(ShareService.downloadsOnly, { ShareService.downloadsOnly = it })
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Bildschirm anlassen während Übertragung")
+                    Text("Solange diese Seite offen ist und etwas übertragen wird",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(screenOn, { screenOn = it; sharePrefs.edit().putBoolean("screenOn", it).apply() })
             }
             ShareService.error?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error) }
             if ((ShareService.ftpOn || ShareService.webOn) && ip == null) Text("Kein WLAN gefunden: PC und Handy müssen im selben Netz sein.",
