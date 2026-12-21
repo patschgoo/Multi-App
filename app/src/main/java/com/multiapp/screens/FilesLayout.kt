@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -223,7 +225,7 @@ fun FilesLayoutContent() {
     SwitchRow("Kompakt: alle Speicher in einer Karte", p.filesCompact) { FilesLayout.set(Store.prefs.copy(filesCompact = it)) }
 
     Label("Zuletzt")
-    ChoiceRow(FilesLayout.RECENT_COUNTS.map { "$it Dateien" }, FilesLayout.RECENT_COUNTS.indexOf(p.filesRecent).coerceAtLeast(0)) {
+    ChoiceRow(FilesLayout.RECENT_COUNTS.map { "${anz(it, "Datei")}" }, FilesLayout.RECENT_COUNTS.indexOf(p.filesRecent).coerceAtLeast(0)) {
         FilesLayout.set(Store.prefs.copy(filesRecent = FilesLayout.RECENT_COUNTS[it]))
     }
     Box(Modifier.padding(top = 8.dp)) {

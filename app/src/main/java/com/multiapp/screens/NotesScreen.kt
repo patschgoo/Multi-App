@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.SaveAlt
@@ -239,14 +241,14 @@ fun NotesScreen(nav: Nav) {
     val pickTxt = rememberFilePicker("Textdateien wählen", listOf("text/*")) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             val docs = withContext(Dispatchers.IO) { Importers.docsFromFiles(ctx, uris) }
-            toast(ctx, "${Importers.addNotes(docs, folder.takeIf { it != ALL && it != ARCH })} Notizen importiert")
+            toast(ctx, anz(Importers.addNotes(docs, folder.takeIf { it != ALL && it != ARCH }), "Notiz") + " importiert")
         }
     }
     val pickDir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) scope.launch {
             val docs = withContext(Dispatchers.IO) { runCatching { Importers.docsFromTree(ctx, tree) }.getOrDefault(emptyList()) }
             if (docs.isEmpty()) toast(ctx, "Keine Textdateien in diesem Ordner")
-            else { val f = Importers.folderName(tree); toast(ctx, "${Importers.addNotes(docs, f)} Notizen importiert"); folder = f }
+            else { val f = Importers.folderName(tree); toast(ctx, anz(Importers.addNotes(docs, f), "Notiz") + " importiert"); folder = f }
         }
     }
     // keyed on the action, so a reminder, widget or tile used while Notizen is already open works too
@@ -274,7 +276,10 @@ fun NotesScreen(nav: Nav) {
         val epoch = NoteVault.epoch
         // The app lock locked again and the note's key was forgotten: close it (its text was saved before).
         if (n != null && n.locked && n.cipher != null && !NoteVault.isOpen(n.id)) LaunchedEffect(epoch) { openId = null }
-        else if (n != null) { NoteEditor(n, nav, onTrashed = { undoFor = it }) { openId = null; if (leaveOnClose) { leaveOnClose = false; nav.back() } }; return }
+        else if (n != null) {
+            // an unlocked locked note: protected from screenshots and the „Letzte Apps“ preview (setting, on by default)
+            if (n.locked) com.multiapp.ui.SecureWhileShown()
+            NoteEditor(n, nav, onTrashed = { undoFor = it }) { openId = null; if (leaveOnClose) { leaveOnClose = false; nav.back() } }; return }
     }
 
     val q = search?.trim()?.lowercase().orEmpty()
@@ -316,13 +321,13 @@ fun NotesScreen(nav: Nav) {
                             val ids = pickedNotes.map { it.id }
                             pickedNotes.forEach { Store.upsertNote(it.copy(archived = !allArch)) }
                             picked = emptySet()
-                            com.multiapp.ui.Undo.show(if (allArch) "Aus dem Archiv geholt" else if (ids.size == 1) "Archiviert" else "${ids.size} Notizen archiviert") {
+                            com.multiapp.ui.Undo.show(if (allArch) "Aus dem Archiv geholt" else if (ids.size == 1) "Archiviert" else "${anz(ids.size, "Notiz")} archiviert") {
                                 ids.forEach { id -> Store.notes.firstOrNull { it.id == id }?.let { Store.upsertNote(it.copy(archived = allArch)) } }
                             }
                         }
                     },
                     com.multiapp.ui.SelAction(Icons.Rounded.SaveAlt, "Als Datei speichern", key = "save") { saveFiles = pickedNotes; picked = emptySet() },
-                ), title = pickedNotes.singleOrNull()?.displayTitle ?: "${pickedNotes.size} Notizen", kind = "notes")
+                ), title = pickedNotes.singleOrNull()?.displayTitle ?: "${anz(pickedNotes.size, "Notiz")}", kind = "notes")
             }
         },
         topBar = {
@@ -344,7 +349,7 @@ fun NotesScreen(nav: Nav) {
                     val ids = picked.toList()
                     ids.forEach { Store.deleteNote(it) }
                     picked = emptySet()
-                    com.multiapp.ui.Undo.show(if (ids.size == 1) "In den Papierkorb gelegt" else "${ids.size} Notizen in den Papierkorb gelegt") {
+                    com.multiapp.ui.Undo.show(if (ids.size == 1) "In den Papierkorb gelegt" else "${anz(ids.size, "Notiz")} in den Papierkorb gelegt") {
                         ids.forEach { Store.restoreNote(it) }
                     }
                 },

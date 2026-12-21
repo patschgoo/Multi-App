@@ -93,7 +93,8 @@ class GalleryActivity : ComponentActivity() {
         val l = ArrayList<Uri>()
         i.data?.let { l += it }
         i.clipData?.let { c -> for (k in 0 until c.itemCount) c.getItemAt(k).uri?.let { if (it !in l) l += it } }
-        return l
+        // old file:// paths are not taken from other apps (they could point into Multi-App's own files)
+        return l.filter { it.scheme == "content" }
     }
 
     /** The photo or video behind [u]: from MediaStore when it is one of the phone's own, else what the other app tells. */
@@ -156,13 +157,16 @@ class GalleryActivity : ComponentActivity() {
         LaunchedEffect(Unit) {
             m = withContext(Dispatchers.IO) {
                 val all = if (Gallery.hasPermission(this@GalleryActivity)) runCatching { Gallery.load(this@GalleryActivity) }.getOrNull() else null
-                i.data?.let { describe(it, all, i.type) }
+                i.data?.takeIf { it.scheme == "content" }?.let { describe(it, all, i.type) }
             }
             if (m == null) { toast(this@GalleryActivity, "Fehler beim Bearbeiten dieses Elements"); finish() }
         }
         val media = m ?: return
         @Suppress("DEPRECATION")
-        val output: Uri? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(MediaStore.EXTRA_OUTPUT, Uri::class.java) else i.getParcelableExtra(MediaStore.EXTRA_OUTPUT)
+        val asked: Uri? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(MediaStore.EXTRA_OUTPUT, Uri::class.java) else i.getParcelableExtra(MediaStore.EXTRA_OUTPUT)
+        // Another app may only name a save target of its own: never Multi-App's own files, never a file:// path.
+        val output = asked?.takeIf { it.scheme == "content" && !(it.authority.orEmpty().startsWith(packageName)) }
+        if (asked != null && output == null) LaunchedEffect(asked) { toast(this@GalleryActivity, "Dieses Speicherziel ist nicht erlaubt. Es wird als Kopie in Bilder/Multi-App gespeichert.") }
         PhotoEditor(media.takeIf { it.id >= 0 }, media.uri, target = output) { saved ->
             if (saved != null) setResult(RESULT_OK, Intent().setData(saved).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) else setResult(RESULT_CANCELED)
             finish()

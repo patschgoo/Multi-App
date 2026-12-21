@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.layout.*
@@ -291,7 +293,7 @@ internal fun PdfFromImages(nav: Nav, onBack: () -> Unit, done: (List<ToolFiles.S
                             .onSuccess { done(listOf(it)) }.onFailure { toast(ctx, "Fehler: " + ErrorText.of(it)) }
                         busy = null
                     }
-                }) { Text(if (pics.isEmpty()) "Bilder wählen" else "PDF mit ${pics.size} Seiten erstellen") }
+                }) { Text(if (pics.isEmpty()) "Bilder wählen" else "PDF mit ${anz(pics.size, "Seite")} erstellen") }
             }
         }
     }) { pad ->
@@ -366,7 +368,7 @@ internal fun PdfText(nav: Nav, given: File?, onBack: () -> Unit, done: (List<Too
         }
         if (!t.isNullOrBlank()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { clip.setText(AnnotatedString(t)); toast(ctx, "Kopiert") }, modifier = Modifier.weight(1f)) {
+                FilledTonalButton(onClick = { com.multiapp.ui.copyText(ctx, t) }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Kopieren")
                 }
                 FilledTonalButton(onClick = {

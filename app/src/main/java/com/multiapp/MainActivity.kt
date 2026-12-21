@@ -53,6 +53,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // offline crash reports (Einstellungen › Hilfe und Über › Fehlerberichte); nothing is sent
+        com.multiapp.data.CrashLog.install(this)
         Store.load(this)
         com.multiapp.data.Reading.load(this)
         com.multiapp.data.Library.load(this)
@@ -182,6 +184,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     // Recents shows a blank card while a lock is set up (screenshots stay possible)
                     androidx.compose.runtime.LaunchedEffect(AppLock.scope) {
                         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(AppLock.scope == AppLock.Scope.OFF)
+                    }
+                    // last steps for a crash report: only which area is open, never content
+                    androidx.compose.runtime.LaunchedEffect(nav.current) { com.multiapp.data.CrashLog.area = nav.current?.title ?: "Start"; com.multiapp.data.CrashLog.step(com.multiapp.data.CrashLog.area) }
+                    // after a crash or hang: one message with „Bericht“
+                    com.multiapp.screens.CrashNotice()
+                    // Tresor content or an unlocked locked note on screen: no screenshots, blank card in „Letzte Apps“
+                    val secure = com.multiapp.ui.SecureScreen.shown > 0 && Store.prefs.secureShots
+                    androidx.compose.runtime.LaunchedEffect(secure) {
+                        if (secure) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                     }
                     // Intents that came in while locked run once unlocked
                     androidx.compose.runtime.LaunchedEffect(AppLock.locked) {

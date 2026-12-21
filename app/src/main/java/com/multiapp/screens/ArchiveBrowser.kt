@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import com.multiapp.ui.rs
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -273,7 +275,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
                     val gone = chosen(selected); selected = emptySet()
                     arch.edit(file, password, emptyList(), prefix, gone, all) { reload++ }
                 },
-            ) else emptyList(), title = selected.singleOrNull()?.substringAfterLast('/') ?: "${selected.size} Einträge", kind = "archive")
+            ) else emptyList(), title = selected.singleOrNull()?.substringAfterLast('/') ?: "${anz(selected.size, "Eintrag")}", kind = "archive")
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {

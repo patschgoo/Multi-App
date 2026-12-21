@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TableRows
@@ -323,9 +325,9 @@ fun GalleryScreen(
         runner.run("trash", { Gallery.trash(ctx, items) }) { d ->
             if (d.ok > 0) { sel = emptySet(); reload(); after() }
             // the app's own Papierkorb: „Rückgängig“ like everywhere (picked 9A, after the same question as Dokumente)
-            if (inApp && d.ok > 0) com.multiapp.ui.Undo.show(if (d.ok == 1) "In den Papierkorb gelegt" else "${d.ok} Elemente in den Papierkorb gelegt") {
+            if (inApp && d.ok > 0) com.multiapp.ui.Undo.show(if (d.ok == 1) "In den Papierkorb gelegt" else "${anz(d.ok, "Element")} in den Papierkorb gelegt") {
                 scope.launch { withContext(Dispatchers.IO) { com.multiapp.data.FileTrash.restorePaths(ctx, paths) }; Gallery.version++; reload() }
-            } else report(d, if (d.ok == 1) "In den Papierkorb gelegt" else "${d.ok} Elemente in den Papierkorb gelegt")
+            } else report(d, if (d.ok == 1) "In den Papierkorb gelegt" else "${anz(d.ok, "Element")} in den Papierkorb gelegt")
         }
     }
     /** The viewer's bin button asks first too (the same question as the grid). */
@@ -406,7 +408,7 @@ fun GalleryScreen(
                         val paths = selected.mapNotNull { it.path.takeIf { p -> p.isNotBlank() } }
                         if (paths.isNotEmpty()) { sel = emptySet(); nav.jump(Mod.TRESOR, "add:" + paths.joinToString("\n")) }
                     },
-                ), title = if (selected.size == 1) selected[0].name else "${selected.size} Elemente", kind = "gal:$kind")
+                ), title = if (selected.size == 1) selected[0].name else "${anz(selected.size, "Element")}", kind = "gal:$kind")
             }
         },
         topBar = {
@@ -428,7 +430,7 @@ fun GalleryScreen(
                                 runner.run("restore", { Gallery.restore(ctx, selected) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "Elemente aus dem Papierkorb wiederhergestellt.") }
                             }) { Icon(Icons.Rounded.Restore, "Wiederherstellen") }
                             IconButton(onClick = {
-                                confirm = "${selected.size} Elemente endgültig löschen? Das kann nicht rückgängig gemacht werden." to {
+                                confirm = "${anz(selected.size, "Element")} endgültig löschen? Das kann nicht rückgängig gemacht werden." to {
                                     runner.run("delete", { Gallery.deleteForever(ctx, selected) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "Elemente wurden gelöscht.") }
                                 }
                             }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
@@ -443,7 +445,7 @@ fun GalleryScreen(
                 actions = {
                     if (find == null && view == null && allowed) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                     if (inTrash && trash.orEmpty().isNotEmpty()) TextButton(onClick = {
-                        confirm = "Papierkorb leeren? Alle ${trash.orEmpty().size} Elemente werden endgültig gelöscht." to {
+                        confirm = "Papierkorb leeren? Alle ${anz(trash.orEmpty().size, "Element")} werden endgültig gelöscht." to {
                             runner.run("empty", { Gallery.deleteForever(ctx, trash.orEmpty()) }) { d -> if (d.ok > 0) reload(); report(d, "Papierkorb wurde geleert") }
                         }
                     }) { Text("Leeren") }
@@ -455,7 +457,7 @@ fun GalleryScreen(
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Ordner ausblenden") }, onClick = { menu = false; Gallery.setHidden(m.folder, true); view = null })
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Ordner in den Papierkorb") }, onClick = {
                                     menu = false
-                                    confirm = "Alle ${shown.size} Elemente von „${m.bucket}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(shown) { view = null } }
+                                    confirm = "Alle ${anz(shown.size, "Element")} von „${m.bucket}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(shown) { view = null } }
                                 })
                             }
                             if (tab == 0 || view != null) {
@@ -545,7 +547,7 @@ fun GalleryScreen(
                         }
                     } else AlbumsTab(albums, base, onOpen = { view = it }, onHide = { Gallery.setHidden(it.folder, true) },
                         onRename = { renamingAlbum = java.io.File(it.folder) },
-                        onTrash = { a -> confirm = "Alle ${a.count} Elemente von „${a.name}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(a.items) } })
+                        onTrash = { a -> confirm = "Alle ${anz(a.count, "Element")} von „${a.name}“ in den Papierkorb verschieben? Nach 30 Tagen werden sie endgültig gelöscht." to { toTrash(a.items) } })
                 }
             }
         }
@@ -584,8 +586,8 @@ fun GalleryScreen(
         AlbumPickerDialog(albums, if (move) "In Album verschieben" else "In Album kopieren", onDismiss = { pickAlbum = null }) { rel ->
             pickAlbum = null
             val items = selected
-            if (move) runner.run("move", { Gallery.move(ctx, items, rel) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "${d.ok} Elemente verschoben.") }
-            else runner.run("copy", { Gallery.copy(ctx, items, rel) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "${d.ok} Elemente kopiert.") }
+            if (move) runner.run("move", { Gallery.move(ctx, items, rel) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "${anz(d.ok, "Element")} verschoben.") }
+            else runner.run("copy", { Gallery.copy(ctx, items, rel) }) { d -> if (d.ok > 0) { sel = emptySet(); reload() }; report(d, "${anz(d.ok, "Element")} kopiert.") }
         }
     }
     if (foldersDialog) HiddenFoldersDialog(Gallery.albums(all.orEmpty(), 1)) { foldersDialog = false }
@@ -764,7 +766,7 @@ private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) ->
                     }
                 }
                 Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp))
-                Text(if (a.count == 1) "1 Element" else "${a.count} Elemente", style = MaterialTheme.typography.bodySmall,
+                Text(if (a.count == 1) "1 Element" else "${anz(a.count, "Element")}", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp))
             }
         }
@@ -805,7 +807,7 @@ private fun AlbumsStyled(arr: com.multiapp.data.AlbumsArrangement, albums: List<
                 Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 6.dp)) {
                     Text(a.name, color = Color.White, style = if (wide) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(if (a.count == 1) "1 Element" else "${a.count} Elemente", color = Color.White.copy(alpha = 0.8f),
+                    Text(if (a.count == 1) "1 Element" else "${anz(a.count, "Element")}", color = Color.White.copy(alpha = 0.8f),
                         style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
                 if (!a.folder.startsWith(primary)) Icon(Icons.Rounded.SdCard, "Ordner ist auf SD-Karte oder USB-Stick", tint = Color.White,

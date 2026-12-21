@@ -1,5 +1,7 @@
 package com.multiapp.screens.viewers
 
+import com.multiapp.ui.anz
+
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.net.Uri
@@ -161,6 +163,6 @@ object Playlists {
         val l = runCatching { read(f) }.getOrDefault(emptyList())
         if (l.isEmpty()) { com.multiapp.ui.toast(ctx, "Keine Lieder aus dieser Playlist gefunden (Internet-Adressen werden nicht abgespielt)"); return }
         Music.playQueue(ctx, l, 0)
-        com.multiapp.ui.toast(ctx, "${l.size} Lieder aus „${f.nameWithoutExtension}“")
+        com.multiapp.ui.toast(ctx, "${anz(l.size, "Lied")} aus „${f.nameWithoutExtension}“")
     }
 }

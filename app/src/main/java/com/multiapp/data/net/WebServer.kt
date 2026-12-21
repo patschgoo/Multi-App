@@ -120,9 +120,17 @@ class WebServer(private val root: File, val pin: String, val port: Int = 8080, p
                 var dest = File(dir, name); var i = 2
                 while (dest.exists()) { dest = File(dir, name.substringBeforeLast('.') + " ($i)" + name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }); i++ }
                 var left = headers["content-length"]?.toLongOrNull() ?: 0
-                dest.outputStream().use { o ->
-                    val buf = ByteArray(1 shl 16)
-                    while (left > 0) { val n = inp.read(buf, 0, minOf(buf.size.toLong(), left).toInt()); if (n < 0) break; o.write(buf, 0, n); left -= n }
+                // hidden „.name.part“ until everything arrived; a cut-off upload is deleted, never kept with the real name
+                val part = File(dir, "." + dest.name + ".part")
+                try {
+                    part.outputStream().use { o ->
+                        val buf = ByteArray(1 shl 16)
+                        while (left > 0) { val n = inp.read(buf, 0, minOf(buf.size.toLong(), left).toInt()); if (n < 0) break; o.write(buf, 0, n); left -= n }
+                    }
+                } catch (e: Throwable) { part.delete(); throw e }
+                if (left > 0 || !part.renameTo(dest)) {
+                    part.delete()
+                    return send(out, 400, "text/plain", "${dest.name} nicht vollständig übertragen. Nichts gespeichert.".toByteArray())
                 }
                 android.media.MediaScannerConnection.scanFile(com.multiapp.data.Store.app, arrayOf(dest.path), null, null)
                 send(out, 200, "text/plain", "ok".toByteArray())

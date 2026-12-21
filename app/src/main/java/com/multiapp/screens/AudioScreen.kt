@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
@@ -617,7 +619,7 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
             title = { Text("Dateien nach Tags umbenennen?") },
             text = {
                 Column {
-                    Text("${plan.size} Dateien bekommen Namen aus ihren Tags. Andere Apps sehen die neuen Namen.")
+                    Text("${anz(plan.size, "Datei")} bekommen Namen aus ihren Tags. Andere Apps sehen die neuen Namen.")
                     plan.take(4).forEach { (o, n) -> Text("„${o.name}“ → „${n.name}“", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall) }
                     if (plan.size > 4) Text("und ${plan.size - 4} weitere", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
                 }
@@ -627,7 +629,7 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
                     rename = null
                     scope.launch {
                         val n = withContext(Dispatchers.IO) { AudioLib.rename(ctx, plan) }
-                        toast(ctx, "$n Dateien umbenannt")
+                        toast(ctx, "${anz(n, "Datei")} umbenannt")
                     }
                 }) { Text("Umbenennen") }
             },

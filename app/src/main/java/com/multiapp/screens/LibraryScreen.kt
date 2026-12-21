@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -196,7 +198,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
         scope.launch {
             val n = withContext(Dispatchers.IO) { files.count { runCatching { com.multiapp.data.FileOps.moveToTrash(ctx, it) }.getOrDefault(false) }.also { runCatching { Library.scan(ctx) } } }
             if (n == 0) { toast(ctx, "Konnte nicht in den Papierkorb legen"); return@launch }
-            undoable(if (n == 1) "In den Papierkorb gelegt" else "$n Dateien in den Papierkorb gelegt") {
+            undoable(if (n == 1) "In den Papierkorb gelegt" else "${anz(n, "Datei")} in den Papierkorb gelegt") {
                 withContext(Dispatchers.IO) { com.multiapp.data.FileTrash.restorePaths(ctx, paths); runCatching { Library.scan(ctx) } }
             }
         }
@@ -354,7 +356,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                         com.multiapp.ui.SelAction(Icons.Rounded.RemoveDone, "Aus „Weiterlesen“ nehmen", enabled = begun.isNotEmpty(), key = "forget") {
                             begun.forEach { Reading.forget(it) }; LibSel.clear()
                         },
-                    ), title = oneDoc?.let { com.multiapp.data.Docs.tidyName(it.name) } ?: "${selDocs.size + selSeries.size} Elemente", kind = "lib:doc")
+                    ), title = oneDoc?.let { com.multiapp.data.Docs.tidyName(it.name) } ?: anz(selDocs.size + selSeries.size, "Element"), kind = "lib:doc")
                 }
             }
         },
@@ -597,7 +599,7 @@ private fun SeriesCard(s: Library.Series, st: Library.Stats?, width: Dp?, onOpen
             showNext && st.next != null && !st.done -> st.next.name.substringBefore(" · ").replace("Kapitel", "Kap.")
             st.done -> "Fertig"
             st.started -> "${st.read} von ${st.total} gelesen"
-            else -> if (s.comic) "${st.total} Kapitel" else "${st.total} Bände"
+            else -> if (s.comic) "${st.total} Kapitel" else "${anz(st.total, "Band")}"
         }
         Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -680,7 +682,7 @@ private fun SeriesPage(s: Library.Series, onBack: () -> Unit, onOpen: (File) -> 
                         Column(Modifier.weight(1f).padding(start = 16.dp, bottom = 4.dp)) {
                             Text(s.title, style = MaterialTheme.typography.titleLarge)
                             if (s.author.isNotBlank()) Text(s.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text((if (s.comic) "Comic · ${s.items.size} Kapitel" else "Buchreihe · ${s.items.size} Bände"),
+                            Text((if (s.comic) "Comic · ${s.items.size} Kapitel" else "Buchreihe · ${anz(s.items.size, "Band")}"),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(listOfNotNull("${st.read} gelesen", if (st.newCount > 0 && st.started) "${st.newCount} neu" else null).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -824,7 +826,7 @@ private fun EditSheet(s: Library.Series, all: List<Library.Series>, onDismiss: (
                     Text(s.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val sub = when {
                         s.single -> s.items.first().file.name
-                        else -> (if (s.comic) "${s.items.size} Kapitel" else "${s.items.size} Bände") + " · ${st.read} gelesen"
+                        else -> (if (s.comic) "${s.items.size} Kapitel" else "${anz(s.items.size, "Band")}") + " · ${st.read} gelesen"
                     }
                     Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -872,7 +874,7 @@ private fun EditSheet(s: Library.Series, all: List<Library.Series>, onDismiss: (
                 Library.changeUser(ctx, u.copy(hidden = u.hidden + s.key)); onDismiss()
                 onUndo("„${s.title}“ ausgeblendet") { Library.changeUser(ctx, Library.user.copy(hidden = Library.user.hidden - s.key)) }
             }
-            row(Icons.Rounded.Delete, "In den Papierkorb", if (s.single) null else "${files.size} Dateien", tint = MaterialTheme.colorScheme.error) {
+            row(Icons.Rounded.Delete, "In den Papierkorb", if (s.single) null else "${anz(files.size, "Datei")}", tint = MaterialTheme.colorScheme.error) {
                 onDismiss(); onTrash(s)
             }
             if (changed) row(Icons.Rounded.RestartAlt, "Änderungen zurücksetzen") { Library.reset(ctx, s); onDismiss() }

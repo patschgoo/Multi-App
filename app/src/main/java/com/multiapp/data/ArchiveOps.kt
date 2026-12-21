@@ -1,5 +1,7 @@
 package com.multiapp.data
 
+import com.multiapp.ui.anz
+
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
@@ -236,7 +238,7 @@ object ArchiveOps {
                 cb.closeCurrent()
             }
             if (cb.badPassword) throw WrongPassword()
-            if (cb.errors > 0) throw IllegalStateException("${cb.errors} Dateien sind beschädigt")
+            if (cb.errors > 0) throw IllegalStateException("${anz(cb.errors, "Datei")} sind beschädigt")
             return cb.files
         } finally {
             runCatching { archive.close() }
@@ -472,7 +474,7 @@ object ArchiveOps {
                         catch (e: SevenZipException) { ArchiveJob.check(); if (encrypted && cb.badPassword) throw WrongPassword(); throw IllegalStateException("Fehler beim Entpacken", e) }
                         finally { cb.closeCurrent() }
                         if (cb.badPassword) throw WrongPassword()
-                        if (cb.errors > 0) throw IllegalStateException("${cb.errors} Dateien sind beschädigt")
+                        if (cb.errors > 0) throw IllegalStateException("${anz(cb.errors, "Datei")} sind beschädigt")
                     } finally {
                         runCatching { archive.close() }
                         volumes.close()
@@ -513,7 +515,7 @@ object ArchiveOps {
                 }
                 if (note != null) z.setComment(note)
             } else sevenPack(files, dest, password, format)
-            Store.addArchive(ArchiveEntry(dest.name, "Gepackt · ${files.size} Elemente" + if (!password.isNullOrEmpty()) " · Passwort" else "", "pack", path = dest.absolutePath))
+            Store.addArchive(ArchiveEntry(dest.name, "Gepackt · ${anz(files.size, "Element")}" + if (!password.isNullOrEmpty()) " · Passwort" else "", "pack", path = dest.absolutePath))
         } catch (e: Exception) {
             dest.delete(); partsOf(dest).forEach { it.delete() }
             if (ArchiveJob.cancelled) throw ArchiveCancelled(); throw e
@@ -697,7 +699,7 @@ object ArchiveOps {
                 }
             }
             if (saved == 0) { dest.delete(); throw IllegalStateException("Keine lesbaren Dateien gefunden") }
-            Store.addArchive(ArchiveEntry(dest.name, "Repariert · $saved Dateien gerettet", "test", path = dest.absolutePath))
+            Store.addArchive(ArchiveEntry(dest.name, "Repariert · ${anz(saved, "Datei")} gerettet", "test", path = dest.absolutePath))
             return dest to saved
         } catch (e: Exception) {
             if (ArchiveJob.cancelled) { dest.delete(); throw ArchiveCancelled() }
@@ -790,7 +792,7 @@ object ArchiveOps {
                     ArchiveJob.progress = (i + 1f) / uris.size
                 }
             }
-            Store.addArchive(ArchiveEntry(dest.name, "Gepackt · ${uris.size} Dateien" + if (!password.isNullOrEmpty()) " · Passwort" else "", "pack", path = dest.absolutePath))
+            Store.addArchive(ArchiveEntry(dest.name, "Gepackt · ${anz(uris.size, "Datei")}" + if (!password.isNullOrEmpty()) " · Passwort" else "", "pack", path = dest.absolutePath))
         } catch (e: Exception) {
             dest.delete(); if (ArchiveJob.cancelled) throw ArchiveCancelled(); throw e
         } finally {

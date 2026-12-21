@@ -153,9 +153,10 @@ private val groups: List<SetGroup> = listOf(
         summary = { "Aussehen der Widgets · 5 Schnell-Kacheln" },
         content = { Section("Widgets") { WidgetLookSection() }; Section("Schnelleinstellungen") { QuickTilesSection() } }),
     SetGroup("lock", "Sperre und Berechtigungen", Icons.Rounded.Lock, Color(0xFFC62828), "einstellungen",
-        listOf("Sperre", "Fingerabdruck", "Passwort", "Berechtigungen", "Kalender-Zugriff", "Kontakte", "Alle Dateien", "Benachrichtigungen"),
+        listOf("Sperre", "Fingerabdruck", "Passwort", "Berechtigungen", "Kalender-Zugriff", "Kontakte", "Alle Dateien", "Benachrichtigungen",
+            "Datenschutz", "Bildschirmfoto", "Screenshot", "Letzte Apps"),
         summary = { "Sperre: ${AppLock.scope.label}" },
-        content = { Section("Sperre") { LockSection() }; Section("Berechtigungen") { PermissionsContent() } }),
+        content = { Section("Sperre") { LockSection() }; Section("Datenschutz") { PrivacySection() }; Section("Berechtigungen") { PermissionsContent() } }),
     SetGroup("backup", "Sicherung", Icons.Rounded.Backup, Color(0xFF00838F), "sicherung",
         listOf("Sichern", "Wiederherstellen", "Neues Handy", "Umzug", "Handywechsel", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive", "Dropbox", "OneDrive", "Nextcloud", "SD-Karte", "Frühere Stände",
             "Importieren", "Aus anderer App", "Simple Notepad", "Google Keep", "Google Tasks", "Takeout", "Evernote", "ColorNote", "Todoist", "TickTick", "Notion", "Obsidian", "CSV"),
@@ -170,7 +171,7 @@ private val groups: List<SetGroup> = listOf(
         },
         content = { Section("Online-Funktionen") { OnlineContent() } }),
     SetGroup("about", "Hilfe und Über", Icons.AutoMirrored.Rounded.Help, Color(0xFF2E7D32), "start",
-        listOf("Hilfe", "Einrichtung", "Updates", "Version", "Über"),
+        listOf("Hilfe", "Einrichtung", "Updates", "Version", "Über", "Fehlerberichte", "Absturz"),
         summary = { "Version ${Updater.currentName(LocalContext.current)}" },
         content = {
             Section("Hilfe und Einrichtung") {
@@ -180,6 +181,7 @@ private val groups: List<SetGroup> = listOf(
                     OutlinedButton(onClick = { Setup.show = true }, modifier = Modifier.weight(1f)) { Text("Einrichtung") }
                 }
             }
+            Section("Fehlerberichte") { CrashReportsSection() }
             Section("Über") {
                 UpdateSection()
                 Text("Kalender, Aufgaben, Notizen, Dateien, Archive, Rechner und App-Sicherung in einer App. Deine Daten bleiben auf dem Gerät. Ins Internet geht die App nur mit den Online-Funktionen, die du selbst einschaltest.",

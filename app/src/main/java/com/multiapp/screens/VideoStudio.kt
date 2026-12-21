@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -124,7 +126,7 @@ private fun GifEditor(items: List<Media>, photos: Boolean, onClose: () -> Unit) 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(4.dp).then(if (photos) Modifier.statusBarsPadding() else Modifier), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (busy) stop.set(true) else onClose() }) { Icon(Icons.Rounded.Close, "Schließen", tint = Color.White) }
-            Text(if (photos) "GIF aus ${items.size} Fotos" else "Als GIF", color = Color.White, fontSize = 18.sp, modifier = Modifier.weight(1f))
+            Text(if (photos) "GIF aus ${anz(items.size, "Foto")}" else "Als GIF", color = Color.White, fontSize = 18.sp, modifier = Modifier.weight(1f))
             Button(enabled = !busy, onClick = {
                 busy = true; prog = 0f; stop.set(false)
                 scope.launch {
@@ -142,7 +144,7 @@ private fun GifEditor(items: List<Media>, photos: Boolean, onClose: () -> Unit) 
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             if (!photos) AndroidView({ c -> VideoView(c).apply { setVideoURI(m.uri); setOnPreparedListener { p -> p.setVolume(0f, 0f) }; view = this } }, Modifier.fillMaxSize())
-            else Text("${items.size} Fotos, je ${if (sec < 1f) "½" else sec.toInt().toString()} s, in einer Schleife", color = Color.White)
+            else Text("${anz(items.size, "Foto")}, je ${if (sec < 1f) "½" else sec.toInt().toString()} s, in einer Schleife", color = Color.White)
             if (busy) Column(Modifier.background(Color.Black.copy(alpha = .6f)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("GIF wird erstellt … ${(prog * 100).toInt()} %", color = Color.White)
                 Spacer(Modifier.height(8.dp))
@@ -176,8 +178,8 @@ private fun GifEditor(items: List<Media>, photos: Boolean, onClose: () -> Unit) 
                 ChoiceRow(listOf("½", "1", "2"), secI) { secI = it }
             }
             val est = GifMaker.estimate(frames, w, h)
-            Text("$frames Bilder, ${w} px breit · etwa ${android.text.format.Formatter.formatShortFileSize(ctx, est)}" +
-                if (frames >= GifMaker.MAX_FRAMES) " · höchstens ${GifMaker.MAX_FRAMES} Bilder" else "",
+            Text("${anz(frames, "Bild")}, ${w} px breit · etwa ${android.text.format.Formatter.formatShortFileSize(ctx, est)}" +
+                if (frames >= GifMaker.MAX_FRAMES) " · höchstens ${anz(GifMaker.MAX_FRAMES, "Bild")}" else "",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
             // a big GIF: say so before it is made, with the size a smaller choice would have
             if (est > BIG_GIF) {

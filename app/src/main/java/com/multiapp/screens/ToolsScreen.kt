@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -222,7 +224,7 @@ private fun VideoTools(nav: Nav, onBack: () -> Unit) {
                     if (chosen.size >= 2) VideoStudio.open(chosen, "gif") else toast(ctx, "Mindestens zwei Fotos wählen")
                 },
             )
-            ChosenBar(if (photos) "${chosen.size} Fotos ausgewählt" else chosen.first().name, { chosen = emptyList() }, acts)
+            ChosenBar(if (photos) "${anz(chosen.size, "Foto")} ausgewählt" else chosen.first().name, { chosen = emptyList() }, acts)
         }
     }) { pad ->
         MediaChooser(if (photos) Pickers.Kind.IMAGES else Pickers.Kind.VIDEOS, if (photos) 100 else 1, chosen, { chosen = it },
@@ -262,7 +264,7 @@ fun SavedCard(saved: List<ToolFiles.Saved>, onClose: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.CheckCircle, null)
-                Text(if (saved.size == 1) "Gespeichert: ${saved[0].name}" else "${saved.size} Dateien gespeichert",
+                Text(if (saved.size == 1) "Gespeichert: ${saved[0].name}" else "${anz(saved.size, "Datei")} gespeichert",
                     Modifier.weight(1f).padding(start = 10.dp), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Schließen") }
             }

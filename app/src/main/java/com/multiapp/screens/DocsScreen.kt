@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
@@ -314,7 +316,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                     one?.takeIf { it.extension.equals("pdf", true) }?.let { f ->
                         com.multiapp.ui.SelAction(Icons.Rounded.Build, "Mit Werkzeugen bearbeiten") { picked = emptySet(); nav.jump(Mod.WERKZEUGE, "pdf:" + f.absolutePath) }
                     },
-                ), title = one?.name ?: "${pl.size} Dokumente", kind = "docs:doc")
+                ), title = one?.name ?: "${anz(pl.size, "Dokument")}", kind = "docs:doc")
             } else if (com.multiapp.data.Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() }
         },
     ) { pad ->
@@ -435,7 +437,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
             cleanAsk = false
             scope.launch {
                 val n = withContext(Dispatchers.IO) { empties.count { FileOps.moveToTrash(ctx, it.f) } }
-                toast(ctx, "$n Dateien in den Papierkorb verschoben"); refresh++
+                toast(ctx, "${anz(n, "Datei")} in den Papierkorb verschoben"); refresh++
             }
         }
     }
@@ -632,7 +634,7 @@ private fun Overview(all: List<DocInfo>, u: Docs.User, head: LazyListScope.() ->
                                     l.take(3).forEachIndexed { i, x -> Box(Modifier.offset(x = (i * 28).dp)) { DocPage(x.f, 44.dp, 58.dp, badge = false, hidden = x.hide) } }
                                 }
                                 Text(Docs.folderName(d), Modifier.padding(top = 6.dp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${l.size} Dateien · " + l.map { Docs.type(it.f).label }.distinct().take(2).joinToString(", "), style = MaterialTheme.typography.labelSmall,
+                                Text("${anz(l.size, "Datei")} · " + l.map { Docs.type(it.f).label }.distinct().take(2).joinToString(", "), style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             }
                         }
@@ -650,7 +652,7 @@ private fun Overview(all: List<DocInfo>, u: Docs.User, head: LazyListScope.() ->
         }
         items(shownAll.take(40), key = { "a:" + it.f.absolutePath }) { row(it) }
         if (shownAll.size > 40) item("more") {
-            TextButton(onClick = onAll, Modifier.padding(horizontal = 12.dp)) { Text("Alle ${shownAll.size} Dokumente zeigen") }
+            TextButton(onClick = onAll, Modifier.padding(horizontal = 12.dp)) { Text("Alle ${anz(shownAll.size, "Dokument")} zeigen") }
         }
     }
 }

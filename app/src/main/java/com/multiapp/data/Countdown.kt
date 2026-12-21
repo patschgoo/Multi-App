@@ -1,5 +1,7 @@
 package com.multiapp.data
 
+import com.multiapp.ui.anz
+
 import android.content.Context
 import java.time.Instant
 import java.time.LocalDate
@@ -44,7 +46,7 @@ object Countdown {
             if (e.allDay) "heute" else if (h >= 1) "in $h Std." else "in ${((e.begin - now) / 60_000L).coerceAtLeast(1)} Min."
         }
         days == 1L -> "morgen"
-        days < 60 -> "noch $days Tage"
+        days < 60 -> "noch ${anz(days, "Tag")}"
         else -> "in ${days / 7} Wochen"
     }
 

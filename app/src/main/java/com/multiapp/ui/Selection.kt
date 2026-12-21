@@ -81,7 +81,10 @@ import kotlinx.coroutines.launch
  * every row shows a circle while something is selected, and deleting shows „Rückgängig“.
  */
 /** [key] names the action for „Leiste anpassen“; [enabled] false = it doesn't fit what is selected, so the bar leaves it out (picked 5A). */
-class SelAction(val icon: ImageVector, val label: String, val enabled: Boolean = true, val key: String = label, val onClick: () -> Unit)
+class SelAction(val icon: ImageVector, val label: String, val enabled: Boolean = true, val key: String = label, onClick: () -> Unit) {
+    /** Also noted as a step for a crash report (only the button's name). */
+    val onClick: () -> Unit = { com.multiapp.data.CrashLog.step("Knopf „$label“"); onClick() }
+}
 
 /**
  * The selection top bar. [fav] null = the area has no favourites; [menu] fills the ⋮ (always there, so it never moves).
@@ -236,11 +239,13 @@ fun SelCircle(selected: Boolean, modifier: Modifier = Modifier, size: Dp = 24.dp
 
 /** „In den Papierkorb gelegt · Rückgängig“ over every screen. */
 object Undo {
-    class Item(val text: String, val undo: () -> Unit, val id: Long = System.nanoTime())
+    class Item(val text: String, val undo: () -> Unit, val id: Long = System.nanoTime(), val action: String = "Rückgängig")
     var current by mutableStateOf<Item?>(null)
         private set
 
     fun show(text: String, undo: () -> Unit) { current = Item(text, undo) }
+    /** The same bar with another button, e.g. „Bericht“. */
+    fun showAction(text: String, action: String, onAction: () -> Unit) { current = Item(text, onAction, action = action) }
     fun dismiss() { current = null }
 }
 
@@ -253,7 +258,7 @@ fun UndoHost() {
         Surface(shape = rs(8), color = MaterialTheme.colorScheme.inverseSurface, shadowElevation = 6.dp) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(it.text, Modifier.weight(1f).padding(vertical = 12.dp), color = MaterialTheme.colorScheme.inverseOnSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                TextButton(onClick = { Undo.dismiss(); it.undo() }) { Text("Rückgängig", color = MaterialTheme.colorScheme.inversePrimary) }
+                TextButton(onClick = { Undo.dismiss(); it.undo() }) { Text(it.action, color = MaterialTheme.colorScheme.inversePrimary) }
             }
         }
     }
@@ -269,7 +274,7 @@ fun trashWithUndo(ctx: android.content.Context, files: List<java.io.File>, after
         }
         after()
         if (n == 0) { toast(ctx, "Konnte nicht in den Papierkorb legen"); return@launch }
-        Undo.show(if (n == 1) "In den Papierkorb gelegt" else "$n Elemente in den Papierkorb gelegt") {
+        Undo.show(if (n == 1) "In den Papierkorb gelegt" else "${anz(n, "Element")} in den Papierkorb gelegt") {
             scope.launch {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.multiapp.data.FileTrash.restorePaths(ctx, paths) }
                 after()
@@ -282,7 +287,7 @@ fun trashWithUndo(ctx: android.content.Context, files: List<java.io.File>, after
 @Composable
 fun TrashAskDialog(count: Int, onDismiss: () -> Unit, onOk: () -> Unit) =
     ConfirmDialog("In den Papierkorb?", if (count == 1) "1 Element wird in den Papierkorb gelegt. Du kannst es dort wiederherstellen."
-        else "$count Elemente werden in den Papierkorb gelegt. Du kannst sie dort wiederherstellen.", "Papierkorb", onDismiss, onOk)
+        else "${anz(count, "Element")} ${wird(count)} in den Papierkorb gelegt. Du kannst sie dort wiederherstellen.", "Papierkorb", onDismiss, onOk)
 
 /** A picked tile gets smaller with round corners (the Galerie's way), the same in every grid. */
 @Composable

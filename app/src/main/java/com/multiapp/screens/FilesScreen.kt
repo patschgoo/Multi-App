@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.multiapp.ui.rs
@@ -242,7 +244,7 @@ private val QUICK_CHIPS = mapOf(
     Cat.ARCHIVES to listOf("Alle", "ZIP", "RAR", "7z", "Mit Passwort"),
     Cat.DOWNLOADS to listOf("Alle", "Apps", "PDF", "Bilder", "Bücher"),
 )
-fun ageText(days: Int) = when (days) { 7 -> "7 Tage"; 14 -> "14 Tage"; 30 -> "30 Tage"; 90 -> "3 Monate"; 180 -> "6 Monate"; 365 -> "1 Jahr"; else -> "$days Tage" }
+fun ageText(days: Int) = when (days) { 7 -> "7 Tage"; 14 -> "14 Tage"; 30 -> "30 Tage"; 90 -> "3 Monate"; 180 -> "6 Monate"; 365 -> "1 Jahr"; else -> "${anz(days, "Tag")}" }
 
 fun kindIcon(k: Kind): Pair<ImageVector, Color> = when (k) {
     Kind.IMAGE -> Icons.Rounded.Image to Color(0xFFE8823A)
@@ -715,7 +717,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 val acts = if (inFolder) fits.take(1) + listOf(copy, move) + fits.drop(1) + common
                     else if (fits.isEmpty()) listOf(move, copy, common[1]) + common
                     else fits + listOf(move, copy) + common
-                com.multiapp.ui.SelBar(acts.distinctBy { it.key }, title = if (sel.size == 1) sel[0].name else "${sel.size} Elemente",
+                com.multiapp.ui.SelBar(acts.distinctBy { it.key }, title = if (sel.size == 1) sel[0].name else "${anz(sel.size, "Element")}",
                     kind = "files:" + kind + if (inFolder) "-dir" else "")
             } else if (extractTo != null && view is FView.Dir) {
                 val dir = (view as FView.Dir).dir
@@ -734,7 +736,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 val dir = (view as FView.Dir).dir
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(clip!!.first.size.let { n -> if (n == 1) "1 Element" else "$n Elemente" } + if (clip!!.second) " verschieben" else " kopieren",
+                        Text(clip!!.first.size.let { n -> if (n == 1) "1 Element" else "${anz(n, "Element")}" } + if (clip!!.second) " verschieben" else " kopieren",
                             Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         TextButton(onClick = { clip = null }) { Text("Abbrechen") }
                         Button(onClick = {
@@ -1052,7 +1054,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     batchRename?.let { files ->
         BatchRenameDialog(files, onDismiss = { batchRename = null }) { done ->
             refresh++
-            if (done.isNotEmpty()) com.multiapp.ui.Undo.show(if (done.size == 1) "1 Element umbenannt" else "${done.size} Elemente umbenannt") {
+            if (done.isNotEmpty()) com.multiapp.ui.Undo.show(if (done.size == 1) "1 Element umbenannt" else "${anz(done.size, "Element")} umbenannt") {
                 scope.launch { withContext(Dispatchers.IO) { undoBatchRename(ctx, done) }; refresh++ }
             }
         }
@@ -1111,7 +1113,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
             }
         }
     }
-    if (emptyTrash) ConfirmDialog("Papierkorb leeren?", "${com.multiapp.data.FileTrash.items.size} Elemente werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
+    if (emptyTrash) ConfirmDialog("Papierkorb leeren?", "${anz(com.multiapp.data.FileTrash.items.size, "Element")} ${com.multiapp.ui.wird(com.multiapp.data.FileTrash.items.size)} endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
         onDismiss = { emptyTrash = false }) {
         val all = com.multiapp.data.FileTrash.items.toList()
         trashBusy = true
@@ -1187,7 +1189,7 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(f.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val read = if (f.isDirectory) null else com.multiapp.data.Reading.version.let { com.multiapp.data.Reading.progress(f.absolutePath) }
-                    val sub = if (f.isDirectory) "${f.list()?.size ?: 0} Elemente" else "${fmtSize(f.length())} · ${fmtDate(f.lastModified())}" +
+                    val sub = if (f.isDirectory) anz(f.list()?.size ?: 0, "Element") else "${fmtSize(f.length())} · ${fmtDate(f.lastModified())}" +
                         (read?.let { p -> if (p >= .985f) " · gelesen" else " · ${(p * 100).toInt()} % gelesen" } ?: "")
                     Text(if (showPath) "$sub · ${f.parentFile?.name}" else sub, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -1730,7 +1732,7 @@ private fun StorageAnalysis(refresh: Int, selected: Set<File>, onToggle: (File) 
                 val shown = list.filter { it.first.exists() }
                 onShown(shown.map { it.first })
                 LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-                    item { Text("${shown.size} Dateien über 10 MB · zusammen ${fmtSize(shown.sumOf { it.second })} · lange drücken zum Auswählen", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    item { Text("${anz(shown.size, "Datei")} über 10 MB · zusammen ${fmtSize(shown.sumOf { it.second })} · lange drücken zum Auswählen", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     items(shown, key = { it.first.absolutePath }) { (f, size) ->
                         AnalysisRow(f, "${fmtSize(size)} · ${f.parentFile?.name}", f in selected, selecting, { tap(f) }) { onToggle(f) }
                     }

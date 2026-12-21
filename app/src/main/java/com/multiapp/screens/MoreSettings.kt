@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -118,7 +120,7 @@ fun TasksPrefs() {
     if (pickTime) TimePick(LocalTime.of(p.planTime / 60, p.planTime % 60), { pickTime = false }) { t ->
         setPrefs(Store.prefs.copy(planTime = t.hour * 60 + t.minute)); Reminders.schedulePlan(ctx)
     }
-    PrefSwitch("Erledigte Aufgaben nach 90 Tagen löschen", "Sie kommen zuerst in den Papierkorb der Aufgaben und lassen sich dort noch ${Store.TASK_TRASH_DAYS} Tage zurückholen", p.purgeDone, def = com.multiapp.data.Prefs().purgeDone) {
+    PrefSwitch("Erledigte Aufgaben nach 90 Tagen löschen", "Sie kommen zuerst in den Papierkorb der Aufgaben und lassen sich dort noch ${anz(Store.TASK_TRASH_DAYS, "Tag")} zurückholen", p.purgeDone, def = com.multiapp.data.Prefs().purgeDone) {
         setPrefs(p.copy(purgeDone = it))
         if (it) Store.purgeOldDone().let { n -> if (n > 0) com.multiapp.ui.toast(ctx, "$n erledigte Aufgaben in den Papierkorb gelegt") }
     }

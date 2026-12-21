@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -113,7 +115,7 @@ fun BatchRenameDialog(files: List<File>, onDismiss: () -> Unit, onDone: (List<Pa
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("${sorted.size} Elemente umbenennen") },
+        title = { Text("${anz(sorted.size, "Element")} umbenennen") },
         text = {
             Column {
                 androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {

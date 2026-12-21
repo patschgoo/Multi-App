@@ -3239,6 +3239,7 @@
         <activity-alias
             android:name=".ClockIntents"
             android:exported="true"
+            android:permission="com.android.alarm.permission.SET_ALARM"
             android:label="Multi-App Uhr"
             android:targetActivity=".MainActivity">
             <intent-filter>

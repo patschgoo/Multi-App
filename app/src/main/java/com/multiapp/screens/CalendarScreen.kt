@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.foundation.combinedClickable
 
 import androidx.compose.material.icons.rounded.Cake
@@ -385,7 +387,7 @@ fun CalendarScreen(nav: Nav) {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp)) {
                     Text(selected.deShort(), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.weight(1f))
-                    Text("${dayEvents.size} Termine · ${dayTasks.size} Aufgaben", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text("${anz(dayEvents.size, "Termin")} · ${anz(dayTasks.size, "Aufgabe")}", color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall)
                 }
                 LazyColumn(Modifier.weight(1f)) {
@@ -625,7 +627,7 @@ fun reminderLabel(m: Int, allDay: Boolean): String {
     if (m <= 0) return "Am Tag um ${LocalTime.MIDNIGHT.minusMinutes(m.toLong()).de()}"
     val days = (m + 1439) / 1440
     val time = LocalTime.MIDNIGHT.plusMinutes((days * 1440L - m) % 1440)
-    return when (days) { 1 -> "Am Vortag um ${time.de()}"; 7 -> "1 Woche vorher um ${time.de()}"; else -> "$days Tage vorher um ${time.de()}" }
+    return when (days) { 1 -> "Am Vortag um ${time.de()}"; 7 -> "1 Woche vorher um ${time.de()}"; else -> "${anz(days, "Tag")} vorher um ${time.de()}" }
 }
 
 val reminderChoices = listOf(null to "Keine", 0 to "Zur Startzeit", 5 to "5 Min. vorher", 10 to "10 Min. vorher",
@@ -1104,9 +1106,7 @@ fun LocationActions(place: String) {
             androidx.compose.material3.AssistChip({ open("geo:0,0?q=$q") }, label = { Text("Karte") },
                 leadingIcon = { Icon(Icons.Rounded.Map, null, Modifier.size(16.dp)) })
             androidx.compose.material3.AssistChip({
-                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                    .setPrimaryClip(android.content.ClipData.newPlainText("Adresse", place))
-                toast(ctx, "Adresse kopiert")
+                com.multiapp.ui.copyText(ctx, place, "Adresse", msg = "Adresse kopiert")
             }, label = { Text("Kopieren") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp)) })
         }
     }

@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,7 +59,7 @@ fun IcsImportDialog(events: List<IcsEvent>, onOfflineImported: () -> Unit = {}, 
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(if (events.size == 1) "1 Termin importieren" else "${events.size} Termine importieren") },
+        title = { Text(if (events.size == 1) "1 Termin importieren" else "${anz(events.size, "Termin")} importieren") },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 events.take(6).forEach { e ->
@@ -91,7 +93,7 @@ fun IcsImportDialog(events: List<IcsEvent>, onOfflineImported: () -> Unit = {}, 
                     val r = if (cal == LocalCal.ID) Importers.insertEvents(ctx, cal, events)   // offline calendar: main thread (Store lists)
                         else withContext(Dispatchers.IO) { Importers.insertEvents(ctx, cal, events) }
                     toast(ctx, buildList {
-                        add(if (r.added == 1) "1 Termin importiert" else "${r.added} Termine importiert")
+                        add(if (r.added == 1) "1 Termin importiert" else "${anz(r.added, "Termin")} importiert")
                         if (r.updated > 0) add("${r.updated} aktualisiert")
                         if (r.refused > 0) add("${r.refused} nicht übernommen: ${LocalCal.UNSUPPORTED}")
                     }.joinToString(", "))
@@ -131,7 +133,7 @@ fun TaskImportDialog(initial: String, defaultList: String, onDismiss: () -> Unit
         confirmButton = {
             TextButton(enabled = items.isNotEmpty(), onClick = {
                 val n = Importers.addTasks(items, list)
-                toast(ctx, "$n Aufgaben importiert")
+                toast(ctx, "${anz(n, "Aufgabe")} importiert")
                 onDone(list)
             }) { Text(if (items.isEmpty()) "Importieren" else "${items.size} importieren") }
         },
@@ -211,10 +213,10 @@ fun ForeignImportDialog(onDismiss: () -> Unit, onDone: () -> Unit = {}) {
                         val folders = h.notes.mapNotNull { it.folder }.distinct()
                         val lists = h.tasks.map { it.list ?: Task.DEFAULT_LIST }.distinct()
                         val nEvents = evs.size
-                        if (h.notes.isNotEmpty()) Text("• ${h.notes.size} Notizen" + (if (h.notes.any { it.checklist }) " (davon ${h.notes.count { it.checklist }} Checklisten)" else "") +
+                        if (h.notes.isNotEmpty()) Text("• ${anz(h.notes.size, "Notiz")}" + (if (h.notes.any { it.checklist }) " (davon ${h.notes.count { it.checklist }} Checklisten)" else "") +
                             (if (folders.isNotEmpty()) " in ${folders.size} Ordnern: ${folders.take(4).joinToString(", ")}${if (folders.size > 4) " …" else ""}" else ""))
-                        if (h.tasks.isNotEmpty()) Text("• ${h.tasks.size} Aufgaben in ${lists.size} ${if (lists.size == 1) "Liste" else "Listen"}: ${lists.take(4).joinToString(", ")}${if (lists.size > 4) " …" else ""}")
-                        if (nEvents > 0) Text("• $nEvents Termine (Kalender wählst du danach)")
+                        if (h.tasks.isNotEmpty()) Text("• ${anz(h.tasks.size, "Aufgabe")} in ${lists.size} ${if (lists.size == 1) "Liste" else "Listen"}: ${lists.take(4).joinToString(", ")}${if (lists.size > 4) " …" else ""}")
+                        if (nEvents > 0) Text("• ${anz(nEvents, "Termin")} (Kalender wählst du danach)")
                         if (h.notes.isEmpty() && h.tasks.isEmpty() && nEvents == 0) Text("Nichts gefunden, das sich übernehmen lässt.", color = MaterialTheme.colorScheme.error)
                         h.notes.take(5).forEach { Text("  ${if (it.checklist) "☑" else "📝"} ${it.title.ifEmpty { it.body.lineSequence().firstOrNull().orEmpty() }.take(50)}",
                             style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -237,8 +239,8 @@ fun ForeignImportDialog(onDismiss: () -> Unit, onDone: () -> Unit = {}) {
                     TextButton(enabled = h.notes.isNotEmpty() || h.tasks.isNotEmpty() || evs.isNotEmpty(), onClick = {
                         val r = com.multiapp.data.ForeignImport.apply(ctx, h)
                         if (r.notes + r.tasks + r.twice > 0) toast(ctx, buildList {
-                            if (r.notes > 0) add("${r.notes} Notizen")
-                            if (r.tasks > 0) add("${r.tasks} Aufgaben")
+                            if (r.notes > 0) add("${anz(r.notes, "Notiz")}")
+                            if (r.tasks > 0) add("${anz(r.tasks, "Aufgabe")}")
                         }.joinToString(" und ").ifEmpty { "Nichts Neues" } + " übernommen" + (if (r.twice > 0) ", ${r.twice} schon vorhanden" else ""))
                         if (evs.isNotEmpty()) events = evs else { onDone(); onDismiss() }
                     }) { Text("Übernehmen") }
