@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.HourglassBottom
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.automirrored.rounded.Notes
@@ -165,6 +166,7 @@ internal fun EventSheet(
                                 val t = com.multiapp.data.Templates.builtins.first()
                                 val n = t.toNote(null).copy(title = "Packliste: " + e.title.trim())
                                 Store.upsertNote(n)
+                                com.multiapp.data.Links.add(ctx, com.multiapp.data.Links.End.event(e), com.multiapp.data.Links.End.note(n))
                                 onDismiss()
                                 nav.jump(Mod.NOTIZEN, "open:${n.id}")
                             })
@@ -191,6 +193,8 @@ internal fun EventSheet(
                 }
                 // attachments (picked 4C): only in Multi-App, the phone's calendar app doesn't see them
                 SheetRow(Icons.Rounded.Attachment) { AttachmentList(Attachments.eventKey(e.id)) }
+                // „Verknüpft mit“ (Zusammenspiel 14A): Packliste, Liste, Buchung.pdf, Fotos-Ordner … ; both sides show it
+                SheetRow(Icons.Rounded.Link) { LinkedWith(com.multiapp.data.Links.End.event(e), nav, title = false, onOpen = onDismiss) }
                 SheetRow(Icons.Rounded.HourglassBottom) {
                     Column(Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

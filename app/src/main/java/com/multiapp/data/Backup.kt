@@ -26,7 +26,9 @@ object Backup {
     /** The Tresor, as it is on the phone: encrypted, opened by its own password (p17 1A). */
     private const val TRESOR = "tresor/"
     /** filesDir files that go along as [EXTRA] entries; "qr-history.json" is the QR history from its preferences. */
-    val EXTRAS = listOf("library.json", "reading.json", "audio.json", "docs.json", "opened.json", "tool_recent.json", "music_last.json")
+    val EXTRAS = listOf("library.json", "reading.json", "audio.json", "docs.json", "opened.json", "tool_recent.json", "music_last.json",
+        // Verknüpfungen (Zusammenspiel 14A) and Aufräum-Regeln (17A)
+        Links.FILE, Tidy.FILE)
     const val QR_HISTORY = "qr-history.json"
     /** Old protected backups (ENC1) are decrypted in memory; anything bigger is not one of ours. */
     private const val MAX_ENCRYPTED = 256L * 1024 * 1024
@@ -86,6 +88,7 @@ object Backup {
         val qr = qrHistory(ctx)?.let { runCatching { org.json.JSONArray(it).length() }.getOrNull() } ?: 0
         if (qr > 0) out += Part("qr_code", "QR-Verlauf", "$qr")
         if (File(ctx.filesDir, "opened.json").isFile || File(ctx.filesDir, "tool_recent.json").isFile) out += Part("history", "Zuletzt geöffnet, Werkzeuge", "")
+        obj(Links.FILE)?.optJSONArray("links")?.length()?.takeIf { it > 0 }?.let { out += Part("link", "Verknüpfungen", "$it") }
         val t = Safe.fileCount(ctx)
         if (t > 0) out += Part("lock", "Tresor (bleibt verschlüsselt)", "$t ${if (t == 1) "Datei" else "Dateien"} · ${android.text.format.Formatter.formatShortFileSize(ctx, Safe.diskSize(ctx))}")
         return out
@@ -401,5 +404,7 @@ object Backup {
         if ("audio.json" in names) runCatching { AudioLib.reload(ctx) }
         if ("docs.json" in names) runCatching { Docs.reload(ctx) }
         if ("opened.json" in names) runCatching { Opened.reload(ctx) }
+        if (Links.FILE in names) runCatching { Links.reload(ctx) }
+        if (Tidy.FILE in names) runCatching { Tidy.reload(ctx) }
     }
 }

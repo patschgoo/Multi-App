@@ -187,12 +187,29 @@ object ClockAlarms {
     // ---------------------------------------------------------------- timers
 
     fun startTimer(ctx: Context, t: ClockTimer) {
+        // a timer started from the beginning is „the last one“ for the Timer tile and the app-icon shortcut (Zusammenspiel 10A)
+        if (!t.running && (t.done || t.left >= t.total)) lastTimer(ctx, t.total)
         val now = Clock.mono()
         val left = if (t.done || t.left <= 0) t.total else t.left
         val r = t.copy(endAt = now + left, left = left, done = false)
         putTimer(ctx, r)
         exactMono(ctx, r.endAt!!, timerPi(ctx, r.id))
         updateOngoing(ctx)
+    }
+
+    /** Length of the timer started last (10 minutes until one was started); [set] keeps a new one. */
+    fun lastTimer(ctx: Context, set: Long? = null): Long {
+        val sp = ctx.getSharedPreferences("clock_quick", Context.MODE_PRIVATE)
+        if (set != null && set > 0) sp.edit().putLong("lastTimer", set).apply()
+        return sp.getLong("lastTimer", 10 * 60_000L)
+    }
+
+    /** Starts a new timer with the length used last (tile, app-icon shortcut). Returns its length. */
+    fun startLastTimer(ctx: Context): Long {
+        Clock.load(ctx)
+        val ms = lastTimer(ctx)
+        startTimer(ctx, ClockTimer(Clock.newId(), "", ms))
+        return ms
     }
 
     fun pauseTimer(ctx: Context, t: ClockTimer) {

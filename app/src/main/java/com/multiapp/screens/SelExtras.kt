@@ -185,6 +185,8 @@ fun notifyRenamed(ctx: android.content.Context, done: List<Pair<File, File>>) {
     val app = ctx.applicationContext
     val main = android.os.Handler(android.os.Looper.getMainLooper())
     main.post { runCatching { com.multiapp.data.AudioLib.renamed(app, done.associate { it.first.absolutePath to it.second.absolutePath }) } }
+    // links to a renamed file or folder go along (Zusammenspiel 14A)
+    main.post { done.forEach { (a, b) -> runCatching { com.multiapp.data.Links.moved(app, a, b) } } }
     val paths = done.flatMap { listOf(it.first.absolutePath, it.second.absolutePath) }.toTypedArray()
     var left = paths.size
     runCatching {

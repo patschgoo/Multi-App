@@ -16,6 +16,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Gif
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -345,6 +347,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     var galView by remember { mutableStateOf<Pair<List<com.multiapp.data.Media>, Int>?>(null) }
     var galEdit by remember { mutableStateOf<com.multiapp.data.Media?>(null) }
     var props by remember { mutableStateOf<File?>(null) }
+    var linkFile by remember { mutableStateOf<File?>(null) }
+    var analysisTab by remember { mutableStateOf(0) }
     var conflicts by remember { mutableStateOf<Triple<List<File>, File, Boolean>?>(null) }
     var pending by remember { mutableStateOf<List<File>>(emptyList()) }
     LaunchedEffect(CopyJob.finished) { if (CopyJob.finished > 0) refresh++ }
@@ -357,6 +361,9 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
             if (a == "lastscan") com.multiapp.data.scan.ScanShortcuts.openLast(ctx) { f -> enter(f.parentFile ?: FileOps.root, null)
                 com.multiapp.screens.viewers.Viewers.kind(f)?.let { k -> com.multiapp.data.Opened.add(ctx, f); viewer = k to f; leaveOnClose = true } }
             if (a == "net") view = FView.Net
+            // the weekly clean-up summary (Zusammenspiel 17A) opens the Papierkorb; „tidy“ the rules
+            if (a == "trash") view = FView.Trash
+            if (a == "tidy") { analysisTab = 2; view = FView.Analysis }
             if (a.startsWith("open:")) File(a.removePrefix("open:")).takeIf { it.isFile }?.let { f ->
                 enter(f.parentFile ?: FileOps.root, null)
                 com.multiapp.screens.viewers.Viewers.kind(f)?.let { k -> com.multiapp.data.Opened.add(ctx, f); viewer = k to f; leaveOnClose = true }
@@ -529,6 +536,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     } } else null,
                     menu = { close ->
                         if (selected.size == 1) com.multiapp.ui.MenuLine("Details", Icons.Rounded.Info) { close(); props = selected.first() }
+                        // a file or folder linked with a note, task, list or event (Zusammenspiel 14A)
+                        if (selected.size == 1 && v != FView.Trash) com.multiapp.ui.MenuLine("Verknüpfen …", Icons.Rounded.Link) { close(); linkFile = selected.first() }
                         com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); selected = shownRef[0].toSet() - selected }
                         if (selected.size >= 2) com.multiapp.ui.MenuLine("Bis hier auswählen", Icons.Rounded.UnfoldMore) { close(); selected = com.multiapp.ui.fillRange(shownRef[0], selected) }
                         if (shotOk) com.multiapp.ui.MenuLine("App festlegen", Icons.Rounded.Apps) { close(); setShotApp = true }
@@ -812,7 +821,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 }
                 FView.Net -> NetworkHome { remoteConf = it }
                 FView.Analysis -> StorageAnalysis(refresh, selected, onToggle = { f -> selected = if (f in selected) selected - f else selected + f },
-                    onShown = { shownRef[0] = it }, onFile = { openFile(it) })
+                    onShown = { shownRef[0] = it }, onFile = { openFile(it) }, startTab = analysisTab,
+                    onAccess = { FileOps.askAccess(ctx) { legacyAsk.launch(FileOps.LEGACY_PERMS) } })
                 is FView.Dir -> {
                     val vr = volRoot(v.dir)
                     // the folder path slides away while scrolling down and comes back when scrolling up
@@ -1043,6 +1053,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     }
 
     props?.let { f -> PropertiesSheet(f) { props = null } }
+    linkFile?.let { f -> LinksSheet(com.multiapp.data.Links.End.file(f), nav) { linkFile = null; selected = emptySet() } }
     moveTo?.let { (l, mv) -> MoveToSheet(l, mv, onDismiss = { moveTo = null }) { refresh++ } }
     conflicts?.let { (c, dir, move) ->
         ConflictDialog(c, dir, onCancel = { conflicts = null }) { choice ->
@@ -1730,9 +1741,10 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
 
 /** Big files and duplicates. Long-press selects (as in every list); the selection bar puts them into the Papierkorb with „Rückgängig“. */
 @Composable
-private fun StorageAnalysis(refresh: Int, selected: Set<File>, onToggle: (File) -> Unit, onShown: (List<File>) -> Unit, onFile: (File) -> Unit) {
+private fun StorageAnalysis(refresh: Int, selected: Set<File>, onToggle: (File) -> Unit, onShown: (List<File>) -> Unit, onFile: (File) -> Unit,
+                            startTab: Int = 0, onAccess: () -> Unit = {}) {
     val ctx = LocalContext.current
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember(startTab) { mutableStateOf(startTab) }
     val big by produceState<List<Pair<File, Long>>?>(null, refresh) { value = withContext(Dispatchers.IO) { FileOps.largest(ctx) } }
     val dups by produceState<List<List<File>>?>(null, refresh, tab) {
         if (tab == 1) value = withContext(Dispatchers.IO) { FileOps.duplicates(ctx) }
@@ -1740,11 +1752,14 @@ private fun StorageAnalysis(refresh: Int, selected: Set<File>, onToggle: (File) 
     val selecting = selected.isNotEmpty()
     fun tap(f: File) { if (selecting) onToggle(f) else onFile(f) }
     Column {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(tab == 0, { tab = 0 }, label = { Text("Große Dateien") })
             FilterChip(tab == 1, { tab = 1 }, label = { Text("Doppelte Dateien") })
+            // rules that tidy up while charging (Zusammenspiel 17A)
+            FilterChip(tab == 2, { tab = 2 }, label = { Text("Aufräum-Regeln") })
         }
-        if (tab == 0) {
+        if (tab == 2) TidyRules(onAccess)
+        else if (tab == 0) {
             val list = big
             if (list == null) Text("Suche große Dateien …", Modifier.padding(20.dp))
             else {

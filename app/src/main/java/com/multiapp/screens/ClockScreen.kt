@@ -196,6 +196,8 @@ fun ClockScreen(nav: Nav) {
             a.startsWith("tab:") -> tab = a.removePrefix("tab:").toIntOrNull()?.coerceIn(0, 4) ?: 0
             a == "newalarm" -> { tab = 0; newAlarm = true }
             a == "newtimer" -> { tab = 2; newTimer = true }
+            // app-icon shortcut „Timer“ (Zusammenspiel 10A): the length used last starts right away
+            a == "lasttimer" -> { tab = 2; val ms = ClockAlarms.startLastTimer(ctx); toast(ctx, "Timer ${Clock.fmtDuration(ms)} läuft") }
             a.startsWith("alarm:") -> { tab = 0; edit = Clock.alarm(a.removePrefix("alarm:").toLongOrNull() ?: 0) }
         }
     }
