@@ -128,8 +128,11 @@ object MoreWidgets {
         val v = Widgets.rv(ctx, R.layout.widget_tasks)
         val sel = WCfg.str(ctx, id, "list") ?: WTasks.MYDAY
         val hidden = AppLock.hidesAll(ctx)
-        val tk = if (hidden) emptyList() else WTasks.tasks(sel, WCfg.bool(ctx, id, "done", false))
-        val open = tk.count { !it.done }
+        val all = if (hidden) emptyList() else WTasks.tasks(sel, true)
+        // notes pick 4B: due time on the right, finished ones folded into one line at the bottom
+        val tk = all.filter { !it.done }
+        val doneToday = all.count { it.done }
+        val open = tk.size
         v.setTextViewText(R.id.title, WTasks.label(sel) + if (open > 0) " · $open" else "")
         val lines = listOf(R.id.t1, R.id.t2, R.id.t3, R.id.t4, R.id.t5, R.id.t6)
         val fit = Widgets.rowsThatFit(ctx, id, head = 60, row = 26, max = lines.size)
@@ -139,7 +142,7 @@ object MoreWidgets {
                 hidden && i == 0 -> { v.setTextViewText(lid, LOCKED); v.setViewVisibility(lid, View.VISIBLE); v.setOnClickPendingIntent(lid, Widgets.open(ctx, code(id, 1), "AUFGABEN")) }
                 t == null -> v.setViewVisibility(lid, View.GONE)
                 else -> {
-                    v.setTextViewText(lid, (if (t.done) "✓  " else if (t.important) "★  " else "○  ") + t.title)
+                    v.setTextViewText(lid, (if (t.done) "✓  " else if (t.important) "★  " else "○  ") + t.title + dueText(t))
                     v.setInt(lid, "setPaintFlags", if (t.done) Paint.STRIKE_THRU_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG else Paint.ANTI_ALIAS_FLAG)
                     v.setViewVisibility(lid, View.VISIBLE)
                     v.setOnClickPendingIntent(lid, bc(ctx, TasksWidget::class.java, TICK, id, t.id) { it.putExtra("task", t.id) })
@@ -147,11 +150,28 @@ object MoreWidgets {
             }
         }
         v.setViewVisibility(R.id.empty, if (tk.isEmpty() && !hidden) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.done_line, if (doneToday > 0) View.VISIBLE else View.GONE)
+        v.setTextViewText(R.id.done_line, "✓  $doneToday erledigt")
+        v.setOnClickPendingIntent(R.id.done_line, Widgets.open(ctx, code(id, 9), "AUFGABEN", WTasks.openAction(sel)))
         v.setOnClickPendingIntent(R.id.title, Widgets.open(ctx, code(id, 2), "AUFGABEN", WTasks.openAction(sel)))
         v.setOnClickPendingIntent(R.id.root, Widgets.open(ctx, code(id, 2), "AUFGABEN", WTasks.openAction(sel)))
         v.setOnClickPendingIntent(R.id.add, Widgets.open(ctx, code(id, 3), "AUFGABEN", WTasks.addAction(sel)))
-        return Widgets.styled(ctx, v, listOf(R.id.title to 15f) to 2, listOf(R.id.empty to 14f) to 1,
+        return Widgets.styled(ctx, v, listOf(R.id.title to 15f) to 2, listOf(R.id.empty to 14f, R.id.done_line to 13f) to 1,
             (lines.map { it to 15f } + (R.id.add to 20f)) to 0, chips = listOf(R.id.add))
+    }
+
+    /** „ · 18:00“ for a reminder today, „ · morgen“, „ · Fr.“ … */
+    private fun dueText(t: Task): String {
+        val today = LocalDate.now().toEpochDay()
+        val rem = t.reminder?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()) }
+        return when {
+            rem != null && rem.toLocalDate().toEpochDay() == today -> " · " + rem.format(timeFmt)
+            t.due == null -> ""
+            t.due < today -> " · überfällig"
+            t.due == today -> ""
+            t.due == today + 1 -> " · morgen"
+            else -> " · " + LocalDate.ofEpochDay(t.due).format(DateTimeFormatter.ofPattern("EEE", Locale.GERMANY))
+        }
     }
 
     /** Scrolling list with ticks and + (picked A). */
@@ -201,7 +221,7 @@ object MoreWidgets {
     }
 
     /** Events per day (an event over several days counts on each of them). */
-    private fun countByDay(ctx: Context, from: LocalDate, toExcl: LocalDate): Map<LocalDate, Int> {
+    internal fun countByDay(ctx: Context, from: LocalDate, toExcl: LocalDate): Map<LocalDate, Int> {
         if (AppLock.hidesAll(ctx)) return emptyMap()
         val evs = runCatching { CalendarRepo.events(ctx, from, toExcl) }.getOrDefault(emptyList())
         val out = HashMap<LocalDate, Int>()
@@ -569,6 +589,7 @@ private class WidgetRows(val ctx: Context, val kind: String, val id: Int) : Remo
     override fun getCount() = rows.size
     override fun getViewAt(position: Int): RemoteViews {
         val r = rows.getOrNull(position) ?: return Widgets.rv(ctx, R.layout.widget_row)
+        if (kind == "bmgrid") return Widgets.forWidget(id) { Widgets.gridCell(ctx, r, colors, scale) }
         val v = Widgets.forWidget(id) { Widgets.rv(ctx, if (r.head) R.layout.widget_row_head else R.layout.widget_row) }
         v.setTextViewText(R.id.row, r.text)
         v.setTextColor(R.id.row, if (r.head) colors[2] else if (r.done) colors[1] else colors[0])
@@ -578,7 +599,7 @@ private class WidgetRows(val ctx: Context, val kind: String, val id: Int) : Remo
         return v
     }
     override fun getLoadingView(): RemoteViews? = null
-    override fun getViewTypeCount() = 2
+    override fun getViewTypeCount() = 3
     override fun getItemId(position: Int) = position.toLong()
     override fun hasStableIds() = false
 }
@@ -587,7 +608,8 @@ private class WidgetRows(val ctx: Context, val kind: String, val id: Int) : Remo
 private fun AppWidgetProvider.async(ctx: Context, work: (Context) -> Unit) {
     val app = ctx.applicationContext
     val done = goAsync()
-    Thread { try { runCatching { work(app) } } finally { done.finish() } }.start()
+    // saved at once, before Android may close the app (notes pick 5A)
+    Thread { try { runCatching { work(app) }; runCatching { Store.flushSync() } } finally { done.finish() } }.start()
 }
 
 class TasksWidget : AppWidgetProvider() {

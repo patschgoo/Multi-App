@@ -45,8 +45,8 @@ object Widgets {
         pending = Runnable { io.execute { runCatching { updateAll(app) } } }.also { handler.postDelayed(it, 1500) }
     }
 
-    private val all: List<Class<*>> = listOf(TodayWidget::class.java, BookmarksWidget::class.java,
-        ClockWidget::class.java, com.multiapp.data.scan.ScanWidget::class.java) + MoreWidgets.classes
+    private val all: List<Class<*>> = listOf(TodayWidget::class.java, TodayWeekWidget::class.java, BookmarksWidget::class.java,
+        ClockWidget::class.java, com.multiapp.data.scan.ScanWidget::class.java) + MoreWidgets.classes + ExtraWidgets.classes
 
     fun updateAll(ctx: Context) {
         val m = AppWidgetManager.getInstance(ctx)
@@ -104,6 +104,12 @@ object Widgets {
     fun update(ctx: Context, m: AppWidgetManager, c: Class<*>, ids: IntArray) {
         Store.load(ctx)
         // widgets with their own settings per widget (features 1-5): one look per widget
+        if (c in ExtraWidgets.classes) {
+            ids.forEach { id -> runCatching { m.updateAppWidget(id, forWidget(id) { ExtraWidgets.views(ctx, c, id) }) } }
+            @Suppress("DEPRECATION")
+            runCatching { m.notifyAppWidgetViewDataChanged(ids, R.id.list) }
+            return
+        }
         if (c in MoreWidgets.classes) {
             ids.forEach { id -> runCatching { m.updateAppWidget(id, MoreWidgets.views(ctx, c, id)) } }
             MoreWidgets.dataChanged(m, c, ids)
@@ -114,15 +120,16 @@ object Widgets {
             runCatching {
                 m.updateAppWidget(id, forWidget(id) {
                     when (c) {
-                        TodayWidget::class.java -> today(ctx, id)
+                        TodayWidget::class.java -> today(ctx, id, TodayWidget::class.java)
+                        TodayWeekWidget::class.java -> today(ctx, id, TodayWeekWidget::class.java)
                         ClockWidget::class.java -> ClockWidget.views(ctx, id)
-                        com.multiapp.data.scan.ScanWidget::class.java -> com.multiapp.data.scan.ScanShortcuts.views(ctx)
+                        com.multiapp.data.scan.ScanWidget::class.java -> com.multiapp.data.scan.ScanShortcuts.views(ctx, id)
                         else -> bookmarks(ctx, id)
                     }
                 })
             }
         }
-        if (c == TodayWidget::class.java || c == BookmarksWidget::class.java) {
+        if (c == TodayWidget::class.java || c == TodayWeekWidget::class.java || c == BookmarksWidget::class.java) {
             @Suppress("DEPRECATION")
             runCatching { m.notifyAppWidgetViewDataChanged(ids, R.id.list); m.notifyAppWidgetViewDataChanged(ids, R.id.list2) }
         }
@@ -136,18 +143,20 @@ object Widgets {
     }
 
     /**
-     * Heute in three sizes (5B): small = the next appointment, medium = one scrolling list (appointments, then tasks),
-     * large and wide = appointments and tasks side by side, each list scrolling.
+     * Heute in three sizes (5B): small = the next appointment, medium = appointments over tasks, large and wide = side
+     * by side; each list scrolls. Pick 6A: an appointment opens itself, tasks are ticked right here, calendar colours,
+     * birthdays and the countdown show, an empty part is hidden. „Heute + Woche“ (notes pick 2A) adds a week strip.
      */
-    private fun today(ctx: Context, id: Int): RemoteViews {
+    private fun today(ctx: Context, id: Int, cls: Class<*>): RemoteViews {
         val today = LocalDate.now()
         val hidden = AppLock.hidesAll(ctx)
         val evs = if (hidden) emptyList() else runCatching { CalendarRepo.events(ctx, today, today.plusDays(1)) }.getOrDefault(emptyList())
         val now = System.currentTimeMillis()
         nextEdge = evs.filter { !it.allDay }.flatMap { listOf(it.begin, it.end) }.filter { it > now }.minOrNull() ?: Long.MAX_VALUE
         val date = today.format(dayFmt).replaceFirstChar { it.uppercase() }
+        val week = cls == TodayWeekWidget::class.java
         val (w, h) = sizeDp(ctx, id)
-        if (h < 100 || w < 150) {
+        if (h < (if (week) 150 else 100) || w < 150) {
             val v = rv(ctx, R.layout.widget_today_small)
             v.setTextViewText(R.id.date, date)
             val next = evs.filter { it.allDay || it.end > now }.sortedWith(compareBy({ !it.allDay }, { it.begin })).firstOrNull()
@@ -157,6 +166,7 @@ object Widgets {
                 next != null -> {
                     v.setTextViewText(R.id.`when`, if (next.allDay) "Ganztägig" else Instant.ofEpochMilli(next.begin).atZone(ZoneId.systemDefault()).format(timeFmt))
                     v.setTextViewText(R.id.what, next.title)
+                    v.setOnClickPendingIntent(R.id.what, open(ctx, 0x2000 + (id and 0xFFF), "KALENDER", "event:${next.id}:${next.begin}"))
                 }
                 task != null -> { v.setTextViewText(R.id.`when`, "Aufgabe"); v.setTextViewText(R.id.what, "○  " + task.title) }
                 else -> { v.setTextViewText(R.id.`when`, "Frei"); v.setTextViewText(R.id.what, "Keine Termine und Aufgaben") }
@@ -164,39 +174,57 @@ object Widgets {
             v.setOnClickPendingIntent(R.id.root, open(ctx, 1))
             return styled(ctx, v, listOf(R.id.`when` to 17f) to 2, listOf(R.id.date to 12f) to 1, listOf(R.id.what to 14f) to 0)
         }
-        if (w >= 290 && h >= 170) {
-            val v = rv(ctx, R.layout.widget_today_wide)
-            v.setTextViewText(R.id.title, date)
-            listAdapter(ctx, v, R.id.list, R.id.empty, "today_ev", id)
-            listAdapter(ctx, v, R.id.list2, R.id.empty2, "today_tk", id)
-            v.setTextViewText(R.id.empty, if (hidden) LOCKED else "Keine Termine")
-            v.setTextViewText(R.id.empty2, if (hidden) LOCKED else "Keine Aufgaben")
-            v.setPendingIntentTemplate(R.id.list, openTemplate(ctx, id, 1))
-            v.setPendingIntentTemplate(R.id.list2, openTemplate(ctx, id, 2))
-            v.setOnClickPendingIntent(R.id.title, open(ctx, 1))
-            v.setOnClickPendingIntent(R.id.root, open(ctx, 1))
-            v.setOnClickPendingIntent(R.id.empty, open(ctx, 1))
-            v.setOnClickPendingIntent(R.id.empty2, open(ctx, 1))
-            return styled(ctx, v, listOf(R.id.title to 15f) to 2, listOf(R.id.ev_head to 12f, R.id.tk_head to 12f, R.id.empty to 14f, R.id.empty2 to 14f) to 1)
-        }
-        val v = rv(ctx, R.layout.widget_list)
+        val v = rv(ctx, if (w >= 290 && h >= 170) R.layout.widget_today_wide else R.layout.widget_today_list2)
         v.setTextViewText(R.id.title, date)
-        v.setViewVisibility(R.id.add, View.GONE)
-        listAdapter(ctx, v, R.id.list, R.id.empty, "today", id)
-        v.setTextViewText(R.id.empty, if (hidden) LOCKED else "Keine Termine und Aufgaben")
+        val evRows = if (hidden) 0 else extraRows(ctx, "today_ev", id).size
+        val tkRows = if (hidden) 0 else extraRows(ctx, "today_tk", id).size
+        listAdapter(ctx, v, R.id.list, R.id.empty, "today_ev", id)
+        listAdapter(ctx, v, R.id.list2, R.id.empty2, "today_tk", id)
+        v.setTextViewText(R.id.empty, if (hidden) LOCKED else if (tkRows == 0) "Keine Termine und Aufgaben" else "Keine Termine")
+        v.setTextViewText(R.id.empty2, "Keine Aufgaben")
+        // an empty part is hidden; with nothing at all one line says so
+        v.setViewVisibility(R.id.ev_box, if (evRows == 0 && tkRows > 0) View.GONE else View.VISIBLE)
+        v.setViewVisibility(R.id.tk_box, if (tkRows == 0) View.GONE else View.VISIBLE)
         v.setPendingIntentTemplate(R.id.list, openTemplate(ctx, id, 1))
+        v.setPendingIntentTemplate(R.id.list2, tickTemplate(ctx, cls, id))
+        if (week) weekStrip(ctx, v, id) else v.setViewVisibility(R.id.strip, View.GONE)
         v.setOnClickPendingIntent(R.id.title, open(ctx, 1))
-        v.setOnClickPendingIntent(R.id.empty, open(ctx, 1))
         v.setOnClickPendingIntent(R.id.root, open(ctx, 1))
-        return styled(ctx, v, listOf(R.id.title to 15f) to 2, listOf(R.id.empty to 14f) to 1)
+        v.setOnClickPendingIntent(R.id.ev_head, open(ctx, 0x2400 + (id and 0xFFF), "KALENDER"))
+        v.setOnClickPendingIntent(R.id.tk_head, open(ctx, 0x2800 + (id and 0xFFF), "AUFGABEN"))
+        v.setOnClickPendingIntent(R.id.empty, open(ctx, 1))
+        return styled(ctx, v, listOf(R.id.title to 15f) to 2, listOf(R.id.ev_head to 12f, R.id.tk_head to 12f, R.id.empty to 14f, R.id.empty2 to 14f) to 1)
     }
 
-    /** Lesezeichen as a scrolling list (5B). */
+    /** „Heute + Woche“: Mo–So with the number of appointments; a tap opens the day. */
+    private fun weekStrip(ctx: Context, v: RemoteViews, id: Int) {
+        val p = pal(ctx)
+        val today = LocalDate.now()
+        val mon = today.minusDays((today.dayOfWeek.value - 1).toLong())
+        val counts = if (AppLock.hidesAll(ctx)) emptyMap() else MoreWidgets.countByDay(ctx, mon, mon.plusDays(7))
+        val names = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+        v.setViewVisibility(R.id.strip, View.VISIBLE)
+        v.removeAllViews(R.id.strip)
+        for (k in 0 until 7) {
+            val d = mon.plusDays(k.toLong())
+            val c = rv(ctx, R.layout.widget_cell)
+            val n = counts[d] ?: 0
+            c.setTextViewText(R.id.cell, "${names[k]}\n${d.dayOfMonth}\n" + (if (n > 3) "•••" else if (n > 0) "•".repeat(n) else " "))
+            c.setTextColor(R.id.cell, if (d == today) p.text[2] else if (d.isBefore(today)) p.text[1] else p.text[0])
+            c.setTextViewTextSize(R.id.cell, android.util.TypedValue.COMPLEX_UNIT_SP, 12f * textScale(ctx))
+            if (d == today) chip(c, R.id.cell, p)
+            c.setOnClickPendingIntent(R.id.cell, open(ctx, 0x3000 + (id and 0x3FF) * 8 + k, "KALENDER", "day:${d.toEpochDay()}"))
+            v.addView(R.id.strip, c)
+        }
+    }
+
+    /** Lesezeichen (pick 8A + note): folder symbols (default) or text lines, the folders chosen per widget; scrolls. */
     private fun bookmarks(ctx: Context, id: Int): RemoteViews {
-        val v = rv(ctx, R.layout.widget_list)
+        val grid = WCfg.int(ctx, id, "bmlook", 0) == 0
+        val v = rv(ctx, if (grid) R.layout.widget_grid else R.layout.widget_list)
         v.setTextViewText(R.id.title, "Lesezeichen")
-        v.setViewVisibility(R.id.add, View.GONE)
-        listAdapter(ctx, v, R.id.list, R.id.empty, "bookmarks", id)
+        if (!grid) v.setViewVisibility(R.id.add, View.GONE)
+        listAdapter(ctx, v, R.id.list, R.id.empty, if (grid) "bmgrid" else "bookmarks", id)
         v.setTextViewText(R.id.empty, if (AppLock.hidesAll(ctx)) LOCKED else "Ordner in Dateien mit ☆ als Lesezeichen merken")
         v.setPendingIntentTemplate(R.id.list, openTemplate(ctx, id, 1))
         v.setOnClickPendingIntent(R.id.title, open(ctx, 19, "DATEIEN"))
@@ -205,7 +233,24 @@ object Widgets {
         return styled(ctx, v, listOf(R.id.title to 15f) to 2, listOf(R.id.empty to 14f) to 1)
     }
 
-    private fun listAdapter(ctx: Context, v: RemoteViews, list: Int, empty: Int, kind: String, widget: Int) {
+    /** The bookmarks one widget shows: all, or the ones chosen in its setup. */
+    fun bookmarksFor(ctx: Context, id: Int): List<String> {
+        val all = Store.prefs.bookmarks.filterNot { it.startsWith("net:") }
+        val chosen = WCfg.str(ctx, id, "bm")?.split('\n')?.filter { it.isNotBlank() } ?: return all
+        return all.filter { it in chosen }
+    }
+
+    /** One folder of the Lesezeichen grid. */
+    internal fun gridCell(ctx: Context, r: MoreWidgets.Row, text: IntArray, scale: Float): RemoteViews {
+        val c = rv(ctx, R.layout.widget_bm_cell)
+        c.setTextViewText(R.id.row, r.text)
+        c.setTextColor(R.id.row, text[0])
+        c.setTextViewTextSize(R.id.row, android.util.TypedValue.COMPLEX_UNIT_SP, 12f * scale)
+        r.fill?.let { c.setOnClickFillInIntent(R.id.cell_box, it) }
+        return c
+    }
+
+    internal fun listAdapter(ctx: Context, v: RemoteViews, list: Int, empty: Int, kind: String, widget: Int) {
         val svc = Intent(ctx, WidgetListService::class.java).setData(android.net.Uri.parse("multiapp://w/list/$kind/$widget"))
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget)
         @Suppress("DEPRECATION")
@@ -213,40 +258,76 @@ object Widgets {
         v.setEmptyView(list, empty)
     }
 
-    /** Rows of Heute and Lesezeichen open the app; each row adds where to („open“ and „action“). */
-    private fun openTemplate(ctx: Context, widget: Int, k: Int): PendingIntent {
+    /** Rows that open the app; each row adds where to („open“ and „action“). */
+    internal fun openTemplate(ctx: Context, widget: Int, k: Int): PendingIntent {
         val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .setData(android.net.Uri.parse("multiapp://w/open/$widget/$k"))
         OwnIntents.sign(ctx, i)
         return PendingIntent.getActivity(ctx, 0x30000 + (widget and 0x3FFF) * 4 + k, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
     }
 
+    /** Task rows of Heute: a tap ticks the task (each row adds its „task“). */
+    private fun tickTemplate(ctx: Context, cls: Class<*>, widget: Int): PendingIntent {
+        val i = Intent(ctx, cls).setAction(MoreWidgets.TICK).setData(android.net.Uri.parse("multiapp://w/tick/$widget"))
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget)
+        return PendingIntent.getBroadcast(ctx, 0x38000 + (widget and 0x3FFF), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+    }
+
+    /** A task was ticked on Heute: saved at once (notes pick 5A), then every widget that shows tasks follows. */
+    fun onTick(r: AppWidgetProvider, ctx: Context, intent: Intent) {
+        val task = intent.getLongExtra("task", 0L)
+        val app = ctx.applicationContext
+        val done = r.goAsync()
+        io.execute {
+            try {
+                runCatching {
+                    if (!AppLock.hidesAll(app)) MoreWidgets.tickTask(app, task)
+                    Store.flushSync()
+                    val m = AppWidgetManager.getInstance(app)
+                    (listOf(TodayWidget::class.java, TodayWeekWidget::class.java) + MoreWidgets.classes.take(2)).forEach { c ->
+                        val ids = m.getAppWidgetIds(ComponentName(app, c))
+                        if (ids.isNotEmpty()) update(app, m, c, ids)
+                    }
+                }
+            } finally { done.finish() }
+        }
+    }
+
     /** Rows of the scrolling lists that belong to these widgets (Heute, Lesezeichen). */
     fun extraRows(ctx: Context, kind: String, id: Int): List<MoreWidgets.Row> {
+        if (kind == "notes") return ExtraWidgets.noteRows(ctx)
         if (AppLock.hidesAll(ctx)) return emptyList()
         val today = LocalDate.now()
         val zone = ZoneId.systemDefault()
-        fun evRows(): List<MoreWidgets.Row> {
-            val evs = runCatching { CalendarRepo.events(ctx, today, today.plusDays(1)) }.getOrDefault(emptyList())
-                .sortedWith(compareBy({ !it.allDay }, { it.begin }))
-            return evs.map { e ->
-                val t = if (e.allDay) "Ganztägig" else Instant.ofEpochMilli(e.begin).atZone(zone).format(timeFmt)
-                MoreWidgets.Row("$t  ${e.title}", fill = Intent().putExtra("open", "KALENDER").putExtra("action", "day:${today.toEpochDay()}"))
-            }
-        }
-        fun tkRows() = todayTasks().map { t ->
-            MoreWidgets.Row((if (t.important) "★  " else "○  ") + t.title, fill = Intent().putExtra("open", "AUFGABEN"))
-        }
         return when (kind) {
-            "today_ev" -> evRows()
-            "today_tk" -> tkRows()
-            "today" -> {
-                val e = evRows(); val t = tkRows()
-                (if (e.isEmpty()) emptyList() else listOf(MoreWidgets.Row("TERMINE", head = true, fill = Intent().putExtra("open", "KALENDER"))) + e) +
-                    (if (t.isEmpty()) emptyList() else listOf(MoreWidgets.Row("AUFGABEN FÜR HEUTE", head = true, fill = Intent().putExtra("open", "AUFGABEN"))) + t)
+            "today_ev" -> {
+                val now = System.currentTimeMillis()
+                val evs = runCatching { CalendarRepo.events(ctx, today, today.plusDays(1)) }.getOrDefault(emptyList())
+                    .sortedWith(compareBy({ !it.allDay }, { it.begin }))
+                val rows = evs.map { e ->
+                    val t = if (e.allDay) "Ganztägig" else Instant.ofEpochMilli(e.begin).atZone(zone).format(timeFmt)
+                    val s = android.text.SpannableStringBuilder()
+                    s.append("▍ ", android.text.style.ForegroundColorSpan(e.color or (0xFF shl 24)), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    s.append("$t  ${e.title}")
+                    MoreWidgets.Row(s, fill = Intent().putExtra("open", "KALENDER").putExtra("action", "event:${e.id}:${e.begin}"),
+                        done = !e.allDay && e.end < now)
+                }
+                // the start page's countdown (next trip, holiday …) at the end
+                val cd = runCatching { Countdown.items(ctx, Store.settings.countdownIds, 1) }.getOrDefault(emptyList()).firstOrNull()
+                    ?.takeIf { it.days in 1..60 }
+                rows + listOfNotNull(cd?.let {
+                    MoreWidgets.Row("⏳  ${it.ev.title} · ${it.label}", fill = Intent().putExtra("open", "KALENDER").putExtra("action", "event:${it.ev.id}:${it.ev.begin}"))
+                })
             }
-            "bookmarks" -> Store.prefs.bookmarks.filterNot { it.startsWith("net:") }.map { path ->
-                MoreWidgets.Row("📁  " + bookmarkName(path), fill = Intent().putExtra("open", "DATEIEN").putExtra("action", "dir:$path"))
+            "today_tk" -> {
+                val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
+                val open = todayTasks().map { t -> MoreWidgets.Row((if (t.important) "★  " else "○  ") + t.title, fill = Intent().putExtra("task", t.id)) }
+                val doneToday = Store.tasks.filter { it.done && (it.doneAt ?: 0L) >= start && (it.inMyDay || it.due == today.toEpochDay()) }
+                    .map { t -> MoreWidgets.Row("✓  " + t.title, fill = Intent().putExtra("task", t.id), done = true) }
+                open + doneToday
+            }
+            "bookmarks", "bmgrid" -> bookmarksFor(ctx, id).map { path ->
+                MoreWidgets.Row((if (kind == "bookmarks") "📁  " else "") + bookmarkName(path), fill = Intent().putExtra("open", "DATEIEN").putExtra("action", "dir:$path"))
             }
             else -> emptyList()
         }
@@ -279,10 +360,10 @@ object Widgets {
      * How one widget looks. [style]: 0 Fläche, 1 Glas, 2 Ohne Hintergrund, 3 Kontur, 4 Farben vom Hintergrundbild.
      * [colors]: 0 the app's colours, 1 classic blue. [theme]: 0 like the app (or phone), 1 light, 2 dark.
      */
-    data class WLook(val style: Int, val alpha: Float, val colors: Int, val theme: Int, val text: Float)
+    data class WLook(val style: Int, val alpha: Float, val colors: Int, val theme: Int, val text: Float, val corner: Int = -1)
 
     /** Einstellungen › Widgets: the look of every widget that has no look of its own. */
-    fun defaultLook(): WLook = Store.look.let { WLook(it.wStyle, it.wAlpha, it.wColors, it.wTheme, it.wText) }
+    fun defaultLook(): WLook = Store.look.let { WLook(it.wStyle, it.wAlpha, it.wColors, it.wTheme, it.wText, it.wCorner) }
 
     fun hasOwnLook(ctx: Context, id: Int) = WCfg.int(ctx, id, "w.st", -1) >= 0
 
@@ -290,13 +371,15 @@ object Widgets {
         val d = defaultLook()
         if (id <= 0 || !hasOwnLook(ctx, id)) return d
         return WLook(WCfg.int(ctx, id, "w.st", d.style), WCfg.int(ctx, id, "w.al", (d.alpha * 100).toInt()) / 100f,
-            WCfg.int(ctx, id, "w.co", d.colors), WCfg.int(ctx, id, "w.th", d.theme), WCfg.int(ctx, id, "w.tx", Math.round(d.text * 100)) / 100f)
+            WCfg.int(ctx, id, "w.co", d.colors), WCfg.int(ctx, id, "w.th", d.theme), WCfg.int(ctx, id, "w.tx", Math.round(d.text * 100)) / 100f,
+            WCfg.int(ctx, id, "w.cr", d.corner))
     }
 
     /** null = the widget follows Einstellungen › Widgets again. */
     fun saveLook(ctx: Context, id: Int, l: WLook?) {
         WCfg.put(ctx, id, "w.st", l?.style); WCfg.put(ctx, id, "w.al", l?.let { (it.alpha * 100).toInt() })
         WCfg.put(ctx, id, "w.co", l?.colors); WCfg.put(ctx, id, "w.th", l?.theme); WCfg.put(ctx, id, "w.tx", l?.let { Math.round(it.text * 100) })
+        WCfg.put(ctx, id, "w.cr", l?.corner)
     }
 
     internal fun look(ctx: Context): WLook = trial.get() ?: cur.get()?.let { lookOf(ctx, it) } ?: defaultLook()
@@ -361,8 +444,9 @@ object Widgets {
         return Pal(dark, colors, bg, chip, (a * 255).toInt(), style)
     }
 
-    /** The corners follow Einstellungen › Aussehen › Ecken (pick 4A). */
-    private fun cornerIndex(): Int = when (Store.look.corners) { in 0..3 -> 0; in 4..11 -> 1; in 12..19 -> 2; in 20..27 -> 3; else -> 4 }
+    /** Corners (pick 4A + note): like Einstellungen › Aussehen › Ecken, or Eckig / Leicht / Rund for this widget. */
+    private fun cornerIndex(ctx: Context): Int = look(ctx).corner.takeIf { it in 0..4 }
+        ?: when (Store.look.corners) { in 0..3 -> 0; in 4..11 -> 1; in 12..19 -> 2; in 20..27 -> 3; else -> 4 }
     private val bgFill = intArrayOf(R.drawable.widget_bg_r0, R.drawable.widget_bg_r8, R.drawable.widget_bg_r16, R.drawable.widget_bg_r24, R.drawable.widget_bg_r32)
     private val bgLine = intArrayOf(R.drawable.widget_line_r0, R.drawable.widget_line_r8, R.drawable.widget_line_r16, R.drawable.widget_line_r24, R.drawable.widget_line_r32)
 
@@ -385,7 +469,7 @@ object Widgets {
     internal fun styled(ctx: Context, v: RemoteViews, vararg groups: Pair<List<Pair<Int, Float>>, Int>, chips: List<Int> = emptyList()): RemoteViews {
         val p = pal(ctx)
         val scale = textScale(ctx)
-        val r = cornerIndex()
+        val r = cornerIndex(ctx)
         if (Build.VERSION.SDK_INT >= 31) {
             when (p.style) {
                 2 -> { v.setInt(R.id.root, "setBackgroundResource", 0) }
@@ -399,11 +483,11 @@ object Widgets {
                 }
             }
         } else {
-            // Android 10/11: no tinting; light or dark to match the text colours
+            // Android 10/11 (notes pick 6A): no tinting there, so ready-made light or dark backgrounds in Deckkraft steps
             v.setInt(R.id.root, "setBackgroundResource", when (p.style) {
                 2 -> 0
                 3 -> bgLine[r]
-                else -> if (p.dark) R.drawable.widget_bg_dark else R.drawable.widget_bg_light
+                else -> WidgetVariants.old(p.dark, Math.round(p.alpha / 255f * 5f), r)
             })
         }
         chips.forEach { id -> chip(v, id, p) }
@@ -426,7 +510,10 @@ object Widgets {
             MonthWidget::class.java to R.layout.widget_prev_month, WeekWidget::class.java to R.layout.widget_prev_week,
             HabitWidget::class.java to R.layout.widget_prev_habits, MusicWidget::class.java to R.layout.widget_prev_music,
             ClockWidget::class.java to R.layout.widget_prev_clock, com.multiapp.data.scan.ScanWidget::class.java to R.layout.widget_prev_scan,
-            BookmarksWidget::class.java to R.layout.widget_prev_bookmarks)
+            BookmarksWidget::class.java to R.layout.widget_prev_bookmarks, TodayWeekWidget::class.java to R.layout.widget_prev_todayweek,
+            CountdownWidget::class.java to R.layout.widget_prev_countdown, TimerWidget::class.java to R.layout.widget_prev_timer,
+            PhotoWidget::class.java to R.layout.widget_prev_photo, LaunchWidget::class.java to R.layout.widget_prev_launch,
+            NoteListWidget::class.java to R.layout.widget_prev_notelist)
     }
 
     /** An example widget in a look (for the widget list and the setup screen's preview). */
@@ -471,11 +558,32 @@ object Widgets {
 
 class TodayWidget : AppWidgetProvider() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action == Widgets.REFRESH) Widgets.onRefresh(this, ctx) else super.onReceive(ctx, intent)
+        when (intent.action) {
+            Widgets.REFRESH -> Widgets.onRefresh(this, ctx)
+            MoreWidgets.TICK -> Widgets.onTick(this, ctx, intent)
+            else -> super.onReceive(ctx, intent)
+        }
     }
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, TodayWidget::class.java, ids)
+    override fun onAppWidgetOptionsChanged(ctx: Context, m: AppWidgetManager, id: Int, o: android.os.Bundle) =
+        Widgets.updateAsync(this, ctx, m, TodayWidget::class.java, intArrayOf(id))
+    override fun onDeleted(ctx: Context, ids: IntArray) = WCfg.forget(ctx, ids)
+}
+
+/** „Heute + Woche“ (notes pick 2A): Heute with a week strip on top. */
+class TodayWeekWidget : AppWidgetProvider() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action == MoreWidgets.TICK) Widgets.onTick(this, ctx, intent) else super.onReceive(ctx, intent)
+    }
+    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, TodayWeekWidget::class.java, ids)
+    override fun onAppWidgetOptionsChanged(ctx: Context, m: AppWidgetManager, id: Int, o: android.os.Bundle) =
+        Widgets.updateAsync(this, ctx, m, TodayWeekWidget::class.java, intArrayOf(id))
+    override fun onDeleted(ctx: Context, ids: IntArray) = WCfg.forget(ctx, ids)
 }
 
 class BookmarksWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = Widgets.updateAsync(this, ctx, m, BookmarksWidget::class.java, ids)
+    override fun onAppWidgetOptionsChanged(ctx: Context, m: AppWidgetManager, id: Int, o: android.os.Bundle) =
+        Widgets.updateAsync(this, ctx, m, BookmarksWidget::class.java, intArrayOf(id))
+    override fun onDeleted(ctx: Context, ids: IntArray) = WCfg.forget(ctx, ids)
 }

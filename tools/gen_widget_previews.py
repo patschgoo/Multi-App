@@ -26,6 +26,12 @@ PREVIEWS = {
     "clock": [("big", "10:18"), ("s", "Montag, 21. Dezember   ⏰ Di 06:30"), ("pair", "New York", "Mo 05:18"), ("pair", "Tokio", "Mo 18:18")],
     "scan": [("chips_fill", ["Scannen", "Text", "Letzter"])],
     "bookmarks": [("t", "Lesezeichen"), ("p", "📁  Download"), ("p", "📁  Documents"), ("p", "📁  Pictures/Urlaub")],
+    "todayweek": [("week", None), ("s", "Termine"), ("p", "09:30  Zahnarzt"), ("s", "Aufgaben für heute"), ("p", "○  Geschenk kaufen")],
+    "countdown": [("s", "🎄 Weihnachten"), ("big", "3"), ("p", "Tage · Do., 24. Dez.")],
+    "timer": [("th", "⏱ Timer", "Stoppuhr ▶"), ("chips", ["1 min", "5 min", "10 min", "15 min"])],
+    "photo": [("center", "🖼", "Ein Foto am Tag aus deinem Album")],
+    "launch": [("chips_fill", ["📝", "✅", "📄", "▦", "🧮"])],
+    "notelist": [("th", "Notizen", "+"), ("p", "Einkaufsliste · Milch, Brot"), ("p", "WLAN Gäste"), ("p", "Ideen Geburtstag")],
 }
 
 

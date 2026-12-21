@@ -272,6 +272,8 @@ fun GalleryScreen(
         // from Dateien › Speicheranalyse (features 18) and from the Heute card's „Vor 1 Jahr“ (16A)
         if (a == "similar") view = "similar"
         if (a?.startsWith("memory:") == true) memOpen = a.removePrefix("memory:").toIntOrNull()
+        // from the Fotorahmen widget (pick 9C): its album
+        if (a?.startsWith("album:") == true) view = a
         if (!allowed) perm.launch(Gallery.permissions())
     }
     // New photos from the camera: load again whenever the app comes back

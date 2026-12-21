@@ -340,7 +340,7 @@ fun WidgetLookSection() {
     val ctx = LocalContext.current
     val l = Store.look
     fun set(n: Look) { setLook(n); com.multiapp.data.Widgets.requestUpdate(ctx); com.multiapp.data.Widgets.publishPreviews(ctx) }
-    val wl = com.multiapp.data.Widgets.WLook(l.wStyle, l.wAlpha, l.wColors, l.wTheme, l.wText)
+    val wl = com.multiapp.data.Widgets.WLook(l.wStyle, l.wAlpha, l.wColors, l.wTheme, l.wText, l.wCorner)
     Box(Modifier.fillMaxWidth().clip(rs(18)).background(Brush.linearGradient(listOf(Color(0xFF8FB4DC), Color(0xFFE3CF98), Color(0xFF4C6B52)))).padding(14.dp)) {
         androidx.compose.ui.viewinterop.AndroidView(
             factory = { android.widget.FrameLayout(it) },
@@ -364,6 +364,11 @@ fun WidgetLookSection() {
         ChoiceRow(listOf(if (l.wColors == 0) "Wie App" else "Wie Handy", "Hell", "Dunkel"), l.wTheme) { set(l.copy(wTheme = it)) }
     }
     LookSlider("Textgröße", l.wText, .8f..1.4f, "${(l.wText * 100).toInt()} %", steps = 5) { set(Store.look.copy(wText = (it * 10).toInt() / 10f)) }
+    // corners (notes pick 1A): like the app's Ecken, or square / a little round / round
+    Text("Ecken", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    ChoiceRow(listOf("Wie die App", "Eckig", "Leicht", "Rund"), listOf(-1, 0, 2, 4).indexOf(l.wCorner).coerceAtLeast(0)) {
+        set(Store.look.copy(wCorner = listOf(-1, 0, 2, 4)[it]))
+    }
     Text("Gilt für alle Widgets ohne eigenes Aussehen. Ein Widget einzeln ändern: auf dem Startbildschirm gedrückt halten › Einstellungen.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
 }

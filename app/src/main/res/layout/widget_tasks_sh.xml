@@ -28,6 +28,8 @@
     <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/t6" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="@color/w_fg" android:textSize="15sp" android:maxLines="1" android:ellipsize="end"
         android:paddingTop="3dp" android:visibility="gone" />
+    <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/done_line" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_sub" android:textSize="13sp" android:paddingTop="4dp" android:maxLines="1" android:visibility="gone" />
     <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="@color/w_sub" android:textSize="14sp" android:paddingTop="6dp" android:text="Alles erledigt" android:visibility="gone" />
 </LinearLayout>
