@@ -64,7 +64,6 @@ class WidgetSetupActivity : ComponentActivity() {
         if (info == null || info.provider.packageName != packageName) { finish(); return }
         Store.load(this)
         val cls = info.provider.className
-        when (cls) {
         val c = runCatching { Class.forName(cls) }.getOrNull()
         if (c == null) { finish(); return }
         setContent {

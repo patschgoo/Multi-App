@@ -369,6 +369,20 @@ fun WidgetLookSection() {
 }
 
 
+/** Einstellungen › Aussehen: Listen-Stil (Flach / Karten) and the colour of notifications. */
+@Composable
+fun ListAndNotifLook() {
+    val l = Store.look
+    Label("Listen-Stil")
+    ChoiceRow(listOf("Flach", "Karten"), l.listStyle) { setLook(Store.look.copy(listStyle = it)) }
+    Text(if (l.listStyle == 0) "Zeilen über die ganze Breite mit dünnen Linien dazwischen" else "Aufgaben, Termine, Wecker und Gewohnheiten als Karten mit Abstand",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Label("Farbe der Benachrichtigungen")
+    ChoiceRow(listOf("Bereichsfarbe", "Akzentfarbe"), l.notifColor) { setLook(Store.look.copy(notifColor = it)) }
+    Text(if (l.notifColor == 0) "Uhr blau, Aufgaben grün, Musik lila, Dateien orange …" else "Alle Benachrichtigungen in deiner Akzentfarbe",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 /** Einstellungen › Bedienung: animations, vibration, swiping between areas, confetti. */
 @Composable
 fun FeelSection() {
