@@ -64,6 +64,7 @@ data class TaskView(val name: String, val kind: String, val value: String = "") 
  */
 object TaskMore {
     const val FILE = "tasks_more.json"
+    val DEFAULT_SNOOZE = listOf("m15", "m60", "t540")
     private var loaded = false
 
     var views by mutableStateOf<List<TaskView>>(emptyList())
@@ -78,7 +79,6 @@ object TaskMore {
     var tagChips by mutableStateOf(true)
         private set
 
-    val DEFAULT_SNOOZE = listOf("m15", "m60", "t540")
     /** what can be picked for a snooze button */
     val SNOOZE_CHOICES = listOf("m5", "m10", "m15", "m30", "m60", "m120", "m180", "t420", "t480", "t540", "t600", "t720")
 
