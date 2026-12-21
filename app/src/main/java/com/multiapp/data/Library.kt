@@ -1,5 +1,7 @@
 package com.multiapp.data
 
+import com.multiapp.ui.anz
+
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
@@ -326,7 +328,7 @@ object Library {
     /** Text for the optional start tile. */
     fun tileText(): String {
         val s = series.map { it to stats(it) }.filter { it.second.started && !it.second.done }.maxByOrNull { it.second.lastRead }
-            ?: return if (series.isEmpty()) "Bücher und Comics" else "${series.size} Serien und Bücher"
+            ?: return if (series.isEmpty()) "Bücher und Comics" else "${anz(series.size, "Serie")} und Bücher"
         val n = series.sumOf { x -> stats(x).let { if (it.started) it.newCount else 0 } }
         val next = s.second.next?.name?.substringBefore(" · ")?.replace("Kapitel", "Kap.") ?: s.first.title
         return next + if (n > 0) " · $n neue Kapitel" else ""

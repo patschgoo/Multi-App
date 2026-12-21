@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -83,7 +85,7 @@ fun AttachmentList(key: String?, pending: List<Uri> = emptyList(), onPending: (L
         if (key == null) onPending(pending + uris)
         else scope.launch {
             val bad = withContext(Dispatchers.IO) { uris.count { Attachments.add(ctx, key, it) == null } }
-            if (bad > 0) toast(ctx, if (bad == 1) "Eine Datei konnte nicht gelesen werden" else "$bad Dateien konnten nicht gelesen werden")
+            if (bad > 0) toast(ctx, if (bad == 1) "Eine Datei konnte nicht gelesen werden" else "${anz(bad, "Datei")} konnten nicht gelesen werden")
         }
     }
     Column {

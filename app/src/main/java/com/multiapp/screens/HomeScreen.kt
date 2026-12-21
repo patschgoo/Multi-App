@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import com.multiapp.ui.choice
 import com.multiapp.ui.symbol
 import com.multiapp.ui.tint
@@ -682,7 +684,7 @@ private fun liveTwo(m: Mod, events: List<Ev>): List<TileLine> = when (m) {
     )
     Mod.RECHNER -> Store.calcHistory.takeLast(2).reversed().map { TileLine(Icons.Rounded.History, it) }
     Mod.TRESOR -> listOf(TileLine(Icons.Rounded.Lock, if (com.multiapp.data.Safe.open) "Offen" else "Gesperrt")) +
-        (if (com.multiapp.data.Safe.open) listOf(TileLine(Icons.Rounded.Folder, "${com.multiapp.data.Safe.items.count { !it.inBin }} Dateien")) else emptyList())
+        (if (com.multiapp.data.Safe.open) listOf(TileLine(Icons.Rounded.Folder, anz(com.multiapp.data.Safe.items.count { !it.inBin }, "Datei"))) else emptyList())
     Mod.MUSIK -> com.multiapp.data.Music.current?.let { f ->
         val t = com.multiapp.data.AudioLib.tracks.firstOrNull { it.file == f }
         listOfNotNull(TileLine(Icons.Rounded.MusicNote, t?.title ?: f.nameWithoutExtension), t?.artist?.takeIf { it.isNotBlank() }?.let { TileLine(Icons.Rounded.Person, it) })
@@ -694,7 +696,7 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     Mod.KALENDER -> {
         val now = System.currentTimeMillis()
         events.firstOrNull { !it.allDay && it.end > now }?.let { "Nächster: ${millisToTime(it.begin).de()} ${it.title}" }
-            ?: if (events.isEmpty()) "Heute keine Termine" else if (events.size == 1) "1 Termin heute" else "${events.size} Termine heute"
+            ?: if (events.isEmpty()) "Heute keine Termine" else if (events.size == 1) "1 Termin heute" else "${anz(events.size, "Termin")} heute"
     }
     Mod.AUFGABEN -> {
         val open = Store.tasks.count { !it.done }
@@ -703,7 +705,7 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     }
     Mod.NOTIZEN -> {
         val c = Store.notes.count { it.checklist }
-        if (c == 0) "${Store.notes.size} Notizen" else "${Store.notes.size - c} Notizen, $c Checklisten"
+        com.multiapp.ui.parts(Store.notes.size - c to "Notiz", c to "Checkliste").ifEmpty { "Keine Notizen" }
     }
     Mod.DATEIEN -> runCatching {
         val st = StatFs(Environment.getExternalStorageDirectory().path)
@@ -716,9 +718,9 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     Mod.ARCHIVE -> archiveTileText()
     Mod.APPS -> "Apps als APK sichern"
     Mod.WERKZEUGE -> "PDF, Bilder, Scanner, QR"
-    Mod.TRESOR -> if (com.multiapp.data.Safe.open) "Offen · ${com.multiapp.data.Safe.items.count { !it.inBin }} Dateien" else "Verschlüsselte Fotos und Dateien"
+    Mod.TRESOR -> if (com.multiapp.data.Safe.open) "Offen · " + anz(com.multiapp.data.Safe.items.count { !it.inBin }, "Datei") else "Verschlüsselte Fotos und Dateien"
     Mod.GALERIE -> com.multiapp.data.Gallery.cache.let { l ->
-        if (l.isEmpty()) "Fotos und Videos" else { val v = l.count { it.video }; "${l.size - v} Fotos, $v Videos" }
+        if (l.isEmpty()) "Fotos und Videos" else { val v = l.count { it.video }; com.multiapp.ui.parts(l.size - v to "Foto", v to "Video") }
     }
     Mod.UHR -> {
         val running = com.multiapp.data.Clock.timers.count { it.running }
@@ -795,8 +797,8 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
         // Compact: one line with the counts and the next countdown
         Surface(shape = rs(22), color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (s.cardEvents) Text("${events.size} Termine", color = onP, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { nav.open(Mod.KALENDER) })
-                if (s.cardTasks) Text("${todayTasks.size} Aufgaben", color = onP, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { nav.open(Mod.AUFGABEN) })
+                if (s.cardEvents) Text("${anz(events.size, "Termin")}", color = onP, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { nav.open(Mod.KALENDER) })
+                if (s.cardTasks) Text("${anz(todayTasks.size, "Aufgabe")}", color = onP, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { nav.open(Mod.AUFGABEN) })
                 if (s.cardCountdown) countdown.firstOrNull()?.let { c ->
                     Text("${c.ev.title} ${c.label}", color = onP.copy(alpha = .9f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }

@@ -138,11 +138,7 @@ fun TextTools(nav: Nav, onBack: () -> Unit) {
     }
 }
 
-private fun copy(ctx: android.content.Context, s: String) {
-    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Text", s))
-    toast(ctx, "Kopiert")
-}
+private fun copy(ctx: android.content.Context, s: String, sensitive: Boolean = false) = com.multiapp.ui.copyText(ctx, s, "Text", sensitive = sensitive)
 
 @Composable
 private fun StatBox(label: String, value: String, modifier: Modifier) {
@@ -242,7 +238,7 @@ private fun PasswordPart() {
                 Text(pw, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
             }
             IconButton(onClick = { make() }) { Icon(Icons.Rounded.Refresh, "Neu") }
-            IconButton(onClick = { copy(ctx, pw) }) { Icon(Icons.Rounded.ContentCopy, "Kopieren") }
+            IconButton(onClick = { copy(ctx, pw, sensitive = true) }) { Icon(Icons.Rounded.ContentCopy, "Kopieren") }
         }
     }
     Text("Länge: ${len.toInt()}", fontWeight = FontWeight.Medium)

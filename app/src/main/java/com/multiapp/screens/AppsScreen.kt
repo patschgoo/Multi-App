@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import com.multiapp.ui.rs
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -179,7 +181,7 @@ fun AppsScreen(nav: Nav) {
                 com.multiapp.ui.SelAction(Icons.Rounded.Unarchive, "APK sichern") { export(sel); selected = emptySet() },
                 com.multiapp.ui.SelAction(Icons.Rounded.Info, "App-Info", enabled = sel.size == 1) { ApkOps.appInfo(ctx, sel.first().pkg) },
                 com.multiapp.ui.SelAction(Icons.Rounded.Delete, "Deinstallieren", enabled = sel.none { it.system }) { sel.forEach { ApkOps.uninstall(ctx, it.pkg) }; selected = emptySet() },
-            ), title = sel.singleOrNull()?.label ?: "${sel.size} Apps", kind = "apps")
+            ), title = sel.singleOrNull()?.label ?: "${anz(sel.size, "App")}", kind = "apps")
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -188,7 +190,7 @@ fun AppsScreen(nav: Nav) {
                 leadingIcon = { Icon(Icons.Rounded.Search, null) })
             ChoiceRow(listOf("Benutzer", "System"), if (system) 1 else 0, Modifier.padding(horizontal = 14.dp)) { system = it == 1 }
             if (apps == null || busy) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            Text("${list.size} Apps · Tippen für Details, lange drücken zum Auswählen", style = MaterialTheme.typography.bodySmall,
+            Text("${anz(list.size, "App")} · Tippen für Details, lange drücken zum Auswählen", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
                 items(list, key = { it.pkg }) { a ->

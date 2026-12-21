@@ -112,7 +112,7 @@ fun QrResultDialog(b: Barcode, nav: Nav) {
                     EventDraft.pending = QrScanner.eventDraft(b) ?: BookingParser.parse(raw)
                     done(); nav.jump(Mod.KALENDER, "draft")
                 }
-                Action("Kopieren") { copy(ctx, raw); toast(ctx, "Kopiert"); done() }
+                Action("Kopieren") { copy(ctx, raw, sensitive = false); done() }
             }
         },
         confirmButton = { TextButton(onClick = { done() }) { Text("Schließen") } },
@@ -130,6 +130,6 @@ private fun Action(label: String, onClick: () -> Unit) {
     FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(label) }
 }
 
-private fun copy(ctx: Context, text: String) {
-    (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("QR", text))
-}
+/** Wi-Fi passwords and „WIFI:…“ codes are copied as secret (dots in Android's preview, not in keyboard history). */
+private fun copy(ctx: Context, text: String, sensitive: Boolean = true) =
+    com.multiapp.ui.copyText(ctx, text, "QR", sensitive = sensitive || text.startsWith("WIFI:", true))

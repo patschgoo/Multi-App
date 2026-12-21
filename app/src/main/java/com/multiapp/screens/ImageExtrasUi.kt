@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -130,7 +132,7 @@ private fun ConvertPage(nav: Nav, files: List<File>, onBack: () -> Unit, onSaved
     var quality by remember { mutableFloatStateOf(90f) }
     var busy by remember { mutableStateOf<String?>(null) }
     val f = ImageOps.Format.entries[fmt]
-    PageFrame("Format umwandeln", nav, onBack, busy, if (files.size == 1) "Als ${f.label} speichern" else "${files.size} Bilder als ${f.label} speichern", true, onGo = {
+    PageFrame("Format umwandeln", nav, onBack, busy, if (files.size == 1) "Als ${f.label} speichern" else "${anz(files.size, "Bild")} als ${f.label} speichern", true, onGo = {
         busy = "Wird umgewandelt …"
         scope.launch {
             val out = mutableListOf<ToolFiles.Saved>(); var failed = 0
@@ -140,11 +142,11 @@ private fun ConvertPage(nav: Nav, files: List<File>, onBack: () -> Unit, onSaved
                 } }.onSuccess { out += it }.onFailure { failed++ }
             }
             busy = null
-            if (failed > 0) toast(ctx, "$failed Bilder konnten nicht umgewandelt werden")
+            if (failed > 0) toast(ctx, "${anz(failed, "Bild")} konnten nicht umgewandelt werden")
             if (out.isNotEmpty()) onSaved(out)
         }
     }) {
-        Text(if (files.size == 1) files[0].name else "${files.size} Bilder", style = MaterialTheme.typography.titleSmall)
+        Text(if (files.size == 1) files[0].name else "${anz(files.size, "Bild")}", style = MaterialTheme.typography.titleSmall)
         val from = files.map { it.extension.uppercase().ifEmpty { "?" } }.distinct().joinToString(", ")
         Text("Jetzt: $from", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("In", style = MaterialTheme.typography.labelLarge)
@@ -178,7 +180,7 @@ private fun TextPage(nav: Nav, files: List<File>, onBack: () -> Unit, onSaved: (
         val m = ImageExtras.Mark(text, pos, size, white, alpha)
         preview = withContext(Dispatchers.Default) { ImageExtras.text(b.copy(Bitmap.Config.ARGB_8888, true), m) }
     }
-    PageFrame("Text, Wasserzeichen", nav, onBack, busy, if (files.size == 1) "Speichern" else "${files.size} Bilder speichern", text.isNotBlank(), onGo = {
+    PageFrame("Text, Wasserzeichen", nav, onBack, busy, if (files.size == 1) "Speichern" else "${anz(files.size, "Bild")} speichern", text.isNotBlank(), onGo = {
         val m = ImageExtras.Mark(text, pos, size, white, alpha)
         busy = "Wird gespeichert …"
         scope.launch {
@@ -190,7 +192,7 @@ private fun TextPage(nav: Nav, files: List<File>, onBack: () -> Unit, onSaved: (
                 }.onSuccess { out += it }.onFailure { failed++ }
             }
             busy = null
-            if (failed > 0) toast(ctx, "$failed Bilder konnten nicht gespeichert werden")
+            if (failed > 0) toast(ctx, "${anz(failed, "Bild")} konnten nicht gespeichert werden")
             if (out.isNotEmpty()) onSaved(out)
         }
     }) {
@@ -212,7 +214,7 @@ private fun TextPage(nav: Nav, files: List<File>, onBack: () -> Unit, onSaved: (
         ChoiceRow(listOf("Weiß", "Schwarz"), if (white) 0 else 1) { white = it == 0 }
         Text("Deckkraft ${(alpha * 100).toInt()} %", style = MaterialTheme.typography.labelLarge)
         Slider(alpha, { alpha = it }, valueRange = .15f..1f)
-        if (files.size > 1) Text("Der Text kommt auf alle ${files.size} Bilder, an dieselbe Stelle.", style = MaterialTheme.typography.bodySmall,
+        if (files.size > 1) Text("Der Text kommt auf alle ${anz(files.size, "Bild")}, an dieselbe Stelle.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

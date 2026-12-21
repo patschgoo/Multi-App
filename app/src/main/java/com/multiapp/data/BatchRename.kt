@@ -34,8 +34,10 @@ object BatchRename {
     /** Why the plan can't run, or null: empty or bad names, two files getting the same name, or a name taken by another file. */
     fun problem(files: List<File>, newNames: List<String>, exists: (File, String) -> Boolean): String? {
         newNames.forEach { n -> if (n.isBlank() || n == "." || n == ".." || n.contains('/')) return "Ungültiger Name: „$n“" }
-        val dup = newNames.groupBy { it.lowercase() }.filter { it.value.size > 1 }.keys.firstOrNull()
-        if (dup != null) return "Zwei Dateien würden „${newNames.first { it.lowercase() == dup }}“ heißen"
+        // only files in the same folder can clash (a selection can span folders, e.g. in Bilder or Galerie)
+        val dup = files.indices.groupBy { (files[it].parentFile?.absolutePath.orEmpty() + "/" + newNames[it]).lowercase() }
+            .filter { it.value.size > 1 }.values.firstOrNull()
+        if (dup != null) return "Zwei Dateien im selben Ordner würden „${newNames[dup.first()]}“ heißen"
         val own = files.map { it.absolutePath.lowercase() }.toSet()
         files.forEachIndexed { i, f ->
             val n = newNames[i]
@@ -56,8 +58,21 @@ object BatchRename {
         val done = mutableListOf<Pair<File, File>>()
         moved.forEach { (i, t) ->
             val dest = File(files[i].parentFile, newNames[i])
-            if (t.renameTo(dest)) done += files[i] to dest else t.renameTo(files[i])
+            if (t.renameTo(dest)) done += files[i] to dest
+            else if (!t.renameTo(files[i])) {
+                // the old name is gone too: never leave the file under its hidden temporary name
+                val safe = free(files[i].parentFile!!, newNames[i])
+                if (t.renameTo(safe)) done += files[i] to safe
+            }
         }
         return done
+    }
+
+    /** „name (2).ext“, „name (3).ext“ … the first that doesn't exist yet. */
+    private fun free(dir: File, name: String): File {
+        val base = name.substringBeforeLast('.'); val ext = name.substringAfterLast('.', "").let { if (it.isEmpty() || !name.contains('.')) "" else ".$it" }
+        var n = 2; var f = File(dir, "$base ($n)$ext")
+        while (f.exists()) { n++; f = File(dir, "$base ($n)$ext") }
+        return f
     }
 }

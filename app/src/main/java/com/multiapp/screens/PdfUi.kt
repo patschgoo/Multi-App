@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -227,7 +229,7 @@ private fun PdfSplit(nav: Nav, given: File?, onBack: () -> Unit, done: (List<Too
     }
     Scaffold(topBar = { ToolBar("PDF teilen", nav, onBack) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FileHeader(file, if (count > 0) "$count Seiten" else "", change)
+            FileHeader(file, if (count > 0) "${anz(count, "Seite")}" else "", change)
             Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(!each, { each = false }); Text("Seitenbereiche", Modifier.padding(start = 4.dp)) }
             if (!each) {
                 OutlinedTextField(text, { text = it; err = null }, label = { Text("Seiten, z. B. 1-3, 5, 8-") }, singleLine = true,
@@ -300,12 +302,12 @@ private fun PdfPages(nav: Nav, given: File?, onBack: () -> Unit, done: (List<Too
                             .onSuccess { done(listOf(it)) }.onFailure { toast(ctx, "Fehler: " + ErrorText.of(it)) }
                         busy = false
                     }
-                }) { Text("Als neue PDF speichern (${order.size} Seiten)") }
+                }) { Text("Als neue PDF speichern (${anz(order.size, "Seite")})") }
             }
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            Box(Modifier.padding(horizontal = 12.dp)) { FileHeader(file, "${thumbs.size} Seiten", change) }
+            Box(Modifier.padding(horizontal = 12.dp)) { FileHeader(file, "${anz(thumbs.size, "Seite")}", change) }
             if (loading) BusyRow("Seiten werden geladen …")
             LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

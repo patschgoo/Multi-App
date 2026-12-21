@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.foundation.background
 
 import androidx.compose.foundation.combinedClickable
@@ -399,7 +401,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
                 if (stop.get()) break
             }
             if (okCount == 1) toast(ctx, "In Download gespeichert: $last")
-            else if (okCount > 1) toast(ctx, "$okCount Dateien in Download gespeichert")
+            else if (okCount > 1) toast(ctx, "${anz(okCount, "Datei")} in Download gespeichert")
         }
     }
     fun download(f: RFile) = download(listOf(f))
@@ -427,7 +429,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         bottomBar = {
             if (picked.isNotEmpty() && job == null) com.multiapp.ui.SelBar(listOf(
                 com.multiapp.ui.SelAction(Icons.Rounded.Download, "Herunterladen", enabled = pickedFiles.any { !it.dir }) { download(pickedFiles); picked = emptySet() },
-            ), title = pickedFiles.singleOrNull()?.name ?: "${pickedFiles.size} Einträge", kind = "net")
+            ), title = pickedFiles.singleOrNull()?.name ?: "${anz(pickedFiles.size, "Eintrag")}", kind = "net")
             job?.let { (label, done, total) ->
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp)) {
@@ -494,7 +496,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         }
     }
     del?.let { l -> ConfirmDialog("Auf dem Server löschen?",
-        (if (l.size == 1) "„${l[0].name}“ wird" else "${l.size} Einträge werden") + " auf ${conf.name} endgültig gelöscht${if (l.any { it.dir }) " (Ordner mit Inhalt, falls der Server das erlaubt)" else ""}.",
+        (if (l.size == 1) "„${l[0].name}“ wird" else "${anz(l.size, "Eintrag")} werden") + " auf ${conf.name} endgültig gelöscht${if (l.any { it.dir }) " (Ordner mit Inhalt, falls der Server das erlaubt)" else ""}.",
         onDismiss = { del = null }) {
         val r = remote
         picked = emptySet()

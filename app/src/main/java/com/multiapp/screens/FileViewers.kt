@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.FormatListNumbered
@@ -543,8 +545,7 @@ fun PropertiesSheet(f: File, onDismiss: () -> Unit) {
     var sha by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     fun copy(label: String, s: String) {
-        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(label, s))
-        toast(ctx, "$label kopiert")
+        com.multiapp.ui.copyText(ctx, s, label, msg = "$label kopiert")
     }
     ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -563,7 +564,7 @@ fun PropertiesSheet(f: File, onDismiss: () -> Unit) {
             val st = stats
             kv("Größe", when {
                 st == null -> "wird berechnet …"
-                f.isDirectory -> "${fmtSize(st.first)} · ${st.second} Dateien, ${st.third} Ordner"
+                f.isDirectory -> "${fmtSize(st.first)} · ${anz(st.second, "Datei")}, ${st.third} Ordner"
                 else -> "${fmtSize(st.first)} (${"%,d".format(Locale.GERMAN, st.first)} Bytes)"
             })
             kv("Geändert", date(f.lastModified()))

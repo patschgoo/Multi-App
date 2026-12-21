@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import com.multiapp.ui.rs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -130,9 +132,7 @@ private fun ResultCard(rows: List<Pair<String, String>>, big: Int = rows.lastInd
 }
 
 private fun copyValue(ctx: android.content.Context, v: String) {
-    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-        .setPrimaryClip(android.content.ClipData.newPlainText("Rechner", v))
-    com.multiapp.ui.toast(ctx, "Kopiert: $v")
+    com.multiapp.ui.copyText(ctx, v, "Rechner", msg = "Kopiert: $v")
 }
 
 @Composable
@@ -285,7 +285,7 @@ private fun DateTool() {
         val per = Period.between(minOf(a, b), maxOf(a, b))
         ResultCard(listOf(
             "Wochen" to "${kotlin.math.abs(days) / 7} Wochen, ${kotlin.math.abs(days) % 7} Tage",
-            "Monate" to "${per.toTotalMonths()} Monate, ${per.days} Tage",
+            "Monate" to "${per.toTotalMonths()} Monate, ${anz(per.days, "Tag")}",
             "Arbeitstage (inkl. beider Tage)" to "${Holidays.workdays(a, b, cc, p.holRegion)}",
             "Tage" to "$days",
         ))

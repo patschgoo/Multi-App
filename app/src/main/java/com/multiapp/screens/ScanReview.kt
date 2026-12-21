@@ -215,7 +215,7 @@ internal fun ReviewView(
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (tab == 0 && view != 1) PageBoard(pages, sel, grid = view == 0, onPick = { sel = it; setView(1) }, onMove = { a, b -> movePage(a, b) })
-                else if (tab == 0) ScanPicture(shown) { line -> ScanExport.copyText(ctx, line); toast(ctx, "Zeile kopiert: „${line.take(40)}“") }
+                else if (tab == 0) ScanPicture(shown) { line -> ScanExport.copyText(ctx, line); com.multiapp.ui.copiedToast(ctx, "Zeile kopiert: „${line.take(40)}“") }
                 else if (page != null) TextTab(page, shown, name) { t -> pages[sel] = page.copy(text = t) }
             }
             val drag = remember { PageDrag() }
@@ -444,7 +444,7 @@ private fun TextTab(page: ScanPage, s: Shown?, name: String, onText: (String) ->
                 placeholder = { Text("Kein Text erkannt") }, supportingText = { Text(if (page.text != null) "Von dir korrigiert" else "Bearbeitbar") })
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(enabled = !text.isNullOrBlank(), onClick = { ScanExport.copyText(ctx, text ?: ""); toast(ctx, "Kopiert") }) {
+            TextButton(enabled = !text.isNullOrBlank(), onClick = { ScanExport.copyText(ctx, text ?: ""); com.multiapp.ui.copiedToast(ctx) }) {
                 Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)); Text(" Alles kopieren")
             }
             TextButton(enabled = !text.isNullOrBlank(), onClick = {
@@ -597,7 +597,7 @@ private fun ExportSheet(pages: List<ScanPage>, paper: PaperSize, name: String, e
                 Dest(Icons.Rounded.ContentCopy, "Text kopieren") {
                     doWork("Lese Text …") {
                         val t = withContext(Dispatchers.Default) { ScanExport.texts(pages).filter { it.isNotBlank() }.joinToString("\n\n") }
-                        if (t.isBlank()) toast(ctx, "Kein Text erkannt") else { ScanExport.copyText(ctx, t); toast(ctx, "Text kopiert") }
+                        if (t.isBlank()) toast(ctx, "Kein Text erkannt") else { ScanExport.copyText(ctx, t); com.multiapp.ui.copiedToast(ctx, "Text kopiert") }
                     }
                 }
                 Dest(Icons.Rounded.PhotoLibrary, "In Galerie") {

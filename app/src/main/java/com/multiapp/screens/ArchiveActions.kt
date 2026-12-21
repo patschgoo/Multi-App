@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -122,7 +124,7 @@ class ArchiveActions(private val ctx: Context, private val scope: CoroutineScope
     fun repair(f: File, pw: String? = null, done: (File) -> Unit = {}) {
         scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.repairZip(f, pw) } }
-            r.onSuccess { (d, n) -> toast(ctx, "$n Dateien gerettet: ${d.name}"); done(d) }.onFailure { e ->
+            r.onSuccess { (d, n) -> toast(ctx, "${anz(n, "Datei")} gerettet: ${d.name}"); done(d) }.onFailure { e ->
                 when (e) {
                     is NeedsPassword -> askPw = f to { p -> repair(f, p, done) }
                     is WrongPassword -> { toast(ctx, "Falsches Passwort"); askPw = f to { p -> repair(f, p, done) } }
@@ -257,7 +259,7 @@ fun TestAllCard() {
     Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (t.running) "Teste alle Archive · ${t.done} von ${t.total}" else "Alle ${t.total} Archive getestet",
+                Text(if (t.running) "Teste alle Archive · ${t.done} von ${t.total}" else "Alle ${anz(t.total, "Archiv")} getestet",
                     Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TextButton(onClick = { if (t.running) t.stop() else t.finished = false }) { Text(if (t.running) "Abbrechen" else "OK") }
             }

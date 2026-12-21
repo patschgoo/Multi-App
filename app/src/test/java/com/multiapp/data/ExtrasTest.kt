@@ -50,5 +50,8 @@ class ExtrasTest {
         // swapping names inside the selection is fine
         assertNull(BatchRename.problem(files, listOf("b.jpg", "a.jpg")) { _, _ -> true })
         assertNotNull(BatchRename.problem(files, listOf("x/y.jpg", "d.jpg")) { _, _ -> false })
+        // the same new name in two different folders is fine
+        val two = listOf(File("/tmp/x", "a.jpg"), File("/tmp/y", "a.jpg"))
+        assertNull(BatchRename.problem(two, listOf("IMG_1.jpg", "IMG_1.jpg")) { _, _ -> false })
     }
 }

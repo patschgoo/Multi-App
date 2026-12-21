@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Folder
@@ -263,7 +265,7 @@ fun TasksScreen(nav: Nav) {
                     com.multiapp.ui.SelAction(if (allPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (allPaused) "Fortsetzen" else "Pausieren", key = "pause") {
                         hs.forEach { com.multiapp.data.Habits.upsert(ctx, it.withPause(!allPaused)) }; HabitSel.picked = emptySet()
                     },
-                ), title = hs.singleOrNull()?.name ?: "${hs.size} Gewohnheiten", kind = "habits")
+                ), title = hs.singleOrNull()?.name ?: "${anz(hs.size, "Gewohnheit")}", kind = "habits")
             } else if (picked.isNotEmpty()) {
                 val allDone = pickedTasks.all { it.done }
                 val allDay = pickedTasks.all { it.inMyDay }
@@ -277,7 +279,7 @@ fun TasksScreen(nav: Nav) {
                     com.multiapp.ui.SelAction(Icons.Rounded.LightMode, if (allDay) "Aus Mein Tag" else "Mein Tag", key = "myday") {
                         updAll { it.copy(myDay = if (allDay) null else today) }
                     },
-                ), title = pickedTasks.singleOrNull()?.title ?: "${pickedTasks.size} Aufgaben", kind = "tasks")
+                ), title = pickedTasks.singleOrNull()?.title ?: "${anz(pickedTasks.size, "Aufgabe")}", kind = "tasks")
             }
         },
         topBar = {
@@ -305,7 +307,7 @@ fun TasksScreen(nav: Nav) {
                     val gone = pickedTasks
                     gone.forEach { Reminders.cancel(ctx, it); Store.deleteTask(it.id) }
                     picked = emptySet()
-                    com.multiapp.ui.Undo.show(if (gone.size == 1) "In den Papierkorb gelegt" else "${gone.size} Aufgaben in den Papierkorb gelegt") {
+                    com.multiapp.ui.Undo.show(if (gone.size == 1) "In den Papierkorb gelegt" else "${anz(gone.size, "Aufgabe")} in den Papierkorb gelegt") {
                         gone.forEach { Store.restoreTask(it.id); Reminders.schedule(ctx, it) }
                     }
                 },
@@ -541,13 +543,13 @@ fun TasksScreen(nav: Nav) {
         TaskImportDialog(t, if (ownList) filter else Task.DEFAULT_LIST, onDismiss = { importText = null }) { l -> importText = null; filter = l }
     }
     habitAsk?.let { gone ->
-        com.multiapp.ui.ConfirmDialog(if (gone.size == 1) "Gewohnheit löschen?" else "${gone.size} Gewohnheiten löschen?",
+        com.multiapp.ui.ConfirmDialog(if (gone.size == 1) "Gewohnheit löschen?" else "${anz(gone.size, "Gewohnheit")} löschen?",
             (if (gone.size == 1) "„${gone[0].name}“ und alle abgehakten Tage werden" else "Sie und alle abgehakten Tage werden") +
                 " gelöscht. Für Gewohnheiten gibt es keinen Papierkorb.", onDismiss = { habitAsk = null }) {
             habitAsk = null
             gone.forEach { com.multiapp.data.Habits.delete(ctx, it.id) }
             HabitSel.picked = emptySet()
-            com.multiapp.ui.Undo.show(if (gone.size == 1) "Gewohnheit gelöscht" else "${gone.size} Gewohnheiten gelöscht") {
+            com.multiapp.ui.Undo.show(if (gone.size == 1) "Gewohnheit gelöscht" else "${anz(gone.size, "Gewohnheit")} gelöscht") {
                 gone.forEach { com.multiapp.data.Habits.upsert(ctx, it) }
             }
         }
@@ -556,7 +558,7 @@ fun TasksScreen(nav: Nav) {
     listAsk?.let { l ->
         val n = Store.tasks.count { it.list == l }
         com.multiapp.ui.ConfirmDialog("Liste „$l“ löschen?",
-            if (n == 0) "Die Liste ist leer." else if (n == 1) "Die Liste und ihre Aufgabe werden gelöscht." else "Die Liste und ihre $n Aufgaben werden gelöscht.",
+            if (n == 0) "Die Liste ist leer." else if (n == 1) "Die Liste und ihre Aufgabe werden gelöscht." else "Die Liste und ihre ${anz(n, "Aufgabe")} werden gelöscht.",
             onDismiss = { listAsk = null }) { listAsk = null; delList = l }
     }
     delList?.let { l ->
@@ -733,7 +735,7 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
         if (lines.size > 1) {
             lines.forEach { l -> Store.upsertTask(Task(title = l, list = baseList, important = important,
                 myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = due?.toEpochDay())) }
-            com.multiapp.ui.toast(ctx, "${lines.size} Aufgaben angelegt")
+            com.multiapp.ui.toast(ctx, "${anz(lines.size, "Aufgabe")} angelegt")
             title = ""; keepWords = false; accepted = false
             return
         }

@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
@@ -117,7 +119,7 @@ fun LibDocsView(list: List<LibDoc>?, onOpen: (File) -> Unit, onLong: (File) -> U
     if (list == null) { Text("Suche Dokumente …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
     val l = LibDocs.sorted(list)
     @Composable fun header(start: Dp = 18.dp) = Row(Modifier.fillMaxWidth().padding(start = start, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("${l.size} Dokumente", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("${anz(l.size, "Dokument")}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         IconButton(onClick = { Library.changeUser(ctx, Library.user.copy(docsList = !asList)) }) {
             Icon(if (asList) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.List, if (asList) "Als Raster" else "Als Liste")
         }

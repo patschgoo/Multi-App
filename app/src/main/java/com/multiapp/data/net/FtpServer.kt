@@ -184,7 +184,17 @@ class FtpServer(private val root: File, private val user: String, private val pa
                 "STOR", "APPE" -> {
                     val f = resolve(arg) ?: return true.also { reply("553 Nicht erlaubt") }
                     reply("150 Empfange ${f.name}")
-                    data().use { d -> java.io.FileOutputStream(f, cmd == "APPE" || restart > 0).use { o -> d.getInputStream().copyTo(o, 1 shl 16) } }
+                    val resume = cmd == "APPE" || restart > 0
+                    // a new upload goes to a hidden „.name.part“ first and gets its real name only when complete
+                    val target = if (resume) f else java.io.File(f.parentFile, "." + f.name + ".part")
+                    try {
+                        data().use { d -> java.io.FileOutputStream(target, resume).use { o -> d.getInputStream().copyTo(o, 1 shl 16) } }
+                        if (!resume && !(target.renameTo(f) || (f.delete() && target.renameTo(f)))) error("rename")
+                    } catch (e: Throwable) {
+                        if (!resume) target.delete()
+                        restart = 0
+                        return true.also { reply("426 Übertragung abgebrochen, nichts gespeichert") }
+                    }
                     restart = 0
                     android.media.MediaScannerConnection.scanFile(com.multiapp.data.Store.app, arrayOf(f.path), null, null)
                     reply("226 Gespeichert")

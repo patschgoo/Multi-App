@@ -1,5 +1,7 @@
 package com.multiapp.data
 
+import com.multiapp.ui.anz
+
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -206,7 +208,7 @@ object Habits {
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(com.multiapp.R.drawable.ic_stat_reminder)
             .setContentTitle(if (hide) "Gewohnheit" else listOf(h.emoji, h.name).filter { it.isNotBlank() }.joinToString(" "))
-            .setContentText(if (streak > 0) "Heute noch offen · $streak Tage in Folge" else "Heute noch offen")
+            .setContentText(if (streak > 0) "Heute noch offen · ${anz(streak, "Tag")} in Folge" else "Heute noch offen")
             .setContentIntent(open)
             .setAutoCancel(true)
             .addAction(0, "Erledigt", pi(ctx, h.id, "done"))

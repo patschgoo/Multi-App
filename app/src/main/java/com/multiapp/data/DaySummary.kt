@@ -1,5 +1,7 @@
 package com.multiapp.data
 
+import com.multiapp.ui.anz
+
 import java.time.LocalDate
 
 /**
@@ -58,7 +60,7 @@ object DaySummary {
                 any = true
                 if (i.events.isEmpty()) parts += "Heute keine Termine."
                 else {
-                    parts += if (i.events.size == 1) "Heute ein Termin." else "Heute ${i.events.size} Termine."
+                    parts += if (i.events.size == 1) "Heute ein Termin." else "Heute ${anz(i.events.size, "Termin")}."
                     i.events.forEach { e ->
                         parts += sentence((if (e.allDay) "Ganztägig: " else "Um ${time(e.hour, e.minute)}: ") + e.title.trim().ifEmpty { "Ohne Titel" })
                     }
@@ -68,7 +70,7 @@ object DaySummary {
                 any = true
                 if (i.tasks.isEmpty()) parts += "Keine Aufgaben für heute."
                 else {
-                    parts += if (i.tasks.size == 1) "Eine Aufgabe für heute." else "${i.tasks.size} Aufgaben für heute."
+                    parts += if (i.tasks.size == 1) "Eine Aufgabe für heute." else "${anz(i.tasks.size, "Aufgabe")} für heute."
                     i.tasks.forEach { t -> parts += sentence(t.ifBlank { "Ohne Titel" }) }
                 }
             }

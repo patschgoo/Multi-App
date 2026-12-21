@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import com.multiapp.ui.choice
 import com.multiapp.ui.rs
 import android.Manifest
@@ -133,7 +135,7 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
                 runCatching { val bad = Backup.apply(ctx, c); com.multiapp.data.RestoreGuard.pause(ctx, pause); bad }
                     .onSuccess { bad ->
                         onDone()
-                        toast(ctx, "Wiederhergestellt: ${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben" +
+                        toast(ctx, "Wiederhergestellt: ${anz(Store.notes.size, "Notiz")}, ${anz(Store.tasks.size, "Aufgabe")}" +
                             if (bad > 0) " ($bad beschädigte Einträge übersprungen)" else "")
                     }
                     .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }

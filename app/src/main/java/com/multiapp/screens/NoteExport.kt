@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -157,14 +159,14 @@ fun SaveNotesAsFile(notes: List<Note>, onDone: () -> Unit) {
             toast(ctx, when {
                 n == 0 -> "Speichern nicht möglich"
                 n == 1 -> "Notiz als Datei gespeichert"
-                else -> "$n Notizen als Dateien gespeichert"
+                else -> "${anz(n, "Notiz")} als Dateien gespeichert"
             } + if (skipped > 0) " ($skipped gesperrte ausgelassen)" else "")
             onDone()
         }
     }
     if (step == 0) AlertDialog(
         onDismissRequest = onDone,
-        title = { Text(if (notes.size == 1) "Als Datei speichern" else "${notes.size} Notizen als Dateien speichern") },
+        title = { Text(if (notes.size == 1) "Als Datei speichern" else "${anz(notes.size, "Notiz")} als Dateien speichern") },
         text = {
             Column {
                 NoteExport.FORMATS.forEach { (k, l) ->

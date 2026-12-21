@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.anz
+
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -76,6 +78,8 @@ private fun bioPrompt(act: FragmentActivity, title: String, cipher: javax.crypto
 @Composable
 fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
+    // open Tresor: protected from screenshots and the „Letzte Apps“ preview (setting, on by default)
+    if (Safe.open) com.multiapp.ui.SecureWhileShown()
     val act = ctx as? FragmentActivity
     val scope = rememberCoroutineScope()
     var exists by remember { mutableStateOf(Safe.exists(ctx)) }
@@ -94,7 +98,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         val (n, all) = mediaDone
         val got = if (r.resultCode == android.app.Activity.RESULT_OK) all else n
         com.multiapp.data.Gallery.version++
-        toast(ctx, if (got == all) "Originale gelöscht, noch ${Safe.BIN_DAYS} Tage unter „Gelöscht“" else "$got von $all Originalen gelöscht. Die übrigen bitte in der Galerie löschen.")
+        toast(ctx, if (got == all) "Originale gelöscht, noch ${anz(Safe.BIN_DAYS, "Tag")} unter „Gelöscht“" else "$got von $all Originalen gelöscht. Die übrigen bitte in der Galerie löschen.")
     }
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
@@ -128,7 +132,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         Safe.items.addAll(added)
         withContext(Dispatchers.IO) { runCatching { Safe.commit(ctx) } }
         busy = null
-        if (failed > 0) toast(ctx, "$failed Dateien konnten nicht übernommen werden")
+        if (failed > 0) toast(ctx, "${anz(failed, "Datei")} konnten nicht übernommen werden")
         // only offer deleting the originals that really are in the safe now
         if (wentIn.isNotEmpty()) askDeleteOriginals = wentIn
     }
@@ -160,7 +164,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
             }
             busy = null
             selected.clear()
-            toast(ctx, "$n von ${list.size} Dateien herausgeholt (sie bleiben auch im Tresor)")
+            toast(ctx, "$n von ${anz(list.size, "Datei")} herausgeholt (sie bleiben auch im Tresor)")
         }
     }
     val backupTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u: Uri? ->
@@ -214,12 +218,12 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                     busy = null
                     toast(ctx, when {
                         back.size == l.size && l.size == 1 -> "Wiederhergestellt: " + back[0].second
-                        back.size == l.size -> "${l.size} Dateien wiederhergestellt"
-                        else -> "${back.size} von ${l.size} Dateien wiederhergestellt"
+                        back.size == l.size -> "${anz(l.size, "Datei")} wiederhergestellt"
+                        else -> "${back.size} von ${anz(l.size, "Datei")} wiederhergestellt"
                     })
                 }
             } else com.multiapp.ui.SelAction(Icons.Rounded.Output, "Herausholen") { exportTo.launch(null) },
-        ), title = Safe.items.firstOrNull { it.id == selected.singleOrNull() }?.name ?: "${selected.size} Dateien", kind = "safe")
+        ), title = Safe.items.firstOrNull { it.id == selected.singleOrNull() }?.name ?: "${anz(selected.size, "Datei")}", kind = "safe")
     }, topBar = {
         if (Safe.open && selected.isNotEmpty()) com.multiapp.ui.SelTopBar(
             selected.size, onClose = { selected.clear() },
@@ -308,8 +312,8 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                         }
                     }
                     val live = Safe.items.filter { !it.inBin }
-                    Text(if (inBin) "Gelöschte Originale bleiben ${Safe.BIN_DAYS} Tage verschlüsselt hier. „Wiederherstellen“ legt sie zurück an ihren Platz."
-                        else "${live.size} Dateien · ${fmtSize(live.sumOf { it.size })} · verschlüsselt", style = MaterialTheme.typography.bodySmall,
+                    Text(if (inBin) "Gelöschte Originale bleiben ${anz(Safe.BIN_DAYS, "Tag")} verschlüsselt hier. „Wiederherstellen“ legt sie zurück an ihren Platz."
+                        else "${anz(live.size, "Datei")} · ${fmtSize(live.sumOf { it.size })} · verschlüsselt", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
                     LazyVerticalGrid(GridCells.Adaptive(108.dp), contentPadding = PaddingValues(10.dp, 4.dp, 10.dp, 88.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -334,7 +338,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                                     if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(6.dp), size = 22.dp, onDark = true)
                                 }
                                 Text(it2.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(4.dp))
-                                if (it2.inBin) Text("noch ${it2.daysLeft()} Tage", style = MaterialTheme.typography.labelSmall,
+                                if (it2.inBin) Text("noch ${anz(it2.daysLeft(), "Tag")}", style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
                             }
                         }
@@ -354,8 +358,8 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     if (askDeleteOriginals.isNotEmpty()) AlertDialog(
         onDismissRequest = { askDeleteOriginals = emptyList() },
         title = { Text("Originale löschen?") },
-        text = { Text("${askDeleteOriginals.size} Dateien liegen jetzt verschlüsselt im Tresor. Sollen die unverschlüsselten Originale gelöscht werden, damit sie nicht mehr in der Galerie oder in Dateien zu sehen sind? " +
-            "Sie kommen nicht in den normalen Papierkorb, sondern verschlüsselt unter „Gelöscht“ im Tresor (${Safe.BIN_DAYS} Tage).") },
+        text = { Text("${anz(askDeleteOriginals.size, "Datei")} liegen jetzt verschlüsselt im Tresor. Sollen die unverschlüsselten Originale gelöscht werden, damit sie nicht mehr in der Galerie oder in Dateien zu sehen sind? " +
+            "Sie kommen nicht in den normalen Papierkorb, sondern verschlüsselt unter „Gelöscht“ im Tresor (${anz(Safe.BIN_DAYS, "Tag")}).") },
         confirmButton = {
             TextButton(onClick = {
                 val l = askDeleteOriginals; askDeleteOriginals = emptyList()
@@ -380,7 +384,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                         val pi = runCatching { android.provider.MediaStore.createDeleteRequest(ctx.contentResolver, media) }.getOrNull()
                         if (pi != null) { mediaDone = n to l.size; mediaAsk.launch(androidx.activity.result.IntentSenderRequest.Builder(pi.intentSender).build()); return@launch }
                     }
-                    toast(ctx, if (n == l.size) "Originale gelöscht, noch ${Safe.BIN_DAYS} Tage unter „Gelöscht“" else "$n von ${l.size} Originalen gelöscht. Die übrigen bitte in der Galerie löschen.")
+                    toast(ctx, if (n == l.size) "Originale gelöscht, noch ${anz(Safe.BIN_DAYS, "Tag")} unter „Gelöscht“" else "$n von ${l.size} Originalen gelöscht. Die übrigen bitte in der Galerie löschen.")
                 }
             }) { Text("Löschen") }
         },
@@ -388,7 +392,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     )
 
     when (dialog) {
-        "delete" -> ConfirmDialog(if (inBin) "Endgültig löschen?" else "Aus dem Tresor löschen?", "${selected.size} Dateien werden endgültig gelöscht.", onDismiss = { dialog = "" }) {
+        "delete" -> ConfirmDialog(if (inBin) "Endgültig löschen?" else "Aus dem Tresor löschen?", "${anz(selected.size, "Datei")} ${com.multiapp.ui.wird(selected.size)} endgültig gelöscht.", onDismiss = { dialog = "" }) {
             val ids = selected.toSet(); selected.clear()
             scope.launch(Dispatchers.IO) { Safe.delete(ctx, ids) }
         }

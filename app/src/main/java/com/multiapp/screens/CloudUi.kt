@@ -125,7 +125,13 @@ object CloudDirs {
     fun copyToPhone(ctx: Context, d: DocumentFile, dir: File = ArchiveOps.downloads): File {
         dir.mkdirs()
         val out = ArchiveOps.uniqueFile(dir, d.name ?: "Datei")
-        ctx.contentResolver.openInputStream(d.uri)!!.use { i -> out.outputStream().use { i.copyTo(it) } }
+        // hidden „.name.part“ while copying: a cut-off copy never shows up with the real name
+        val part = File(dir, "." + out.name + ".part")
+        try {
+            ctx.contentResolver.openInputStream(d.uri)!!.use { i -> part.outputStream().use { i.copyTo(it) } }
+            if (d.length() > 0 && part.length() != d.length()) error("unvollständig")
+            if (!part.renameTo(out)) error("rename")
+        } catch (e: Throwable) { part.delete(); throw e }
         android.media.MediaScannerConnection.scanFile(ctx, arrayOf(out.path), null, null)
         return out
     }
@@ -137,7 +143,9 @@ object CloudDirs {
             val name = DocumentFile.fromSingleUri(ctx, u)?.name ?: "Datei"
             val mime = cr.getType(u) ?: "application/octet-stream"
             val t = dir.createFile(mime, name) ?: error("createFile")
-            cr.openInputStream(u)!!.use { i -> cr.openOutputStream(t.uri)!!.use { i.copyTo(it) } }
+            // a cut-off upload is deleted again instead of staying in the cloud with the real name
+            try { cr.openInputStream(u)!!.use { i -> cr.openOutputStream(t.uri)!!.use { i.copyTo(it) } } }
+            catch (e: Throwable) { runCatching { t.delete() }; throw e }
         }.isSuccess
     }
 }
@@ -229,7 +237,7 @@ fun CloudBrowser(tree: String, onClose: () -> Unit) {
         scope.launch {
             val n = withContext(Dispatchers.IO) { CloudDirs.upload(ctx, d, list) }
             busy = false
-            toast(ctx, if (n == list.size) "$n hochgeladen" else "$n von ${list.size} hochgeladen")
+            toast(ctx, if (n == list.size) "$n hochgeladen" else "$n von ${list.size} hochgeladen. Abgebrochene wurden nicht gespeichert.")
             reload++
         }
     }
@@ -277,7 +285,7 @@ fun CloudBrowser(tree: String, onClose: () -> Unit) {
                                         scope.launch {
                                             val r = withContext(Dispatchers.IO) { runCatching { CloudDirs.copyToPhone(ctx, d) } }
                                             busy = false
-                                            toast(ctx, r.fold({ "Gespeichert: Download/${it.name}" }, { "Kopieren fehlgeschlagen" }))
+                                            toast(ctx, r.fold({ "Gespeichert: Download/${it.name}" }, { "${d.name ?: "Datei"} nicht vollständig übertragen. Nichts gespeichert." }))
                                         }
                                     })
                                     DropdownMenuItem({ Text("Öffnen mit …") }, onClick = { menu = false; CloudDirs.open(ctx, d.uri, item.type) })

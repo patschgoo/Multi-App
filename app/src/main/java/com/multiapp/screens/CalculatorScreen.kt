@@ -477,8 +477,7 @@ private fun DisplayMenu(open: Boolean, onClose: () -> Unit, result: String?, exp
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val cb = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
     fun copy(t: String) {
-        cb.setPrimaryClip(android.content.ClipData.newPlainText("Rechner", t))
-        com.multiapp.ui.toast(ctx, "Kopiert")
+        com.multiapp.ui.copyText(ctx, t, "Rechner")
     }
     androidx.compose.material3.DropdownMenu(open, onClose) {
         androidx.compose.material3.DropdownMenuItem(text = { Text("Ergebnis kopieren") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
@@ -516,9 +515,7 @@ private fun Key(k: String, mod: Modifier, onClick: () -> Unit) {
 private fun CalcLineMenu(h: String, open: Boolean, onClose: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     fun copy(t: String) {
-        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-            .setPrimaryClip(android.content.ClipData.newPlainText("Rechner", t))
-        com.multiapp.ui.toast(ctx, "Kopiert")
+        com.multiapp.ui.copyText(ctx, t, "Rechner")
     }
     androidx.compose.material3.DropdownMenu(open, onClose) {
         androidx.compose.material3.DropdownMenuItem(text = { Text("Ergebnis kopieren") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.ContentCopy, null) },
@@ -661,8 +658,7 @@ private fun Converter() {
                             androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
                                 androidx.compose.material3.DropdownMenuItem(text = { Text("Kopieren") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, onClick = {
                                     menu = false
-                                    cb.setPrimaryClip(android.content.ClipData.newPlainText("Umrechner", shown))
-                                    com.multiapp.ui.toast(ctx, "Kopiert")
+                                    com.multiapp.ui.copyText(ctx, shown, "Umrechner")
                                 })
                                 androidx.compose.material3.DropdownMenuItem(text = { Text("Einfügen") }, leadingIcon = { Icon(Icons.Rounded.ContentPaste, null) }, onClick = {
                                     menu = false

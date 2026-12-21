@@ -330,6 +330,7 @@ A private safe for photos and files.
 - Add from the picker or from Dateien, then delete the originals so they leave the gallery. Deleted originals don't go to the normal Papierkorb: they stay encrypted for 30 days under "Gelöscht" inside the safe and can be put back where they were.
 - Pictures are shown inside the safe; other files open from a short-lived copy that is deleted when the safe closes.
 - Closes itself after 30 seconds in the background or when the app lock locks.
+- While the safe or an unlocked locked note is on screen, screenshots and screen recording are blocked and "Recent apps" shows a blank card (Einstellungen › Sperre und Berechtigungen › Datenschutz, on by default). Everywhere else screenshots work as usual.
 - Not part of the normal backup: "Tresor sichern" saves it, still encrypted, to move it to a new phone.
 
 </details>
@@ -464,6 +465,8 @@ Everything works without internet. There is no account, no tracking and no ads. 
 | School holidays | public school-holiday data |
 | Holidays for countries without built-in rules | public holiday data (Nager.Date) |
 | Backup jobs and network connections | only the targets you set up |
+
+Crash reports stay on the phone too: after a crash or a hang the app shows "Multi-App wurde unerwartet beendet · Bericht" once, and Einstellungen › Hilfe und Über › Fehlerberichte lists them (error, version, area and the last 20 steps, never your content) to read, copy or share yourself. Copied passwords and Wi-Fi keys are marked as secret, so Android shows dots in its clipboard preview and keyboards don't keep them. Downloads and uploads that break off (cloud folders, PC access, Wi-Fi transfer) are never kept under their real name.
 
 Text and QR recognition (ML Kit) always runs on the phone. The usage statistics Google's library would send are removed from the app, and every build checks that they stay removed.
 
