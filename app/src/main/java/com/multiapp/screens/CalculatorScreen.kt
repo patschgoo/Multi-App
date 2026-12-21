@@ -245,7 +245,8 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
     val ratio = if (sci) 1.9f else 1.35f
     val navBottom = WindowInsets.navigationBars.getBottom(LocalDensity.current)
     val cs = MaterialTheme.colorScheme
-    Layout(content = {
+    // Pieces shared by the upright and the sideways layout (picked 12B: sideways, everything at once, no ⌄ for the scientific keys).
+    val tapeUi: @Composable () -> Unit = {
         // paper tape: the last three calculations
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp), horizontalAlignment = Alignment.End) {
             Store.calcHistory.takeLast(3).forEach { h ->
@@ -254,8 +255,8 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                     style = MaterialTheme.typography.bodyMedium)
             }
         }
-        // scrolls only when the screen is too short for display + scientific rows (landscape, big text)
-        Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+    }
+    val displayUi: @Composable () -> Unit = {
             Box(Modifier.fillMaxWidth()) {
                 val d = done
                 if (fresh && d != null) {
@@ -321,7 +322,9 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                 }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.VolumeUp, "Ergebnis vorlesen") }
                 IconButton(onClick = { sci = !sci }) { Icon(if (sci) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, "Wissenschaftlich") }
             }
-            if (sci) {
+    }
+    val sciUi: @Composable (Boolean) -> Unit = { fill ->
+            run {
                 // label shown to key typed; INV swaps the first two rows to their inverses
                 val rows = listOf(
                     listOf("INV" to "", (if (inv) "asin" else "sin") to "", (if (inv) "acos" else "cos") to "", (if (inv) "atan" else "tan") to "", (if (inv) "eˣ" else "ln") to ""),
@@ -332,12 +335,13 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                 val typed = mapOf("sin" to "sin(", "cos" to "cos(", "tan" to "tan(", "asin" to "asin(", "acos" to "acos(", "atan" to "atan(",
                     "ln" to "ln(", "log" to "log(", "eˣ" to "e^(", "10ˣ" to "10^(", "x²" to "²", "xʸ" to "^", "ʸ√x" to "ʸ√",
                     "1/x" to "⁻¹", "|x|" to "abs(", "nCr" to "C", "nPr" to "P")
-                Column(Modifier.padding(horizontal = 12.dp)) {
+                // sideways the rows share the whole height next to the number keys
+                Column(Modifier.padding(horizontal = 12.dp).then(if (fill) Modifier.fillMaxHeight() else Modifier)) {
                     rows.forEach { r ->
-                        Row {
+                        Row(if (fill) Modifier.weight(1f) else Modifier) {
                             r.forEach { k ->
                                 TextButton(onClick = { if (k == "INV") inv = !inv else press(typed[k] ?: k) },
-                                    modifier = Modifier.weight(1f).height(40.dp), contentPadding = PaddingValues(0.dp)) {
+                                    modifier = Modifier.weight(1f).then(if (fill) Modifier.fillMaxHeight() else Modifier.height(40.dp)), contentPadding = PaddingValues(0.dp)) {
                                     Text(if (k == "INV" && inv) "INV ✓" else k, fontSize = 17.sp, maxLines = 1,
                                         color = if (k == "MR" && Store.prefs.calcMem.isEmpty()) cs.outline else cs.primary)
                                 }
@@ -346,7 +350,8 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                     }
                 }
             }
-        }
+    }
+    val keysUi: @Composable () -> Unit = {
         val keys = listOf("AC", "( )", "%", "÷", "7", "8", "9", "×", "4", "5", "6", "−", "1", "2", "3", "+", "0", ",", "⌫", "=")
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(bottom = 12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             keys.chunked(4).forEach { row ->
@@ -355,6 +360,27 @@ private fun CalcPad(expr: String, setExpr: (String) -> Unit) {
                 }
             }
         }
+    }
+    val conf = androidx.compose.ui.platform.LocalConfiguration.current
+    if (conf.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && conf.screenHeightDp < 600) {
+        Row(Modifier.fillMaxSize().navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1.05f).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.Bottom) {
+                tapeUi()
+                displayUi()
+            }
+            Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 6.dp)) { sciUi(true) }
+            Box(Modifier.weight(1f).fillMaxHeight()) { keysUi() }
+        }
+        return
+    }
+    Layout(content = {
+        tapeUi()
+        // scrolls only when the screen is too short for display + scientific rows (landscape, big text)
+        Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            displayUi()
+            if (sci) sciUi(false)
+        }
+        keysUi()
     }, modifier = Modifier.fillMaxSize()) { ms, c ->
         val w = c.maxWidth
         val loose = Constraints(maxWidth = w)

@@ -6,7 +6,11 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -51,6 +55,8 @@ data class BackupJob(
     /** 0 = nur von Hand, 1 = täglich, 2 = wöchentlich */
     val schedule: Int = 0,
     val wifiOnly: Boolean = true,
+    /** automatic runs only while the phone is charging */
+    val chargeOnly: Boolean = false,
     /** sealed password for the app data (Keystore), empty = none */
     val pw: String = "",
     val lastRun: Long = 0,
@@ -61,7 +67,7 @@ data class BackupJob(
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("app", appData)
         .put("folders", JSONArray(folders)).put("target", target.name).put("uri", uri).put("where", where)
-        .put("server", serverId).put("path", path).put("schedule", schedule).put("wifi", wifiOnly).put("pw", pw)
+        .put("server", serverId).put("path", path).put("schedule", schedule).put("wifi", wifiOnly).put("charge", chargeOnly).put("pw", pw)
         .put("lastRun", lastRun).put("lastOk", lastOk).put("lastResult", lastResult)
 
     companion object {
@@ -70,7 +76,7 @@ data class BackupJob(
             folders = o.optJSONArray("folders")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
             target = runCatching { Target.valueOf(o.optString("target")) }.getOrDefault(Target.FILE),
             uri = o.optString("uri"), where = o.optString("where"), serverId = o.optLong("server"), path = o.optString("path"),
-            schedule = o.optInt("schedule"), wifiOnly = o.optBoolean("wifi", true), pw = o.optString("pw"),
+            schedule = o.optInt("schedule"), wifiOnly = o.optBoolean("wifi", true), chargeOnly = o.optBoolean("charge", false), pw = o.optString("pw"),
             lastRun = o.optLong("lastRun"), lastOk = o.optBoolean("lastOk", true), lastResult = o.optString("lastResult"),
         )
     }
@@ -314,11 +320,49 @@ object CloudBackup {
 
     // ---- automatic runs (only for jobs set to daily or weekly) ----
 
+    private const val CATCH_UP = "cloud-backup-catchup"
+
+    /** Conditions every automatic run needs (picked 6B): enough battery and storage; a network when a job goes to a server. */
+    private fun conditions(jobs: List<BackupJob>, charging: Boolean = false): Constraints {
+        val net = when {
+            jobs.none { it.target == BackupJob.Target.SERVER } -> NetworkType.NOT_REQUIRED
+            jobs.filter { it.target == BackupJob.Target.SERVER }.all { it.wifiOnly } -> NetworkType.UNMETERED
+            else -> NetworkType.CONNECTED
+        }
+        return Constraints.Builder()
+            .setRequiresBatteryNotLow(true)
+            .setRequiresStorageNotLow(true)
+            .setRequiredNetworkType(net)
+            .setRequiresCharging(charging)
+            .build()
+    }
+
     fun schedule(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
-        if (Store.backupJobs.none { it.schedule > 0 }) { wm.cancelUniqueWork(WORK); return }
-        wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<BackupWorker>(6, TimeUnit.HOURS).setInitialDelay(15, TimeUnit.MINUTES).build())
+        val auto = Store.backupJobs.filter { it.schedule > 0 }
+        if (auto.isEmpty()) { wm.cancelUniqueWork(WORK); wm.cancelUniqueWork(CATCH_UP); return }
+        // UPDATE so changed conditions reach a run that is already planned; due() makes a missed day run at the next chance.
+        wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<BackupWorker>(6, TimeUnit.HOURS).setInitialDelay(15, TimeUnit.MINUTES)
+                .setConstraints(conditions(auto)).build())
+    }
+
+    /** A due job had to wait (not charging, no Wi-Fi): run again as soon as that changes instead of up to 6 hours later. */
+    fun catchUp(ctx: Context, waiting: List<BackupJob>) {
+        if (waiting.isEmpty()) return
+        val c = Constraints.Builder()
+            .setRequiresBatteryNotLow(true)
+            .setRequiresStorageNotLow(true)
+            .setRequiredNetworkType(if (waiting.all { it.wifiOnly }) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .setRequiresCharging(waiting.all { it.chargeOnly })
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork(CATCH_UP, ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<BackupWorker>().setConstraints(c).build())
+    }
+
+    fun charging(ctx: Context): Boolean {
+        val bm = ctx.getSystemService(android.os.BatteryManager::class.java) ?: return false
+        return bm.isCharging
     }
 
     fun due(job: BackupJob, now: Long = System.currentTimeMillis()) = when (job.schedule) {
@@ -346,7 +390,11 @@ class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
     override suspend fun doWork(): Result {
         withContext(Dispatchers.Main) { Store.load(applicationContext) }
         val wifi = CloudBackup.onWifi(applicationContext)
-        val due = Store.backupJobs.toList().filter { CloudBackup.due(it) && (!it.wifiOnly || wifi) }
+        val charging = CloudBackup.charging(applicationContext)
+        val dueAll = Store.backupJobs.toList().filter { CloudBackup.due(it) }
+        val due = dueAll.filter { (!it.wifiOnly || wifi) && (!it.chargeOnly || charging) }
+        // Jobs that are due but must wait for Wi-Fi or the charger run as soon as that is there.
+        CloudBackup.catchUp(applicationContext, dueAll - due.toSet())
         if (due.isEmpty()) return Result.success()
         // Big folders can take longer than WorkManager's 10 minutes: run with a small notification.
         runCatching { setForeground(info()) }

@@ -155,6 +155,7 @@ private fun JobDialog(initial: BackupJob?, onDismiss: () -> Unit, onSave: (Backu
     var path by remember { mutableStateOf(initial?.path ?: "") }
     var schedule by remember { mutableStateOf(initial?.schedule ?: 0) }
     var wifi by remember { mutableStateOf(initial?.wifiOnly ?: true) }
+    var charge by remember { mutableStateOf(initial?.chargeOnly ?: false) }
     var pw by remember { mutableStateOf(initial?.pw?.takeIf { it.isNotEmpty() }?.let { Secret.open(it) } ?: "") }
     // A password was set but can't be opened on this phone (e.g. restored from another one): it must be typed again.
     val pwLost = remember { initial != null && initial.pw.isNotEmpty() && pw.isEmpty() }
@@ -229,6 +230,14 @@ private fun JobDialog(initial: BackupJob?, onDismiss: () -> Unit, onSave: (Backu
                 if (schedule > 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Nur im WLAN", Modifier.weight(1f)); Switch(wifi, { wifi = it })
                 }
+                if (schedule > 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Nur beim Laden")
+                        Text("Startet, sobald das Handy am Ladekabel hängt", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(charge, { charge = it })
+                }
                 if (appData) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     OutlinedTextField(pw, { pw = it }, Modifier.fillMaxWidth(), label = { Text("Passwort für App-Daten (optional)") }, singleLine = true,
@@ -246,7 +255,7 @@ private fun JobDialog(initial: BackupJob?, onDismiss: () -> Unit, onSave: (Backu
                     id = initial?.id ?: System.currentTimeMillis(), name = name.trim(), appData = appData, folders = folders, target = target,
                     uri = if (target == BackupJob.Target.SERVER) "" else uri,
                     where = if (target == BackupJob.Target.SERVER) Store.servers.firstOrNull { it.id == serverId }?.let { "${it.name}${if (path.isNotBlank()) " · " + path.trim() else ""}" } ?: "" else where,
-                    serverId = serverId, path = path.trim(), schedule = schedule, wifiOnly = wifi,
+                    serverId = serverId, path = path.trim(), schedule = schedule, wifiOnly = wifi, chargeOnly = charge,
                     // keep the unreadable password until a new one is typed: never fall back to an unprotected backup
                     pw = if (pw.isEmpty()) (if (pwLost && appData) initial?.pw ?: "" else "") else Secret.seal(pw),
                     lastRun = initial?.lastRun ?: 0, lastOk = initial?.lastOk ?: true, lastResult = initial?.lastResult ?: "",
