@@ -175,7 +175,7 @@ fun VoiceSettings() {
         Sw("Mikrofon im Rechner", "Eine gesprochene Rechnung wird zur Eingabe", Voice.calcMic) { calcMic = it }
     }
     Section("Vorlesen") {
-        Sw("Vorlesen", "In Notizen, Textdateien, gescanntem Text und der Hilfe. Liest auch bei ausgeschaltetem Bildschirm weiter", Voice.readAloud) { readAloud = it }
+        Sw("Vorlesen", "In Notizen, Textdateien, Büchern, gescanntem Text und der Hilfe. Liest auch bei ausgeschaltetem Bildschirm weiter", Voice.readAloud) { readAloud = it }
         Sw("🔊 auf der Heute-Karte", "Termine, Aufgaben für heute und den Countdown vorlesen", Voice.dayButton) { dayButton = it }
         Sw("🔊 in „Plane deinen Tag“", "Kleiner Knopf in der Benachrichtigung am Morgen", Voice.dayNotif) { dayNotif = it }
         Sw("Morgens beim ersten Öffnen vorlesen", "Einmal am Tag bis 12 Uhr; nie bei lautlos, Vibration oder Nicht stören", Voice.dayAuto) { dayAuto = it }

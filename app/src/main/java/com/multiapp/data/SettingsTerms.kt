@@ -77,7 +77,7 @@ object SettingsTerms {
             "Plus gedrückt halten", "Diktieren", "Satzzeichen automatisch", "Sprachnotiz", "Mikrofon im Rechner", "Vorlesen", "Heute-Karte vorlesen",
             "Plane deinen Tag vorlesen", "Morgens vorlesen", "Ergebnis vorlesen", "Erinnerungen ansagen", "Kopfhörer", "Vorlesen im Textmenü", "Stimme",
             "Sprechtempo", "Probe hören", "Offline-Prüfung", "Spracherkennung", "Sprachausgabe", "Nur auf dem Gerät", "Gesprochene Satzzeichen",
-            "„Vorlesen“ im Textmenü",
+            "„Vorlesen“ im Textmenü", "Bücher vorlesen",
         ),
         "widgets" to listOf(
             "Widgets", "Deckkraft", "Kacheln im Schnellmenü", "Schnelleinstellungen", "Neue Notiz", "QR-Code", "Aufgabenliste", "Termine-Widget", "Monat",

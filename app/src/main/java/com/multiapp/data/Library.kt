@@ -167,6 +167,7 @@ object Library {
                 val opf = Regex("full-path\\s*=\\s*\"([^\"]+)\"").find(c)?.groupValues?.get(1) ?: return base
                 z.getEntry(opf)?.let { en -> z.getInputStream(en).use { LibNames.epubInfo(String(it.readBytes())) } }
             }
+            e in com.multiapp.data.formats.Mobi.EXT -> com.multiapp.data.formats.Mobi.info(f)?.let { (t, a) -> LibNames.Info(title = t, author = a) }
             e == "fb2" -> LibNames.fb2Info(TextCodec.decode(f.inputStream().use { head(it) }).text)
             e == "fbz" || f.name.lowercase().endsWith(".fb2.zip") -> java.util.zip.ZipFile(f).use { z ->
                 z.entries().asSequence().firstOrNull { it.name.lowercase().endsWith(".fb2") }?.let { en ->

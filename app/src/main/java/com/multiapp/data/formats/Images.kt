@@ -124,7 +124,7 @@ object Images {
 
 /** Small cover pictures for lists: books, comics, PDFs, pictures the system can't preview, app installers. Cached on disk. */
 object Covers {
-    private val BOOKS = setOf("epub", "fb2", "fbz", "pdf", "djvu", "djv", "pkpass", "apk", "xapk", "apkm", "apks") + Comic.EXT
+    private val BOOKS = setOf("epub", "fb2", "fbz", "pdf", "djvu", "djv", "pkpass", "apk", "xapk", "apkm", "apks") + Comic.EXT + Mobi.EXT
     private val IMGS = setOf("svg", "avif", "heic", "heif") + Images.RAW
 
     fun supports(f: File): Boolean = f.extension.lowercase().let { it in BOOKS || it in IMGS } || f.name.lowercase().endsWith(".fb2.zip")
@@ -169,6 +169,7 @@ object Covers {
         val e = f.extension.lowercase()
         return when {
             e in IMGS -> scaled(Images.decode(f, px * 2, software = true), px)
+            e in Mobi.EXT -> fromBytes(Mobi.cover(f), px)
             e == "epub" || e == "fb2" || e == "fbz" || f.name.lowercase().endsWith(".fb2.zip") -> Book.open(f).use { fromBytes(it.cover(), px) }
             e == "pdf" -> android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY)).use { r ->
                 if (r.pageCount == 0) return null

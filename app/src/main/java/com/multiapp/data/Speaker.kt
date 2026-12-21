@@ -71,6 +71,8 @@ object Speaker {
     private var sayDone: (() -> Unit)? = null
     private var seq = 0
     private var serviceOn = false
+    /** what comes after the last sentence (the book reader: the next chapter); null = stop */
+    private var onEnd: (() -> Unit)? = null
 
     private val listener = object : UtteranceProgressListener() {
         override fun onStart(id: String?) {}
@@ -87,7 +89,8 @@ object Speaker {
             return
         }
         if (id == null || id != currentId || !playing) return
-        if (index < pieces.lastIndex) { index++; speakCurrent() } else stop()
+        if (index < pieces.lastIndex) { index++; speakCurrent() }
+        else onEnd?.let { e -> onEnd = null; e() } ?: stop()
     }
 
     /** Starts the engine once; [then] gets false when there is no speech engine or no German voice. */
@@ -193,26 +196,34 @@ object Speaker {
      * part of the highlight. [title] is shown in the player and on the lock screen, so it must not give away
      * locked content. [screenOff]: keep reading with the screen off (notification with controls);
      * [fromService]: called by [ReadService] itself, which is already in the foreground.
+     * [startAt]: begin with the sentence at this place of [text]. [onEnd]: runs after the last sentence instead of
+     * stopping (the book reader reads on with the next chapter and calls [read] again, the notification stays).
      */
     fun read(ctx: Context, text: String, title: String, source: String? = null, intro: String? = null,
-             screenOff: Boolean = true, fromService: Boolean = false) {
+             screenOff: Boolean = true, fromService: Boolean = false, startAt: Int = 0, onEnd: (() -> Unit)? = null) {
         app = ctx.applicationContext
         val list = buildList {
             intro?.takeIf { it.isNotBlank() }?.let { i -> ReadText.split(i).forEach { add(Piece(i.substring(it.start, it.end), -1, -1)) } }
             ReadText.split(text).forEach { add(Piece(text.substring(it.start, it.end), it.start, it.end)) }
         }
-        if (list.isEmpty()) { com.multiapp.ui.toast(app, "Nichts zum Vorlesen"); return }
-        stop(keepService = fromService)
+        // the next chapter of a book while the notification is up: keep it, don't start it again
+        val chained = !fromService && serviceOn && active && this.onEnd == null && onEnd != null && source != null && source == this.source
+        if (list.isEmpty()) {
+            if (onEnd != null) { stop(keepService = chained); this.onEnd = null; onEnd(); return }
+            com.multiapp.ui.toast(app, "Nichts zum Vorlesen"); return
+        }
+        stop(keepService = fromService || chained)
         this.title = title.ifBlank { "Vorlesen" }
         this.source = source
+        this.onEnd = onEnd
         pieces = list
-        index = 0
+        index = if (startAt > 0) list.indexOfFirst { it.start >= 0 && it.end > startAt }.coerceAtLeast(0) else 0
         playing = true
         // music from Dateien pauses (it does not start again by itself)
         if (Music.playing) Music.toggle()
         if (screenOff) {
             ensureSession()
-            if (fromService) serviceOn = true
+            if (fromService || chained) serviceOn = true
             else serviceOn = runCatching { app.startForegroundService(Intent(app, ReadService::class.java)); true }.getOrDefault(false)
         }
         val myPieces = list
@@ -279,6 +290,7 @@ object Speaker {
 
     fun stop(keepService: Boolean = false) {
         currentId = null
+        onEnd = null
         val had = active
         pieces = emptyList(); index = 0; playing = false; source = null; resumeOnGain = false
         if (sayId == null) runCatching { tts?.stop() }
