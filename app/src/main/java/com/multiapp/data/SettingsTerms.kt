@@ -38,13 +38,13 @@ object SettingsTerms {
         "tasks" to listOf(
             "Gewohnheiten in Aufgaben", "Reiter",
             "Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Erledigte Aufgaben löschen", "Wischen", "Papierkorb für Notizen",
-            "Versionen", "Notizen-Ansicht", "Vorschau", "Sortierung", "Formatierung", "Markdown", "Fett", "Überschrift", "Volle Formatierung",
+            "Versionen", "Notizen-Ansicht", "Notizen zeigen als", "Vorschau", "Sortierung", "Formatierung", "Markdown", "Fett", "Überschrift", "Volle Formatierung",
             "Text in Fotos lesen", "Texterkennung", "Schlagwörter", "Schlummern", "Priorität", "Datum im Titel erkennen", "Morgens „Plane deinen Tag“",
             "Erledigte Aufgaben nach 90 Tagen löschen", "Nach rechts wischen", "Nach links wischen", "Gewohnheit antippen öffnet", "Gewohnheiten",
             "Frühere Versionen", "Ansicht", "Farben der Notizen", "Notizfarben im Dunkeln", "Sortieren", "Schlagwörter als Chips",
         ),
         "files" to listOf(
-            "Übersicht anpassen", "Anordnen", "Ausblenden", "Kacheln pro Reihe", "Speicher kompakt", "Zuletzt", "Versteckte Dateien", "Raster",
+            "Übersicht anpassen", "Anordnen", "Ausblenden", "Kacheln pro Reihe", "Speicher kompakt", "Zuletzt", "Versteckte Dateien", "Raster", "Dateien zeigen als",
             "Sortieren", "Papierkorb", "Kopieren", "Passwörter", "Schlüssel", "Sensible Dateien", "Vorschau", "Groß", "Blöcke", "Papierkorb als Raster",
             "Screenshots", "Aufräumen", "Tabs", "In Tab kopieren", "Leere Ordner", "WhatsApp-Medien", "Alte Downloads", "Unbenutzte Apps", "Scanner",
             "Scannen", "Seitengröße", "Papier", "A4", "Letter", "Start-Filter", "Startmodus", "Buch", "Ausweis", "Whiteboard", "Visitenkarte", "Kontakt",
