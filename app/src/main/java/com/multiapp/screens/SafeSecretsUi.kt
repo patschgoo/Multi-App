@@ -84,11 +84,23 @@ private fun Letter(name: String) {
 /** Zugangsdaten list (Tresor chip „Zugangsdaten“, features 21A). Long-press selects (re-check 12A); the bars are in SafeUi. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SafeLogins(find: String?, sel: MutableList<Long>, onNew: (() -> Unit)? = null, onEdit: (SafeSecrets.Login) -> Unit) {
+fun SafeLogins(find: String?, sel: MutableList<Long>, onNew: (() -> Unit)? = null, onImport: (() -> Unit)? = null, onEdit: (SafeSecrets.Login) -> Unit) {
     val ctx = LocalContext.current
-    val list = shownLogins(find)
-    if (list.isEmpty()) {
-        val q = find?.trim().orEmpty()
+    val q = find?.trim().orEmpty()
+    // long-run 12B: the check above the list; a tap on a line shows only those
+    val report by remember { androidx.compose.runtime.derivedStateOf { com.multiapp.data.PwCheck.check(SafeSecrets.logins.map { it.id to it.pw }) } }
+    var only by remember { mutableStateOf("") }
+    val hits = when (only) { "reused" -> report.reused; "weak" -> report.weak; else -> null }
+    // everything changed: back to the whole list
+    if (hits != null && hits.isEmpty()) androidx.compose.runtime.LaunchedEffect(Unit) { only = "" }
+    val list = shownLogins(find).filter { hits.isNullOrEmpty() || it.id in hits }
+        // same passwords next to each other
+        .let { l -> if (only == "reused") l.groupBy { it.pw }.values.flatten() else l }
+    val keys = if (hits != null) emptyList() else SafeSecrets.keys.filter { q.isEmpty() || it.rp.contains(q, true) || it.user.contains(q, true) }.sortedBy { it.rp }
+    if (list.isEmpty() && keys.isEmpty()) {
+        if (q.isEmpty() && onImport != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            TextButton(onClick = onImport) { Text("Aus einer anderen App übernehmen …") }
+        }
         com.multiapp.ui.EmptyState(Icons.Rounded.Key, Color(0xFF5E35B1), if (q.isEmpty()) "Noch keine Zugangsdaten" else "Nichts gefunden",
             if (q.isEmpty()) "Benutzer und Passwort einer Seite oder App sicher ablegen." else "Kein Eintrag passt zu „$q“.",
             // picked look 8A: the same word as the + menu's entry
@@ -96,6 +108,7 @@ fun SafeLogins(find: String?, sel: MutableList<Long>, onNew: (() -> Unit)? = nul
         return
     }
     LazyColumn(contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (q.isEmpty() && sel.isEmpty() && SafeSecrets.logins.isNotEmpty()) item(key = "check") { PwCheckCard(report, only) { only = if (only == it) "" else it } }
         items(list, key = { it.id }) { l ->
             val on = l.id in sel
             Surface(shape = rs(16), color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
@@ -114,6 +127,10 @@ fun SafeLogins(find: String?, sel: MutableList<Long>, onNew: (() -> Unit)? = nul
                     else IconButton(onClick = { SafeSecrets.copySecret(ctx, l.pw) }) { Icon(Icons.Rounded.ContentCopy, "Passwort kopieren") }
                 }
             }
+        }
+        if (keys.isNotEmpty() && sel.isEmpty()) {
+            item(key = "pk") { Text("Passkeys", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 8.dp)) }
+            items(keys, key = { "pk${it.id}" }) { k -> PasskeyRow(k) }
         }
     }
 }
@@ -214,7 +231,8 @@ fun trashSecrets(ctx: android.content.Context, loginIds: Set<Long>, codeIds: Set
 @Composable
 fun SafeSecretsBin() {
     val ctx = LocalContext.current
-    if (SafeSecrets.binLogins.isEmpty() && SafeSecrets.binCodes.isEmpty()) return
+    if (SafeSecrets.binLogins.isEmpty() && SafeSecrets.binCodes.isEmpty() && SafeSecrets.binKeys.isEmpty()) return
+    var keyForever by remember { mutableStateOf<Long?>(null) }
     var forever by remember { mutableStateOf<Pair<Set<Long>, Set<Long>>?>(null) }
     val now = System.currentTimeMillis()
     fun left(g: Long) = com.multiapp.ui.anz((com.multiapp.data.Safe.BIN_DAYS - (now - g) / 86_400_000L).coerceAtLeast(0).toInt(), "Tag")
@@ -233,6 +251,22 @@ fun SafeSecretsBin() {
                 }
             }
         }
+        SafeSecrets.binKeys.forEach { (k, g) ->
+            Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Letter(k.rp)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(k.rp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Passkey · noch ${left(g)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { SafeSecrets.restoreKey(ctx, k.id); toast(ctx, "Wiederhergestellt") }) { Icon(Icons.Rounded.RestoreFromTrash, "Wiederherstellen") }
+                    IconButton(onClick = { keyForever = k.id }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
+                }
+            }
+        }
+    }
+    keyForever?.let { id ->
+        ConfirmDialog("Endgültig löschen?", "Mit diesem Passkey kommst du dann dort nicht mehr hinein.", onDismiss = { keyForever = null }) { SafeSecrets.purgeKey(ctx, id); keyForever = null }
     }
     forever?.let { ids ->
         ConfirmDialog("Endgültig löschen?", if (ids.second.isNotEmpty()) "Ohne diesen Code kommst du dort vielleicht nicht mehr hinein." else "Die Zugangsdaten sind dann weg.",
@@ -397,22 +431,31 @@ fun scanCodeIntoSafe(ctx: android.content.Context) {
     com.multiapp.data.QrScanner.scanning = true
 }
 
-/** Tresor › ⋮ › „Autofill in anderen Apps“ (features 21C): off until switched on. */
+/** Tresor › ⋮ › „Autofill und Passkeys“ (features 21C, long-run 12C): off until switched on. */
 @Composable
 fun SafeAutofillDialog(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var on by remember { mutableStateOf(com.multiapp.SafeAutofill.isOn(ctx)) }
+    var pk by remember { mutableStateOf(com.multiapp.SafePasskeys.isOn(ctx)) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Autofill in anderen Apps") },
+        title = { Text("Autofill und Passkeys") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Beim Anmelden in anderen Apps und im Browser schlägt die Tastatur „Multi-App Tresor“ vor. Erst nach Fingerabdruck oder Tresor-Passwort werden Benutzer und Passwort eingesetzt. Nichts geht ins Internet.",
                     style = MaterialTheme.typography.bodyMedium)
                 PrefSwitch("Autofill einschalten", if (on) "Android fragt einmal, ob Multi-App der Autofill-Dienst sein soll" else "Aus", on) { v ->
                     com.multiapp.SafeAutofill.set(ctx, v); on = com.multiapp.SafeAutofill.isOn(ctx)
                 }
                 if (on && !com.multiapp.SafeAutofill.isChosen(ctx)) TextButton(onClick = { com.multiapp.SafeAutofill.openSystemChoice(ctx) }) { Text("Bei Android auswählen …") }
+                Text("Ein Passkey ersetzt das Passwort: Webseiten und Apps fragen „Mit Passkey anmelden“, du bestätigst mit Fingerabdruck oder Tresor-Passwort. Der Schlüssel liegt verschlüsselt im Tresor und kommt mit jeder Sicherung mit.",
+                    style = MaterialTheme.typography.bodyMedium)
+                if (com.multiapp.SafePasskeys.possible) {
+                    PrefSwitch("Passkeys einschalten", if (pk) "Android fragt einmal, ob Multi-App Passkeys anbieten darf" else "Aus", pk) { v ->
+                        com.multiapp.SafePasskeys.set(ctx, v); pk = com.multiapp.SafePasskeys.isOn(ctx)
+                    }
+                    if (pk && !com.multiapp.SafePasskeys.isChosen(ctx)) TextButton(onClick = { com.multiapp.SafePasskeys.openSystemChoice(ctx) }) { Text("Bei Android erlauben …") }
+                } else Text("Passkeys brauchen Android 14 oder neuer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },

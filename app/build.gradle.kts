@@ -117,6 +117,8 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.media:media:1.8.0")
     implementation("androidx.biometric:biometric:1.4.0")
+    // passkeys from the Tresor (Android 14+)
+    implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.fragment:fragment-ktx:1.9.2")
     implementation("net.lingala.zip4j:zip4j:2.12.0")
     // 7-Zip: RAR 4/5, 7z, TAR, GZ, BZ2, ISO, CAB, ARJ, LZH, … (native, arm only below)
@@ -146,6 +148,8 @@ dependencies {
     // Network: SFTP (Raspberry Pi, Linux), SMB (Windows/NAS shares), FTP, WebDAV (Nextcloud)
     implementation("com.github.mwiede:jsch:2.28.9")
     implementation("com.hierynomus:smbj:0.15.0")
+    // Argon2, Twofish and ChaCha20 for reading KeePass files; comes with the two above, named because it is used directly
+    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
     implementation("commons-net:commons-net:3.13.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
