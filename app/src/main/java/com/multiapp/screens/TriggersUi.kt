@@ -209,7 +209,7 @@ private fun PlacePicker(t: Trigger, onDismiss: () -> Unit, onSave: (Trigger) -> 
 }
 
 @Composable
-private fun EveryTime(on: Boolean, set: (Boolean) -> Unit) = PrefSwitch("Jedes Mal", if (on) "Bis die Aufgabe erledigt ist" else "Nur beim nächsten Mal", on) { set(it) }
+private fun EveryTime(on: Boolean, set: (Boolean) -> Unit) = SwitchRow("Jedes Mal, bis die Aufgabe erledigt ist", on, set)
 
 /** A place: here, by address, or from coordinates or a map link; its circle can be dragged and made bigger. */
 @Composable
