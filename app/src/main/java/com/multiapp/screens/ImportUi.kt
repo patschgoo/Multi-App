@@ -254,27 +254,22 @@ fun ForeignImportDialog(onDismiss: () -> Unit, onDone: () -> Unit = {}) {
             }
         },
         confirmButton = {
-            when {
-                busy -> {}
-                h == null -> TextButton(onClick = { pick() }) { Text("Datei wählen") }
-                h.needsPassword -> TextButton(enabled = password.isNotEmpty(), onClick = { uri?.let { load(it, password) } }) { Text("Öffnen") }
-                else -> {
-                    TextButton(enabled = h.notes.isNotEmpty() || h.tasks.isNotEmpty() || evs.isNotEmpty(), onClick = {
-                        val r = com.multiapp.data.ForeignImport.apply(ctx, h)
-                        if (r.notes + r.tasks + r.twice > 0) toast(ctx, buildList {
-                            if (r.notes > 0) add("${anz(r.notes, "Notiz")}")
-                            if (r.tasks > 0) add("${anz(r.tasks, "Aufgabe")}")
-                        }.joinToString(" und ").ifEmpty { "Nichts Neues" } + " übernommen" + (if (r.twice > 0) ", ${r.twice} schon vorhanden" else ""))
-                        if (evs.isNotEmpty()) events = evs else { onDone(); onDismiss() }
-                    }) { Text("Übernehmen") }
-                }
+            fun take(h: com.multiapp.data.Haul) {
+                val r = com.multiapp.data.ForeignImport.apply(ctx, h)
+                if (r.notes + r.tasks + r.twice > 0) toast(ctx, buildList {
+                    if (r.notes > 0) add("${anz(r.notes, "Notiz")}")
+                    if (r.tasks > 0) add("${anz(r.tasks, "Aufgabe")}")
+                }.joinToString(" und ").ifEmpty { "Nichts Neues" } + " übernommen" + (if (r.twice > 0) ", ${r.twice} schon vorhanden" else ""))
+                if (evs.isNotEmpty()) events = evs else { onDone(); onDismiss() }
             }
-        },
-        dismissButton = {
-            if (!busy) Row {
-                if (h != null) TextButton(onClick = { haul = null; error = null }) { Text("Andere Datei") }
-                TextButton(onClick = onDismiss) { Text("Abbrechen") }
-            }
+            if (!busy) com.multiapp.ui.DialogButtons(*listOfNotNull(
+                when {
+                    h == null -> com.multiapp.ui.Act("Datei wählen") { pick() }
+                    h.needsPassword -> com.multiapp.ui.Act("Öffnen", enabled = password.isNotEmpty()) { uri?.let { load(it, password) } }
+                    else -> com.multiapp.ui.Act("Übernehmen", enabled = h.notes.isNotEmpty() || h.tasks.isNotEmpty() || evs.isNotEmpty()) { take(h) }
+                },
+                if (h != null) com.multiapp.ui.Act("Andere Datei") { haul = null; error = null } else null,
+                com.multiapp.ui.Act("Abbrechen") { onDismiss() }).toTypedArray())
         },
     )
 }

@@ -614,11 +614,9 @@ fun GalleryScreen(
                     ) { i -> if (!inTrash) viewer = shown to i }
                 }
                 else -> {
-                    TabRow(tab) {
-                        Tab(tab == 0, { tab = 0; sel = emptySet(); if (!embedded) rememberTab(0) }, text = { Text("Fotos") })
-                        Tab(tab == 1, { tab = 1; sel = emptySet(); if (!embedded) rememberTab(1) }, text = { Text("Alben") })
-                        // Personen, Tiere, Dinge as circles (17 follow-up C)
-                        if (!embedded && onlyVideo == null) Tab(tab == 2, { tab = 2; sel = emptySet(); rememberTab(2) }, text = { Text("Entdecken") })
+                    // Personen, Tiere, Dinge as circles (17 follow-up C)
+                    com.multiapp.ui.FitTabs(listOf("Fotos", "Alben") + if (!embedded && onlyVideo == null) listOf("Entdecken") else emptyList(), tab) {
+                        tab = it; sel = emptySet(); if (!embedded) rememberTab(it)
                     }
                     if (tab == 2 && !embedded && onlyVideo == null) {
                         DiscoverTab(remember(base, prefs.galHidden) { base.filter { it.folder !in prefs.galHidden } }) { list, i -> viewerPlay = false; viewer = list to i }

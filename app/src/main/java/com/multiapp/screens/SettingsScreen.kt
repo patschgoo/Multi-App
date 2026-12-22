@@ -350,13 +350,7 @@ fun LookSection(extras: Boolean = true) {
     val s = Store.settings
     fun set(n: com.multiapp.data.Settings) { Store.settings = n; Store.save() }
     var picker by remember { mutableStateOf(false) }
-    val themeFit = com.multiapp.ui.rememberFitGroup()
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        listOf("System", "Hell", "Dunkel").forEachIndexed { i, l ->
-            SegmentedButton(s.themeMode == i, { set(s.copy(themeMode = i)) },
-                SegmentedButtonDefaults.itemShape(i, 3)) { com.multiapp.ui.FitText(l, group = themeFit) }
-        }
-    }
+    com.multiapp.ui.FitSegments(listOf("System", "Hell", "Dunkel"), s.themeMode) { set(s.copy(themeMode = it)) }
     Box(Modifier.padding(top = 4.dp)) {
         PrefSwitch("Tiefschwarz", "Schwarzer Hintergrund im dunklen Design, spart Akku bei OLED", s.black, def = false) { set(s.copy(black = it)) }
     }

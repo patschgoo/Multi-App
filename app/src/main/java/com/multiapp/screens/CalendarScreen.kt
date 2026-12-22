@@ -370,16 +370,11 @@ fun CalendarScreen(nav: Nav) {
                     else -> month = month.plusMonths(n)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { step(-1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Zurück") }
-                val viewFit = com.multiapp.ui.rememberFitGroup()
-                SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                    val order = listOf(0 to "Monat", 1 to "Woche", 3 to "3 Tage", 4 to "Tag", 2 to "Liste", 5 to "Jahr")
-                    order.forEachIndexed { i, (v, l) ->
-                        SegmentedButton(view == v, { setView(v) }, SegmentedButtonDefaults.itemShape(i, order.size), icon = {}) { com.multiapp.ui.FitText(l, group = viewFit) }
-                    }
-                }
-                IconButton(onClick = { step(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Weiter") }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { step(-1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Zurück") }
+                val order = listOf(0 to "Monat", 1 to "Woche", 3 to "3 Tage", 4 to "Tag", 2 to "Liste", 5 to "Jahr")
+                com.multiapp.ui.FitSegments(order.map { it.second }, order.indexOfFirst { it.first == view }, Modifier.weight(1f)) { setView(order[it].first) }
+                IconButton(onClick = { step(1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Weiter") }
             }
             // swipe left/right = the arrows, in every view (picked 1A)
             Column(Modifier.weight(1f).fillMaxWidth().swipeSteps { step(it) }) {
@@ -1000,12 +995,11 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
         title = { Text(if (edit != null) "Änderungen speichern?" else "Termin speichern?") },
         text = { Text(if (edit != null) "Du hast den Termin geändert." else "Der Termin ist noch nicht gespeichert.") },
         confirmButton = {
-            Row {
-                androidx.compose.material3.TextButton(onClick = { askDiscard = false; onDismiss(false) }) { Text("Verwerfen") }
-                androidx.compose.material3.TextButton(onClick = { askDiscard = false; save() }, enabled = title.isNotBlank()) { Text("Speichern") }
-            }
+            com.multiapp.ui.DialogButtons(
+                com.multiapp.ui.Act("Speichern", enabled = title.isNotBlank()) { askDiscard = false; save() },
+                com.multiapp.ui.Act("Verwerfen") { askDiscard = false; onDismiss(false) },
+                com.multiapp.ui.Act("Abbrechen") { askDiscard = false })
         },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { askDiscard = false }) { Text("Abbrechen") } },
     )
     when (pick) {
         "date" -> DatePick(date, { pick = "" }) { val shift = java.time.temporal.ChronoUnit.DAYS.between(date, endDate); date = it; endDate = it.plusDays(maxOf(0, shift)) }

@@ -165,14 +165,9 @@ fun QrMakeTool(nav: Nav, onBack: () -> Unit) {
                         color = Color.DarkGray, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(enabled = bmp != null, onClick = { save()?.let { saved = listOf(it) } }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("In Bilder speichern")
-                }
-                FilledTonalButton(enabled = bmp != null, onClick = { save()?.let { ToolFiles.share(ctx, listOf(it)) } }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Teilen")
-                }
-            }
+            com.multiapp.ui.ButtonRow(listOf(
+                com.multiapp.ui.Act("In Bilder speichern", Icons.Rounded.Download, enabled = bmp != null) { save()?.let { saved = listOf(it) } },
+                com.multiapp.ui.Act("Teilen", Icons.Rounded.Share, enabled = bmp != null) { save()?.let { ToolFiles.share(ctx, listOf(it)) } }))
             SavedCard(saved) { saved = emptyList() }
             Text("Der Code wird auf dem Handy erzeugt, ohne Internet. Die Handy-Kamera öffnet Links, verbindet sich mit dem WLAN oder legt den Kontakt an.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -179,15 +179,14 @@ fun DesignsSection() {
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
-    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = { saving = true }) { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Text(" Speichern") }
-        OutlinedButton(onClick = {
+    com.multiapp.ui.SymbolRow(listOf(
+        com.multiapp.ui.Act("Speichern", Icons.Rounded.Add) { saving = true },
+        com.multiapp.ui.Act("Teilen", Icons.Rounded.Share) {
             val code = currentDesign("Mein Design").code()
             ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(android.content.Intent.EXTRA_TEXT, code), "Design teilen"))
-        }) { Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Text(" Teilen") }
-        OutlinedButton(onClick = { loading = true }) { Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp)); Text(" Laden") }
-    }
+        },
+        com.multiapp.ui.Act("Laden", Icons.Rounded.ContentPaste) { loading = true }), Modifier.padding(top = 10.dp))
     if (saving) {
         var name by remember { mutableStateOf("Mein Design") }
         AlertDialog(onDismissRequest = { saving = false }, title = { Text("Aktuelles Design speichern") },

@@ -799,8 +799,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 val dir = (view as FView.Dir).dir
                 val f = extractTo!!
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${f.name} hierhin entpacken", Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    com.multiapp.ui.WrapRow(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Text("${f.name} hierhin entpacken", Modifier.weight(1f).align(Alignment.CenterVertically), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         TextButton(onClick = { extractTo = null }) { Text("Abbrechen") }
                         Button(enabled = !ArchiveJob.running, onClick = {
                             extractTo = null
@@ -811,9 +811,9 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
             } else if (clip != null && view is FView.Dir) {
                 val dir = (view as FView.Dir).dir
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.multiapp.ui.WrapRow(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Text(clip!!.first.size.let { n -> if (n == 1) "1 Element" else "${anz(n, "Element")}" } + if (clip!!.second) " verschieben" else " kopieren",
-                            Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Modifier.weight(1f).align(Alignment.CenterVertically), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         TextButton(onClick = { clip = null }) { Text("Abbrechen") }
                         Button(onClick = {
                             val (files, move) = clip!!

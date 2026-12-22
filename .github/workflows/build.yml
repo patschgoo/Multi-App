@@ -50,6 +50,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Do all rows of buttons and tabs fit, in every language and with very large text
+        run: python3 tools/ci/fitcheck.py
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

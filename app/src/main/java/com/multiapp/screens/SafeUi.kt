@@ -428,8 +428,8 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         title = { Text("${anz(SafeImport.failed.size, "Datei")} nicht im Tresor") },
         text = { Text(SafeImport.why.ifBlank { "Der Speicher ist vielleicht voll." } + "\n\nDavon wurde nichts gelöscht." +
             if (SafeImport.failedCopies) " Mit „Nicht übernehmen“ kommen sie unverschlüsselt nach Download." else "") },
-        confirmButton = { TextButton(enabled = Safe.open, onClick = { SafeImport.retry(ctx) }) { Text("Erneut versuchen") } },
-        dismissButton = { TextButton(onClick = { SafeImport.dismissFailed(ctx) }) { Text("Nicht übernehmen") } },
+        confirmButton = { com.multiapp.ui.DialogButtons(com.multiapp.ui.Act("Erneut versuchen", enabled = Safe.open) { SafeImport.retry(ctx) },
+            com.multiapp.ui.Act("Nicht übernehmen") { SafeImport.dismissFailed(ctx) }) },
     )
     val askDeleteOriginals = SafeImport.inside
     if (Safe.open && SafeImport.busy == null && SafeImport.failed.isEmpty() && askDeleteOriginals.isNotEmpty()) AlertDialog(

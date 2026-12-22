@@ -471,11 +471,12 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
         onDismissRequest = { ask = false },
         title = { Text("Änderungen speichern?") },
         text = { Text("„${file.name}“ wurde geändert.") },
-        confirmButton = { TextButton(onClick = { ask = false; save { onClose(true) } }) { Text("Speichern") } },
-        dismissButton = { Row {
-            TextButton(onClick = { ask = false; onClose(false) }) { Text("Verwerfen") }
-            TextButton(onClick = { ask = false }) { Text("Abbrechen") }
-        } },
+        confirmButton = {
+            com.multiapp.ui.DialogButtons(
+                com.multiapp.ui.Act("Speichern") { ask = false; save { onClose(true) } },
+                com.multiapp.ui.Act("Verwerfen") { ask = false; onClose(false) },
+                com.multiapp.ui.Act("Abbrechen") { ask = false })
+        },
     )
 }
 

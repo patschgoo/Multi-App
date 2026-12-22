@@ -287,14 +287,8 @@ fun ClockScreen(nav: Nav) {
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
             // picked look 11A: with large text all six names shrink together until they fit (like Musik), never cut
-            val tabFit = com.multiapp.ui.rememberFitGroup()
-            PrimaryTabRow(selectedTabIndex = tab) {
-                listOf(Icons.Rounded.Alarm to "Wecker", Icons.Rounded.Language to "Weltuhr", Icons.Rounded.Timer to "Timer",
-                    Icons.Rounded.Flag to "Stoppuhr", Icons.Rounded.Bedtime to "Schlaf", Icons.Rounded.CenterFocusStrong to "Fokus").forEachIndexed { i, (ic, t) ->
-                    Tab(selected = tab == i, onClick = { tab = i }, icon = { Icon(ic, null) },
-                        text = { com.multiapp.ui.FitText(t, style = MaterialTheme.typography.labelSmall, group = tabFit) })
-                }
-            }
+            com.multiapp.ui.FitTabs(listOf("Wecker", "Weltuhr", "Timer", "Stoppuhr", "Schlaf", "Fokus"), tab, icons = listOf(Icons.Rounded.Alarm,
+                Icons.Rounded.Language, Icons.Rounded.Timer, Icons.Rounded.Flag, Icons.Rounded.Bedtime, Icons.Rounded.CenterFocusStrong)) { tab = it }
             when (tab) {
                 0 -> AlarmsTab(color, alarmSel, onToggle = { id -> alarmSel = if (id in alarmSel) alarmSel - id else alarmSel + id }, onEdit = { edit = it },
                     onNew = { askNotif(); newAlarm = true })
@@ -697,17 +691,15 @@ private fun AlarmSheet(start: Alarm, color: Color, onClose: () -> Unit) {
                 else -> "Nach „Aus“ passiert nichts weiter."
             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val next = Clock.next(a.copy(on = true))
-                if (start.on && next != null && !a.once)
-                    OutlinedButton(onClick = { a = a.copy(skip = next.toLocalDate().toEpochDay()); save() }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.Snooze, null); Spacer(Modifier.width(6.dp)); Text("Nächsten überspringen", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                OutlinedButton(onClick = {
+            val next = Clock.next(a.copy(on = true))
+            com.multiapp.ui.ButtonRow(listOfNotNull(
+                if (start.on && next != null && !a.once) com.multiapp.ui.Act("Nächsten überspringen", Icons.Rounded.Snooze, com.multiapp.ui.BtnLook.OUTLINED) {
+                    a = a.copy(skip = next.toLocalDate().toEpochDay()); save()
+                } else null,
+                com.multiapp.ui.Act("Löschen", Icons.Rounded.Delete, com.multiapp.ui.BtnLook.OUTLINED) {
                     Clock.delete(ctx, start); onClose()
                     com.multiapp.ui.Undo.show("Wecker gelöscht") { Clock.upsert(ctx, start) }
-                }, modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.Delete, null); Spacer(Modifier.width(6.dp)); Text("Löschen") }
-            }
+                }))
             Button(onClick = { save() }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Speichern") }
             Spacer(Modifier.height(4.dp))
         }
@@ -989,7 +981,7 @@ private fun TimersTab(color: Color, onAsk: () -> Unit) {
                             style = MaterialTheme.typography.displaySmall.copy(fontSize = 44.sp, fontWeight = FontWeight.Light, fontFamily = FontFamily.Default))
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { ClockAlarms.addMinute(ctx, t) }, modifier = Modifier.weight(1f)) { Text("+1 Min.") }
+                        OutlinedButton(onClick = { ClockAlarms.addMinute(ctx, t) }, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)) { com.multiapp.ui.FitText("+1 Min.") }
                         OutlinedButton(onClick = { ClockAlarms.resetTimer(ctx, t) }, modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.Refresh, "Zurücksetzen") }
                         Button(onClick = { onAsk(); if (t.running) ClockAlarms.pauseTimer(ctx, t) else ClockAlarms.startTimer(ctx, t) }, modifier = Modifier.weight(1f),
                             colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White)) {
@@ -1112,23 +1104,19 @@ private fun StopwatchTab(color: Color, onAsk: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledTonalButton(onClick = { if (running) ClockAlarms.swLap(ctx) else {
+        com.multiapp.ui.ButtonRow(listOf(
+            com.multiapp.ui.Act(if (running) "Runde" else "Zurücksetzen", if (running) Icons.Rounded.Flag else Icons.Rounded.Refresh, enabled = running || total > 0) {
+                if (running) ClockAlarms.swLap(ctx) else {
                     val acc = Clock.swAcc; val old = Clock.laps.toList()
                     ClockAlarms.swReset(ctx)
                     com.multiapp.ui.Undo.show("Stoppuhr zurückgesetzt") {
                         if (Clock.swStart == null && Clock.swAcc == 0L) { Clock.swAcc = acc; Clock.laps.clear(); Clock.laps.addAll(old); Clock.save(ctx); ClockAlarms.updateOngoing(ctx) }
                     }
-                } }, enabled = running || total > 0,
-                modifier = Modifier.weight(1f).height(60.dp)) {
-                Icon(if (running) Icons.Rounded.Flag else Icons.Rounded.Refresh, null); Spacer(Modifier.width(8.dp)); Text(if (running) "Runde" else "Zurücksetzen", maxLines = 1)
-            }
-            Button(onClick = { onAsk(); if (running) ClockAlarms.swPause(ctx) else ClockAlarms.swStart(ctx) }, modifier = Modifier.weight(1f).height(60.dp),
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White)) {
-                Icon(if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(8.dp))
-                Text(if (running) "Pause" else if (total > 0) "Weiter" else "Start", maxLines = 1)
-            }
-        }
+                }
+            },
+            com.multiapp.ui.Act(if (running) "Pause" else if (total > 0) "Weiter" else "Start", if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                com.multiapp.ui.BtnLook.FILLED, color = color) { onAsk(); if (running) ClockAlarms.swPause(ctx) else ClockAlarms.swStart(ctx) },
+        ), height = 60.dp, gap = 12.dp)
         if (laps.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Runden", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))

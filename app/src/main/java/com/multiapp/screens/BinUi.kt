@@ -302,12 +302,11 @@ fun FileBin(
             title = { Text(if (n == 1) "Den Namen gibt es dort schon" else "$n Namen gibt es dort schon") },
             text = { Text(if (n == 1) "Am alten Ort liegt schon eine Datei mit diesem Namen. Beim Ersetzen kommt sie in den Papierkorb."
                 else "Am alten Ort liegen schon Dateien mit diesen Namen. Beim Ersetzen kommen sie in den Papierkorb.") },
-            confirmButton = { TextButton(onClick = { clash = null; doRestore(l, true) }) { Text("Ersetzen") } },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { clash = null }) { Text("Abbrechen") }
-                    TextButton(onClick = { clash = null; doRestore(l, false) }) { Text("Beide behalten") }
-                }
+            confirmButton = {
+                com.multiapp.ui.DialogButtons(
+                    com.multiapp.ui.Act("Beide behalten") { clash = null; doRestore(l, false) },
+                    com.multiapp.ui.Act("Ersetzen") { clash = null; doRestore(l, true) },
+                    com.multiapp.ui.Act("Abbrechen") { clash = null })
             },
         )
     }

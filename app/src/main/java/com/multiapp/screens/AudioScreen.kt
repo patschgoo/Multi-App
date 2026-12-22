@@ -252,15 +252,8 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
                     FilterSection("Art", types, u.type) { v -> AudioLib.change(ctx) { it.copy(type = v) } },
                 ))
             }
-            TabRow(u.tab.coerceIn(0, TABS.lastIndex), containerColor = Color.Transparent) {
-                TABS.forEachIndexed { i, t ->
-                    // a symbol above a small label: six tabs fit a phone and stay easy to hit
-                    Tab(u.tab == i, { AudioLib.change(ctx) { it.copy(tab = i) } }, Modifier.height(60.dp)) {
-                        Icon(TAB_ICONS[i], null, Modifier.size(24.dp))
-                        FitText(t, Modifier.padding(horizontal = 2.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp))
-                    }
-                }
-            }
+            // a symbol above a small label: six tabs fit a phone and stay easy to hit
+            com.multiapp.ui.FitTabs(TABS, u.tab, icons = TAB_ICONS) { i -> AudioLib.change(ctx) { it.copy(tab = i) } }
             Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
             when {
                 all.isEmpty() && AudioLib.scanning -> Text("Suche Musik …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -623,7 +616,7 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Row(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                com.multiapp.ui.WrapRow(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { Music.playQueue(ctx, files, resume ?: 0) }) {
                         Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp))
                         Text(if (resume != null && resume > 0 || (resume == 0 && AudioLib.position(tracks[0]) > 0)) "Weiterhören" else "Abspielen")
@@ -741,10 +734,9 @@ private fun PlaylistsTab(base: List<AudioLib.Track>, onOpen: (String) -> Unit, o
         item(FAV) { musikFav().let { l -> PlRow(FAV, l.on, if (u.favHeart) Color(0xFFC2185B) else Color(0xFFC69214), "${u.fav.size} Titel") { onOpen(FAV) } } }
         items(u.playlists, key = { "pl:" + it.name }) { p -> PlRow(p.name, Icons.AutoMirrored.Rounded.QueueMusic, Color(0xFF5E3FC4), "${p.paths.size} Titel") { onOpen(p.name) } }
         item {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onNew, Modifier.weight(1f)) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(6.dp)); Text("Neue Playlist") }
-                OutlinedButton(onClick = onImport, Modifier.weight(1f)) { Icon(Icons.Rounded.FileOpen, null); Spacer(Modifier.width(6.dp)); Text("Importieren") }
-            }
+            com.multiapp.ui.ButtonRow(listOf(
+                com.multiapp.ui.Act("Neue Playlist", Icons.Rounded.Add, com.multiapp.ui.BtnLook.OUTLINED, onClick = onNew),
+                com.multiapp.ui.Act("Importieren", Icons.Rounded.FileOpen, com.multiapp.ui.BtnLook.OUTLINED, onClick = onImport)), Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         }
     }
 }

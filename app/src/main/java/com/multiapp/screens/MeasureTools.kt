@@ -168,7 +168,7 @@ private fun SpiritLevel() {
         }
         Text(if (flat) "${fmt1(x)}°  ·  ${fmt1(y)}°" else "${fmt1(x)}°", fontSize = 40.sp, fontWeight = FontWeight.SemiBold,
             color = if (level) ok else MaterialTheme.colorScheme.onSurface)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.multiapp.ui.WrapRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { zero = listOf(if (flat) rollRaw else edgeRaw, if (flat) pitchRaw else 0f) }) { Text("Hier auf 0 setzen") }
             if (zero != listOf(0f, 0f)) OutlinedButton(onClick = { zero = listOf(0f, 0f) }) { Text("Zurücksetzen") }
         }

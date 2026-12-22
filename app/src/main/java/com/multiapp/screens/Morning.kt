@@ -136,13 +136,13 @@ fun MorningPage(onClose: () -> Unit) {
                 }
                 Spacer(Modifier.height(16.dp))
             }
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.multiapp.ui.WrapRow(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!locked) OutlinedButton(onClick = {
                     runCatching { ctx.startForegroundService(Intent(ctx, ReadService::class.java).setAction("day")) }
                 }) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Vorlesen") }
                 Button(onClick = {
                     openApp(Intent(ctx, MainActivity::class.java).putExtra("open", "AUFGABEN").putExtra("action", "plan"))
-                }, modifier = Modifier.weight(1f)) { Text("Plane deinen Tag", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }, modifier = Modifier.weight(1f)) { Text("Plane deinen Tag") }
             }
             TextButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)) { Text("Schließen", color = mu) }
         }

@@ -525,8 +525,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String = "Löschen", onD
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
-        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        confirmButton = { DialogButtons(Act(confirm) { onConfirm(); onDismiss() }, Act("Abbrechen") { onDismiss() }) },
     )
 }
 

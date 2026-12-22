@@ -452,10 +452,12 @@ private fun SensitiveBanner(n: Int, onShow: () -> Unit, onSafe: () -> Unit, onNe
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onNever) { Text("Nicht mehr fragen", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                TextButton(onClick = onShow) { Text("Ansehen", color = com.multiapp.ui.Status.ACHTUNG.fg()) }
-                Button(onClick = onSafe, colors = ButtonDefaults.buttonColors(containerColor = com.multiapp.ui.Status.ACHTUNG.fg(), contentColor = com.multiapp.ui.Status.ACHTUNG.bg())) { Text("In den Tresor") }
+            val warn = com.multiapp.ui.Status.ACHTUNG
+            Column(Modifier.padding(top = 10.dp, end = 6.dp)) {
+                com.multiapp.ui.ButtonRow(listOf(com.multiapp.ui.Act("In den Tresor", look = com.multiapp.ui.BtnLook.FILLED, color = warn.fg(), onColor = warn.bg(), onClick = onSafe)))
+                com.multiapp.ui.ButtonRow(listOf(
+                    com.multiapp.ui.Act("Nicht mehr fragen", look = com.multiapp.ui.BtnLook.TEXT, color = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onNever),
+                    com.multiapp.ui.Act("Ansehen", look = com.multiapp.ui.BtnLook.TEXT, color = warn.fg(), onClick = onShow)))
             }
         }
     }

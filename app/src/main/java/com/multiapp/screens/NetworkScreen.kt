@@ -268,14 +268,10 @@ private fun ServerDialog(initial: ServerConf?, onDismiss: () -> Unit, onSave: (S
         title = { Text(if (initial == null) "Server hinzufügen" else "Server bearbeiten") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val protoFit = com.multiapp.ui.rememberFitGroup()
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    Proto.entries.forEachIndexed { i, p ->
-                        SegmentedButton(proto == p, {
-                            if (port == proto.port.toString()) port = p.port.toString()
-                            proto = p
-                        }, SegmentedButtonDefaults.itemShape(i, Proto.entries.size), icon = {}) { com.multiapp.ui.FitText(p.label, style = MaterialTheme.typography.labelLarge, group = protoFit) }
-                    }
+                com.multiapp.ui.FitSegments(Proto.entries.map { it.label }, proto.ordinal) {
+                    val p = Proto.entries[it]
+                    if (port == proto.port.toString()) port = p.port.toString()
+                    proto = p
                 }
                 Text(when (proto) {
                     Proto.SFTP -> "Raspberry Pi, Linux-PC oder NAS mit SSH. Benutzer z. B. „pi“."
@@ -355,8 +351,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
                     Text(fp, style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 }
             },
-            confirmButton = { TextButton(onClick = { newKey = null; trusted = fp }) { Text("Vertrauen und verbinden") } },
-            dismissButton = { TextButton(onClick = { newKey = null; onClose() }) { Text("Abbrechen") } },
+            confirmButton = { com.multiapp.ui.DialogButtons(com.multiapp.ui.Act("Vertrauen und verbinden") { newKey = null; trusted = fp }, com.multiapp.ui.Act("Abbrechen") { newKey = null; onClose() }) },
         )
     }
     DisposableEffect(Unit) { onDispose { val r = remote; io.execute { runCatching { r?.close() } }; io.shutdown() } }

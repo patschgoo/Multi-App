@@ -103,16 +103,11 @@ fun CalculatorScreen(nav: Nav) {
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            val tabFit = com.multiapp.ui.rememberFitGroup()
             // „Programmierer“ (picked 24B) is a fifth tab once it is switched on in Einstellungen › Rechner
             val prog = Store.prefs.calcProg
             if (!prog && tab == 4) tab = 0
             val labels = listOf("Rechner", "Umrechner", "Werkzeuge", "Verlauf") + if (prog) listOf("Programmierer") else emptyList()
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                labels.forEachIndexed { i, l ->
-                    SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, labels.size), label = { com.multiapp.ui.FitText(l, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), group = tabFit) }, icon = {})
-                }
-            }
+            com.multiapp.ui.ScrollTabs(labels, tab, Modifier.padding(bottom = 4.dp)) { tab = it }
             when (tab) {
                 0 -> CalcPad(expr) { expr = it }
                 1 -> Converter()
@@ -677,10 +672,9 @@ private fun Converter() {
                         }
                         Text("Automatisch laden hält die Kurse aktuell (höchstens alle 6 Stunden, sonst bleibt alles offline).",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { Store.settings = Store.settings.copy(ratesAuto = true); Store.save() }, Modifier.weight(1f)) { Text("Automatisch", maxLines = 1) }
-                            OutlinedButton(onClick = { scope.launch { load() } }, Modifier.weight(1f)) { Text("Einmal laden", maxLines = 1) }
-                        }
+                        com.multiapp.ui.ButtonRow(listOf(
+                            com.multiapp.ui.Act("Automatisch", look = com.multiapp.ui.BtnLook.FILLED) { Store.settings = Store.settings.copy(ratesAuto = true); Store.save() },
+                            com.multiapp.ui.Act("Einmal laden", look = com.multiapp.ui.BtnLook.OUTLINED) { scope.launch { load() } }), Modifier.padding(top = 6.dp))
                     }
                 }
             }

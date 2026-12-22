@@ -318,10 +318,10 @@ fun PasswordGenDialog(onUse: ((String) -> Unit)? = null, onDismiss: () -> Unit) 
             }
         },
         confirmButton = {
-            if (onUse != null) TextButton(onClick = { onUse(pw) }) { Text("Übernehmen") }
-            else TextButton(onClick = { SafeSecrets.copySecret(ctx, pw); onDismiss() }) { Text("Kopieren") }
+            com.multiapp.ui.DialogButtons(
+                if (onUse != null) com.multiapp.ui.Act("Übernehmen") { onUse(pw) } else com.multiapp.ui.Act("Kopieren") { SafeSecrets.copySecret(ctx, pw); onDismiss() },
+                com.multiapp.ui.Act(if (onUse != null) "Abbrechen" else "Schließen") { onDismiss() })
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(if (onUse != null) "Abbrechen" else "Schließen") } },
     )
 }
 

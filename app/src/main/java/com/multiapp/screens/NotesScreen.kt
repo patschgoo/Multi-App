@@ -1263,10 +1263,7 @@ private fun VersionsSheet(n: Note, onDismiss: () -> Unit, onRestore: (Note) -> U
                 Text(whenOf(p), fontWeight = FontWeight.Bold)
                 Text(p.note.title.ifBlank { "(ohne Titel)" }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                 Text(textOf(p.note), Modifier.padding(vertical = 8.dp).heightIn(max = 320.dp).verticalScroll(rememberScrollState()))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { preview = null }) { Text("Zurück") }
-                    androidx.compose.material3.Button(onClick = { onRestore(p.note) }) { Text("Diese Version wiederherstellen") }
-                }
+                com.multiapp.ui.DialogButtons(com.multiapp.ui.Act("Diese Version wiederherstellen") { onRestore(p.note) }, com.multiapp.ui.Act("Zurück") { preview = null })
             } else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 480.dp)) {
                 items(list) { v ->
                     Column(Modifier.fillMaxWidth().clickable { preview = v }.padding(vertical = 10.dp)) {

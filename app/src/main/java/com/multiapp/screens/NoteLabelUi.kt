@@ -95,17 +95,16 @@ fun NoteQrLabel(n: Note, onDismiss: () -> Unit) {
                 else Image(label.asImageBitmap(), "QR-Etikett", Modifier.size(220.dp, 263.dp).background(Color.White))
                 Text("Auf eine Kiste, einen Ordner oder ans Regal kleben. Der QR-Scanner von Multi-App öffnet dann diese Notiz. Andere Scanner zeigen nur den Titel.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                if (label != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilledTonalButton(onClick = {
+                if (label != null) com.multiapp.ui.ButtonRow(listOf(
+                    com.multiapp.ui.Act("Drucken", Icons.Rounded.Print) {
                         scope.launch {
                             val f = withContext(Dispatchers.IO) { runCatching { labelPdf(ctx, label, name) }.getOrNull() }
                             if (f == null) toast(ctx, "Drucken geht gerade nicht") else ScanExport.print(ctx, f, name)
                         }
-                    }, Modifier.weight(1f)) { Icon(Icons.Rounded.Print, null, Modifier.size(18.dp)); Text(" Drucken") }
-                    FilledTonalButton(onClick = {
+                    },
+                    com.multiapp.ui.Act("Teilen", Icons.Rounded.Share) {
                         scope.launch { val s = withContext(Dispatchers.IO) { saved() }; if (s != null) ToolFiles.share(ctx, listOf(s)) else toast(ctx, "Teilen geht gerade nicht") }
-                    }, Modifier.weight(1f)) { Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Text(" Teilen") }
-                }
+                    }))
                 if (label != null) TextButton(onClick = {
                     scope.launch { val s = withContext(Dispatchers.IO) { saved() }; toast(ctx, if (s != null) "Gespeichert in ${s.where}" else "Speichern fehlgeschlagen") }
                 }) { Icon(Icons.Rounded.Download, null, Modifier.size(18.dp)); Text(" In Bilder speichern") }

@@ -441,9 +441,8 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
             }
             if (tabs) {
                 val hOpen = com.multiapp.data.Habits.openToday()
-                androidx.compose.material3.TabRow(if (habits) 1 else 0, containerColor = Color.Transparent) {
-                    androidx.compose.material3.Tab(!habits, { if (habits) filter = lastList }, text = { Text("Aufgaben") })
-                    androidx.compose.material3.Tab(habits, { find = null; filter = F_HABITS }, text = { Text(if (hOpen > 0) "$F_HABITS · $hOpen" else F_HABITS, maxLines = 1) })
+                com.multiapp.ui.FitTabs(listOf("Aufgaben", if (hOpen > 0) "$F_HABITS · $hOpen" else F_HABITS), if (habits) 1 else 0) {
+                    if (it == 1) { find = null; filter = F_HABITS } else if (habits) filter = lastList
                 }
             }
             if (!(habits && (tabs || habitsOnly))) {

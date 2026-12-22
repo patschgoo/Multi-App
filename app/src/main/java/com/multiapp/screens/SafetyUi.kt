@@ -123,12 +123,12 @@ fun DataProblemDialog() {
             }
         },
         confirmButton = {
-            if (latest != null) TextButton(enabled = !busy, onClick = {
+            val go = com.multiapp.ui.Act("So weitermachen", enabled = !busy) { Store.continueAfterProblem() }
+            if (latest == null) com.multiapp.ui.DialogButtons(go)
+            else com.multiapp.ui.DialogButtons(com.multiapp.ui.Act("Letzte Sicherung wiederherstellen", enabled = !busy) {
                 busy = true
                 scope.launch { restoreStand(ctx, latest.file, standLabel(latest.time)); busy = false }
-            }) { Text("Letzte Sicherung wiederherstellen") }
-            else TextButton(onClick = { Store.continueAfterProblem() }) { Text("So weitermachen") }
+            }, go)
         },
-        dismissButton = if (latest != null) { { TextButton(enabled = !busy, onClick = { Store.continueAfterProblem() }) { Text("So weitermachen") } } } else null,
     )
 }
