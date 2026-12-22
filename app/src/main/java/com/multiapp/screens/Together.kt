@@ -169,7 +169,7 @@ fun DayNoteCard(day: LocalDate, nav: Nav) {
             }
             val preview = when {
                 note == null -> "Wie war dein Tag? Tippen zum Schreiben."
-                note.locked -> null
+                note.locked || com.multiapp.data.AppLock.blocks(notes = true) -> null
                 else -> note.body.ifBlank { note.items.joinToString(" · ") { it.title } }.ifBlank { "Noch leer" }
             }
             if (preview == null) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {

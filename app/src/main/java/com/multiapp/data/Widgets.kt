@@ -263,13 +263,17 @@ object Widgets {
         return styled(ctx, v, listOf(R.id.title to 15f) to 2, listOf(R.id.ev_head to 12f, R.id.tk_head to 12f, R.id.empty to 14f, R.id.empty2 to 14f) to 1)
     }
 
+    /** First day of [d]'s week, as chosen in „Woche beginnt am“, and the short names from that day on. */
+    fun weekFirst(d: LocalDate): LocalDate = d.minusDays(((d.dayOfWeek.value - Store.prefs.weekStart.coerceIn(1, 7) + 7) % 7).toLong())
+    fun weekNames(): List<String> = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So").let { l -> val s = Store.prefs.weekStart.coerceIn(1, 7) - 1; l.drop(s) + l.take(s) }
+
     /** „Heute + Woche“: Mo–So with the number of appointments; a tap opens the day. */
     private fun weekStrip(ctx: Context, v: RemoteViews, id: Int) {
         val p = pal(ctx)
         val today = LocalDate.now()
-        val mon = today.minusDays((today.dayOfWeek.value - 1).toLong())
+        val mon = weekFirst(today)
         val counts = if (AppLock.hidesAll(ctx)) emptyMap() else MoreWidgets.countByDay(ctx, mon, mon.plusDays(7))
-        val names = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+        val names = weekNames()
         v.setViewVisibility(R.id.strip, View.VISIBLE)
         v.removeAllViews(R.id.strip)
         for (k in 0 until 7) {

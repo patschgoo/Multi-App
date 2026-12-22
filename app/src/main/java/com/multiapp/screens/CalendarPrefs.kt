@@ -199,6 +199,7 @@ fun CalendarPrefs() {
     PrefChoice("Stundenhöhe", "Woche, 3 Tage und Tag. Mit zwei Fingern auseinanderziehen geht auch.", hours.map { it.second },
         hours.indexOfFirst { it.first == p.hourH }.let { if (it < 0) hours.indices.minBy { i -> kotlin.math.abs(hours[i].first - p.hourH) } else it },
         def = 1) { setPrefs(p.copy(hourH = hours[it].first)) }
+    PrefChoice("Ganztägiges oben", "In Woche, 3 Tage und Tag: Termine, Feiertage und Aufgaben ohne Uhrzeit", listOf("Alle zeigen", "Drei zeigen, dann „+2“ zum Antippen"), if (p.allDayAll) 0 else 1, def = 0) { setPrefs(p.copy(allDayAll = it == 0)) }
     PrefChoice("Jahresansicht", null, listOf("Alle 12 Monate auf einen Blick", "Größere Monate, zwei pro Reihe"), p.yearLayout,
         def = com.multiapp.data.Prefs().yearLayout) { setPrefs(p.copy(yearLayout = it)) }
     val starts = listOf(1 to "Montag", 7 to "Sonntag", 6 to "Samstag")

@@ -307,6 +307,12 @@ class SafeAutofillActivity : FragmentActivity() {
 
     private fun cancel() { closeIfOpenedHere(); setResult(RESULT_CANCELED); finish() }
 
+    /** Home or another app instead of choosing: the Tresor doesn't stay open behind it. */
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && !isFinishing && !wasOpen && Safe.open) cancel()
+    }
+
     /** opened only for this: close the Tresor again right away */
     private fun closeIfOpenedHere() { if (!wasOpen && Safe.open) Safe.close(this) }
 }

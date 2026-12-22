@@ -211,6 +211,16 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
                 go(Mod.KALENDER, "day:${d.toEpochDay()}")
             }
         }
+        // subscribed calendars: each event once, its next date, else its last one
+        runCatching {
+            com.multiapp.data.CalSubs.events(ctx, now0 - year0, now0 + year0)
+                .filter { e -> e.title.lowercase().contains(l) || e.location.lowercase().contains(l) }
+                .groupBy { Triple(it.calId, it.title, it.location) }.values.take(20).forEach { g ->
+                    val e = g.sortedBy { it.begin }.let { s -> s.firstOrNull { it.end > now0 } ?: s.last() }
+                    val sub = (if (e.allDay) dayFmt.format(Date(e.begin)) else timeFmt.format(Date(e.begin))) + (e.location.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+                    cal += e.begin to Hit(Mod.KALENDER, e.title.ifBlank { "Termin" }, sub) { go(Mod.KALENDER, "day:${e.startDate.toEpochDay()}") }
+                }
+        }
         if (CalendarRepo.canRead(ctx) && !CalendarRepo.offlineOnly(ctx)) runCatching {
             val now = System.currentTimeMillis(); val year = 365L * 86_400_000L
             val uri = CalendarContract.Instances.CONTENT_SEARCH_URI.buildUpon().also {

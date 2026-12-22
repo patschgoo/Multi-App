@@ -639,7 +639,7 @@ private fun hhmm(ms: Long): String = millisToTime(ms).de()
 
 /** Title of a note for a live line (locked notes say so, untitled ones show their first line). */
 private fun noteName(n: com.multiapp.data.Note): String = when {
-    n.passHash != null -> "Gesperrte Notiz"
+    n.passHash != null || com.multiapp.data.AppLock.blocks(notes = true) -> "Gesperrte Notiz"
     n.title.isNotBlank() -> n.title
     else -> n.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(40) ?: "Notiz"
 }
@@ -690,7 +690,7 @@ private fun liveTwo(m: Mod, events: List<Ev>): List<TileLine> = when (m) {
         alarmText()?.let { TileLine(Icons.Rounded.Alarm, it) },
         com.multiapp.data.Clock.timers.firstOrNull { it.running }?.let { TileLine(Icons.Rounded.Timer, timerText(it)) },
     )
-    Mod.RECHNER -> Store.calcHistory.takeLast(2).reversed().map { TileLine(Icons.Rounded.History, it) }
+    Mod.RECHNER -> Store.calcHistory.takeLast(2).reversed().map { TileLine(Icons.Rounded.History, com.multiapp.data.Calc.show(it)) }
     Mod.TRESOR -> listOf(TileLine(Icons.Rounded.Lock, if (com.multiapp.data.Safe.open) "Offen" else "Gesperrt")) +
         (if (com.multiapp.data.Safe.open) listOf(TileLine(Icons.Rounded.Folder, anz(com.multiapp.data.Safe.items.count { !it.inBin }, "Datei"))) else emptyList())
     Mod.MUSIK -> com.multiapp.data.Music.current?.let { f ->
@@ -722,7 +722,7 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
         if (st.totalBytes > 0 && used * 10 >= st.totalBytes * 9) "⚠ Speicher fast voll: nur noch ${fmtSize(st.availableBytes)} frei"
         else "${fmtSize(used)} von ${fmtSize(st.totalBytes)} belegt"
     }.getOrDefault("Speicher durchsuchen")
-    Mod.RECHNER -> Store.calcHistory.lastOrNull()?.substringAfterLast("= ")?.let { "Letzte: $it" } ?: "Rechnen & Umrechnen"
+    Mod.RECHNER -> Store.calcHistory.lastOrNull()?.substringAfterLast("= ")?.let { "Letzte: ${com.multiapp.data.Calc.show(it)}" } ?: "Rechnen & Umrechnen"
     Mod.ARCHIVE -> archiveTileText()
     Mod.APPS -> "Apps als APK sichern"
     Mod.WERKZEUGE -> "PDF, Bilder, Scanner, QR"

@@ -39,8 +39,10 @@ def sh(cmd, **k):
 def fail(text):
     print(f"::error::{text}")
     shot("fehler")
+    raw = dump_raw()
     with open(f"{out}/fehler.xml", "w") as f:
-        f.write(dump_raw())
+        f.write(raw)
+    print("Auf dem Bildschirm: " + " | ".join(html.unescape(s) for s in re.findall(r'(?:text|content-desc)="([^"]+)"', raw)[:80]))
     with open("smoke-logcat.txt", "a") as f:
         f.write(adb("logcat", "-d"))
     raise SystemExit(1)
@@ -87,6 +89,16 @@ def find(texts, exact=True):
             if ok and any((s.lower() == want.lower()) if exact else (want.lower() in s.lower()) for s in (t, d) if s):
                 return x, y
     return None
+
+
+def shows(text, wait=20):
+    """The app may still be starting: looks again until [wait] seconds are over."""
+    end = time.time() + wait
+    while time.time() < end:
+        if find(text, exact=False):
+            return True
+        time.sleep(1)
+    return False
 
 
 def tap(texts, exact=True, wait=15, scroll=False, need=True):
@@ -266,7 +278,7 @@ def main():
     if first != new:
         adb("install", "-r", "-g", new, check=True, timeout=300)
         start("AUFGABEN")
-        if not find(TASK, exact=False):
+        if not shows(TASK):
             fail("Nach dem Update zeigt Aufgaben die Aufgabe nicht")
         home()
         expect("nach dem Update von der Version davor")
@@ -274,7 +286,7 @@ def main():
         print("::notice::Keine Version davor gefunden, das Update wurde nicht geprüft")
     sh(f"am force-stop {PKG}")
     start("AUFGABEN")
-    if not find(TASK, exact=False):
+    if not shows(TASK):
         fail("Nach dem Neustart zeigt Aufgaben die Aufgabe nicht")
     home()
     expect("nach dem Neustart")

@@ -243,13 +243,13 @@ object MoreWidgets {
         val ym = YearMonth.from(today).plusMonths(WCfg.int(ctx, id, "off", 0).toLong())
         v.setTextViewText(R.id.title, ym.format(monthFmt).replaceFirstChar { it.uppercase() })
         val first = ym.atDay(1)
-        val start = first.minusDays((first.dayOfWeek.value - 1).toLong())
+        val start = Widgets.weekFirst(first)
         val counts = countByDay(ctx, start, start.plusDays(42))
         v.removeAllViews(R.id.grid)
         val size = 13f * Widgets.textScale(ctx)
         // weekday names
         val head = Widgets.rv(ctx, R.layout.widget_month_row)
-        listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So").forEach { n ->
+        Widgets.weekNames().forEach { n ->
             val c = Widgets.rv(ctx, R.layout.widget_cell)
             c.setTextViewText(R.id.cell, n); c.setTextColor(R.id.cell, p.text[1])
             c.setTextViewTextSize(R.id.cell, android.util.TypedValue.COMPLEX_UNIT_SP, size * 0.85f)
@@ -285,11 +285,11 @@ object MoreWidgets {
         val v = Widgets.rv(ctx, R.layout.widget_week)
         val p = Widgets.pal(ctx)
         val today = LocalDate.now()
-        val mon = today.minusDays((today.dayOfWeek.value - 1).toLong())
-        v.setTextViewText(R.id.title, "Diese Woche · KW ${today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}")
+        val mon = Widgets.weekFirst(today)
+        v.setTextViewText(R.id.title, "Diese Woche · KW ${(0L..6L).map { mon.plusDays(it) }.first { it.dayOfWeek == java.time.DayOfWeek.THURSDAY }.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}")
         val counts = countByDay(ctx, mon, mon.plusDays(7))
         v.removeAllViews(R.id.cells)
-        val names = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+        val names = Widgets.weekNames()
         for (k in 0 until 7) {
             val d = mon.plusDays(k.toLong())
             val c = Widgets.rv(ctx, R.layout.widget_cell)

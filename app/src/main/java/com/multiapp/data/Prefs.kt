@@ -65,6 +65,8 @@ data class Prefs(
     val monthGrid: Int = 0,
     /** Woche/3 Tage/Tag: height of one hour in dp (Klein 40, Normal 56, Groß 72; pinch changes it in between) */
     val hourH: Int = 56,
+    /** Woche, 3 Tage, Tag: every all-day event, holiday and task on top (second check 13B); off = three and „+2“ */
+    val allDayAll: Boolean = true,
     /** Jahr view (picked 5 A+B): 0 all 12 months on one screen, 1 bigger months, two per row (default) */
     val yearLayout: Int = 1,
 
@@ -236,7 +238,7 @@ data class Prefs(
         .put("noteTrash", noteTrash).put("noteVersions", noteVersions)
         .put("holCountry", holCountry).put("holRegion", holRegion)
         .put("holKinds", JSONArray(holKinds.toList())).put("holHidden", JSONArray(holHidden.toList()))
-        .put("holExtra", JSONArray(holExtra)).put("showKw", showKw).put("monthGrid", monthGrid).put("hourH", hourH).put("yearLayout", yearLayout).put("weekStart", weekStart)
+        .put("holExtra", JSONArray(holExtra)).put("showKw", showKw).put("monthGrid", monthGrid).put("hourH", hourH).put("allDayAll", allDayAll).put("yearLayout", yearLayout).put("weekStart", weekStart)
         .put("schoolHol", schoolHol).put("holOnline", holOnline).put("ownPeriodsOn", ownPeriodsOn)
         .put("periods", JSONArray(periods.map { JSONObject().put("n", it.name).put("f", it.from).put("t", it.to).put("c", it.color).also { o -> it.away?.let { a -> o.put("a", a) } } }))
         .also { o -> awayWords?.let { o.put("awayWords", JSONArray(it)) } }
@@ -302,7 +304,7 @@ data class Prefs(
                 monthGrid = o.optInt("monthGrid", d.monthGrid).coerceIn(0, 2),
                 hourH = o.optInt("hourH", d.hourH).coerceIn(32, 96),
                 yearLayout = o.optInt("yearLayout", d.yearLayout).coerceIn(0, 1),
-                weekStart = o.optInt("weekStart", d.weekStart),
+                weekStart = o.optInt("weekStart", d.weekStart), allDayAll = o.optBoolean("allDayAll", d.allDayAll),
                 schoolHol = o.optBoolean("schoolHol", d.schoolHol),
                 holOnline = o.optBoolean("holOnline", d.holOnline),
                 ownPeriodsOn = o.optBoolean("ownPeriodsOn", d.ownPeriodsOn),
