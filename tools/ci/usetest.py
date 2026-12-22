@@ -215,7 +215,9 @@ def backup_and_restore():
     if not find("Multi-App-", exact=False):
         tap(["Show roots", "Navigation anzeigen"], need=False, wait=5)
         tap(["Downloads", "Download"], need=False, wait=5)
-    tap("Multi-App-", exact=False)
+    # the file itself, not its „Preview the file …“ button
+    name = sh("ls /sdcard/Download/ | grep Multi-App-Sicherung").strip().splitlines()[0]
+    tap(name)
     tap(["Wiederherstellen", "Restore"], wait=30)
     time.sleep(5)
     tap(["Los geht's", "Let's go"], scroll=True, need=False)
