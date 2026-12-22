@@ -196,7 +196,7 @@ def docs_ui_save():
 
 
 def backup_and_restore():
-    sh("rm -f /sdcard/Download/Multi-App-Sicherung-*.zip")
+    sh("rm -f /sdcard/Download/Multi-App-*.zip")
     start("EINSTELLUNGEN")
     tap(["Sicherung", "Backup"], scroll=True)
     tap(["Jetzt sichern", "Back up now"], scroll=True)
@@ -219,7 +219,7 @@ def backup_and_restore():
         tap(["Show roots", "Navigation anzeigen"], need=False, wait=5)
         tap(["Downloads", "Download"], need=False, wait=5)
     # the file itself, not its „Preview the file …“ button
-    name = sh("ls /sdcard/Download/ | grep Multi-App-Sicherung").strip().splitlines()[0]
+    name = sh("ls /sdcard/Download/ | grep -E '^Multi-App-(Sicherung|Backup)-'").strip().splitlines()[0]
     tap(name)
     tap(["Wiederherstellen", "Restore"], wait=30)
     time.sleep(5)
