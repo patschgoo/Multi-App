@@ -227,7 +227,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
         if (a.startsWith("file:")) File(a.removePrefix("file:")).takeIf { it.isFile }?.let { open(it) }
         // the App-Widget „Weiterlesen“: the book, comic or PDF read last
         if (a == "continue") {
-            val f = withContext(Dispatchers.IO) { com.multiapp.data.Reading.recent(1, 3650).firstOrNull()?.let { File(it.path) } }
+            val f = withContext(Dispatchers.IO) { com.multiapp.data.Reading.recent(20, 3650).map { File(it.path) }.firstOrNull { !Library.isHidden(it) } }
             if (f != null) open(f) else toast(ctx, "Noch nichts angefangen")
         }
     }

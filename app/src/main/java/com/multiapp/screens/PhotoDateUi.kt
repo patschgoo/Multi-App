@@ -64,11 +64,15 @@ fun PhotoDateDialog(items: List<Media>, fromName: Boolean, onClose: () -> Unit) 
     // only real changes (a minute or more)
     val todo = plan.mapNotNull { (m, t) -> t?.takeIf { kotlin.math.abs(it - m.time) >= 60_000 }?.let { m to it } }
 
+    // HEIC photos, videos …: the date can't go into the file, only Multi-App remembers it (second check 15)
+    val onlyHere = todo.count { !Gallery.takesDate(it.first) }
+
     fun apply() {
         busy = true
         runner.run("date", { Gallery.setDates(ctx, todo) }) { d ->
             busy = false
             toast(ctx, when {
+                d.ok > 0 && d.failed == 0 && onlyHere == d.ok -> "Neues Datum gemerkt, nur in Multi-App"
                 d.ok > 0 && d.failed == 0 -> if (d.ok == 1) "Datum geändert" else "Datum bei ${d.ok} Fotos geändert"
                 d.ok > 0 -> "Datum bei ${if (d.ok == 1) "1 Foto" else "${d.ok} Fotos"} geändert, ${d.failed} ${if (d.failed == 1) "ging" else "gingen"} nicht"
                 d.failed > 0 -> "Datum konnte nicht geändert werden."
@@ -108,7 +112,10 @@ fun PhotoDateDialog(items: List<Media>, fromName: Boolean, onClose: () -> Unit) 
                     }
                 }
                 if (plan.size > 40) Text("und ${plan.size - 40} weitere", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Schreibt das Aufnahmedatum ins Foto (EXIF) und setzt die Zeit der Datei.", style = MaterialTheme.typography.bodySmall,
+                if (onlyHere > 0) Text((if (onlyHere == todo.size) "" else "${com.multiapp.ui.anz(onlyHere, "Datei")} davon: ") +
+                    "In HEIC-Fotos und Videos lässt sich das Datum nicht hineinschreiben. Multi-App merkt sich das neue Datum und zeigt es in der Galerie; andere Apps zeigen weiter das alte.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                if (onlyHere < todo.size || todo.isEmpty()) Text("Schreibt das Aufnahmedatum ins Foto (EXIF) und setzt die Zeit der Datei.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },

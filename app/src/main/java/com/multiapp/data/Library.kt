@@ -326,6 +326,12 @@ object Library {
     }
 
     /** The series a file belongs to. */
+    /** Without the ones hidden by hand: for search, the start tile and „Weiterlesen“ (second check 25). */
+    val visible: List<Series> get() = series.filter { it.key !in user.hidden }
+
+    /** [f] belongs to a series hidden by hand. */
+    fun isHidden(f: File): Boolean { ensure(); return user.hidden.isNotEmpty() && seriesOf(f)?.let { it.key in user.hidden } == true }
+
     fun seriesOf(f: File): Series? = series.firstOrNull { s -> s.items.any { it.file.absolutePath == f.absolutePath } }
 
     /** The chapter after [f] in its series; for files the library doesn't know yet, the next comic in the same folder. */
@@ -354,6 +360,7 @@ object Library {
 
     /** Text for the optional start tile. */
     fun tileText(): String {
+        val series = visible
         val s = series.map { it to stats(it) }.filter { it.second.started && !it.second.done }.maxByOrNull { it.second.lastRead }
             ?: return if (series.isEmpty()) "Bücher und Comics" else "${anz(series.size, "Serie")} und Bücher"
         val n = series.sumOf { x -> stats(x).let { if (it.started) it.newCount else 0 } }

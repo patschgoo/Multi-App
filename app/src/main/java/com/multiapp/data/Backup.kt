@@ -37,7 +37,7 @@ object Backup {
         // features 10C/13A: own task views, snooze buttons, „Wie ein Wecker erinnern“
         TaskMore.FILE,
         // abonnierte Kalender (features 14B) and the photo switches (16A, 17C, 18)
-        CalSubs.FILE, PhotoMore.FILE,
+        CalSubs.FILE, PhotoMore.FILE, OwnDates.FILE,
         // Aufnahmen marks (features 23A); lyrics.json is only the lrclib.net cache and stays out (re-check 19A)
         Recordings.FILE)
     /** Names and face data of „Gleiche Person“: only in backups with a password (re-check 18B) */
@@ -477,6 +477,7 @@ object Backup {
         // re-check 3A: these keep their file in memory too
         if (NoteExtras.FILE in names) runCatching { NoteExtras.load(ctx) }
         if (CalSubs.FILE in names) runCatching { CalSubs.reload(ctx) }
+        if (OwnDates.FILE in names) runCatching { OwnDates.reload(ctx) }
         if (PhotoMore.FILE in names) runCatching { PhotoMore.reload(ctx) }
         if (Faces.FILE in names) runCatching { Faces.reload(ctx) }
     }

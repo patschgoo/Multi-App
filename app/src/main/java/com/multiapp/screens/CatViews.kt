@@ -445,48 +445,6 @@ private fun TrashPreview(i: TrashItem, size: androidx.compose.ui.unit.Dp, fill: 
     else { val (ic, c) = kindIcon(k); IconTile(ic, c, size) }
 }
 
-/** By when deleted, with previews and the days left (red when almost gone); „Alle wiederherstellen“ and „Leeren“ at the bottom. */
-@Composable
-fun TrashByDay(items: List<TrashItem>, busy: Boolean, grid: Boolean, onRestore: (TrashItem) -> Unit, onDelete: (TrashItem) -> Unit, onRestoreAll: () -> Unit, onEmpty: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) {
-            if (items.isEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.Delete, Color(0xFF757780), "Der Papierkorb ist leer",
-                "Gelöschte Dateien bleiben hier ${anz(FileOps.TRASH_DAYS, "Tag")}, dann werden sie endgültig gelöscht.")
-            else if (grid) TrashGridBody(items, busy, onRestore, onDelete)
-            else {
-                val sorted = remember(items) { items.sortedWith(compareBy<TrashItem> { if (daysLeft(it) <= 5) 1 else 0 }.thenByDescending { it.time }) }
-                val groups = remember(sorted) { sorted.groupBy { trashGroup(it) } }
-                LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                    groups.forEach { (g, l) ->
-                        item(key = "h$g") { GroupHead(g, l.size) }
-                        items(l, key = { it.key }) { i ->
-                            var menu by remember { mutableStateOf(false) }
-                            Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { menu = true }.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(10)), contentAlignment = Alignment.Center) { TrashPreview(i, 42.dp, true) }
-                                Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
-                                    Text(trashName(i), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    SubText(trashFrom(i))
-                                }
-                                LeftPill(i)
-                                IconButton(enabled = !busy, onClick = { onRestore(i) }) { Icon(Icons.Rounded.Restore, "Wiederherstellen") }
-                                DropdownMenu(menu, { menu = false }) {
-                                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Restore, null) }, text = { Text("Wiederherstellen") }, onClick = { menu = false; onRestore(i) })
-                                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.DeleteForever, null) }, text = { Text("Endgültig löschen") }, onClick = { menu = false; onDelete(i) })
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (items.isNotEmpty()) Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = onRestoreAll, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Alle wiederherstellen", maxLines = 1) }
-            Button(onClick = onEmpty, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Leeren") }
-        }
-    }
-}
-
 /** Einstellungen › Dateien › „Papierkorb als Raster“: previews with the days left on each; tap for Wiederherstellen or Löschen. */
 @Composable
 private fun TrashGridBody(items: List<TrashItem>, busy: Boolean, onRestore: (TrashItem) -> Unit, onDelete: (TrashItem) -> Unit) {
@@ -512,6 +470,3 @@ private fun TrashGridBody(items: List<TrashItem>, busy: Boolean, onRestore: (Tra
         }
     }
 }
-
-/** The size block chip label for a kind (used when a Groß block is picked). */
-fun blockName(k: Kind): String = BLOCK_KINDS.firstOrNull { it.second == k }?.first ?: "Sonstiges"

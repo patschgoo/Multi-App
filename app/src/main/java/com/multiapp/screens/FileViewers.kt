@@ -132,15 +132,6 @@ import java.util.Locale
 /** Text files the built-in editor opens. */
 val TEXT_EXT = setOf("txt", "log", "json", "csv", "md", "xml", "ini", "cfg", "conf", "yml", "yaml", "properties", "srt", "html", "css", "js", "kt", "java", "py", "sh", "gradle", "toml")
 
-/** Which built-in viewer fits [f]: "image", "text", "audio" or null (open in another app). */
-fun ownViewer(f: File): String? = when {
-    !com.multiapp.data.Store.prefs.ownViewers -> null
-    FileOps.kind(f) == Kind.IMAGE && f.extension.lowercase() != "heic" -> "image"
-    FileOps.kind(f) == Kind.AUDIO -> "audio"
-    f.extension.lowercase() in TEXT_EXT && f.length() < 5_000_000 -> "text"
-    else -> null
-}
-
 private fun decode(f: File, max: Int = 2048): Bitmap? = runCatching {
     val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(f.absolutePath, o)
@@ -489,10 +480,6 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
 }
 
 // ------------------------------------------------------------------------------------------------ music
-
-/** Small player shown at the bottom of Dateien while music plays. */
-@Composable
-fun MusicBar() = MiniPlayer()
 
 
 // ------------------------------------------------------------------------------------------------ copy conflicts

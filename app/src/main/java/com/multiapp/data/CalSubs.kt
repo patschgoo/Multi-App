@@ -131,7 +131,6 @@ object CalSubs {
     )
 
     fun isSub(evId: Long) = evId <= EV_BASE
-    fun isSubCal(calId: Long) = calId <= -1001L && subs.any { it.calId == calId }
 
     private fun evId(s: Sub, o: Occ) = EV_BASE - s.num * 10_000_000L - o.key
 

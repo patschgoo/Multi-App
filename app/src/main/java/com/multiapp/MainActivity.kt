@@ -309,6 +309,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         if (secure) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                     }
+                    // a video whose sound went on over the lock comes back
+                    if (!setupOn && !appLocked) com.multiapp.screens.viewers.KeptVideo()
                     // Intents that came in while locked run once unlocked
                     androidx.compose.runtime.LaunchedEffect(AppLock.locked) {
                         if (!AppLock.locked && waiting.isNotEmpty()) { val l = waiting.toList(); waiting.clear(); l.forEach { handle(it) } }

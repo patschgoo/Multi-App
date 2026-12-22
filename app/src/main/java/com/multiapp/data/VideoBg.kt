@@ -51,7 +51,31 @@ object VideoBg {
     internal var back: Intent? = null
     private var listener: Player.Listener? = null
 
+    /** A video that only plays its sound while the app lock covers the app; [shown] once its screen is back (second check 21). */
+    class Kept(val player: ExoPlayer, val name: String) { var shown = false }
+    var kept by mutableStateOf<Kept?>(null)
+        private set
+
+    /** The screen of [p] closes: true = only the app lock covers it and the sound goes on, so the player must live on. */
+    fun keep(p: ExoPlayer, name: String): Boolean {
+        if (player !== p || !audioOnly || !AppLock.blocks(notes = false)) return false
+        kept = Kept(p, name)
+        return true
+    }
+
+    /** The kept video's screen was closed by hand; its player is released with the screen. */
+    fun forgetKept() { kept = null }
+
+    /** Nobody shows the kept video (still locked): its player goes. */
+    private fun dropKept() {
+        val k = kept?.takeIf { !it.shown } ?: return
+        kept = null
+        if (player === k.player) player = null
+        k.player.release()
+    }
+
     fun register(p: ExoPlayer, name: String) {
+        if (kept?.player !== p) dropKept()
         if (player !== p) player?.let { old -> listener?.let { old.removeListener(it) } }
         player = p; title = name
     }
@@ -86,6 +110,7 @@ object VideoBg {
         audioOnly = false
         player?.let { p -> listener?.let { p.removeListener(it) } }
         listener = null
+        dropKept()
         runCatching { ctx.stopService(Intent(ctx, VideoAudioService::class.java)) }
     }
 

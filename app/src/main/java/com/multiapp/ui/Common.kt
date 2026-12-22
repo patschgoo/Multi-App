@@ -586,15 +586,6 @@ fun searchAllFor(words: String?): (() -> Unit)? {
     return { n.searchEverywhere(w) }
 }
 
-/** Grey box of the final size while a picture loads; [loaded] fades the picture in over it (picked 7A). */
-@Composable
-fun ImagePlaceholder(loaded: Boolean, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = rs(10), content: @Composable () -> Unit) {
-    val a by androidx.compose.animation.core.animateFloatAsState(if (loaded) 1f else 0f, androidx.compose.animation.core.tween(150), label = "ph")
-    Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        if (loaded) Box(Modifier.fillMaxSize().alpha(a)) { content() }
-    }
-}
-
 
 /**
  * Labels in one row that shrink together: every [FitText] of the group uses the smallest size any of them needs,

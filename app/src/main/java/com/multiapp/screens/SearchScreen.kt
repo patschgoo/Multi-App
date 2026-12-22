@@ -288,7 +288,7 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
                     com.multiapp.data.Music.play(ctx, t.file); go(Mod.MUSIK, "")
                 }
             }
-        runCatching { com.multiapp.data.Library.series }.getOrDefault(emptyList())
+        runCatching { com.multiapp.data.Library.visible }.getOrDefault(emptyList())
             .filter { s -> s.title.lowercase().contains(l) || s.author.lowercase().contains(l) || s.items.any { it.name.lowercase().contains(l) } }
             .take(30).forEach { s ->
                 more += Hit(Mod.BIBLIOTHEK, s.title, listOf(if (s.comic) "Comic" else "Buch", s.author, if (s.items.size > 1) "${s.items.size} Bände" else "")

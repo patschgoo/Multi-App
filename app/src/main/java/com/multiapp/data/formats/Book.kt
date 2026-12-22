@@ -29,7 +29,8 @@ interface Book : Closeable {
     override fun close() {}
 
     companion object {
-        val EXT = setOf("epub", "fb2", "fbz", "md", "markdown", "txt", "docx", "odt", "rtf", "pptx", "odp") + Mobi.EXT
+        // later than this class: Mobi is a Book, so the two would wait for each other when a Kindle book is touched first (crash)
+        val EXT: Set<String> by lazy { setOf("epub", "fb2", "fbz", "md", "markdown", "txt", "docx", "odt", "rtf", "pptx", "odp") + Mobi.EXT }
 
         /** Opens [f] as a book; throws with a readable message when it can't. Blocking. */
         fun open(f: File): Book {

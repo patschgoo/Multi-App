@@ -91,18 +91,6 @@ object SpeechIn {
         Handler(Looper.getMainLooper()).postDelayed({ answer(null) }, 5000)
     }
 
-    /**
-     * Android 13+: asks the on-device recogniser to download German (Android shows its own progress; needs internet
-     * this one time). Returns false when that is not possible here.
-     */
-    fun downloadGerman(ctx: Context): Boolean {
-        if (Build.VERSION.SDK_INT < 33 || !hasOnDeviceRecognizer(ctx)) return false
-        val r = runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx) }.getOrNull() ?: return false
-        val ok = runCatching { r.triggerModelDownload(intent(ctx, partial = false, punct = false)); true }.getOrDefault(false)
-        Handler(Looper.getMainLooper()).postDelayed({ runCatching { r.destroy() } }, 10_000)
-        return ok
-    }
-
     fun intent(ctx: Context, partial: Boolean, punct: Boolean, continuous: Boolean = false): Intent {
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)

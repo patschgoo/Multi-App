@@ -833,7 +833,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
     com.multiapp.ui.DayTick.day // read so the card is drawn again on a new day
     val todayTasks = Store.tasks.filter { it.forToday && !it.done }.sortedByDescending { it.important }
     val pinned = if (s.cardNote) Store.notes.filter { it.pinned && !it.locked }.maxByOrNull { it.modified } else null
-    val reading = remember(com.multiapp.data.Reading.version) { if (com.multiapp.data.Reading.prefs.onToday) com.multiapp.data.Reading.recent(2) else emptyList() }
+    val reading = remember(com.multiapp.data.Reading.version, com.multiapp.data.Library.user.hidden) { if (com.multiapp.data.Reading.prefs.onToday) com.multiapp.data.Reading.recent(8).filter { !com.multiapp.data.Library.isHidden(java.io.File(it.path)) }.take(2) else emptyList() }
     // picked 6A: Gewohnheiten (tickable), the next alarm with „Überspringen“, birthdays of the next 7 days
     HomeExtras.init(ctx)
     val today = com.multiapp.ui.DayTick.day

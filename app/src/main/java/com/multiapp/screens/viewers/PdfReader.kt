@@ -33,6 +33,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.Bookmark
@@ -292,17 +295,14 @@ fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem(text = { Text("Gehe zu Seite …") }, onClick = { menu = false; goto = true })
-                            DropdownMenuItem(text = { Text("Inhalt") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) }, onClick = { menu = false; outlineSheet = true })
-                            DropdownMenuItem(text = { Text("Text dieser Seite kopieren") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
-                                onClick = { menu = false; copyPage() })
-                            DropdownMenuItem(text = { Text("Lesezeichen (${marks.size})") }, onClick = { menu = false; marksSheet = true })
-                            DropdownMenuItem(text = { Text(if (night) "Nachtmodus aus" else "Nachtmodus") }, leadingIcon = { Icon(Icons.Rounded.DarkMode, null) },
-                                onClick = { menu = false; night = !night })
-                            if (scanId != null) DropdownMenuItem(text = { Text("Scan bearbeiten") }, leadingIcon = { Icon(Icons.Rounded.DocumentScanner, null) },
-                                onClick = { menu = false; editScan() })
-                            DropdownMenuItem(text = { Text("Teilen") }, onClick = { menu = false; FileOps.share(ctx, listOf(file)) })
-                            DropdownMenuItem(text = { Text("Drucken oder in anderer App öffnen") }, onClick = { menu = false; FileOps.open(ctx, file) })
+                            com.multiapp.ui.MenuLine("Gehe zu Seite …", Icons.Rounded.Pin) { menu = false; goto = true }
+                            com.multiapp.ui.MenuLine("Inhalt", Icons.AutoMirrored.Rounded.List) { menu = false; outlineSheet = true }
+                            com.multiapp.ui.MenuLine("Text dieser Seite kopieren", Icons.Rounded.ContentCopy) { menu = false; copyPage() }
+                            com.multiapp.ui.MenuLine("Lesezeichen (${marks.size})", Icons.Rounded.Bookmark) { menu = false; marksSheet = true }
+                            com.multiapp.ui.MenuLine(if (night) "Nachtmodus aus" else "Nachtmodus", Icons.Rounded.DarkMode) { menu = false; night = !night }
+                            if (scanId != null) com.multiapp.ui.MenuLine("Scan bearbeiten", Icons.Rounded.DocumentScanner) { menu = false; editScan() }
+                            com.multiapp.ui.MenuLine("Teilen", Icons.Rounded.Share) { menu = false; FileOps.share(ctx, listOf(file)) }
+                            com.multiapp.ui.MenuLine("Drucken oder andere App", Icons.Rounded.Print) { menu = false; FileOps.open(ctx, file) }
                         }
                     }
                 }

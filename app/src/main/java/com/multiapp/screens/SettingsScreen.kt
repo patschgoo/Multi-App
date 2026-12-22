@@ -320,7 +320,11 @@ internal fun QuickTilesSection() {
         Triple(com.multiapp.data.CalcTile::class.java, "Rechner", com.multiapp.R.drawable.tile_calc),
         Triple(com.multiapp.data.ScanTile::class.java, "Dokument scannen", com.multiapp.R.drawable.tile_scan),
         Triple(com.multiapp.data.QrTile::class.java, "QR-Code scannen", com.multiapp.R.drawable.tile_qr),
-    )
+        Triple(com.multiapp.data.TimerTile::class.java, "Timer", com.multiapp.R.drawable.tile_timer),
+        Triple(com.multiapp.data.FtpTile::class.java, "PC-Zugriff", com.multiapp.R.drawable.tile_pc),
+        Triple(com.multiapp.data.WebTile::class.java, "WLAN-Übertragung", com.multiapp.R.drawable.tile_wifi),
+        // „Sprechen“ only works (and shows) once it is switched on
+    ) + listOfNotNull(Triple(com.multiapp.data.SpeakTile::class.java, "Sprechen", com.multiapp.R.drawable.tile_speak).takeIf { com.multiapp.data.Voice.speakTile })
     tiles.forEach { (cls, label, icon) ->
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f))

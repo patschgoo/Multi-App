@@ -1268,16 +1268,6 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
 private fun Set<File>.toggle(f: File) = if (f in this) this - f else this + f
 
 @Composable
-private fun BarBtn(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, null)
-        // one line: shrinks a little instead of breaking when five buttons share the bar
-        com.multiapp.ui.FitText(label, style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-@Composable
 private fun Breadcrumb(dir: File, root: File, rootName: String, onGo: (File?) -> Unit) {
     val parts = mutableListOf<File>()
     var d: File? = dir

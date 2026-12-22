@@ -56,6 +56,7 @@ object Moved {
             runCatching { Docs.moved(app, m) }
             runCatching { Opened.moved(app, m) }
             runCatching { Music.moved(m) }
+            runCatching { OwnDates.moved(app, m) }
             pairs.forEach { (a, b) -> runCatching { Links.moved(app, a, b) } }
             runCatching {
                 val p = Store.prefs

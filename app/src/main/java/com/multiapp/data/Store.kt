@@ -197,7 +197,7 @@ object Store {
     var look by mutableStateOf(Look())
     /** deleted notes, kept 30 days: note -> when it was deleted */
     val noteTrash = mutableStateListOf<Pair<Note, Long>>()
-    /** Deleted tasks with the time they were deleted; kept 7 days ("Zuletzt gelöscht"). */
+    /** Deleted tasks with the time they were deleted; kept 30 days ("Zuletzt gelöscht"). */
     val taskTrash = mutableStateListOf<Pair<Task, Long>>()
     var rates by mutableStateOf<Map<String, Double>>(emptyMap())
     var ratesDate by mutableStateOf("")
@@ -706,7 +706,6 @@ object Store {
 }
 
 private fun JSONArray.forEachObj(f: (JSONObject) -> Unit) { for (i in 0 until length()) f(getJSONObject(i)) }
-private fun JSONArray.forEachStr(f: (String) -> Unit) { for (i in 0 until length()) f(getString(i)) }
 private fun JSONArray.toStrList(): List<String> = (0 until length()).map { getString(it) }
 private fun JSONObject.optLongOrNull(k: String): Long? = if (isNull(k) || !has(k)) null else optLong(k)
 private fun JSONObject.optStringOrNull(k: String): String? = if (isNull(k) || !has(k)) null else optString(k)

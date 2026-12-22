@@ -16,8 +16,6 @@ object Images {
     val RAW = setOf("dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "raf", "pef", "srw", "x3f", "3fr", "erf", "kdc", "mrw", "raw", "rwl", "iiq")
     val OWN = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif", "svg", "ico", "wbmp") + RAW
 
-    fun isImage(f: File) = f.extension.lowercase() in OWN
-
     /**
      * A still picture no larger than [max] pixels on its longer side. [software] = a normal bitmap that can be
      * saved or drawn on (hardware bitmaps use less memory but can only be shown). Blocking.

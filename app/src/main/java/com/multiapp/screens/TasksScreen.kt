@@ -1097,7 +1097,7 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
                 nav.jump(Mod.KALENDER, "draft")
             }) { Icon(Icons.Rounded.EditCalendar, "Im Kalender einplanen") }
             IconButton(onClick = {
-                // deleted at once; the list shows "Rückgängig", and it stays 7 days in the task Papierkorb
+                // deleted at once; the list shows "Rückgängig", and it stays 30 days in the task Papierkorb
                 val c = cur(); gone = true; com.multiapp.data.Feel.tick(ctx); Reminders.cancel(ctx, c); Store.deleteTask(c.id); onDeleted(c); onClose()
             }) { Icon(Icons.Rounded.Delete, "Löschen") }
         }

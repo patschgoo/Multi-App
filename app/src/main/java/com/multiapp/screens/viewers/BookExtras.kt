@@ -26,6 +26,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Translate
+import com.multiapp.ui.choice
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.SkipNext
@@ -375,18 +382,27 @@ internal fun HighlightCard(h: Highlight, onColor: (Int) -> Unit, onNote: () -> U
                 HL_DOT.forEachIndexed { i, c ->
                     Box(Modifier.padding(end = 10.dp).size(30.dp).background(c, CircleShape)
                         .then(if (i == h.color) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
-                        .clickable { onColor(i) })
+                        .clip(CircleShape).choice(HL_NAMES[i], i == h.color) { onColor(i) })
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Schließen") }
             }
             if (h.note.isNotBlank()) Text(h.note, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp, end = 10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                TextButton(onClick = onNote) { Text(if (h.note.isBlank()) "Notiz" else "Notiz ändern") }
-                TextButton(onClick = onCopy) { Text("Kopieren") }
-                TextButton(onClick = onLookUp) { Text("Nachschlagen") }
-                TextButton(onClick = onDelete) { Text("Entfernen") }
+            // equal cells, symbol with the word below (second check 23)
+            Row(Modifier.fillMaxWidth().padding(end = 10.dp, top = 4.dp)) {
+                val g = com.multiapp.ui.rememberFitGroup()
+                @Composable
+                fun cell(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) =
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 2.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                        com.multiapp.ui.FitText(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium, group = g)
+                    }
+                cell(Icons.Rounded.EditNote, if (h.note.isBlank()) "Notiz" else "Notiz ändern", onNote)
+                cell(Icons.Rounded.ContentCopy, "Kopieren", onCopy)
+                cell(Icons.Rounded.Translate, "Nachschlagen", onLookUp)
+                cell(Icons.Rounded.Delete, "Entfernen", onDelete)
             }
         }
     }
@@ -420,12 +436,14 @@ internal fun AloudPanel(chapterTitle: String, bg: Color, fg: Color, modifier: Mo
                     tint = bg, modifier = Modifier.size(40.dp))
             }
             IconButton(onClick = { Speaker.next() }) { Icon(Icons.Rounded.SkipNext, "Nächster Satz", tint = bg) }
-            Text("Vorlesen · ${com.multiapp.screens.rateText(Voice.rate)} · $chapterTitle", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(horizontal = 6.dp).clickable {
-                    val rates = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
-                    val i = rates.indexOfFirst { it >= Voice.rate - 0.01f }
-                    Speaker.setRate(ctx, rates[if (i < 0) 0 else (i + 1) % rates.size])
-                })
+            Text(chapterTitle.ifBlank { "Vorlesen" }, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(horizontal = 6.dp))
+            // the speed as its own button, like „Tempo“ of a video
+            Box(Modifier.heightIn(min = 40.dp).clip(CircleShape).border(1.dp, bg.copy(alpha = .6f), CircleShape).clickable(onClickLabel = "Tempo ändern") {
+                val rates = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+                val i = rates.indexOfFirst { it >= Voice.rate - 0.01f }
+                Speaker.setRate(ctx, rates[if (i < 0) 0 else (i + 1) % rates.size])
+            }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text(com.multiapp.screens.rateText(Voice.rate), color = bg, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
             IconButton(onClick = { Speaker.stop() }) { Icon(Icons.Rounded.Close, "Vorlesen beenden", tint = bg) }
         }
     }

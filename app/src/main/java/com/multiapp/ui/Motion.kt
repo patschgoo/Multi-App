@@ -44,9 +44,6 @@ object Motion {
 }
 
 @Composable
-fun motionOn(): Boolean = Motion.factor(LocalContext.current) > 0f
-
-@Composable
 fun <T> motionSpec(base: Int): FiniteAnimationSpec<T> = tween(Motion.ms(LocalContext.current, base))
 
 /** Enter/exit of a detail page: 24 dp from the right with a fade, 220 ms in, 160 ms out. */
@@ -64,26 +61,6 @@ fun detailExit(): ExitTransition {
     if (Motion.factor(ctx) == 0f) return ExitTransition.None
     val px = with(LocalDensity.current) { 24.dp.roundToPx() }
     return fadeOut(tween(Motion.ms(ctx, 160))) + slideOutHorizontally(tween(Motion.ms(ctx, 160))) { px }
-}
-
-/** Shows a detail page over its list with the standard move. */
-@Composable
-fun DetailPage(visible: Boolean, content: @Composable AnimatedVisibilityScope.() -> Unit) =
-    AnimatedVisibility(visible, enter = detailEnter(), exit = detailExit(), content = content)
-
-/** Bars and the message bar: slide up from below with a fade (200 ms). */
-@Composable
-fun barEnter(base: Int = 200): EnterTransition {
-    val ctx = LocalContext.current
-    if (Motion.factor(ctx) == 0f) return EnterTransition.None
-    return slideInVertically(tween(Motion.ms(ctx, base))) { it } + fadeIn(tween(Motion.ms(ctx, base)))
-}
-
-@Composable
-fun barExit(base: Int = 200): ExitTransition {
-    val ctx = LocalContext.current
-    if (Motion.factor(ctx) == 0f) return ExitTransition.None
-    return slideOutVertically(tween(Motion.ms(ctx, base))) { it } + fadeOut(tween(Motion.ms(ctx, base)))
 }
 
 /** Viewer bars: plain fade, 150 ms. */

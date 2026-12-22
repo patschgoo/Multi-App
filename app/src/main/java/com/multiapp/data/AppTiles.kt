@@ -40,6 +40,9 @@ object AppTiles {
     const val INSIDE = 1
     const val ROUND = 2
 
+    /** the Downloads folder of the phone, put in when the button is made */
+    private const val DOWNLOADS = "downloads"
+
     /** What a tap can start instead of opening the app: [open] and [action] as in MainActivity.handle; „toggle“ of Musik goes to the player. */
     class Tap(val key: String, val label: String, val open: String, val action: String?)
 
@@ -48,7 +51,7 @@ object AppTiles {
         Mod.NOTIZEN -> listOf(Tap("new", "Neue Notiz", m.name, "new"), Tap("check", "Neue Checkliste", m.name, "newcheck"), Tap("photo", "Foto-Notiz", m.name, "photo"))
         Mod.KALENDER -> listOf(Tap("new", "Neuer Termin", m.name, "new"))
         Mod.UHR -> listOf(Tap("alarm", "Neuer Wecker", m.name, "newalarm"), Tap("timer", "Neuer Timer", m.name, "newtimer"), Tap("last", "Timer wie zuletzt starten", m.name, "lasttimer"))
-        Mod.DATEIEN -> listOf(Tap("down", "Downloads", m.name, "dir:" + java.io.File(FileOps.root, "Download").path), Tap("scan", "Dokument scannen", m.name, "scan"),
+        Mod.DATEIEN -> listOf(Tap("down", "Downloads", m.name, DOWNLOADS), Tap("scan", "Dokument scannen", m.name, "scan"),
             Tap("net", "Netzwerk", m.name, "net"), Tap("bin", "Papierkorb", m.name, "trash"))
         Mod.BIBLIOTHEK -> listOf(Tap("read", "Weiterlesen", m.name, "continue"))
         Mod.MUSIK -> listOf(Tap("play", "Abspielen und Pause", m.name, "toggle"))
@@ -101,7 +104,7 @@ object AppTiles {
         v.setOnClickPendingIntent(R.id.root, if (m == Mod.MUSIK && act?.action == "toggle")
             PendingIntent.getForegroundService(ctx, 0x70000 + (id and 0xFFFF), Intent(ctx, MusicService::class.java).setAction("toggle"),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        else Widgets.open(ctx, 0x70000 + (id and 0xFFFF), act?.open ?: m.name, act?.action))
+        else Widgets.open(ctx, 0x70000 + (id and 0xFFFF), act?.open ?: m.name, if (act?.action == DOWNLOADS) "dir:" + java.io.File(FileOps.root, "Download").path else act?.action))
         return v
     }
 

@@ -474,11 +474,6 @@ object Music {
         exo?.setPauseAtEndOfMediaItems(sleepAt == -1L)
     }
 
-    /** Equalizer presets the phone offers (empty if none). */
-    fun eqPresets(): List<String> = if (::app.isInitialized) SoundFx.info(app)?.presets.orEmpty() else emptyList()
-
-    fun setEq(preset: Int) = SoundFx.setPreset(preset)
-
     /** Chapter marks of the current audiobook, read once per file (features 9A). */
     private val chapterCache = java.util.Collections.synchronizedMap(HashMap<String, List<com.multiapp.data.formats.Chapters.Chapter>>())
     /** Chapters of [f] (reads the file the first time: call off the main thread). */

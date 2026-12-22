@@ -205,8 +205,6 @@ private fun ToolTile(p: ToolPart, recent: List<ToolRecent.Entry>, arrange: Boole
         top = if (arrange) arrangeRow else null, onClick = onClick)
 }
 
-private fun partInfo(p: ToolPart): String = p.info
-
 /**
  * Werkzeuge › Videos (picked 5A): the newest videos right here; a tap chooses one, then Kürzen or Als GIF.
  * „Fotos für GIF“ shows photos instead: choose two or more, then „GIF aus Fotos“.

@@ -456,8 +456,6 @@ object Safe {
         dir(ctx).listFiles()?.forEach { it.delete() }
     }
 
-    fun totalSize() = items.filter { !it.inBin }.sumOf { it.size }
-
     // ---------- moving the Tresor to another phone ----------
     /** All encrypted files as one ZIP (still encrypted; the same password opens it). */
     fun exportZip(ctx: Context, out: OutputStream) {

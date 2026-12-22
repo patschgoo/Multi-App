@@ -114,6 +114,7 @@ object Gallery {
         val uri = MediaStore.Files.getContentUri("external")
         val sel = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE},${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
         val out = ArrayList<Media>()
+        val own = OwnDates.all(ctx)
         val c = if (Build.VERSION.SDK_INT >= 30) {
             val cols = COLS + MediaStore.MediaColumns.DATE_EXPIRES
             val args = Bundle().apply {
@@ -131,7 +132,7 @@ object Gallery {
                 val path = it.getString(1) ?: continue
                 val video = it.getInt(3) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
                 val taken = it.getLong(4)
-                val time = if (taken > 0) taken else it.getLong(5) * 1000
+                val time = own[path] ?: if (taken > 0) taken else it.getLong(5) * 1000
                 val orient = it.getInt(14)
                 var w = it.getInt(7); var h = it.getInt(8)
                 if (orient == 90 || orient == 270) { val t = w; w = h; h = t }
@@ -542,14 +543,20 @@ object Gallery {
      * time, and the media index (scanned again, which reads the new EXIF; DATE_TAKEN also set directly where allowed).
      * Without all-files access Android asks once for the whole batch (11+), like the other Galerie changes.
      */
-    fun setDates(ctx: Context, items: List<Pair<Media, Long>>): Result {
-        if (items.isEmpty()) return Result.Done(0)
+    fun setDates(ctx: Context, all: List<Pair<Media, Long>>): Result {
+        if (all.isEmpty()) return Result.Done(0)
+        // HEIC, videos …: Android would read the old date from the file again, so Multi-App keeps the new one itself (second check 15)
+        val (items, own) = all.partition { takesDate(it.first) }
         fun doIt(): Result.Done {
             var ok = 0
-            items.forEach { (m, t) -> if (runCatching { writeDate(ctx, m, t) }.getOrDefault(false)) ok++ }
+            val written = HashMap<String, Long?>()
+            items.forEach { (m, t) -> if (runCatching { writeDate(ctx, m, t) }.getOrDefault(false)) { ok++; written[m.path] = null } }
+            own.forEach { (m, t) -> if (m.path.isNotEmpty()) { ok++; written[m.path] = t } }
+            OwnDates.set(ctx, written)
             changed(ctx, items.mapNotNull { it.first.path.takeIf { p -> p.isNotEmpty() } })
-            return Result.Done(ok, items.size - ok)
+            return Result.Done(ok, all.size - ok)
         }
+        if (items.isEmpty()) return doIt()
         if (Build.VERSION.SDK_INT >= 30 && !mayWrite(ctx)) {
             val pi = MediaStore.createWriteRequest(ctx.contentResolver, items.map { it.first.uri })
             return Result.Ask(pi.intentSender) { doIt() }
@@ -557,13 +564,19 @@ object Gallery {
         return doIt()
     }
 
+    /** The date can be written into the file itself (EXIF); otherwise only Multi-App remembers it. */
+    fun takesDate(m: Media): Boolean = !m.video && m.mime.lowercase() in EXIF_WRITABLE
+
+    /** Shown again, e.g. after a restore. */
+    fun touch() { version++ }
+
     private val EXIF_WRITABLE = setOf("image/jpeg", "image/jpg", "image/png", "image/webp")
 
     private fun writeDate(ctx: Context, m: Media, t: Long): Boolean {
         val f = File(m.path)
         val direct = m.path.isNotEmpty() && FileOps.hasAccess() && f.canWrite()
         var done = false
-        if (!m.video && m.mime in EXIF_WRITABLE) {
+        if (takesDate(m)) {
             val text = PhotoDates.exifText(t); val off = PhotoDates.exifOffset(t)
             fun fill(e: androidx.exifinterface.media.ExifInterface) {
                 e.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_DATETIME_ORIGINAL, text)

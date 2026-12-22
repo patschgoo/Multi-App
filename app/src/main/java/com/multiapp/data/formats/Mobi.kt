@@ -217,6 +217,12 @@ class Mobi(private val data: ByteArray, private val fallbackTitle: String) : Boo
         val parts = ArrayList<String>()
         val ranges = ArrayList<IntRange>()
         val fragPart = IntArray(frags.size)
+        val ncx = runCatching { ncx(h) }.getOrDefault(emptyList())
+        // places inside a fragment that links or the contents point to (fragment → offsets), so they get an anchor there
+        val wanted = HashMap<Int, MutableSet<Int>>()
+        KF8_LINK.findAll(text).forEach { m -> wanted.getOrPut(base32(m.groupValues[1])) { sortedSetOf() } += base32(m.groupValues[2]) }
+        ncx.forEach { e -> if (e.fid != null) wanted.getOrPut(e.fid) { sortedSetOf() } += e.off }
+        val anchored = HashSet<String>()
         var fp = 0
         for (e in skel.entries) {
             val fragCount = e.tags[1]?.firstOrNull() ?: 0
@@ -224,7 +230,8 @@ class Mobi(private val data: ByteArray, private val fallbackTitle: String) : Boo
             val skelLen = e.tags[6]?.getOrNull(1) ?: 0
             var baseptr = skelPos + skelLen
             var sk = text.substring(skelPos.coerceIn(0, text.length), baseptr.coerceIn(0, text.length))
-            repeat(fragCount) {
+            val marks = ArrayList<Pair<Int, String>>()
+            repeat(fragCount) { nth ->
                 val f = frags.getOrNull(fp) ?: return@repeat
                 val slice = text.substring(baseptr.coerceIn(0, text.length), (baseptr + f.length).coerceIn(0, text.length))
                 var ins = f.insert - skelPos
@@ -236,11 +243,20 @@ class Mobi(private val data: ByteArray, private val fallbackTitle: String) : Boo
                     ins = at?.range?.last?.plus(1) ?: ins.coerceIn(0, sk.length)
                 }
                 sk = sk.substring(0, ins) + slice + sk.substring(ins)
+                for (i in marks.indices) if (marks[i].first >= ins) marks[i] = marks[i].first + slice.length to marks[i].second
+                wanted[fp]?.forEach { off -> if (off in 0..slice.length && (nth > 0 || off > 0)) marks += ins + off to "kp${fp}_$off" }
                 baseptr += f.length
                 fragPart[fp] = parts.size
                 fp++
             }
             ranges += skelPos until baseptr
+            // from the end, so the places before stay right; never inside a tag
+            for ((p, id) in marks.sortedByDescending { it.first }) {
+                val lt = sk.lastIndexOf('<', p - 1)
+                val at = if (p > 0 && lt >= 0 && sk.indexOf('>', lt) >= p) lt else p
+                sk = sk.substring(0, at) + "<a id=\"$id\"></a>" + sk.substring(at)
+                anchored += id
+            }
             parts += sk
         }
         if (parts.isEmpty()) error("KF8: keine Kapitel")
@@ -254,20 +270,21 @@ class Mobi(private val data: ByteArray, private val fallbackTitle: String) : Boo
             x = Regex("kindle:flow:([0-9A-Va-v]{4})(\\?mime=([^\"')\\s]*))?").replace(x) { m ->
                 "${prefix}flow/${base32(m.groupValues[1])}.${if (m.groupValues[3].contains("svg")) "svg" else "css"}"
             }
-            x = Regex("kindle:pos:fid:([0-9A-Va-v]{4}):off:([0-9A-Va-v]{10})").replace(x) { m ->
-                "${prefix}part${fragPart.getOrElse(base32(m.groupValues[1])) { 0 }}.html"
+            x = KF8_LINK.replace(x) { m ->
+                val fid = base32(m.groupValues[1])
+                val id = "kp${fid}_${base32(m.groupValues[2])}"
+                "${prefix}part${fragPart.getOrElse(fid) { 0 }}.html" + if (id in anchored) "#$id" else ""
             }
             return x
         }
         val out = parts.mapIndexed { i, p ->
-            val html = rewrite(String(p.toByteArray(Charsets.ISO_8859_1), cs), "").replaceFirst(Regex("^\\s*<\\?xml[^>]*\\?>"), "")
+            val html = openTags(rewrite(String(p.toByteArray(Charsets.ISO_8859_1), cs), "").replaceFirst(Regex("^\\s*<\\?xml[^>]*\\?>"), ""))
             Part(heading(html) ?: "Abschnitt ${i + 1}", html)
         }
         val css = flows.map { rewrite(String(it.toByteArray(Charsets.ISO_8859_1), cs), "../") }
-        val ncx = runCatching { ncx(h) }.getOrDefault(emptyList())
         val toc = ncx.mapNotNull { e ->
             val part = e.fid?.let { fragPart.getOrNull(it) } ?: ranges.indexOfFirst { e.pos in it }.takeIf { it >= 0 }
-            part?.let { TocItem(e.label.ifBlank { "…" }, it, null, e.depth) }
+            part?.let { TocItem(e.label.ifBlank { "…" }, it, e.fid?.let { f -> "kp${f}_${e.off}" }?.takeIf { a -> a in anchored }, e.depth) }
         }
         return Built(out, toc.ifEmpty { out.mapIndexed { i, p -> TocItem(p.title, i, null, 0) } }, css)
     }
@@ -281,7 +298,7 @@ class Mobi(private val data: ByteArray, private val fallbackTitle: String) : Boo
     private fun imagePath(r: Int, prefix: String = ""): String = "${prefix}img/$r.${if (r >= 0) imageExt(rec(r)) ?: "bin" else "bin"}"
 
     /** One entry of the table of contents: a place in the text ([pos]) or, in KF8, a fragment ([fid]). */
-    private class NcxEntry(val pos: Int, val fid: Int?, val label: String, val depth: Int)
+    private class NcxEntry(val pos: Int, val fid: Int?, val label: String, val depth: Int, val off: Int = 0)
 
     private fun ncx(h: Header): List<NcxEntry> {
         val i = h.index(0xF4) ?: return emptyList()
@@ -292,7 +309,7 @@ class Mobi(private val data: ByteArray, private val fallbackTitle: String) : Boo
             val fid = e.tags[6]?.firstOrNull()
             if (pos < 0 && fid == null) return null
             val label = e.tags[3]?.firstOrNull()?.let { idx.ctoc[it] } ?: ""
-            return NcxEntry(pos, fid, String(label.toByteArray(Charsets.ISO_8859_1), h.charset).trim(), depth)
+            return NcxEntry(pos, fid, String(label.toByteArray(Charsets.ISO_8859_1), h.charset).trim(), depth, e.tags[6]?.getOrNull(1) ?: 0)
         }
         // entries are not always stored in reading order: walk parents and their children when the index says so
         if (es.none { it.tags[22] != null }) return es.mapNotNull { entry(it, it.tags[4]?.firstOrNull() ?: 0) }
@@ -456,6 +473,19 @@ class Mobi(private val data: ByteArray, private val fallbackTitle: String) : Boo
                 if (c and 0x80 != 0 || used >= 5) break
             }
             return used to v
+        }
+
+        private val KF8_LINK = Regex("kindle:pos:fid:([0-9A-Va-v]{4}):off:([0-9A-Va-v]{10})")
+        private val VOID = setOf("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr")
+        private val SELF_CLOSED = Regex("<([A-Za-z][A-Za-z0-9:]*)((?:\\s[^<>]*?)?)\\s*/>")
+
+        /**
+         * KF8 pages are XHTML but shown as HTML, where „<a id="x"/>“ stays open and swallows the text after it:
+         * written as „<a id="x"></a>“ (second check 23).
+         */
+        fun openTags(html: String): String = SELF_CLOSED.replace(html) { m ->
+            val (tag, attrs) = m.destructured
+            if (tag.lowercase() in VOID) m.value else "<$tag$attrs></$tag>"
         }
 
         fun base32(s: String): Int = s.uppercase().fold(0) { a, c -> a * 32 + "0123456789ABCDEFGHIJKLMNOPQRSTUV".indexOf(c).coerceAtLeast(0) }

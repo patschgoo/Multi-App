@@ -181,7 +181,7 @@ private val groups: List<SetGroup> = listOf(
         SettingsTerms.of("voice"), summary = { voiceSummary() }, content = { VoiceSettings() }),
     SetGroup("widgets", "Widgets und Schnelleinstellungen", Icons.Rounded.Widgets, Color(0xFF8A7A3E), "widgets",
         SettingsTerms.of("widgets"),
-        summary = { "Aussehen der Widgets · 5 Schnell-Kacheln" },
+        summary = { "Aussehen der Widgets · Schnell-Kacheln" },
         content = { Section("App-Widgets (1 × 1)") { AppTilesSection() }; Section("Widgets") { WidgetLookSection() }; Section("Schnelleinstellungen") { QuickTilesSection() } }),
     SetGroup("lock", "Sperre und Berechtigungen", Icons.Rounded.Lock, Color(0xFFA04A4A), "einstellungen",
         SettingsTerms.of("lock"),

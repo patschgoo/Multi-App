@@ -185,11 +185,4 @@ object Docx {
         }
     }
 
-    fun plainText(blocks: List<Block>): String = blocks.joinToString("\n") { b ->
-        when (b) {
-            is Para -> b.runs.joinToString("") { it.text }
-            is Table -> b.rows.joinToString("\n") { it.joinToString("\t") }
-            Picture -> ""
-        }
-    }
 }

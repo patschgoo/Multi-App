@@ -116,7 +116,6 @@ object ListTemplates {
     fun saveTask(t: TaskTpl) = store(ownTasks().filter { it.name != t.name } + t.copy(builtin = false), ownEvents())
     fun deleteTask(name: String) = store(ownTasks().filter { it.name != name }, ownEvents())
     fun saveEvent(e: EventTpl) = store(ownTasks(), ownEvents().filter { it.name != e.name } + e.copy(builtin = false))
-    fun deleteEvent(name: String) = store(ownTasks(), ownEvents().filter { it.name != name })
 
     /** Makes the list [listName] with the tasks of [t]; returns how many were made. */
     fun create(t: TaskTpl, key: LocalDate?, listName: String): Int {
