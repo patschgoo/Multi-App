@@ -203,6 +203,7 @@ fun HomeScreen(nav: Nav) {
     // a new day at midnight or on coming back (picked 15A)
     val today = com.multiapp.ui.rememberToday()
     var customize by remember { mutableStateOf(false) }
+    var openFolder by remember { mutableStateOf<com.multiapp.data.TileFolder?>(null) }
     var editTile by remember { mutableStateOf<Mod?>(null) }
     var fabOpen by remember { mutableStateOf(false) }
     var plusEdit by remember { mutableStateOf(false) }
@@ -297,10 +298,14 @@ fun HomeScreen(nav: Nav) {
                     })
                 }
                 val tiles = orderedTiles(settings).filter { it.name !in settings.hiddenTiles }
+                // tile folders (long run 3B): one place per folder, standing at its first tile
+                val places = com.multiapp.data.TileFolders.cells(tiles.map { it.name }, settings.folders, settings.foldersOn)
+                val folderAt = places.filter { it.folder != null }.associateBy { it.lead }
+                val leads = places.map { p -> tiles.first { it.name == p.lead } }
                 val chosen = when (Store.look.homeLayout) { 1 -> 3; 2 -> 1; else -> 2 }
                 // Many tiles: rows that would get too low switch to one more column, so all fit evenly on one screen
                 val room = fullH - (if (settings.showCard) cardMax else 0.dp)
-                fun rowH(c: Int) = room / ((tiles.size + c - 1) / c).coerceAtLeast(1)
+                fun rowH(c: Int) = room / ((leads.size + c - 1) / c).coerceAtLeast(1)
                 val cols = when {
                     // the new arrangements: 2 per row (A, B, C) or 3 per row with „Neu“ (D)
                     arr == StartArrangement.D -> 3
@@ -311,7 +316,7 @@ fun HomeScreen(nav: Nav) {
                 }
                 val gap = if (newLook) ts.gap else if (cols == 1) 8.dp else 10.dp
                 // Anordnung D: the + is the last tile „Neu“ (null)
-                val cells: List<Mod?> = if (arr == StartArrangement.D) tiles + listOf<Mod?>(null) else tiles
+                val cells: List<Mod?> = if (arr == StartArrangement.D) leads + listOf<Mod?>(null) else leads
                 // Long-press: the tile lifts and a ring fills for 1 s. Drag before it is full = move the tile; let it fill = Symbol und Farbe.
                 val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                 val bounds = remember { mutableMapOf<Mod, androidx.compose.ui.geometry.Rect>() }
@@ -325,11 +330,27 @@ fun HomeScreen(nav: Nav) {
                 }
                 fun dropTarget(m: Mod): Mod? {
                     val c = (bounds[m] ?: return null).center + off
-                    return bounds.entries.firstOrNull { it.key != m && it.key in tiles && it.value.contains(c) }?.key
+                    return bounds.entries.firstOrNull { it.key != m && it.key in leads && it.value.contains(c) }?.key
                 }
                 val over = lifted?.takeIf { dragging }?.let { dropTarget(it) }
+                // held still over another tile: letting go makes a folder instead of moving
+                var intoFolder by remember { mutableStateOf<Mod?>(null) }
+                LaunchedEffect(over) {
+                    intoFolder = null
+                    if (over != null && Store.settings.foldersOn) {
+                        kotlinx.coroutines.delay(FOLDER_MS)
+                        intoFolder = over
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    }
+                }
+                fun fold(m: Mod, t: Mod) {
+                    val before = Store.settings.folders
+                    Store.settings = Store.settings.copy(folders = com.multiapp.data.TileFolders.put(before, m.name, t.name, t.title)); Store.save()
+                    com.multiapp.ui.Undo.show("In den Ordner gelegt") { Store.settings = Store.settings.copy(folders = before); Store.save() }
+                }
                 fun drop(m: Mod) {
                     val t = dropTarget(m) ?: return
+                    if (intoFolder == t && Store.settings.foldersOn) { fold(m, t); return }
                     val o = orderedTiles(Store.settings).map { it.name }
                     // while the app sorts by use, moving by hand asks first (off, or keep on and pin the tile there)
                     byUseMove(com.multiapp.data.ByUse.TILES, o, o.indexOf(m.name), o.indexOf(t.name)) { Store.settings = Store.settings.copy(tileOrder = it); Store.save() }
@@ -355,12 +376,14 @@ fun HomeScreen(nav: Nav) {
                                     .graphicsLayer {
                                         if (up) { translationX = off.x; translationY = off.y; scaleX = 1.06f; scaleY = 1.06f }
                                     }
-                                    .then(if (over == m) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, rs(20)) else Modifier)
+                                    .then(if (intoFolder == m && over == m) Modifier.border(4.dp, MaterialTheme.colorScheme.tertiary, rs(20))
+                                        else if (over == m) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, rs(20)) else Modifier)
                                     .semantics {
                                         customActions = listOf(
                                             CustomAccessibilityAction("Nach vorne") { step(m, -1); true },
                                             CustomAccessibilityAction("Nach hinten") { step(m, 1); true },
-                                        )
+                                        ) + (if (!settings.foldersOn) emptyList() else leads.getOrNull(leads.indexOf(m) - 1)?.let { p ->
+                                            listOf(CustomAccessibilityAction("In einen Ordner mit ${p.title}") { fold(m, p); true }) }.orEmpty())
                                     }
                                 val press = Modifier.pointerInput(m) {
                                         awaitEachGesture {
@@ -386,14 +409,16 @@ fun HomeScreen(nav: Nav) {
                                             }
                                             if (edit) {
                                                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                                editTile = m
+                                                if (folderAt[m.name] != null) openFolder = folderAt[m.name]?.folder else editTile = m
                                                 // swallow the rest of this touch so letting go does not open the area
                                                 do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
                                             } else if (dragging) drop(m)
                                             lifted = null; dragging = false; off = androidx.compose.ui.geometry.Offset.Zero
                                         }
                                     }
-                                if (newLook) StartStyledTile(m, events, ts, arr, Modifier.weight(1f).fillMaxHeight().then(gesture),
+                                val place = folderAt[m.name]
+                                if (place != null) FolderTile(place, m, ts, arr, newLook, Modifier.weight(1f).fillMaxHeight().then(gesture), lifted = up, press = press) { openFolder = place.folder }
+                                else if (newLook) StartStyledTile(m, events, ts, arr, Modifier.weight(1f).fillMaxHeight().then(gesture),
                                     ring = if (up && !dragging) ring.value else null, lifted = up, press = press) { nav.open(m) }
                                 else Tile(m, tileInfo(m, events), Modifier.weight(1f).fillMaxHeight().then(gesture), cols,
                                     ring = if (up && !dragging) ring.value else null, lifted = up, press = press) { nav.open(m) }
@@ -468,6 +493,7 @@ fun HomeScreen(nav: Nav) {
     }
 
     if (customize) CustomizeDialog { customize = false }
+    openFolder?.let { f -> TileFolderSheet(f, onChange = { openFolder = it }, onOpen = { openFolder = null; nav.open(it) }) { openFolder = null } }
     if (plusEdit) PlusMenuDialog { plusEdit = false }
     editTile?.let { m -> TileEditDialog(m) { editTile = null } }
     // Back from a module that a search hit opened shows that search again
@@ -620,6 +646,9 @@ private fun StartStyledTile(m: Mod, events: List<Ev>, ts: TileStyle, arr: StartA
         },
         onClick = onClick)
 }
+
+/** How long a dragged tile has to rest on another until letting go makes a folder. */
+private const val FOLDER_MS = 700L
 
 /** Anordnung D: the + as the last tile „Neu“; long-press opens „Plus-Menü anpassen“. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -1215,6 +1244,8 @@ fun CustomizeContent(scroll: Boolean = true) {
             if (s.tileOrder.isNotEmpty()) TextButton(onClick = { com.multiapp.data.ByUse.clearPins(com.multiapp.data.ByUse.TILES); set(Store.settings.copy(tileOrder = emptyList())) }) { Text("Standard-Reihenfolge") }
         }
         TilesByUseSwitch()
+        PrefSwitch("Kachel-Ordner", "Auf der Startseite eine Kachel auf eine andere ziehen und kurz still halten: beide kommen in einen Ordner." +
+            (if (s.folders.isNotEmpty()) " Jetzt: " + s.folders.joinToString(", ") { "„${it.name}“" } + "." else ""), s.foldersOn, def = false) { set(Store.settings.copy(foldersOn = it)) }
         val order = if (s.tilesByUse) orderedTiles(s) else manualTiles(s)
         fun move(i: Int, j: Int) = byUseMove(com.multiapp.data.ByUse.TILES, order.map { it.name }, i, j) { set(Store.settings.copy(tileOrder = it)) }
         order.forEachIndexed { i, m ->

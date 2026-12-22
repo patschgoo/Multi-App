@@ -46,7 +46,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.MoveDown
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.AlarmOff
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -184,6 +186,9 @@ fun ClockScreen(nav: Nav) {
     var night by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var reliable by remember { mutableStateOf(false) }
+    // alarms out of screenshots, any plan, or another clock app
+    val pictures = rememberAlarmPictures()
+    var readOther by remember { mutableStateOf(false) }
     var firstAsk by remember { mutableStateOf(false) }
     val askNotif = rememberNotificationAsk()
     val color = Mod.UHR.tint()
@@ -261,6 +266,8 @@ fun ClockScreen(nav: Nav) {
                         DropdownMenuItem({ Text("Wecker importieren") }, leadingIcon = { Icon(Icons.Rounded.Download, null) }, onClick = {
                             menu = false; import.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
                         })
+                        DropdownMenuItem({ Text("Wecker aus Bildern …") }, leadingIcon = { Icon(Icons.Rounded.AddPhotoAlternate, null) }, onClick = { menu = false; pictures() })
+                        DropdownMenuItem({ Text("Aus anderer Uhr-App …") }, leadingIcon = { Icon(Icons.Rounded.MoveDown, null) }, onClick = { menu = false; readOther = true })
                         DropdownMenuItem({ Text("Wecker zuverlässig?") }, leadingIcon = { Icon(Icons.Rounded.Alarm, null) }, onClick = { menu = false; reliable = true })
                         DropdownMenuItem({ Text("Uhr-Einstellungen") }, leadingIcon = { Icon(Icons.Rounded.Settings, null) }, onClick = { menu = false; settings = true })
                         DropdownMenuItem({ Text("Hilfe zur Uhr") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, null) }, onClick = {
@@ -312,6 +319,8 @@ fun ClockScreen(nav: Nav) {
             if (AlarmCheck.shouldAsk(ctx)) firstAsk = true
         }
     }
+    if (readOther) AlarmReadIntro(onPictures = pictures) { readOther = false }
+    AlarmImportHost { tab = 0; askNotif(); if (AlarmCheck.shouldAsk(ctx)) firstAsk = true }
     if (reliable) AlarmReliabilityDialog { reliable = false }
     if (firstAsk) FirstAlarmAsk { firstAsk = false }
     edit?.let { a -> AlarmSheet(a, color) { edit = null } }

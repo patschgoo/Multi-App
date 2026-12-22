@@ -34,4 +34,7 @@
     <string name="widget_app_apps">Apps sichern mit einem Tipp öffnen (1×1)</string>
     <string name="widget_app_habits">Gewohnheiten mit einem Tipp öffnen (1×1)</string>
     <string name="widget_app_settings">Einstellungen mit einem Tipp öffnen (1×1)</string>
+    <string name="alarm_reader">Multi-App: Wecker lesen</string>
+    <string name="alarm_reader_short">Liest einmal die Weckerliste deiner alten Uhr-App</string>
+    <string name="alarm_reader_text">Nur für „Aus anderer Uhr-App …“ in Multi-App › Uhr: öffnet die gewählte Uhr-App, liest die Weckerliste vom Bildschirm und schaltet sich danach selbst wieder aus. Andere Apps werden nicht gelesen, nichts verlässt das Handy.</string>
 </resources>

@@ -98,6 +98,11 @@ jobs:
             echo "::warning::No KEYSTORE_BASE64 secret: the APK is signed with a throwaway debug key and no GitHub release is made."
           fi
 
+      - name: Get the build plugins (tries again when a server doesn't answer)
+        run: |
+          for i in 1 2 3; do gradle help -q && exit 0; echo "::notice::Try $i failed, again in 20 s"; sleep 20; done
+          gradle help --refresh-dependencies
+
       - name: Build release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -210,6 +215,11 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+
+      - name: Get the build plugins (tries again when a server doesn't answer)
+        run: |
+          for i in 1 2 3; do gradle help -q && exit 0; echo "::notice::Try $i failed, again in 20 s"; sleep 20; done
+          gradle help --refresh-dependencies
 
       - name: Build x86_64 test APK (debug-signed)
         run: |

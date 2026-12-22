@@ -140,6 +140,9 @@ data class Settings(
     val plusHidden: Set<String>? = null,
     val plusByUse: Boolean = false,
     val plusUse: Map<String, Int> = emptyMap(),
+    /** start page: drag a tile onto another and hold makes a folder (off by default), and the folders made */
+    val foldersOn: Boolean = false,
+    val folders: List<TileFolder> = emptyList(),
 )
 
 /** All app data, kept in memory as Compose state and written as one JSON file. */
@@ -297,6 +300,7 @@ object Store {
                     plusHidden = s.optJSONArray("plusHidden")?.toStrList()?.toSet(),
                     plusByUse = s.optBoolean("plusByUse", false),
                     plusUse = s.optJSONObject("plusUse")?.let { u -> u.keys().asSequence().associateWith { k -> u.optInt(k) } } ?: emptyMap(),
+                    foldersOn = s.optBoolean("foldersOn", false), folders = TileFolders.from(s.optJSONArray("folders")),
                 )
             }
         }
@@ -421,6 +425,7 @@ object Store {
             .put("fileSort", s.fileSort).put("fileDesc", s.fileDesc).put("showHidden", s.showHidden).put("fileGrid", s.fileGrid).put("lastCal", s.lastCal ?: JSONObject.NULL).put("ratesAuto", s.ratesAuto)
             .put("plusOrder", JSONArray(s.plusOrder)).put("plusHidden", s.plusHidden?.let { JSONArray(it.toList()) } ?: JSONObject.NULL)
             .put("plusByUse", s.plusByUse).put("plusUse", JSONObject().also { o2 -> s.plusUse.forEach { (k, v) -> o2.put(k, v) } })
+            .put("foldersOn", s.foldersOn).put("folders", TileFolders.toJson(s.folders))
             .keepUnknown("settings"))
         o.put("prefs", prefs.toJson().keepUnknown("prefs"))
         o.put("look", look.toJson().keepUnknown("look"))

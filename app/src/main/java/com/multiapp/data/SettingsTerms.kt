@@ -16,6 +16,7 @@ object SettingsTerms {
             "Info-Zeile", "Inhalt der Start-Kacheln", "Seiten", "Farben in Einstellungen", "Einheitlich", "Milchglas",
         ),
         "start" to listOf(
+            "Kachel-Ordner", "Ordner",
             "Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown", "Plus-Menü", "Plus",
             "Schnell anlegen", "Gewohnheiten auf der Heute-Karte", "Nächster Wecker", "Geburtstage", "Tipps", "Kurzbefehle", "App-Symbol gedrückt halten",
             "Schnelleinstellungen", "Textmenü", "Ausrechnen", "Als Aufgabe", "In Notiz", "Kachelfarben",

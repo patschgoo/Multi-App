@@ -3224,6 +3224,21 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Reads another clock app's alarm list once (Uhr › ⋮ › „Aus anderer Uhr-App …“): off until asked for, off again afterwards -->
+        <service
+            android:name=".AlarmReadService"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/alarm_reader"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/alarm_reader" />
+        </service>
+
         <!-- Autofill from the Tresor (features 21C): off until switched on in Tresor › ⋮ › „Autofill in anderen Apps“ -->
         <service
             android:name=".SafeAutofillService"

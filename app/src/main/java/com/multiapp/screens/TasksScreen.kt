@@ -535,7 +535,7 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
             val tagList = com.multiapp.data.TaskTags.all()
             val views = com.multiapp.data.TaskMore.views
             if (!habits && com.multiapp.data.TaskMore.tagChips && (tagList.isNotEmpty() || views.isNotEmpty())) {
-                LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     items(views, key = { "v:" + it.name }) { v ->
                         val key = VIEW + v.name
                         val c = Store.tasks.count { !it.done && v.matches(it, today) }
@@ -565,7 +565,7 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
             if (habits) HabitsPane(Modifier.weight(1f)) { habitEdit = it }
             else LazyColumn(Modifier.weight(1f).reorderViewport(taskOrder), state = taskListState, contentPadding = PaddingValues(bottom = 96.dp)) {
                 item {
-                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 4.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(filter.removePrefix(VIEW), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.weight(1f))
                         if (sortMode == 5 && open.size > 1 && picked.isEmpty())

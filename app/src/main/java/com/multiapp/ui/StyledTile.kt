@@ -185,8 +185,11 @@ fun StyledTile(
     top: (@Composable () -> Unit)? = null,
     body: (@Composable () -> Unit)? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
+    /** drawn instead of the symbol where there is room for it (tile folders) */
+    symbol: (@Composable (Dp) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val sym: @Composable () -> Unit = { if (symbol != null) symbol(symbolSize) else StyleSymbol(icon, color, symbolSize, style.symbol) }
     val shape = style.tileShape(corner)
     val onVar = MaterialTheme.colorScheme.onSurfaceVariant
     val lite = liteOf(color)
@@ -253,7 +256,7 @@ fun StyledTile(
                 }
             }
             layout == TileLayout.SIDE -> Row(Modifier.fillMaxSize().padding(start = pad, end = pad * .7f), verticalAlignment = Alignment.CenterVertically) {
-                StyleSymbol(icon, color, symbolSize, style.symbol)
+                sym()
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     top?.invoke()
                     name(Color.Unspecified)
@@ -264,10 +267,10 @@ fun StyledTile(
             else -> {
                 val head: @Composable () -> Unit = {
                     if (layout == TileLayout.COLUMN) Column {
-                        StyleSymbol(icon, color, symbolSize, style.symbol)
+                        sym()
                         Box(Modifier.padding(top = 6.dp)) { name(Color.Unspecified) }
                     } else Row(verticalAlignment = Alignment.CenterVertically) {
-                        StyleSymbol(icon, color, symbolSize, style.symbol)
+                        sym()
                         Box(Modifier.padding(start = 9.dp).weight(1f)) { name(Color.Unspecified) }
                     }
                 }
