@@ -48,6 +48,10 @@ object SafeSecrets {
     val keys = mutableStateListOf<Passkeys.Passkey>()
     val binKeys = mutableStateListOf<Pair<Passkeys.Passkey, Long>>()
 
+    /** Private cards (long-run 16B) and the deleted ones */
+    val cards = mutableStateListOf<Card>()
+    val binCards = mutableStateListOf<Pair<Card, Long>>()
+
     private fun keyOf(it: JSONObject) = Passkeys.Passkey(it.getLong("id"), it.optString("r"), it.optString("rn"), it.optString("u"), it.optString("ui"), it.optString("cr"), it.optString("k"), it.optLong("c"))
     private fun keyJson(it: Passkeys.Passkey) = JSONObject().put("id", it.id).put("r", it.rp).put("rn", it.rpName).put("u", it.user).put("ui", it.userId).put("cr", it.cred).put("k", it.key).put("c", it.made)
 
@@ -68,6 +72,7 @@ object SafeSecrets {
         val l = mutableListOf<Login>(); val c = mutableListOf<Code>()
         val bl = mutableListOf<Pair<Login, Long>>(); val bc = mutableListOf<Pair<Code, Long>>()
         val pk = mutableListOf<Passkeys.Passkey>(); val bk = mutableListOf<Pair<Passkeys.Passkey, Long>>()
+        val cd = mutableListOf<Card>(); val bcd = mutableListOf<Pair<Card, Long>>()
         val keepFrom = System.currentTimeMillis() - Safe.BIN_DAYS * 86_400_000L
         problem = false
         val f = file(ctx)
@@ -94,6 +99,11 @@ object SafeSecrets {
                     val g = it.optLong("g")
                     if (g >= keepFrom) bk += keyOf(it) to g
                 } }
+                o.optJSONArray("cd")?.let { a -> for (i in 0 until a.length()) cd += Card.from(a.getJSONObject(i)) }
+                o.optJSONArray("dcd")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let {
+                    val g = it.optLong("g")
+                    if (g >= keepFrom) bcd += Card.from(it) to g
+                } }
             }
         }.onFailure {
             // the file stays aside as it is; without that copy nothing is written over it
@@ -114,12 +124,13 @@ object SafeSecrets {
                 logins.clear(); logins.addAll(l); codes.clear(); codes.addAll(c)
                 binLogins.clear(); binLogins.addAll(bl); binCodes.clear(); binCodes.addAll(bc)
                 keys.clear(); keys.addAll(pk); binKeys.clear(); binKeys.addAll(bk)
+                cards.clear(); cards.addAll(cd); binCards.clear(); binCards.addAll(bcd)
                 loaded = true
             }
         }
     }
 
-    fun clear() { loaded = false; problem = false; blocked = false; keys.clear(); binKeys.clear(); logins.clear(); codes.clear(); binLogins.clear(); binCodes.clear() }
+    fun clear() { loaded = false; problem = false; blocked = false; keys.clear(); binKeys.clear(); cards.clear(); binCards.clear(); logins.clear(); codes.clear(); binLogins.clear(); binCodes.clear() }
 
     /** Saves and says so when it didn't work (storage full). */
     private fun store(ctx: Context): Boolean =
@@ -136,6 +147,8 @@ object SafeSecrets {
             .put("dc", JSONArray(binCodes.map { (it, g) -> codeJson(it).put("g", g) }))
             .put("pk", JSONArray(keys.map { keyJson(it) }))
             .put("dpk", JSONArray(binKeys.map { (it, g) -> keyJson(it).put("g", g) }))
+            .put("cd", JSONArray(cards.map { it.json() }))
+            .put("dcd", JSONArray(binCards.map { (it, g) -> it.json().put("g", g) }))
         ChunkCrypt.encryptBytes(k, o.toString().toByteArray(), file(ctx))
     }
 
@@ -227,6 +240,24 @@ object SafeSecrets {
         if (keys.none { it.id == id }) keys.add(k)
         store(ctx); PasskeyIndex.write(ctx, keys.toList())
     }
+
+    fun putCard(ctx: Context, c: Card): Boolean {
+        val v = if (c.id == 0L) c.copy(id = newId()) else c
+        val i = cards.indexOfFirst { it.id == v.id }
+        if (i >= 0) cards[i] = v else cards.add(v)
+        return store(ctx)
+    }
+    fun removeCard(ctx: Context, id: Long) {
+        val c = cards.firstOrNull { it.id == id } ?: return
+        cards.remove(c); binCards.add(c to System.currentTimeMillis()); store(ctx)
+    }
+    fun restoreCard(ctx: Context, id: Long) {
+        val c = binCards.firstOrNull { it.first.id == id }?.first ?: return
+        binCards.removeAll { it.first.id == id }
+        if (cards.none { it.id == id }) cards.add(c)
+        store(ctx)
+    }
+    fun purgeCard(ctx: Context, id: Long) { binCards.removeAll { it.first.id == id }; store(ctx) }
 
     fun purgeKey(ctx: Context, id: Long) { binKeys.removeAll { it.first.id == id }; store(ctx) }
 

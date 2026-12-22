@@ -7,6 +7,8 @@ import com.multiapp.ui.anz
 import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.ui.focus.onFocusChanged
 import com.multiapp.data.NoteMarkup
+import com.multiapp.data.NoteSum
+import androidx.compose.material.icons.rounded.Functions
 import com.multiapp.data.NoteExtras
 
 import androidx.compose.material.icons.rounded.Archive
@@ -833,6 +835,13 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onOpen
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, text = { Text("In Ordner verschieben") }, onClick = { menu = false; folderDlg = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Link, null) }, text = { Text("Verknüpfen …") }, onClick = { menu = false; save(); linking = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TextFields, null) }, text = { Text("Schrift …") }, onClick = { menu = false; fontDlg = true })
+                        // long-run 15B
+                        val sumOn = NoteSum.shown(n.sum, if (n.checklist) items.map { it.title } else body.lines()) != null
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Functions, null) }, text = { Text(if (sumOn) "Summe ausblenden" else "Summe zeigen") }, onClick = {
+                            menu = false
+                            if (!sumOn && NoteSum.of(if (n.checklist) items.map { it.title } else body.lines(), always = true) == null) toast(ctx, "Am Ende der Zeilen steht noch keine Zahl")
+                            put(current().copy(sum = if (sumOn) 2 else 1))
+                        })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.SaveAlt, null) }, text = { Text("Als Datei speichern") }, onClick = { menu = false; save(); saveFile = true })
                         // features 3A: this note as a widget on the home screen, or pinned in the status bar
                         if (!n.locked) {
@@ -1024,6 +1033,19 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onOpen
                     save()
                     val x = Note(title = t, folder = n.folder)
                     Store.upsertNote(x); onOpenNote(x.id)
+                }
+            }
+            // „Summe 83,67 €“ under a list of amounts (long-run 15B)
+            val lines = if (n.checklist) items.map { it.title } else body.lines()
+            remember(lines, n.sum) { NoteSum.shown(n.sum, lines) }?.let { s ->
+                val open = if (n.checklist && items.any { it.done }) NoteSum.of(items.filter { !it.done }.map { it.title }, always = true) else null
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).background(fg.copy(alpha = .08f), rs(12))
+                    .clickable { com.multiapp.ui.copyText(ctx, com.multiapp.data.Money.format(s.total), "Summe") }.padding(14.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Summe", color = fg, fontWeight = FontWeight.Medium)
+                        Text(com.multiapp.ui.anz(s.count, "Betrag") + (open?.let { " · offen " + NoteSum.text(it) } ?: ""), color = fg.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(NoteSum.text(s), color = fg, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleMedium)
                 }
             }
             Spacer(Modifier.height(40.dp))

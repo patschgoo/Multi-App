@@ -98,6 +98,7 @@ object SettingsTerms {
             "Obsidian", "CSV", "Mit Passwort schützen", "Anhänge mitsichern", "Sicherung als Datei",
         ),
         "online" to listOf(
+            "Wetter", "Auch im Kalender (Tag und Liste)", "Ort für das Wetter", "Open-Meteo",
             "Automatische Updates", "Währungskurse", "Schulferien", "Feiertage", "Titelbilder", "Internet", "Liedtexte", "LRCLIB", "Lyrics",
             "Abonnierte Kalender", "Abo", "webcal", "ics-Link",
         ),

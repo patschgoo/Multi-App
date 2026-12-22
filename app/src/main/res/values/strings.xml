@@ -15,6 +15,7 @@
     <string name="widget_todayweek">Heute + Woche: Wochenleiste, Termine und Aufgaben für heute</string>
     <string name="widget_countdown">Countdown: Tage bis zu einem Termin oder Datum</string>
     <string name="widget_timer">Timer und Stoppuhr: mit einem Tipp starten</string>
+    <string name="widget_card">Karte: Kundenkarte mit Strichcode für die Kasse</string>
     <string name="widget_photo">Fotorahmen: jeden Tag ein Foto aus einem Album</string>
     <string name="widget_launch">Schnellstart: bis zu 8 Bereiche oder Aktionen</string>
     <string name="widget_notelist">Notizliste: neueste Notizen, antippen öffnet sie</string>

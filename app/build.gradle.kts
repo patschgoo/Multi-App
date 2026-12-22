@@ -145,6 +145,8 @@ dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // what is in a photo (Hund, Auto, Essen …) and faces for „Gleiche Person“ in the Galerie: OpenCV dnn with small models in
     // assets/models (MobileNetV2 ImageNet int8, YuNet), offline (picks 6B, 7A; replace ML Kit image-labeling and face-detection)
+    // reminders at a place (17A): Android watches the circles through Google Play services; without them its own proximity alerts
+    implementation("com.google.android.gms:play-services-location:21.3.0")
     // Network: SFTP (Raspberry Pi, Linux), SMB (Windows/NAS shares), FTP, WebDAV (Nextcloud)
     implementation("com.github.mwiede:jsch:2.28.9")
     implementation("com.hierynomus:smbj:0.15.0")

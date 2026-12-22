@@ -242,6 +242,10 @@ data class Prefs(
     val lyricsWifi: Boolean = true,
     /** Aufnahmen: written out on their own, short ones at once, long ones while charging (picked 11, on the phone only) */
     val recText: Boolean = true,
+    /** weather for one town (long-run 18, online, off): „Name|lat|lon“; also shown per day in the calendar */
+    val weather: Boolean = false,
+    val weatherTown: String = "",
+    val weatherCal: Boolean = true,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -288,7 +292,7 @@ data class Prefs(
         .put("ownTileStyles", org.json.JSONArray().apply { ownTileStyles.forEach { put(it.toJson()) } }).put("tileAllSame", tileAllSame)
         .put("partStyles", org.json.JSONObject().apply { partStyles.forEach { (k, v) -> put(k, v) } })
         .put("habitsPauseAway", habitsPauseAway).put("dayNote", dayNote).put("evPhotos", evPhotos).put("tplJson", tplJson) // tog-w15
-        .put("calcFrac", calcFrac).put("calcProg", calcProg).put("lyricsWeb", lyricsWeb).put("lyricsWifi", lyricsWifi).put("recText", recText) // feat-w22
+        .put("calcFrac", calcFrac).put("calcProg", calcProg).put("lyricsWeb", lyricsWeb).put("lyricsWifi", lyricsWifi).put("recText", recText).put("weather", weather).put("weatherTown", weatherTown).put("weatherCal", weatherCal) // feat-w22
 
     companion object {
         private fun intMaps(o: JSONObject?): Map<String, Map<String, Int>> = o?.let { a ->
@@ -415,6 +419,7 @@ data class Prefs(
                 calcFrac = o.optBoolean("calcFrac", d.calcFrac), // feat-w22
                 calcProg = o.optBoolean("calcProg", d.calcProg),
                 lyricsWeb = o.optBoolean("lyricsWeb", d.lyricsWeb),
+                weather = o.optBoolean("weather", d.weather), weatherTown = o.optString("weatherTown", d.weatherTown), weatherCal = o.optBoolean("weatherCal", d.weatherCal),
                 lyricsWifi = o.optBoolean("lyricsWifi", d.lyricsWifi),
                 recText = o.optBoolean("recText", d.recText),
             )

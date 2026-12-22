@@ -203,7 +203,7 @@ private val groups: List<SetGroup> = listOf(
     SetGroup("online", "Online-Funktionen", Icons.Rounded.CloudOff, Color(0xFF6E6A62), "einstellungen",
         SettingsTerms.of("online"),
         summary = {
-            val n = listOf(Updater.auto, Store.settings.ratesAuto, Store.prefs.schoolHol, Store.prefs.holOnline, Store.prefs.coverWeb, Store.prefs.lyricsWeb).count { it } + com.multiapp.data.CalSubs.subs.size
+            val n = listOf(Updater.auto, Store.settings.ratesAuto, Store.prefs.schoolHol, Store.prefs.holOnline, Store.prefs.coverWeb, Store.prefs.lyricsWeb, Store.prefs.weather).count { it } + com.multiapp.data.CalSubs.subs.size
             if (n == 0) "Alles aus" else "$n an"
         },
         content = { Section("Online-Funktionen") { OnlineContent() } }),

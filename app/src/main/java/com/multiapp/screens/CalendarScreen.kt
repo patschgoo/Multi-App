@@ -426,8 +426,10 @@ fun CalendarScreen(nav: Nav) {
             }
             @Composable
             fun DayHead() {
+                WeatherWatch()
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 6.dp)) {
                     Text(selected.deShort(), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                    DayWeather(selected, Modifier.padding(start = 10.dp))
                     Spacer(Modifier.weight(1f))
                     Text("${anz(dayEvents.size, "Termin")} · ${anz(dayTasks.size, "Aufgabe")}", color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall)
@@ -1076,6 +1078,8 @@ private fun WeekView(days: List<LocalDate>, selected: LocalDate, events: List<Ev
                     Box(Modifier.size(28.dp).clip(CircleShape).then(if (today) Modifier.background(cs.primary) else Modifier), contentAlignment = Alignment.Center) {
                         Text("${d.dayOfMonth}", fontSize = 13.sp, color = if (today) cs.onPrimary else if (hol[d].orEmpty().any { it.dayOff }) cs.error else cs.onSurface, fontWeight = if (d == selected) FontWeight.Bold else FontWeight.Normal)
                     }
+                    // Tag view: the weather of the day (long-run 18B)
+                    if (days.size == 1) { WeatherWatch(); DayWeather(d) }
                 }
             }
         }
@@ -1248,13 +1252,16 @@ private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, Li
             action = "+ Termin", onAction = onNew)
         return
     }
+    WeatherWatch()
     LazyColumn(Modifier.fillMaxSize()) {
         rows.forEach { (d, evs, ts) ->
             item(key = "h$d") {
                 val today = d == LocalDate.now()
-                Text((if (today) "Heute · " else if (d == LocalDate.now().plusDays(1)) "Morgen · " else "") + d.format(dayHeadFmt),
-                    Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp),
-                    color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text((if (today) "Heute · " else if (d == LocalDate.now().plusDays(1)) "Morgen · " else "") + d.format(dayHeadFmt), Modifier.weight(1f),
+                        color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                    DayWeather(d)
+                }
             }
             items(hol[d].orEmpty(), key = { "h${it.key}-$d" }) { HolidayRow(it) }
             // picked look 15A: event rows glide into place in the Liste view

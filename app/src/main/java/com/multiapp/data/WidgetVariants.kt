@@ -7,6 +7,7 @@ internal object WidgetVariants {
     val shadow: Map<Int, Int> = mapOf(
         R.layout.widget_bm_cell to R.layout.widget_bm_cell_sh,
         R.layout.widget_bookmarks to R.layout.widget_bookmarks_sh,
+        R.layout.widget_card to R.layout.widget_card_sh,
         R.layout.widget_cell to R.layout.widget_cell_sh,
         R.layout.widget_clock to R.layout.widget_clock_sh,
         R.layout.widget_clock_analog to R.layout.widget_clock_analog_sh,
@@ -24,6 +25,7 @@ internal object WidgetVariants {
         R.layout.widget_photo to R.layout.widget_photo_sh,
         R.layout.widget_prev_agenda to R.layout.widget_prev_agenda_sh,
         R.layout.widget_prev_bookmarks to R.layout.widget_prev_bookmarks_sh,
+        R.layout.widget_prev_card to R.layout.widget_prev_card_sh,
         R.layout.widget_prev_clock to R.layout.widget_prev_clock_sh,
         R.layout.widget_prev_countdown to R.layout.widget_prev_countdown_sh,
         R.layout.widget_prev_habits to R.layout.widget_prev_habits_sh,

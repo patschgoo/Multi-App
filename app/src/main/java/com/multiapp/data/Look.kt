@@ -45,7 +45,7 @@ data class Look(
     val cardStyle: Int = 0,
     /** order of the Heute card parts: ev (Termine), tk (Aufgaben), nt (Notiz), cd (Countdown), rd (Weiterlesen),
      *  hb (Gewohnheiten), al (Nächster Wecker), bd (Geburtstage) — the last three are switched in data.HomeExtras */
-    val cardOrder: List<String> = listOf("cd", "ev", "tk", "nt", "rd", "hb", "al", "bd", "mm"),
+    val cardOrder: List<String> = listOf("we", "cd", "ev", "tk", "nt", "rd", "hb", "al", "bd", "mm"),
     val greet: Boolean = false,
     val name: String = "",
     // App icon (data.AppIcons)
@@ -143,7 +143,7 @@ data class Look(
                 tileStyle = o.optInt("tileStyle", d.tileStyle), tileColors = ints("tileColors") ?: d.tileColors, tileIcons = strs("tileIcons") ?: d.tileIcons,
                 homeLayout = o.optInt("homeLayout", d.homeLayout), tileSize = o.optInt("tileSize", d.tileSize),
                 cardStyle = o.optInt("cardStyle", d.cardStyle),
-                cardOrder = o.optJSONArray("cardOrder")?.let { a -> (0 until a.length()).map { a.getString(it) } }?.let { l -> l + d.cardOrder.filter { it !in l } } ?: d.cardOrder,
+                cardOrder = o.optJSONArray("cardOrder")?.let { a -> (0 until a.length()).map { a.getString(it) } }?.let { l -> (if ("we" in l) l else listOf("we") + l).let { x -> x + d.cardOrder.filter { it !in x } } } ?: d.cardOrder,
                 greet = o.optBoolean("greet", d.greet), name = o.optString("name", d.name),
                 // Before 2026-12 there was only the tile shape: a changed icon stays tiles, an untouched one gets the new default
                 iconShape = o.optInt("iconShape", if (o.optInt("iconStyle", 0) != 0 || o.optInt("iconColor", 0) != 0) 0 else d.iconShape),

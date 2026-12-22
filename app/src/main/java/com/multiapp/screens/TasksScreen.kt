@@ -1189,8 +1189,11 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
                 PlanDivider()
                 PlanRow(Icons.Rounded.Notifications, "Erinnerung", t.reminder?.let { "${relDay(millisToDate(it))}, ${millisToTime(it).de()}" },
                     onClear = { upd(t.copy(reminder = null)) }) { askNotif(); pick = "remDate" }
+                // at a place, with Bluetooth or a Wi-Fi (long-run 17A+B)
+                PlanDivider()
+                TriggerRows(t.id) { askNotif() }
                 // features 13A: this reminder rings full screen like an alarm
-                if (t.reminder != null) {
+                if (t.reminder != null || com.multiapp.data.Triggers.of(t.id).isNotEmpty()) {
                     PlanDivider()
                     val ring = com.multiapp.data.TaskMore.rings("task", t.id)
                     PlanRow(Icons.Rounded.Alarm, "Wie ein Wecker erinnern", if (ring) "An" else "Aus", clearable = false, onClear = {}) {

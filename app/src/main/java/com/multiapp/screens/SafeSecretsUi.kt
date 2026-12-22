@@ -231,7 +231,8 @@ fun trashSecrets(ctx: android.content.Context, loginIds: Set<Long>, codeIds: Set
 @Composable
 fun SafeSecretsBin() {
     val ctx = LocalContext.current
-    if (SafeSecrets.binLogins.isEmpty() && SafeSecrets.binCodes.isEmpty() && SafeSecrets.binKeys.isEmpty()) return
+    if (SafeSecrets.binLogins.isEmpty() && SafeSecrets.binCodes.isEmpty() && SafeSecrets.binKeys.isEmpty() && SafeSecrets.binCards.isEmpty()) return
+    var cardForever by remember { mutableStateOf<Long?>(null) }
     var keyForever by remember { mutableStateOf<Long?>(null) }
     var forever by remember { mutableStateOf<Pair<Set<Long>, Set<Long>>?>(null) }
     val now = System.currentTimeMillis()
@@ -251,6 +252,19 @@ fun SafeSecretsBin() {
                 }
             }
         }
+        SafeSecrets.binCards.forEach { (c, g) ->
+            Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Letter(c.name)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(c.name.ifBlank { "Karte" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Karte · noch ${left(g)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { SafeSecrets.restoreCard(ctx, c.id); toast(ctx, "Wiederhergestellt") }) { Icon(Icons.Rounded.RestoreFromTrash, "Wiederherstellen") }
+                    IconButton(onClick = { cardForever = c.id }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
+                }
+            }
+        }
         SafeSecrets.binKeys.forEach { (k, g) ->
             Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -263,6 +277,12 @@ fun SafeSecretsBin() {
                     IconButton(onClick = { keyForever = k.id }) { Icon(Icons.Rounded.DeleteForever, "Endgültig löschen") }
                 }
             }
+        }
+    }
+    cardForever?.let { id ->
+        ConfirmDialog("Endgültig löschen?", "Die Karte und ihre Bilder sind dann weg.", onDismiss = { cardForever = null }) {
+            SafeSecrets.binCards.firstOrNull { it.first.id == id }?.first?.pics?.takeIf { it.isNotEmpty() }?.let { com.multiapp.data.Safe.delete(ctx, it.toSet()) }
+            SafeSecrets.purgeCard(ctx, id); cardForever = null
         }
     }
     keyForever?.let { id ->

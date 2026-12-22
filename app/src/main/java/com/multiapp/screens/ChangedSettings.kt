@@ -233,6 +233,7 @@ fun changedSettings(ctx: Context): List<ChangedSetting> = Changes().apply {
     switch("online", "Feiertage online", p.holOnline, p0.holOnline, pr { copy(holOnline = p0.holOnline) })
     switch("online", "Titelbilder online", p.coverWeb, p0.coverWeb, pr { copy(coverWeb = p0.coverWeb) })
     switch("online", "Liedtexte online", p.lyricsWeb, p0.lyricsWeb, pr { copy(lyricsWeb = p0.lyricsWeb) })
+    switch("online", "Wetter", p.weather, p0.weather, pr { copy(weather = p0.weather) })
     add("about", UPDATE_WHICH, Updater.calm, false, { if (it) "Ruhig" else "Sofort" }) { Updater.setCalm(ctx, false) }
     switch("about", "Vor jedem Update sichern", Updater.backup, true) { Updater.setBackup(ctx, true) }
 }.list

@@ -21,6 +21,8 @@ object QrScanner {
      * not into the result window (a 2FA secret must not stay anywhere unencrypted). Cleared when the scanner closes.
      */
     var consumer: ((String) -> Unit)? = null
+    /** Like [consumer], for an area that also needs to know what kind of code it is (Karten). */
+    var codeConsumer: ((Code) -> Unit)? = null
 
     /** Opens the scanner (kept with the old signature for the start page, tiles and the result dialog). */
     @Suppress("UNUSED_PARAMETER")

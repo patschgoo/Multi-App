@@ -62,7 +62,7 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="#user-content-voice"><b>🎙️ Voice</b></a><br><sub>Speak to add and dictate, have notes and your day read aloud. Offline, off until you switch it on.</sub></td>
-    <td width="50%" valign="top"><a href="#user-content-extras"><b>🧩 Widgets and lock</b></a><br><sub>34 home screen widgets (a 1×1 one for every app), each in its own look, quick tiles and an optional lock.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-extras"><b>🧩 Widgets and lock</b></a><br><sub>35 home screen widgets (a 1×1 one for every app), each in its own look, quick tiles and an optional lock.</sub></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="#user-content-tools"><b>🛠️ Werkzeuge</b></a><br><sub>PDF merge, split, sign, forms, compress, password, picture and video tools, scanner and an in-app QR scanner.</sub></td>
@@ -115,7 +115,9 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 - Heute card with today's events, tasks, a pinned note and countdowns. Each part can be switched on or off, or the whole card hidden. It takes at most 40 % of the height; on busy days "+ N weitere" opens the whole day. Each part has a small header (TERMINE, AUFGABEN, WEITER …); events show their calendar colour, times, countdowns and progress sit in small pills on the right.
 - Tiles for every module, all 14 shown on a new install (the setup asks which you want). You can reorder and hide them (or switch on „Nach Nutzung sortieren“, off by default and asked in the setup), and they always fit on one screen without scrolling; with many tiles the page moves to one more column by itself.
 - Global search across tasks, notes, events and file names, plus own sections for text inside documents, text in screenshots, music, the library and the help (3 hits each with "Alle zeigen"; the Tresor is never searched).
+- The search also does things: "Timer 10 min", "Wecker 6:30", "49,90 · 19 %", "dunkel an" or "Zahnarzt morgen 9 Uhr" show a button that does it right away.
 - Heute card extras: today's habits to tick ("2 von 3"), the next alarm within 24 hours with "Überspringen", birthdays of the next 7 days, a line when the last backup is older than 14 days, and "Dein Jahr" (a shareable year in review) from mid-December through January.
+- Weather line on the Heute card ("4° / −1° · ab 15 Uhr Schnee") and next to the days in the calendar, for a town you choose. Off until switched on.
 - A short tip above the Heute card every few days, each only once, with "Zeigen" and ✕ (Settings › Start page › Tipps).
 - QR and barcode scanner inside the app (camera, torch, from a picture, history; offline): open links, join Wi-Fi, save contacts and events, or keep any code as a note.
 - The + on the start page has no word next to it (every area shows "+ Notiz", "+ Termin" …): space is tight there and the + does two things, tap = new, hold = speak (with Settings › Sprache und Vorlesen › "Plus gedrückt halten"). The in-app help (Startseite › Plus-Knopf) says the same.
@@ -183,6 +185,7 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 - A task opens as three cards: title with check, star and steps; "Planen" (Mein Tag, Fällig, Erinnerung, Wiederholen); "Mehr" (Liste, attachments, note); created/done date at the bottom.
 - Long-press selects several tasks: important, share, select all, Papierkorb on top; done, date, list and Mein Tag below.
 - Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 30 days under ⋮ › Papierkorb. It is one page for everything you type: tasks, notes, events (also from the phone's calendars) and habits with all their ticked days. ⋮ › Erledigte aufräumen moves all done tasks of the list there at once; optionally they move there by themselves after 90 days.
+- **Reminders at a place, with Bluetooth or Wi-Fi:** when you arrive or leave (circle of 100 m to 1 km, a sketch instead of an online map), when the car or headphones connect or disconnect, or when the phone joins a Wi-Fi. Nothing is watched until one is set, and the location stays on the phone.
 
 </details>
 
@@ -206,6 +209,7 @@ Quick notes and checklists that save as you type and can't get lost.
 - Note reminders, and .txt/.md files or whole folders can be imported. Notes come over from Simple Notepad, Google Keep, Evernote, ColorNote, Notion and Obsidian (see Backup › From other apps).
 - Long-press selects several notes: share, select all, Papierkorb (with undo), and below folder, colour and pin.
 - Checklist tools (check or uncheck all, done to the bottom, delete done) and search and replace with a word and character count.
+- **Sum line:** when lines end in prices ("REWE 7,67"), the note shows the sum below, in checklists also what is still open. Can be hidden or forced per note.
 
 </details>
 
@@ -241,6 +245,7 @@ A file manager for every storage on the phone, plus a document scanner and netwo
   - Browse and transfer files on a Raspberry Pi or Linux (SFTP), Windows/NAS shares (SMB), FTP and Nextcloud (WebDAV).
   - "Zugriff vom PC" turns the phone into an FTP drive. It and the browser transfer switch themselves off after 30 minutes without use. While a device is connected or a copy runs, Wi-Fi and the phone stay awake; "Bildschirm anlassen während Übertragung" also keeps the screen on while the page is open.
   - "WLAN-Übertragung" lets any browser on the same Wi-Fi upload and download with a 6-digit code.
+  - Films, music and documents open directly from the server without copying them first; changed documents can be saved back.
   - Both run only while switched on, only on Wi-Fi or with the hotspot on, and only for devices in the same network.
   - SFTP shows the server's fingerprint on the first connection, before the password is sent.
 
@@ -256,6 +261,7 @@ Read comics and books and open almost any file, all offline.
 - **Comics** (CBZ, CBR, CB7, CBT): page mode, manga right-to-left, and webtoon vertical scroll with auto-scroll and speed. The mode is remembered per file or for the whole series (folder), and so is the last page.
 - **Books:** EPUB, Kindle books without DRM (MOBI, AZW, AZW3 incl. KF8), FB2/FBZ, TXT, Markdown, DOCX, ODT and RTF in reading mode with chapters, font size, serif or sans, line height, margins, day/sepia/night, search in the chapter or the whole book. Long-press text to highlight (4 colours), add a note, copy or look it up in a dictionary app; "Markierungen" lists them and exports them into a note. With "Vorlesen" switched on (Settings › Sprache und Vorlesen) the reader reads aloud from the visible page, highlights the sentence, turns pages and chapters and keeps going with the screen off.
 - **PDF and DjVu:** pinch zoom, go to page, text search and night mode. PDFs: password-protected files ask for the password (never stored; the unlocked copy lives in the cache only while open), "Inhalt" from the PDF outline and "Text kopieren" for the current page.
+- **Writing in PDFs:** highlight, underline, strike out, draw, place text and ticks; saved as a copy "Name (markiert).pdf" that can be edited again later.
 - **Bookmarks** in every reader, "x % gelesen" in Files, covers in the E-Books list, and an optional "Weiterlesen" part on the Heute card.
 - **Library** (Files › E-Books, or the optional "Bibliothek" tile): covers, shelves that scroll sideways (Weiterlesen, Neue Kapitel, Favoriten, your own shelves, Comics, Bücher, Fertig gelesen), one row of chips and a storage filter. Series come from the files themselves (ComicInfo.xml, EPUB series, FB2 sequence), else the folder or the file name, with chapters sorted by number and named "Kapitel 87" instead of the raw file name. Each series has a page with "Weiterlesen", read ticks, "neu" badges and a list or grid view; rename, merge, take chapters out, change the cover. Covers come from the files: a real cover if there is one, otherwise the best picture of the first three chapters (faces count more, lettering, sound effects and speed lines less). Scanlators' note pages (ads, Discord, QR codes) are skipped, webtoon strips cut into many files are joined again and the biggest picture is cut out. Books without a cover get a designed one. By hand: suggestions from several chapters, any page, an own picture or an optional online search (AniList, MangaDex, Open Library; asks first, only the title is sent), then a 2:3 crop frame. Automatic online covers are off by default (Settings › Bibliothek). Long-press a series for a menu that opens fully: Weiter, Favorit, Gelesen and Teilen as big buttons, then rename, cover, shelves, merge, mark unread, reading mode for the whole series, show in Files, details, pin to the home screen, hide from the library (files stay) and move to the Papierkorb with undo. A "Dokumente" part (switchable) shows PDFs, office files and texts with their first page as a cover, as a grid or a list, optionally also as a row on "Alle".
 - **Chapter end:** a "Kapitel 87 fertig" card with the next chapter in page and manga mode; seamless into the next chapter in webtoon mode.
@@ -361,6 +367,9 @@ Everyday tools for PDFs and pictures, all on the phone.
 - **QR erstellen:** make a QR code for a link, Wi-Fi (camera apps join it), contact, phone number, e-mail or plain text; save it to Bilder or share it.
 - **Messen:** spirit level (flat or on its edge, set your own zero), on-screen ruler in cm and inches, compass, and a magnifier with zoom, light and freeze.
 - **Aufnahmen:** a voice recorder with pause and marks that keeps going with the screen off, a searchable list, tap a mark to jump there; also "Aufnahme" in the + menu and "Nur Sprachaufnahme" in the Notizen +.
+- **Recordings as text** (Android 13+, on the phone): tap a sentence to jump there, search what was said, find tasks in it.
+- **Ausgaben:** photograph a receipt; amount, shop and date are read on the phone. Month total with a bar per category, own categories, several currencies, share as CSV. The document scanner offers "Als Ausgabe" for receipts.
+- **Karten:** scan loyalty, library or ticket codes once and show them big and bright at the till, also as a widget.
 - **Lautstärke:** sound level in dB from the microphone with min, average, max and a graph (asks for the microphone first; nothing is recorded).
 - **Arrange:** long-press a card to hide it or move it, or use Einstellungen › Werkzeuge. "Nach Nutzung sortieren" still works and asks before a manual move turns it off.
 - **Werkzeug-Listen** (Einstellungen › Werkzeuge): the PDF tools as Kompakt gruppiert (default: Zusammenstellen, Bearbeiten, Umwandeln, last used tool marked), groups two per row, three per row, or the old list with a sentence. Long-press a tool to see what it does.
@@ -386,6 +395,9 @@ A private safe for photos and files.
 - **Zugangsdaten:** user, password and site with a password generator; copied passwords are marked secret and cleared after 30 s. "Foto aufnehmen" takes a photo straight into the Tresor.
 - **Bestätigungscodes (2FA):** scan a site's QR code, the 6-digit code shows with a countdown, like an authenticator app. Move all accounts from Google Authenticator at once by scanning its export QR code (preview list, offline), and counter codes (HOTP) with "Nächster Code".
 - **Autofill** in other apps after fingerprint or Tresor password (off until switched on).
+- **Move in from another app:** password exports from Google/Chrome, Bitwarden, KeePass (.kdbx) and others, with a check for passwords that are weak or used twice.
+- **Passkeys** (Android 14+, off until switched on): sign in with fingerprint instead of a password; the keys stay encrypted in the Tresor.
+- **Private cards:** ID, insurance and other cards with code and pictures of both sides.
 
 </details>
 
@@ -518,7 +530,7 @@ Speak instead of typing, and let the app read to you. Everything runs on the pho
 Small things that make daily use quicker and safer.
 
 - Optional lock for the whole app or only notes, with fingerprint or password. While locked, widgets, the Heute card, reminders and the recent-apps preview show no content. "Passwort vergessen?" unlocks with the phone's own screen lock.
-- Widgets (34): a small 1×1 one for each of the 15 areas (round, tile or name inside; dark or light like the app; opens it or starts something), Heute (tap events, tick tasks, countdown), Heute + Woche, Mein Tag / any list (with due times), a scrolling task list with +, a 1×1 „Aufgabe“, Termine, Monat, Woche, Schnelle Notiz (each widget its own note, checklists tickable; a note can also be pinned in the status bar), Notizliste, Gewohnheiten, Musik, Uhr (digital, analog or big), Scanner (with a picture of the last scan), Lesezeichen (icons or text, chosen folders), Countdown, Timer and stopwatch, Fotorahmen (a photo a day from an album) and Schnellstart (up to 8 buttons). The phone's widget list shows every widget with example content. When placed, a widget asks what to show (list, note, album, folders, buttons, date) and how it should look. Every widget can have its own look (hold it › settings): Glas (default), filled, no background, outline or wallpaper colours, opacity (also on Android 10/11), colours, light/dark, text size and corners. Music also shows in Android Auto (playlists, albums, artists). Quick settings tiles: new note, new task, calculator, scanner, QR code and (when switched on) Sprechen. Also "PC-Zugriff" and "WLAN-Übertragung" as switches that show the address while on, and "Timer" that starts the length used last.
+- Widgets (35): a small 1×1 one for each of the 15 areas (round, tile or name inside; dark or light like the app; opens it or starts something), Heute (tap events, tick tasks, countdown), Heute + Woche, Mein Tag / any list (with due times), a scrolling task list with +, a 1×1 „Aufgabe“, Termine, Monat, Woche, Schnelle Notiz (each widget its own note, checklists tickable; a note can also be pinned in the status bar), Notizliste, Gewohnheiten, Musik, Uhr (digital, analog or big), Scanner (with a picture of the last scan), Lesezeichen (icons or text, chosen folders), Countdown, Timer and stopwatch, Fotorahmen (a photo a day from an album) and Schnellstart (up to 8 buttons). The phone's widget list shows every widget with example content. When placed, a widget asks what to show (list, note, album, folders, buttons, date) and how it should look. Every widget can have its own look (hold it › settings): Glas (default), filled, no background, outline or wallpaper colours, opacity (also on Android 10/11), colours, light/dark, text size and corners. Music also shows in Android Auto (playlists, albums, artists). Quick settings tiles: new note, new task, calculator, scanner, QR code and (when switched on) Sprechen. Also "PC-Zugriff" and "WLAN-Übertragung" as switches that show the address while on, and "Timer" that starts the length used last.
 
 </details>
 
@@ -554,6 +566,7 @@ Everything works without internet. There is no account, no tracking and no ads. 
 | Holidays for countries without built-in rules | public holiday data (Nager.Date) |
 | Online covers for comics and books (by hand or automatic) | AniList, MangaDex, Open Library (only the title) |
 | Online lyrics for songs without an .lrc file | lrclib.net (title, artist, album, length; optionally only on Wi-Fi) |
+| Weather for one town, on the Heute card and in the calendar | open-meteo.com (only the town you chose, at most once an hour) |
 | Subscribed calendars (.ics links you add) | only the links you add, daily, weekly or by hand |
 | Backup jobs and network connections | only the targets you set up |
 

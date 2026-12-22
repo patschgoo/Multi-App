@@ -24,7 +24,7 @@ import java.util.Locale
  */
 object ExtraWidgets {
     val classes: List<Class<*>> = listOf(CountdownWidget::class.java, TimerWidget::class.java, PhotoWidget::class.java,
-        LaunchWidget::class.java, NoteListWidget::class.java)
+        LaunchWidget::class.java, NoteListWidget::class.java, CardWidget::class.java)
 
     const val START = "com.multiapp.W_TIMER_START"
     const val SW = "com.multiapp.W_STOPWATCH"
@@ -38,6 +38,7 @@ object ExtraWidgets {
         TimerWidget::class.java -> timer(ctx, id)
         PhotoWidget::class.java -> photo(ctx, id)
         LaunchWidget::class.java -> launch(ctx, id)
+        CardWidget::class.java -> card(ctx, id)
         else -> noteList(ctx, id)
     }
 
@@ -279,6 +280,23 @@ object ExtraWidgets {
         }
     }
 
+    // ---------- Karte (long-run 16A) ----------
+    private fun card(ctx: Context, id: Int): RemoteViews {
+        val v = Widgets.rv(ctx, R.layout.widget_card)
+        val hidden = AppLock.hidesAll(ctx)
+        Cards.load(ctx)
+        val want = WCfg.long(ctx, id, "card", 0L)
+        // 0 = the card shown last
+        val c = if (hidden) null else if (want == 0L) Cards.sorted().firstOrNull() else Cards.list.firstOrNull { it.id == want }
+        v.setTextViewText(R.id.title, c?.name?.ifBlank { "Karte" } ?: "Karten")
+        val pic = c?.let { Cards.bitmap(it.code, it.format, 480, if (Cards.square(it.format)) 480 else 170) }
+        if (pic != null) v.setImageViewBitmap(R.id.photo, pic)
+        v.setViewVisibility(R.id.photo, if (pic != null) View.VISIBLE else View.GONE)
+        v.setTextViewText(R.id.sub, when { hidden -> LOCKED; c == null -> "In Werkzeuge › Karten eine Karte scannen"; else -> Cards.spaced(c.code) })
+        v.setOnClickPendingIntent(R.id.root, Widgets.open(ctx, code(id, 0), "WERKZEUGE", if (c != null) "karten:${c.id}" else "karten"))
+        return Widgets.styled(ctx, v, listOf(R.id.title to 14f) to 2, listOf(R.id.sub to 13f) to 0)
+    }
+
     // ---------- shared ----------
     fun refresh(ctx: Context, c: Class<*>) {
         val m = AppWidgetManager.getInstance(ctx)
@@ -297,6 +315,7 @@ abstract class ExtraWidget(private val cls: Class<*>) : AppWidgetProvider() {
 class CountdownWidget : ExtraWidget(CountdownWidget::class.java)
 class PhotoWidget : ExtraWidget(PhotoWidget::class.java)
 class LaunchWidget : ExtraWidget(LaunchWidget::class.java)
+class CardWidget : ExtraWidget(CardWidget::class.java)
 class NoteListWidget : ExtraWidget(NoteListWidget::class.java)
 
 class TimerWidget : ExtraWidget(TimerWidget::class.java) {

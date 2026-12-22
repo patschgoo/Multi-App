@@ -58,6 +58,9 @@ enum class ToolPart(val key: String, val title: String, val info: String, val ic
     LAUT("laut", "Lautstärke", "Lärm in dB messen, Min, Ø und Max", Icons.Rounded.GraphicEq, Color(0xFFEF6C00)),
     // picked features 23A
     AUFNAHMEN("aufnahmen", "Aufnahmen", "Aufnehmen mit Pause und Marken, als Text mit Suche", Icons.Rounded.Mic, Color(0xFFE53935)),
+    // long-run 15A and 16A
+    AUSGABEN("ausgaben", "Ausgaben", "Beleg fotografieren, Summe je Monat und Kategorie", Icons.Rounded.Payments, Color(0xFF33803A)),
+    KARTEN("karten", "Karten", "Kundenkarten scannen und an der Kasse zeigen", Icons.Rounded.CreditCard, Color(0xFFC2185B)),
     RECENT("recent", "Zuletzt erstellt", "Dateien aus den Werkzeugen", Icons.Rounded.History, Color(0xFF546E7A)),
 }
 
@@ -78,6 +81,11 @@ fun ToolsScreen(nav: Nav) {
             // „aufnahmen:open:<ms>:<file name>“ from the search
             if (a.startsWith("aufnahmen:open:")) a.removePrefix("aufnahmen:open:").let { x -> com.multiapp.data.Recordings.openName = x.substringAfter(':') to x.substringBefore(':').toLongOrNull() }
             part = k; handedFrom = nav.from; return@LaunchedEffect }
+        // „karten:<id>“ from the widget (0 = the last one), „ausgaben“ from the scanner
+        if (k == "karten" || k == "ausgaben") {
+            if (k == "karten") com.multiapp.data.Cards.openId = a.substringAfter(':', "").toLongOrNull()
+            part = k; handedFrom = nav.from; return@LaunchedEffect
+        }
         ToolPart.entries.firstOrNull { it.key == k && (it == ToolPart.PDF || it == ToolPart.BILD) }?.let { part = it.key; handedFrom = nav.from }
         handover = a.substringAfter(':', "").ifEmpty { null }
     }
@@ -112,6 +120,8 @@ fun ToolsScreen(nav: Nav) {
         ToolPart.MESSEN -> MeasureTool(nav, back)
         ToolPart.LAUT -> SoundMeterTool(nav, back)
         ToolPart.AUFNAHMEN -> RecorderTool(nav, back)
+        ToolPart.AUSGABEN -> ExpensesTool(nav, back)
+        ToolPart.KARTEN -> CardsTool(nav, back)
         ToolPart.RECENT -> RecentTools(nav, back)
         ToolPart.SCAN, ToolPart.QR -> part = null
         null -> Scaffold(topBar = {
@@ -157,7 +167,9 @@ fun ToolsScreen(nav: Nav) {
             }
             // Like the start page: 2 tiles per row sharing the whole height, no scrolling (arrange mode scrolls).
             // An odd number: the last tile takes the full width.
-            val col = if (arrange) Modifier.verticalScroll(rememberScrollState()) else Modifier
+            // More tiles than fit with readable text: the page scrolls
+            val tight = !arrange && (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 110) / ((parts.size + 1) / 2).coerceAtLeast(1) < 92
+            val col = if (arrange || tight) Modifier.verticalScroll(rememberScrollState()) else Modifier
             // gaps and page edge follow the Kachel-Stil (Kompakt 6/8 dp, Eng 3/4, Luftig 10/12)
             val ts = com.multiapp.ui.tileStyleHere()
             val tgap = ts.spacing.gapDp.dp
@@ -168,7 +180,7 @@ fun ToolsScreen(nav: Nav) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
                 val rows = parts.chunked(2)
                 rows.forEach { row ->
-                    val rowMod = if (arrange) Modifier.height(170.dp) else Modifier.weight(1f).heightIn(max = 170.dp)
+                    val rowMod = if (arrange) Modifier.height(170.dp) else if (tight) Modifier.height(96.dp) else Modifier.weight(1f).heightIn(max = 170.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(tgap), modifier = rowMod.fillMaxWidth()) {
                         row.forEach { p ->
                             val idx = all.indexOf(p)

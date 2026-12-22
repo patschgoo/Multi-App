@@ -18,6 +18,9 @@ for old in glob.glob(os.path.join(LAY, "widget_*_sh.xml")):
 names = []
 for f in sorted(glob.glob(os.path.join(LAY, "widget_*.xml"))):
     name = os.path.basename(f)[:-4]
+    # the 1x1 app tiles draw their own background and never use the text shadow
+    if name.startswith("widget_app"):
+        continue
     x = open(f).read()
     if not TEXT.search(x):
         continue

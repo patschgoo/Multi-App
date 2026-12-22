@@ -89,13 +89,18 @@ fun QrScanScreen(nav: Nav) {
     val found = remember { AtomicBoolean(false) }
     DisposableEffect(Unit) { onDispose { exec.shutdown() } }
     LaunchedEffect(torch, camera) { camera?.cameraControl?.enableTorch(torch) }
-    fun close() { QrScanner.scanning = false; QrScanner.consumer = null }
+    fun close() { QrScanner.scanning = false; QrScanner.consumer = null; QrScanner.codeConsumer = null }
     fun hit(b: com.multiapp.data.Code) {
         if (!found.compareAndSet(false, true)) return
         com.multiapp.data.Feel.tick(ctx)
         QrScanner.consumer?.let { take ->
             close()
             take(b.raw)
+            return
+        }
+        QrScanner.codeConsumer?.let { take ->
+            close()
+            take(b)
             return
         }
         QrScanner.remember(ctx, b)
