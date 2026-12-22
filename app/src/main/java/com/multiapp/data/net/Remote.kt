@@ -36,6 +36,10 @@ interface Remote : AutoCloseable {
     val home: String
     fun list(path: String): List<RFile>
     fun download(path: String, out: OutputStream, progress: (Long) -> Unit)
+    /** Reads [path] from byte [from] on; close it before the next call. */
+    fun openAt(path: String, from: Long): InputStream
+    /** false once a half-read file left the connection in an unclear state */
+    val reusable: Boolean get() = true
     /** [size] in bytes when known (-1 = unknown) */
     fun upload(input: InputStream, path: String, size: Long = -1, progress: (Long) -> Unit)
     fun mkdir(path: String)
@@ -130,6 +134,9 @@ class SftpRemote private constructor(private val session: com.jcraft.jsch.Sessio
     }
 
     override fun download(path: String, out: OutputStream, progress: (Long) -> Unit) = ch.get(path, out, mon(progress))
+    override fun openAt(path: String, from: Long): InputStream = ch.get(path, null as SftpProgressMonitor?, from)
+    // JSch still has answers under way after an early end
+    override val reusable get() = session.isConnected && ch.isConnected
     override fun upload(input: InputStream, path: String, size: Long, progress: (Long) -> Unit) = ch.put(input, path, mon(progress))
     override fun mkdir(path: String) = ch.mkdir(path)
     override fun delete(f: RFile) { if (f.dir) ch.rmdir(f.path) else ch.rm(f.path) }
@@ -183,6 +190,14 @@ class FtpRemote(c: ServerConf, pw: String) : Remote {
     override fun download(path: String, out: OutputStream, progress: (Long) -> Unit) {
         if (!ftp.retrieveFile(path, CountingOut(out, progress))) error(ftp.replyString.trim())
     }
+    override fun openAt(path: String, from: Long): InputStream {
+        // a transfer that is stopped half-way leaves the answers of the server out of step: one connection for each read
+        reusable = false
+        ftp.restartOffset = from
+        return ftp.retrieveFileStream(path) ?: error(ftp.replyString.trim())
+    }
+    override var reusable = true
+        private set
     override fun upload(input: InputStream, path: String, size: Long, progress: (Long) -> Unit) {
         if (!ftp.storeFile(path, CountingIn(input, progress))) error(ftp.replyString.trim())
     }
@@ -215,6 +230,22 @@ class SmbRemote(c: ServerConf, pw: String) : Remote {
             f.inputStream.use { it.copyTo(CountingOut(out, progress), 1 shl 16) }
         }
     }
+    override fun openAt(path: String, from: Long): InputStream {
+        val f = share.openFile(p(path), EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null)
+        return object : InputStream() {
+            var at = from
+            override fun read(): Int { val b = ByteArray(1); return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 255 }
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (len == 0) return 0
+                val n = f.read(b, at, off, len)
+                if (n <= 0) return -1
+                at += n
+                return n
+            }
+            override fun close() = f.close()
+        }
+    }
+    override val reusable get() = conn.isConnected
     override fun upload(input: InputStream, path: String, size: Long, progress: (Long) -> Unit) {
         share.openFile(p(path), EnumSet.of(AccessMask.GENERIC_WRITE), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OVERWRITE_IF, null).use { f ->
             f.outputStream.use { o -> CountingIn(input, progress).copyTo(o, 1 shl 16) }
@@ -284,6 +315,18 @@ class DavRemote(c: ServerConf, pw: String) : Remote {
             if (!r.isSuccessful) error("Server antwortet ${r.code}")
             r.body!!.byteStream().copyTo(CountingOut(out, progress), 1 shl 16)
         }
+    }
+
+    override fun openAt(path: String, from: Long): InputStream {
+        val r = http.newCall(req(path).get().apply { if (from > 0) header("Range", "bytes=$from-") }.build()).execute()
+        if (!r.isSuccessful) { r.close(); error("Server antwortet ${r.code}") }
+        val s = r.body!!.byteStream()
+        // a server without „from there on“ sends everything: skip up to the place
+        if (from > 0 && r.code != 206) {
+            var left = from
+            while (left > 0) { val n = s.skip(left); if (n <= 0) { if (s.read() < 0) { r.close(); error("Dateiende") }; left-- } else left -= n }
+        }
+        return object : java.io.FilterInputStream(s) { override fun close() { r.close() } }
     }
 
     override fun upload(input: InputStream, path: String, size: Long, progress: (Long) -> Unit) {
