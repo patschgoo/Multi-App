@@ -6,7 +6,10 @@ usetest.py NEW.apk OUTDIR [--old OLD.apk] [--ref REFDIR]
 1. with OLD.apk: sets the version before up, writes a task and a note, then updates to NEW.apk: both must still be there
 2. closes and opens the app: still there
 3. backup into Downloads, wipes the app, restores the backup: still there
-4. takes a picture of every area; an empty picture fails, a picture that differs a lot from REFDIR is listed (report.html)
+4. takes a picture of every area in German; an empty picture fails, a picture that differs a lot from REFDIR is listed (report.html)
+5. the same in English (en-….png): the start page must show English names
+
+The emulator speaks English, so steps 1 to 3 run in the language „Wie das Handy“ picks there; the version before may be German only.
 
 Runs on the emulator only (needs `adb root` to read data.json, so the check looks at what was really saved).
 """
@@ -151,7 +154,7 @@ def alive(where):
 def setup():
     """First start: Weiter, Rest überspringen, Los geht's. Nothing to do once the setup was finished."""
     start()
-    tap(["Weiter", "Next"], wait=25)
+    tap(["Weiter", "Continue"], wait=25)
     tap(["Rest überspringen", "Skip the rest"])
     tap(["Los geht's", "Let's go"], scroll=True)
     time.sleep(2)
@@ -193,7 +196,7 @@ def docs_ui_save():
 
 
 def backup_and_restore():
-    sh("rm -f /sdcard/Download/Multi-App-Sicherung-*.zip")
+    sh("rm -f /sdcard/Download/Multi-App-*.zip")
     start("EINSTELLUNGEN")
     tap(["Sicherung", "Backup"], scroll=True)
     tap(["Jetzt sichern", "Back up now"], scroll=True)
@@ -210,13 +213,13 @@ def backup_and_restore():
     sh(f"pm clear {PKG}")
     grant()
     start()
-    tap(["Aus Sicherung wiederherstellen", "Restore from a backup"], wait=25, scroll=True)
+    tap(["Aus Sicherung wiederherstellen", "Restore from backup"], wait=25, scroll=True)
     time.sleep(3)
     if not find("Multi-App-", exact=False):
         tap(["Show roots", "Navigation anzeigen"], need=False, wait=5)
         tap(["Downloads", "Download"], need=False, wait=5)
     # the file itself, not its „Preview the file …“ button
-    name = sh("ls /sdcard/Download/ | grep Multi-App-Sicherung").strip().splitlines()[0]
+    name = sh("ls /sdcard/Download/ | grep -E '^Multi-App-(Sicherung|Backup)-'").strip().splitlines()[0]
     tap(name)
     tap(["Wiederherstellen", "Restore"], wait=30)
     time.sleep(5)
@@ -229,6 +232,29 @@ def grant():
     for p in ["POST_NOTIFICATIONS", "READ_CALENDAR", "WRITE_CALENDAR", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_AUDIO", "CAMERA", "READ_CONTACTS"]:
         sh(f"pm grant {PKG} android.permission.{p} 2>/dev/null")
     sh(f"appops set {PKG} MANAGE_EXTERNAL_STORAGE allow")
+
+
+def language(pick):
+    """Sets „Sprache der App“ like the settings do: DE, EN or AUTO."""
+    sh(f"am force-stop {PKG}")
+    d = f"/data/data/{PKG}/shared_prefs"
+    xml = f"<map><string name='pick'>{pick}</string></map>"
+    sh(f"o=$(stat -c %u:%g {d}); echo \"{xml}\" > {d}/language.xml; chown $o {d}/language.xml; chmod 660 {d}/language.xml; restorecon {d}/language.xml")
+
+
+def english():
+    """Every area once more in English."""
+    language("EN")
+    start()
+    if not shows("Calendar") or find("Kalender"):
+        fail("Die Startseite ist nicht auf Englisch")
+    for a in AREAS:
+        if a != "START":
+            start(a)
+        time.sleep(1)
+        alive(f"{a} auf Englisch")
+        shot(f"en-{a}")
+    step("Englisch: alle Bereiche geöffnet")
 
 
 def pictures(ref):
@@ -308,7 +334,9 @@ def main():
     home()
     expect("nach dem Neustart")
     backup_and_restore()
+    language("DE")
     pictures(ref)
+    english()
     crashes()
     step("Alles in Ordnung")
 

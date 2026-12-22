@@ -6,6 +6,18 @@ plugins {
 
 val smallOpenCv: File? = System.getenv("OPENCV_SDK")?.let { file(it) }?.takeIf { it.resolve("java/src").exists() }
 
+// English (long-run 7B): the code keeps its German texts, tools/lang/weave.py puts the ones of tools/lang/en.json next to
+// them in a copy, and that copy is compiled.
+val woven = layout.buildDirectory.dir("woven")
+val weaveTexts = tasks.register<Exec>("weaveTexts") {
+    val tools = rootProject.file("tools/lang")
+    inputs.dir("src/main/java"); inputs.files(tools.resolve("weave.py"), tools.resolve("kt.py"), tools.resolve("en.json"))
+    outputs.dir(woven)
+    commandLine("python3", tools.resolve("weave.py").path, file("src/main/java").path, tools.resolve("en.json").path, woven.get().asFile.path)
+}
+tasks.matching { it != weaveTexts.get() && (it.name.startsWith("compile") || it.name.startsWith("lint") || it.name.startsWith("generate") || it.name.startsWith("extract") || it.name.startsWith("process") || it.name.startsWith("merge")) }
+    .configureEach { dependsOn(weaveTexts) }
+
 android {
     namespace = "com.multiapp"
     compileSdk {
@@ -57,6 +69,8 @@ android {
     }
     // The app's own small OpenCV (picked size 3A): CI builds it (tools/opencv/build.sh) and passes OPENCV_SDK.
     // Without it (local builds) the full OpenCV from Maven is used, see dependencies.
+    sourceSets["main"].java.setSrcDirs(listOf(woven.get().asFile))
+    sourceSets["main"].kotlin.setSrcDirs(listOf(woven.get().asFile))
     smallOpenCv?.let { sdk ->
         sourceSets["main"].java.srcDir(sdk.resolve("java/src"))
         sourceSets["main"].aidl.srcDir(sdk.resolve("java/src"))

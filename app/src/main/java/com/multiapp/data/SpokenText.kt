@@ -24,13 +24,24 @@ object SpokenText {
         "komma" to ",",
         "punkt" to ".",
     ).map { (w, c) -> Regex("\\s*$B(?:$w)$E", RegexOption.IGNORE_CASE) to c }
+    private val rulesEn: List<Pair<Regex, String>> = listOf(
+        "new paragraph" to "\n\n",
+        "new line|next line|line break" to "\n",
+        "question mark" to "?",
+        "exclamation (?:mark|point)" to "!",
+        "semicolon" to ";",
+        "colon" to ":",
+        "hyphen|dash" to "-",
+        "comma" to ",",
+        "period|full stop" to ".",
+    ).map { (w, c) -> Regex("\\s*$B(?:$w)$E", RegexOption.IGNORE_CASE) to c }
 
     /** Replaces the spoken punctuation words in one recognised piece. */
     fun convert(raw: String): String {
         var s = raw
-        for ((re, c) in rules) s = re.replace(s) { c }
+        for ((re, c) in if (Tr.en) rulesEn else rules) s = re.replace(s) { c }
         // "8 , 5" said as "acht Komma fünf" with digits: a decimal number
-        s = Regex("(\\d) ?, ?(?=\\d)").replace(s, "$1,")
+        if (!Tr.en) s = Regex("(\\d) ?, ?(?=\\d)").replace(s, "$1,")
         // one space after a punctuation mark before a word, none before it
         s = Regex("[ \\t]+([.,?!:;])").replace(s, "$1")
         s = Regex("([.?!:;])(?=\\p{L})").replace(s, "$1 ")

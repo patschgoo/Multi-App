@@ -73,7 +73,7 @@ data class Alarm(
                 put("repeat", repeat).put("every", every)
                 from?.let { put("from", LocalDate.ofEpochDay(it).toString()) }
                 if (shifts.isNotEmpty()) put("shifts", JSONArray().apply {
-                    shifts.forEach { s -> put(JSONObject().put("l", s.label).put("n", s.days).put("off", s.off).apply { s.time?.let { put("t", it) } }) }
+                    shifts.forEach { s -> put(JSONObject().put("l", Tr.store(s.label)).put("n", s.days).put("off", s.off).apply { s.time?.let { put("t", it) } }) }
                 })
             }
             date?.let { put("date", LocalDate.ofEpochDay(it).toString()) }
@@ -104,7 +104,7 @@ data class Alarm(
                 from = o.optString("from", "").takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it).toEpochDay() }.getOrNull() },
                 shifts = o.optJSONArray("shifts")?.let { a ->
                     (0 until a.length()).mapNotNull { i -> a.optJSONObject(i) }.map { s ->
-                        AlarmRepeat.Shift(s.optString("l", "").take(30), s.optInt("n", 1).coerceIn(0, 60),
+                        AlarmRepeat.Shift(Tr.load(s.optString("l", "")).take(30), s.optInt("n", 1).coerceIn(0, 60),
                             if (s.has("t")) s.optInt("t").coerceIn(0, 24 * 60 - 1) else null, s.optBoolean("off", false))
                     }.take(20)
                 } ?: emptyList(),

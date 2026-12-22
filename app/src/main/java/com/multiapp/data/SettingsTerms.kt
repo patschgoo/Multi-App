@@ -15,6 +15,7 @@ object SettingsTerms {
             "Form", "Hintergrund", "Farbe", "Listen-Stil", "Flach", "Karten", "Farbe der Benachrichtigungen", "Bereichsfarbe", "Symbol", "Abstände",
             "Info-Zeile", "Inhalt der Start-Kacheln", "Seiten", "Farben in Einstellungen", "Einheitlich", "Milchglas",
         ),
+        "lang" to listOf("Sprache der App", "Sprache", "Deutsch", "Englisch", "English", "Language", "Wie das Handy"),
         "start" to listOf(
             "Kachel-Ordner", "Ordner",
             "Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown", "Plus-Menü", "Plus",

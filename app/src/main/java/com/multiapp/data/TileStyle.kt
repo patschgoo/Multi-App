@@ -111,7 +111,7 @@ data class TileStyle(
     fun sameLook(o: TileStyle): Boolean = withLook(o) == this
 
     fun toJson(): JSONObject = JSONObject()
-        .put("v", 2).put("preset", preset).put("own", own).put("name", name)
+        .put("v", 2).put("preset", Tr.store(preset)).put("own", own).put("name", name)
         .put("shape", shape.name).put("color", color.name).put("infoStyle", infoStyle.name).put("symbol", symbol.name)
         .put("spacing", spacing.name).put("infoPos", infoPos.name).put("live", live.name)
         .put("start", start.name).put("files", files.name).put("settings", settings.name)
@@ -258,7 +258,7 @@ data class TileStyle(
 
         fun from(o: JSONObject?): TileStyle {
             if (o == null) return TileStyle()
-            val base = preset(o.optString("preset", "Ruhig"))
+            val base = preset(Tr.load(o.optString("preset", "Ruhig")))
             val own = o.optBoolean("own", false)
             // before own styles (no "v"): a preset that was not changed always follows the preset's current definition
             if (!own && !o.has("v")) return base

@@ -43,6 +43,10 @@ fun changedSettings(ctx: Context): List<ChangedSetting> = Changes().apply {
     fun lk(change: Look.() -> Look): () -> Unit = { setLook(Store.look.change()) }
     fun wd(change: Look.() -> Look): () -> Unit = { setLook(Store.look.change()); Widgets.requestUpdate(ctx); Widgets.publishPreviews(ctx) }
 
+    val lang = com.multiapp.data.Tr.pick
+    add("lang", "Sprache der App", lang, com.multiapp.data.Tr.Pick.AUTO,
+        { listOf("Wie das Handy", "Deutsch", "English")[it.ordinal] }) { setLanguage(ctx, com.multiapp.data.Tr.Pick.AUTO) }
+
     // Aussehen
     pick("look", "Hell oder dunkel", s.themeMode, s0.themeMode, listOf("System", "Hell", "Dunkel"), st { copy(themeMode = s0.themeMode) })
     switch("look", "Tiefschwarz", s.black, s0.black, st { copy(black = s0.black) })

@@ -54,6 +54,9 @@ jobs:
       - name: Do all rows of buttons and tabs fit, in every language and with very large text
         run: python3 tools/ci/fitcheck.py
 
+      - name: Does every text have its English
+        run: python3 tools/lang/check.py && python3 tools/lang/res.py --check
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

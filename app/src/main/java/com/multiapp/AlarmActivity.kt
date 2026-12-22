@@ -51,6 +51,8 @@ import kotlinx.coroutines.delay
 
 /** Full-screen page while an alarm or a finished timer rings, also over the lock screen. */
 class AlarmActivity : ComponentActivity() {
+    override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(base); com.multiapp.data.Tr.dress(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }

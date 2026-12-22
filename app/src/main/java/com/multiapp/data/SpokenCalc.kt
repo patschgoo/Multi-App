@@ -3,7 +3,7 @@ package com.multiapp.data
 /**
  * Rechner: a spoken calculation becomes an expression for [Calc]:
  * „zwölf Komma fünf mal vier plus achtzehn Komma neun“ → „12,5×4+18,9“.
- * Understands German number words (also long ones like „dreihundertfünfundvierzig“), digits as the
+ * With the app in English: „twelve point five times four“. Understands German number words (also long ones like „dreihundertfünfundvierzig“), digits as the
  * speech recogniser writes them, and the usual operator words.
  */
 object SpokenCalc {
@@ -17,6 +17,36 @@ object SpokenCalc {
         "zwanzig" to 20L, "dreißig" to 30L, "dreissig" to 30L, "vierzig" to 40L, "fünfzig" to 50L, "fuenfzig" to 50L,
         "sechzig" to 60L, "siebzig" to 70L, "achtzig" to 80L, "neunzig" to 90L,
     )
+    // English words, never the same as a German one
+    private val smallEn = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
+        "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen").withIndex().associate { (i, w) -> w to i.toLong() }
+    private val tensEn = listOf("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety").withIndex().associate { (i, w) -> w to (i + 2) * 10L }
+    private val scalesEn = mapOf("hundred" to 100L, "thousand" to 1000L, "million" to 1_000_000L, "billion" to 1_000_000_000L)
+    private val runEn = (smallEn.keys + tensEn.keys).joinToString("|").let { n ->
+        Regex("(?<![\\p{L}\\d])(?:(?:$n|a(?= hundred| thousand| million))(?:[ -](?:and (?=$n))?(?:$n|hundred|thousand|million|billion))*)(?![\\p{L}\\d])", RegexOption.IGNORE_CASE)
+    }
+
+    /** "twenty-five" → 25, "three hundred and forty" → 340, "one four" → "1 4" (digits read one by one). */
+    internal fun englishNumbers(text: String): String = runEn.replace(text) { m ->
+        val out = mutableListOf<Long>()
+        var sum = 0L; var part = 0L; var last = Long.MAX_VALUE; var any = false
+        fun end() { if (any) out += sum + part; sum = 0; part = 0; last = Long.MAX_VALUE; any = false }
+        for (w in m.value.lowercase().split(' ', '-').filter { it != "and" && it.isNotEmpty() }) {
+            val s = scalesEn[w]
+            if (s != null) {
+                if (s == 100L) part = part.coerceAtLeast(1) * 100 else { sum += part.coerceAtLeast(1) * s; part = 0 }
+                last = s; any = true
+            } else {
+                val v = if (w == "a") 1L else smallEn[w] ?: tensEn[w] ?: continue
+                // a number that doesn't fit behind the one before starts a new one
+                if (any && (v >= last || last < 10)) end()
+                part += v; last = if (v in 1..19 || v == 0L) 1 else 10; any = true
+            }
+        }
+        end()
+        out.joinToString(" ")
+    }
+
     private val scales = mapOf("million" to 1_000_000L, "millionen" to 1_000_000L, "milliarde" to 1_000_000_000L, "milliarden" to 1_000_000_000L)
 
     private fun under100(w: String): Long? {
@@ -45,6 +75,7 @@ object SpokenCalc {
         val w = word.lowercase().trim()
         if (w.isEmpty()) return null
         if (w.all { it.isDigit() } && w.length <= 15) return w.toLong()
+        englishNumbers(w).let { e -> if (e != w) return e.toLongOrNull() }
         val i = w.indexOf("tausend")
         if (i < 0) return under1000(w)
         val l = if (i == 0) 1L else (under1000(w.substring(0, i))?.takeIf { it > 0 } ?: return null)
@@ -73,6 +104,23 @@ object SpokenCalc {
         w("gleich|ergibt|ist|sind|was|rechne|bitte|wie viel|wieviel") to " ",
     )
 
+    private val opsEn: List<Pair<Regex, String>> = listOf(
+        w("divided by|over") to " ÷ ",
+        w("multiplied by|times") to " × ",
+        w("open (?:bracket|parenthesis|paren)") to " ( ",
+        w("close (?:bracket|parenthesis|paren)") to " ) ",
+        w("(?:the )?square root of|root of|square root") to " √ ",
+        w("squared") to " ^ 2 ",
+        w("cubed") to " ^ 3 ",
+        w("(?:raised )?to the power of") to " ^ ",
+        w("percent of|per cent of") to " % × ",
+        w("percent|per cent") to " % ",
+        w("plus|and|add") to " + ",
+        w("minus|less") to " − ",
+        w("point") to " , ",
+        w("equals?|is|are|what|what's|calculate|please|how much") to " ",
+    )
+
     private sealed class Tok {
         data class Num(val v: Long) : Tok()
         data class Lit(val s: String) : Tok()
@@ -83,7 +131,10 @@ object SpokenCalc {
 
     private fun tokens(text: String): List<Tok>? {
         var s = " " + text.lowercase() + " "
-        for ((re, r) in ops) s = re.replace(s, r)
+        if (Tr.en) {
+            s = englishNumbers(s).replace(Regex("(?<=\\d),(?=\\d{3}(?!\\d))"), "")
+            for ((re, r) in opsEn) s = re.replace(s, r)
+        } else for ((re, r) in ops) s = re.replace(s, r)
         // symbols the recogniser may write itself
         s = s.replace(Regex("(?<=\\d)\\s*[xX*]\\s*(?=\\d)"), " × ").replace(Regex("$B[xX]$E"), " × ").replace("*", " × ")
             .replace("/", " ÷ ").replace(":", " ÷ ").replace("+", " + ").replace("=", " ").replace("−", " − ")
@@ -99,7 +150,7 @@ object SpokenCalc {
                 t in scales -> out += Tok.Scale(scales.getValue(t))
                 t[0].isDigit() -> {
                     // 1.000 / 12.345.678 are thousands; 12.5 is a decimal point
-                    val lit = if (Regex("\\d{1,3}(\\.\\d{3})+(,\\d+)?").matches(t)) t.replace(".", "") else t.replace('.', ',')
+                    val lit = if (!Tr.en && Regex("\\d{1,3}(\\.\\d{3})+(,\\d+)?").matches(t)) t.replace(".", "") else t.replace('.', ',')
                     if (!Regex("\\d+(,\\d+)?").matches(lit)) return null
                     out += Tok.Lit(lit)
                 }

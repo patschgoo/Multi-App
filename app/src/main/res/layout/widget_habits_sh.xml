@@ -4,9 +4,9 @@
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_bg">
     <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:paddingBottom="6dp" android:textColor="@color/w_accent" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:text="Gewohnheiten" />
+        android:paddingBottom="6dp" android:textColor="@color/w_accent" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:text="@string/t_gewohnheiten" />
     <LinearLayout android:id="@+id/cells" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" />
     <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="@color/w_sub" android:textSize="14sp" android:text="Heute keine Gewohnheiten" android:visibility="gone" />
+        android:textColor="@color/w_sub" android:textSize="14sp" android:text="@string/t_heute_keine_gewohnheiten" android:visibility="gone" />
 </LinearLayout>

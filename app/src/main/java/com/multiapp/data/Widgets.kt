@@ -621,7 +621,7 @@ object Widgets {
                 Store.load(app)
                 @Suppress("DEPRECATION")
                 val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode }.getOrDefault(0L)
-                val key = "$version/" + defaultLook().toString() + Store.look.corners + Store.settings.themeMode + Store.settings.accent +
+                val key = "$version/${Tr.locale.language}/" + defaultLook().toString() + Store.look.corners + Store.settings.themeMode + Store.settings.accent +
                     "/${Store.look.wTile}${Store.look.wTileTheme}${(Store.look.tileColors to Store.look.tileIcons).hashCode()}"
                 val sp = app.getSharedPreferences("widget_cfg", Context.MODE_PRIVATE)
                 val same = sp.getString("previews", null) == key

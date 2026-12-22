@@ -41,6 +41,7 @@ import androidx.compose.material.icons.automirrored.rounded.Help
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -135,6 +136,8 @@ private val groups: List<SetGroup> = listOf(
         },
         content = { Section("Kachel-Stil") { TileStyleSection() }; Section("Aussehen") { LookSection() }; Section("Designs") { DesignsSection() }; Section("App-Symbol") { IconSection() } },
         jumps = listOf("Kachel-Stil" to "Kachel-Stil", "Farben" to "Aussehen", "Designs" to "Designs", "Symbol" to "App-Symbol")),
+    SetGroup("lang", "Sprache der App", Icons.Rounded.Language, Color(0xFF3F6F8F), "einstellungen",
+        SettingsTerms.of("lang"), summary = { languageSummary() }, content = { Section("Sprache der App") { LanguageSection() } }),
     SetGroup("start", "Startseite", Icons.Rounded.Home, Color(0xFF4A6491), "start",
         SettingsTerms.of("start"),
         summary = { "Heute-Karte ${onOff(Store.settings.showCard)} · ${com.multiapp.ui.Mod.entries.size - Store.settings.hiddenTiles.size} Kacheln" },
@@ -252,6 +255,8 @@ private val simple: List<SetGroup> = listOf(
     SetGroup("s:look", "Aussehen", Icons.Rounded.Palette, Color(0xFF6B5B95), "einstellungen", emptyList(),
         summary = { settingsSummary("look") }, full = "look",
         content = { Section("Aussehen") { LookSection(extras = false); TextSizePref() }; Section("Designs") { DesignsSection() } }),
+    SetGroup("s:lang", "Sprache der App", Icons.Rounded.Language, Color(0xFF3F6F8F), "einstellungen", emptyList(),
+        summary = { languageSummary() }, content = { Section("Sprache der App") { LanguageSection() } }),
     SetGroup("s:start", "Startseite", Icons.Rounded.Home, Color(0xFF4A6491), "start", emptyList(),
         summary = { settingsSummary("start") }, full = "start",
         content = {

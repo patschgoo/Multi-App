@@ -6,7 +6,7 @@
     <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/date" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="@color/w_accent" android:textSize="15sp" android:textStyle="bold" />
     <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/ev_head" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="@color/w_sub" android:textSize="12sp" android:paddingTop="6dp" android:text="Termine" />
+        android:textColor="@color/w_sub" android:textSize="12sp" android:paddingTop="6dp" android:text="@string/t_termine" />
     <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/e1" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="@color/w_fg" android:textSize="14sp" android:maxLines="1" android:ellipsize="end"
         android:paddingTop="3dp" android:visibility="gone" />
@@ -17,7 +17,7 @@
         android:textColor="@color/w_fg" android:textSize="14sp" android:maxLines="1" android:ellipsize="end"
         android:paddingTop="3dp" android:visibility="gone" />
     <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/tk_head" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="@color/w_sub" android:textSize="12sp" android:paddingTop="8dp" android:text="Aufgaben für heute" />
+        android:textColor="@color/w_sub" android:textSize="12sp" android:paddingTop="8dp" android:text="@string/t_aufgaben_fuer_heute" />
     <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/t1" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="@color/w_fg" android:textSize="14sp" android:maxLines="1" android:ellipsize="end"
         android:paddingTop="3dp" android:visibility="gone" />

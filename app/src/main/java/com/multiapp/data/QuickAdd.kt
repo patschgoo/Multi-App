@@ -30,6 +30,13 @@ object QuickAdd {
         "(?:neue|eine)?\\s*aufgabe|erinnere\\s+mich(?:\\s+daran)?|todo|to-do" to Kind.AUFGABE,
     ).map { (w, k) -> Regex("^\\s*(?:$w)$E[\\s,:.\\-–]*", RegexOption.IGNORE_CASE) to k }
 
+    /** With the app in English; "Note" alone would be a school mark in German. */
+    private val leadEn: List<Pair<Regex, Kind>> = listOf(
+        "(?:(?:take|make|add)\\s+)?(?:a\\s+|new\\s+)*note(?:\\s+to\\s+self)?(?:\\s+that)?" to Kind.NOTIZ,
+        "(?:(?:add|create|make)\\s+)?(?:an?\\s+|new\\s+)*(?:event|appointment)" to Kind.TERMIN,
+        "(?:(?:add|create)\\s+)?(?:a\\s+|new\\s+)*(?:task|to-?do)|remind\\s+me(?:\\s+to|\\s+about)?" to Kind.AUFGABE,
+    ).map { (w, k) -> Regex("^\\s*(?:$w)$E[\\s,:.\\-–]*", RegexOption.IGNORE_CASE) to k }
+
     private val numWord = "[\\p{L}]+"
     private val months = "januar|februar|märz|maerz|april|mai|juni|juli|august|september|oktober|november|dezember"
 
@@ -81,6 +88,22 @@ object QuickAdd {
         s = Regex("$B($numWord)\\s+($months)$E", RegexOption.IGNORE_CASE).replace(s) { m ->
             ordinal(m.groupValues[1])?.let { "$it. ${m.groupValues[2]}" } ?: m.value
         }
+        // half past nine → 9:30, quarter past eight → 8:15, quarter to nine → 8:45; "a" needs no word of its own
+        s = Regex("$B(?:a\\s+)?(half\\s+past|quarter\\s+past|quarter\\s+after|quarter\\s+to|quarter\\s+of)\\s+($numWord|\\d{1,2})$E(\\s*(?:am|pm)$E)?", RegexOption.IGNORE_CASE).replace(s) { m ->
+            val h = hour(m.groupValues[2])?.takeIf { it in 1..12 } ?: return@replace m.value
+            val w = m.groupValues[1].lowercase()
+            val t = if (w.startsWith("half")) h to 30 else if (w.endsWith("past") || w.endsWith("after")) h to 15 else (if (h == 1) 12 else h - 1) to 45
+            "%d:%02d".format(t.first, t.second) + m.groupValues[3]
+        }
+        // at nine, nine o'clock, nine thirty (pm), nine am
+        s = Regex("${B}at\\s+($numWord)$E", RegexOption.IGNORE_CASE).replace(s) { m -> hour(m.groupValues[1])?.takeIf { it in 1..24 }?.let { "at $it" } ?: m.value }
+        s = Regex("$B($numWord|\\d{1,2})\\s+($numWord(?:-$numWord)?)\\s*(am|pm)$E", RegexOption.IGNORE_CASE).replace(s) { m ->
+            val h = hour(m.groupValues[1])?.takeIf { it in 1..12 }; val mi = num(m.groupValues[2], 59)
+            if (h == null || mi == null) m.value else "%d:%02d%s".format(h, mi, m.groupValues[3])
+        }
+        s = Regex("$B($numWord)\\s*(am|pm|o['’]?clock)$E", RegexOption.IGNORE_CASE).replace(s) { m ->
+            hour(m.groupValues[1])?.takeIf { it in 1..12 }?.let { "$it ${m.groupValues[2]}" } ?: m.value
+        }
         // in zwei Tagen stays (DateParse knows the small number words)
         return s
     }
@@ -91,7 +114,7 @@ object QuickAdd {
     fun guess(spoken: String, mode: Int, lists: List<String> = emptyList(), today: LocalDate = LocalDate.now()): Guess {
         var t = spoken.trim()
         var kind: Kind? = null
-        for ((re, k) in lead) {
+        for ((re, k) in if (Tr.en) leadEn + lead else lead) {
             val m = re.find(t) ?: continue
             if (m.range.last + 1 < t.length) { kind = k; t = t.substring(m.range.last + 1).trim() }
             break

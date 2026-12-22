@@ -94,7 +94,7 @@ object BackupLook {
             }
             when (part) {
                 "notes" -> addNames("folders", take.values.map { it.text("folder") })
-                "tasks" -> addNames("taskLists", take.values.map { it.text("list") }.filter { it != Task.DEFAULT_LIST })
+                "tasks" -> addNames("taskLists", take.values.map { it.text("list") }.filter { Tr.load(it) != Task.DEFAULT_LIST })
             }
             val bin = when (part) { "notes" -> "noteTrash" to "n"; "tasks" -> "taskTrash" to "t"; "localEvents", "habits" -> "itemTrash" to "d"; else -> null }
             if (bin != null) out.put(bin.first, JSONArray(out.list(bin.first).filter { e -> e.optJSONObject(bin.second)?.text("id") !in want }))

@@ -56,11 +56,16 @@ object Msg {
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
     private val ERR = listOf("fehlgeschlagen", "fehler", "falsch", "nicht möglich", "konnte nicht", "kann nicht", "geht nicht", "hat nicht geklappt",
-        "kein zugriff", "keine berechtigung", "beschädigt", "ungültig", "nicht gefunden", "nicht lesbar", "nicht gespeichert", "abgebrochen", "verweigert")
-    private val WARN = listOf("achtung", "zu groß", "zu lang", "zu viele", "bitte erst", "bitte zuerst", "erst ", "nur im wlan", "kein platz", "voll")
+        "kein zugriff", "keine berechtigung", "beschädigt", "ungültig", "nicht gefunden", "nicht lesbar", "nicht gespeichert", "abgebrochen", "verweigert",
+        "failed", "error", "wrong", "isn't possible", "could not", "couldn't", "can't", "doesn't work", "didn't work", "no access", "no permission", "damaged",
+        "invalid", "not found", "not readable", "not saved", "cancelled", "denied", "missing")
+    private val WARN = listOf("achtung", "zu groß", "zu lang", "zu viele", "bitte erst", "bitte zuerst", "erst ", "nur im wlan", "kein platz", "voll",
+        "careful", "too big", "too long", "too many", "please first", "first, please", "please ", "only on wi-fi", "no room", "full")
     private val OK = listOf("gespeichert", "kopiert", "erstellt", "hinzugefügt", "erledigt", "gesichert", "wiederhergestellt", "verschoben", "exportiert",
         "importiert", "entpackt", "gepackt", "geändert", "umbenannt", "angelegt", "übernommen", "gelöscht", "gelegt", "fertig", "aktualisiert", "geleert",
-        "geteilt", "eingefügt", "angeheftet", "gestellt", "geplant", "verkleinert", "gedreht", "zusammengefügt")
+        "geteilt", "eingefügt", "angeheftet", "gestellt", "geplant", "verkleinert", "gedreht", "zusammengefügt",
+        "saved", "copied", "created", "added", "done", "backed up", "restored", "moved", "exported", "imported", "unpacked", "packed", "changed", "renamed",
+        "taken over", "deleted", "finished", "updated", "emptied", "shared", "inserted", "pinned", "scheduled", "rotated", "merged", "dissolved", "archived")
 
     /** Guesses the kind from the words, so the ~300 existing messages need no change. */
     fun kindOf(text: String): MsgKind {

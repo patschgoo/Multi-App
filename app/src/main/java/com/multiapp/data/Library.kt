@@ -111,7 +111,7 @@ object Library {
                 shelves = u.optJSONArray("shelves")?.let { a -> (0 until a.length()).mapNotNull { i ->
                     a.optJSONObject(i)?.let { s -> Shelf(s.optString("name"), s.optJSONArray("keys")?.let { k -> (0 until k.length()).map { k.optString(it) } } ?: emptyList()) }
                 } } ?: emptyList(),
-                grid = u.optBoolean("grid"), storage = u.optString("storage", "Alle"), sort = u.optInt("sort"), asFiles = u.optBoolean("asFiles"),
+                grid = u.optBoolean("grid"), storage = Tr.load(u.optString("storage", "Alle")), sort = u.optInt("sort"), asFiles = u.optBoolean("asFiles"),
                 hidden = u.optJSONArray("hidden")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet(),
                 docs = u.optBoolean("docs", true), docsList = u.optBoolean("docsList"), docsOnAll = u.optBoolean("docsOnAll"),
             )
@@ -286,7 +286,7 @@ object Library {
                     .put("assign", JSONObject(u.assign as Map<*, *>)).put("cover", JSONObject(u.cover as Map<*, *>))
                     .put("fav", JSONArray(u.fav.toList()))
                     .put("shelves", JSONArray(u.shelves.map { JSONObject().put("name", it.name).put("keys", JSONArray(it.keys)) }))
-                    .put("grid", u.grid).put("storage", u.storage).put("sort", u.sort).put("asFiles", u.asFiles)
+                    .put("grid", u.grid).put("storage", Tr.store(u.storage)).put("sort", u.sort).put("asFiles", u.asFiles)
                     .put("hidden", JSONArray(u.hidden.toList())).put("docs", u.docs).put("docsList", u.docsList).put("docsOnAll", u.docsOnAll))
                 .toString()
         }

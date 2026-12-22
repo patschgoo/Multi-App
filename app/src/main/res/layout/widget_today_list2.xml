@@ -8,18 +8,18 @@
     <LinearLayout android:id="@+id/strip" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="4dp" android:visibility="gone" />
     <LinearLayout android:id="@+id/ev_box" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:paddingTop="4dp">
         <TextView android:id="@+id/ev_head" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textColor="@color/w_sub" android:textSize="12sp" android:text="Termine" />
+            android:textColor="@color/w_sub" android:textSize="12sp" android:text="@string/t_termine" />
         <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
             android:divider="@null" android:dividerHeight="0dp" />
         <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-            android:textColor="@color/w_sub" android:textSize="14sp" android:paddingTop="4dp" android:text="Keine Termine" android:visibility="gone" />
+            android:textColor="@color/w_sub" android:textSize="14sp" android:paddingTop="4dp" android:text="@string/t_keine_termine" android:visibility="gone" />
     </LinearLayout>
     <LinearLayout android:id="@+id/tk_box" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:paddingTop="4dp">
         <TextView android:id="@+id/tk_head" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textColor="@color/w_sub" android:textSize="12sp" android:text="Aufgaben für heute" />
+            android:textColor="@color/w_sub" android:textSize="12sp" android:text="@string/t_aufgaben_fuer_heute" />
         <ListView android:id="@+id/list2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
             android:divider="@null" android:dividerHeight="0dp" />
         <TextView android:id="@+id/empty2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-            android:textColor="@color/w_sub" android:textSize="14sp" android:paddingTop="4dp" android:text="Keine Aufgaben" android:visibility="gone" />
+            android:textColor="@color/w_sub" android:textSize="14sp" android:paddingTop="4dp" android:text="@string/t_keine_aufgaben" android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

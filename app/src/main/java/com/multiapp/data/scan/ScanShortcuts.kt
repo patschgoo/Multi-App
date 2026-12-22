@@ -64,7 +64,7 @@ object ScanShortcuts {
         val sm = ctx.getSystemService(ShortcutManager::class.java) ?: return
         val want = shown(ctx)
         // Only when something changed: after an update, a change of the chosen entries, or when they are gone
-        val sig = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+        val sig = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime }.getOrDefault(0L) + if (com.multiapp.data.Tr.en) 1 else 0
         val sp = prefs(ctx)
         val have = runCatching { sm.dynamicShortcuts.map { it.id } }.getOrDefault(emptyList())
         if (sp.getLong("sig", -1L) == sig && have.toSet() == want.toSet() && sp.getString("published", null) == want.joinToString(",")) return

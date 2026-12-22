@@ -281,7 +281,7 @@ object Sync {
         }
         raw.lists.forEach { l -> add("tl:$l", mapOf("n" to "1", "s" to (rooms.firstOrNull { it.list == l }?.id ?: "")).filterValues { it.isNotEmpty() }, l, 1) }
         raw.notes.forEach { n -> add("n:${n.id}", noteFields(n), n, n.modified); files(n.files.map(::File).filter { it.parentFile == dir }) }
-        raw.folders.forEach { f -> add("nf:$f", mapOf("n" to "1"), f, 1) }
+        raw.folders.forEach { f -> add("nf:${Tr.store(f)}", mapOf("n" to "1"), f, 1) }
         raw.habits.forEach { x -> add("h:${x.id}", SyncDoc.flat(x.toJson(), HABIT_SETS, HABIT_MAPS), x, x.created * 86_400_000L) }
         raw.events.forEach { e -> add("e:${e.id}", SyncDoc.flat(e.toJson(), EVENT_SETS), e, 1); files(attached[Attachments.eventKey(e.id)].orEmpty()) }
         val sums = Sums(ctx)
@@ -345,7 +345,7 @@ object Sync {
         for (k in order) {
             if (k in open || k.startsWith("fl:")) continue
             val v = todo[k]
-            val kind = k.substringBefore(':'); val name = k.substringAfter(':')
+            val kind = k.substringBefore(':'); val name = k.substringAfter(':').let { if (kind == "nf") Tr.load(it) else it }
             val id = name.toLongOrNull()
             val was = here.from[k]
             val ok = runCatching {

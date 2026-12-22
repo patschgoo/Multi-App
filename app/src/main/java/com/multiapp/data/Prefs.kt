@@ -263,11 +263,11 @@ data class Prefs(
         .put("formulas", JSONArray(formulas.map { JSONObject().put("n", it.name).put("e", it.expr) }))
         .put("bookmarks", JSONArray(bookmarks)).put("ownViewers", ownViewers)
         .put("purgeDone", purgeDone).put("habitTabs", habitTabs)
-        .put("taskSort", JSONObject().also { o -> taskSort.forEach { (k, v) -> o.put(k, v) } })
+        .put("taskSort", JSONObject().also { o -> taskSort.forEach { (k, v) -> o.put(Tr.store(k), v) } })
         .put("taskSwipeRight", taskSwipeRight).put("taskSwipeLeft", taskSwipeLeft)
-        .put("listColor", JSONObject().also { o -> listColor.forEach { (k, v) -> o.put(k, v) } })
-        .put("listEmoji", JSONObject().also { o -> listEmoji.forEach { (k, v) -> o.put(k, v) } })
-        .put("listGroup", JSONObject().also { o -> listGroup.forEach { (k, v) -> o.put(k, v) } })
+        .put("listColor", JSONObject().also { o -> listColor.forEach { (k, v) -> o.put(Tr.store(k), v) } })
+        .put("listEmoji", JSONObject().also { o -> listEmoji.forEach { (k, v) -> o.put(Tr.store(k), v) } })
+        .put("listGroup", JSONObject().also { o -> listGroup.forEach { (k, v) -> o.put(Tr.store(k), v) } })
         .put("taskGroups", JSONArray(taskGroups))
         .put("galFav", JSONArray(galFav.toList())).put("galHidden", JSONArray(galHidden.toList()))
         .put("galCols", galCols).put("galSort", galSort)
@@ -290,7 +290,7 @@ data class Prefs(
         .put("backupAtt", backupAtt) // p6-w1
         .put("tileStyle", tileStyle.toJson()) // restyle
         .put("ownTileStyles", org.json.JSONArray().apply { ownTileStyles.forEach { put(it.toJson()) } }).put("tileAllSame", tileAllSame)
-        .put("partStyles", org.json.JSONObject().apply { partStyles.forEach { (k, v) -> put(k, v) } })
+        .put("partStyles", org.json.JSONObject().apply { partStyles.forEach { (k, v) -> put(k, Tr.store(v)) } })
         .put("habitsPauseAway", habitsPauseAway).put("dayNote", dayNote).put("evPhotos", evPhotos).put("tplJson", tplJson) // tog-w15
         .put("calcFrac", calcFrac).put("calcProg", calcProg).put("lyricsWeb", lyricsWeb).put("lyricsWifi", lyricsWifi).put("recText", recText).put("weather", weather).put("weatherTown", weatherTown).put("weatherCal", weatherCal) // feat-w22
 
@@ -340,12 +340,12 @@ data class Prefs(
                 bookmarks = strs("bookmarks") ?: d.bookmarks,
                 ownViewers = o.optBoolean("ownViewers", d.ownViewers),
                 purgeDone = o.optBoolean("purgeDone", d.purgeDone), habitTabs = o.optBoolean("habitTabs", d.habitTabs),
-                taskSort = o.optJSONObject("taskSort")?.let { t -> t.keys().asSequence().associateWith { t.optInt(it) } } ?: d.taskSort,
+                taskSort = o.optJSONObject("taskSort")?.let { t -> t.keys().asSequence().associate { Tr.load(it) to t.optInt(it) } } ?: d.taskSort,
                 taskSwipeRight = o.optString("taskSwipeRight", d.taskSwipeRight),
                 taskSwipeLeft = o.optString("taskSwipeLeft", d.taskSwipeLeft),
-                listColor = o.optJSONObject("listColor")?.let { t -> t.keys().asSequence().associateWith { t.optInt(it) } } ?: d.listColor,
-                listEmoji = o.optJSONObject("listEmoji")?.let { t -> t.keys().asSequence().associateWith { t.optString(it) } } ?: d.listEmoji,
-                listGroup = o.optJSONObject("listGroup")?.let { t -> t.keys().asSequence().associateWith { t.optString(it) } } ?: d.listGroup,
+                listColor = o.optJSONObject("listColor")?.let { t -> t.keys().asSequence().associate { Tr.load(it) to t.optInt(it) } } ?: d.listColor,
+                listEmoji = o.optJSONObject("listEmoji")?.let { t -> t.keys().asSequence().associate { Tr.load(it) to t.optString(it) } } ?: d.listEmoji,
+                listGroup = o.optJSONObject("listGroup")?.let { t -> t.keys().asSequence().associate { Tr.load(it) to t.optString(it) } } ?: d.listGroup,
                 taskGroups = strs("taskGroups") ?: d.taskGroups,
                 galFav = strs("galFav")?.toSet() ?: d.galFav,
                 galHidden = strs("galHidden")?.toSet() ?: d.galHidden,
@@ -410,7 +410,7 @@ data class Prefs(
                     ?: TileStyle.from(o.optJSONObject("tileStyle")).let { t -> if (t.own) listOf(t) else emptyList() },
                 // PR 60 had one own look for Dateien only ("filesTileLook"); it becomes the Dateien entry
                 tileAllSame = if (o.has("tileAllSame")) o.optBoolean("tileAllSame", d.tileAllSame) else o.optString("filesTileLook").isEmpty(),
-                partStyles = o.optJSONObject("partStyles")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) }.filterValues { it.isNotEmpty() } }
+                partStyles = o.optJSONObject("partStyles")?.let { j -> j.keys().asSequence().associateWith { Tr.load(j.optString(it)) }.filterValues { it.isNotEmpty() } }
                     ?: o.optString("filesTileLook").takeIf { it.isNotEmpty() }?.let { mapOf("files" to it) } ?: d.partStyles,
                 habitsPauseAway = o.optBoolean("habitsPauseAway", d.habitsPauseAway), // tog-w15
                 dayNote = o.optBoolean("dayNote", d.dayNote),

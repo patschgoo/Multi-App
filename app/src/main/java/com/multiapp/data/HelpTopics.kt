@@ -59,6 +59,7 @@ object Help {
         "start/Dein Jahr" to ("Dein Jahr öffnen" to "set:about"),
         "sicherung/Erinnern" to ("Zur Einstellung" to "set:backup"),
         "einstellungen/Kachel-Stil" to ("Zum Kachel-Stil" to "set:look"),
+        "einstellungen/Sprache der App" to ("Zur Einstellung" to "set:lang"),
         "start/Kacheln" to ("Zur Startseite-Einstellung" to "set:start"),
         "kalender/Ansichten" to ("Kalender öffnen" to "mod:KALENDER"),
         "kalender/Monatsansicht anpassen" to ("Zur Einstellung" to "set:cal"),
@@ -99,6 +100,7 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Die App gibt es jetzt auch auf Englisch: Einstellungen › Sprache der App. „Wie das Handy“ nimmt Deutsch auf einem deutschen Handy, sonst Englisch. Sprechen, Vorlesen und Datum beim Tippen („dentist tomorrow 9am“) folgen der Sprache.",
         "Podcasts abonnieren (Musik › Podcasts): neue Folgen laden im WLAN von selbst, gehörte verschwinden wieder. Und Bücher vom eigenen Server (Komga, Kavita, Calibre) direkt in der Bibliothek lesen.",
         "Abgleich zwischen deinen Geräten, verschlüsselt über deinen Server, einen Ordner oder direkt im WLAN, und Aufgabenlisten mit anderen teilen: Einstellungen › Abgleich.",
         "Wetter für einen Ort deiner Wahl auf der Heute-Karte und im Kalender, zum Einschalten unter Einstellungen › Online-Funktionen. Gesendet wird nur der Ort.",
@@ -609,7 +611,7 @@ object Help {
             "Aus anderer App übernehmen" to "Einstellungen › Sicherung, oder in Notizen und Aufgaben {more}: Export- oder Sicherungsdatei einer anderen App wählen. Simple Notepad (.snz), Google Keep, Google Tasks und Google Kalender (Takeout-ZIP), Evernote (.enex), ColorNote-Sicherung (Passwort sonst 0000), Todoist, TickTick und andere CSV-Listen, Notion-Export und Markdown. Vorher siehst du, was drin ist. Alles bleibt offline, schon vorhandene Notizen und Aufgaben werden übersprungen. Wie du an die Datei kommst, steht im Fenster unter „So bekommst du die Datei“. Gesperrte Notizen und Bilder kommen nicht mit.",
         )),
         HelpTopic("sprache", "Sprache und Vorlesen", "Sprechen statt tippen, Diktieren und Vorlesen, offline", listOf(
-            "Einschalten" to "Alles ist zuerst aus. Einstellungen › Sprache und Vorlesen: jede Funktion einzeln einschalten. Es wird nur Deutsch auf dem Handy erkannt und gesprochen, ohne Internet („Nur auf dem Gerät“ ist an). Die Offline-Prüfung zeigt, ob die Sprachdaten da sind, und lädt sie mit „Laden“.",
+            "Einschalten" to "Alles ist zuerst aus. Einstellungen › Sprache und Vorlesen: jede Funktion einzeln einschalten. Erkannt und gesprochen wird in der Sprache der App, Deutsch oder Englisch, auf dem Handy und ohne Internet („Nur auf dem Gerät“ ist an). Die Offline-Prüfung zeigt, ob die Sprachdaten da sind, und lädt sie mit „Laden“.",
             "Mikrofon in Eingabefeldern" to "Ein Mikrofon in Aufgabe, Termin-Titel, den Suchfeldern und der Einstellungen-Suche. Antippen und sprechen, der Text erscheint beim Sprechen. Beim ersten Mal fragt Android nach dem Mikrofon.",
             "Sprechen zum Anlegen" to "„Sprechen“ im Plus-Menü {add}: sagen, was du willst, z. B. „Zahnarzt morgen halb zehn“. Danach Aufgabe, Termin oder Notiz wählen. Auch als Schnell-Kachel „Sprechen“, oder das Plus gedrückt halten, sprechen und loslassen: mit Uhrzeit wird es ein Termin, sonst eine Aufgabe, „Notiz …“ macht eine Notiz. „Rückgängig“ nimmt es zurück.",
             "Diktieren" to "In einer Notiz „Diktieren“: das Handy hört weiter zu, bis du „Fertig“ tippst. Satzzeichen über Knöpfe (Punkt, Komma, Neue Zeile …) oder gesprochen („Punkt“, „Komma“). Mit „Satzzeichen automatisch“ setzt die Erkennung sie selbst (ab Android 13).",
@@ -644,6 +646,7 @@ object Help {
             "Animationen" to "Einstellungen › Bedienung › Animationen: Aus, Schnell, Normal oder Verspielt. Ist am Handy „Animationen entfernen“ an, bewegt sich auch hier nichts und es gibt kein Konfetti.",
             "TalkBack" to "Überschriften sind als Überschriften markiert. Eine Aufgabe wird ganz vorgelesen („Milch kaufen, nicht erledigt, fällig morgen“); über die Aktionen gibt es Erledigt, Wichtig, Verschieben und Löschen. Startkacheln haben die Aktionen „Nach vorne“ und „Nach hinten“. Bei Durchsicht oder Hintergrundbild werden Karten automatisch dunkler oder heller, wenn der Text sonst schlecht lesbar wäre.",
             "Lange drücken" to "Auf eine Einstellung: „Auf Standard zurücksetzen“ (zeigt, wie sie neu eingerichtet ist) und „Was macht das?“, das die Hilfe dazu sucht.",
+            "Sprache der App" to "Einstellungen › Sprache der App: „Wie das Handy“ (Standard: Deutsch auf einem deutschen Handy, sonst Englisch), Deutsch oder English. Beim Wechseln startet die App kurz neu, deine Daten bleiben gleich. Eingabe und Vorlesen, Datum beim Tippen und der Inhalt der Widgets folgen der Sprache der App. Die Namen in der Widget-Liste und in den Schnelleinstellungen folgen der Sprache des Handys. Beim ersten Start wählst du sie auf der ersten Seite.",
             "Einfach, Alles oder Geändert" to "Oben in den Einstellungen: „Einfach“ zeigt nur das Wichtigste (Aussehen, Startseite, Erinnerungen, Sperre, Sicherung, Updates und Hilfe), „Alles“ jede Einstellung. „Geändert“ listet auf, was anders ist als nach dem Einrichten, mit dem Standardwert daneben; ↶ setzt nur diese eine Einstellung zurück.",
             "Einstellungen finden" to "Einstellungen zeigt Gruppen mit ihrem aktuellen Stand. Oben suchen (z. B. „Tiefschwarz“) und vier Schnellschalter: Dunkel, Sperre, Updates und Sichern. In jeder Gruppe führt das Fragezeichen zur passenden Hilfe.",
             "Hilfe" to "Themen mit Symbolen, Suche nach einzelnen Tipps mit Sprung zur Einstellung, Schritt-für-Schritt-Anleitungen und „Neu in Version …“. Aus jedem Bereich über das Raster-Symbol {apps} › Hilfe zu …",

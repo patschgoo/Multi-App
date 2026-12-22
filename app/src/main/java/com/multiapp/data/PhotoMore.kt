@@ -107,7 +107,7 @@ object PhotoMore {
     /** "23. Dez. 2025 · 23 Fotos": shown at once while [memorySub] looks for the place (it reads the photo index). */
     fun memoryDateSub(m: Memory): String = dateOf(m) + " · " + com.multiapp.ui.anz(m.items.size, "Foto")
 
-    private fun dateOf(m: Memory) = "%d. %s %d".format(m.day.dayOfMonth, MONTHS[m.day.monthValue - 1].take(3) + ".", m.day.year)
+    private fun dateOf(m: Memory) = if (Tr.en) "%2\$s %1\$d, %3\$d".format(m.day.dayOfMonth, MONTHS[m.day.monthValue - 1].take(3), m.day.year) else "%d. %s %d".format(m.day.dayOfMonth, MONTHS[m.day.monthValue - 1].take(3) + ".", m.day.year)
 
     // ------------------------------------------------------------------------------------------------ search (17C)
 
@@ -133,16 +133,16 @@ object PhotoMore {
             if (mo != null) return DateQuery(MONTHS[mo - 1] + ys) { it.monthValue == mo && y(it) }
         }
         return when {
-            w.startsWith("frühling") || w.startsWith("fruehling") || w.startsWith("frühjahr") -> DateQuery("Frühling$ys") { it.monthValue in 3..5 && y(it) }
-            w.startsWith("sommer") -> DateQuery("Sommer$ys") { it.monthValue in 6..8 && y(it) }
-            w.startsWith("herbst") -> DateQuery("Herbst$ys") { it.monthValue in 9..11 && y(it) }
+            w.startsWith("frühling") || w.startsWith("fruehling") || w.startsWith("frühjahr") || w == "spring" -> DateQuery("Frühling$ys") { it.monthValue in 3..5 && y(it) }
+            w.startsWith("sommer") || w == "summer" -> DateQuery("Sommer$ys") { it.monthValue in 6..8 && y(it) }
+            w.startsWith("herbst") || w == "autumn" || w == "fall" -> DateQuery("Herbst$ys") { it.monthValue in 9..11 && y(it) }
             // winter 2023 = December 2023 to February 2024
             w.startsWith("winter") -> DateQuery("Winter$ys") { d ->
                 (d.monthValue == 12 && (year == null || d.year == year)) || (d.monthValue <= 2 && (year == null || d.year == year + 1))
             }
-            w.startsWith("weihnacht") -> DateQuery("Weihnachten$ys") { it.monthValue == 12 && it.dayOfMonth in 24..26 && y(it) }
+            w.startsWith("weihnacht") || w == "christmas" || w == "xmas" -> DateQuery("Weihnachten$ys") { it.monthValue == 12 && it.dayOfMonth in 24..26 && y(it) }
             w.startsWith("silvester") -> DateQuery("Silvester$ys") { (it.monthValue == 12 && it.dayOfMonth == 31 || it.monthValue == 1 && it.dayOfMonth == 1) && (year == null || it.year == year || it.year == year + 1 && it.monthValue == 1) }
-            w == "ostern" -> DateQuery("Ostern$ys") { d -> val e = easter(d.year); Math.abs(ChronoUnit.DAYS.between(e, d)) <= 2 && y(d) }
+            w == "ostern" || w == "easter" -> DateQuery("Ostern$ys") { d -> val e = easter(d.year); Math.abs(ChronoUnit.DAYS.between(e, d)) <= 2 && y(d) }
             else -> null
         }
     }
@@ -194,11 +194,11 @@ object PhotoMore {
                 val byLabel = HashMap<String, MutableList<Media>>()
                 photos.forEach { m -> idx[m.id]?.labels?.forEach { (l, _) ->
                     val de = labelDe(l)
-                    if (fold(de).contains(low) || fold(l).contains(low)) byLabel.getOrPut(de) { mutableListOf() }.add(m)
+                    if (fold(EnglishWords.thing(de)).contains(low) || fold(l).contains(low)) byLabel.getOrPut(de) { mutableListOf() }.add(m)
                 } }
                 byLabel.entries.sortedByDescending { it.value.size }.take(8).forEach { (de, l) ->
                     val g = labelGroup(de)
-                    out += Hit(kindOf(g), "${groupName(g)}: $de", l.distinct().sortedByDescending { it.time })
+                    out += Hit(kindOf(g), "${groupName(g)}: ${EnglishWords.thing(de)}", l.distinct().sortedByDescending { it.time })
                 }
             }
             // „Personen“, „Tiere“, „Dinge“ as words find the whole group (17 follow-up A)
@@ -212,7 +212,8 @@ object PhotoMore {
     }
 
     private val WORDS = mapOf("personen" to Group.PEOPLE, "person" to Group.PEOPLE, "menschen" to Group.PEOPLE, "leute" to Group.PEOPLE,
-        "tiere" to Group.ANIMALS, "tier" to Group.ANIMALS, "dinge" to Group.THINGS)
+        "tiere" to Group.ANIMALS, "tier" to Group.ANIMALS, "dinge" to Group.THINGS, "people" to Group.PEOPLE, "persons" to Group.PEOPLE,
+        "animals" to Group.ANIMALS, "animal" to Group.ANIMALS, "things" to Group.THINGS)
 
     fun kindOf(g: Group): Kind = when (g) { Group.PEOPLE -> Kind.PERSON; Group.ANIMALS -> Kind.ANIMAL; Group.THINGS -> Kind.THING }
 
@@ -231,7 +232,7 @@ object PhotoMore {
             val de = labelDe(l)
             if (labelGroup(de) == g) by.getOrPut(de) { mutableListOf() }.add(m)
         } }
-        return by.map { (k, v) -> k to v.distinctBy { it.id }.sortedByDescending { it.time } }.sortedByDescending { it.second.size }
+        return by.map { (k, v) -> EnglishWords.thing(k) to v.distinctBy { it.id }.sortedByDescending { it.time } }.sortedByDescending { it.second.size }
     }
 
     private fun fold(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
@@ -268,6 +269,9 @@ object PhotoMore {
     )
 
     fun labelDe(en: String): String = DE[en] ?: en
+
+    /** back to English, for [EnglishWords.thing] */
+    fun labelEn(de: String): String? = DE.entries.firstOrNull { it.value == de }?.key
 
     /** People, animals or things: the follow-up for the person's note on 17 can split the „Dinge“ chip with this. */
     enum class Group { PEOPLE, ANIMALS, THINGS }

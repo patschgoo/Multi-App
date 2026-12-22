@@ -33,10 +33,13 @@ object DaySummary {
     fun heading(d: LocalDate) = "Dein Tag am ${days[d.dayOfWeek.value - 1]}, ${d.dayOfMonth}. ${months[d.monthValue - 1]}."
 
     /** „9 Uhr“, „9 Uhr 30“, „14 Uhr 5“: how a German speech engine reads a time well. */
-    fun time(h: Int, m: Int) = if (m == 0) "$h Uhr" else "$h Uhr $m"
+    fun time(h: Int, m: Int) = if (Tr.en) "%d:%02d".format(h, m) else if (m == 0) "$h Uhr" else "$h Uhr $m"
 
     /** The card's short countdown labels in full words: „in 3 Std.“ → „in 3 Stunden“. */
-    fun label(l: String): String = l
+    fun label(l: String): String = if (Tr.en) l
+        .replace(Regex("\\bin (\\d+) h\\b")) { "in ${it.groupValues[1]} hour" + if (it.groupValues[1] == "1") "" else "s" }
+        .replace(Regex("\\bin (\\d+) min\\b")) { "in ${it.groupValues[1]} minute" + if (it.groupValues[1] == "1") "" else "s" }
+    else l
         .replace(Regex("in 1 Std\\.")) { "in einer Stunde" }
         .replace(Regex("in (\\d+) Std\\.")) { "in ${it.groupValues[1]} Stunden" }
         .replace(Regex("in 1 Min\\.")) { "in einer Minute" }

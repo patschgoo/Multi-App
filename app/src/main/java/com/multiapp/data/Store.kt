@@ -264,7 +264,7 @@ object Store {
         objs("tasks") { tasks.add(taskFrom(it)) }
         strs("taskLists") { if (it !in taskLists) taskLists.add(it) }
         objs("notes") { notes.add(noteFrom(it)) }
-        strs("folders") { folders.add(it) }
+        strs("folders") { folders.add(Tr.load(it)) }
         objs("templates") {
             templates.add(NoteTemplate(it.optString("n"), it.optBoolean("c"), it.optString("b"), it.optJSONArray("i")?.toStrList() ?: emptyList()))
         }
@@ -407,7 +407,7 @@ object Store {
         o.put("tasks", JSONArray(tasks.map { taskTo(it) }))
         o.put("taskLists", JSONArray(taskLists.toList()))
         o.put("notes", JSONArray(notes.map { noteTo(it) }))
-        o.put("folders", JSONArray(folders.toList()))
+        o.put("folders", JSONArray(folders.map { Tr.store(it) }))
         o.put("templates", JSONArray(templates.map { JSONObject().put("n", it.name).put("c", it.checklist).put("b", it.body).put("i", JSONArray(it.items)) }))
         o.put("calc", JSONArray(calcHistory.takeLast(200)))
         o.put("archives", JSONArray(archives.takeLast(150).map {
@@ -676,7 +676,7 @@ object Store {
         return r
     }
 
-    internal fun taskTo(t: Task) = JSONObject().put("id", t.id).put("title", t.title).put("list", t.list)
+    internal fun taskTo(t: Task) = JSONObject().put("id", t.id).put("title", t.title).put("list", Tr.store(t.list))
         .put("imp", t.important).put("myDay", t.myDay ?: JSONObject.NULL).put("due", t.due ?: JSONObject.NULL)
         .put("rem", t.reminder ?: JSONObject.NULL).put("done", t.done).put("doneAt", t.doneAt ?: JSONObject.NULL)
         .put("steps", stepsTo(t.steps)).put("note", t.note).put("created", t.created).put("rep", t.repeat ?: JSONObject.NULL)
@@ -685,7 +685,7 @@ object Store {
         .withExtra(t.extra)
 
     internal fun taskFrom(o: JSONObject) = Task(
-        id = o.getLong("id"), title = o.getString("title"), list = o.optString("list", Task.DEFAULT_LIST),
+        id = o.getLong("id"), title = o.getString("title"), list = o.optStringOrNull("list")?.let { Tr.load(it) } ?: Task.DEFAULT_LIST,
         important = o.optBoolean("imp"), myDay = o.optLongOrNull("myDay"), due = o.optLongOrNull("due"),
         reminder = o.optLongOrNull("rem"), done = o.optBoolean("done"), doneAt = o.optLongOrNull("doneAt"),
         steps = stepsFrom(o.optJSONArray("steps")), note = o.optString("note"), created = o.optLong("created"),
@@ -694,7 +694,7 @@ object Store {
     )
 
     fun noteTo(n: Note) = JSONObject().put("id", n.id).put("title", n.title).put("body", n.body)
-        .put("folder", n.folder ?: JSONObject.NULL).put("color", n.color).put("pinned", n.pinned)
+        .put("folder", n.folder?.let { Tr.store(it) } ?: JSONObject.NULL).put("color", n.color).put("pinned", n.pinned)
         .put("pass", n.passHash ?: JSONObject.NULL).put("check", n.checklist).put("items", stepsTo(n.items))
         .put("image", n.image ?: JSONObject.NULL).put("photos", JSONArray(n.photos)).put("modified", n.modified).put("rem", n.reminder ?: JSONObject.NULL)
         .put("enc", n.cipher ?: JSONObject.NULL).put("created", n.created)
@@ -703,7 +703,7 @@ object Store {
 
     fun noteFrom(o: JSONObject) = Note(
         id = o.getLong("id"), title = o.optString("title"), body = o.optString("body"),
-        folder = o.optStringOrNull("folder"), color = o.optInt("color"), pinned = o.optBoolean("pinned"),
+        folder = o.optStringOrNull("folder")?.let { Tr.load(it) }, color = o.optInt("color"), pinned = o.optBoolean("pinned"),
         passHash = o.optStringOrNull("pass"), checklist = o.optBoolean("check"), items = stepsFrom(o.optJSONArray("items")),
         photos = o.optJSONArray("photos")?.toStrList() ?: listOfNotNull(o.optStringOrNull("image")), modified = o.optLong("modified"), reminder = o.optLongOrNull("rem"),
         cipher = o.optStringOrNull("enc"), created = o.optLong("created", o.optLong("modified")), extra = o.extraKeys(NOTE_KEYS),

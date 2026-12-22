@@ -3,7 +3,7 @@
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:padding="10dp" android:background="@drawable/widget_bg">
     <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:paddingBottom="6dp" android:textColor="@color/w_accent" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:text="Diese Woche" />
+        android:paddingBottom="6dp" android:textColor="@color/w_accent" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:text="@string/t_diese_woche" />
     <LinearLayout android:id="@+id/cells" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:orientation="horizontal" />
 </LinearLayout>

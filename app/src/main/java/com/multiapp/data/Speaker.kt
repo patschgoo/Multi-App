@@ -118,18 +118,18 @@ object Speaker {
         w.forEach { it(ok && germanOk()) }
     }
 
-    /** German voices on the phone that work without internet, best first (Germany before Austria/Switzerland). */
+    /** Voices in the language of the app that work without internet, best first (Germany before Austria/Switzerland). */
     fun germanVoices(): List<android.speech.tts.Voice> {
         val t = tts ?: return emptyList()
         return runCatching { t.voices }.getOrNull().orEmpty()
-            .filter { it.locale.language == "de" && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }
-            .sortedWith(compareBy<android.speech.tts.Voice>({ it.locale.country != "DE" }, { -it.quality }, { it.name }))
+            .filter { it.locale.language == Tr.speech.language && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }
+            .sortedWith(compareBy<android.speech.tts.Voice>({ it.locale.country != Tr.speech.country }, { -it.quality }, { it.name }))
     }
 
-    /** Is a German voice installed and usable offline? */
+    /** Is a voice for the language of the app installed and usable offline? */
     fun germanOk(): Boolean {
         val t = tts ?: return false
-        val lang = runCatching { t.isLanguageAvailable(Locale.GERMANY) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        val lang = runCatching { t.isLanguageAvailable(Tr.speech) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
         if (lang < TextToSpeech.LANG_AVAILABLE) return false
         // engines that list no voices at all: the language check has to do
         if (runCatching { t.voices }.getOrNull().isNullOrEmpty()) return true
@@ -143,10 +143,10 @@ object Speaker {
         val offline = germanVoices()
         val chosen = offline.firstOrNull { it.name == Voice.voiceName }
         if (chosen != null) { runCatching { t.setVoice(chosen) }; return }
-        runCatching { t.setLanguage(Locale.GERMANY) }
-        // the engine's default German voice may need the internet: take an offline one instead
+        runCatching { t.setLanguage(Tr.speech) }
+        // the engine's default voice may need the internet: take an offline one instead
         val cur = runCatching { t.voice }.getOrNull()
-        if (cur == null || cur.isNetworkConnectionRequired || cur.locale.language != "de") offline.firstOrNull()?.let { v -> runCatching { t.setVoice(v) } }
+        if (cur == null || cur.isNetworkConnectionRequired || cur.locale.language != Tr.speech.language) offline.firstOrNull()?.let { v -> runCatching { t.setVoice(v) } }
     }
 
     // ---- audio focus: music pauses, calls and navigation prompts pause the reading ----

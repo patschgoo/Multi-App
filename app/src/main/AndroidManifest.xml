@@ -79,6 +79,7 @@
     </queries>
 
     <application
+        android:name=".App"
         android:enableOnBackInvokedCallback="true"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -209,7 +210,7 @@
         <activity
             android:name=".GalleryActivity"
             android:exported="true"
-            android:label="Multi-App Galerie"
+            android:label="@string/t_multi_app_galerie"
             android:taskAffinity="com.multiapp.gallery"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:supportsPictureInPicture="true">
@@ -3146,7 +3147,7 @@
         <activity-alias
             android:name=".ShareAsTasks"
             android:exported="true"
-            android:label="Als Aufgaben"
+            android:label="@string/t_als_aufgaben"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -3157,7 +3158,7 @@
         <activity-alias
             android:name=".ShareAsNote"
             android:exported="true"
-            android:label="Als Notiz"
+            android:label="@string/t_als_notiz"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -3209,7 +3210,7 @@
         <activity-alias
             android:name=".ShareAsEvent"
             android:exported="true"
-            android:label="Als Termin"
+            android:label="@string/t_als_termin"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -3220,7 +3221,7 @@
         <activity-alias
             android:name=".AddToCalendar"
             android:exported="true"
-            android:label="Multi-App Kalender"
+            android:label="@string/t_multi_app_kalender"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.INSERT" />
@@ -3254,7 +3255,7 @@
             android:name=".SafeAutofillService"
             android:enabled="false"
             android:exported="true"
-            android:label="Multi-App Tresor"
+            android:label="@string/t_multi_app_tresor"
             android:permission="android.permission.BIND_AUTOFILL_SERVICE">
             <intent-filter>
                 <action android:name="android.service.autofill.AutofillService" />
@@ -3272,7 +3273,7 @@
             android:name=".SafePasskeyService"
             android:enabled="false"
             android:exported="true"
-            android:label="Multi-App Tresor"
+            android:label="@string/t_multi_app_tresor"
             android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE"
             tools:targetApi="34">
             <intent-filter>
@@ -3295,7 +3296,7 @@
             android:enabled="false"
             android:exported="true"
             android:excludeFromRecents="true"
-            android:label="Vorlesen"
+            android:label="@string/t_vorlesen"
             android:taskAffinity=""
             android:theme="@style/Theme.MultiApp.ReadText">
             <intent-filter>
@@ -3317,7 +3318,7 @@
             android:name=".TextCalc"
             android:enabled="true"
             android:exported="true"
-            android:label="Ausrechnen"
+            android:label="@string/t_ausrechnen"
             android:targetActivity=".TextActionActivity">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
@@ -3329,7 +3330,7 @@
             android:name=".TextTask"
             android:enabled="true"
             android:exported="true"
-            android:label="Als Aufgabe"
+            android:label="@string/t_als_aufgabe"
             android:targetActivity=".TextActionActivity">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
@@ -3341,7 +3342,7 @@
             android:name=".TextNote"
             android:enabled="true"
             android:exported="true"
-            android:label="In Notiz"
+            android:label="@string/t_in_notiz"
             android:targetActivity=".TextActionActivity">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
@@ -3398,154 +3399,154 @@
             android:name=".data.BirthdayReceiver"
             android:exported="false" />
 
-        <receiver android:name=".data.TodayWidget" android:exported="true" android:label="Heute">
+        <receiver android:name=".data.TodayWidget" android:exported="true" android:label="@string/t_heute_">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today_info" />
         </receiver>
-        <receiver android:name=".data.TasksWidget" android:exported="true" android:label="Aufgaben">
+        <receiver android:name=".data.TasksWidget" android:exported="true" android:label="@string/t_aufgaben">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tasks_info" />
         </receiver>
-        <receiver android:name=".data.NoteWidget" android:exported="true" android:label="Schnelle Notiz">
+        <receiver android:name=".data.NoteWidget" android:exported="true" android:label="@string/t_schnelle_notiz">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_note_info" />
         </receiver>
         <!-- Widgets of „Neue Funktionen“ 1-5 (data/MoreWidgets.kt) -->
-        <receiver android:name=".data.TaskListWidget" android:exported="true" android:label="Aufgabenliste">
+        <receiver android:name=".data.TaskListWidget" android:exported="true" android:label="@string/t_aufgabenliste">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tasklist_info" />
         </receiver>
-        <receiver android:name=".data.QuickTaskWidget" android:exported="true" android:label="Aufgabe">
+        <receiver android:name=".data.QuickTaskWidget" android:exported="true" android:label="@string/t_aufgabe">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quicktask_info" />
         </receiver>
         <!-- APP-TILES-BEGIN (tools/gen_app_tiles.py) -->
-        <receiver android:name=".data.TasksAppTile" android:exported="true" android:label="Aufgaben öffnen">
+        <receiver android:name=".data.TasksAppTile" android:exported="true" android:label="@string/t_aufgaben_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tasks_info" />
         </receiver>
-        <receiver android:name=".data.NotesAppTile" android:exported="true" android:label="Notizen öffnen">
+        <receiver android:name=".data.NotesAppTile" android:exported="true" android:label="@string/t_notizen_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_notes_info" />
         </receiver>
-        <receiver android:name=".data.CalendarAppTile" android:exported="true" android:label="Kalender öffnen">
+        <receiver android:name=".data.CalendarAppTile" android:exported="true" android:label="@string/t_kalender_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_calendar_info" />
         </receiver>
-        <receiver android:name=".data.ClockAppTile" android:exported="true" android:label="Uhr öffnen">
+        <receiver android:name=".data.ClockAppTile" android:exported="true" android:label="@string/t_uhr_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_clock_info" />
         </receiver>
-        <receiver android:name=".data.CalcAppTile" android:exported="true" android:label="Rechner öffnen">
+        <receiver android:name=".data.CalcAppTile" android:exported="true" android:label="@string/t_rechner_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_calc_info" />
         </receiver>
-        <receiver android:name=".data.FilesAppTile" android:exported="true" android:label="Dateien öffnen">
+        <receiver android:name=".data.FilesAppTile" android:exported="true" android:label="@string/t_dateien_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_files_info" />
         </receiver>
-        <receiver android:name=".data.SafeAppTile" android:exported="true" android:label="Tresor öffnen">
+        <receiver android:name=".data.SafeAppTile" android:exported="true" android:label="@string/t_tresor_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_safe_info" />
         </receiver>
-        <receiver android:name=".data.GalleryAppTile" android:exported="true" android:label="Galerie öffnen">
+        <receiver android:name=".data.GalleryAppTile" android:exported="true" android:label="@string/t_galerie_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_gallery_info" />
         </receiver>
-        <receiver android:name=".data.LibraryAppTile" android:exported="true" android:label="Bibliothek öffnen">
+        <receiver android:name=".data.LibraryAppTile" android:exported="true" android:label="@string/t_bibliothek_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_library_info" />
         </receiver>
-        <receiver android:name=".data.MusicAppTile" android:exported="true" android:label="Musik öffnen">
+        <receiver android:name=".data.MusicAppTile" android:exported="true" android:label="@string/t_musik_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_music_info" />
         </receiver>
-        <receiver android:name=".data.ArchiveAppTile" android:exported="true" android:label="Archive öffnen">
+        <receiver android:name=".data.ArchiveAppTile" android:exported="true" android:label="@string/t_archive_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_archive_info" />
         </receiver>
-        <receiver android:name=".data.ToolsAppTile" android:exported="true" android:label="Werkzeuge öffnen">
+        <receiver android:name=".data.ToolsAppTile" android:exported="true" android:label="@string/t_werkzeuge_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tools_info" />
         </receiver>
-        <receiver android:name=".data.AppsAppTile" android:exported="true" android:label="Apps sichern öffnen">
+        <receiver android:name=".data.AppsAppTile" android:exported="true" android:label="@string/t_apps_sichern_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_apps_info" />
         </receiver>
-        <receiver android:name=".data.HabitsAppTile" android:exported="true" android:label="Gewohnheiten öffnen">
+        <receiver android:name=".data.HabitsAppTile" android:exported="true" android:label="@string/t_gewohnheiten_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_habits_info" />
         </receiver>
-        <receiver android:name=".data.SettingsAppTile" android:exported="true" android:label="Einstellungen öffnen">
+        <receiver android:name=".data.SettingsAppTile" android:exported="true" android:label="@string/t_einstellungen_oeffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_settings_info" />
         </receiver>
         <!-- APP-TILES-END -->
-        <receiver android:name=".data.AgendaWidget" android:exported="true" android:label="Termine">
+        <receiver android:name=".data.AgendaWidget" android:exported="true" android:label="@string/t_termine">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_agenda_info" />
         </receiver>
-        <receiver android:name=".data.MonthWidget" android:exported="true" android:label="Monat">
+        <receiver android:name=".data.MonthWidget" android:exported="true" android:label="@string/t_monat">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_month_info" />
         </receiver>
-        <receiver android:name=".data.WeekWidget" android:exported="true" android:label="Woche">
+        <receiver android:name=".data.WeekWidget" android:exported="true" android:label="@string/t_woche">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_week_info" />
         </receiver>
-        <receiver android:name=".data.HabitWidget" android:exported="true" android:label="Gewohnheiten">
+        <receiver android:name=".data.HabitWidget" android:exported="true" android:label="@string/t_gewohnheiten">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_habits_info" />
         </receiver>
-        <receiver android:name=".data.MusicWidget" android:exported="true" android:label="Musik">
+        <receiver android:name=".data.MusicWidget" android:exported="true" android:label="@string/t_musik">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -3589,7 +3590,7 @@
             android:name=".ClockIntents"
             android:exported="true"
             android:permission="com.android.alarm.permission.SET_ALARM"
-            android:label="Multi-App Uhr"
+            android:label="@string/t_multi_app_uhr"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.SET_ALARM" />
@@ -3622,7 +3623,7 @@
             android:name=".data.SleepSoundService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
-        <receiver android:name=".data.ClockWidget" android:exported="true" android:label="Uhr">
+        <receiver android:name=".data.ClockWidget" android:exported="true" android:label="@string/t_uhr">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -3658,7 +3659,7 @@
             android:name=".data.ReadService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
-        <receiver android:name=".data.TodayWeekWidget" android:exported="true" android:label="Heute + Woche">
+        <receiver android:name=".data.TodayWeekWidget" android:exported="true" android:label="@string/t_heute_woche">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -3676,31 +3677,31 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_timer_info" />
         </receiver>
-        <receiver android:name=".data.PhotoWidget" android:exported="true" android:label="Fotorahmen">
+        <receiver android:name=".data.PhotoWidget" android:exported="true" android:label="@string/t_fotorahmen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_photo_info" />
         </receiver>
-        <receiver android:name=".data.CardWidget" android:exported="true" android:label="Karte">
+        <receiver android:name=".data.CardWidget" android:exported="true" android:label="@string/t_karte">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_card_info" />
         </receiver>
-        <receiver android:name=".data.LaunchWidget" android:exported="true" android:label="Schnellstart">
+        <receiver android:name=".data.LaunchWidget" android:exported="true" android:label="@string/t_schnellstart">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_launch_info" />
         </receiver>
-        <receiver android:name=".data.NoteListWidget" android:exported="true" android:label="Notizliste">
+        <receiver android:name=".data.NoteListWidget" android:exported="true" android:label="@string/t_notizliste">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_notelist_info" />
         </receiver>
-        <receiver android:name=".data.BookmarksWidget" android:exported="true" android:label="Lesezeichen">
+        <receiver android:name=".data.BookmarksWidget" android:exported="true" android:label="@string/t_lesezeichen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -3724,7 +3725,7 @@
             android:name=".data.NoteTile"
             android:exported="true"
             android:icon="@drawable/tile_note"
-            android:label="Neue Notiz"
+            android:label="@string/t_neue_notiz"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -3735,7 +3736,7 @@
             android:name=".data.TaskTile"
             android:exported="true"
             android:icon="@drawable/tile_task"
-            android:label="Neue Aufgabe"
+            android:label="@string/t_neue_aufgabe"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -3746,7 +3747,7 @@
             android:name=".data.CalcTile"
             android:exported="true"
             android:icon="@drawable/tile_calc"
-            android:label="Rechner"
+            android:label="@string/t_rechner"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -3757,7 +3758,7 @@
             android:name=".data.ScanTile"
             android:exported="true"
             android:icon="@drawable/tile_scan"
-            android:label="Dokument scannen"
+            android:label="@string/t_dokument_scannen"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -3768,7 +3769,7 @@
             android:name=".data.QrTile"
             android:exported="true"
             android:icon="@drawable/tile_qr"
-            android:label="QR-Code scannen"
+            android:label="@string/t_qr_code_scannen"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -3779,7 +3780,7 @@
             android:name=".data.SpeakTile"
             android:exported="true"
             android:icon="@drawable/tile_speak"
-            android:label="Sprechen"
+            android:label="@string/t_sprechen"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -3791,7 +3792,7 @@
             android:name=".data.FtpTile"
             android:exported="true"
             android:icon="@drawable/tile_pc"
-            android:label="PC-Zugriff"
+            android:label="@string/t_pc_zugriff"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -3803,7 +3804,7 @@
             android:name=".data.WebTile"
             android:exported="true"
             android:icon="@drawable/tile_wifi"
-            android:label="WLAN-Übertragung"
+            android:label="@string/t_wlan_uebertragung"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

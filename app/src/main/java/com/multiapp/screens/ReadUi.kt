@@ -202,7 +202,7 @@ fun VoiceSettings() {
     }
 }
 
-/** Voice from the German offline voices of the phone's speech engine, speed and „Probe hören“. */
+/** Voice from the offline voices in the language of the app of the phone's speech engine, speed and „Probe hören“. */
 @Composable
 private fun VoicePicker() {
     val ctx = LocalContext.current
@@ -279,7 +279,7 @@ private fun OfflineCheck() {
             if (android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)) {
                 val r = android.speech.SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx)
                 r.triggerModelDownload(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "de-DE"))
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, com.multiapp.data.SpeechIn.LANG))
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runCatching { r.destroy() } }, 10_000)
                 started = true
                 toast(ctx, "Download angefragt. Android lädt das deutsche Paket.")

@@ -28,6 +28,8 @@ import com.multiapp.screens.ReadPlayerBar
  * in the notification.
  */
 class ReadTextActivity : ComponentActivity() {
+    override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(base); com.multiapp.data.Tr.dress(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.load(this)

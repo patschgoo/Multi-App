@@ -52,6 +52,8 @@ import com.multiapp.data.Widgets
  * one widget with a live preview (picks 2C, 3).
  */
 class WidgetSetupActivity : ComponentActivity() {
+    override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(base); com.multiapp.data.Tr.dress(this) }
+
     private var id = AppWidgetManager.INVALID_APPWIDGET_ID
 
     override fun onCreate(savedInstanceState: Bundle?) {

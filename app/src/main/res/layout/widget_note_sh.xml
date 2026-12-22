@@ -4,11 +4,11 @@
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_bg">
     <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/pinned" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:textColor="@color/w_fg" android:textSize="14sp" android:maxLines="4" android:ellipsize="end" android:text="Keine angeheftete Notiz" />
+        android:textColor="@color/w_fg" android:textSize="14sp" android:maxLines="4" android:ellipsize="end" android:text="@string/t_keine_angeheftete_notiz" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="8dp">
         <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/new_note" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center"
-            android:background="@drawable/widget_chip" android:textColor="@color/w_fg" android:textSize="14sp" android:text="+ Notiz" />
+            android:background="@drawable/widget_chip" android:textColor="@color/w_fg" android:textSize="14sp" android:text="@string/t_notiz" />
         <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/new_check" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:layout_marginStart="8dp" android:gravity="center"
-            android:background="@drawable/widget_chip" android:textColor="@color/w_fg" android:textSize="14sp" android:text="+ Checkliste" />
+            android:background="@drawable/widget_chip" android:textColor="@color/w_fg" android:textSize="14sp" android:text="@string/t_checkliste" />
     </LinearLayout>
 </LinearLayout>

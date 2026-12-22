@@ -32,6 +32,8 @@ import com.multiapp.data.Task
  * Each entry can be switched off in Einstellungen › Startseite › Im Textmenü anderer Apps.
  */
 class TextActionActivity : ComponentActivity() {
+    override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(base); com.multiapp.data.Tr.dress(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val text = intent?.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.trim().orEmpty()
