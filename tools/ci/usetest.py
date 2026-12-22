@@ -126,7 +126,8 @@ def tap(texts, exact=True, wait=15, scroll=False, need=True):
 
 
 def start(area=None):
-    sh(f"am start -W -n {PKG}/.MainActivity" + (f" --es open {area}" if area else ""))
+    # with these flags (new task, single top, clear top) a running app gets the area; without them it only comes to the front
+    sh(f"am start -W -n {PKG}/.MainActivity" + (f" -f 0x34000000 --es open {area}" if area else ""))
     time.sleep(3)
 
 
@@ -223,7 +224,7 @@ def grant():
 
 def pictures(ref):
     from PIL import Image, ImageChops
-    odd = []
+    odd, last = [], None
     for a in AREAS:
         if a == "START":
             sh(f"am force-stop {PKG}")
@@ -236,6 +237,9 @@ def pictures(ref):
         im = Image.open(f"{out}/{a}.png").convert("L")
         w, h = im.size
         im = im.crop((0, h // 14, w, h - h // 14)).resize((135, 270))
+        if last is not None and max(ImageChops.difference(im, last).histogram()[25:]) == 0:
+            fail(f"{a}: zeigt dasselbe wie der Bereich davor, wurde also nicht geöffnet")
+        last = im
         hist = im.histogram()
         if max(hist) > 0.995 * sum(hist):
             fail(f"{a}: der Bildschirm ist leer")
