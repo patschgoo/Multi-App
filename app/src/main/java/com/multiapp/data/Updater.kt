@@ -122,6 +122,10 @@ object Updater {
         if (RingService.current != null) return "Ein Wecker klingelt"
         if (Music.playing) return "Musik läuft"
         if (Speaker.playing) return "Vorlesen läuft"
+        if (Recordings.active || VoiceMemo.recording) return "Eine Aufnahme läuft"
+        if (SleepSound.playing != null) return "Einschlafgeräusche laufen"
+        if (VideoBg.audioOnly) return "Der Ton eines Videos läuft"
+        if (SafeImport.busy != null) return "Dateien kommen gerade in den Tresor"
         if (com.multiapp.data.net.ShareService.ftpOn || com.multiapp.data.net.ShareService.webOn) return "PC-Zugriff ist an"
         Clock.load(ctx)
         if (Clock.timers.any { it.running }) return "Ein Timer läuft"

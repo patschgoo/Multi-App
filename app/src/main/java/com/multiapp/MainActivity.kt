@@ -136,6 +136,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 runCatching { com.multiapp.data.Reading.load(ctx) }
                 runCatching { com.multiapp.data.Library.load(ctx) }
                 runCatching { com.multiapp.data.FileOps.purgeTrash(ctx) }
+                runCatching { com.multiapp.data.Recordings.rescue(ctx) }
                 // decrypted Tresor copies and tool work files never outlive an app start
                 if (fresh) runCatching { com.multiapp.data.ToolFiles.clearWork(ctx); com.multiapp.data.Safe.openDir(ctx).listFiles()?.forEach { it.delete() } }
             }.apply { priority = Thread.MIN_PRIORITY }.start()

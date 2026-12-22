@@ -8,7 +8,9 @@ val smallOpenCv: File? = System.getenv("OPENCV_SDK")?.let { file(it) }?.takeIf {
 
 android {
     namespace = "com.multiapp"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     // CI passes the runner's NDK (-PndkVer / ORG_GRADLE_PROJECT_ndkVer) so the build can strip debug info from native
     // libraries (7-Zip shipped 14 MB of it before, picked size 1A). Without it the build still works, unstripped.

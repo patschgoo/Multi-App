@@ -161,7 +161,8 @@ class FtpServer(private val root: File, private val user: String, private val pa
                     else { active = InetSocketAddress(host, n[4] * 256 + n[5]); reply("200 OK") }
                 }
                 "LIST", "NLST", "MLSD" -> {
-                    val path = arg?.split(' ')?.lastOrNull { !it.startsWith("-") }
+                    // options like „-la“ in front go, the rest is one path (folders may have spaces)
+                    val path = arg?.replace(Regex("^(-\\S+\\s*)+"), "")?.trim()?.ifEmpty { null }
                     val dir = resolve(path) ?: return true.also { reply("550 Nicht gefunden") }
                     reply("150 Liste folgt")
                     data().use { d ->

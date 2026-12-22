@@ -45,6 +45,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.fragment.app.FragmentActivity
 import com.multiapp.data.ErrorText
 import com.multiapp.data.Safe
+import com.multiapp.data.SafeImport
 import com.multiapp.data.ToolFiles
 import com.multiapp.ui.ConfirmDialog
 import com.multiapp.ui.Nav
@@ -93,7 +94,6 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         if (secSel.isNotEmpty()) secSel.clear() else if (selected.isNotEmpty()) selected.clear() else find = null
     }
     var viewing by remember { mutableStateOf<Safe.Item?>(null) }
-    var askDeleteOriginals by remember { mutableStateOf<List<Triple<Uri?, File?, Safe.Item>>>(emptyList()) }
     // chips (p6 4B): 0 Alle, 1 Fotos und Videos, 2 Dokumente, 3 Gelöscht (the Tresor's own bin); features 21A/21B: 4 Zugangsdaten, 5 Codes
     var tab by remember { mutableIntStateOf(0) }
     var editLogin by remember { mutableStateOf<com.multiapp.data.SafeSecrets.Login?>(null) }
@@ -121,37 +121,8 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         if (h.startsWith("addcopy:")) pendingCopies = h.removePrefix("addcopy:").split('\n').filter { it.isNotBlank() }
     }
 
-    suspend fun importAll(sources: List<Pair<Uri?, File?>>, copies: Boolean = false) {
-        busy = "Wird verschlüsselt …"
-        val added = mutableListOf<Safe.Item>()
-        val wentIn = mutableListOf<Triple<Uri?, File?, Safe.Item>>()
-        var failed = 0
-        withContext(Dispatchers.IO) {
-            sources.forEach { (u, f) ->
-                val before = added.size
-                runCatching {
-                    if (u != null) {
-                        val name = ToolFiles.displayName(ctx, u)
-                        (ctx.contentResolver.openInputStream(u) ?: error("nicht lesbar")).use { added += Safe.add(ctx, name, ToolFiles.mime(ctx, u, name), it) }
-                    } else if (f != null) {
-                        val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "application/octet-stream"
-                        f.inputStream().use { added += Safe.add(ctx, f.name, mime, it) }
-                    }
-                }.onSuccess { if (added.size > before) wentIn += Triple(u, f, added.last()) }.onFailure { failed++ }
-            }
-        }
-        Safe.items.addAll(added)
-        withContext(Dispatchers.IO) { runCatching { Safe.commit(ctx) } }
-        busy = null
-        if (failed > 0) toast(ctx, "${anz(failed, "Datei")} konnten nicht übernommen werden")
-        if (copies) {
-            // only cache copies: they go now, nothing outside the Tresor is left
-            withContext(Dispatchers.IO) { sources.forEach { (_, f) -> f?.let { runCatching { it.delete(); it.parentFile?.takeIf { d -> d.list().isNullOrEmpty() }?.delete() } } } }
-            if (added.isNotEmpty()) toast(ctx, "${anz(added.size, "Datei")} im Tresor")
-        }
-        // only offer deleting the originals that really are in the safe now
-        else if (wentIn.isNotEmpty()) askDeleteOriginals = wentIn
-    }
+    fun importAll(sources: List<Pair<Uri?, File?>>, copies: Boolean = false) =
+        SafeImport.start(ctx, sources.map { (u, f) -> SafeImport.Src(u, f) }, copies)
 
     // own choosers: photos and videos like the Galerie, other files like Dateien; the original file is kept as a file
     // where possible, so „Originale löschen“ can move it to the Papierkorb
@@ -246,7 +217,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     }
     var scanning by remember { mutableStateOf(false) }
     if (scanning && Safe.open) {
-        ScanScreen(onClose = { scanning = false }, toSafe = { files -> scanning = false; scope.launch { importAll(files.map { null to it }, copies = true) } }) { scanning = false }
+        ScanScreen(onClose = { scanning = false }, toSafe = { files -> scanning = false; importAll(files.map { null to it }, copies = true) }) { scanning = false }
         return
     }
 
@@ -319,7 +290,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         ToolBar("Tresor", nav, onBack = { if (find != null) find = null else onBack() }) {
             if (Safe.open) {
                 if (find == null && (Safe.items.isNotEmpty() || com.multiapp.data.SafeSecrets.logins.isNotEmpty() || com.multiapp.data.SafeSecrets.codes.isNotEmpty())) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
-                IconButton(onClick = { Safe.close(ctx) }) { Icon(Icons.Rounded.Lock, "Tresor schließen") }
+                IconButton(onClick = { if (SafeImport.busy != null) toast(ctx, "Der Tresor schließt sich, sobald alles verschlüsselt ist"); Safe.close(ctx) }) { Icon(Icons.Rounded.Lock, "Tresor schließen") }
             }
             if (exists) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
@@ -345,7 +316,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
             }
         }
     }, floatingActionButton = {
-        if (Safe.open && selected.isEmpty() && busy == null)
+        if (Safe.open && selected.isEmpty() && busy == null && SafeImport.busy == null)
             com.multiapp.ui.AddFabMenu("Hinzufügen", listOf(
                 // features 21A/21B: Zugangsdaten, a generated password, a 2FA code from the website's QR
                 com.multiapp.ui.AddKind(Icons.Rounded.Key, "Zugangsdaten") { newLogin = true },
@@ -440,7 +411,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                     }
                 }
             }
-            busy?.let { b ->
+            (busy ?: SafeImport.busy)?.let { b ->
                 Surface(Modifier.align(Alignment.BottomCenter).padding(16.dp), shape = rs(16), tonalElevation = 6.dp, shadowElevation = 4.dp) {
                     Box(Modifier.padding(horizontal = 16.dp)) { BusyRow(b) }
                 }
@@ -453,18 +424,29 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     if (genPw) PasswordGenDialog(onUse = null) { genPw = false }
     if (autofillDlg) SafeAutofillDialog { autofillDlg = false }
 
-    if (askDeleteOriginals.isNotEmpty()) AlertDialog(
-        onDismissRequest = { askDeleteOriginals = emptyList() },
+    // second check 3A: what didn't get in still lies where it was; „Erneut versuchen“ takes it from there
+    if (SafeImport.failed.isNotEmpty() && SafeImport.busy == null) AlertDialog(
+        onDismissRequest = {},
+        title = { Text("${anz(SafeImport.failed.size, "Datei")} nicht im Tresor") },
+        text = { Text(SafeImport.why.ifBlank { "Der Speicher ist vielleicht voll." } + "\n\nDavon wurde nichts gelöscht." +
+            if (SafeImport.failedCopies) " Mit „Nicht übernehmen“ kommen sie unverschlüsselt nach Download." else "") },
+        confirmButton = { TextButton(enabled = Safe.open, onClick = { SafeImport.retry(ctx) }) { Text("Erneut versuchen") } },
+        dismissButton = { TextButton(onClick = { SafeImport.dismissFailed(ctx) }) { Text("Nicht übernehmen") } },
+    )
+    val askDeleteOriginals = SafeImport.inside
+    if (Safe.open && SafeImport.busy == null && SafeImport.failed.isEmpty() && askDeleteOriginals.isNotEmpty()) AlertDialog(
+        onDismissRequest = { SafeImport.inside = emptyList() },
         title = { Text("Originale löschen?") },
         text = { Text("${anz(askDeleteOriginals.size, "Datei")} liegen jetzt verschlüsselt im Tresor. Sollen die unverschlüsselten Originale gelöscht werden, damit sie nicht mehr in der Galerie oder in Dateien zu sehen sind? " +
             "Sie kommen nicht in den normalen Papierkorb, sondern verschlüsselt unter „Gelöscht“ im Tresor (${anz(Safe.BIN_DAYS, "Tag")}).") },
         confirmButton = {
             TextButton(onClick = {
-                val l = askDeleteOriginals; askDeleteOriginals = emptyList()
+                val l = askDeleteOriginals; SafeImport.inside = emptyList()
                 scope.launch {
                     val media = mutableListOf<Uri>()
                     val n = withContext(Dispatchers.IO) {
-                        l.count { (u, f, item) ->
+                        l.count { (src, item) ->
+                            val u = src.uri; val f = src.file
                             // first an encrypted copy in the Tresor's own bin, then the original is deleted for good (p6 4B)
                             val kept = Safe.keepOriginal(ctx, item, f?.absolutePath) ?: return@count false
                             if (f == null && u!!.authority == android.provider.MediaStore.AUTHORITY && android.os.Build.VERSION.SDK_INT >= 30) { media += u; return@count false }
@@ -486,7 +468,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                 }
             }) { Text("Löschen") }
         },
-        dismissButton = { TextButton(onClick = { askDeleteOriginals = emptyList() }) { Text("Behalten") } },
+        dismissButton = { TextButton(onClick = { SafeImport.inside = emptyList() }) { Text("Behalten") } },
     )
 
     when (dialog) {

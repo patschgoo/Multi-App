@@ -268,6 +268,7 @@ private fun JobDialog(initial: BackupJob?, onDismiss: () -> Unit, onSave: (Backu
                     serverId = serverId, path = path.trim(), schedule = schedule, wifiOnly = wifi, chargeOnly = charge, onUsb = usb && target != BackupJob.Target.SERVER,
                     // keep the unreadable password until a new one is typed: never fall back to an unprotected backup
                     pw = if (pw.isEmpty()) (if (pwLost && appData) initial?.pw ?: "" else "") else Secret.seal(pw),
+                    names = initial?.names ?: emptyMap(),
                     lastRun = initial?.lastRun ?: 0, lastOk = initial?.lastOk ?: true, lastResult = initial?.lastResult ?: "",
                 ))
             }) { Text("Speichern") }

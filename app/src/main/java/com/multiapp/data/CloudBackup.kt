@@ -8,15 +8,14 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.multiapp.data.net.RFile
 import com.multiapp.data.net.Remote
+import com.multiapp.data.net.SafeUpload
 import com.multiapp.data.net.Secret
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -25,7 +24,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
-import java.io.OutputStream
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -64,6 +62,8 @@ data class BackupJob(
     val lastRun: Long = 0,
     val lastOk: Boolean = true,
     val lastResult: String = "",
+    /** folder path to its name at the target, so two „Bilder“ from different storages stay apart */
+    val names: Map<String, String> = emptyMap(),
 ) {
     enum class Target { FILE, FOLDER, SERVER }
 
@@ -71,6 +71,7 @@ data class BackupJob(
         .put("folders", JSONArray(folders)).put("target", target.name).put("uri", uri).put("where", where)
         .put("server", serverId).put("path", path).put("schedule", schedule).put("wifi", wifiOnly).put("charge", chargeOnly).put("usb", onUsb).put("pw", pw)
         .put("lastRun", lastRun).put("lastOk", lastOk).put("lastResult", lastResult)
+        .put("names", JSONObject(names))
 
     companion object {
         fun from(o: JSONObject) = BackupJob(
@@ -80,6 +81,7 @@ data class BackupJob(
             uri = o.optString("uri"), where = o.optString("where"), serverId = o.optLong("server"), path = o.optString("path"),
             schedule = o.optInt("schedule"), wifiOnly = o.optBoolean("wifi", true), chargeOnly = o.optBoolean("charge", false), onUsb = o.optBoolean("usb", false), pw = o.optString("pw"),
             lastRun = o.optLong("lastRun"), lastOk = o.optBoolean("lastOk", true), lastResult = o.optString("lastResult"),
+            names = o.optJSONObject("names")?.let { n -> n.keys().asSequence().associateWith { n.getString(it) } } ?: emptyMap(),
         )
     }
 }
@@ -107,8 +109,15 @@ object CloudBackup {
     }
 
     /** Runs [job] and stores the outcome on it. */
-    suspend fun runAndRecord(ctx: Context, job: BackupJob): Result<String> {
-        withContext(Dispatchers.Main) { running.add(job.id) }
+    suspend fun runAndRecord(ctx: Context, asked: BackupJob): Result<String> {
+        // the names of the folders at the target are fixed before the first copy
+        val names = withContext(Dispatchers.IO) { BackupPlan.names(asked.folders, asked.names) { p -> Volumes.of(ctx, File(p))?.name ?: "Speicher" } }
+        val job = asked.copy(names = names)
+        withContext(Dispatchers.Main) {
+            running.add(job.id)
+            val i = Store.backupJobs.indexOfFirst { it.id == job.id }
+            if (i >= 0 && Store.backupJobs[i].names != names) { Store.backupJobs[i] = Store.backupJobs[i].copy(names = names); Store.save() }
+        }
         var r: Result<String>? = null
         try {
             r = withContext(Dispatchers.IO) { runCatching { run(ctx, job) } }
@@ -143,7 +152,7 @@ object CloudBackup {
                         val inner = Backup.build(ctx, pw)
                         try { z.putNextEntry(ZipEntry(Backup.NESTED)); inner.inputStream().use { it.copyTo(z) }; z.closeEntry() } finally { inner.delete() }
                     }
-                    job.folders.forEach { p -> files += zipFolder(z, File(p)) }
+                    job.folders.forEach { p -> files += zipFolder(z, File(p), job.names[p] ?: File(p).name) }
                 }
                 ZipFile(f).use { zf -> if (job.appData && zf.getEntry(Backup.NESTED) == null) throw IllegalStateException("Sicherung unvollständig") }
             } catch (e: Throwable) { f.delete(); throw e }
@@ -156,18 +165,17 @@ object CloudBackup {
             out.use { o -> tmp.inputStream().use { it.copyTo(o) } }
             // p17 4A: a single picked file can't get a second file next to it, so at least the size is checked
             val got = sizeOf(ctx, target)
-            if (got != null && got > 0 && got != tmp.length())
-                throw IllegalStateException("Hochladen unvollständig ($got von ${tmp.length()} Bytes). Bitte erneut sichern; ein Ziel-Ordner behält zusätzlich die vorige Sicherung.")
+            if (!TreeKids.arrived(ctx, target, got, tmp.length()))
+                throw IllegalStateException("Hochladen unvollständig (${got ?: 0} von ${tmp.length()} Bytes). Bitte erneut sichern; ein Ziel-Ordner behält zusätzlich die vorige Sicherung.")
         } finally { tmp.delete() }
         if (job.folders.isEmpty()) return "App-Daten gesichert (${Backup.summary(pw)})"
-        return listOfNotNull(if (job.appData) "App-Daten" else null, "$files Dateien").joinToString(" + ") + " gesichert"
+        return listOfNotNull(if (job.appData) "App-Daten" else null, com.multiapp.ui.anz(files, "Datei")).joinToString(" + ") + " gesichert"
     }
 
-    private fun zipFolder(z: ZipOutputStream, root: File): Int {
+    private fun zipFolder(z: ZipOutputStream, root: File, name: String): Int {
         var n = 0
-        val base = root.parentFile ?: root
         root.walkTopDown().filter { it.isFile && it.canRead() }.forEach { f ->
-            z.putNextEntry(ZipEntry("Dateien/" + f.relativeTo(base).path).apply { time = f.lastModified() })
+            z.putNextEntry(ZipEntry("Dateien/" + name + "/" + f.relativeTo(root).path).apply { time = f.lastModified() })
             f.inputStream().use { it.copyTo(z) }
             z.closeEntry(); n++
         }
@@ -178,36 +186,43 @@ object CloudBackup {
         var swapNote = ""
         val root = DocumentFile.fromTreeUri(ctx, Uri.parse(job.uri))?.takeIf { it.canWrite() }
             ?: throw IllegalStateException("Ziel-Ordner nicht erreichbar. Bitte neu auswählen.")
-        fun write(dir: DocumentFile, name: String, mime: String, block: (OutputStream) -> Unit) {
-            val f = dir.findFile(name) ?: dir.createFile(mime, name) ?: throw IllegalStateException("$name konnte nicht angelegt werden")
-            (Backup.openTruncating(ctx, f.uri) ?: throw IllegalStateException("$name nicht schreibbar")).use(block)
-        }
         if (job.appData) {
             // New backup built and checked first, written next to the old one, and only then put in its place.
             val tmp = Backup.build(ctx, pw)
             try { swapNote = putTree(ctx, root, tmp) } finally { tmp.delete() }
         }
         var copied = 0; var same = 0
+        val missing = mutableListOf<String>()
         job.folders.forEach { path ->
             val src = File(path)
-            fun mirror(s: File, d: DocumentFile) {
-                val existing = d.listFiles().associateBy { it.name }
+            fun mirror(s: File, d: Uri) {
+                val existing = TreeKids.list(ctx, d)
+                val sent = LinkedHashMap<String, Long>()
                 s.listFiles()?.forEach { c ->
-                    if (c.isDirectory) {
-                        val sub = existing[c.name]?.takeIf { it.isDirectory } ?: d.createDirectory(c.name) ?: return@forEach
-                        mirror(c, sub)
-                    } else if (c.canRead()) {
-                        val e = existing[c.name]
-                        if (e != null && e.length() == c.length() && e.lastModified() >= c.lastModified()) { same++; return@forEach }
-                        write(d, c.name, "application/octet-stream") { o -> c.inputStream().use { it.copyTo(o) } }
+                    // Android writes characters a card or stick can't hold as „_“: look for the file under that name
+                    val name = BackupPlan.fatName(c.name)
+                    if (c.isDirectory) mirror(c, existing[name]?.takeIf { it.dir }?.uri ?: TreeKids.mkdir(ctx, d, name))
+                    else if (c.canRead()) {
+                        val e = existing[name]
+                        if (e != null && !e.dir && e.size == c.length() && e.time >= c.lastModified()) { same++; return@forEach }
+                        val f = e?.takeIf { !it.dir }?.uri ?: TreeKids.create(ctx, d, name)
+                        sent[name] = c.inputStream().use { TreeKids.write(ctx, f, it) }
                         copied++
                     }
                 }
+                // counted again at the target: what was sent must really lie there (second check 6B)
+                if (sent.isNotEmpty()) {
+                    val there = TreeKids.list(ctx, d)
+                    missing += BackupPlan.missing(sent, there.mapValues { (n, k) ->
+                        if (k.size == 0L && (sent[n] ?: 0L) > 0L && TreeKids.arrived(ctx, k.uri, 0L, sent[n]!!)) null else k.size })
+                }
             }
-            val top = root.findFile(src.name)?.takeIf { it.isDirectory } ?: root.createDirectory(src.name)
-                ?: throw IllegalStateException("Ordner ${src.name} konnte nicht angelegt werden")
-            mirror(src, top)
+            val name = job.names[path] ?: src.name
+            val top = root.findFile(name)?.takeIf { it.isDirectory } ?: root.createDirectory(name)
+                ?: throw IllegalStateException("Ordner $name konnte nicht angelegt werden")
+            mirror(src, top.uri)
         }
+        incomplete(missing, copied)
         return result(job, copied, same) + swapNote
     }
 
@@ -221,6 +236,7 @@ object CloudBackup {
             if (i >= 0 && Store.servers[i].hostKey == null) { Store.servers[i] = Store.servers[i].copy(hostKey = learned.hostKey); Store.save() }
         }
         var copied = 0; var same = 0
+        val missing = mutableListOf<String>()
         remote.use { r ->
             val base = job.path.ifEmpty { r.home }
             runCatching { r.mkdir(base) }
@@ -233,21 +249,25 @@ object CloudBackup {
                 val src = File(path)
                 fun mirror(s: File, d: String) {
                     runCatching { r.mkdir(d) }
-                    val existing = runCatching { r.list(d) }.getOrDefault(emptyList()).associateBy { it.name }
+                    val existing = r.list(d).associateBy { it.name }
+                    val sent = LinkedHashMap<String, Long>()
                     s.listFiles()?.forEach { c ->
                         val target = Remote.join(d, c.name)
                         if (c.isDirectory) mirror(c, target)
                         else if (c.canRead()) {
                             val e = existing[c.name]
                             if (e != null && !e.dir && e.size == c.length() && (e.time == 0L || e.time >= c.lastModified() - 2000)) { same++; return@forEach }
-                            c.inputStream().use { r.upload(it, target) {} }
+                            // the file already there stays until the new one has fully arrived
+                            sent[c.name] = SafeUpload.put(r, d, c.name, e?.takeIf { !it.dir }, open = { c.inputStream() })
                             copied++
                         }
                     }
+                    if (sent.isNotEmpty()) missing += BackupPlan.missing(sent, r.list(d).associate { it.name to it.size })
                 }
-                mirror(src, Remote.join(base, src.name))
+                mirror(src, Remote.join(base, job.names[path] ?: src.name))
             }
         }
+        incomplete(missing, copied)
         return result(job, copied, same) + swapNote
     }
 
@@ -272,8 +292,8 @@ object CloudBackup {
         root.findFile(NEW_NAME)?.delete()
         val nf = root.createFile("application/zip", NEW_NAME) ?: throw IllegalStateException("$NEW_NAME konnte nicht angelegt werden")
         (Backup.openTruncating(ctx, nf.uri) ?: throw IllegalStateException("$NEW_NAME nicht schreibbar")).use { o -> tmp.inputStream().use { it.copyTo(o) } }
-        val got = root.findFile(NEW_NAME)?.length() ?: nf.length()
-        if (got > 0 && got != tmp.length()) { nf.delete(); throw IllegalStateException("Hochladen unvollständig ($got von ${tmp.length()} Bytes). Die vorige Sicherung ist unverändert.") }
+        val got = TreeKids.list(ctx, root.uri)[NEW_NAME]?.size
+        if (!TreeKids.arrived(ctx, nf.uri, got, tmp.length())) { nf.delete(); throw IllegalStateException("Hochladen unvollständig (${got ?: 0} von ${tmp.length()} Bytes). Die vorige Sicherung ist unverändert.") }
         val old = root.findFile(Backup.NESTED)
         if (old != null) {
             root.findFile(PREV_NAME)?.delete()
@@ -294,12 +314,12 @@ object CloudBackup {
         val neu = Remote.join(base, NEW_NAME)
         val cur = Remote.join(base, Backup.NESTED)
         val prev = Remote.join(base, PREV_NAME)
-        tmp.inputStream().use { r.upload(it, neu) {} }
+        tmp.inputStream().use { r.upload(it, neu, tmp.length()) {} }
         val listed = runCatching { r.list(base) }.getOrDefault(emptyList())
         val got = listed.firstOrNull { it.name == NEW_NAME }?.size
-        if (got != null && got > 0 && got != tmp.length()) {
+        if (got != null && got != tmp.length()) {
             runCatching { r.delete(RFile(NEW_NAME, neu, false, got, 0)) }
-            throw IllegalStateException("Hochladen unvollständig ($got von ${tmp.length()} Bytes). Die vorige Sicherung ist unverändert.")
+            throw IllegalStateException("Hochladen unvollständig (${got ?: 0} von ${tmp.length()} Bytes). Die vorige Sicherung ist unverändert.")
         }
         val hadOld = listed.any { it.name == Backup.NESTED }
         if (hadOld) {
@@ -308,15 +328,21 @@ object CloudBackup {
         }
         val swapped = runCatching { r.rename(neu, cur) }.isSuccess
         if (swapped) return if (hadOld) " (vorige als $PREV_NAME)" else ""
-        tmp.inputStream().use { r.upload(it, cur) {} }
+        tmp.inputStream().use { r.upload(it, cur, tmp.length()) {} }
         return " (Server kann nicht umbenennen: vollständige Kopie zusätzlich als $NEW_NAME)"
+    }
+
+    /** Fails with the names when files that were sent don't lie at the target in full. */
+    private fun incomplete(missing: List<String>, copied: Int) {
+        if (missing.isNotEmpty()) throw IllegalStateException(
+            "${copied - missing.size} von ${com.multiapp.ui.anz(copied, "Datei")} angekommen. Es fehlen: ${BackupPlan.some(missing)}. Der nächste Lauf holt sie nach.")
     }
 
     private fun result(job: BackupJob, copied: Int, same: Int) = buildString {
         if (job.appData) append("App-Daten")
         if (job.folders.isNotEmpty()) {
             if (isNotEmpty()) append(" + ")
-            append("$copied Dateien kopiert")
+            append("${com.multiapp.ui.anz(copied, "Datei")} kopiert und geprüft")
             if (same > 0) append(", $same unverändert")
         } else append(" gesichert")
     }
@@ -324,55 +350,45 @@ object CloudBackup {
     // ---- automatic runs (only for jobs set to daily or weekly) ----
 
     private const val CATCH_UP = "cloud-backup-catchup"
+    private const val KEY_IDS = "ids"
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("backup_work", Context.MODE_PRIVATE)
+    private fun workOf(id: Long) = "backup-job-$id"
 
-    /** Conditions every automatic run needs (picked 6B): enough battery and storage; a network when a job goes to a server. */
-    private fun conditions(jobs: List<BackupJob>, charging: Boolean = false): Constraints {
-        val net = when {
-            jobs.none { it.target == BackupJob.Target.SERVER } -> NetworkType.NOT_REQUIRED
-            jobs.filter { it.target == BackupJob.Target.SERVER }.all { it.wifiOnly } -> NetworkType.UNMETERED
-            else -> NetworkType.CONNECTED
-        }
-        return Constraints.Builder()
-            .setRequiresBatteryNotLow(true)
-            .setRequiresStorageNotLow(true)
-            .setRequiredNetworkType(net)
-            .setRequiresCharging(charging)
-            .build()
-    }
+    /** What [job] needs to run by itself (picked 6B): battery and storage, and only its own Wi-Fi and charger wishes. */
+    private fun conditions(job: BackupJob): Constraints = Constraints.Builder()
+        .setRequiresBatteryNotLow(true)
+        .setRequiresStorageNotLow(true)
+        .setRequiredNetworkType(when {
+            job.wifiOnly -> NetworkType.UNMETERED
+            job.target == BackupJob.Target.SERVER -> NetworkType.CONNECTED
+            else -> NetworkType.NOT_REQUIRED
+        })
+        .setRequiresCharging(job.chargeOnly)
+        .build()
 
+    /**
+     * Every automatic job has its own plan with its own conditions: Android starts it as soon as they are met, and jobs
+     * with different wishes can't wake each other. due() makes a missed day run at the next chance.
+     */
     fun schedule(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
+        // the shared plan of earlier versions
+        wm.cancelUniqueWork(WORK); wm.cancelUniqueWork(CATCH_UP)
         val auto = Store.backupJobs.filter { it.schedule > 0 }
-        if (auto.isEmpty()) { wm.cancelUniqueWork(WORK); wm.cancelUniqueWork(CATCH_UP); return }
-        // UPDATE so changed conditions reach a run that is already planned; due() makes a missed day run at the next chance.
-        wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE,
-            PeriodicWorkRequestBuilder<BackupWorker>(6, TimeUnit.HOURS).setInitialDelay(15, TimeUnit.MINUTES)
-                .setConstraints(conditions(auto)).build())
+        val ids = auto.map { it.id.toString() }.toSet()
+        (prefs(ctx).getStringSet(KEY_IDS, emptySet()).orEmpty() - ids).forEach { id -> id.toLongOrNull()?.let { wm.cancelUniqueWork(workOf(it)) } }
+        prefs(ctx).edit().putStringSet(KEY_IDS, ids).apply()
+        auto.forEach { j ->
+            wm.enqueueUniquePeriodicWork(workOf(j.id), ExistingPeriodicWorkPolicy.UPDATE,
+                PeriodicWorkRequestBuilder<BackupWorker>(6, TimeUnit.HOURS).setInitialDelay(15, TimeUnit.MINUTES)
+                    .setInputData(androidx.work.workDataOf(BackupWorker.JOB to j.id))
+                    // a failed run is tried again after 1, 2, 4 … hours instead of after a whole period
+                    .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 1, TimeUnit.HOURS)
+                    .setConstraints(conditions(j)).build())
+        }
     }
 
-    /** A due job had to wait (not charging, no Wi-Fi): run again as soon as that changes instead of up to 6 hours later. */
-    fun catchUp(ctx: Context, waiting: List<BackupJob>) {
-        if (waiting.isEmpty()) return
-        val c = Constraints.Builder()
-            .setRequiresBatteryNotLow(true)
-            .setRequiresStorageNotLow(true)
-            .setRequiredNetworkType(if (waiting.all { it.wifiOnly }) NetworkType.UNMETERED else NetworkType.CONNECTED)
-            .setRequiresCharging(waiting.all { it.chargeOnly })
-            .build()
-        WorkManager.getInstance(ctx).enqueueUniqueWork(CATCH_UP, ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<BackupWorker>().setConstraints(c).build())
-    }
-
-    fun charging(ctx: Context): Boolean {
-        val bm = ctx.getSystemService(android.os.BatteryManager::class.java) ?: return false
-        return bm.isCharging
-    }
-
-    fun due(job: BackupJob, now: Long = System.currentTimeMillis()) = when (job.schedule) {
-        1 -> now - job.lastRun > 23 * 3600_000L
-        2 -> now - job.lastRun > 6 * 24 * 3600_000L + 23 * 3600_000L
-        else -> false
-    }
+    fun due(job: BackupJob, now: Long = System.currentTimeMillis()) = BackupPlan.due(job.schedule, job.lastRun, job.lastOk, now)
 
     fun onWifi(ctx: Context): Boolean {
         val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return false
@@ -401,25 +417,28 @@ class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             withContext(Dispatchers.Main) { Store.flush() }
             return Result.success()
         }
-        val wifi = CloudBackup.onWifi(applicationContext)
-        val charging = CloudBackup.charging(applicationContext)
-        val dueAll = Store.backupJobs.toList().filter { CloudBackup.due(it) }
-        val due = dueAll.filter { (!it.wifiOnly || wifi) && (!it.chargeOnly || charging) }
-        // Jobs that are due but must wait for Wi-Fi or the charger run as soon as that is there.
-        CloudBackup.catchUp(applicationContext, dueAll - due.toSet())
-        if (due.isEmpty()) return Result.success()
+        val job = Store.backupJobs.firstOrNull { it.id == inputData.getLong(JOB, 0L) } ?: return Result.success()
+        if (!CloudBackup.due(job) || job.id in CloudBackup.running) return Result.success()
         // Big folders can take longer than WorkManager's 10 minutes: run with a small notification.
         runCatching { setForeground(info()) }
-        due.forEach { job -> record(job) }
+        val ok = record(job)
         withContext(Dispatchers.Main) { Store.flush() }
-        return Result.success()
+        return if (ok) Result.success() else Result.retry()
     }
 
-    /** Runs [job]; when it fails, a notification says why (picked 4A). */
-    private suspend fun record(job: BackupJob) {
+    /** Runs [job]; the first failure after a good run says why in a notification (picked 4A), the retries stay quiet. */
+    private suspend fun record(job: BackupJob): Boolean {
         val r = CloudBackup.runAndRecord(applicationContext, job)
-        r.exceptionOrNull()?.let { e -> HomeExtras.notifyFailed(applicationContext, job, ErrorText.of(e)) }
+        val e = r.exceptionOrNull() ?: return true
+        val note = applicationContext.getSharedPreferences("backup_work", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (job.lastOk || now - note.getLong("told${job.id}", 0L) > 23 * 3600_000L) {
+            note.edit().putLong("told${job.id}", now).apply()
+            HomeExtras.notifyFailed(applicationContext, job, ErrorText.of(e))
+        }
+        // without its password it can't work: no use in trying again
+        return e.message == CloudBackup.PW_LOST
     }
 
-    companion object { const val USB = "usb" }
+    companion object { const val USB = "usb"; const val JOB = "job" }
 }

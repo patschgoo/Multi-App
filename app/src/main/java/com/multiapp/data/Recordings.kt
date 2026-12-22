@@ -54,6 +54,8 @@ object Recordings {
     @Volatile var autoStart = false
 
     private var rec: MediaRecorder? = null
+    /** what is written while recording, see [RawRec] */
+    private var raw: File? = null
     private var runningSince = 0L
     private var before = 0L
 
@@ -80,21 +82,22 @@ object Recordings {
         if (active) return true
         val app = ctx.applicationContext
         val f = newFile(app)
+        val out = RawRec.rawOf(f)
         val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(app) else @Suppress("DEPRECATION") MediaRecorder()
         val ok = runCatching {
             r.setAudioSource(MediaRecorder.AudioSource.MIC)
-            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setOutputFormat(MediaRecorder.OutputFormat.AAC_ADTS)
             r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             r.setAudioChannels(1)
             r.setAudioSamplingRate(44_100)
             r.setAudioEncodingBitRate(96_000)
-            r.setOutputFile(f.absolutePath)
+            r.setOutputFile(out.absolutePath)
             r.prepare()
             r.start()
             true
         }.getOrElse { false }
-        if (!ok) { runCatching { r.release() }; f.delete(); return false }
-        rec = r; current = f
+        if (!ok) { runCatching { r.release() }; out.delete(); return false }
+        rec = r; current = f; raw = out
         before = 0L; runningSince = SystemClock.elapsedRealtime()
         marks = emptyList(); paused = false; active = true
         runCatching { ContextCompat.startForegroundService(app, Intent(app, RecorderService::class.java)) }
@@ -119,22 +122,56 @@ object Recordings {
         }
     }
 
-    fun mark() { if (active) marks = marks + elapsed() }
+    fun mark(ctx: Context) {
+        if (!active) return
+        marks = marks + elapsed()
+        // kept right away, so a rescued recording has them too
+        current?.let { f -> runCatching { putMarks(ctx, f, marks) } }
+    }
+
+    /** Recordings being turned into their .m4a right now */
+    private val finishing = java.util.Collections.synchronizedSet(mutableSetOf<File>())
+
+    private fun finish(app: Context, raw: File, target: File, m: List<Long>, then: (File?) -> Unit = {}) {
+        finishing += raw
+        Thread {
+            val f = runCatching { RawRec.finish(raw, target) }.getOrNull()
+            finishing -= raw
+            runCatching {
+                if (f == null || f.name != target.name || m.isEmpty()) putMarks(app, target, emptyList())
+                if (f != null && m.isNotEmpty()) putMarks(app, f, m)
+                // other apps (and the music library) see the new file
+                if (f != null) android.media.MediaScannerConnection.scanFile(app, arrayOf(f.absolutePath), null, null)
+            }
+            main.post { version++; then(f) }
+        }.start()
+    }
+
+    /** After a crash or an empty battery: what was recorded until then becomes a normal recording (second check 4B). */
+    fun rescue(ctx: Context) {
+        val app = ctx.applicationContext
+        if (active) return
+        val left = RawRec.leftovers(dir(app)).filter { it !in finishing && it != raw }
+        left.forEach { r ->
+            val to = RawRec.targetOf(r) ?: return@forEach
+            finish(app, r, to, marksOf(app, to)) { f ->
+                if (f != null) com.multiapp.ui.toast(app, "Unterbrochene Aufnahme gerettet: ${f.nameWithoutExtension}")
+            }
+        }
+    }
 
     /** Stops; returns the file when something usable was recorded. */
     fun stop(ctx: Context): File? {
         val r = rec ?: return null
         val f = current
         val m = marks
-        val ok = runCatching { r.stop(); true }.getOrDefault(false)
+        val out = raw
+        runCatching { r.stop() }
         runCatching { r.release() }
-        rec = null; current = null; active = false; paused = false; marks = emptyList()
+        rec = null; current = null; raw = null; active = false; paused = false; marks = emptyList()
         RecorderService.end(ctx)
-        if (f == null || !ok || f.length() == 0L) { f?.delete(); return null }
-        if (m.isNotEmpty()) setMarks(ctx, f, m)
-        // other apps (and the music library) see the new file
-        runCatching { android.media.MediaScannerConnection.scanFile(ctx.applicationContext, arrayOf(f.absolutePath), null, null) }
-        version++
+        if (f == null || out == null || out.length() == 0L) { out?.delete(); return null }
+        finish(ctx.applicationContext, out, f, m)
         return f
     }
 
@@ -150,22 +187,24 @@ object Recordings {
         val r = rec ?: return null
         val f = current
         val m = marks
-        val ok = runCatching { r.stop(); true }.getOrDefault(false)
+        val out = raw
+        runCatching { r.stop() }
         runCatching { r.release() }
-        rec = null; current = null; active = false; paused = false; marks = emptyList()
+        rec = null; current = null; raw = null; active = false; paused = false; marks = emptyList()
         RecorderService.end(ctx)
-        if (f == null || !ok || f.length() == 0L) { f?.delete(); return null }
-        // an earlier one still waiting goes now
-        discarded?.let { if (it != f) it.delete() }
-        discarded = f
         val app = ctx.applicationContext
-        main.postDelayed({ if (discarded == f) { discarded = null; f.delete(); version++ } }, keepMs)
+        if (f != null) runCatching { putMarks(app, f, emptyList()) }
+        if (f == null || out == null || out.length() == 0L) { out?.delete(); return null }
+        // an earlier one still waiting goes now
+        discarded?.delete()
+        val gone = RawRec.thrown(out).takeIf { out.renameTo(it) } ?: out
+        discarded = gone
+        main.postDelayed({ if (discarded == gone) { discarded = null; gone.delete() } }, keepMs)
         return {
-            if (discarded == f && f.exists()) {
+            if (discarded == gone && gone.exists()) {
                 discarded = null
-                if (m.isNotEmpty()) setMarks(app, f, m)
-                runCatching { android.media.MediaScannerConnection.scanFile(app, arrayOf(f.absolutePath), null, null) }
-                version++
+                val back = if (gone == out || gone.renameTo(out)) out else gone
+                finish(app, back, f, m)
             }
         }
     }
@@ -181,17 +220,20 @@ object Recordings {
 
     fun marksOf(ctx: Context, f: File): List<Long> = readMarks(ctx).optJSONArray(f.name)?.let { a -> (0 until a.length()).map { a.optLong(it) } } ?: emptyList()
 
-    fun setMarks(ctx: Context, f: File, m: List<Long>) {
+    @Synchronized
+    private fun putMarks(ctx: Context, f: File, m: List<Long>) {
         val o = readMarks(ctx)
+        if (m.isEmpty() && !o.has(f.name)) return
         if (m.isEmpty()) o.remove(f.name) else o.put(f.name, JSONArray(m.sorted()))
         writeMarks(ctx, o)
-        version++
     }
+
+    fun setMarks(ctx: Context, f: File, m: List<Long>) { putMarks(ctx, f, m); version++ }
 
     /** All recordings, newest first (reads lengths: call off the main thread). */
     fun list(ctx: Context): List<Rec> {
         val o = readMarks(ctx)
-        val files = dir(ctx).listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("m4a", "mp3", "aac", "ogg", "wav", "3gp", "amr", "opus") && it != current && it != discarded }
+        val files = dir(ctx).listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("m4a", "mp3", "aac", "ogg", "wav", "3gp", "amr", "opus") && !it.name.startsWith(".") }
             ?: emptyList()
         return files.sortedByDescending { it.lastModified() }.map { f ->
             Rec(f, VoiceMemo.durationMs(f.absolutePath), o.optJSONArray(f.name)?.let { a -> (0 until a.length()).map { a.optLong(it) } } ?: emptyList())
@@ -260,7 +302,7 @@ class RecorderService : Service() {
         if (Build.VERSION.SDK_INT >= 30) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(ID, n)
         when (intent?.action) {
             "toggle" -> if (Recordings.paused) Recordings.resume(this) else Recordings.pause(this)
-            "mark" -> { Recordings.mark(); com.multiapp.ui.toast(this, "Marke gesetzt") }
+            "mark" -> { Recordings.mark(this); com.multiapp.ui.toast(this, "Marke gesetzt") }
             "stop" -> {
                 val f = Recordings.stop(this)
                 com.multiapp.ui.toast(this, if (f != null) "Aufnahme gespeichert" else "Nichts aufgenommen")

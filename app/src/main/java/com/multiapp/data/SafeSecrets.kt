@@ -45,6 +45,12 @@ object SafeSecrets {
     val binLogins = mutableStateListOf<Pair<Login, Long>>()
     val binCodes = mutableStateListOf<Pair<Code, Long>>()
 
+    /** the list couldn't be read completely when the Tresor was opened */
+    @Volatile var problem = false
+        private set
+    /** nothing may be written, because the unreadable file could not be put aside */
+    @Volatile private var blocked = false
+
     private fun file(ctx: Context) = File(Safe.dir(ctx), FILE)
 
     /** Reads the list after the Tresor was opened (background thread). */
@@ -53,8 +59,9 @@ object SafeSecrets {
         val l = mutableListOf<Login>(); val c = mutableListOf<Code>()
         val bl = mutableListOf<Pair<Login, Long>>(); val bc = mutableListOf<Pair<Code, Long>>()
         val keepFrom = System.currentTimeMillis() - Safe.BIN_DAYS * 86_400_000L
+        problem = false
+        val f = file(ctx)
         runCatching {
-            val f = file(ctx)
             if (f.isFile) {
                 val o = JSONObject(String(ChunkCrypt.decryptBytes(k, f)))
                 o.optJSONArray("l")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let {
@@ -73,6 +80,17 @@ object SafeSecrets {
                     if (g >= keepFrom) bc += codeOf(it) to g
                 } }
             }
+        }.onFailure {
+            // the file stays aside as it is; without that copy nothing is written over it
+            problem = true
+            val aside = File(f.parentFile, "secrets-beschaedigt-${System.currentTimeMillis()}.keep")
+            val kept = f.parentFile?.listFiles()?.any { x -> x.name.startsWith("secrets-beschaedigt-") && x.length() == f.length() } == true ||
+                runCatching { SafeFile.copy(f, aside); aside.length() == f.length() }.getOrDefault(false)
+            blocked = !kept
+            Handler(Looper.getMainLooper()).post {
+                com.multiapp.ui.toast(ctx, if (kept) "Die Zugangsdaten sind beschädigt und nur zum Teil lesbar. Eine Kopie der Datei wurde aufgehoben."
+                    else "Die Zugangsdaten konnten nicht gelesen werden. Änderungen werden nicht gespeichert, damit nichts verloren geht.")
+            }
         }
         // state lists are changed on the main thread
         Handler(Looper.getMainLooper()).post {
@@ -83,10 +101,16 @@ object SafeSecrets {
         }
     }
 
-    fun clear() { logins.clear(); codes.clear(); binLogins.clear(); binCodes.clear() }
+    fun clear() { problem = false; blocked = false; logins.clear(); codes.clear(); binLogins.clear(); binCodes.clear() }
+
+    /** Saves and says so when it didn't work (storage full). */
+    private fun store(ctx: Context) {
+        runCatching { if (blocked) error("blockiert"); save(ctx) }
+            .onFailure { com.multiapp.ui.toast(ctx, "Nicht gespeichert: ${if (blocked) "Die Datei mit den Zugangsdaten ist nicht lesbar" else ErrorText.of(it)}") }
+    }
 
     private fun save(ctx: Context) {
-        val k = Safe.key() ?: return
+        val k = Safe.key() ?: error("Der Tresor ist zu")
         val o = JSONObject()
             .put("l", JSONArray(logins.map { JSONObject().put("id", it.id).put("s", it.site).put("u", it.user).put("p", it.pw).put("w", it.url).put("n", it.note).put("c", it.changed) }))
             .put("c", JSONArray(codes.map { codeJson(it) }))
@@ -102,14 +126,14 @@ object SafeSecrets {
         val i = logins.indexOfFirst { it.id == l.id }
         val v = l.copy(id = if (l.id == 0L) newId() else l.id, changed = System.currentTimeMillis())
         if (i >= 0) logins[i] = v else logins.add(v)
-        runCatching { save(ctx) }
+        store(ctx)
     }
 
     fun putCode(ctx: Context, c: Code) {
         val i = codes.indexOfFirst { it.id == c.id }
         val v = if (c.id == 0L) c.copy(id = newId()) else c
         if (i >= 0) codes[i] = v else codes.add(v)
-        runCatching { save(ctx) }
+        store(ctx)
     }
 
     /**
@@ -124,7 +148,7 @@ object SafeSecrets {
             val c = Code(newId() + n, a.issuer, a.account, sec, a.digits, 30, a.algo, hotp = a.hotp, counter = a.counter)
             codes.add(c); n++
         }
-        if (n > 0) runCatching { save(ctx) }
+        if (n > 0) store(ctx)
         return n
     }
 
@@ -132,7 +156,7 @@ object SafeSecrets {
     fun nextCounter(ctx: Context, c: Code): Code {
         val v = c.copy(counter = c.counter + 1)
         val i = codes.indexOfFirst { it.id == c.id }
-        if (i >= 0) { codes[i] = v; runCatching { save(ctx) } }
+        if (i >= 0) { codes[i] = v; store(ctx) }
         return v
     }
 
@@ -143,7 +167,7 @@ object SafeSecrets {
         binCodes.addAll(codes.filter { it.id in codeIds }.map { it to now })
         logins.removeAll { it.id in loginIds }
         codes.removeAll { it.id in codeIds }
-        runCatching { save(ctx) }
+        store(ctx)
     }
 
     fun restore(ctx: Context, loginIds: Set<Long>, codeIds: Set<Long>) {
@@ -151,14 +175,14 @@ object SafeSecrets {
         binCodes.filter { it.first.id in codeIds }.forEach { (c, _) -> if (codes.none { it.id == c.id }) codes.add(c) }
         binLogins.removeAll { it.first.id in loginIds }
         binCodes.removeAll { it.first.id in codeIds }
-        runCatching { save(ctx) }
+        store(ctx)
     }
 
     /** Deletes from „Gelöscht“ for good. */
     fun purge(ctx: Context, loginIds: Set<Long>, codeIds: Set<Long>) {
         binLogins.removeAll { it.first.id in loginIds }
         binCodes.removeAll { it.first.id in codeIds }
-        runCatching { save(ctx) }
+        store(ctx)
     }
 
     // ------------------------------------------------------------------ password generator

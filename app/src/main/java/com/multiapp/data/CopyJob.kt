@@ -133,7 +133,7 @@ object CopyJob {
             queued = queue.size
             if (next != null) { runJob(app, next.files, next.dir, next.move, next.decide); return@launch }
             paused = false; current = ""
-            Store.app.let { a -> a.stopService(Intent(a, CopyService::class.java)) }
+            // CopyService ends itself; stopping it here could come before it has shown its notification (Android ends the app then)
         }
     }
 
