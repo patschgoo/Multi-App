@@ -441,7 +441,7 @@ Your tasks, notes, events and settings in one file, by hand or automatically.
   | Any.do and others | any CSV with a title column | title, list, due, done, note, priority |
   | Notion, Obsidian | Markdown ZIP or folder | one note per page, folders, `- [ ]` checklists |
 
-  Microsoft To Do has no export file (share a list as text into "Aus Text importieren"), and Samsung Notes only shares PDF or text.
+  Microsoft To Do has no export file: open a list › ⋮ › "Kopie senden" › Multi-App (tasks, steps, stars, due dates and done come along), and Samsung Notes only shares PDF or text.
 - **Daily safety copies:** the app keeps the last 7 days on the phone (Einstellungen › Sicherung › Frühere Stände). If the data file is ever damaged, the app offers the last good state at start instead of starting empty. Side files (library, positions, playlists and so on) are saved safely too; a damaged one loads its last good state and is kept aside, never overwritten empty.
 - **No Google cloud backup:** app data stays out of Android's Google backup; a direct phone-to-phone transfer still takes it along.
 - **Backup jobs** for app data and chosen folders. Targets:

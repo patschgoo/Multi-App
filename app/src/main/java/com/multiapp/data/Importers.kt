@@ -81,7 +81,7 @@ object Importers {
         return docs.size
     }
 
-    private val CHECK = Regex("""^\s*(?:[-*•]\s*)?(\[( |x|X)]|☐|☑|✓|✔)\s*(.*)$""")
+    private val CHECK = Regex("""^\s*(?:[-*•]\s*)?(\[( |x|X)]|☐|❏|❑|☑|✓|✔)\s*(.*)$""")
 
     /** "[x] Milch" → ("Milch", true); null if the line has no checkbox. */
     fun checkLine(line: String): Pair<String, Boolean>? {
@@ -99,6 +99,19 @@ object Importers {
         val line = raw.trim()
         if (line.isEmpty()) return@mapNotNull null
         checkLine(line)?.takeIf { it.first.isNotEmpty() } ?: line.replace(BULLET, "").trim().takeIf { it.isNotEmpty() }?.let { it to false }
+    }
+
+    /** A list copied from Microsoft To Do: steps, stars, days and done come along; tasks of a „Mein Tag“ copy go into their own lists. Main thread. */
+    fun addToDo(copy: ToDoText.Copy, list: String): Int {
+        val now = System.currentTimeMillis()
+        copy.items.forEachIndexed { i, t ->
+            val l = t.list ?: list
+            Store.tasks.add(Task(id = System.nanoTime() + i, title = t.title, list = l, important = t.important, due = t.due?.toEpochDay(), steps = t.steps,
+                done = t.done, doneAt = if (t.done) now else null, created = now + i))
+            if (l != Task.DEFAULT_LIST && l !in Store.taskLists) Store.taskLists.add(l)
+        }
+        Store.save()
+        return copy.items.size
     }
 
     /** Must run on the main thread. */

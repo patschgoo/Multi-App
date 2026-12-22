@@ -39,6 +39,8 @@ object Opened {
         save()
     }
 
+    fun moved(ctx: Context, m: PathMap) { load(ctx); val n = m.keys(all); if (n != all) { all = n; save() } }
+
     /** The most recently opened of [files], newest first. */
     fun recentOf(files: List<File>, limit: Int = 12): List<File> {
         val m = all

@@ -211,13 +211,7 @@ object Gallery {
         if (!dir.renameTo(to)) return "Umbenennen ging nicht (Zugriff auf alle Dateien nötig?)"
         val fresh = old.map { to.absolutePath + "/" + it.substringAfterLast('/') }
         android.media.MediaScannerConnection.scanFile(ctx, (old + fresh).toTypedArray(), null, null)
-        val p = Store.prefs
-        val pre = dir.absolutePath + "/"
-        Store.prefs = p.copy(
-            galFav = p.galFav.map { if (it.startsWith(pre)) to.absolutePath + "/" + it.removePrefix(pre) else it }.toSet(),
-            galHidden = p.galHidden.map { if (it == dir.absolutePath) to.absolutePath else it }.toSet(),
-        )
-        Store.save()
+        Moved.apply(ctx, listOf(dir to to))
         version++
         return null
     }
@@ -304,24 +298,32 @@ object Gallery {
     /** Folder for a new album: Pictures/<name>/ (relative path as MediaStore writes it). */
     fun newAlbumPath(name: String): String = Environment.DIRECTORY_PICTURES + "/" + SafeName.of(name.trim(), "Album") + "/"
 
+    private fun pathOf(ctx: Context, uri: android.net.Uri): String? = runCatching {
+        @Suppress("DEPRECATION")
+        ctx.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()
+
     /** Moves into [relPath] (e.g. "Pictures/Urlaub/"). With file access directly, else with MediaStore's write request. */
     fun move(ctx: Context, items: List<Media>, relPath: String): Result {
         if (items.isEmpty()) return Result.Done(0)
         fun doMove(): Result.Done {
             var ok = 0
             val scan = ArrayList<String>()
-            val fav = Store.prefs.galFav.toMutableSet()
+            val went = ArrayList<Pair<File, File>>()
             items.forEach { m ->
                 val done = if (FileOps.hasAccess() && Build.VERSION.SDK_INT < 30) {
                     val dest = free(File(volumeRoot(m.path), relPath), m.name)
                     dest.parentFile?.mkdirs()
-                    File(m.path).renameTo(dest).also { if (it) { scan += m.path; scan += dest.path; if (fav.remove(m.path)) fav += dest.path } }
+                    File(m.path).renameTo(dest).also { if (it) { scan += m.path; scan += dest.path; went += File(m.path) to dest } }
                 } else runCatching {
                     ctx.contentResolver.update(m.uri, ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, relPath) }, null, null) > 0
-                }.getOrDefault(false).also { if (it && fav.remove(m.path)) fav += File(File(volumeRoot(m.path), relPath), m.name).path }
+                }.getOrDefault(false).also { ok2 ->
+                    // Android may give it another name when this one is taken: ask where it is now
+                    if (ok2) went += File(m.path) to File(pathOf(ctx, m.uri) ?: File(File(volumeRoot(m.path), relPath), m.name).path)
+                }
                 if (done) ok++
             }
-            if (fav != Store.prefs.galFav) { Store.prefs = Store.prefs.copy(galFav = fav); Store.save() }
+            Moved.apply(ctx, went)
             changed(ctx, scan)
             return Result.Done(ok, items.size - ok)
         }

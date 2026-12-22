@@ -117,7 +117,9 @@ object CopyJob {
                     dest = ArchiveOps.uniqueFile(dir, f.name)
                 }
                 current = f.name
+                went.clear()
                 val ok = transfer(app, f, dest, move, rule, ::tick)
+                if (went.isNotEmpty()) Moved.apply(app, went.toList())
                 if (ok) done++ else failed++
             }
             val wasCancelled = cancel
@@ -142,6 +144,9 @@ object CopyJob {
     /** Cancels the running job and every waiting one. */
     fun cancelAll() { queue.clear(); queued = 0; cancel() }
 
+    /** What the running job really moved, for [Moved] (only used by the job's own thread). */
+    private val went = ArrayList<Pair<File, File>>()
+
     /** Hidden name next to [dest] that a copy is written to first; only a finished copy gets the real name. */
     private fun partFile(dest: File) = File(dest.parentFile, ".${dest.name}.multiapp-part")
 
@@ -153,10 +158,10 @@ object CopyJob {
     private fun transfer(app: Context, src: File, dest: File, move: Boolean, rule: Conflict, tick: (Long) -> Unit): Boolean {
         if (cancel) return false
         if (!dest.exists()) {
-            if (move && src.renameTo(dest)) { tick(FileOps.folderSize(dest)); return true }
+            if (move && src.renameTo(dest)) { went += src to dest; tick(FileOps.folderSize(dest)); return true }
             val part = partFile(dest)
             part.deleteRecursively()
-            if (copyTree(src, part, tick) && part.renameTo(dest)) return !move || src.deleteRecursively()
+            if (copyTree(src, part, tick) && part.renameTo(dest)) { if (move) went += src to dest; return !move || src.deleteRecursively() }
             // the original is untouched here (only copied), so the half copy can go
             part.deleteRecursively()
             return false
@@ -194,6 +199,7 @@ object CopyJob {
             else if (!renamed) part.delete()
             return false
         }
+        if (move) went += src to dest
         if (move && !renamed) src.delete()
         return true
     }

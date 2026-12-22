@@ -121,6 +121,15 @@ object Library {
         series = build(known)
     }
 
+    /** Files or folders got a new path ([Moved]): the series they were put into by hand stay. */
+    fun moved(ctx: Context, m: PathMap) {
+        load(ctx)
+        val u = user
+        val a = m.keys(u.assign).mapValues { (_, v) -> if (v.startsWith("x:")) "x:" + m(v.removePrefix("x:")) else v }
+        lastFiles = lastFiles?.map { f -> if (m.touches(f.absolutePath)) File(m(f.absolutePath)) else f }
+        if (a != u.assign) changeUser(ctx, u.copy(assign = a))
+    }
+
     fun changeUser(ctx: Context, u: User) {
         load(ctx)
         user = u

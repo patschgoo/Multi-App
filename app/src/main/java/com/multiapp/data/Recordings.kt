@@ -249,6 +249,7 @@ object Recordings {
         val o = readMarks(ctx)
         o.optJSONArray(f.name)?.let { o.remove(f.name); o.put(to.name, it) }
         writeMarks(ctx, o)
+        Moved.apply(ctx, listOf(f to to))
         runCatching { android.media.MediaScannerConnection.scanFile(ctx.applicationContext, arrayOf(f.absolutePath, to.absolutePath), null, null) }
         version++
         return true

@@ -464,7 +464,7 @@ fun TasksScreen(nav: Nav) {
                     }
                 }
             }
-            LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 item {
                     val hOpen = com.multiapp.data.Habits.openToday()
                     FilterChip(habits, { filter = F_HABITS }, label = { Text(if (hOpen > 0) "$F_HABITS · $hOpen" else F_HABITS) },
@@ -736,18 +736,6 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
     val ctx = LocalContext.current
     val right = Store.prefs.taskSwipeRight
     val left = Store.prefs.taskSwipeLeft
-    // the state is kept between recompositions, so the swipe reads the task and settings as they are now
-    val now = androidx.compose.runtime.rememberUpdatedState(Triple(t, right, left))
-    // the row snaps back after a swipe; the action runs when the swipe is past the threshold
-    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-        val (task, r, l) = now.value
-        when (v) {
-            androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd -> swipeDo(ctx, r, task)
-            androidx.compose.material3.SwipeToDismissBoxValue.EndToStart -> swipeDo(ctx, l, task)
-            else -> {}
-        }
-        false
-    })
     // ticked: the title strikes through first (200 ms), then the task moves to "Erledigt"
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var ticking by remember(t.id) { mutableStateOf(false) }
@@ -767,20 +755,20 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
     val spoken = listOfNotNull(t.plainTitle, if (t.done) "erledigt" else "nicht erledigt", if (t.important) "wichtig" else null,
         PRIO_NAMES.getOrNull(t.prio)?.takeIf { t.prio > 0 }?.let { "Priorität $it" }, t.tags.takeIf { it.isNotEmpty() }?.joinToString(" ") { "@$it" }, due,
         t.reminder?.let { "Erinnerung ${millisToTime(it).de()}" }, if (filter != t.list) "Liste ${t.list}" else null).joinToString(", ")
-    androidx.compose.material3.SwipeToDismissBox(
-        state = state,
-        enableDismissFromStartToEnd = !selecting && right != "none",
-        enableDismissFromEndToStart = !selecting && left != "none",
+    com.multiapp.ui.SwipeRow(
+        toRight = !selecting && right != "none", toLeft = !selecting && left != "none",
+        onSwipe = { r -> swipeDo(ctx, if (r) right else left, t) },
         modifier = modifier.thingOuter(),
-        backgroundContent = {
-            val toRight = state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd
+        behind = { toRight, armed ->
             val a = if (toRight) right else left
-            if (state.dismissDirection != androidx.compose.material3.SwipeToDismissBoxValue.Settled) Row(
-                Modifier.fillMaxSize().clip(thingShape()).background(swipeStatus(a).bg()).padding(horizontal = 20.dp),
+            // grey until the finger is far enough, then in the colour of the action
+            val on = if (armed) swipeStatus(a).on() else MaterialTheme.colorScheme.onSurfaceVariant
+            Row(
+                Modifier.fillMaxSize().clip(thingShape()).background(if (armed) swipeStatus(a).bg() else MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 20.dp),
                 horizontalArrangement = if (toRight) Arrangement.Start else Arrangement.End, verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(swipeIcon(a), null, tint = swipeStatus(a).on())
-                Text(SWIPE_ACTIONS.firstOrNull { it.first == a }?.second.orEmpty(), color = swipeStatus(a).on(), fontWeight = FontWeight.Medium,
+                Icon(swipeIcon(a), null, tint = on)
+                Text(SWIPE_ACTIONS.firstOrNull { it.first == a }?.second.orEmpty(), color = on, fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(start = 8.dp))
             }
         },

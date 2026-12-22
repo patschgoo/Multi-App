@@ -112,30 +112,46 @@ fun IcsImportDialog(events: List<IcsEvent>, onOfflineImported: () -> Unit = {}, 
 fun TaskImportDialog(initial: String, defaultList: String, dates: Boolean = false, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     val ctx = LocalContext.current
     var text by remember { mutableStateOf(initial) }
-    var list by remember { mutableStateOf(defaultList) }
-    val items = Importers.parseTasks(text)
+    // copied from Microsoft To Do: tasks with their steps, stars and days
+    val todo = remember(text) { com.multiapp.data.ToDoText.parse(text) }
+    // its list name becomes the list, when it is not one of the ready-made ones („Mein Tag“ …)
+    val named = todo?.name?.takeIf { n -> n.length <= 40 && todo.items.all { it.list == null } && n !in listOf("Mein Tag", "Wichtig", "Geplant", "Alle", "Erledigt", "My Day", "Important", "Planned", "All", "Completed", "Tasks") }
+    var list by remember { mutableStateOf(if (defaultList == Task.DEFAULT_LIST) named ?: defaultList else defaultList) }
+    val old = remember(todo, list) { todo?.let { com.multiapp.data.ToDoText.leftovers(Store.tasks.toList(), it) }.orEmpty() }
+    var tidy by remember { mutableStateOf(true) }
+    val items = if (todo != null) todo.items.map { it.title to it.done } else Importers.parseTasks(text)
     // from a note or a photo (picked together 2A): „morgen“, „am 3.2.“ in a line become its due date
     val dated = if (dates) remember(text, list) { com.multiapp.data.Convert.tasksFromLines(text, list) } else emptyList()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (dates) "Als Aufgaben" else "Aufgaben importieren") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (dates) "Eine Aufgabe pro Zeile. Ein Datum in der Zeile („morgen“, „am 3.2.“) wird das Fälligkeitsdatum." + dated.count { it.due != null }.let { n -> if (n > 0) " Mit Datum: $n." else "" }
-                    else "Eine Aufgabe pro Zeile. Aufzählungszeichen werden entfernt, „[x]“ zählt als erledigt. In Microsoft To Do: Liste öffnen › Teilen › als Text kopieren.",
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (todo != null) "Aus Microsoft To Do erkannt: " + listOfNotNull(anz(todo.items.size, "Aufgabe"),
+                        todo.items.sumOf { it.steps.size }.takeIf { it > 0 }?.let { if (it == 1) "1 Schritt" else "$it Schritte" },
+                        todo.items.count { it.important }.takeIf { it > 0 }?.let { "$it wichtig" }, todo.items.count { it.due != null }.takeIf { it > 0 }?.let { "$it mit Datum" }).joinToString(", ") + "."
+                    else if (dates) "Eine Aufgabe pro Zeile. Ein Datum in der Zeile („morgen“, „am 3.2.“) wird das Fälligkeitsdatum." + dated.count { it.due != null }.let { n -> if (n > 0) " Mit Datum: $n." else "" }
+                    else "Eine Aufgabe pro Zeile. Aufzählungszeichen werden entfernt, „[x]“ zählt als erledigt. In Microsoft To Do: Liste öffnen › ⋮ › „Kopie senden“ › Multi-App; Schritte, Sterne und Fälligkeit kommen mit.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 260.dp), placeholder = { Text("Milch kaufen\nZahnarzt anrufen\n…") })
                 Text("In Liste", style = MaterialTheme.typography.titleSmall)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (listOf(Task.DEFAULT_LIST) + Store.taskLists).forEach { l ->
+                    (listOf(Task.DEFAULT_LIST) + Store.taskLists + listOfNotNull(named)).distinct().forEach { l ->
                         FilterChip(list == l, { list = l }, label = { Text(l) })
                     }
+                }
+                if (old.isNotEmpty()) Row(Modifier.fillMaxWidth().selectable(tidy) { tidy = !tidy }, verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(tidy, { tidy = it })
+                    Text((if (old.size == 1) "Die Aufgabe" else "Die ${old.size} Aufgaben") + " vom früheren Import dieser Liste (mit ❏ im Namen) in den Papierkorb legen", style = MaterialTheme.typography.bodyMedium)
                 }
             }
         },
         confirmButton = {
             TextButton(enabled = items.isNotEmpty(), onClick = {
-                val n = if (dates) {
+                val n = if (todo != null) {
+                    if (tidy) old.forEach { Store.deleteTask(it.id) }
+                    Importers.addToDo(todo, list)
+                } else if (dates) {
                     dated.forEach { Store.tasks.add(it) }
                     if (list != Task.DEFAULT_LIST && list !in Store.taskLists) Store.taskLists.add(list)
                     Store.save(); dated.size
@@ -154,7 +170,7 @@ internal val FOREIGN_HOWTO = listOf(
     "Google Tasks" to "takeout.google.com › nur „Tasks“ auswählen › Export. Die ZIP-Datei (oder Tasks.json daraus) hier wählen. Listen, Unteraufgaben, Fälligkeit und Erledigt kommen mit.",
     "Google Keep" to "takeout.google.com › nur „Notizen“ (Keep) › Export. Die ZIP-Datei hier wählen. Labels werden Ordner, Farben und Anheften bleiben; Bilder nicht.",
     "Google Kalender" to "takeout.google.com › „Kalender“ › Export. Die ZIP-Datei hier wählen, danach den Ziel-Kalender aussuchen.",
-    "Microsoft To Do" to "To Do hat keine Export-Datei. Liste öffnen › Teilen › als Text, und hier unter Aufgaben › „Aus Text importieren“ einfügen. Oder über Outlook als CSV exportieren und die CSV hier wählen.",
+    "Microsoft To Do" to "To Do hat keine Export-Datei. Liste öffnen › ⋮ › „Kopie senden“ › Multi-App „Als Aufgaben“. Aufgaben, Schritte, Sterne, Fälligkeit und Erledigt kommen mit; je Liste einmal. Oder über Outlook als CSV exportieren und die CSV hier wählen.",
     "Evernote" to "Evernote am Computer › Notizbuch › „Notizbuch exportieren“ als .enex. Das Notizbuch wird ein Ordner, Checkboxen bleiben.",
     "ColorNote" to "ColorNote › Einstellungen › Sichern › „Notizen auf Gerät sichern“. Die Sicherungsdatei hier wählen; ohne eigenes Passwort ist es 0000.",
     "Todoist" to "Todoist im Browser › Projekt › … › „Als Vorlage exportieren“ › CSV. Jedes Projekt wird eine Liste.",

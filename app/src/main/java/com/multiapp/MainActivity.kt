@@ -4,7 +4,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import com.multiapp.ui.clearSwipes
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
@@ -137,6 +137,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 runCatching { com.multiapp.data.Library.load(ctx) }
                 runCatching { com.multiapp.data.FileOps.purgeTrash(ctx) }
                 runCatching { com.multiapp.data.Recordings.rescue(ctx) }
+                // files with a reading place, playlist or link that got a new name in another app
+                runCatching { com.multiapp.data.Moved.look(ctx) }
                 // decrypted Tresor copies and tool work files never outlive an app start
                 if (fresh) runCatching { com.multiapp.data.ToolFiles.clearWork(ctx); com.multiapp.data.Safe.openDir(ctx).listFiles()?.forEach { it.delete() } }
             }.apply { priority = Thread.MIN_PRIORITY }.start()
@@ -176,7 +178,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     androidx.compose.runtime.LaunchedEffect(see, darkWin, Store.settings.black) { applyWallpaper(see) }
                     val anim = com.multiapp.data.Store.look.anim
                     val density = androidx.compose.ui.platform.LocalDensity.current
-                    var drag by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
                     val swipe = com.multiapp.data.Store.look.swipeModules && n.current != null
                     // The setup replaces the app instead of covering it, so "Durchsichtig" shows only the wallpaper behind it
                     val setupOn = com.multiapp.data.Setup.show && !AppLock.blocks(notes = false)
@@ -185,7 +186,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     if (!setupOn && !appLocked) {
                     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(if (!swipe) Modifier else Modifier.pointerInput(n.current) {
                         // Swipe left/right to the next/previous area in the start page order
-                        detectHorizontalDragGestures(onDragStart = { drag = 0f }, onDragEnd = {
+                        clearSwipes { drag ->
                             val limit = with(density) { 120.dp.toPx() }
                             if (kotlin.math.abs(drag) > limit) {
                                 val s = com.multiapp.data.Store.settings
@@ -193,7 +194,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                                 val i = order.indexOf(n.current)
                                 if (i >= 0) order.getOrNull(if (drag < 0) i + 1 else i - 1)?.let { n.open(it) }
                             }
-                        }) { _, d -> drag += d }
+                        }
                     })) {
                     val peek = shownP > 0.001f && n.current != null
                     // the start page behind the shrinking area (not with "Durchsichtig": it would shine through)
@@ -243,6 +244,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     // „In den Papierkorb gelegt · Rückgängig“, the same in every area
                     if (!lockShown) com.multiapp.ui.UndoHost()
                     com.multiapp.screens.ByUseAsk.Host()
+                    if (!lockShown) com.multiapp.screens.MovedAsk()
                     // Kürzen and Als GIF, over every screen
                     if (!lockShown) com.multiapp.screens.VideoStudioHost()
                     // own QR scanner (camera inside Multi-App), over every screen

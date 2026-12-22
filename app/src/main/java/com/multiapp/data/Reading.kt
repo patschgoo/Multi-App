@@ -180,6 +180,21 @@ object Reading {
 
     fun removeHighlight(f: File, id: Long) = update(f, "book") { st -> st.copy(highlights = st.highlights.filter { it.id != id }) }
 
+    /** Files or folders got a new path ([Moved]): place, bookmarks, markings and the comic mode of a series go along. */
+    @Synchronized
+    fun moved(m: PathMap) {
+        ensure()
+        if (states.keys.none { m.touches(it) } && series.keys.none { m.touches(it) }) return
+        val s = m.keys(states).mapValues { (k, v) -> if (v.path != k) v.copy(path = k) else v }
+        states.clear(); states.putAll(s)
+        val r = m.keys(series); series.clear(); series.putAll(r)
+        changed()
+    }
+
+    /** Files with something worth keeping: begun, or with bookmarks or markings. */
+    @Synchronized
+    fun keptPaths(): List<String> { ensure(); return states.values.filter { it.pos > 0 || it.frac > 0f || it.marks.isNotEmpty() || it.highlights.isNotEmpty() }.map { it.path } }
+
     @Synchronized
     fun forget(f: File) { ensure(); states.remove(key(f)); changed() }
 

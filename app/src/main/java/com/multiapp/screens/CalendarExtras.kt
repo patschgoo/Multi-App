@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import com.multiapp.ui.clearSwipes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -90,12 +90,7 @@ fun Modifier.swipeSteps(onStep: (Long) -> Unit): Modifier = composed {
     val cb by rememberUpdatedState(onStep)
     val limit = with(LocalDensity.current) { 72.dp.toPx() }
     pointerInput(Unit) {
-        var total = 0f
-        detectHorizontalDragGestures(
-            onDragStart = { total = 0f },
-            onDragEnd = { if (abs(total) > limit) cb(if (total < 0) 1L else -1L); total = 0f },
-            onDragCancel = { total = 0f },
-        ) { ch, d -> total += d; ch.consume() }
+        clearSwipes { total -> if (abs(total) > limit) cb(if (total < 0) 1L else -1L) }
     }
 }
 

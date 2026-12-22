@@ -183,7 +183,7 @@ object Tidy {
         }
         if (moved.isNotEmpty()) {
             runCatching { android.media.MediaScannerConnection.scanFile(ctx, moved.flatMap { listOf(it.first.absolutePath, it.second.absolutePath) }.toTypedArray(), null, null) }
-            android.os.Handler(android.os.Looper.getMainLooper()).post { moved.forEach { (a, b) -> runCatching { Links.moved(ctx, a, b) } } }
+            Moved.apply(ctx, moved)
         }
         synchronized(this) {
             val s = stats

@@ -275,7 +275,7 @@ object AudioLib {
 
     // ------------------------------------------------------------------ playback bookkeeping (called by the player)
 
-    fun savePosition(f: File, ms: Long) = changeQuiet { u -> u.copy(pos = u.pos + (f.absolutePath to ms)) }
+    fun savePosition(f: File, ms: Long) = changeQuiet { u -> u.copy(pos = u.pos + (f.absolutePath to ms), done = u.done - f.absolutePath) }
     fun finished(f: File) = changeQuiet { u -> u.copy(pos = u.pos - f.absolutePath, done = u.done + f.absolutePath) }
     fun played(f: File) = changeQuiet { u ->
         u.copy(plays = u.plays + (f.absolutePath to ((u.plays[f.absolutePath] ?: 0) + 1)), last = u.last + (f.absolutePath to System.currentTimeMillis()))
@@ -442,27 +442,24 @@ object AudioLib {
 
     /** Renames and tells the media index; keeps positions, favourites and playlists pointing at the new names. */
     fun rename(ctx: Context, plan: List<Pair<File, File>>): Int {
-        var ok = 0
-        val moved = HashMap<String, String>()
-        plan.forEach { (a, b) -> if (a.renameTo(b)) { ok++; moved[a.absolutePath] = b.absolutePath } }
+        val moved = plan.filter { (a, b) -> a.renameTo(b) }
         if (moved.isEmpty()) return 0
-        renamed(ctx, moved)
-        android.media.MediaScannerConnection.scanFile(ctx, (moved.keys + moved.values).toTypedArray(), null, null)
-        return ok
+        Moved.apply(ctx, moved)
+        android.media.MediaScannerConnection.scanFile(ctx, moved.flatMap { listOf(it.first.path, it.second.path) }.toTypedArray(), null, null)
+        return moved.size
     }
 
     /**
-     * Files were renamed somewhere in the app (old path → new path): positions, favourites, playlists and the
-     * track list follow, so Musik shows the new names at once.
+     * Files or folders got a new path ([Moved]): positions, bookmarks, favourites, playlists and the track list
+     * follow, so Musik shows the new names at once.
      */
-    fun renamed(ctx: Context, moved: Map<String, String>) {
-        if (moved.isEmpty()) return
-        fun m(p: String) = moved[p] ?: p
-        val touches = tracks.any { it.path in moved } || user.let { u -> moved.keys.any { it in u.pos || it in u.done || it in u.fav || it in u.plays || u.playlists.any { p -> it in p.paths } } }
-        if (touches) change(ctx) { u ->
-            u.copy(pos = u.pos.mapKeys { m(it.key) }, done = u.done.map(::m).toSet(), plays = u.plays.mapKeys { m(it.key) },
-                last = u.last.mapKeys { m(it.key) }, fav = u.fav.map(::m).toSet(), playlists = u.playlists.map { p -> p.copy(paths = p.paths.map(::m)) })
-        }
-        tracks = tracks.map { t -> moved[t.path]?.let { t.copy(file = File(it)) } ?: t }
+    fun moved(ctx: Context, m: PathMap) {
+        load(ctx)
+        val u = user
+        val n = u.copy(pos = m.keys(u.pos), done = m.set(u.done), plays = m.keys(u.plays), last = m.keys(u.last), fav = m.set(u.fav),
+            playlists = u.playlists.map { p -> p.copy(paths = p.paths.map { m(it) }) }, folderKind = m.keys(u.folderKind),
+            covers = u.covers.mapValues { m(it.value) }, marks = m.keys(u.marks))
+        if (n != u) change(ctx) { n }
+        if (tracks.any { m.touches(it.path) }) tracks = tracks.map { t -> if (m.touches(t.path)) t.copy(file = File(m(t.path))) else t }
     }
 }

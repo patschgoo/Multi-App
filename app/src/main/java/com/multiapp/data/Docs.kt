@@ -92,6 +92,14 @@ object Docs {
         u.copy(recent = r)
     }
 
+    /** Files or folders got a new path ([Moved]). */
+    fun moved(ctx: Context, m: PathMap) {
+        load(ctx)
+        val u = user
+        val n = u.copy(recent = m.keys(u.recent), fav = m.set(u.fav), tags = m.keys(u.tags), notSensitive = m.set(u.notSensitive), markedSensitive = m.set(u.markedSensitive))
+        if (n != u) change(ctx) { n }
+    }
+
     fun toggleFav(ctx: Context, f: File) = change(ctx) { u -> if (f.absolutePath in u.fav) u.copy(fav = u.fav - f.absolutePath) else u.copy(fav = u.fav + f.absolutePath) }
 
     fun setTags(ctx: Context, f: File, tags: List<String>) = change(ctx) { u ->
