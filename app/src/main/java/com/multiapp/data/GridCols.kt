@@ -18,6 +18,12 @@ enum class GridArea(val key: String, val label: String, val min: Int, val max: I
     DOCS("docs", "Dokumente pro Reihe", 2, 5, cell = 104, pad = 28, gap = 10),
     SCANS("scans", "Seiten pro Reihe", 1, 4, fixed = 2),
     SAFE("safe", "Dateien pro Reihe", 2, 5, cell = 108, pad = 20, gap = 8),
+    SHOTS("shots", "Screenshots pro Reihe", 2, 6, fixed = 3),
+    PICKER("picker", "Fotos pro Reihe in „Fotos wählen“", 2, 6, cell = 104),
+    BIN("bin", "Dateien pro Reihe im Papierkorb", 2, 6, cell = 108, pad = 6, gap = 3),
+    APPS("apps", "Symbole pro Reihe", 3, 5, fixed = 4),
+    ARTISTS("artists", "Künstler pro Reihe", 2, 4, fixed = 3),
+    PLAYLISTS("playlists", "Playlists pro Reihe", 1, 3, fixed = 2),
 }
 
 /** How many tiles go in a row: the number chosen by hand, else as many as fit in the size for all grids. */

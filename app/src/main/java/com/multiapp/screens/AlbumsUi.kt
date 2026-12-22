@@ -317,4 +317,5 @@ fun PhotosViewSheet(months: MutableState<Boolean>, album: String?, canMonths: Bo
         PrefSwitch("Ganze Fotos", "Nichts wird zum Quadrat abgeschnitten: breite Fotos bleiben breit, hohe bleiben hoch", p.galWhole) { setPrefs(Store.prefs.copy(galWhole = it)) }
         if (canMonths) PrefSwitch("Ganze Monate", "Winzige Bilder, um schnell weit zurück zu springen. Ein Tipp geht zu diesem Foto. Kommt auch nach 6 pro Reihe, wenn du die Finger weiter zusammenziehst.",
             months.value) { months.value = it }
+        if (album == null && p.galVideoRow) ShelfRows(com.multiapp.data.ShelfArea.GALLERY, "Das neueste Video über die ganze Breite")
     }

@@ -500,10 +500,16 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     var layoutDlg by remember { mutableStateOf(false) }
     var gridSheet by remember { mutableStateOf(false) }
     var lookSheet by remember { mutableStateOf(false) }
-    if (gridSheet) ViewSheet({ gridSheet = false }, "Gilt für alle Ordner und Dateilisten. Im Raster ändern zwei Finger die Zahl auch direkt.") {
-        Label("Dateien zeigen als")
-        ChoiceRow(listOf("Liste", "Raster"), if (Store.settings.fileGrid) 1 else 0) { Store.settings = Store.settings.copy(fileGrid = it == 1); Store.save() }
-        if (Store.settings.fileGrid) GridNumberRow(com.multiapp.data.GridArea.FILES)
+    val sheetCat = (view as? FView.Cat)?.cat
+    if (gridSheet && sheetCat == Cat.SCREENSHOTS && ownView(Cat.SCREENSHOTS)) ShotViewSheet { gridSheet = false }
+    else if (gridSheet) ViewSheet({ gridSheet = false }, "Gilt für alle Ordner und Dateilisten. Zwei Finger ändern die Zahl im Raster und die Zeilenhöhe in der Liste auch direkt.") {
+        // Installierbar, Archive and Große Dateien are always lists
+        val choice = sheetCat == null || sheetCat != Cat.INSTALL && (!ownView(sheetCat) || sheetCat == Cat.NEW || sheetCat == Cat.DOWNLOADS)
+        if (choice) {
+            Label("Dateien zeigen als")
+            ChoiceRow(listOf("Liste", "Raster"), if (Store.settings.fileGrid) 1 else 0) { Store.settings = Store.settings.copy(fileGrid = it == 1); Store.save() }
+        }
+        if (choice && Store.settings.fileGrid) GridNumberRow(com.multiapp.data.GridArea.FILES) else RowSizeRow(com.multiapp.data.RowArea.FILES)
     }
     if (lookSheet) FilesLookSheet { lookSheet = false }
     LaunchedEffect(view) { if (view != FView.Home) arrange = false }
@@ -605,8 +611,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 }
                 // the own views (Installierbar, Archive, Screenshots …) have their own layout: no grid button there
                 val catV = (view as? FView.Cat)?.cat
-                if (catV == Cat.DOWNLOADS && find == null) IconButton(onClick = { enter(ArchiveOps.downloads, view) }) { Icon(Icons.Rounded.FolderOpen, "Als Ordner öffnen") }
-                if (view is FView.Dir || (catV != null && catV != Cat.INSTALL && !ownView(catV))) {
+                if (view is FView.Dir || (catV != null && catV != Cat.INSTALL && (!ownView(catV) || catV == Cat.NEW || catV == Cat.DOWNLOADS))) {
                     IconButton(onClick = { Store.settings = st.copy(fileGrid = !st.fileGrid); Store.save() }) {
                         Icon(if (st.fileGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (st.fileGrid) "Liste" else "Raster")
                     }
@@ -616,8 +621,9 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     IconButton(onClick = { catMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                     DropdownMenu(catMenu, { catMenu = false }) {
                         // the sort of plain category lists sits in this menu (at most 2 icons + ⋮, picked 3A)
+                        if (catV != null) com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { catMenu = false; gridSheet = true }
+                        if (catV == Cat.DOWNLOADS) com.multiapp.ui.MenuLine("Als Ordner öffnen", Icons.Rounded.FolderOpen) { catMenu = false; enter(ArchiveOps.downloads, view) }
                         if (catV != null && !ownView(catV)) {
-                            com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { catMenu = false; gridSheet = true }
                             val p = Store.prefs
                             listOf("Name", "Datum", "Größe", "Typ").forEachIndexed { i, l ->
                                 DropdownMenuItem(text = { Text("Sortieren: $l") }, trailingIcon = { if (p.catSort == i) Icon(Icons.Rounded.Check, null) },
@@ -877,8 +883,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     }
                     shownRef[0] = found(list)
                     val rl = found(list)
-                    FileList(rl, selected, showPath = true, onClick = { if (selected.isNotEmpty()) selected = selected.toggle(it) else openFile(it) },
-                        onLong = { selected = selected + it }, state = memList("recent"), drag = com.multiapp.ui.rememberDragSel(rl, selected) { selected = it })
+                    PinchRows(com.multiapp.data.RowArea.FILES, Modifier.fillMaxSize()) { FileList(rl, selected, showPath = true, onClick = { if (selected.isNotEmpty()) selected = selected.toggle(it) else openFile(it) },
+                        onLong = { selected = selected + it }, state = memList("recent"), drag = com.multiapp.ui.rememberDragSel(rl, selected) { selected = it }) }
                 }
                 FView.Net -> NetworkHome { remoteConf = it }
                 FView.Analysis -> StorageAnalysis(refresh, selected, onToggle = { f -> selected = if (f in selected) selected - f else selected + f },
@@ -933,7 +939,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         Modifier.padding(horizontal = 20.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
                     val drag = com.multiapp.ui.rememberDragSel(files, selected) { selected = it }
-                    Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
+                    PinchRows(com.multiapp.data.RowArea.FILES, Modifier.fillMaxSize().nestedScroll(hide.connection), on = deep != null || !st.fileGrid) {
                         val mk = v.memKey()
                         val trash = { f: File -> com.multiapp.ui.trashWithUndo(ctx, listOf(f)) { refresh++ } }
                         if (deep != null) FileList(files, selected, onClick = click, onLong = { selected = selected + it }, drag = drag, onTrash = trash,
@@ -1080,7 +1086,10 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
+                    // Neu and Downloads follow the choice between Liste and Raster too
+                    val days = own && (c == Cat.NEW || c == Cat.DOWNLOADS)
+                    val asGrid = Store.settings.fileGrid && (days || !own && c != Cat.INSTALL)
+                    PinchRows(com.multiapp.data.RowArea.FILES, Modifier.fillMaxSize().nestedScroll(hide.connection), on = !asGrid && !(own && c == Cat.SCREENSHOTS)) {
                     val long = { f: File -> selected = selected.toggle(f) }
                     val now = System.currentTimeMillis()
                     if (own) when (c) {
@@ -1103,7 +1112,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                             val p = Store.prefs
                             val old = remember(shown, p.shotOldDays) { shown.filter { it.lastModified() < now - p.shotOldDays * 86_400_000L } }
                             val q = find?.trim()?.takeIf { it.length >= 2 }
-                            ShotGrid(shown, icon = if (p.shotApps && p.shotIcon) { f -> appOf[f] } else null,
+                            ShotGrid(shown, icon = if (p.shotApps && p.shotIcon) { f -> appOf[f] } else null, app = { f -> appOf[f] },
                                 note = if (q != null) { f -> ShotIndex.snippet(f, q) } else null, selected = selected, onClick = click, onLong = long, top = {
                                 Column {
                                     head()
@@ -1117,15 +1126,15 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                             })
                         }
                         Cat.NEW -> DayList(shown, { dayBucket(it.lastModified(), "Diese Woche") }, selected, click, long,
-                            sub = { f -> "${fmtSize(f.length())} · ${f.parentFile?.name ?: ""}" }, head = head)
+                            sub = { f -> "${fmtSize(f.length())} · ${f.parentFile?.name ?: ""}" }, head = head, grid = asGrid)
                         Cat.DOWNLOADS -> {
                             val stale = shown.filter { f -> infos[f.absolutePath]?.status.let { it == ApkInfo.Status.SAME || it == ApkInfo.Status.OLDER } }
-                            DayList(shown, { dayBucket(it.lastModified(), "Älter") }, selected, click, long,
-                                sub = { f -> fmtSize(f.length()) + (f.parentFile?.takeIf { it != ArchiveOps.downloads }?.let { " · ${it.name}" } ?: "") }, head = head) {
-                                if (stale.isNotEmpty() && selected.isEmpty()) item(key = "clean") {
-                                    CleanCard("${stale.size} alte Installer", "schon installiert · ${fmtSize(stale.sumOf { it.length() })}", "Aufräumen") { selected = stale.toSet() }
-                                }
+                            val clean: @Composable () -> Unit = {
+                                CleanCard("${stale.size} alte Installer", "schon installiert · ${fmtSize(stale.sumOf { it.length() })}", "Aufräumen") { selected = stale.toSet() }
                             }
+                            DayList(shown, { dayBucket(it.lastModified(), "Älter") }, selected, click, long,
+                                sub = { f -> fmtSize(f.length()) + (f.parentFile?.takeIf { it != ArchiveOps.downloads }?.let { " · ${it.name}" } ?: "") }, head = head, grid = asGrid,
+                                footer = clean.takeIf { stale.isNotEmpty() && selected.isEmpty() })
                         }
                         Cat.LARGE -> {
                             if (Store.prefs.largeBlocks) {
@@ -1312,6 +1321,7 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
                      onTrash: ((File) -> Unit)? = null, pathOf: ((File) -> String)? = null) {
     val ctx = LocalContext.current
     val idx = remember(files) { files.withIndex().associate { it.value.absolutePath to it.index } }
+    val row = rowLook(com.multiapp.data.RowArea.FILES)
     LazyColumn(Modifier.dragSelectList(state, drag) { k -> idx[k] }, state = state, contentPadding = PaddingValues(bottom = 96.dp)) {
         item(key = "head") { head() }
         items(files, key = { it.absolutePath }) { f ->
@@ -1321,22 +1331,23 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
                 Modifier.listMove(this).fillMaxWidth().combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })
                     .fileActions(ctx, f, onLong, onTrash)
                     .fileSelected(sel)
-                    .padding(horizontal = if (sel && com.multiapp.ui.listCards()) 8.dp else 16.dp, vertical = 8.dp),
+                    .padding(horizontal = if (sel && com.multiapp.ui.listCards()) 8.dp else 16.dp, vertical = row.pad(8)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (f.isDirectory) IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 38.dp)
-                else Thumb(f, 38.dp)
+                if (f.isDirectory) IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, row.icon(38))
+                else Thumb(f, row.icon(38))
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text(f.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(f.name, maxLines = if (row.compact) 1 else 2, overflow = TextOverflow.Ellipsis, style = row.title)
                     val read = if (f.isDirectory) null else com.multiapp.data.Reading.version.let { com.multiapp.data.Reading.progress(f.absolutePath) }
                     val sub = if (f.isDirectory) anz(f.list()?.size ?: 0, "Element") else "${fmtSize(f.length())} · ${fmtDate(f.lastModified())}" +
                         (read?.let { p -> if (p >= .985f) " · gelesen" else " · ${(p * 100).toInt()} % gelesen" } ?: "")
                     // deep search: where it lies below the searched folder, on its own line
                     if (pathOf != null) Text(pathOf(f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (showPath) "$sub · ${f.parentFile?.name}" else sub, style = MaterialTheme.typography.bodySmall,
+                    if (!row.compact) Text(if (showPath) "$sub · ${f.parentFile?.name}" else sub, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
+                if (row.compact) RowEnd(if (f.isDirectory) "${f.list()?.size ?: 0}" else fmtSize(f.length()))
                 // while selecting, every row shows a circle (the same in every list)
                 if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 8.dp))
             }
@@ -1962,11 +1973,11 @@ private fun RecentFiles(files: List<File>, onOpen: (File) -> Unit) {
 
 private val thumbCache = com.multiapp.data.ImageCache.images("files")
 
-/** Picture/video preview, or the file type icon. */
+/** Picture/video preview, or the file type icon. [px] = how sharp, [top] = what doesn't fit goes away at the bottom, not on both sides. */
 @Composable
-fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false) {
+fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false, px: Int = 256, top: Boolean = false) {
     val k = FileOps.kind(f)
-    val key = f.absolutePath + f.lastModified()
+    val key = f.absolutePath + f.lastModified() + (if (px == 256) "" else ":$px")
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val cover = !f.isDirectory && com.multiapp.data.formats.Covers.supports(f)
     val wants = k == Kind.IMAGE || k == Kind.VIDEO || cover
@@ -1975,10 +1986,10 @@ fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false) {
     val bmp by produceState(thumbCache.get(key), key) {
         if (value == null && wants) value = withContext(Dispatchers.IO) {
             runCatching {
-                val sz = android.util.Size(256, 256)
+                val sz = android.util.Size(px, px)
                 // books, comics, PDFs, app icons and pictures the system can't preview (SVG, RAW, AVIF)
                 // pictures and videos Android has indexed: its own (cached) preview; videos are also kept on disk (picked 8C)
-                fun image() = com.multiapp.data.ImageCache.mediaThumb(ctx, f, false, 256) ?: android.media.ThumbnailUtils.createImageThumbnail(f, sz, null)
+                fun image() = com.multiapp.data.ImageCache.mediaThumb(ctx, f, false, px) ?: android.media.ThumbnailUtils.createImageThumbnail(f, sz, null)
                 if (cover) com.multiapp.data.formats.Covers.load(ctx, f)?.asImageBitmap()
                     ?: (if (k == Kind.IMAGE) image().asImageBitmap() else null)
                 else (if (k == Kind.IMAGE) image() else com.multiapp.data.ImageCache.videoThumb(ctx, f, 256))?.asImageBitmap()
@@ -1990,7 +2001,7 @@ fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false) {
     val b = bmp
     val fade by androidx.compose.animation.core.animateFloatAsState(if (b != null) 1f else 0f, androidx.compose.animation.core.tween(150), label = "thumb")
     if (b != null) androidx.compose.foundation.Image(b, null, m.clip(rs(10)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-        .graphicsLayer { alpha = fade }, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        .graphicsLayer { alpha = fade }, alignment = if (top) Alignment.TopCenter else Alignment.Center, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
     else if (!tried) Box(m.clip(rs(10)).background(MaterialTheme.colorScheme.surfaceContainerHigh))
     else { val (ic, c) = kindIcon(k); Box(m, contentAlignment = Alignment.Center) { IconTile(ic, c, size) } }
 }
@@ -2001,7 +2012,6 @@ fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false) {
 private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit, head: @Composable () -> Unit = {},
                      state: androidx.compose.foundation.lazy.grid.LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(), drag: com.multiapp.ui.DragSel? = null,
                      onTrash: ((File) -> Unit)? = null) {
-    val ctx = LocalContext.current
     val idx = remember(files) { files.withIndex().associate { it.value.absolutePath to it.index } }
     PinchGrid(com.multiapp.data.GridArea.FILES) {
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
@@ -2013,9 +2023,19 @@ private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> 
         item(key = "head", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(horizontal = 0.dp)) { head() } }
         items(files.size, key = { files[it].absolutePath }) { i ->
             val f = files[i]
-            val sel = f in selected
-            Box(Modifier.listMove(this).aspectRatio(1f).clip(rs(12)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) }).fileActions(ctx, f, onLong, onTrash)) {
+            FileTile(f, f in selected, selected.isNotEmpty(), Modifier.listMove(this), { onClick(f) }, { onLong(f) }, onTrash)
+        }
+    }
+    }
+}
+
+/** One tile of a file grid: the picture fills it, folders and other files show their symbol, the name below. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun FileTile(f: File, sel: Boolean, selecting: Boolean, modifier: Modifier, onClick: () -> Unit, onLong: () -> Unit, onTrash: ((File) -> Unit)? = null) {
+            val ctx = LocalContext.current
+            Box(modifier.aspectRatio(1f).clip(rs(12)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .combinedClickable(onClick = onClick, onLongClick = onLong).fileActions(ctx, f, { onLong() }, onTrash)) {
                 val media = FileOps.kind(f).let { it == Kind.IMAGE || it == Kind.VIDEO } ||
                     f.extension.lowercase() in setOf("epub", "pdf", "cbz", "cbr", "cb7", "cbt", "fb2", "fbz")
                 com.multiapp.ui.SelShrink(sel, Modifier.fillMaxSize()) {
@@ -2027,17 +2047,15 @@ private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> 
                     style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (media) Color.White else MaterialTheme.colorScheme.onSurface)
                 }
-                if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(6.dp), 22.dp, onDark = true)
+                if (selecting) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(6.dp), 22.dp, onDark = true)
             }
-        }
-    }
-    }
 }
 
 /** APK, APKS, XAPK and APKM files with what they contain and an install button. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun InstallerList(files: List<File>, infos: Map<String, ApkInfo?>, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit, head: @Composable () -> Unit = {}, onInstall: (File) -> Unit) {
+    val row = rowLook(com.multiapp.data.RowArea.FILES)
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
         item(key = "head") { head() }
         items(files, key = { it.absolutePath }) { f ->
@@ -2046,13 +2064,13 @@ private fun InstallerList(files: List<File>, infos: Map<String, ApkInfo?>, selec
             Row(
                 Modifier.fillMaxWidth().combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })
                     .then(if (sel) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .6f)) else Modifier)
-                    .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 16.dp, end = 4.dp, top = row.pad(8), bottom = row.pad(8)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconTile(Icons.Rounded.Android, Color(0xFF3F8F3A), 40.dp)
+                IconTile(Icons.Rounded.Android, Color(0xFF3F8F3A), row.icon(40))
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text(info?.label?.let { l -> l + (info.version?.let { " $it" } ?: "") } ?: f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${fmtSize(f.length())} · ${f.parentFile?.name} · ${fmtDate(f.lastModified())}", style = MaterialTheme.typography.bodySmall,
+                    Text(info?.label?.let { l -> l + (info.version?.let { " $it" } ?: "") } ?: f.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = row.title)
+                    if (!row.compact) Text("${fmtSize(f.length())} · ${f.parentFile?.name} · ${fmtDate(f.lastModified())}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (info != null) Text(info.status.text, style = MaterialTheme.typography.bodySmall, color = when (info.status) {
                         ApkInfo.Status.NEWER -> com.multiapp.ui.Status.GUT.fg()

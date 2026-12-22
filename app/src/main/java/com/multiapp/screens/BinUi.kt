@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.GridView
 import com.multiapp.ui.fileSelected
 import com.multiapp.ui.anz
 
@@ -182,6 +183,7 @@ fun FileBin(
     var askForever by remember { mutableStateOf<List<BinEntry>?>(null) }
     var askEmpty by remember { mutableStateOf(false) }
     var clash by remember { mutableStateOf<List<BinEntry>?>(null) }
+    var viewSheet by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
 
     BackHandler { when { preview != null -> preview = null; sel.isNotEmpty() -> sel = emptySet(); chip != null -> chip = null; else -> onBack() } }
@@ -238,6 +240,7 @@ fun FileBin(
                     if (all.isNotEmpty()) Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
+                            MenuLine("Ansicht …", Icons.Rounded.GridView) { menu = false; viewSheet = true }
                             MenuLine("Alle wiederherstellen", Icons.Rounded.Restore) { menu = false; restore(shown) }
                             MenuLine("Papierkorb leeren", Icons.Rounded.DeleteSweep) { menu = false; askEmpty = true }
                         }
@@ -270,7 +273,7 @@ fun FileBin(
             val groups = shown.groupBy { groupOf(it.time) }
             val click: (BinEntry) -> Unit = { e -> if (sel.isNotEmpty()) sel = if (e.key in sel) sel - e.key else sel + e.key else preview = e }
             val long: (BinEntry) -> Unit = { e -> sel = if (e.key in sel) sel - e.key else sel + e.key }
-            if (grid) LazyVerticalGrid(GridCells.Adaptive(gridCell(108)), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 3.dp, end = 3.dp, bottom = 24.dp),
+            if (grid) PinchGrid(com.multiapp.data.GridArea.BIN) { LazyVerticalGrid(GridCells.Fixed(gridCols(com.multiapp.data.GridArea.BIN)), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 3.dp, end = 3.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 groups.forEach { (g, l) ->
                     item(key = "h$g", span = { GridItemSpan(maxLineSpan) }) { BinHead(g, l.size) }
@@ -279,15 +282,16 @@ fun FileBin(
                         BinTile(e, sel.isNotEmpty(), e.key in sel, Modifier.combinedClickable(onLongClick = { long(e) }) { click(e) })
                     }
                 }
-            } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            } } else PinchRows(com.multiapp.data.RowArea.FILES) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 groups.forEach { (g, l) ->
                     item(key = "h$g") { BinHead(g, l.size) }
                     items(l, key = { it.key }) { e -> BinRow(e, sel.isNotEmpty(), e.key in sel, Modifier.combinedClickable(onLongClick = { long(e) }) { click(e) }) }
                 }
-            }
+            } }
         }
     }
 
+    if (viewSheet) { if (grid) GridSheet(com.multiapp.data.GridArea.BIN, "den Papierkorb") { viewSheet = false } else RowSheet(com.multiapp.data.RowArea.FILES) { viewSheet = false } }
     preview?.let { e -> BinPreview(e, busy, onClose = { preview = null }, onRestore = { restore(listOf(e)) }, onDelete = { askForever = listOf(e) }) }
     askForever?.let { l ->
         ConfirmDialog("Endgültig löschen?", if (l.size == 1) "„${l[0].name}“ wird endgültig gelöscht. Das kann nicht rückgängig gemacht werden."
@@ -362,21 +366,23 @@ private fun BinTile(e: BinEntry, selecting: Boolean, picked: Boolean, modifier: 
 /** File bin row: preview, name, „aus Documents · noch 29 Tage“, circle at the end while selecting (3A, no row buttons). */
 @Composable
 private fun BinRow(e: BinEntry, selecting: Boolean, picked: Boolean, modifier: Modifier) {
+    val row = rowLook(com.multiapp.data.RowArea.FILES)
     Row(modifier.fillMaxWidth().fileSelected(picked)
-        .padding(start = if (picked && com.multiapp.ui.listCards()) 8.dp else 16.dp, end = 14.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(10)), contentAlignment = Alignment.Center) {
+        .padding(start = if (picked && com.multiapp.ui.listCards()) 8.dp else 16.dp, end = 14.dp, top = row.pad(7), bottom = row.pad(7)), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(row.icon(42)).background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(10)), contentAlignment = Alignment.Center) {
             when {
                 e.media != null -> Thumb(e.media, 160, Modifier.fillMaxSize(), corner = 10)
-                e.isDir -> com.multiapp.ui.IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 42.dp)
-                else -> Thumb(e.trash!!.file, 42.dp, fill = e.kind == Kind.IMAGE || e.kind == Kind.VIDEO)
+                e.isDir -> com.multiapp.ui.IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, row.icon(42))
+                else -> Thumb(e.trash!!.file, row.icon(42), fill = e.kind == Kind.IMAGE || e.kind == Kind.VIDEO)
             }
         }
         Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
-            Text(e.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(e.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = row.title)
             val d = e.daysLeft
-            Text("${e.from} · ${leftText(d)}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            if (!row.compact) Text("${e.from} · ${leftText(d)}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (d <= 5) com.multiapp.ui.Status.FEHLER.fg() else MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (row.compact) RowEnd("${e.daysLeft} T.")
         if (selecting) SelCircle(picked)
     }
 }

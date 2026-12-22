@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Podcasts
 import com.multiapp.ui.fileSelected
@@ -214,7 +216,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
-                            if (u.tab == 2) com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { menu = false; viewSheet = true }
+                            if (u.tab != 6) com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { menu = false; viewSheet = true }
                             // one line each: the menu gets wider instead of breaking the words
                             com.multiapp.ui.MenuCheck("Klingel- und Systemtöne zeigen", u.showTones) {
                                 AudioLib.change(ctx) { it.copy(showTones = !it.showTones, type = if (it.type == "Töne") "Alle" else it.type) }
@@ -284,7 +286,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
         }
     }
 
-    if (viewSheet) GridSheet(com.multiapp.data.GridArea.MUSIC, "Musik") { viewSheet = false }
+    if (viewSheet) AudioViewSheet(u.tab) { viewSheet = false }
     if (bookDialog) BookModeDialog { bookDialog = false }
     if (favDialog) FavSymbolSheet { favDialog = false }
     if (importDialog) ImportM3uDialog { importDialog = false }
@@ -294,6 +296,27 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
 
 private class TrackActions(val onNext: (File) -> Unit, val onQueue: (File) -> Unit, val onPlaylist: (File) -> Unit, val onAlbum: ((File) -> Unit)?,
                            val onPlaylistMany: (List<File>) -> Unit = { l -> l.firstOrNull()?.let(onPlaylist) })
+
+/** ⋮ › „Ansicht …“: what the open tab can change. */
+@Composable
+private fun AudioViewSheet(tab: Int, onDismiss: () -> Unit) = ViewSheet(onDismiss, if (tab == 0) null else "Gilt nur für diese Seite in Musik. Auch mit zwei Fingern: zusammen für mehr, auseinander für größer.") {
+    val v = com.multiapp.data.Store.prefs.views
+    when (tab) {
+        0 -> ShelfRows(com.multiapp.data.ShelfArea.MUSIC, "Das zuletzt gespielte Album mit Cover und Knopf zum Weiterhören")
+        2 -> GridNumberRow(com.multiapp.data.GridArea.MUSIC)
+        3 -> {
+            Label("Künstler zeigen als")
+            ChoiceRow(listOf("Liste", "Bilder"), if (v.artistPics) 1 else 0) { n -> setViews { copy(artistPics = n == 1) } }
+            if (v.artistPics) GridNumberRow(com.multiapp.data.GridArea.ARTISTS) else RowSizeRow(com.multiapp.data.RowArea.MUSIC)
+        }
+        5 -> {
+            Label("Playlists zeigen als")
+            ChoiceRow(listOf("Liste", "Cover"), if (v.listCovers) 1 else 0) { n -> setViews { copy(listCovers = n == 1) } }
+            if (v.listCovers) GridNumberRow(com.multiapp.data.GridArea.PLAYLISTS) else RowSizeRow(com.multiapp.data.RowArea.MUSIC)
+        }
+        else -> RowSizeRow(com.multiapp.data.RowArea.MUSIC)
+    }
+}
 
 /** Selected titles (long-press, as in every list); shared by the start page and the album, artist and playlist pages. */
 private object AudioSel {
@@ -413,7 +436,15 @@ private fun StartTab(base: List<AudioLib.Track>, albums: List<AudioLib.Album>, o
                 }
             }
         }
-        if (recent.isNotEmpty()) item("recent") { AlbumShelf("Zuletzt gespielt", recent, onAlbum) }
+        val big = recent.firstOrNull()?.takeIf { shelfBig(com.multiapp.data.ShelfArea.MUSIC) }
+        if (big != null) item("big") {
+            // goes on with the title that played last
+            val at = big.tracks.indices.maxByOrNull { u.last[big.tracks[it].path] ?: 0L } ?: 0
+            BigNewest(big.title, listOf(big.artist, big.tracks.getOrNull(at)?.title.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "), null, "Weiterhören",
+                onOpen = { onAlbum(big) }, onGo = { onPlay(big.tracks.map { it.file }, at) }) { AlbumArt(big, 120.dp) }
+        }
+        val others = if (big != null) recent.drop(1) else recent
+        if (others.isNotEmpty()) item("recent") { AlbumShelf("Zuletzt gespielt", others, onAlbum) }
         if (bookAlbums.isNotEmpty()) item("books") {
             AlbumShelf("Hörbücher und Podcasts", bookAlbums, { a -> a.folder?.let(onFolder) ?: onAlbum(a) }, sub = { a ->
                 val d = a.tracks.count { it.path in u.done }
@@ -436,12 +467,13 @@ private fun StartTab(base: List<AudioLib.Track>, albums: List<AudioLib.Album>, o
 
 @Composable
 private fun AlbumShelf(title: String, list: List<AudioLib.Album>, onAlbum: (AudioLib.Album) -> Unit, sub: ((AudioLib.Album) -> String)? = null) {
+    val w = shelfWidth(com.multiapp.data.ShelfArea.MUSIC, 112)
     Column(Modifier.padding(vertical = 6.dp)) {
         Text(title, Modifier.padding(start = 18.dp, top = 6.dp, bottom = 6.dp), style = MaterialTheme.typography.titleMedium)
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(list.take(30), key = { it.key }) { a ->
-                Column(Modifier.width(112.dp).clip(rs(12)).clickable { onAlbum(a) }) {
-                    AlbumArt(a, 112.dp)
+                Column(Modifier.width(w).clip(rs(12)).clickable { onAlbum(a) }) {
+                    AlbumArt(a, w)
                     Text(a.title, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(sub?.invoke(a) ?: a.artist.ifBlank { "${a.tracks.size} Titel" }, style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -485,19 +517,20 @@ private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = nu
     val prog = if (book) AudioLib.progress(t) else 0f
     val selecting = AudioSel.on
     val sel = t.path in AudioSel.paths
+    val look = rowLook(com.multiapp.data.RowArea.MUSIC)
     // no buttons on the row: long-press selects, the bars on top and below do the rest
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (selecting) AudioSel.toggle(t.path) else onClick() }, onLongClick = { AudioSel.toggle(t.path) })
         // TalkBack (picked look 16A): the whole row at once, the song actions in the actions menu
         .rowActions("Als Nächstes spielen" to { actions.onNext(t.file) }, "Zur Warteschlange" to { actions.onQueue(t.file) },
             "Zur Playlist …" to { actions.onPlaylist(t.file) })
         .fileSelected(sel)
-        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+        .padding(start = 16.dp, end = 16.dp, top = look.pad(8), bottom = look.pad(8)),
         verticalAlignment = Alignment.CenterVertically) {
         if (number != null) Text(if (number > 0) "$number" else "–", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium)
-        else if (art) TrackArt(t.file, 44.dp, 8)
+        else if (art) TrackArt(t.file, look.icon(44), 8)
         Column(Modifier.weight(1f).padding(start = if (number != null) 4.dp else 14.dp)) {
-            Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (now) MaterialTheme.colorScheme.primary else Color.Unspecified,
+            Text(t.title, maxLines = if (look.big) 2 else 1, overflow = TextOverflow.Ellipsis, style = look.title, color = if (now) MaterialTheme.colorScheme.primary else Color.Unspecified,
                 fontWeight = if (now) FontWeight.Medium else FontWeight.Normal)
             val sub = when {
                 book && t.path in AudioLib.user.done -> "Gehört"
@@ -505,8 +538,8 @@ private fun TrackRow(t: AudioLib.Track, actions: TrackActions, number: Int? = nu
                 number != null -> t.artist
                 else -> listOf(t.artist, t.album).filter { it.isNotBlank() }.joinToString(" · ")
             }
-            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (book && prog > 0f && prog < 1f) LinearProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxWidth(.7f).padding(top = 4.dp))
+            if (sub.isNotBlank() && !look.compact) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (book && prog > 0f && prog < 1f && !look.compact) LinearProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxWidth(.7f).padding(top = 4.dp))
         }
         if (t.path in AudioLib.user.fav) musikFav().let { l -> Icon(l.on, "Favorit", Modifier.size(16.dp), tint = l.tint) }
         if (book && t.path in AudioLib.user.done) Icon(Icons.Rounded.CheckCircle, "Gehört", Modifier.padding(start = 6.dp).size(20.dp), tint = com.multiapp.ui.Status.GUT.fg())
@@ -520,10 +553,10 @@ private fun TrackList(list: List<AudioLib.Track>, actions: TrackActions, words: 
     AudioSel.shown = list
     if (list.isEmpty()) { com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.MusicNote, MaterialTheme.colorScheme.primary, "Nichts gefunden", "Hier ist noch nichts. Anderes Suchwort oder anderer Filter?", size = com.multiapp.ui.EmptySize.SEARCH,
         onSearchAll = com.multiapp.ui.searchAllFor(words)); return }
-    LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
+    PinchRows(com.multiapp.data.RowArea.MUSIC, Modifier.fillMaxSize()) { LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
         // picked look 15A: rows glide into place
         itemsIndexed(list, key = { _, t -> t.path }) { i, t -> Box(Modifier.listMove(this)) { TrackRow(t, actions, onClick = { onPlay(i) }) } }
-    }
+    } }
 }
 
 @Composable
@@ -532,34 +565,78 @@ private fun ArtistList(base: List<AudioLib.Track>, onOpen: (String) -> Unit) {
         base.filter { !it.tone }.groupBy { it.artist.ifBlank { "Unbekannter Künstler" } }.map { (k, l) -> Triple(k, l.size, l.map { it.albumKey }.distinct().size) }
             .sortedBy { it.first.lowercase() }
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
-        items(artists, key = { it.first }) { (name, n, albums) ->
-            ListItem(headlineContent = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                supportingContent = { Text("$albums ${if (albums == 1) "Album" else "Alben"} · $n Titel") },
-                leadingContent = {
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(tileColor(name)), contentAlignment = Alignment.Center) {
-                        Text(name.first().uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+    if (com.multiapp.data.Store.prefs.views.artistPics) {
+        // one title per album, to find a cover
+        val firsts = remember(base) { base.filter { !it.tone }.groupBy { it.artist.ifBlank { "Unbekannter Künstler" } }.mapValues { (_, l) -> l.distinctBy { it.albumKey }.take(8) } }
+        val area = com.multiapp.data.GridArea.ARTISTS
+        PinchGrid(area, Modifier.fillMaxSize()) {
+            LazyVerticalGrid(GridCells.Fixed(gridCols(area)), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 110.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(artists.size, key = { artists[it].first }) { i ->
+                    val (name, n, _) = artists[i]
+                    Column(Modifier.clip(rs(14)).clickable { onOpen(name) }.padding(bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        ArtistPic(name, firsts[name].orEmpty(), Modifier.fillMaxWidth().aspectRatio(1f))
+                        Text(name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("$n Titel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.clickable { onOpen(name) })
+                }
+            }
         }
+        return
+    }
+    val look = rowLook(com.multiapp.data.RowArea.MUSIC)
+    PinchRows(com.multiapp.data.RowArea.MUSIC, Modifier.fillMaxSize()) { LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
+        items(artists, key = { it.first }) { (name, n, albums) ->
+            MusicRow(look, name, "$albums ${if (albums == 1) "Album" else "Alben"} · $n Titel", "$n Titel", onClick = { onOpen(name) }) {
+                Box(Modifier.size(look.icon(44)).clip(CircleShape).background(tileColor(name)), contentAlignment = Alignment.Center) {
+                    Text(name.first().uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    } }
+}
+
+/** A round picture from the first of the artist's albums that has a cover; the letter stays without one. */
+@Composable
+private fun ArtistPic(name: String, albums: List<AudioLib.Track>, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val bmp by produceState<Bitmap?>(null, name, albums, AudioLib.coverVersion) {
+        value = withContext(Dispatchers.IO) { albums.firstNotNullOfOrNull { t -> runCatching { AudioLib.coverFor(ctx, t.albumKey, t.file, t.file.parentFile) }.getOrNull() } }
+    }
+    val b = bmp
+    if (b != null) Image(b.asImageBitmap(), null, modifier.clip(CircleShape), contentScale = ContentScale.Crop)
+    else Box(modifier.clip(CircleShape).background(tileColor(name)), contentAlignment = Alignment.Center) {
+        Text(name.first().uppercase(), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineMedium)
+    }
+}
+
+/** An artist, folder or playlist in a list; [short] stands at the end when the rows are Kompakt. */
+@Composable
+private fun MusicRow(look: RowLook, name: String, sub: String, short: String, onClick: () -> Unit, pic: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = look.min(72)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = look.pad(8)), verticalAlignment = Alignment.CenterVertically) {
+        pic()
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Text(name, maxLines = if (look.big) 2 else 1, overflow = TextOverflow.Ellipsis, style = look.title)
+            if (!look.compact) Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (look.compact) RowEnd(short)
     }
 }
 
 @Composable
 private fun FolderList(base: List<AudioLib.Track>, onOpen: (File) -> Unit) {
     val dirs = remember(base) { base.groupBy { it.file.parentFile }.mapNotNull { (d, l) -> d?.let { it to l } }.sortedBy { it.first.name.lowercase() } }
-    LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
+    val look = rowLook(com.multiapp.data.RowArea.MUSIC)
+    PinchRows(com.multiapp.data.RowArea.MUSIC, Modifier.fillMaxSize()) { LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
         items(dirs, key = { it.first.absolutePath }) { (d, l) ->
             val k = AudioLib.kind(l.first())
-            ListItem(headlineContent = { Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                supportingContent = { Text("${l.size} ${if (l.first().tone) "Töne" else "Titel"} · ${minutesText(l.sumOf { it.duration })}" + if (k != AudioLib.Kind.MUSIC) " · ${k.label}" else "") },
-                leadingContent = { AudioArt("dir|${d.absolutePath}", d.name, l.first().file, d, 44.dp, 10) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.clickable { onOpen(d) })
+            val count = "${l.size} ${if (l.first().tone) "Töne" else "Titel"}"
+            MusicRow(look, d.name, "$count · ${minutesText(l.sumOf { it.duration })}" + if (k != AudioLib.Kind.MUSIC) " · ${k.label}" else "", count, onClick = { onOpen(d) }) {
+                AudioArt("dir|${d.absolutePath}", d.name, l.first().file, d, look.icon(44), 10)
+            }
         }
-    }
+    } }
 }
 
 // ------------------------------------------------------------------------------------------------ album / folder page
@@ -616,7 +693,8 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
         },
         bottomBar = { if (AudioSel.on) AudioSelBottom(actions) else if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
     ) { pad ->
-        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
+        PinchRows(com.multiapp.data.RowArea.MUSIC, Modifier.padding(pad).fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
             item("head") {
                 Row(Modifier.padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
                     AlbumArt(a, 128.dp, 14)
@@ -640,6 +718,7 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
             itemsIndexed(tracks, key = { _, t -> t.path }) { i, t ->
                 TrackRow(t, actions.let { TrackActions(it.onNext, it.onQueue, it.onPlaylist, null, it.onPlaylistMany) }, number = t.track.takeIf { !book } ?: (i + 1), onClick = { Music.playQueue(ctx, files, i) })
             }
+        }
         }
     }
     if (coverSheet) CoverSheet(a) { coverSheet = false }
@@ -688,11 +767,11 @@ private fun ArtistPage(name: String, base: List<AudioLib.Track>, onBack: () -> U
         },
         bottomBar = { if (AudioSel.on) AudioSelBottom(actions) else if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
     ) { pad ->
-        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
+        PinchRows(com.multiapp.data.RowArea.MUSIC, Modifier.padding(pad).fillMaxSize()) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
             item("albums") { AlbumShelf("Alben", albums, onAlbum) }
             item("t") { Text("Titel", Modifier.padding(start = 18.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium) }
             itemsIndexed(tracks, key = { _, t -> t.path }) { i, t -> TrackRow(t, actions, onClick = { Music.playQueue(ctx, tracks.map { it.file }, i) }) }
-        }
+        } }
     }
 }
 
@@ -735,28 +814,71 @@ private fun playlistTracks(name: String, base: List<AudioLib.Track>): List<Audio
 @Composable
 private fun PlaylistsTab(base: List<AudioLib.Track>, onOpen: (String) -> Unit, onNew: () -> Unit, onImport: () -> Unit) {
     val u = AudioLib.user
-    LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
+    val look = rowLook(com.multiapp.data.RowArea.MUSIC)
+    if (com.multiapp.data.Store.prefs.views.listCovers) { PlaylistCovers(base, onOpen, onNew, onImport); return }
+    PinchRows(com.multiapp.data.RowArea.MUSIC, Modifier.fillMaxSize()) { LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
         item { Text("Automatisch", Modifier.padding(start = 18.dp, top = 10.dp, bottom = 2.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
         listOf(Triple(AUTO_NEW, Icons.Rounded.NewReleases, Color(0xFF3755C3)), Triple(AUTO_MOST, Icons.AutoMirrored.Rounded.TrendingUp, Color(0xFFD9622B)),
             Triple(AUTO_OLD, Icons.Rounded.History, Color(0xFF5F6368))).forEach { (n, ic, c) ->
-            item(n) { PlRow(n, ic, c, "${playlistTracks(n, base).size} Titel") { onOpen(n) } }
+            item(n) { PlRow(look, n, ic, c, "${playlistTracks(n, base).size} Titel") { onOpen(n) } }
         }
         item { Text("Eigene", Modifier.padding(start = 18.dp, top = 14.dp, bottom = 2.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
-        item(FAV) { musikFav().let { l -> PlRow(FAV, l.on, if (u.favHeart) Color(0xFFC2185B) else Color(0xFFC69214), "${u.fav.size} Titel") { onOpen(FAV) } } }
-        items(u.playlists, key = { "pl:" + it.name }) { p -> PlRow(p.name, Icons.AutoMirrored.Rounded.QueueMusic, Color(0xFF5E3FC4), "${p.paths.size} Titel") { onOpen(p.name) } }
+        item(FAV) { musikFav().let { l -> PlRow(look, FAV, l.on, if (u.favHeart) Color(0xFFC2185B) else Color(0xFFC69214), "${u.fav.size} Titel") { onOpen(FAV) } } }
+        items(u.playlists, key = { "pl:" + it.name }) { p -> PlRow(look, p.name, Icons.AutoMirrored.Rounded.QueueMusic, Color(0xFF5E3FC4), "${p.paths.size} Titel") { onOpen(p.name) } }
         item {
             com.multiapp.ui.ButtonRow(listOf(
                 com.multiapp.ui.Act("Neue Playlist", Icons.Rounded.Add, com.multiapp.ui.BtnLook.OUTLINED, onClick = onNew),
                 com.multiapp.ui.Act("Importieren", Icons.Rounded.FileOpen, com.multiapp.ui.BtnLook.OUTLINED, onClick = onImport)), Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         }
-    }
+    } }
 }
 
 @Composable
-private fun PlRow(name: String, icon: ImageVector, color: Color, sub: String, onClick: () -> Unit) {
-    ListItem(headlineContent = { Text(name) }, supportingContent = { Text(sub) },
-        leadingContent = { Box(Modifier.size(52.dp).clip(rs(12)).background(color), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White) } },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent), modifier = Modifier.clickable(onClick = onClick))
+private fun PlRow(look: RowLook, name: String, icon: ImageVector, color: Color, sub: String, onClick: () -> Unit) = MusicRow(look, name, sub, sub, onClick) {
+    Box(Modifier.size(look.icon(52)).clip(rs(12)).background(color), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(look.icon(24)), tint = Color.White)
+    }
+}
+
+/** Playlists as covers made of four of their albums. */
+@Composable
+private fun PlaylistCovers(base: List<AudioLib.Track>, onOpen: (String) -> Unit, onNew: () -> Unit, onImport: () -> Unit) {
+    val u = AudioLib.user
+    val area = com.multiapp.data.GridArea.PLAYLISTS
+    val fav = musikFav()
+    // name, symbol and colour as in the list; the colour shows while a playlist is empty
+    val all = listOf(Triple(AUTO_NEW, Icons.Rounded.NewReleases, Color(0xFF3755C3)), Triple(AUTO_MOST, Icons.AutoMirrored.Rounded.TrendingUp, Color(0xFFD9622B)),
+        Triple(AUTO_OLD, Icons.Rounded.History, Color(0xFF5F6368)), Triple(FAV, fav.on, if (u.favHeart) Color(0xFFC2185B) else Color(0xFFC69214))) +
+        u.playlists.map { Triple(it.name, Icons.AutoMirrored.Rounded.QueueMusic, Color(0xFF5E3FC4)) }
+    PinchGrid(area, Modifier.fillMaxSize()) {
+        LazyVerticalGrid(GridCells.Fixed(gridCols(area)), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 110.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(all.size, key = { "$it:" + all[it].first }) { i ->
+                val (name, icon, color) = all[i]
+                val tracks = remember(name, base, u) { playlistTracks(name, base) }
+                Column(Modifier.clip(rs(14)).clickable { onOpen(name) }.padding(bottom = 4.dp)) {
+                    val albums = remember(tracks) { tracks.distinctBy { it.albumKey }.take(4) }
+                    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(rs(14)).background(color), contentAlignment = Alignment.Center) {
+                        val w = this.maxWidth
+                        when {
+                            albums.size == 4 -> Column {
+                                albums.chunked(2).forEach { r -> Row { r.forEach { t -> TrackArt(t.file, w / 2, 0) } } }
+                            }
+                            albums.isNotEmpty() -> TrackArt(albums[0].file, w, 0)
+                            else -> Icon(icon, null, Modifier.size(44.dp), tint = Color.White)
+                        }
+                    }
+                    Text(name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("${tracks.size} Titel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            item(key = "new", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                com.multiapp.ui.ButtonRow(listOf(
+                    com.multiapp.ui.Act("Neue Playlist", Icons.Rounded.Add, com.multiapp.ui.BtnLook.OUTLINED, onClick = onNew),
+                    com.multiapp.ui.Act("Importieren", Icons.Rounded.FileOpen, com.multiapp.ui.BtnLook.OUTLINED, onClick = onImport)))
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -798,7 +920,7 @@ private fun PlaylistPage(name: String, base: List<AudioLib.Track>, onBack: () ->
         },
         bottomBar = { if (AudioSel.on) AudioSelBottom(actions, name, tracks) else if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
     ) { pad ->
-        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
+        PinchRows(com.multiapp.data.RowArea.MUSIC, Modifier.padding(pad).fillMaxSize()) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
             item {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { Music.playQueue(ctx, files, 0) }, enabled = files.isNotEmpty()) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Abspielen") }
@@ -812,7 +934,7 @@ private fun PlaylistPage(name: String, base: List<AudioLib.Track>, onBack: () ->
             itemsIndexed(tracks, key = { i, t -> "$i:${t.path}" }) { i, t ->
                 TrackRow(t, actions, onClick = { Music.playQueue(ctx, files, i) })
             }
-        }
+        } }
     }
     if (renaming) NameDialog("Playlist umbenennen", name) { n -> renaming = false; if (!n.isNullOrBlank() && n != name) { AudioLib.renamePlaylist(ctx, name, n); onBack() } }
     if (deleting) com.multiapp.ui.ConfirmDialog("Playlist löschen?", "„$name“ wird gelöscht. Die Musikdateien bleiben, wo sie sind.", onDismiss = { deleting = false }) {

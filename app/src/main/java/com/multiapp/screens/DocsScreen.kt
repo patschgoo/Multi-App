@@ -268,7 +268,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                             listOf("Übersicht", "Liste", "Raster").forEachIndexed { i, l ->
                                 DropdownMenuItem(text = { Text(l) }, leadingIcon = { com.multiapp.ui.MenuTick(u.view == i) }, onClick = { menu = false; Docs.change(ctx) { it.copy(view = i) } })
                             }
-                            if (u.view == 2) com.multiapp.ui.MenuLine("Pro Reihe …", Icons.Rounded.GridView) { menu = false; gridSheet = true }
+                            com.multiapp.ui.MenuLine("Größen …", Icons.Rounded.GridView) { menu = false; gridSheet = true }
                             HorizontalDivider()
                             // one line each: the menu gets wider instead of breaking the words
                             @Composable fun check(t: String, on: Boolean, fn: (Docs.User) -> Docs.User) = com.multiapp.ui.MenuCheck(t, on) { Docs.change(ctx, fn) }
@@ -383,7 +383,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
             }
             }
             if (sheet) FilterSheet(sections) { sheet = false }
-            Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
+            PinchRows(com.multiapp.data.RowArea.DOCS, Modifier.fillMaxSize().nestedScroll(hide.connection), on = u.view != 2 && !(showAll && u.allGrid)) {
             when {
                 infos == null -> Text("Suche Dokumente …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 all.isEmpty() -> EmptyState(Icons.Rounded.Description, Color(0xFF4B9E4F), "Keine Dokumente gefunden",
@@ -429,7 +429,10 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     copyTo?.let { l -> MoveToSheet(l, false, onDismiss = { copyTo = null }) }
     renaming?.let { f -> RenameFileDialog(f, onDismiss = { renaming = null }) { refresh++ } }
     details?.let { f -> PropertiesSheet(f) { details = null } }
-    if (gridSheet) GridSheet(com.multiapp.data.GridArea.DOCS, "Dokumente") { gridSheet = false }
+    if (gridSheet) ViewSheet({ gridSheet = false }, "Gilt nur für Dokumente. Zwei Finger ändern die Zahl im Raster und die Zeilenhöhe in der Liste auch direkt.") {
+        if (u.view == 2 || (showAll && u.allGrid)) GridNumberRow(com.multiapp.data.GridArea.DOCS) else RowSizeRow(com.multiapp.data.RowArea.DOCS)
+        ShelfRows(com.multiapp.data.ShelfArea.DOCS, "Das zuletzt geöffnete Dokument mit großer erster Seite und Knopf zum Öffnen")
+    }
     if (cleanAsk) {
         val empties = all.filter { it.empty }
         ConfirmDialog("Leere Dateien aufräumen?", if (empties.isEmpty()) "Es gibt keine leeren Dokumente." else
@@ -472,19 +475,20 @@ private fun SensitiveBanner(n: Int, onShow: () -> Unit, onSafe: () -> Unit, onNe
 private fun DocRow(d: DocInfo, u: Docs.User, selected: Boolean, selecting: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
     val f = d.f
     val sens = d.sens
+    val row = rowLook(com.multiapp.data.RowArea.DOCS)
     // no buttons on the row: long-press selects, the bars on top and below do the rest
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong)
         .fileSelected(selected)
-        .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        .padding(start = 16.dp, end = 16.dp, top = row.pad(6), bottom = row.pad(6)), verticalAlignment = Alignment.CenterVertically) {
         Box {
-            if (u.listThumbs && !d.empty) DocPage(f, 40.dp, 52.dp, badge = false, hidden = d.hide) else DocBadge(f, 44.dp)
+            if (u.listThumbs && !d.empty) DocPage(f, row.icon(40), row.icon(52), badge = false, hidden = d.hide) else DocBadge(f, row.icon(44))
             if (sens) Box(Modifier.align(Alignment.BottomEnd).offset(5.dp, 5.dp).size(20.dp).clip(CircleShape).background(Color(0xFFFFB300)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Key, "Sieht sensibel aus", Modifier.size(12.dp), tint = Color(0xFF3A2A00))
             }
         }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(d.name, Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                Text(d.name, Modifier.weight(1f, fill = false), maxLines = if (row.compact) 1 else 2, style = row.title, overflow = TextOverflow.Ellipsis,
                     color = if (d.empty) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified)
                 Text(f.extension.uppercase(), Modifier.padding(start = 6.dp).border(1.dp, MaterialTheme.colorScheme.outline, rs(5)).padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -492,12 +496,13 @@ private fun DocRow(d: DocInfo, u: Docs.User, selected: Boolean, selecting: Boole
                 if (f.absolutePath in u.fav) Icon(Icons.Rounded.Star, "Favorit", Modifier.padding(start = 4.dp).size(16.dp), tint = Color(0xFFF6C344))
             }
             val tags = u.tags[f.absolutePath].orEmpty()
-            Text(buildAnnotatedString {
+            if (!row.compact) Text(buildAnnotatedString {
                 tags.forEach { t -> withStyle(SpanStyle(color = tagColor(t), fontWeight = FontWeight.Medium)) { append("● $t  ") } }
                 if (d.empty) withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) { append("Leer") } else append(fmtSize(f.length()))
                 append(" · ${fmtDate(f.lastModified())} · ${Docs.folderName(f.parentFile)}")
             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (row.compact) RowEnd(if (d.empty) "Leer" else fmtSize(f.length()))
         if (selecting) com.multiapp.ui.SelCircle(selected, Modifier.padding(start = 8.dp))
     }
 }
@@ -595,10 +600,15 @@ private fun DocGrid(list: List<DocInfo>, head: LazyListScope.() -> Unit, onOpen:
 private fun RecentStrip(recent: List<DocInfo>, u: Docs.User, onAll: () -> Unit, onOpen: (File) -> Unit) {
     Column {
         Header("Zuletzt geöffnet", "Alle", onEnd = onAll)
+        val w = shelfWidth(com.multiapp.data.ShelfArea.DOCS, 84)
+        val big = recent.firstOrNull()?.takeIf { shelfBig(com.multiapp.data.ShelfArea.DOCS) }
+        if (big != null) BigNewest(big.name, relTime(u.recent[big.f.absolutePath] ?: 0L), com.multiapp.data.Reading.progress(big.f.absolutePath), "Öffnen", onOpen = { onOpen(big.f) }) {
+            DocPage(big.f, 112.dp, 142.dp, hidden = big.hide)
+        }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(recent, key = { it.f.absolutePath }) { d ->
-                Column(Modifier.width(84.dp).clip(rs(8)).clickable { onOpen(d.f) }) {
-                    DocPage(d.f, 84.dp, 106.dp, hidden = d.hide)
+            items(if (big != null) recent.drop(1) else recent, key = { it.f.absolutePath }) { d ->
+                Column(Modifier.width(w).clip(rs(8)).clickable { onOpen(d.f) }) {
+                    DocPage(d.f, w, w * 1.26f, hidden = d.hide)
                     Text(d.name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(relTime(u.recent[d.f.absolutePath] ?: 0L), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.OpenInNew
@@ -187,6 +188,8 @@ fun CalendarScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     var icsEvents by remember { mutableStateOf<List<IcsEvent>?>(null) }
     var importMenu by remember { mutableStateOf(false) }
+    var rowSheet by remember { mutableStateOf(false) }
+    if (rowSheet) RowSheet(com.multiapp.data.RowArea.EVENTS) { rowSheet = false }
     var bdayTick by remember { mutableStateOf(0) }
     fun openIcs(u: Uri) {
         scope.launch {
@@ -311,6 +314,7 @@ fun CalendarScreen(nav: Nav) {
                 com.multiapp.ui.TodayChip { month = YearMonth.now(); selected = LocalDate.now() }
                 IconButton(onClick = { importMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(importMenu, { importMenu = false }) {
+                    com.multiapp.ui.MenuLine("Zeilenhöhe …", Icons.Rounded.GridView) { importMenu = false; rowSheet = true }
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, text = { Text(".ics-Datei importieren") }, onClick = {
                         importMenu = false; pickIcs.launch(arrayOf("text/calendar", "text/x-vcalendar", "application/ics", "application/octet-stream", "text/plain"))
                     })
@@ -408,7 +412,8 @@ fun CalendarScreen(nav: Nav) {
             val sideways = conf.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE || conf.screenWidthDp >= 600
             @Composable
             fun DayItems(modifier: Modifier) {
-                LazyColumn(modifier) {
+                PinchRows(com.multiapp.data.RowArea.EVENTS, modifier) {
+                LazyColumn(Modifier.fillMaxWidth()) {
                     items(dayHols, key = { "h" + it.key }) { HolidayRow(it) }
                     items(dayBands) { BandRow(it.first, it.second) }
                     items(dayEvents, key = { "e${it.id}-${it.begin}" }) { e -> EventRow(e, onLong = { longEv(e) }, actions = evActions.takeIf { e.id >= 0 }) {
@@ -422,6 +427,7 @@ fun CalendarScreen(nav: Nav) {
                         }
                     }
                     item { Spacer(Modifier.height(88.dp)) }
+                }
                 }
             }
             @Composable
@@ -692,23 +698,24 @@ private fun EventRow(e: Ev, onLong: () -> Unit = {}, modifier: Modifier = Modifi
     val ctx = LocalContext.current
     Box(modifier.fillMaxWidth().thingOuter()) {
     // TalkBack (picked look 16A): the whole row at once, with Bearbeiten, Verschieben and Löschen in the actions menu
-    com.multiapp.ui.ThingSurface(false, modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLong).rowActions(
+    val row = rowLook(com.multiapp.data.RowArea.EVENTS)
+    com.multiapp.ui.ThingSurface(false, min = row.min(56), modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLong).rowActions(
         "Bearbeiten" to actions?.let { a -> { CalendarRepo.load(ctx, e.id)?.let { a.edit(it) } ?: toast(ctx, "Termin nicht gefunden") } },
         "Verschieben …" to actions?.move?.let { m -> { m(e) } },
         "Löschen" to actions?.delete?.let { d -> { d(e) } },
     )) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = row.pad(12)), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(52.dp)) {
                 if (e.allDay) Text("Ganzt.", style = MaterialTheme.typography.bodySmall)
                 else {
                     Text(millisToTime(e.begin).de(), fontWeight = FontWeight.Medium)
-                    Text(millisToTime(e.end).de(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!row.compact) Text(millisToTime(e.end).de(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Box(Modifier.width(4.dp).height(36.dp).clip(rs(2)).background(Color(e.color or 0xFF000000.toInt())))
+            Box(Modifier.width(4.dp).height(row.icon(36)).clip(rs(2)).background(Color(e.color or 0xFF000000.toInt())))
             Column(Modifier.padding(start = 12.dp)) {
-                Text(e.title, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (e.location.isNotBlank()) Text(e.location, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(e.title, style = row.title, fontWeight = FontWeight.Medium, maxLines = if (row.compact) 1 else 2, overflow = TextOverflow.Ellipsis)
+                if (e.location.isNotBlank() && !row.compact) Text(e.location, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -1253,6 +1260,7 @@ private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, Li
         return
     }
     WeatherWatch()
+    PinchRows(com.multiapp.data.RowArea.EVENTS, Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize()) {
         rows.forEach { (d, evs, ts) ->
             item(key = "h$d") {
@@ -1274,6 +1282,7 @@ private fun AgendaView(from: LocalDate, events: List<Ev>, hol: Map<LocalDate, Li
             }
         }
         item { Spacer(Modifier.height(88.dp)) }
+    }
     }
 }
 
