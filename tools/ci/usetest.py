@@ -109,8 +109,14 @@ def tasks_show(where):
         fail(f"Nach dem {where} zeigt Aufgaben die Aufgabe nicht")
 
 
+def screen():
+    """Width and height; the emulator's default screen is small, so swipes must not use fixed places."""
+    m = re.findall(r"(\d+)x(\d+)", sh("wm size"))
+    return tuple(map(int, m[-1])) if m else (320, 640)
+
+
 def tap(texts, exact=True, wait=15, scroll=False, need=True):
-    end = time.time() + wait
+    end = time.time() + (max(wait, 60) if scroll else wait)
     while time.time() < end:
         p = find(texts, exact)
         if p:
@@ -118,7 +124,8 @@ def tap(texts, exact=True, wait=15, scroll=False, need=True):
             time.sleep(1.2)
             return True
         if scroll:
-            sh("input swipe 500 1500 500 900 300")
+            w, h = screen()
+            sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 400")
         time.sleep(0.8)
     if need:
         fail(f"„{texts}“ nicht gefunden")
