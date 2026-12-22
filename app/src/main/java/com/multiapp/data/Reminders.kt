@@ -398,6 +398,7 @@ object Reminders {
         Habits.scheduleAll(ctx)
         runCatching { snoozesAgain(ctx) }
         runCatching { Birthdays.scheduleRemind(ctx) }
+        runCatching { Triggers.arm(ctx) }
     }
 
     fun show(ctx: Context, kind: String, id: Long, title: String) {
@@ -524,6 +525,7 @@ class BootReceiver : BroadcastReceiver() {
             // after a restart and after each app update (Android may drop the alarms of an updated app)
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 Store.load(ctx); Reminders.rescheduleAll(ctx)
+                runCatching { Triggers.arm(ctx, fresh = true) }
                 // reminders whose time passed while the phone was off: one „Verpasst“ notification
                 runCatching { Reminders.checkMissed(ctx) }
                 // notes pinned in the status bar come back after a restart (features 3A)

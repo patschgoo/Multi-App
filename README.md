@@ -115,7 +115,7 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 - Heute card with today's events, tasks, a pinned note and countdowns. Each part can be switched on or off, or the whole card hidden. It takes at most 40 % of the height; on busy days "+ N weitere" opens the whole day. Each part has a small header (TERMINE, AUFGABEN, WEITER …); events show their calendar colour, times, countdowns and progress sit in small pills on the right.
 - Tiles for every module, all 14 shown on a new install (the setup asks which you want). You can reorder and hide them (or switch on „Nach Nutzung sortieren“, off by default and asked in the setup), and they always fit on one screen without scrolling; with many tiles the page moves to one more column by itself.
 - Global search across tasks, notes, events and file names, plus own sections for text inside documents, text in screenshots, music, the library and the help (3 hits each with "Alle zeigen"; the Tresor is never searched).
-- The search also does things: "Timer 10 min", "Wecker 6:30", "Taschenlampe", "15 % von 80" or "neue Notiz Einkauf" show a button that does it right away.
+- The search also does things: "Timer 10 min", "Wecker 6:30", "49,90 · 19 %", "dunkel an" or "Zahnarzt morgen 9 Uhr" show a button that does it right away.
 - Heute card extras: today's habits to tick ("2 von 3"), the next alarm within 24 hours with "Überspringen", birthdays of the next 7 days, a line when the last backup is older than 14 days, and "Dein Jahr" (a shareable year in review) from mid-December through January.
 - A short tip above the Heute card every few days, each only once, with "Zeigen" and ✕ (Settings › Start page › Tipps).
 - QR and barcode scanner inside the app (camera, torch, from a picture, history; offline): open links, join Wi-Fi, save contacts and events, or keep any code as a note.
@@ -184,6 +184,7 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 - A task opens as three cards: title with check, star and steps; "Planen" (Mein Tag, Fällig, Erinnerung, Wiederholen); "Mehr" (Liste, attachments, note); created/done date at the bottom.
 - Long-press selects several tasks: important, share, select all, Papierkorb on top; done, date, list and Mein Tag below.
 - Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 30 days under ⋮ › Papierkorb. It is one page for everything you type: tasks, notes, events (also from the phone's calendars) and habits with all their ticked days. ⋮ › Erledigte aufräumen moves all done tasks of the list there at once; optionally they move there by themselves after 90 days.
+- **Reminders at a place, with Bluetooth or Wi-Fi:** when you arrive or leave (circle of 100 m to 1 km, a sketch instead of an online map), when the car or headphones connect or disconnect, or when the phone joins a Wi-Fi. Nothing is watched until one is set, and the location stays on the phone.
 
 </details>
 

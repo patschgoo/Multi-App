@@ -537,11 +537,13 @@ object Store {
                 reminder = nextReminder, myDay = null, steps = t.steps.map { it.copy(done = false) }, created = System.currentTimeMillis())
             tasks.add(next)
             if (::app.isInitialized) Reminders.schedule(app, next)
+            if (::app.isInitialized) runCatching { Triggers.copy(app, t.id, next.id) }
             // the next one keeps the attachments (p6 5A)
             if (::app.isInitialized) { val a = app; Thread { Attachments.copy(a, Attachments.taskKey(t.id), Attachments.taskKey(next.id)) }.start() }
         }
         // ticked anywhere (start page, calendar, notification …): its alarm goes; changed time: set again
         if (::app.isInitialized) Reminders.schedule(app, t)
+        if (::app.isInitialized && t.done != wasDone && Triggers.of(t.id).isNotEmpty()) runCatching { Triggers.arm(app) }
         save()
     }
 
