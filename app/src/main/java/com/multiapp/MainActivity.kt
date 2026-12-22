@@ -137,6 +137,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 runCatching { com.multiapp.data.Library.load(ctx) }
                 runCatching { com.multiapp.data.FileOps.purgeTrash(ctx) }
                 runCatching { com.multiapp.data.Recordings.rescue(ctx) }
+                // recordings not written out yet (long ones only while charging)
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runCatching { com.multiapp.data.RecTexts.auto(ctx) } }, 8000)
                 // files with a reading place, playlist or link that got a new name in another app
                 runCatching { com.multiapp.data.Moved.look(ctx) }
                 // decrypted Tresor copies and tool work files never outlive an app start

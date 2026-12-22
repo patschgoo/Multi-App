@@ -255,25 +255,27 @@ object SpeechIn {
             val fmt = runCatching { decodeToPcm(audio, pcm) }.getOrNull()
             main.post {
                 if (fmt == null) { pcm.delete(); done(null); return@post }
-                recognisePcm(app, pcm, fmt.first, fmt.second) { t -> pcm.delete(); done(t) }
+                recognisePcm(app, pcm, fmt.first, fmt.second) { t, _ -> pcm.delete(); done(t) }
             }
         }.start()
     }
 
-    private fun recognisePcm(ctx: Context, pcm: File, rate: Int, channels: Int, done: (String?) -> Unit) {
-        if (Build.VERSION.SDK_INT < 33) { done(null); return }
-        val (rec, _) = create(ctx) ?: run { done(null); return }
-        val pfd = runCatching { ParcelFileDescriptor.open(pcm, ParcelFileDescriptor.MODE_READ_ONLY) }.getOrNull() ?: run { rec.destroy(); done(null); return }
+    /** [deviceOnly]: never the phone's online recogniser, whatever the settings say. [done] gets the text and the error (0 = none). */
+    private fun recognisePcm(ctx: Context, pcm: File, rate: Int, channels: Int, deviceOnly: Boolean = false, done: (String?, Int) -> Unit) {
+        if (Build.VERSION.SDK_INT < 33) { done(null, NO_RECOGNISER); return }
+        val rec = (if (deviceOnly) runCatching { if (hasOnDeviceRecognizer(ctx)) SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx) else null }.getOrNull() else create(ctx)?.first)
+            ?: run { done(null, NO_RECOGNISER); return }
+        val pfd = runCatching { ParcelFileDescriptor.open(pcm, ParcelFileDescriptor.MODE_READ_ONLY) }.getOrNull() ?: run { rec.destroy(); done(null, SpeechRecognizer.ERROR_CLIENT); return }
         val main = Handler(Looper.getMainLooper())
         val parts = mutableListOf<String>()
         var over = false
-        fun end() {
+        fun end(error: Int = 0) {
             if (over) return
             over = true
             main.removeCallbacksAndMessages(null)
             runCatching { rec.destroy() }
             runCatching { pfd.close() }
-            done(parts.joinToString(" ").trim().ifEmpty { null })
+            done(parts.joinToString(" ").trim().ifEmpty { null }, error)
         }
         fun add(b: Bundle?) { b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { parts += it } }
         rec.setRecognitionListener(object : RecognitionListener {
@@ -287,7 +289,7 @@ object SpeechIn {
             override fun onResults(results: Bundle?) { add(results); end() }
             override fun onSegmentResults(segmentResults: Bundle) { add(segmentResults) }
             override fun onEndOfSegmentedSession() { end() }
-            override fun onError(error: Int) { end() }
+            override fun onError(error: Int) { end(error) }
         })
         val i = intent(ctx, partial = false, punct = Voice.autoPunct)
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pfd)
@@ -296,21 +298,41 @@ object SpeechIn {
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, rate)
             // one session for the whole file, delivered piece by piece, ending with the file
             .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
-        runCatching { rec.startListening(i) }.onFailure { end(); return }
+        runCatching { rec.startListening(i) }.onFailure { end(SpeechRecognizer.ERROR_CLIENT); return }
         // at most as long as the recording plus a margin
         val seconds = pcm.length() / (2L * channels.coerceAtLeast(1) * rate.coerceAtLeast(1))
-        main.postDelayed({ end() }, (seconds + 20) * 1000)
+        main.postDelayed({ end(SpeechRecognizer.ERROR_CLIENT) }, (seconds + 20) * 1000)
     }
 
     /** Decodes an audio file to 16-bit PCM. Returns (sample rate, channels). Background thread. */
     private fun decodeToPcm(src: File, out: File): Pair<Int, Int>? {
+        var fmt: Pair<Int, Int>? = null
+        java.io.BufferedOutputStream(FileOutputStream(out)).use { os ->
+            var bytes = ByteArray(0)
+            decode(src, 0) { pcm, n, rate, ch, _ ->
+                fmt = rate to ch
+                if (bytes.size < n * 2) bytes = ByteArray(n * 2)
+                java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(pcm, 0, n)
+                os.write(bytes, 0, n * 2)
+                true
+            }
+        }
+        return fmt.takeIf { out.length() > 0 }
+    }
+
+    /**
+     * Decodes the sound of a file bit by bit from [fromMs] on: samples, how many of them count, rate, channels and the
+     * time of the first one; return false to stop. Background thread.
+     */
+    fun decode(src: File, fromMs: Long, onPcm: (pcm: ShortArray, count: Int, rate: Int, channels: Int, atMs: Long) -> Boolean) {
         val ex = MediaExtractor()
         try {
             ex.setDataSource(src.absolutePath)
-            val track = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: return null
+            val track = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: return
             ex.selectTrack(track)
+            if (fromMs > 0) ex.seekTo(fromMs * 1000, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
             val fmt = ex.getTrackFormat(track)
-            val mime = fmt.getString(MediaFormat.KEY_MIME) ?: return null
+            val mime = fmt.getString(MediaFormat.KEY_MIME) ?: return
             var rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var ch = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             val codec = MediaCodec.createDecoderByType(mime)
@@ -321,46 +343,80 @@ object SpeechIn {
                 var inDone = false
                 var outDone = false
                 var idle = 0
-                FileOutputStream(out).use { os ->
-                    while (!outDone && idle < 500) {
-                        if (!inDone) {
-                            val i = codec.dequeueInputBuffer(10_000)
-                            if (i >= 0) {
-                                val b = codec.getInputBuffer(i)
-                                val n = if (b == null) -1 else ex.readSampleData(b, 0)
-                                if (n < 0) { codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true }
-                                else { codec.queueInputBuffer(i, 0, n, ex.sampleTime, 0); ex.advance() }
-                            }
+                var arr = ShortArray(0)
+                while (!outDone && idle < 500) {
+                    if (!inDone) {
+                        val i = codec.dequeueInputBuffer(10_000)
+                        if (i >= 0) {
+                            val b = codec.getInputBuffer(i)
+                            val n = if (b == null) -1 else ex.readSampleData(b, 0)
+                            if (n < 0) { codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true }
+                            else { codec.queueInputBuffer(i, 0, n, ex.sampleTime, 0); ex.advance() }
                         }
-                        val o = codec.dequeueOutputBuffer(info, 10_000)
-                        when {
-                            o >= 0 -> {
-                                idle = 0
-                                val b = codec.getOutputBuffer(o)
-                                if (b != null && info.size > 0) {
-                                    val arr = ByteArray(info.size)
-                                    b.position(info.offset); b.get(arr, 0, info.size)
-                                    os.write(arr)
-                                }
-                                codec.releaseOutputBuffer(o, false)
-                                if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outDone = true
+                    }
+                    val o = codec.dequeueOutputBuffer(info, 10_000)
+                    when {
+                        o >= 0 -> {
+                            idle = 0
+                            val b = codec.getOutputBuffer(o)
+                            var more = true
+                            if (b != null && info.size > 1) {
+                                b.position(info.offset); b.limit(info.offset + info.size)
+                                val s = b.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer()
+                                val n = s.remaining()
+                                if (arr.size < n) arr = ShortArray(n)
+                                s.get(arr, 0, n)
+                                more = onPcm(arr, n, rate, ch, info.presentationTimeUs / 1000)
                             }
-                            o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                                val f = codec.outputFormat
-                                rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                                ch = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                            }
-                            else -> if (inDone) idle++
+                            codec.releaseOutputBuffer(o, false)
+                            if (!more || (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outDone = true
                         }
+                        o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            val f = codec.outputFormat
+                            rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                            ch = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        }
+                        else -> if (inDone) idle++
                     }
                 }
             } finally {
                 runCatching { codec.stop() }
                 runCatching { codec.release() }
             }
-            return if (out.length() > 0) rate to ch else null
         } finally {
             ex.release()
         }
     }
+
+    /**
+     * The words of one spoken piece (16 kHz, mono) of a long recording (picked 11A); null when nothing was understood.
+     * Blocks (background thread). Throws [RecTexts.Cannot] when the phone can't do it at all.
+     */
+    fun recognisePiece(ctx: Context, pcm: ShortArray): String? {
+        val f = File(ctx.cacheDir, "rec_pcm_${System.nanoTime()}.raw")
+        try {
+            // a little silence at the end, so the last word is not cut
+            val b = java.nio.ByteBuffer.allocate(pcm.size * 2 + SpeechCut.RATE).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            b.asShortBuffer().put(pcm)
+            f.writeBytes(b.array())
+            for (attempt in 0..3) {
+                val done = java.util.concurrent.CountDownLatch(1)
+                var text: String? = null
+                var error = 0
+                Handler(Looper.getMainLooper()).post { recognisePcm(ctx, f, SpeechCut.RATE, 1, deviceOnly = true) { t, e -> text = t; error = e; done.countDown() } }
+                if (!done.await(pcm.size / SpeechCut.RATE + 40L, java.util.concurrent.TimeUnit.SECONDS)) error = SpeechRecognizer.ERROR_CLIENT
+                when {
+                    !text.isNullOrBlank() || error == 0 || error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> return text
+                    error == 12 || error == 13 -> { germanInstalled = false; throw RecTexts.Cannot(errorText(error)) }
+                    error == NO_RECOGNISER -> throw RecTexts.Cannot(unusableText(ctx))
+                    error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> throw RecTexts.Cannot("Android erlaubt das gerade nicht. Öffne Multi-App und versuche es noch einmal.")
+                    attempt == 3 -> throw RecTexts.Cannot(errorText(error))
+                    else -> Thread.sleep(800L * (attempt + 1)) // busy with someone else
+                }
+            }
+            return null
+        } finally { f.delete() }
+    }
+
+    private const val NO_RECOGNISER = -77
 }

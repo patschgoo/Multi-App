@@ -3592,6 +3592,10 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <service
+            android:name=".data.RecTextService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <service
             android:name=".data.RecorderService"
             android:exported="false"
             android:foregroundServiceType="microphone" />

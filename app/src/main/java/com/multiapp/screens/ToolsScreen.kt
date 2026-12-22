@@ -57,7 +57,7 @@ enum class ToolPart(val key: String, val title: String, val info: String, val ic
     MESSEN("messen", "Messen", "Wasserwaage, Lineal, Kompass, Lupe", Icons.Rounded.Straighten, Color(0xFF3949AB)),
     LAUT("laut", "Lautstärke", "Lärm in dB messen, Min, Ø und Max", Icons.Rounded.GraphicEq, Color(0xFFEF6C00)),
     // picked features 23A
-    AUFNAHMEN("aufnahmen", "Aufnahmen", "Aufnehmen mit Pause und Marken, Liste mit Suche", Icons.Rounded.Mic, Color(0xFFE53935)),
+    AUFNAHMEN("aufnahmen", "Aufnahmen", "Aufnehmen mit Pause und Marken, als Text mit Suche", Icons.Rounded.Mic, Color(0xFFE53935)),
     RECENT("recent", "Zuletzt erstellt", "Dateien aus den Werkzeugen", Icons.Rounded.History, Color(0xFF546E7A)),
 }
 
@@ -74,7 +74,10 @@ fun ToolsScreen(nav: Nav) {
         val a = nav.takeFor(Mod.WERKZEUGE) ?: return@LaunchedEffect
         val k = a.substringBefore(':')
         // „Aufnahme“ from the + menu (starts recording) and the recorder's notification
-        if (k == "aufnahmen") { if (a == "aufnahmen:rec") com.multiapp.data.Recordings.autoStart = true; part = k; handedFrom = nav.from; return@LaunchedEffect }
+        if (k == "aufnahmen") { if (a == "aufnahmen:rec") com.multiapp.data.Recordings.autoStart = true
+            // „aufnahmen:open:<ms>:<file name>“ from the search
+            if (a.startsWith("aufnahmen:open:")) a.removePrefix("aufnahmen:open:").let { x -> com.multiapp.data.Recordings.openName = x.substringAfter(':') to x.substringBefore(':').toLongOrNull() }
+            part = k; handedFrom = nav.from; return@LaunchedEffect }
         ToolPart.entries.firstOrNull { it.key == k && (it == ToolPart.PDF || it == ToolPart.BILD) }?.let { part = it.key; handedFrom = nav.from }
         handover = a.substringAfter(':', "").ifEmpty { null }
     }

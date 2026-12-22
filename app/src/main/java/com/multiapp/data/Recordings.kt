@@ -52,6 +52,8 @@ object Recordings {
         private set
     /** the + menu asked to start right away */
     @Volatile var autoStart = false
+    /** the search wants this one opened (file name, time in ms) */
+    var openName by mutableStateOf<Pair<String, Long?>?>(null)
 
     private var rec: MediaRecorder? = null
     /** what is written while recording, see [RawRec] */
@@ -143,7 +145,7 @@ object Recordings {
                 // other apps (and the music library) see the new file
                 if (f != null) android.media.MediaScannerConnection.scanFile(app, arrayOf(f.absolutePath), null, null)
             }
-            main.post { version++; then(f) }
+            main.post { version++; then(f); if (f != null) RecTexts.auto(app) }
         }.start()
     }
 
@@ -249,6 +251,7 @@ object Recordings {
         val o = readMarks(ctx)
         o.optJSONArray(f.name)?.let { o.remove(f.name); o.put(to.name, it) }
         writeMarks(ctx, o)
+        RecTexts.renamed(ctx, f, to)
         Moved.apply(ctx, listOf(f to to))
         runCatching { android.media.MediaScannerConnection.scanFile(ctx.applicationContext, arrayOf(f.absolutePath, to.absolutePath), null, null) }
         version++

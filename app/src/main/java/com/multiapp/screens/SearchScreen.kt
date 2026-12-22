@@ -88,7 +88,7 @@ import java.util.Locale
 private data class Hit(val mod: Mod, val title: String, val sub: String, val section: String? = null, val open: () -> Unit)
 
 /** The sections added with picked 5A: they show 3 hits, the rest behind „Alle zeigen“. */
-private val SHORT_SECTIONS = setOf("Im Inhalt von Dateien", "In Screenshots", "Musik", "Bibliothek", "Hilfe")
+private val SHORT_SECTIONS = setOf("Im Inhalt von Dateien", "In Screenshots", "Musik", "Bibliothek", "Aufnahmen", "Hilfe")
 
 /** One search over notes, tasks, events and files, opened from the start page. */
 @Composable
@@ -415,6 +415,16 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
                 more += Hit(Mod.BIBLIOTHEK, s.title, listOf(if (s.comic) "Comic" else "Buch", s.author, if (s.items.size > 1) "${s.items.size} Bände" else "")
                     .filter { it.isNotBlank() }.joinToString(" · "), "Bibliothek") { go(Mod.BIBLIOTHEK, "series:${s.key}") }
             }
+    }
+    // recordings by name and by what was said in them (picked 11B)
+    withContext(Dispatchers.IO) {
+        runCatching { com.multiapp.data.Recordings.list(ctx) }.getOrDefault(emptyList()).forEach { r ->
+            val said = com.multiapp.data.RecTexts.of(ctx, r.file)?.find(q)
+            if (said != null || r.title.lowercase().contains(l)) more += Hit(Mod.WERKZEUGE, r.title,
+                if (said != null) "bei ${com.multiapp.data.Recordings.clock(said.first)} · „${said.second}“" else com.multiapp.data.Recordings.clock(r.dur), "Aufnahmen") {
+                go(Mod.WERKZEUGE, "aufnahmen:open:${said?.first ?: ""}:${r.file.name}")
+            }
+        }
     }
     com.multiapp.data.Help.topics.forEach { t ->
         t.tips.filter { (title, text) -> title.lowercase().contains(l) || com.multiapp.data.Help.plain(text).lowercase().contains(l) }.forEach { (title, text) ->

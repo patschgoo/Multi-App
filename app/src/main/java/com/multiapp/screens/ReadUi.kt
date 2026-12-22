@@ -169,6 +169,9 @@ fun VoiceSettings() {
         Sw("„Sprechen“ im Plus-Menü", "Oben im + der Startseite: sagen, was dazukommen soll", Voice.speakAdd) { speakAdd = it }
         Sw("Schnell-Kachel „Sprechen“", "In den Schnelleinstellungen von Android", Voice.speakTile) { speakTile = it }
         Sw("+ gedrückt halten und sprechen", "Beim Loslassen: mit Uhrzeit ein Termin, sonst eine Aufgabe", Voice.holdPlus) { holdPlus = it }
+        PrefSwitch("Aufnahmen von selbst in Text", "Werkzeuge › Aufnahmen, ab Android 13, ohne Internet: kurze gleich, lange beim Aufladen", com.multiapp.data.Store.prefs.recText, def = com.multiapp.data.Prefs().recText) {
+            setPrefs(com.multiapp.data.Store.prefs.copy(recText = it))
+        }
         Sw("Diktieren in Notizen", "Hört zu, bis du stoppst; „Punkt“, „Komma“ … werden zu Satzzeichen", Voice.dictate) { dictate = it }
         Sw("Satzzeichen automatisch", "Wo die Spracherkennung es kann (ab Android 13)", Voice.autoPunct) { autoPunct = it }
         Sw("Sprachnotiz aufnehmen", "Aufnahme in der Notiz, mit dem erkannten Text darunter", Voice.voiceMemo) { voiceMemo = it }

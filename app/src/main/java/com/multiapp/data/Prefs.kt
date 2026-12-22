@@ -240,6 +240,8 @@ data class Prefs(
     val lyricsWeb: Boolean = false,
     /** Musik: lyrics only over Wi-Fi */
     val lyricsWifi: Boolean = true,
+    /** Aufnahmen: written out on their own, short ones at once, long ones while charging (picked 11, on the phone only) */
+    val recText: Boolean = true,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("dateParse", dateParse).put("planNotif", planNotif).put("planTime", planTime)
@@ -286,7 +288,7 @@ data class Prefs(
         .put("ownTileStyles", org.json.JSONArray().apply { ownTileStyles.forEach { put(it.toJson()) } }).put("tileAllSame", tileAllSame)
         .put("partStyles", org.json.JSONObject().apply { partStyles.forEach { (k, v) -> put(k, v) } })
         .put("habitsPauseAway", habitsPauseAway).put("dayNote", dayNote).put("evPhotos", evPhotos).put("tplJson", tplJson) // tog-w15
-        .put("calcFrac", calcFrac).put("calcProg", calcProg).put("lyricsWeb", lyricsWeb).put("lyricsWifi", lyricsWifi) // feat-w22
+        .put("calcFrac", calcFrac).put("calcProg", calcProg).put("lyricsWeb", lyricsWeb).put("lyricsWifi", lyricsWifi).put("recText", recText) // feat-w22
 
     companion object {
         private fun intMaps(o: JSONObject?): Map<String, Map<String, Int>> = o?.let { a ->
@@ -414,6 +416,7 @@ data class Prefs(
                 calcProg = o.optBoolean("calcProg", d.calcProg),
                 lyricsWeb = o.optBoolean("lyricsWeb", d.lyricsWeb),
                 lyricsWifi = o.optBoolean("lyricsWifi", d.lyricsWifi),
+                recText = o.optBoolean("recText", d.recText),
             )
         }
     }
