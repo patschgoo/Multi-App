@@ -43,6 +43,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.StickyNote2
+import androidx.compose.material.icons.rounded.DarkMode
+import com.multiapp.data.Alarm
+import com.multiapp.data.Clock
+import com.multiapp.data.ClockAlarms
+import com.multiapp.data.ClockTimer
+import com.multiapp.data.EventDraft
+import com.multiapp.data.SearchActs
+import com.multiapp.data.Task
+import com.multiapp.ui.de
+import com.multiapp.ui.relDay
+import java.time.LocalDate
+import java.time.LocalTime
 import com.multiapp.data.AppLock
 import com.multiapp.data.Birthdays
 import com.multiapp.data.CalendarRepo
@@ -84,20 +107,34 @@ fun SearchScreen(nav: Nav, start: String = "", onClose: () -> Unit) {
     }
     val hits = found.second
     val searching = q.trim().length >= 2 && found.first != q.trim()
+    // what can be done at once with the typed words (picked 9A): timer, alarm, sums, units, Termin …
+    val acts = remember(q, Store.rates) { SearchActs.of(q, rates = Store.rates, lists = listOf(Task.DEFAULT_LIST) + Store.taskLists) }
+    fun run(a: SearchActs.Act) = runAct(ctx, nav, a, onClose)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = 1f)) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }
-                // the app's one search field (picked 7A); „Suchen“ on the keyboard just closes it, results come while typing
+                // the app's one search field (picked 7A); „Suchen“ on the keyboard closes it and does the first action, results come while typing
                 val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
                 com.multiapp.ui.SearchBox(q, { q = it }, "Überall suchen", Modifier.weight(1f).focusRequester(focus),
-                    onSearch = { keys?.hide() }, outer = PaddingValues(start = 0.dp, end = 8.dp, top = 4.dp, bottom = 4.dp))
+                    onSearch = { keys?.hide(); acts.firstOrNull()?.let { run(it) } }, outer = PaddingValues(start = 0.dp, end = 8.dp, top = 4.dp, bottom = 4.dp))
             }
             if (searching) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-            else if (q.trim().length >= 2 && hits.isEmpty()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary,
+            else if (q.trim().length >= 2 && hits.isEmpty() && acts.isEmpty()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary,
                 "Nichts gefunden für „${q.trim()}“", "Anders schreiben oder ein kürzeres Wort versuchen.", size = com.multiapp.ui.EmptySize.SEARCH)
             var opened by remember { mutableStateOf(setOf<String>()) }
             LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
+                if (q.isBlank()) {
+                    item(key = "examples") {
+                        Text("Hier kannst du auch gleich loslegen, zum Beispiel:", Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp),
+                            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                    }
+                    items(SearchActs.examples) { e ->
+                        val a = remember(e) { SearchActs.of(e).firstOrNull() }
+                        if (a != null) ActRow(a, e, hint = true) { q = e }
+                    }
+                }
+                items(acts) { a -> ActRow(a, null, first = a == acts.first()) { run(a) } }
                 hits.groupBy { it.section ?: it.mod.title }.forEach { (head, all) ->
                     val short = head in SHORT_SECTIONS && head !in opened && all.size > 3
                     val list = if (short) all.take(3) else all
@@ -123,6 +160,90 @@ fun SearchScreen(nav: Nav, start: String = "", onClose: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+private fun iconOf(a: SearchActs.Act): ImageVector = when (a) {
+    is SearchActs.Act.Timer -> Icons.Rounded.Timer
+    is SearchActs.Act.Wake -> Icons.Rounded.Alarm
+    is SearchActs.Act.Result -> if (a.convert) Icons.Rounded.Straighten else Icons.Rounded.Calculate
+    is SearchActs.Act.Event -> Icons.Rounded.Event
+    is SearchActs.Act.ToDo -> Icons.Rounded.CheckCircle
+    is SearchActs.Act.Memo -> Icons.Rounded.StickyNote2
+    is SearchActs.Act.Theme, is SearchActs.Act.Black -> Icons.Rounded.DarkMode
+}
+
+private fun whenText(d: LocalDate?, t: LocalTime?) = listOfNotNull(d?.let { relDay(it) }, t?.de()).joinToString(" · ")
+
+/** What happens, what it is about, and the word on the button. */
+private fun textOf(a: SearchActs.Act): Triple<String, String, String> = when (a) {
+    is SearchActs.Act.Timer -> Triple("Timer ${Clock.fmtDuration(a.ms)} starten", a.label, "Start")
+    is SearchActs.Act.Wake -> Triple("Wecker ${a.time.de()} stellen", listOfNotNull(a.date?.let { relDay(it) }, a.label.ifBlank { null }).joinToString(" · "), "Stellen")
+    is SearchActs.Act.Result -> Triple("= ${a.answer}", a.question, "Kopieren")
+    is SearchActs.Act.Event -> Triple(a.title, listOf("Neuer Termin", whenText(a.date, a.time)).filter { it.isNotBlank() }.joinToString(" · "), "Termin")
+    is SearchActs.Act.ToDo -> Triple(a.title, listOf("Neue Aufgabe", whenText(a.date, a.time)).filter { it.isNotBlank() }.joinToString(" · "), "Aufgabe")
+    is SearchActs.Act.Memo -> Triple(a.text, "Neue Notiz", "Notiz")
+    is SearchActs.Act.Theme -> Triple(if (a.mode == 2) "Dunkel einschalten" else "Hell einschalten", "Aussehen der App", "Umschalten")
+    is SearchActs.Act.Black -> Triple(if (a.on) "Tiefschwarz einschalten" else "Tiefschwarz ausschalten", "Aussehen der App", "Umschalten")
+}
+
+/** One action; [example] is the text to type for it, shown instead while nothing is typed ([hint]). */
+@Composable
+private fun ActRow(a: SearchActs.Act, example: String?, first: Boolean = false, hint: Boolean = false, onClick: () -> Unit) {
+    val (title, sub, button) = textOf(a)
+    val card = if (first) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(RoundedCornerShape(16.dp)).background(if (hint) Color.Transparent else card)
+        .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(iconOf(a), null, tint = if (first) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            val ink = if (first) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+            Text(example ?: title, color = ink, fontWeight = if (hint) FontWeight.Normal else FontWeight.Medium)
+            val below = if (hint) title else sub
+            if (below.isNotBlank()) Text(below, style = MaterialTheme.typography.bodySmall, color = if (first) ink else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!hint) Text(button, color = if (first) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
+}
+
+/** Does it; the area then shows what was made. Sums are copied and the search stays open. */
+private fun runAct(ctx: Context, nav: Nav, a: SearchActs.Act, close: () -> Unit) {
+    fun show(m: Mod, action: String) { close(); nav.open(m, action) }
+    when (a) {
+        is SearchActs.Act.Timer -> {
+            Clock.load(ctx)
+            ClockAlarms.startTimer(ctx, ClockTimer(Clock.newId(), a.label, a.ms))
+            show(Mod.UHR, "tab:2")
+            toast(ctx, "Timer ${Clock.fmtDuration(a.ms)} läuft")
+        }
+        is SearchActs.Act.Wake -> {
+            Clock.load(ctx)
+            val day = a.date?.toEpochDay()
+            if (a.date != null && !a.date.atTime(a.time).isAfter(java.time.LocalDateTime.now())) { toast(ctx, "Diese Zeit ist schon vorbei"); return }
+            // the same alarm again: switched on instead of a second one
+            val same = Clock.alarms.firstOrNull { it.hour == a.time.hour && it.minute == a.time.minute && it.days.isEmpty() && it.date == day && it.label == a.label }
+            val w = same?.copy(on = true, snoozeUntil = null, skip = null) ?: Alarm(Clock.newId(), a.time.hour, a.time.minute, date = day, label = a.label)
+            Clock.upsert(ctx, w)
+            show(Mod.UHR, "tab:0")
+            toast(ctx, Clock.nextMillis(w)?.let { "Wecker ${w.time} · klingelt " + Clock.inText(it - System.currentTimeMillis()) } ?: "Wecker ${w.time} gestellt")
+        }
+        is SearchActs.Act.Result -> com.multiapp.ui.copyText(ctx, a.answer, "Ergebnis", msg = "${a.answer} kopiert")
+        is SearchActs.Act.Event -> {
+            EventDraft.pending = EventDraft(title = a.title, date = a.date ?: LocalDate.now(), start = a.time, end = a.time?.plusMinutes(Store.prefs.evDuration.toLong()))
+            show(Mod.KALENDER, "draft")
+        }
+        is SearchActs.Act.ToDo -> {
+            val id = addTask(ctx, a.title, a.date, a.time)
+            show(Mod.AUFGABEN, "open:$id")
+            toast(ctx, "Aufgabe angelegt")
+        }
+        is SearchActs.Act.Memo -> {
+            val id = addNote(a.text)
+            show(Mod.NOTIZEN, "open:$id")
+            toast(ctx, "Notiz angelegt")
+        }
+        is SearchActs.Act.Theme -> { Store.settings = Store.settings.copy(themeMode = a.mode); Store.save(); toast(ctx, if (a.mode == 2) "Dunkel eingeschaltet" else "Hell eingeschaltet") }
+        is SearchActs.Act.Black -> { Store.settings = Store.settings.copy(black = a.on); Store.save(); toast(ctx, if (a.on) "Tiefschwarz eingeschaltet" else "Tiefschwarz ausgeschaltet") }
     }
 }
 
