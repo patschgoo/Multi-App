@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Podcasts
 import com.multiapp.ui.fileSelected
 import com.multiapp.ui.appear
@@ -145,6 +146,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
     var page by remember { mutableStateOf<APage?>(null) }
     var search by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var viewSheet by remember { mutableStateOf(false) }
     var bookDialog by remember { mutableStateOf(false) }
     var favDialog by remember { mutableStateOf(false) }
     var importDialog by remember { mutableStateOf(false) }
@@ -212,6 +214,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
+                            if (u.tab == 2) com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { menu = false; viewSheet = true }
                             // one line each: the menu gets wider instead of breaking the words
                             com.multiapp.ui.MenuCheck("Klingel- und Systemtöne zeigen", u.showTones) {
                                 AudioLib.change(ctx) { it.copy(showTones = !it.showTones, type = if (it.type == "Töne") "Alle" else it.type) }
@@ -281,6 +284,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
         }
     }
 
+    if (viewSheet) GridSheet(com.multiapp.data.GridArea.MUSIC, "Musik") { viewSheet = false }
     if (bookDialog) BookModeDialog { bookDialog = false }
     if (favDialog) FavSymbolSheet { favDialog = false }
     if (importDialog) ImportM3uDialog { importDialog = false }
@@ -382,6 +386,7 @@ private fun StartTab(base: List<AudioLib.Track>, albums: List<AudioLib.Album>, o
     val bookAlbums = remember(books) {
         books.groupBy { it.file.parentFile }.mapNotNull { (d, _) -> d?.let { AudioLib.folderAlbum(it, books) } }.sortedByDescending { a -> a.tracks.maxOfOrNull { u.last[it.path] ?: 0L } ?: 0L }
     }
+    val cols = gridCols(com.multiapp.data.GridArea.MUSIC)
     val most = remember(albums, u.plays) {
         albums.map { a -> a to a.tracks.sumOf { u.plays[it.path] ?: 0 } }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
     }
@@ -420,10 +425,10 @@ private fun StartTab(base: List<AudioLib.Track>, albums: List<AudioLib.Album>, o
         if (recent.isEmpty() && most.isEmpty()) item("all") {
             Text("Alle Alben", Modifier.padding(start = 18.dp, top = 10.dp, bottom = 4.dp), style = MaterialTheme.typography.titleMedium)
         }
-        if (recent.isEmpty() && most.isEmpty()) items(albums.chunked(2), key = { "r:" + it.first().key }) { row ->
+        if (recent.isEmpty() && most.isEmpty()) items(albums.chunked(cols), key = { "r:" + it.first().key }) { row ->
             Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { a -> AlbumCard(a, Modifier.weight(1f), onAlbum) }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -461,9 +466,11 @@ private fun AlbumCard(a: AudioLib.Album, modifier: Modifier, onAlbum: (AudioLib.
 
 @Composable
 private fun AlbumGrid(albums: List<AudioLib.Album>, onAlbum: (AudioLib.Album) -> Unit) {
-    LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 110.dp),
+    PinchGrid(com.multiapp.data.GridArea.MUSIC) {
+    LazyVerticalGrid(GridCells.Fixed(gridCols(com.multiapp.data.GridArea.MUSIC)), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 110.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         items(albums.size, key = { albums[it].key }) { i -> AlbumCard(albums[i], Modifier.fillMaxWidth(), onAlbum) }
+    }
     }
 }
 

@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import com.multiapp.data.GridArea
 import android.content.Context
 import com.multiapp.data.Clock
 import com.multiapp.data.HomeExtras
@@ -63,6 +64,10 @@ fun changedSettings(ctx: Context): List<ChangedSetting> = Changes().apply {
     pick("look", "Schrift", l.font, l0.font, listOf("System", "Rund", "Serif", "Mono"), lk { copy(font = l0.font) })
     add("look", "Textgröße", l.textScale, l0.textScale, ::percent, lk { copy(textScale = l0.textScale) })
     add("look", "Kachel-Stil", p.tileStyle, p0.tileStyle, { it.shownName }, pr { copy(tileStyle = p0.tileStyle) })
+    pick("look", "Größe aller Raster", p.gridSize, p0.gridSize, listOf("Groß", "Normal", "Klein"), pr { copy(gridSize = p0.gridSize) })
+    // numbers per row chosen in the areas without a settings page of their own for them
+    val rows = p.gridCols.filterKeys { it != GridArea.ALBUMS.key && it != GridArea.PHOTOS.key }
+    add("look", "Eigene Zahlen pro Reihe", rows.size, 0, { "$it" }, pr { copy(gridCols = gridCols - rows.keys) })
     pick("look", "Listen-Stil", l.listStyle, l0.listStyle, listOf("Flach", "Karten"), lk { copy(listStyle = l0.listStyle) })
     pick("look", "Farbe der Benachrichtigungen", l.notifColor, l0.notifColor, listOf("Bereichsfarbe", "Akzentfarbe"), lk { copy(notifColor = l0.notifColor) })
     pick("look", "Farben in Einstellungen", p.setColors, p0.setColors, listOf("Wie die Bereiche", "Einheitlich"), pr { copy(setColors = p0.setColors) })
@@ -159,6 +164,15 @@ fun changedSettings(ctx: Context): List<ChangedSetting> = Changes().apply {
 
     // Galerie
     pick("gallery", "Galerie öffnet mit", p.galStart, p0.galStart, listOf("Fotos", "Alben", "Zuletzt", "Entdecken"), pr { copy(galStart = p0.galStart) })
+    fun own(area: GridArea) = add("gallery", area.label, p.gridCols[area.key] ?: 0, 0, { if (it == 0) "Automatisch" else "$it" }, pr { copy(gridCols = gridCols - area.key) })
+    own(GridArea.ALBUMS); own(GridArea.PHOTOS)
+    pick("gallery", "Aussehen der Alben", p.albumLook + 1, 0, listOf("Wie der Kachel-Stil", "Name darunter", "Name im Bild", "Liste", "Eins groß pro Reihe", "Nur Bilder"), pr { copy(albumLook = -1) })
+    pick("gallery", "Alben sortieren", p.galSort, p0.galSort, listOf("Zuletzt", "A–Z", "Z–A", "Größe", "Anzahl"), pr { copy(galSort = p0.galSort) })
+    switch("gallery", "Name der Alben zeigen", p.albumName, p0.albumName, pr { copy(albumName = true) })
+    switch("gallery", "Anzahl in den Alben zeigen", p.albumCount, p0.albumCount, pr { copy(albumCount = true) })
+    switch("gallery", "Knöpfe über den Alben", p.albumShortcuts, p0.albumShortcuts, pr { copy(albumShortcuts = true) })
+    switch("gallery", "Erstes Album groß", p.albumHero, p0.albumHero, pr { copy(albumHero = false) })
+    switch("gallery", "Ganze Fotos", p.galWhole, p0.galWhole, pr { copy(galWhole = false) })
     pick("gallery", "Betrachter unten", p.viewerStyle, p0.viewerStyle, listOf("Fotostreifen", "Positionslinie"), pr { copy(viewerStyle = p0.viewerStyle) })
     val m = PhotoMore.load(ctx); val m0 = PhotoMore.Settings()
     fun ph(change: PhotoMore.Settings.() -> PhotoMore.Settings): () -> Unit = { PhotoMore.set(ctx, PhotoMore.settings.change()) }

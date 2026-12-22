@@ -171,6 +171,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
     var renameShelf by remember { mutableStateOf<String?>(null) }
     val u = Library.user
     val vols = remember { runCatching { Volumes.all(ctx) }.getOrDefault(emptyList()) }
+    var viewSheet by remember { mutableStateOf(false) }
     var hiddenOpen by remember { mutableStateOf(false) }
     var docMenu by remember { mutableStateOf<File?>(null) }
     // a series asked for by a shortcut, opened as soon as the library knows it
@@ -414,6 +415,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem(text = { Text("Neues Regal") }, leadingIcon = { Icon(Icons.Rounded.Add, null) }, onClick = { menu = false; newShelf = true })
+                            com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { menu = false; viewSheet = true }
                             com.multiapp.ui.MenuLine("Bücher-Server hinzufügen", Icons.Rounded.Dns) { menu = false; addServer = true }
                             com.multiapp.ui.MenuCheck("Dokumente anzeigen", u.docs) { Library.changeUser(ctx, u.copy(docs = !u.docs)) }
                             if (u.hidden.isNotEmpty()) DropdownMenuItem(text = { Text("Ausgeblendete (${u.hidden.size})") }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
@@ -519,6 +521,10 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
     edit?.let { ek -> all.firstOrNull { it.key == ek }?.let { es ->
         EditSheet(es, all, onDismiss = { edit = null; LibSel.clear() }, onOpenSeries = { seriesKey = it }, onOpen = ::open, onUndo = ::undoable, onTrash = ::trash, nav = nav)
     } }
+    if (viewSheet) ViewSheet({ viewSheet = false }, "Gilt nur für die Bibliothek. Zwei Finger zusammen oder auseinander ändern die Zahl auch direkt.") {
+        GridNumberRow(com.multiapp.data.GridArea.BOOKS)
+        if (u.docs) GridNumberRow(com.multiapp.data.GridArea.DOCS)
+    }
     if (hiddenOpen) HiddenDialog(all.filter { it.key in u.hidden }) { hiddenOpen = false }
     docMenu?.let { f -> DocMenu(f, onDismiss = { docMenu = null }, onOpen = { docMenu = null; open(f) }, nav = nav) }
     if (selShelf) MultiShelfDialog(selSeries.map { it.key }) { selShelf = false; LibSel.clear() }
@@ -573,9 +579,11 @@ private fun SeriesGrid(list: List<Library.Series>, stats: Map<String, Library.St
                        words: String? = null) {
     if (list.isEmpty()) { com.multiapp.ui.EmptyState(Icons.AutoMirrored.Rounded.MenuBook, MaterialTheme.colorScheme.primary, "Nichts gefunden", "Anderes Suchwort, Regal oder Filter versuchen.", size = com.multiapp.ui.EmptySize.SEARCH,
         onSearchAll = com.multiapp.ui.searchAllFor(words)); return }
-    LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 96.dp),
+    PinchGrid(com.multiapp.data.GridArea.BOOKS) {
+    LazyVerticalGrid(GridCells.Fixed(gridCols(com.multiapp.data.GridArea.BOOKS)), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         items(list.size, key = { list[it].key }) { i -> SeriesCard(list[i], stats[list[i].key], null, onOpen, onLong, showNext = false) }
+    }
     }
 }
 
@@ -684,9 +692,10 @@ private fun SeriesPage(s: Library.Series, onBack: () -> Unit, onOpen: (File) -> 
             )
         },
     ) { pad ->
+        PinchGrid(com.multiapp.data.GridArea.CHAPTERS, Modifier.padding(pad).fillMaxSize(), on = grid) {
         LazyVerticalGrid(
-            if (grid) GridCells.Adaptive(84.dp) else GridCells.Fixed(1),
-            Modifier.padding(pad).fillMaxSize(),
+            GridCells.Fixed(if (grid) gridCols(com.multiapp.data.GridArea.CHAPTERS) else 1),
+            Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = if (grid) 14.dp else 0.dp, end = if (grid) 14.dp else 0.dp, bottom = 96.dp),
             horizontalArrangement = Arrangement.spacedBy(if (grid) 8.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(if (grid) 10.dp else 0.dp),
         ) {
@@ -734,6 +743,7 @@ private fun SeriesPage(s: Library.Series, onBack: () -> Unit, onOpen: (File) -> 
                 if (grid) ChapterTile(it, rs0, isNew, sel, tap) { toggle(it) }
                 else ChapterRow(it, rs0, isNew, sel, tap) { toggle(it) }
             }
+        }
         }
     }
 

@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.GridView
 import com.multiapp.ui.searchEverywhere
 import com.multiapp.ui.anz
 import com.multiapp.ui.wird
@@ -9,13 +10,10 @@ import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.MotionPhotosOn
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.ZoomIn
-import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.app.Activity
 import android.content.Intent
@@ -40,7 +38,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -82,11 +79,9 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FlipToBack
-import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -124,10 +119,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -267,7 +260,9 @@ fun GalleryScreen(
     var pickAlbum by remember { mutableStateOf<Boolean?>(null) } // true = move, false = copy
     var foldersDialog by remember { mutableStateOf(false) }
     var settingsDialog by remember { mutableStateOf(false) }
-    var sortDialog by remember { mutableStateOf(false) }
+    var viewSheet by remember { mutableStateOf(false) }
+    // the step after 6 per row: whole months with tiny pictures (picked rows 3B)
+    val months = remember { mutableStateOf(false) }
     // the question before deleting: its own title and verb per case (bugs 17A), no more „Sicher?“ / „Ja“
     var confirm by remember { mutableStateOf<GalAsk?>(null) }
     val prefs = Store.prefs
@@ -364,6 +359,8 @@ fun GalleryScreen(
     val shown = remember(shownAll, shotApp, shotApps) { if (shotApp == null) shownAll else shownAll.filter { shotApps[it.id]?.label == shotApp } }
     val selected = remember(sel, shown) { shown.filter { it.id in sel } }
     val inTrash = view == "trash"
+    /** the album that is open, for its own number per row (picked rows 5D) */
+    val albumKey = if (view?.startsWith("album:") == true) shown.firstOrNull()?.let { "album:" + it.folder } else null
 
     fun report(done: Gallery.Result.Done, what: String) {
         if (done.ok == 0 && done.failed == 0) return
@@ -540,11 +537,7 @@ fun GalleryScreen(
                                     confirm = GalAsk("Album in den Papierkorb?", "Alle ${anz(shown.size, "Element")} von „${m.bucket}“ kommen in den Papierkorb. Du kannst sie dort 30 Tage lang wiederherstellen.", "In den Papierkorb") { toTrash(shown) { view = null } }
                                 })
                             }
-                            if (tab == 0 || view != null) {
-                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ZoomIn, null) }, text = { Text("Größere Vorschau") }, enabled = prefs.galCols > 2, onClick = { menu = false; Store.prefs = prefs.copy(galCols = prefs.galCols - 1); Store.save() })
-                                DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ZoomOut, null) }, text = { Text("Kleinere Vorschau") }, enabled = prefs.galCols < 6, onClick = { menu = false; Store.prefs = prefs.copy(galCols = prefs.galCols + 1); Store.save() })
-                            }
-                            if (tab == 1 && view == null) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.SwapVert, null) }, text = { Text("Alben sortieren") }, onClick = { menu = false; sortDialog = true })
+                            if (tab != 2 || view != null) com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { menu = false; viewSheet = true }
                             if (view == null && (com.multiapp.data.PhotoMore.settings.similar || com.multiapp.data.PhotoMore.settings.blurry))
                                 DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Dashboard, null) },
                                     text = { Text(if (com.multiapp.data.PhotoMore.settings.similar) "Ähnliche Fotos" else "Unscharfe Fotos") }, onClick = { menu = false; view = "similar" })
@@ -574,7 +567,7 @@ fun GalleryScreen(
                         onSearchAll = find?.trim()?.takeIf { it.isNotEmpty() }?.let { w -> { nav.searchEverywhere(w) } })
                     else {
                         val h = hits.orEmpty()
-                        MediaGrid(found, prefs.galCols, headers = true, sel, badge = { null },
+                        MediaGrid(found, headers = true, sel, months = months, badge = { null },
                             onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() },
                             head = if (h.size > 1 || h.any { it.kind != com.multiapp.data.PhotoMore.Kind.NAME }) { {
                                 PhotoSearchHead(h, findKind, { findKind = it }, findPick, { findPick = it })
@@ -602,7 +595,7 @@ fun GalleryScreen(
                         when (view) { "trash" -> "Der Papierkorb ist leer"; "fav" -> "Du hast keine Favoriten"; else -> "Dieser Ordner ist leer" },
                         when (view) { "trash" -> "Gelöschte Fotos und Videos werden hier angezeigt."; "fav" -> "Tippe beim Ansehen oben auf den Stern, um ein Foto als Favorit zu markieren."; else -> "" },
                     )
-                    else MediaGrid(shown, prefs.galCols, headers = view != "large", sel,
+                    else MediaGrid(shown, headers = view != "large", sel, months = months, own = albumKey,
                         badge = { m ->
                             when (view) {
                                 "large" -> fmtSize(m.size)
@@ -664,7 +657,7 @@ fun GalleryScreen(
                         } } else null
                         Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
                         if (shown.isEmpty()) EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Noch nichts hier", if (filter == 0 && onlyVideo == null) "Nimm ein Foto auf. Fotos und Videos werden hier angezeigt." else "Für diesen Filter gibt es nichts.")
-                        else MediaGrid(shown, prefs.galCols, headers = true, sel, badge = { null },
+                        else MediaGrid(shown, headers = true, sel, months = months, badge = { null },
                             onToggle = { ids, on -> sel = if (on) sel + ids else sel - ids.toSet() }, head = head, dayLabel = { evDays[it] }) { i -> viewer = shown to i }
                         }
                     } else AlbumsTab(albums, base, onOpen = { view = it }, onHide = { Gallery.setHidden(it.folder, true) },
@@ -711,9 +704,10 @@ fun GalleryScreen(
     }
     if (foldersDialog) HiddenFoldersDialog(Gallery.albums(all.orEmpty(), 1)) { foldersDialog = false }
     if (settingsDialog) GallerySettingsDialog { settingsDialog = false }
-    if (sortDialog) com.multiapp.ui.ChoiceSheet("Alben sortieren",
-        listOf("Zuletzt geändert", "Name (A–Z)", "Name (Z–A)", "Größe", "Anzahl").mapIndexed { i, l -> com.multiapp.ui.Choice(i, l) },
-        prefs.galSort, onDismiss = { sortDialog = false }) { i -> Store.prefs = Store.prefs.copy(galSort = i); Store.save() }
+    if (viewSheet) {
+        if (tab == 1 && view == null && find == null) AlbumsViewSheet { viewSheet = false }
+        else PhotosViewSheet(months, albumKey, canMonths = view != "large") { viewSheet = false }
+    }
     confirm?.let { a ->
         com.multiapp.ui.ConfirmDialog(a.title, a.text, a.verb, { confirm = null }) { confirm = null; a.action() }
     }
@@ -725,8 +719,9 @@ private class GalAsk(val title: String, val text: String, val verb: String, val 
 // ------------------------------------------------------------------------------------------------ grid
 
 private sealed class Cell {
-    class Head(val day: LocalDate, val ids: List<Long>) : Cell()
-    class Item(val m: Media, val index: Int) : Cell()
+    class Head(val day: LocalDate, val ids: List<Long>, val month: Boolean = false) : Cell()
+    /** [fit] only for whole photos: its share of the row and its height */
+    class Item(val m: Media, val index: Int, val fit: com.multiapp.data.GridCols.Fit? = null) : Cell()
 }
 
 private fun dayTitle(d: LocalDate): String {
@@ -757,35 +752,51 @@ private fun TripCard(t: EventPhotos.Trip, onAlbum: () -> Unit, onCollage: () -> 
     }
 }
 
+private val monthFmt = java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy", java.util.Locale.GERMANY)
+
 /**
- * Photos in a grid, by day with a heading when [headers]. Tap opens, long press starts choosing;
+ * Photos in a grid, by day with a heading when [headers]. Two fingers change how many go in a row ([own] = the open
+ * album's own number); one step after 6 come whole [months] with tiny pictures, a tap there goes back to that photo.
+ * Tap opens, long press starts choosing;
  * while choosing a tap adds or removes, and a tap on a day's heading takes the whole day.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MediaGrid(
-    items: List<Media>, cols: Int, headers: Boolean, sel: Set<Long>,
+    items: List<Media>, headers: Boolean, sel: Set<Long>,
     badge: (Media) -> String?,
     onToggle: (List<Long>, Boolean) -> Unit,
     head: (@Composable () -> Unit)? = null,
     /** the name of that day's event next to the date (picked together 15A) */
     dayLabel: (LocalDate) -> String? = { null },
+    own: String? = null,
+    months: androidx.compose.runtime.MutableState<Boolean> = remember { mutableStateOf(false) },
     onOpen: (Int) -> Unit,
 ) {
-    val cells = remember(items, headers) {
-        if (!headers) items.mapIndexed { i, m -> Cell.Item(m, i) }
-        else {
-            val out = ArrayList<Cell>(items.size + 64)
-            var i = 0
-            items.groupBy { millisToDate(it.time) }.forEach { (d, l) ->
-                out += Cell.Head(d, l.map { it.id })
-                l.forEach { out += Cell.Item(it, i++) }
-            }
-            out
+    val byMonth = months.value && headers
+    val per = gridCols(com.multiapp.data.GridArea.PHOTOS, own)
+    val conf = androidx.compose.ui.platform.LocalConfiguration.current
+    val cols = if (byMonth) (conf.screenWidthDp / 45).coerceAtLeast(8) else per
+    val whole = Store.prefs.galWhole && !byMonth
+    // uncut photos: their rows are worked out for this width
+    val rowWidth = if (whole) (conf.screenWidthDp - 4).toFloat() else 0f
+    val cells = remember(items, headers, byMonth, whole, if (whole) cols else 0, rowWidth) {
+        val out = ArrayList<Cell>(items.size + 64)
+        var i = 0
+        fun add(l: List<Media>) {
+            if (!whole) { l.forEach { out += Cell.Item(it, i++) }; return }
+            val fits = com.multiapp.data.GridCols.justify(l.map { if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else 1f }, rowWidth, cols)
+            l.forEachIndexed { k, m -> out += Cell.Item(m, i++, fits[k]) }
         }
+        if (!headers) add(items)
+        else if (byMonth) items.groupBy { millisToDate(it.time).withDayOfMonth(1) }.forEach { (d, l) -> out += Cell.Head(d, l.map { it.id }, month = true); add(l) }
+        else items.groupBy { millisToDate(it.time) }.forEach { (d, l) -> out += Cell.Head(d, l.map { it.id }); add(l) }
+        out
     }
     val choosing = sel.isNotEmpty()
-    val px = if (cols <= 3) 384 else 256
+    val px = when { byMonth -> 128; cols == 1 -> 768; cols == 2 -> 512; cols <= 3 || whole -> 384; else -> 256 }
+    /** the photo tapped in the months: the grid goes there once the days are back */
+    var jump by remember { mutableStateOf<Long?>(null) }
     // hold a photo, then drag over others: all between get selected (picked 5C); dragging back lets go of them again
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val curSel by androidx.compose.runtime.rememberUpdatedState(sel)
@@ -806,38 +817,66 @@ fun MediaGrid(
         })
     }
     val keyIdx = remember(cells) { cells.mapNotNull { c -> (c as? Cell.Item)?.let { ("m" + it.m.id) to it.index } }.toMap() }
-    LazyVerticalGrid(GridCells.Fixed(cols), Modifier.fillMaxSize().dragSelectGrid(grid, drag) { k -> keyIdx[k] }, state = grid, contentPadding = PaddingValues(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    BackHandler(byMonth) { months.value = false }
+    LaunchedEffect(jump, cells) {
+        val id = jump ?: return@LaunchedEffect
+        if (byMonth) return@LaunchedEffect
+        val at = cells.indexOfFirst { it is Cell.Item && it.m.id == id }
+        if (at >= 0) grid.scrollToItem(at + if (head != null) 1 else 0, -grid.layoutInfo.viewportSize.height / 3)
+        jump = null
+    }
+    val area = com.multiapp.data.GridArea.PHOTOS
+    val now = gridNumber(area, own)
+    PinchGrid(area, Modifier.fillMaxSize(), onStep = { d ->
+        if (byMonth) { if (d < 0) { months.value = false; perRow(now) } else null }
+        else {
+            val n = com.multiapp.data.GridCols.step(area, now, d)
+            if (n != null) { setGridCols(gridKey(area, own), n); perRow(n) }
+            else if (d > 0 && headers) { months.value = true; "Ganze Monate" }
+            else null
+        }
+    }) {
+    LazyVerticalGrid(GridCells.Fixed(if (whole) com.multiapp.data.GridCols.TRACKS else cols),
+        Modifier.fillMaxSize().dragSelectGrid(grid, drag) { k -> keyIdx[k] }, state = grid, contentPadding = PaddingValues(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (whole) 0.dp else if (byMonth) 1.dp else 2.dp),
+        verticalArrangement = Arrangement.spacedBy(if (whole) 0.dp else if (byMonth) 1.dp else 2.dp)) {
         if (head != null) item(key = "head", span = { GridItemSpan(maxLineSpan) }) { head() }
         items(cells, key = { c -> if (c is Cell.Head) "h" + c.day else "m" + (c as Cell.Item).m.id },
-            span = { c -> GridItemSpan(if (c is Cell.Head) maxLineSpan else 1) }) { c ->
+            span = { c -> GridItemSpan(if (c is Cell.Item) c.fit?.span ?: 1 else maxLineSpan) }) { c ->
             when (c) {
                 is Cell.Head -> {
                     val allIn = choosing && c.ids.all { it in sel }
                     Row(Modifier.fillMaxWidth().clip(rs(8)).clickable(enabled = choosing) { onToggle(c.ids, !allIn) }
                         .padding(start = 10.dp, end = 6.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val evName = dayLabel(c.day)
-                        Text(if (evName == null) dayTitle(c.day) else dayTitle(c.day) + " · " + evName, style = MaterialTheme.typography.titleSmall,
+                        val evName = if (c.month) null else dayLabel(c.day)
+                        Text(if (c.month) c.day.format(monthFmt) else if (evName == null) dayTitle(c.day) else dayTitle(c.day) + " · " + evName, style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         if (choosing) Icon(if (allIn) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                            if (allIn) "Tag abwählen" else "Ganzen Tag auswählen", tint = if (allIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                            if (c.month) (if (allIn) "Monat abwählen" else "Ganzen Monat auswählen") else if (allIn) "Tag abwählen" else "Ganzen Tag auswählen", tint = if (allIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                     }
                 }
                 is Cell.Item -> {
                     val m = c.m
                     val on = m.id in sel
-                    Thumb(m, px, Modifier.aspectRatio(1f).combinedClickable(
+                    Thumb(m, px, (c.fit?.let { Modifier.height(it.height.dp).padding(1.dp) } ?: Modifier.aspectRatio(1f)).combinedClickable(
                         onLongClick = { if (!on) onToggle(listOf(m.id), true) },
-                        onClick = { if (choosing) onToggle(listOf(m.id), !on) else onOpen(c.index) },
-                    ), selected = if (choosing) on else null, badge = badge(m))
+                        onClick = {
+                            if (choosing) onToggle(listOf(m.id), !on)
+                            else if (byMonth) { jump = m.id; months.value = false }
+                            else onOpen(c.index)
+                        },
+                    ), selected = if (choosing) on else null, badge = if (byMonth) null else badge(m), tiny = byMonth)
                 }
             }
         }
     }
+    }
 }
 
 @Composable
-fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badge: String? = null, corner: Int = 0) {
+fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badge: String? = null, corner: Int = 0,
+          /** too small for the signs on it (whole months) */
+          tiny: Boolean = false) {
     val ctx = LocalContext.current
     val bmp by produceState<Bitmap?>(Gallery.cachedThumb(m, px), m.id, m.time, px) {
         if (value == null) value = withContext(Dispatchers.IO) { Gallery.thumb(ctx, m, px) }
@@ -845,8 +884,12 @@ fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badg
     // grey box of the final size while loading, then the picture fades in (picked 7A)
     val fade by androidx.compose.animation.core.animateFloatAsState(if (bmp != null) 1f else 0f, androidx.compose.animation.core.tween(150), label = "thumb")
     Box(modifier.clip(rs(corner)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        val pad = if (selected == true) 10.dp else 0.dp
+        val pad = if (selected != true) 0.dp else if (tiny) 4.dp else 10.dp
         bmp?.let { Image(it.asImageBitmap(), m.name, Modifier.fillMaxSize().padding(pad).clip(rs(if (selected == true) 10 else corner)).graphicsLayer { alpha = fade }, contentScale = ContentScale.Crop) }
+        if (tiny) {
+            if (selected != null) com.multiapp.ui.SelCircle(selected, Modifier.align(Alignment.TopEnd).padding(2.dp), 14.dp, onDark = true)
+            return@Box
+        }
         if (m.id >= 0 && Gallery.isFav(m)) Icon(Icons.Rounded.Star, "Favorit", tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).size(16.dp))
         // motion photo (picked feature 13A): known from the name, or already found in the viewer
         if (!m.video && (MotionClips.nameHint(m.name) || MotionClips.cached(m) != null))
@@ -867,121 +910,7 @@ fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badg
     }
 }
 
-// ------------------------------------------------------------------------------------------------ albums
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun AlbumsTab(albums: List<Album>, all: List<Media>, onOpen: (String) -> Unit, onHide: (Album) -> Unit, onRename: (Album) -> Unit, onTrash: (Album) -> Unit) {
-    // Kachel-Stil: A 3 per row / C 2 per row wide, both with the text on the picture; TODAY = as before.
-    // Always the „Galerie › Alben“ style, wherever the albums show (Galerie, Dateien › Bilder/Videos, picked 8A).
-    val arr = com.multiapp.data.TileStyle.current.albums
-    if (arr != com.multiapp.data.AlbumsArrangement.TODAY) {
-        com.multiapp.ui.InPart(com.multiapp.data.TilePart.ALBUMS) { AlbumsStyled(arr, albums, all, onOpen, onHide, onRename, onTrash) }
-        return
-    }
-    val primary = android.os.Environment.getExternalStorageDirectory().path
-    LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShortcutCard(Icons.Rounded.Star, "Favoriten", Modifier.weight(1f)) { onOpen("fav") }
-                ShortcutCard(Icons.Rounded.Straighten, "Große Dateien", Modifier.weight(1f)) { onOpen("large") }
-                ShortcutCard(Icons.Rounded.Delete, "Papierkorb", Modifier.weight(1f)) { onOpen("trash") }
-            }
-        }
-        if (albums.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-            EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Keine Alben", if (all.isEmpty()) "Nimm ein Foto auf." else "Alle Ordner sind ausgeblendet (Ordneroptionen).")
-        }
-        items(albums, key = { it.id }) { a ->
-            var menu by remember { mutableStateOf(false) }
-            Column(Modifier.clip(rs(14)).combinedClickable(onLongClick = { menu = true }) { onOpen("album:${a.id}") }) {
-                Box {
-                    Thumb(a.cover, 384, Modifier.fillMaxWidth().aspectRatio(1f), corner = 14)
-                    if (!a.folder.startsWith(primary)) Icon(Icons.Rounded.SdCard, "Ordner ist auf SD-Karte oder USB-Stick", tint = Color.White,
-                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(20.dp))
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) }, text = { Text("Umbenennen") }, onClick = { menu = false; onRename(a) })
-                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Ausblenden") }, onClick = { menu = false; onHide(a) })
-                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Ordner in den Papierkorb") }, onClick = { menu = false; onTrash(a) })
-                    }
-                }
-                Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp))
-                Text(if (a.count == 1) "1 Element" else "${anz(a.count, "Element")}", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp))
-            }
-        }
-    }
-}
-
-/** Galerie › Alben in the Kachel-Stil: one slim shortcut row, then the albums with name and count on a dark fade over the picture. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun AlbumsStyled(arr: com.multiapp.data.AlbumsArrangement, albums: List<Album>, all: List<Media>, onOpen: (String) -> Unit,
-                         onHide: (Album) -> Unit, onRename: (Album) -> Unit, onTrash: (Album) -> Unit) {
-    val style = com.multiapp.ui.tileStyleHere()
-    val primary = android.os.Environment.getExternalStorageDirectory().path
-    val gap = style.spacing.gapDp.dp
-    val pad = style.spacing.padDp.dp
-    val corner = style.spacing.corner(14)
-    val wide = arr == com.multiapp.data.AlbumsArrangement.C
-    LazyVerticalGrid(GridCells.Fixed(if (wide) 2 else 3), Modifier.fillMaxSize(), contentPadding = PaddingValues(pad),
-        horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                SlimShortcut(Icons.Rounded.Star, "Favoriten", corner, Modifier.weight(1f)) { onOpen("fav") }
-                SlimShortcut(Icons.Rounded.Straighten, "Große Dateien", corner, Modifier.weight(1f)) { onOpen("large") }
-                SlimShortcut(Icons.Rounded.Delete, "Papierkorb", corner, Modifier.weight(1f)) { onOpen("trash") }
-            }
-        }
-        if (albums.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-            EmptyState(Icons.Rounded.PhotoLibrary, Mod.GALERIE.color, "Keine Alben", if (all.isEmpty()) "Nimm ein Foto auf." else "Alle Ordner sind ausgeblendet (Ordneroptionen).")
-        }
-        items(albums, key = { it.id }) { a ->
-            var menu by remember { mutableStateOf(false) }
-            Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 1.25f else 0.82f).clip(rs(corner))
-                .combinedClickable(onLongClick = { menu = true }) { onOpen("album:${a.id}") }) {
-                Thumb(a.cover, if (wide) 512 else 384, Modifier.fillMaxSize(), corner = corner)
-                // dark fade at the bottom so the name stays readable on any picture
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.55f)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))))
-                Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 6.dp)) {
-                    Text(a.name, color = Color.White, style = if (wide) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(if (a.count == 1) "1 Element" else "${anz(a.count, "Element")}", color = Color.White.copy(alpha = 0.8f),
-                        style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                }
-                if (!a.folder.startsWith(primary)) Icon(Icons.Rounded.SdCard, "Ordner ist auf SD-Karte oder USB-Stick", tint = Color.White,
-                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(18.dp))
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) }, text = { Text("Umbenennen") }, onClick = { menu = false; onRename(a) })
-                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, text = { Text("Ausblenden") }, onClick = { menu = false; onHide(a) })
-                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text("Ordner in den Papierkorb") }, onClick = { menu = false; onTrash(a) })
-                }
-            }
-        }
-    }
-}
-
-/** One slim shortcut (symbol beside the name) for the styled Alben view. */
-@Composable
-private fun SlimShortcut(icon: ImageVector, label: String, corner: Int, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = rs(corner), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.height(40.dp)) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            Icon(icon, null, tint = Mod.GALERIE.color, modifier = Modifier.size(18.dp))
-            com.multiapp.ui.FitText(label, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
-        }
-    }
-}
-
-@Composable
-private fun ShortcutCard(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.height(64.dp)) {
-        Column(Modifier.fillMaxSize().padding(4.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, null, tint = Mod.GALERIE.color)
-            com.multiapp.ui.FitText(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium)
-        }
-    }
-}
+// ------------------------------------------------------------------------------------------------ albums (the tab itself: AlbumsUi.kt)
 
 /** Album to move or copy into: from the bottom like every picker (picked 2A), one tap; „Neues Album …“ asks for the name. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1070,6 +999,8 @@ fun GallerySettingsDialog(onDismiss: () -> Unit) {
 fun GallerySettingsContent() {
     val ctx = LocalContext.current
     var manage by remember { mutableStateOf(Gallery.canManageMedia(ctx)) }
+    var albumLook by remember { mutableStateOf(false) }
+    if (albumLook) AlbumsViewSheet { albumLook = false }
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) manage = Gallery.canManageMedia(ctx) }
@@ -1086,6 +1017,12 @@ fun GallerySettingsContent() {
                     { com.multiapp.ui.FitText(t, Modifier.fillMaxWidth(), group = fit) }, modifier = Modifier.weight(1f))
             }
         }
+        // picked rows 1C: the same numbers as in „Ansicht …“ and with two fingers
+        GridNumberRow(com.multiapp.data.GridArea.ALBUMS) { n -> pickAlbumCols(n) }
+        TextButton(onClick = { albumLook = true }) { Text("Aussehen der Alben …") }
+        GridNumberRow(com.multiapp.data.GridArea.PHOTOS)
+        Text("Auch in der Galerie über ⋮ › „Ansicht …“ und mit zwei Fingern.", style = MaterialTheme.typography.bodySmall)
+        PrefSwitch("Ganze Fotos", "Nichts wird zum Quadrat abgeschnitten: breite Fotos bleiben breit, hohe bleiben hoch", Store.prefs.galWhole) { setPrefs(Store.prefs.copy(galWhole = it)) }
         Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { Store.prefs = Store.prefs.copy(galVideoRow = !Store.prefs.galVideoRow); Store.save() }
             .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -1165,7 +1102,7 @@ fun GalleryPicker(videos: Boolean?, multiple: Boolean, onCancel: () -> Unit, onP
                     FilterChip(album == null, { album = null }, { Text("Alle") })
                     albums.forEach { a -> FilterChip(album == a.id, { album = a.id }, { Text(a.name, maxLines = 1) }) }
                 }
-                MediaGrid(shown, 4, headers = true, sel, badge = { null },
+                MediaGrid(shown, headers = true, sel, badge = { null },
                     onToggle = { ids, on ->
                         if (multiple) { sel = if (on) sel + ids else sel - ids.toSet() }
                         else { shown.firstOrNull { it.id == ids.first() }?.let { onPick(listOf(it)) } }

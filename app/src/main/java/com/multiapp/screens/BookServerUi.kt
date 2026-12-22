@@ -182,7 +182,8 @@ fun BookServerPane(id: Long, onLeave: () -> Unit, onOpen: (File) -> Unit) {
             error != null -> EmptyState(Icons.Rounded.CloudOff, MaterialTheme.colorScheme.primary, "Keine Bücher von ${s.name}", error!!, action = "Noch einmal", onAction = { again++ })
             l == null -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             l.isEmpty() -> EmptyState(Icons.AutoMirrored.Rounded.MenuBook, MaterialTheme.colorScheme.primary, "Hier ist nichts", if (step.words != null) "Kein Buch mit diesem Wort auf dem Server." else "Dieser Bereich ist auf dem Server leer.")
-            else -> LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 96.dp),
+            else -> PinchGrid(com.multiapp.data.GridArea.BOOKS, Modifier.fillMaxSize()) {
+            LazyVerticalGrid(GridCells.Fixed(gridCols(com.multiapp.data.GridArea.BOOKS)), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 96.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(l.size, span = { i -> if (l[i].isBook || l[i].cover != null) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) { i ->
                     val e = l[i]
@@ -209,6 +210,7 @@ fun BookServerPane(id: Long, onLeave: () -> Unit, onOpen: (File) -> Unit) {
                     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) }
                 } }
                 item(span = { GridItemSpan(maxLineSpan) }) { Text("Von deinem Server · Antippen liest, der Pfeil behält das Buch offline", Modifier.padding(6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
             }
         }
     }

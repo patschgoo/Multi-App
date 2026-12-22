@@ -12,7 +12,7 @@ object SettingsTerms {
             "Design", "Hell", "Dunkel", "Tiefschwarz", "Akzentfarbe", "Eigene Farbe", "Farben vom Hintergrundbild", "Farbstil", "Durchsichtig",
             "Farbverlauf", "Ecken", "Schrift", "Textgröße", "Designs", "Design teilen", "App-Symbol", "Kachel-Stil", "Kacheln", "Ruhig", "Bunt",
             "Kompakt", "Klassisch", "Luftig", "Akzent", "Live", "Leicht", "Raster", "Anordnung", "Farbverlauf auf der Startseite", "Fertige Symbole",
-            "Form", "Hintergrund", "Farbe", "Listen-Stil", "Flach", "Karten", "Farbe der Benachrichtigungen", "Bereichsfarbe", "Symbol", "Abstände",
+            "Form", "Hintergrund", "Farbe", "Größe aller Raster", "Raster", "Pro Reihe", "Eigene Zahlen pro Reihe", "Listen-Stil", "Flach", "Karten", "Farbe der Benachrichtigungen", "Bereichsfarbe", "Symbol", "Abstände",
             "Info-Zeile", "Inhalt der Start-Kacheln", "Seiten", "Farben in Einstellungen", "Einheitlich", "Milchglas",
         ),
         "lang" to listOf("Sprache der App", "Sprache", "Deutsch", "Englisch", "English", "Language", "Wie das Handy"),
@@ -54,7 +54,8 @@ object SettingsTerms {
             "Ordner fürs automatische Speichern", "Format fürs automatische Speichern", "Bereiche", "Scannen und Netzwerk", "Speicher", "Vor dem Löschen fragen",
         ),
         "gallery" to listOf(
-            "Galerie", "Beim Öffnen zeigen", "Videos als Reihe", "Betrachter", "Fotostreifen", "Positionslinie", "Vor 1 Jahr", "Erinnerungen",
+            "Galerie", "Beim Öffnen zeigen", "Alben pro Reihe", "Fotos pro Reihe", "Ansicht", "Aussehen der Alben", "Alben sortieren", "Name der Alben zeigen",
+            "Anzahl in den Alben zeigen", "Knöpfe über den Alben", "Erstes Album groß", "Ganze Fotos", "Alben anheften", "Name zeigen", "Anzahl zeigen", "Favoriten, Große Dateien, Papierkorb", "Videos als Reihe", "Betrachter", "Fotostreifen", "Positionslinie", "Vor 1 Jahr", "Erinnerungen",
             "Ähnliche Fotos", "Unscharfe Fotos", "Orte", "Text in Fotos", "Personen", "Tiere", "Dinge", "Gleiche Person", "Gesichter", "Entdecken",
             "Standard-Galerie", "Medien verwalten", "„Vor 1 Jahr“ in Galerie › Fotos", "„Vor 1 Jahr“ auf der Heute-Karte", "Personen, Tiere und Dinge",
         ),

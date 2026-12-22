@@ -387,7 +387,7 @@ private fun DiscoverGrid(o: DiscoverOpen, people: List<com.multiapp.data.Faces.P
             com.multiapp.ui.EmptyState(Icons.Rounded.PhotoLibrary, MaterialTheme.colorScheme.primary, "Keine Fotos mehr", "In dieser Gruppe ist kein Foto mehr.")
             return@Column
         }
-        MediaGrid(o.items, Store.prefs.galCols, headers = true, emptySet(), badge = { null }, onToggle = { _, _ -> }) { i ->
+        MediaGrid(o.items, headers = true, emptySet(), badge = { null }, onToggle = { _, _ -> }) { i ->
             val m = o.items.getOrNull(i) ?: return@MediaGrid
             if (removing && o.person != null) {
                 val pid = o.person

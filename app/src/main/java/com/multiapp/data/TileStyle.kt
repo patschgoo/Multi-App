@@ -159,7 +159,15 @@ data class TileStyle(
          * Uses [src] (a preset or an own style). [withLayout] false keeps how the pages are arranged now
          * and only takes the look („Nur Aussehen“, picked 1C).
          */
-        fun choose(src: TileStyle, withLayout: Boolean) = set(if (withLayout) src else src.withLayout(current))
+        fun choose(src: TileStyle, withLayout: Boolean) {
+            if (withLayout) albumsFollow(src)
+            set(if (withLayout) src else src.withLayout(current))
+        }
+
+        /** Another arrangement of Galerie › Alben is chosen in the style: what „Ansicht …“ said before no longer hides it. */
+        private fun albumsFollow(s: TileStyle) {
+            if (s.albums != current.albums) Store.prefs = Store.prefs.let { it.copy(albumLook = -1, gridCols = it.gridCols - GridArea.ALBUMS.key) }
+        }
 
         private fun nextName(): String { var n = 1; while (mine.any { it.name == "Eigene $n" }) n++; return "Eigene $n" }
 
@@ -183,7 +191,9 @@ data class TileStyle(
          */
         fun edit(e: TileStyle.() -> TileStyle): Boolean {
             val cur = if (current.own) current else newOwn(current) ?: return false
-            saveOwn(e(cur).copy(own = true, name = cur.name, preset = cur.preset))
+            val s = e(cur).copy(own = true, name = cur.name, preset = cur.preset)
+            albumsFollow(s)
+            saveOwn(s)
             return true
         }
 
