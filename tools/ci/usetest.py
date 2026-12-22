@@ -101,6 +101,14 @@ def shows(text, wait=20):
     return False
 
 
+def tasks_show(where):
+    """Aufgaben opens on Mein Tag; the test's task has no day, so it is under Alle."""
+    start("AUFGABEN")
+    tap(["Alle", "All"], wait=25)
+    if not shows(TASK):
+        fail(f"Nach dem {where} zeigt Aufgaben die Aufgabe nicht")
+
+
 def tap(texts, exact=True, wait=15, scroll=False, need=True):
     end = time.time() + wait
     while time.time() < end:
@@ -277,17 +285,13 @@ def main():
     expect("nach dem Schreiben")
     if first != new:
         adb("install", "-r", "-g", new, check=True, timeout=300)
-        start("AUFGABEN")
-        if not shows(TASK):
-            fail("Nach dem Update zeigt Aufgaben die Aufgabe nicht")
+        tasks_show("Update")
         home()
         expect("nach dem Update von der Version davor")
     else:
         print("::notice::Keine Version davor gefunden, das Update wurde nicht geprüft")
     sh(f"am force-stop {PKG}")
-    start("AUFGABEN")
-    if not shows(TASK):
-        fail("Nach dem Neustart zeigt Aufgaben die Aufgabe nicht")
+    tasks_show("Neustart")
     home()
     expect("nach dem Neustart")
     backup_and_restore()
