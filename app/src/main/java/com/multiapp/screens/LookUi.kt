@@ -461,10 +461,11 @@ fun WidgetLookSection() {
 }
 
 
-/** Einstellungen › Aussehen: Listen-Stil (Flach / Karten) and the colour of notifications. */
+/** Einstellungen › Aussehen: size of all grids, Listen-Stil (Flach / Karten) and the colour of notifications. */
 @Composable
 fun ListAndNotifLook() {
     val l = Store.look
+    GridSizeRow()
     Label("Listen-Stil")
     ChoiceRow(listOf("Flach", "Karten"), l.listStyle) { setLook(Store.look.copy(listStyle = it)) }
     Text(if (l.listStyle == 0) "Zeilen über die ganze Breite mit dünnen Linien dazwischen" else "Aufgaben, Termine, Wecker und Gewohnheiten als Karten mit Abstand",

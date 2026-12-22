@@ -377,7 +377,7 @@ fun Modifier.dragSelect(
                 while (!ended) {
                     val e = awaitPointerEvent(PointerEventPass.Initial)
                     val c = e.changes.firstOrNull { it.id == down.id }
-                    if (c == null || !c.pressed || (c.position - down.position).getDistance() > viewConfiguration.touchSlop) ended = true
+                    if (c == null || !c.pressed || e.changes.count { it.pressed } > 1 || (c.position - down.position).getDistance() > viewConfiguration.touchSlop) ended = true
                 }
                 true
             }

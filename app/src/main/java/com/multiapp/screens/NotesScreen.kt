@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.GridView
 import com.multiapp.ui.appear
 import com.multiapp.ui.listMove
 import com.multiapp.ui.rowActions
@@ -215,6 +216,7 @@ fun NotesScreen(nav: Nav) {
         Store.upsertNote(n)
         openId = n.id
     }
+    var viewSheet by remember { mutableStateOf(false) }
     var importMenu by remember { mutableStateOf(false) }
     var foreign by remember { mutableStateOf(false) }
     if (foreign) ForeignImportDialog(onDismiss = { foreign = false })
@@ -401,6 +403,7 @@ fun NotesScreen(nav: Nav) {
             ModuleTopBar("Notizen", nav) {
                 IconButton(onClick = { importMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(importMenu, { importMenu = false }) {
+                    com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { importMenu = false; viewSheet = true }
                     DropdownMenuItem(text = { Text("Textdateien importieren (.txt)") }, leadingIcon = { Icon(Icons.Rounded.FileOpen, null) },
                         onClick = { importMenu = false; pickTxt() })
                     DropdownMenuItem(text = { Text("Ganzen Ordner importieren") }, leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
@@ -467,12 +470,13 @@ fun NotesScreen(nav: Nav) {
                     // picked look 8A: the same word as the + button
                     action = if (folder == ARCH) null else "+ Notiz", onAction = { create(false) })
             }
+            PinchGrid(com.multiapp.data.GridArea.NOTES, Modifier.weight(1f), on = Store.look.notesView == 0) {
             LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(if (Store.look.notesView == 0) 2 else 1),
+                columns = StaggeredGridCells.Fixed(if (Store.look.notesView == 0) gridCols(com.multiapp.data.GridArea.NOTES) else 1),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalItemSpacing = 10.dp,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxSize(),
             ) {
                 items(list, key = { it.id }) { n ->
                     // picked look 15A: the other notes glide into place when one goes or comes
@@ -485,7 +489,15 @@ fun NotesScreen(nav: Nav) {
                     }
                 }
             }
+            }
         }
+    }
+
+    if (viewSheet) ViewSheet({ viewSheet = false }, "Zwei Finger zusammen oder auseinander ändern die Zahl der Kacheln auch direkt.") {
+        Label("Notizen zeigen als")
+        // the stored numbers stay: 0 Kacheln, 1 Liste, 2 Groß
+        ChoiceRow(listOf("Kacheln", "Liste", "Groß"), Store.look.notesView) { setLook(Store.look.copy(notesView = it)) }
+        if (Store.look.notesView == 0) GridNumberRow(com.multiapp.data.GridArea.NOTES)
     }
 
     unlockFor?.let { n ->

@@ -270,7 +270,7 @@ fun FileBin(
             val groups = shown.groupBy { groupOf(it.time) }
             val click: (BinEntry) -> Unit = { e -> if (sel.isNotEmpty()) sel = if (e.key in sel) sel - e.key else sel + e.key else preview = e }
             val long: (BinEntry) -> Unit = { e -> sel = if (e.key in sel) sel - e.key else sel + e.key }
-            if (grid) LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 3.dp, end = 3.dp, bottom = 24.dp),
+            if (grid) LazyVerticalGrid(GridCells.Adaptive(gridCell(108)), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 3.dp, end = 3.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 groups.forEach { (g, l) ->
                     item(key = "h$g", span = { GridItemSpan(maxLineSpan) }) { BinHead(g, l.size) }

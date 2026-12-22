@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import com.multiapp.ui.fileSelected
@@ -191,6 +192,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     // long-press selects (as in every list); the bars on top and below act on the selection
     var picked by remember { mutableStateOf(setOf<File>()) }
     fun toggle(f: File) { picked = if (f in picked) picked - f else picked + f }
+    var gridSheet by remember { mutableStateOf(false) }
     var cleanAsk by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
 
@@ -266,6 +268,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                             listOf("Übersicht", "Liste", "Raster").forEachIndexed { i, l ->
                                 DropdownMenuItem(text = { Text(l) }, leadingIcon = { com.multiapp.ui.MenuTick(u.view == i) }, onClick = { menu = false; Docs.change(ctx) { it.copy(view = i) } })
                             }
+                            if (u.view == 2) com.multiapp.ui.MenuLine("Pro Reihe …", Icons.Rounded.GridView) { menu = false; gridSheet = true }
                             HorizontalDivider()
                             // one line each: the menu gets wider instead of breaking the words
                             @Composable fun check(t: String, on: Boolean, fn: (Docs.User) -> Docs.User) = com.multiapp.ui.MenuCheck(t, on) { Docs.change(ctx, fn) }
@@ -426,6 +429,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     copyTo?.let { l -> MoveToSheet(l, false, onDismiss = { copyTo = null }) }
     renaming?.let { f -> RenameFileDialog(f, onDismiss = { renaming = null }) { refresh++ } }
     details?.let { f -> PropertiesSheet(f) { details = null } }
+    if (gridSheet) GridSheet(com.multiapp.data.GridArea.DOCS, "Dokumente") { gridSheet = false }
     if (cleanAsk) {
         val empties = all.filter { it.empty }
         ConfirmDialog("Leere Dateien aufräumen?", if (empties.isEmpty()) "Es gibt keine leeren Dokumente." else
@@ -552,7 +556,8 @@ private fun DocGrid(list: List<DocInfo>, head: LazyListScope.() -> Unit, onOpen:
                     onAll: () -> Unit = {}, picked: Set<File> = emptySet(), onLong: (File) -> Unit = {}) {
     Column {
         LazyColumn(Modifier.heightIn(max = 400.dp)) { head() }
-        LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 110.dp),
+        PinchGrid(com.multiapp.data.GridArea.DOCS) {
+        LazyVerticalGrid(GridCells.Fixed(gridCols(com.multiapp.data.GridArea.DOCS)), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 110.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // "Zuletzt geöffnet" above the grid, as in the overview
             if (recent.isNotEmpty() && u != null) item(key = "recent", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -580,6 +585,7 @@ private fun DocGrid(list: List<DocInfo>, head: LazyListScope.() -> Unit, onOpen:
                     }
                 }
             }
+        }
         }
     }
 }

@@ -71,7 +71,26 @@ def dump_raw():
     return ""
 
 
+def foreign_anr(rows):
+    """Where to tap „Wait“ when the emulator's own launcher or system hangs over the app; never for Multi-App itself."""
+    title = next((t for t, *_ in rows if t.endswith("isn't responding")), None)
+    if title is None or title.startswith("Multi-App"):
+        return None
+    return next(((x, y, title) for t, d, x, y, ok in rows if ok and t == "Wait"), None)
+
+
 def nodes():
+    r = read_nodes()
+    p = foreign_anr(r)
+    if p:
+        step(f"Vom Emulator, nicht von der App: {p[2]}")
+        sh(f"input tap {p[0]} {p[1]}")
+        time.sleep(2)
+        r = read_nodes()
+    return r
+
+
+def read_nodes():
     t = dump_raw()
     if not t:
         return []

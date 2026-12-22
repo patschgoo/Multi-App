@@ -317,7 +317,7 @@ private fun PdfPages(nav: Nav, given: File?, onBack: () -> Unit, done: (List<Too
         Column(Modifier.padding(pad).fillMaxSize()) {
             Box(Modifier.padding(horizontal = 12.dp)) { FileHeader(file, "${anz(thumbs.size, "Seite")}", change) }
             if (loading) BusyRow("Seiten werden geladen …")
-            LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(12.dp),
+            LazyVerticalGrid(GridCells.Adaptive(gridCell(104)), contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 itemsIndexed(order.toList(), key = { _, p -> p }) { i, p ->
                     val bm = thumbs.getOrNull(p) ?: return@itemsIndexed

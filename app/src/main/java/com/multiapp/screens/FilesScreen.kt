@@ -498,7 +498,13 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     // long-press on the overview: arrange its parts and tiles right there
     var arrange by remember { mutableStateOf(false) }
     var layoutDlg by remember { mutableStateOf(false) }
+    var gridSheet by remember { mutableStateOf(false) }
     var lookSheet by remember { mutableStateOf(false) }
+    if (gridSheet) ViewSheet({ gridSheet = false }, "Gilt für alle Ordner und Dateilisten. Im Raster ändern zwei Finger die Zahl auch direkt.") {
+        Label("Dateien zeigen als")
+        ChoiceRow(listOf("Liste", "Raster"), if (Store.settings.fileGrid) 1 else 0) { Store.settings = Store.settings.copy(fileGrid = it == 1); Store.save() }
+        if (Store.settings.fileGrid) GridNumberRow(com.multiapp.data.GridArea.FILES)
+    }
     if (lookSheet) FilesLookSheet { lookSheet = false }
     LaunchedEffect(view) { if (view != FView.Home) arrange = false }
     BackHandler(enabled = arrange && selected.isEmpty()) { arrange = false }
@@ -611,6 +617,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     DropdownMenu(catMenu, { catMenu = false }) {
                         // the sort of plain category lists sits in this menu (at most 2 icons + ⋮, picked 3A)
                         if (catV != null && !ownView(catV)) {
+                            com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { catMenu = false; gridSheet = true }
                             val p = Store.prefs
                             listOf("Name", "Datum", "Größe", "Typ").forEachIndexed { i, l ->
                                 DropdownMenuItem(text = { Text("Sortieren: $l") }, trailingIcon = { if (p.catSort == i) Icon(Icons.Rounded.Check, null) },
@@ -654,6 +661,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     // sort, hidden files, bookmark … under ⋮ (at most 2 icons + ⋮, picked 3A)
                     IconButton(onClick = { sortMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                     DropdownMenu(sortMenu, { sortMenu = false }) {
+                        com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { sortMenu = false; gridSheet = true }
                         listOf("Name", "Datum", "Größe", "Typ").forEachIndexed { i, l ->
                             DropdownMenuItem(text = { Text("Sortieren: $l") }, trailingIcon = { if (st.fileSort == i) Icon(Icons.Rounded.Check, null) },
                                 onClick = { Store.settings = st.copy(fileSort = i, fileDesc = if (st.fileSort == i) !st.fileDesc else i == 1 || i == 2); Store.save(); sortMenu = false })
@@ -1995,9 +2003,10 @@ private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> 
                      onTrash: ((File) -> Unit)? = null) {
     val ctx = LocalContext.current
     val idx = remember(files) { files.withIndex().associate { it.value.absolutePath to it.index } }
+    PinchGrid(com.multiapp.data.GridArea.FILES) {
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
         modifier = Modifier.dragSelectGrid(state, drag) { k -> idx[k] }, state = state,
-        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(108.dp),
+        columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(gridCols(com.multiapp.data.GridArea.FILES)),
         contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -2021,6 +2030,7 @@ private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> 
                 if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(6.dp), 22.dp, onDark = true)
             }
         }
+    }
     }
 }
 

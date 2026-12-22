@@ -449,7 +449,7 @@ private fun TrashPreview(i: TrashItem, size: androidx.compose.ui.unit.Dp, fill: 
 @Composable
 private fun TrashGridBody(items: List<TrashItem>, busy: Boolean, onRestore: (TrashItem) -> Unit, onDelete: (TrashItem) -> Unit) {
     val sorted = remember(items) { items.sortedByDescending { it.time } }
-    LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(10.dp),
+    LazyVerticalGrid(GridCells.Adaptive(gridCell(108)), Modifier.fillMaxSize(), contentPadding = PaddingValues(10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(sorted.size, key = { sorted[it].key }) { n ->
             val i = sorted[n]

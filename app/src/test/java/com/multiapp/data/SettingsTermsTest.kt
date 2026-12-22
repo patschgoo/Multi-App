@@ -25,6 +25,8 @@ class SettingsTermsTest {
     /** Single titles in checked files that are not settings (e.g. a switch inside a dialog of one entry). */
     private val notSettings = setOf(
         "Zählt als Urlaub", // per period, in the period dialog of Kalender › Eigene Zeiträume (also in the terms anyway)
+        "Eigene Zahl für dieses Album", // per album, in Galerie › Album › „Ansicht …“
+        "Ganze Monate", // only the view right now, not saved
     )
 
     private fun screensDir(): File {

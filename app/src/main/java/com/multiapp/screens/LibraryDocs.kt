@@ -142,13 +142,15 @@ fun LibDocsView(list: List<LibDoc>?, onOpen: (File) -> Unit, onLong: (File) -> U
             }
         }
     } else BoxWithConstraints(Modifier.fillMaxSize()) {
-        // as many columns as fit, the pages fill the width evenly
-        val cols = ((maxWidth - 28.dp) / 108.dp).toInt().coerceAtLeast(3)
+        // the pages fill the width evenly
+        val cols = gridCols(com.multiapp.data.GridArea.DOCS)
         val w = (maxWidth - 28.dp - 10.dp * (cols - 1)) / cols
+        PinchGrid(com.multiapp.data.GridArea.DOCS) {
         LazyVerticalGrid(GridCells.Fixed(cols), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 96.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item(span = { GridItemSpan(maxLineSpan) }) { header(4.dp) }
             items(l.size, key = { l[it].f.absolutePath }) { i -> DocCard(l[i], w, onOpen, onLong) }
+        }
         }
     }
 }

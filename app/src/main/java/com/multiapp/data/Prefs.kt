@@ -105,8 +105,22 @@ data class Prefs(
     val galFav: Set<String> = emptySet(),
     /** folders not shown in Galerie (file paths) */
     val galHidden: Set<String> = emptySet(),
-    /** columns in the photo grid (2–6) */
-    val galCols: Int = 4,
+    /** tiles per row chosen by hand: [GridArea.key], or "album:<folder>" for one album; missing = by itself */
+    val gridCols: Map<String, Int> = emptyMap(),
+    /** size of all grids without an own number: 0 Groß, 1 Normal, 2 Klein */
+    val gridSize: Int = GridCols.NORMAL,
+    /** Galerie › Alben: -1 as the Kachel-Stil says, 0 name below, 1 name on the picture, 2 list, 3 one big per row, 4 pictures only */
+    val albumLook: Int = -1,
+    val albumName: Boolean = true,
+    val albumCount: Boolean = true,
+    /** Favoriten, Große Dateien and Papierkorb above the albums */
+    val albumShortcuts: Boolean = true,
+    /** the first album big, the others small around it (from 3 per row) */
+    val albumHero: Boolean = false,
+    /** albums that always stay on top (folder paths) */
+    val galPins: List<String> = emptyList(),
+    /** photos in their own shape instead of squares */
+    val galWhole: Boolean = false,
     /** album order: 0 zuletzt, 1 A–Z, 2 Z–A, 3 Größe, 4 Anzahl */
     val galSort: Int = 0,
     /** tab shown when Galerie opens: 0 Fotos, 1 Alben, 2 the one used last, 3 Entdecken */
@@ -270,7 +284,9 @@ data class Prefs(
         .put("listGroup", JSONObject().also { o -> listGroup.forEach { (k, v) -> o.put(Tr.store(k), v) } })
         .put("taskGroups", JSONArray(taskGroups))
         .put("galFav", JSONArray(galFav.toList())).put("galHidden", JSONArray(galHidden.toList()))
-        .put("galCols", galCols).put("galSort", galSort)
+        .put("gridCols", JSONObject().also { o -> gridCols.forEach { (k, v) -> o.put(k, v) } }).put("gridSize", gridSize)
+        .put("albumLook", albumLook).put("albumName", albumName).put("albumCount", albumCount).put("albumShortcuts", albumShortcuts)
+        .put("albumHero", albumHero).put("galPins", JSONArray(galPins)).put("galWhole", galWhole).put("galSort", galSort)
         .put("galStart", galStart).put("galLastTab", galLastTab).put("qrDesign", qrDesign)
         .put("coverWeb", coverWeb).put("coverWebOk", coverWebOk).put("bookPics", bookPics).put("chapterPic", chapterPic)
         .put("catBackStart", catBackStart).put("catSort", catSort).put("catDesc", catDesc).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("calcMem", calcMem).put("showSensitive", showSensitive).put("secureShots", secureShots)
@@ -349,7 +365,17 @@ data class Prefs(
                 taskGroups = strs("taskGroups") ?: d.taskGroups,
                 galFav = strs("galFav")?.toSet() ?: d.galFav,
                 galHidden = strs("galHidden")?.toSet() ?: d.galHidden,
-                galCols = o.optInt("galCols", d.galCols).coerceIn(2, 6),
+                // "galCols" is the photos' number from before every grid had one
+                gridCols = o.optJSONObject("gridCols")?.let { m -> m.keys().asSequence().associateWith { m.optInt(it) }.filterValues { it in 1..6 } }
+                    ?: o.optInt("galCols", 4).takeIf { it != 4 && it in 2..6 }?.let { mapOf(GridArea.PHOTOS.key to it) } ?: d.gridCols,
+                gridSize = o.optInt("gridSize", d.gridSize).coerceIn(0, 2),
+                albumLook = o.optInt("albumLook", d.albumLook).coerceIn(-1, 4),
+                albumName = o.optBoolean("albumName", d.albumName),
+                albumCount = o.optBoolean("albumCount", d.albumCount),
+                albumShortcuts = o.optBoolean("albumShortcuts", d.albumShortcuts),
+                albumHero = o.optBoolean("albumHero", d.albumHero),
+                galPins = strs("galPins") ?: d.galPins,
+                galWhole = o.optBoolean("galWhole", d.galWhole),
                 galSort = o.optInt("galSort", d.galSort),
                 galStart = o.optInt("galStart", d.galStart).coerceIn(0, 3),
                 galLastTab = o.optInt("galLastTab", d.galLastTab).coerceIn(0, 2),

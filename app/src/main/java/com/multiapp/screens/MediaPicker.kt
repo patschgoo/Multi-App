@@ -386,7 +386,7 @@ fun MediaChooser(
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (chip == MediaChip.ALBUMS && album == null) {
-                LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
+                LazyVerticalGrid(GridCells.Adaptive(gridCell(110)), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     header?.let { h -> item(span = { GridItemSpan(maxLineSpan) }) { h() } }
                     items(albums, key = { it.id }) { al ->
@@ -434,7 +434,7 @@ fun MediaChooser(
                         delay(16)
                     }
                 }
-                LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize().pointerInput(Unit) {
+                LazyVerticalGrid(GridCells.Adaptive(gridCell(104)), Modifier.fillMaxSize().pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         // before the long-press time: a tap chooses, moving scrolls the grid as always

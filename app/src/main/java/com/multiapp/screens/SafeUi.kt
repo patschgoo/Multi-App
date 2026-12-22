@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.GridView
 import com.multiapp.ui.anz
 
 import android.content.Intent
@@ -99,6 +100,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     var editLogin by remember { mutableStateOf<com.multiapp.data.SafeSecrets.Login?>(null) }
     var newLogin by remember { mutableStateOf(false) }
     var genPw by remember { mutableStateOf(false) }
+    var viewSheet by remember { mutableStateOf(false) }
     var autofillDlg by remember { mutableStateOf(false) }
     var pwImport by remember { mutableStateOf(false) }
     // long-run 16B: chip 6 „Karten“
@@ -299,6 +301,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(menu, { menu = false }) {
                     if (Safe.open) {
+                        if (tab <= 3) com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { menu = false; viewSheet = true }
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Password, null) }, text = { Text("Passwort ändern") }, onClick = { menu = false; dialog = "pw" })
                         if (bioPossible(ctx)) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Fingerprint, null) }, text = { Text(if (Safe.bioEnabled(ctx)) "Fingerabdruck ausschalten" else "Mit Fingerabdruck öffnen") }, onClick = {
                             menu = false
@@ -386,7 +389,8 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                     Text(if (inBin) "Gelöschte Originale bleiben ${anz(Safe.BIN_DAYS, "Tag")} verschlüsselt hier. „Wiederherstellen“ legt sie zurück an ihren Platz."
                         else "${anz(live.size, "Datei")} · ${fmtSize(live.sumOf { it.size })} · verschlüsselt", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
-                    LazyVerticalGrid(GridCells.Adaptive(108.dp), contentPadding = PaddingValues(10.dp, 4.dp, 10.dp, 88.dp),
+                    PinchGrid(com.multiapp.data.GridArea.SAFE) {
+                    LazyVerticalGrid(GridCells.Fixed(gridCols(com.multiapp.data.GridArea.SAFE)), contentPadding = PaddingValues(10.dp, 4.dp, 10.dp, 88.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(shown, key = { it.id }) { it2 ->
                             val sel = it2.id in selected
@@ -414,6 +418,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                             }
                         }
                     }
+                    }
                 }
             }
             (busy ?: SafeImport.busy)?.let { b ->
@@ -427,6 +432,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     viewing?.let { v -> SafeViewer(v, onDismiss = { viewing = null }) }
     if (Safe.open && (newLogin || editLogin != null)) LoginDialog(editLogin) { newLogin = false; editLogin = null }
     if (genPw) PasswordGenDialog(onUse = null) { genPw = false }
+    if (viewSheet) GridSheet(com.multiapp.data.GridArea.SAFE, "den Tresor") { viewSheet = false }
     if (autofillDlg) SafeAutofillDialog { autofillDlg = false }
     if (Safe.open && pwImport) PwImportDialog { pwImport = false }
 

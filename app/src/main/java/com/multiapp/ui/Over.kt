@@ -65,10 +65,13 @@ fun AppSheet(
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(),
     shape: Shape = BottomSheetDefaults.ExpandedShape,
+    /** the page behind stays clearly visible, for settings whose effect shows there at once */
+    showBehind: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val frost = frosted()
+    val frost = frosted() && !showBehind
     ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = modifier, sheetState = sheetState, shape = shape,
+        scrimColor = if (showBehind) Color.Black.copy(alpha = .18f) else BottomSheetDefaults.ScrimColor,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = if (frost) .82f else 1f)) {
         if (frost) BlurBehind()
         content()

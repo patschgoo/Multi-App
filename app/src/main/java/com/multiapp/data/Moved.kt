@@ -60,7 +60,8 @@ object Moved {
             pairs.forEach { (a, b) -> runCatching { Links.moved(app, a, b) } }
             runCatching {
                 val p = Store.prefs
-                val n = p.copy(galFav = m.set(p.galFav), galHidden = m.set(p.galHidden), bookmarks = m.list(p.bookmarks))
+                val n = p.copy(galFav = m.set(p.galFav), galHidden = m.set(p.galHidden), galPins = m.list(p.galPins),
+                    gridCols = p.gridCols.mapKeys { (k, _) -> if (k.startsWith("album:")) "album:" + m(k.removePrefix("album:")) else k }, bookmarks = m.list(p.bookmarks))
                 var save = n != p
                 if (save) Store.prefs = n
                 Store.backupJobs.forEachIndexed { i, j ->

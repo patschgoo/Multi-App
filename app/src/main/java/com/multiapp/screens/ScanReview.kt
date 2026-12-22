@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.GridView
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -142,6 +143,8 @@ internal fun ReviewView(
     var name by remember { mutableStateOf(startName) }
     var nameEdited by remember { mutableStateOf(editing != null) }
     var tab by remember { mutableIntStateOf(startTab) }
+    var viewSheet by remember { mutableStateOf(false) }
+    if (viewSheet) GridSheet(com.multiapp.data.GridArea.SCANS, "die Seiten") { viewSheet = false }
     // p6 item 9: Raster / Streifen / Liste, pages reordered by dragging
     var view by remember { mutableIntStateOf(Store.prefs.scan.pageView) }
     fun setView(v: Int) { view = v; val p = Store.prefs; setPrefs(p.copy(scan = p.scan.copy(pageView = v))) }
@@ -215,7 +218,10 @@ internal fun ReviewView(
             TopAppBar(
                 title = { Text("${pages.size} ${if (pages.size == 1) "Seite" else "Seiten"}") },
                 navigationIcon = { IconButton(onClose) { Icon(Icons.Rounded.Close, "Verwerfen") } },
-                actions = { IconButton(onAddMore) { Icon(Icons.Rounded.AddAPhoto, "Seite hinzufügen") } },
+                actions = {
+                    if (tab == 0 && view == 0) IconButton({ viewSheet = true }) { Icon(Icons.Rounded.GridView, "Ansicht") }
+                    IconButton(onAddMore) { Icon(Icons.Rounded.AddAPhoto, "Seite hinzufügen") }
+                },
             )
         },
     ) { pad ->
@@ -365,13 +371,15 @@ private fun rememberThumb(p: ScanPage, px: Int = 300): ImageBitmap? {
 }
 
 /**
- * Raster (two pages a row) or Liste: every page with its number; drag the ⠿ handle to put a page somewhere else,
+ * Raster (two pages a row, two fingers change that) or Liste: every page with its number; drag the ⠿ handle to put a page somewhere else,
  * the rest of the view scrolls as usual. A tap opens the page big (Streifen).
  */
 @Composable
 private fun PageBoard(pages: MutableList<ScanPage>, sel: Int, grid: Boolean, onPick: (Int) -> Unit, onMove: (Int, Int) -> Unit) {
     val drag = remember { PageDrag() }
     var cell by remember { mutableStateOf(IntSize(1, 1)) }
+    val cols = gridCols(com.multiapp.data.GridArea.SCANS)
+    val per by androidx.compose.runtime.rememberUpdatedState(cols)
     val gap = with(LocalDensity.current) { 12.dp.toPx() }
     val cs = MaterialTheme.colorScheme
     /** The handle: while dragging, the page jumps one place each time it passed half a cell. */
@@ -385,10 +393,10 @@ private fun PageBoard(pages: MutableList<ScanPage>, sel: Int, grid: Boolean, onP
                 if (at < 0) return@detectDragGestures
                 val w = cell.width + gap; val h = cell.height + gap
                 when {
-                    grid && drag.dx > w / 2 && at % 2 == 0 && at < pages.lastIndex -> { onMove(at, at + 1); drag.dx -= w }
-                    grid && drag.dx < -w / 2 && at % 2 == 1 -> { onMove(at, at - 1); drag.dx += w }
-                    grid && drag.dy > h / 2 && at + 2 <= pages.lastIndex -> { onMove(at, at + 2); drag.dy -= h }
-                    grid && drag.dy < -h / 2 && at >= 2 -> { onMove(at, at - 2); drag.dy += h }
+                    grid && drag.dx > w / 2 && at % per < per - 1 && at < pages.lastIndex -> { onMove(at, at + 1); drag.dx -= w }
+                    grid && drag.dx < -w / 2 && at % per > 0 -> { onMove(at, at - 1); drag.dx += w }
+                    grid && drag.dy > h / 2 && at + per <= pages.lastIndex -> { onMove(at, at + per); drag.dy -= h }
+                    grid && drag.dy < -h / 2 && at >= per -> { onMove(at, at - per); drag.dy += h }
                     !grid && drag.dy > h / 2 && at < pages.lastIndex -> { onMove(at, at + 1); drag.dy -= h }
                     !grid && drag.dy < -h / 2 && at > 0 -> { onMove(at, at - 1); drag.dy += h }
                 }
@@ -399,10 +407,11 @@ private fun PageBoard(pages: MutableList<ScanPage>, sel: Int, grid: Boolean, onP
         .zIndex(if (drag.id == p.id) 1f else 0f)
         .graphicsLayer { if (drag.id == p.id) { translationX = if (grid) drag.dx else 0f; translationY = drag.dy; shadowElevation = 12f } }
     if (grid) {
-        LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        PinchGrid(com.multiapp.data.GridArea.SCANS) {
+        LazyVerticalGrid(GridCells.Fixed(cols), Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             gridItemsIndexed(pages, key = { _, p -> p.id }) { i, p ->
-                val th = rememberThumb(p, 500)
+                val th = rememberThumb(p, if (cols == 1) 1000 else 500)
                 Box(Modifier.dragged(p).onSizeChanged { cell = it }.aspectRatio(.72f).clip(rs(8))
                     .border(if (i == sel) 3.dp else 1.dp, if (i == sel) cs.primary else cs.outlineVariant, rs(8))
                     .background(Color.White).clickable { onPick(i) }) {
@@ -412,6 +421,7 @@ private fun PageBoard(pages: MutableList<ScanPage>, sel: Int, grid: Boolean, onP
                         color = cs.onPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
+        }
         }
     } else {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
