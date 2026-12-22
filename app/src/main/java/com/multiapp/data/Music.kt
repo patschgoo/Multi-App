@@ -150,7 +150,7 @@ object Music {
         if (ms > 3000) AudioLib.savePosition(f, ms)
     }
 
-    private fun itemOf(f: File): MediaItem = MediaItem.Builder().setUri(android.net.Uri.fromFile(f)).setMediaId(f.absolutePath).build()
+    private fun itemOf(f: File): MediaItem = MediaItem.Builder().setUri(com.multiapp.data.net.RemoteFiles.uri(f)).setMediaId(f.absolutePath).build()
 
     /** Where an audiobook or podcast goes on (0 for music and finished books). */
     private fun placeOf(f: File): Long =
@@ -273,13 +273,16 @@ object Music {
     private fun titleStarted(f: File) {
         speed = if (AudioLib.isBook(f)) AudioLib.user.bookSpeed else AudioLib.user.speed
         exo?.setPlaybackSpeed(speed)
-        AudioLib.played(f)
+        val remote = com.multiapp.data.net.RemoteFiles.isRemote(f)
+        // from a server the Wi-Fi must stay awake with the screen off
+        exo?.setWakeMode(if (remote) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
+        if (!remote) AudioLib.played(f)
         refresh(); persist()
     }
 
     private fun ensurePlayer(): ExoPlayer = exo ?: ExoPlayer.Builder(app)
         // AAC and AMR files without an index can be wound too
-        .setMediaSourceFactory(DefaultMediaSourceFactory(app, DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(com.multiapp.data.net.RemoteSource.factory(app), DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)))
         .setAudioAttributes(attrs, true)
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -574,6 +577,8 @@ object Music {
     }
 
     // ---- remembering the queue, the title and the place over a restart (picked 17B)
+    /** still there; a file on a server is only asked for when it plays */
+    private fun there(f: File) = f.isFile || com.multiapp.data.net.RemoteFiles.isRemote(f)
     private fun lastFile(c: Context) = File(c.filesDir, "music_last.json")
     private val saver = java.util.concurrent.Executors.newSingleThreadExecutor()
 
@@ -609,13 +614,13 @@ object Music {
         fun list(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { File(a.getString(it)) } }.orEmpty()
         val all = list("queue")
         val cur = all.getOrNull(o.optInt("index", 0))
-        val q = all.filter { it.isFile }
+        val q = all.filter(::there)
         if (q.isEmpty()) return
         app = c
         AudioLib.load(c)
-        plain = list("plain").filter { it.isFile }
+        plain = list("plain").filter(::there)
         queue = q
-        val same = cur != null && cur.isFile
+        val same = cur != null && there(cur)
         index = if (same) q.indexOf(cur).coerceAtLeast(0) else 0
         pendingAt = if (same) o.optInt("pos", 0) else 0
         pendingDur = if (same) o.optInt("dur", 0) else 0

@@ -39,7 +39,9 @@ object Backup {
         // abonnierte Kalender (features 14B) and the photo switches (16A, 17C, 18)
         CalSubs.FILE, PhotoMore.FILE, OwnDates.FILE,
         // Aufnahmen marks (features 23A); lyrics.json is only the lrclib.net cache and stays out (re-check 19A)
-        Recordings.FILE)
+        Recordings.FILE,
+        // what was said in them (picked 11)
+        RecTexts.FILE)
     /** Names and face data of „Gleiche Person“: only in backups with a password (re-check 18B) */
     val PRIVATE_EXTRAS = listOf(Faces.FILE)
     const val QR_HISTORY = "qr-history.json"
@@ -480,6 +482,7 @@ object Backup {
         if (CalSubs.FILE in names) runCatching { CalSubs.reload(ctx) }
         if (OwnDates.FILE in names) runCatching { OwnDates.reload(ctx) }
         if (PhotoMore.FILE in names) runCatching { PhotoMore.reload(ctx) }
+        if (RecTexts.FILE in names) runCatching { RecTexts.reload() }
         if (Faces.FILE in names) runCatching { Faces.reload(ctx) }
     }
 }

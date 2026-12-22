@@ -44,9 +44,18 @@ object SafeSecrets {
     /** Deleted ones with the time they were deleted (re-check 12A): kept under „Gelöscht“ for [Safe.BIN_DAYS] days. */
     val binLogins = mutableStateListOf<Pair<Login, Long>>()
     val binCodes = mutableStateListOf<Pair<Code, Long>>()
+    /** Passkeys (long-run 12C) and the deleted ones */
+    val keys = mutableStateListOf<Passkeys.Passkey>()
+    val binKeys = mutableStateListOf<Pair<Passkeys.Passkey, Long>>()
+
+    private fun keyOf(it: JSONObject) = Passkeys.Passkey(it.getLong("id"), it.optString("r"), it.optString("rn"), it.optString("u"), it.optString("ui"), it.optString("cr"), it.optString("k"), it.optLong("c"))
+    private fun keyJson(it: Passkeys.Passkey) = JSONObject().put("id", it.id).put("r", it.rp).put("rn", it.rpName).put("u", it.user).put("ui", it.userId).put("cr", it.cred).put("k", it.key).put("c", it.made)
 
     /** the list couldn't be read completely when the Tresor was opened */
     @Volatile var problem = false
+        private set
+    /** the lists are filled (a moment after opening) */
+    @Volatile var loaded = false
         private set
     /** nothing may be written, because the unreadable file could not be put aside */
     @Volatile private var blocked = false
@@ -58,6 +67,7 @@ object SafeSecrets {
         val k = Safe.key() ?: return
         val l = mutableListOf<Login>(); val c = mutableListOf<Code>()
         val bl = mutableListOf<Pair<Login, Long>>(); val bc = mutableListOf<Pair<Code, Long>>()
+        val pk = mutableListOf<Passkeys.Passkey>(); val bk = mutableListOf<Pair<Passkeys.Passkey, Long>>()
         val keepFrom = System.currentTimeMillis() - Safe.BIN_DAYS * 86_400_000L
         problem = false
         val f = file(ctx)
@@ -79,6 +89,11 @@ object SafeSecrets {
                     val g = it.optLong("g")
                     if (g >= keepFrom) bc += codeOf(it) to g
                 } }
+                o.optJSONArray("pk")?.let { a -> for (i in 0 until a.length()) pk += keyOf(a.getJSONObject(i)) }
+                o.optJSONArray("dpk")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let {
+                    val g = it.optLong("g")
+                    if (g >= keepFrom) bk += keyOf(it) to g
+                } }
             }
         }.onFailure {
             // the file stays aside as it is; without that copy nothing is written over it
@@ -92,22 +107,25 @@ object SafeSecrets {
                     else "Die Zugangsdaten konnten nicht gelesen werden. Änderungen werden nicht gespeichert, damit nichts verloren geht.")
             }
         }
+        PasskeyIndex.write(ctx, pk)
         // state lists are changed on the main thread
         Handler(Looper.getMainLooper()).post {
             if (Safe.key() != null) {
                 logins.clear(); logins.addAll(l); codes.clear(); codes.addAll(c)
                 binLogins.clear(); binLogins.addAll(bl); binCodes.clear(); binCodes.addAll(bc)
+                keys.clear(); keys.addAll(pk); binKeys.clear(); binKeys.addAll(bk)
+                loaded = true
             }
         }
     }
 
-    fun clear() { problem = false; blocked = false; logins.clear(); codes.clear(); binLogins.clear(); binCodes.clear() }
+    fun clear() { loaded = false; problem = false; blocked = false; keys.clear(); binKeys.clear(); logins.clear(); codes.clear(); binLogins.clear(); binCodes.clear() }
 
     /** Saves and says so when it didn't work (storage full). */
-    private fun store(ctx: Context) {
+    private fun store(ctx: Context): Boolean =
         runCatching { if (blocked) error("blockiert"); save(ctx) }
             .onFailure { com.multiapp.ui.toast(ctx, "Nicht gespeichert: ${if (blocked) "Die Datei mit den Zugangsdaten ist nicht lesbar" else ErrorText.of(it)}") }
-    }
+            .isSuccess
 
     private fun save(ctx: Context) {
         val k = Safe.key() ?: error("Der Tresor ist zu")
@@ -116,6 +134,8 @@ object SafeSecrets {
             .put("c", JSONArray(codes.map { codeJson(it) }))
             .put("dl", JSONArray(binLogins.map { (it, g) -> JSONObject().put("id", it.id).put("s", it.site).put("u", it.user).put("p", it.pw).put("w", it.url).put("n", it.note).put("c", it.changed).put("g", g) }))
             .put("dc", JSONArray(binCodes.map { (it, g) -> codeJson(it).put("g", g) }))
+            .put("pk", JSONArray(keys.map { keyJson(it) }))
+            .put("dpk", JSONArray(binKeys.map { (it, g) -> keyJson(it).put("g", g) }))
         ChunkCrypt.encryptBytes(k, o.toString().toByteArray(), file(ctx))
     }
 
@@ -151,6 +171,64 @@ object SafeSecrets {
         if (n > 0) store(ctx)
         return n
     }
+
+    class Taken(val logins: Int, val codes: Int, val known: Int, val saved: Boolean)
+
+    /** Entries of [list] that are here already with the same site, user and password. */
+    fun known(list: List<PwImport.Entry>): Set<PwImport.Entry> {
+        fun k(site: String, url: String, user: String, pw: String) = listOf(hostOf(url) ?: site.trim().lowercase(), user.trim().lowercase(), pw)
+        val have = logins.map { k(it.site, it.url, it.user, it.pw) }.toHashSet()
+        return list.filterNot { have.add(k(it.site, it.url, it.user, it.pw)) }.toSet()
+    }
+
+    /** Long-run 12A: takes over the entries of another password app, saved once at the end. Its 2FA keys become codes. */
+    fun importLogins(ctx: Context, list: List<PwImport.Entry>): Taken {
+        val dup = known(list)
+        val used = (logins.map { it.id } + codes.map { it.id } + binLogins.map { it.first.id } + binCodes.map { it.first.id }).toHashSet()
+        var next = newId()
+        fun id(): Long { while (!used.add(next)) next++; return next }
+        val now = System.currentTimeMillis()
+        val add = list.filter { it !in dup }.map { Login(id(), it.site, it.user, it.pw, it.url, it.note, now) }
+        val secrets = codes.map { it.secret.filter { c -> c != ' ' && c != '=' }.uppercase() }.toHashSet()
+        val cs = list.filter { it.otp.isNotBlank() }.mapNotNull { e ->
+            val c = parseOtpAuth(e.otp) ?: e.otp.filter { it != ' ' && it != '-' }.uppercase()
+                .takeIf { s -> s.trimEnd('=').length >= 8 && runCatching { base32(s) }.isSuccess }?.let { Code(0, e.site, e.user, it) }
+            c?.takeIf { secrets.add(it.secret.filter { x -> x != ' ' && x != '=' }.uppercase()) }
+                ?.let { it.copy(id = id(), issuer = it.issuer.takeIf { n -> n != "Code" } ?: e.site, account = it.account.ifBlank { e.user }) }
+        }
+        logins.addAll(add); codes.addAll(cs)
+        val ok = (add.isEmpty() && cs.isEmpty()) || store(ctx)
+        // not saved: nothing stays behind that would be gone later
+        if (!ok) { logins.removeAll(add); codes.removeAll(cs) }
+        return Taken(add.size, cs.size, dup.size, ok)
+    }
+
+    /** Adds a new passkey; false = it could not be saved, so the site must not get it. */
+    fun addKey(ctx: Context, k: Passkeys.Passkey): Boolean {
+        val v = k.copy(id = newId())
+        // the same account at the same site again: the new one takes its place, the old one goes to „Gelöscht“
+        val old = keys.filter { it.rp == v.rp && it.userId == v.userId }
+        keys.removeAll(old); keys.add(v)
+        binKeys.addAll(old.map { it to System.currentTimeMillis() })
+        if (store(ctx)) { PasskeyIndex.write(ctx, keys.toList()); return true }
+        keys.remove(v); keys.addAll(old); binKeys.removeAll { it.first in old }
+        return false
+    }
+
+    fun removeKey(ctx: Context, id: Long) {
+        val k = keys.firstOrNull { it.id == id } ?: return
+        keys.remove(k); binKeys.add(k to System.currentTimeMillis())
+        store(ctx); PasskeyIndex.write(ctx, keys.toList())
+    }
+
+    fun restoreKey(ctx: Context, id: Long) {
+        val k = binKeys.firstOrNull { it.first.id == id }?.first ?: return
+        binKeys.removeAll { it.first.id == id }
+        if (keys.none { it.id == id }) keys.add(k)
+        store(ctx); PasskeyIndex.write(ctx, keys.toList())
+    }
+
+    fun purgeKey(ctx: Context, id: Long) { binKeys.removeAll { it.first.id == id }; store(ctx) }
 
     /** Features 19B: HOTP „Nächster Code“: counts on and saves; returns the updated entry. */
     fun nextCounter(ctx: Context, c: Code): Code {

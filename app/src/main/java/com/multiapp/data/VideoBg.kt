@@ -122,7 +122,8 @@ object VideoBg {
         val r = MediaMetadataRetriever()
         var frame: Bitmap? = null
         try {
-            if (uri.scheme == "file") r.setDataSource(uri.path) else r.setDataSource(ctx, uri)
+            if (uri.scheme == com.multiapp.data.net.RemoteFiles.SCHEME) r.setDataSource(com.multiapp.data.net.RemoteFiles.Media(uri.path!!))
+            else if (uri.scheme == "file") r.setDataSource(uri.path) else r.setDataSource(ctx, uri)
             frame = r.getFrameAtTime(posMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST)
                 ?: r.getFrameAtTime(posMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
         } catch (_: Throwable) {

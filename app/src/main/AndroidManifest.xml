@@ -3257,6 +3257,28 @@
             android:taskAffinity=""
             android:theme="@style/Theme.MultiApp.ReadText" />
 
+        <!-- Passkeys from the Tresor (long-run 12C), Android 14+: off until switched on in Tresor › ⋮ › „Autofill und Passkeys“ -->
+        <service
+            android:name=".SafePasskeyService"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Multi-App Tresor"
+            android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE"
+            tools:targetApi="34">
+            <intent-filter>
+                <action android:name="android.service.credentials.CredentialProviderService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.credentials.provider"
+                android:resource="@xml/passkey_provider" />
+        </service>
+        <activity
+            android:name=".SafePasskeyActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MultiApp.ReadText" />
+
         <!-- „Vorlesen“ in the text menu of other apps; off until Einstellungen › Sprache und Vorlesen turns it on -->
         <activity
             android:name=".ReadTextActivity"
@@ -3591,6 +3613,10 @@
             android:name=".data.CopyService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".data.RecTextService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         <service
             android:name=".data.RecorderService"
             android:exported="false"

@@ -82,7 +82,7 @@ object SpeakRequest {
 private fun lists() = listOf(Task.DEFAULT_LIST) + Store.taskLists
 
 /** Creates an Aufgabe from a recognised sentence. Returns its id. */
-private fun addTask(ctx: Context, title: String, date: LocalDate?, time: java.time.LocalTime?): Long {
+internal fun addTask(ctx: Context, title: String, date: LocalDate?, time: java.time.LocalTime?): Long {
     val rem = time?.let { (date ?: LocalDate.now()).atTime(it).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
     val t = Task(title = title.trim(), due = date?.toEpochDay(), reminder = rem)
     Store.upsertTask(t)
@@ -90,7 +90,7 @@ private fun addTask(ctx: Context, title: String, date: LocalDate?, time: java.ti
     return t.id
 }
 
-private fun addNote(text: String): Long {
+internal fun addNote(text: String): Long {
     val n = Note(body = text.trim())
     Store.upsertNote(n)
     return n.id

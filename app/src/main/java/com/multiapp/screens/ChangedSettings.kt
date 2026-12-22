@@ -194,6 +194,7 @@ fun changedSettings(ctx: Context): List<ChangedSetting> = Changes().apply {
 
     // Sprache und Vorlesen
     fun vo(change: Voice.() -> Unit): () -> Unit = { Voice.set(ctx, change) }
+    switch("voice", "Aufnahmen von selbst in Text", p.recText, p0.recText, pr { copy(recText = p0.recText) })
     switch("voice", "Mikrofon in Eingabefeldern", Voice.micFields, false, vo { micFields = false })
     switch("voice", "„Sprechen“ im Plus-Menü", Voice.speakAdd, false, vo { speakAdd = false })
     switch("voice", "Schnell-Kachel „Sprechen“", Voice.speakTile, false, vo { speakTile = false })

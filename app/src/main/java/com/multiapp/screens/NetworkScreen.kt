@@ -102,6 +102,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.multiapp.screens.viewers.VK
+import com.multiapp.screens.viewers.Viewers
+import androidx.compose.foundation.layout.Box
 import java.io.File
 
 private fun protoIcon(p: Proto): Pair<ImageVector, Color> = when (p) {
@@ -316,6 +319,8 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
     var err by remember { mutableStateOf<String?>(null) }
     var path by remember { mutableStateOf<String?>(null) }
     var files by remember { mutableStateOf<List<RFile>?>(null) }
+    // the place in the list stays while a film or document is open
+    val listState = remember(path) { androidx.compose.foundation.lazy.LazyListState() }
     var tick by remember { mutableStateOf(0) }
     var job by remember { mutableStateOf<Triple<String, Long, Long>?>(null) } // label, done, total
     var askPw by remember { mutableStateOf(false) }
@@ -369,6 +374,8 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
     }
     BackHandler { up() }
 
+    // left over from a closed app
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Opened.root(ctx).listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000L }?.forEach { it.deleteRecursively() } } }
     // „Abbrechen“ of the running download or upload
     val stop = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     var clash by remember { mutableStateOf<Pair<List<String>, kotlinx.coroutines.CompletableDeferred<SafeUpload.Clash?>>?>(null) }
@@ -459,6 +466,81 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         }
     }
     fun download(f: RFile) = download(listOf(f))
+    // long-run 13A: a tap opens straight from the server. Films and music play over the connection, everything else is
+    // fetched into a folder of its own that is emptied again when the viewer closes
+    var film by remember { mutableStateOf<Pair<File, List<File>>?>(null) }
+    var shown by remember { mutableStateOf<Opened?>(null) }
+    var back by remember { mutableStateOf<Opened?>(null) }
+    fun openHere(f: RFile) {
+        val r = remote ?: return
+        val dir = path ?: return
+        val here = files.orEmpty().filter { !it.dir }
+        com.multiapp.data.net.RemoteFiles.remember(conf.id, pw)
+        fun pseudo(x: RFile) = com.multiapp.data.net.RemoteFiles.fileOf(conf.id, x)
+        val kind = Viewers.kind(File(f.name), always = true)
+        when (kind) {
+            VK.VIDEO -> film = pseudo(f) to here.map(::pseudo)
+            VK.AUDIO -> {
+                val songs = here.filter { com.multiapp.data.FileOps.kind(File(it.name)) == com.multiapp.data.Kind.AUDIO }
+                    .sortedWith { a, b -> com.multiapp.data.formats.naturalOrder.compare(a.name, b.name) }
+                com.multiapp.data.Music.playQueue(ctx, songs.map(::pseudo), songs.indexOf(f).coerceAtLeast(0))
+            }
+            // nothing here can show it, or a list whose titles lie elsewhere
+            null, VK.PLAYLIST -> download(f)
+            else -> {
+                stop.set(false)
+                scope.launch {
+                    val tmp = File(Opened.root(ctx), System.nanoTime().toString()).apply { mkdirs() }
+                    val dest = File(tmp, com.multiapp.data.SafeName.of(f.name, "Datei"))
+                    job = Triple(f.name, 0, f.size)
+                    val ok = withContext(dispatcher) {
+                        runCatching { dest.outputStream().use { o -> r.download(f.path, StopOut(o, stop)) { d -> job = Triple(f.name, d, f.size) } } }
+                    }
+                    job = null
+                    ok.onSuccess { shown = Opened(tmp, dest, kind, dir, f, dest.lastModified(), dest.length()) }
+                        .onFailure { tmp.deleteRecursively(); toast(ctx, if (stop.get()) "Abgebrochen" else "Öffnen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
+                }
+            }
+        }
+    }
+    film?.let { (f, all) -> com.multiapp.screens.viewers.VideoPlayer(f, folder = all) { film = null }; return }
+    shown?.let { s ->
+        com.multiapp.screens.viewers.ViewerHost(s.file, s.kind, onClose = { shown = null; if (s.changed().isEmpty()) s.drop() else back = s })
+        return
+    }
+    if (com.multiapp.data.Music.fullOpen && com.multiapp.data.Music.current != null) { FullPlayer(); return }
+    // changed while it was open: only the server's file counts, the copy here goes away
+    back?.let { s ->
+        val l = s.changed()
+        ConfirmDialog("Auf dem Server speichern?", "Geändert: " + l.joinToString(", ") { it.name } + ". Ohne Speichern gehen die Änderungen verloren.",
+            "Speichern", onDismiss = { back = null; s.drop() }) {
+            back = null
+            val r = remote
+            if (r != null) scope.launch {
+                stop.set(false)
+                val bad = withContext(dispatcher) {
+                    runCatching {
+                        val there = r.list(s.dir)
+                        l.forEach { x ->
+                            // the opened file replaces its original, new ones beside it never replace anything
+                            val own = x == s.file
+                            val old = if (own) there.firstOrNull { it.name == s.from.name } else null
+                            val name = if (own) s.from.name else SafeUpload.freeName(x.name, there.map { it.name })
+                            SafeUpload.put(r, s.dir, name, old, x.length(), open = { x.inputStream() }) { d -> job = Triple("↑ $name", d, x.length()) }
+                        }
+                    }.exceptionOrNull()
+                }
+                job = null
+                if (bad == null) { toast(ctx, "Auf ${conf.name} gespeichert"); s.drop() }
+                else {
+                    // nothing is thrown away when the server didn't take it
+                    withContext(Dispatchers.IO) { l.forEach { x -> runCatching { x.copyTo(ArchiveOps.uniqueFile(ArchiveOps.downloads, x.name)) } } }
+                    s.drop(); toast(ctx, "Speichern auf dem Server fehlgeschlagen: ${com.multiapp.data.ErrorText.of(bad)}. Liegt jetzt in Download.")
+                }
+                tick++
+            }
+        }
+    }
     androidx.activity.compose.BackHandler(enabled = picked.isNotEmpty()) { picked = emptySet() }
     LaunchedEffect(path) { picked = emptySet() }
     val pickedFiles = files.orEmpty().filter { it.path in picked }
@@ -484,6 +566,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
             if (picked.isNotEmpty() && job == null) com.multiapp.ui.SelBar(listOf(
                 com.multiapp.ui.SelAction(Icons.Rounded.Download, "Herunterladen", enabled = pickedFiles.any { !it.dir }) { download(pickedFiles); picked = emptySet() },
             ), title = pickedFiles.singleOrNull()?.name ?: "${anz(pickedFiles.size, "Eintrag")}", kind = "net")
+            if (picked.isEmpty() && job == null && com.multiapp.data.Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() }
             job?.let { (label, done, total) ->
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp)) {
@@ -511,7 +594,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
                     TextButton(onClick = { askPw = true }) { Text("Passwort eingeben") }
                 }
                 remote == null || files == null -> { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)); Text("Verbinde …", Modifier.padding(horizontal = 20.dp)) }
-                else -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                else -> LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
                     if (files!!.isEmpty()) item { com.multiapp.ui.EmptyState(Icons.Rounded.FolderOpen, com.multiapp.ui.FolderYellow, "Leerer Ordner", "Auf dem Server liegt hier noch nichts.",
                         action = "Hochladen", onAction = { pick() }) }
                     items(files!!, key = { it.path }) { f ->
@@ -519,7 +602,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
                         Row(Modifier.fillMaxWidth().background(if (sel) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                             .combinedClickable(onLongClick = { picked = if (sel) picked - f.path else picked + f.path }) {
                                 if (picked.isNotEmpty()) picked = if (sel) picked - f.path else picked + f.path
-                                else if (f.dir) path = f.path else download(f)
+                                else if (f.dir) path = f.path else if (job == null) openHere(f)
                             }.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             if (f.dir) IconTile(Icons.Rounded.Folder, com.multiapp.ui.FolderYellow, 38.dp)
@@ -563,6 +646,14 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
 }
 
 
+
+/** A file of a server that is open in a viewer, in a folder of its own. */
+private class Opened(val tmp: File, val file: File, val kind: VK, val dir: String, val from: RFile, private val time: Long, private val size: Long) {
+    /** what the viewer changed or put beside it */
+    fun changed(): List<File> = tmp.listFiles().orEmpty().filter { it.isFile && !it.name.startsWith(".") && (it != file || it.lastModified() != time || it.length() != size) }
+    fun drop() { runCatching { tmp.deleteRecursively() } }
+    companion object { fun root(ctx: android.content.Context) = File(ctx.cacheDir, "server-open") }
+}
 
 /** Passes bytes through until [stop] is set, then fails, so a download ends at once. */
 private class StopOut(out: java.io.OutputStream, private val stop: java.util.concurrent.atomic.AtomicBoolean) : java.io.FilterOutputStream(out) {

@@ -101,9 +101,9 @@ import com.multiapp.data.formats.naturalOrder
 import java.io.File
 
 /** Subtitle files next to a video: "Film.srt", "Film.de.srt", "Film.ass" … */
-fun subtitlesFor(video: File): List<File> {
+fun subtitlesFor(video: File, among: List<File>? = null): List<File> {
     val base = video.nameWithoutExtension.lowercase()
-    return video.parentFile?.listFiles()?.filter { s ->
+    return (among ?: video.parentFile?.listFiles()?.toList())?.filter { s ->
         val e = s.extension.lowercase()
         e in setOf("srt", "vtt", "ass", "ssa", "ttml") && s.nameWithoutExtension.lowercase().let { it == base || it.startsWith("$base.") }
     }?.sortedBy { it.name.lowercase() } ?: emptyList()
@@ -117,10 +117,10 @@ private fun subMime(f: File) = when (f.extension.lowercase()) {
 }
 
 @OptIn(UnstableApi::class)
-private fun item(v: File, uri: Uri = Uri.fromFile(v)): MediaItem = MediaItem.Builder().setUri(uri).setMediaId(v.absolutePath)
-    .setSubtitleConfigurations(subtitlesFor(v).mapIndexed { i, s ->
+private fun item(v: File, uri: Uri = com.multiapp.data.net.RemoteFiles.uri(v), among: List<File>? = null): MediaItem = MediaItem.Builder().setUri(uri).setMediaId(v.absolutePath)
+    .setSubtitleConfigurations(subtitlesFor(v, among).mapIndexed { i, s ->
         val lang = s.nameWithoutExtension.substringAfterLast('.', "").takeIf { it.length in 2..3 && s.nameWithoutExtension.contains('.') }
-        MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(s)).setMimeType(subMime(s)).setLanguage(lang).setLabel(s.name)
+        MediaItem.SubtitleConfiguration.Builder(com.multiapp.data.net.RemoteFiles.uri(s)).setMimeType(subMime(s)).setLanguage(lang).setLabel(s.name)
             .setSelectionFlags(if (i == 0) C.SELECTION_FLAG_DEFAULT else 0).build()
     }).build()
 
@@ -130,6 +130,8 @@ internal fun newVideoPlayer(ctx: Context): ExoPlayer {
     // music stops for the video
     if (Music.playing) Music.toggle()
     return ExoPlayer.Builder(ctx)
+        // also films that lie on a server (long-run 13A)
+        .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(com.multiapp.data.net.RemoteSource.factory(ctx)))
         .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
         // „Nur Ton weiterspielen“ with the screen off (features 7C)
@@ -279,11 +281,12 @@ private fun rotate(act: android.app.Activity?, landscape: Boolean) {
  * Video player (MP4, MKV, WebM, …) with subtitles from the video itself and from SRT/VTT/ASS files next to it,
  * the folder as a playlist, and the place where you stopped. The picture and its buttons are the same as in the
  * Galerie ([VideoStage]); picture-in-picture and „Nur Ton weiterspielen“ (features 6A, 7C).
+ * [folder]: the files next to it when [file] lies on a server (long-run 13A).
  * [kept]: a player whose sound went on while the app lock covered the screen, shown again (second check 21).
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoPlayer(file: File, kept: VideoBg.Kept? = null, onClose: () -> Unit) {
+fun VideoPlayer(file: File, kept: VideoBg.Kept? = null, folder: List<File>? = null, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val act = remember { ctx.activity() }
     var title by remember { mutableStateOf(kept?.name ?: file.name) }
@@ -292,9 +295,10 @@ fun VideoPlayer(file: File, kept: VideoBg.Kept? = null, onClose: () -> Unit) {
     var touched by remember { mutableIntStateOf(0) }
     val player = remember {
         kept?.player ?: newVideoPlayer(ctx).apply {
-            val siblings = file.parentFile?.listFiles()?.filter { it.isFile && it.extension.lowercase() in Viewers.VIDEO && !it.name.startsWith(".") }
+            val siblings = (folder ?: file.parentFile?.listFiles()?.filter { it.isFile })?.filter { it.extension.lowercase() in Viewers.VIDEO && !it.name.startsWith(".") }
                 ?.sortedWith { a, b -> naturalOrder.compare(a.name, b.name) }?.takeIf { file in it } ?: listOf(file)
-            setMediaItems(siblings.map { item(it) }, siblings.indexOf(file).coerceAtLeast(0), (Reading.get(file)?.pos ?: 0).toLong().let { if (it > 5_000) it - 2_000 else 0L })
+            if (folder != null) setWakeMode(C.WAKE_MODE_NETWORK)
+            setMediaItems(siblings.map { item(it, among = folder) }, siblings.indexOf(file).coerceAtLeast(0), (Reading.get(file)?.pos ?: 0).toLong().let { if (it > 5_000) it - 2_000 else 0L })
             prepare(); playWhenReady = true
         }
     }
@@ -339,7 +343,7 @@ fun VideoPlayer(file: File, kept: VideoBg.Kept? = null, onClose: () -> Unit) {
         error?.let { e ->
             val f = current()
             androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
-                if (f != null) OpenError(f, e, null) else Box(contentAlignment = Alignment.Center) { Text(e) }
+                if (f != null && folder == null) OpenError(f, e, null) else Box(Modifier.padding(24.dp), contentAlignment = Alignment.Center) { Text(e, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             }
             // the rest of the folder can still be watched
             if (player.hasNextMediaItem()) androidx.compose.material3.OutlinedButton(onClick = { error = null; player.seekToNextMediaItem(); player.prepare(); player.play() },
@@ -371,6 +375,8 @@ private fun videoError(e: androidx.media3.common.PlaybackException): String = wh
     androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> "Dieses Handy kann das Format des Videos nicht abspielen."
     androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ->
         "Das Video ist beschädigt, unvollständig oder in einem unbekannten Format."
+    androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED, androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ->
+        "Die Verbindung zum Server ist abgerissen. Zurück und noch einmal antippen."
     else -> "Das Video kann nicht abgespielt werden."
 }
 

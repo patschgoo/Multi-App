@@ -100,6 +100,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     var newLogin by remember { mutableStateOf(false) }
     var genPw by remember { mutableStateOf(false) }
     var autofillDlg by remember { mutableStateOf(false) }
+    var pwImport by remember { mutableStateOf(false) }
     // originals that are MediaStore items: Android asks once to delete them (first = done before, second = all)
     var mediaDone by remember { mutableStateOf(0 to 0) }
     val mediaAsk = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
@@ -221,7 +222,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
         return
     }
 
-    val hasBin = Safe.items.any { it.inBin } || com.multiapp.data.SafeSecrets.binLogins.isNotEmpty() || com.multiapp.data.SafeSecrets.binCodes.isNotEmpty()
+    val hasBin = Safe.items.any { it.inBin } || com.multiapp.data.SafeSecrets.binLogins.isNotEmpty() || com.multiapp.data.SafeSecrets.binCodes.isNotEmpty() || com.multiapp.data.SafeSecrets.binKeys.isNotEmpty()
     LaunchedEffect(hasBin) { if (!hasBin && tab == 3) tab = 0 }
     LaunchedEffect(tab) { selected.clear(); secSel.clear() }
     val secTab = tab == 4 || tab == 5
@@ -307,7 +308,9 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                             }
                         })
                         // features 21C: off until switched on
-                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Key, null) }, text = { Text("Autofill in anderen Apps …") }, onClick = { menu = false; autofillDlg = true })
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Key, null) }, text = { Text("Autofill und Passkeys …") }, onClick = { menu = false; autofillDlg = true })
+                        // long-run 12A
+                        DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.MoveToInbox, null) }, text = { Text("Passwörter übernehmen …") }, onClick = { menu = false; tab = 4; pwImport = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Backup, null) }, text = { Text("Tresor sichern …") }, onClick = { menu = false; backupTo.launch("Multi-App-Tresor-${LocalDate.now()}.zip") })
                     }
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Restore, null) }, text = { Text("Tresor wiederherstellen …") }, onClick = { menu = false; dialog = "restore" })
@@ -371,7 +374,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
                             FilterChip(tab == i, { tab = i }, label = { Text(l) })
                         }
                     }
-                    if (tab == 4) { SafeLogins(find, secSel, onNew = { newLogin = true }) { editLogin = it }; return@Column }
+                    if (tab == 4) { SafeLogins(find, secSel, onNew = { newLogin = true }, onImport = { pwImport = true }) { editLogin = it }; return@Column }
                     if (tab == 5) { SafeCodes(find, secSel) { scanCodeIntoSafe(ctx) }; return@Column }
                     // deleted Zugangsdaten and Codes on top of „Gelöscht“ (re-check 12A)
                     if (inBin) SafeSecretsBin()
@@ -421,6 +424,7 @@ fun SafeTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () -> 
     if (Safe.open && (newLogin || editLogin != null)) LoginDialog(editLogin) { newLogin = false; editLogin = null }
     if (genPw) PasswordGenDialog(onUse = null) { genPw = false }
     if (autofillDlg) SafeAutofillDialog { autofillDlg = false }
+    if (Safe.open && pwImport) PwImportDialog { pwImport = false }
 
     // second check 3A: what didn't get in still lies where it was; „Erneut versuchen“ takes it from there
     if (SafeImport.failed.isNotEmpty() && SafeImport.busy == null) AlertDialog(

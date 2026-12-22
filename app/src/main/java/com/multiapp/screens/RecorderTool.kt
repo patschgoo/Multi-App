@@ -105,10 +105,18 @@ fun RecorderTool(nav: Nav, onBack: () -> Unit) {
         value = withContext(Dispatchers.IO) { runCatching { Recordings.list(ctx) }.getOrDefault(emptyList()) }
     }
     var renameFor by remember { mutableStateOf<File?>(null) }
+    // one recording with its words (picked 11A); from the search with the time it was said at
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var pageAt by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Recordings.openName) { Recordings.openName?.let { (n, ms) -> page = n; pageAt = ms; Recordings.openName = null } }
+    LaunchedEffect(Unit) { delay(1500); com.multiapp.data.RecTexts.auto(ctx) }
+    list.firstOrNull { it.file.name == page }?.let { r -> RecordingPage(r, nav, pageAt) { page = null; pageAt = null }; return }
     // long-press selects, like every list (re-check 13A)
     val sel = remember { mutableStateListOf<String>() }
     val q0 = query.orEmpty().trim().lowercase()
-    val shownNow = if (q0.isEmpty()) list else list.filter { it.title.lowercase().contains(q0) }
+    // found by name or by what was said (picked 11B)
+    val said = remember(q0, com.multiapp.data.RecTexts.version, list) { if (q0.length < 2) emptyMap() else list.mapNotNull { r -> com.multiapp.data.RecTexts.of(ctx, r.file)?.find(q0)?.let { r.file.name to it } }.toMap() }
+    val shownNow = if (q0.isEmpty()) list else list.filter { it.title.lowercase().contains(q0) || it.file.name in said }
     LaunchedEffect(list) { sel.retainAll(list.map { it.file.absolutePath }.toSet()) }
     androidx.activity.compose.BackHandler(enabled = sel.isNotEmpty()) { sel.clear() }
     androidx.activity.compose.BackHandler(enabled = sel.isEmpty() && query != null) { query = null }
@@ -120,6 +128,14 @@ fun RecorderTool(nav: Nav, onBack: () -> Unit) {
             onInvert = { val inv = shownNow.map { it.file.absolutePath }.filterNot { it in sel }; sel.clear(); sel.addAll(inv) })
         else ToolBar("Aufnahmen", nav, onBack) {
             IconButton(onClick = { query = if (query == null) "" else null }) { Icon(Icons.Rounded.Search, "Suchen") }
+            var more by remember { mutableStateOf(false) }
+            if (com.multiapp.data.RecTexts.possible(ctx)) Box {
+                IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
+                DropdownMenu(more, { more = false }) {
+                    val p = com.multiapp.data.Store.prefs
+                    com.multiapp.ui.MenuCheck("Von selbst in Text umwandeln", p.recText) { setPrefs(p.copy(recText = !p.recText)); more = false }
+                }
+            }
         }
     }, bottomBar = {
         if (sel.isNotEmpty()) {
@@ -145,19 +161,19 @@ fun RecorderTool(nav: Nav, onBack: () -> Unit) {
             query?.let { q -> SearchField(q, { query = it }, "Aufnahmen durchsuchen", onClose = { query = null }, modifier = Modifier.padding(horizontal = 12.dp)) }
             RecordCard(onRecord = { record() })
             val q = query.orEmpty().trim().lowercase()
-            val shown = if (q.isEmpty()) list else list.filter { it.title.lowercase().contains(q) }
+            val shown = shownNow
             if (shown.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     // picked look 8A: a button in the empty page; a search without hits offers „Überall suchen“
                     if (q.isEmpty()) EmptyState(Icons.Rounded.Mic, Color(0xFFE53935), "Noch keine Aufnahmen", "Pause und Marken gehen auch mit ausgeschaltetem Bildschirm über die Benachrichtigung.",
                         action = "Aufnehmen", onAction = { record() })
-                    else EmptyState(Icons.Rounded.Search, MaterialTheme.colorScheme.outline, "Nichts gefunden", "Keine Aufnahme heißt so.",
+                    else EmptyState(Icons.Rounded.Search, MaterialTheme.colorScheme.outline, "Nichts gefunden", "Keine Aufnahme heißt so, und gesagt wurde es auch in keiner, die schon Text hat.",
                         size = com.multiapp.ui.EmptySize.SEARCH, onSearchAll = com.multiapp.ui.searchAllFor(query))
                 }
             } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(shown, key = { it.file.absolutePath }) { r ->
                     val k = r.file.absolutePath
-                    RecRow(r, selecting = sel.isNotEmpty(), selected = k in sel) { if (k in sel) sel.remove(k) else sel.add(k) }
+                    RecRow(r, selecting = sel.isNotEmpty(), selected = k in sel, said = said[r.file.name], onOpen = { pageAt = said[r.file.name]?.first; page = r.file.name }) { if (k in sel) sel.remove(k) else sel.add(k) }
                 }
             }
         }
@@ -241,7 +257,7 @@ private fun RecordCard(onRecord: () -> Unit) {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun RecRow(r: Recordings.Rec, selecting: Boolean, selected: Boolean, onToggle: () -> Unit) {
+private fun RecRow(r: Recordings.Rec, selecting: Boolean, selected: Boolean, said: Pair<Long, String>?, onOpen: () -> Unit, onToggle: () -> Unit) {
     val ctx = LocalContext.current
     val now = Music.current == r.file
     fun play(at: Long = 0) {
@@ -252,16 +268,20 @@ private fun RecRow(r: Recordings.Rec, selecting: Boolean, selected: Boolean, onT
     // no buttons on rows: long-press selects, the bars hold rename, share and delete (re-check 13A)
     Surface(shape = rs(14), color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)) {
-        Column(Modifier.combinedClickable(onLongClick = onToggle) { if (selecting) onToggle() else if (now && Music.playing) Music.toggle() else play() }
+        Column(Modifier.combinedClickable(onLongClick = onToggle) { if (selecting) onToggle() else onOpen() }
             .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // the symbol plays, the row opens the recording with its words
                 Icon(if (now && Music.playing) Icons.Rounded.Pause else Icons.Rounded.PlayCircle, if (now && Music.playing) "Pause" else "Abspielen",
-                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.clip(CircleShape).clickable { if (selecting) onToggle() else if (now && Music.playing) Music.toggle() else play() }.padding(6.dp).size(32.dp))
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(r.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (now) FontWeight.Medium else FontWeight.Normal)
                     val sub = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(r.file.lastModified())) +
                         if (r.marks.isNotEmpty()) " · ${com.multiapp.ui.anz(r.marks.size, "Marke")}" else ""
-                    Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val hasText = remember(com.multiapp.data.RecTexts.version, r.file) { com.multiapp.data.RecTexts.of(ctx, r.file)?.parts?.isNotEmpty() == true }
+                    val more = when { com.multiapp.data.RecTexts.working == r.file.name -> " · wird zu Text"; hasText -> " · mit Text"; else -> "" }
+                    Text(sub + more, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (said != null) Text("bei ${Recordings.clock(said.first)} · „${said.second}“", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
                 Text(Recordings.clock(r.dur), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (selecting) com.multiapp.ui.SelCircle(selected, Modifier.padding(start = 10.dp))

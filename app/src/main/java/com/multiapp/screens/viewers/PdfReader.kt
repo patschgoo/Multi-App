@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
@@ -190,7 +192,18 @@ private fun pdfPageText(ctx: android.content.Context, f: File, page: Int): Strin
 /** PDF reader: pages one under another, pinch or double-tap to zoom, search, bookmarks, night mode, password, contents. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
+fun PdfReader(file: File, o: Open, onClose: (changed: Boolean) -> Unit) {
+    // written into (picked 10A): the reader goes on with the saved file, opened anew
+    var shown by remember(file) { mutableStateOf(file) }
+    var round by remember(file) { mutableStateOf(0) }
+    androidx.compose.runtime.key(shown, round) {
+        PdfReaderPage(shown, o, onSaved = { shown = it; round++ }) { onClose(round > 0) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PdfReaderPage(file: File, o: Open, onSaved: (File) -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
     // with a password: the open copy in the cache (deleted when the reader closes)
     var unlocked by remember(file) { mutableStateOf<File?>(null) }
@@ -240,7 +253,59 @@ fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
             }.onFailure { toast(ctx, "Kopieren nicht möglich: ${errText(it)}") }
         }
     }
-    Immersive(!chrome)
+    // ---- writing into the PDF
+    var pen by remember { mutableStateOf<PdfPen?>(null) }
+    /** the pages without the marks they already have (those are drawn on top while writing) */
+    var clean by remember { mutableStateOf<Pair<PdfDoc, File>?>(null) }
+    var preparing by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var askLeave by remember { mutableStateOf(false) }
+    val inSafe = remember(file) { file.absolutePath.startsWith(com.multiapp.data.Safe.openDir(ctx).absolutePath + "/") }
+    fun dropPen() {
+        val p = pen; val c = clean
+        pen = null; clean = null; askLeave = false
+        c?.first?.close(); c?.second?.delete()
+        if (p != null) scope.launch(Dispatchers.IO) { runCatching { p.pdf.close() } }
+    }
+    DisposableEffect(Unit) { onDispose { clean?.let { it.first.close(); it.second.delete() }; pen?.let { runCatching { it.pdf.close() } } } }
+    fun startPen(tool: PdfPen.Tool = PdfPen.Tool.MARK) {
+        if (pen != null || preparing) return
+        preparing = true
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    val m = com.multiapp.data.PdfMarkFile(ctx, src)
+                    try {
+                        val c = if (m.marks.isEmpty()) null else File.createTempFile("pdf-pen", ".pdf", ctx.cacheDir).let { f -> m.saveClean(f); PdfDoc(f) to f }
+                        PdfPen(m, m.marks) to c
+                    } catch (e: Throwable) { m.close(); throw e }
+                }
+            }
+            preparing = false
+            r.onSuccess { (p, c) -> clean = c; night = false; pen = p.also { it.tool = tool } }
+                .onFailure { toast(ctx, "In diese PDF lässt sich nicht schreiben: ${if (it is OutOfMemoryError) "sie ist zu groß" else errText(it)}") }
+        }
+    }
+    fun savePen() {
+        val p = pen ?: return
+        if (!p.changed) { dropPen(); return }
+        saving = true; askLeave = false
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { com.multiapp.data.PdfMarkFile.store(ctx, p.pdf, p.marks.toMap(), p.pdf.marks.isNotEmpty() && unlocked == null, file) } }
+            saving = false
+            r.onSuccess { to ->
+                // the copy goes on where the original was being read
+                if (to != file) Reading.savePos(to, "pdf", list.firstVisibleItemIndex, 0f, doc.count)
+                toast(ctx, if (to != file) "Gespeichert als „${to.name}“${if (unlocked != null) ", ohne Passwort" else ""}. Das Original bleibt, wie es war." else "Gespeichert")
+                dropPen()
+                onSaved(to)
+            }.onFailure { toast(ctx, "Speichern nicht möglich: ${if (it is OutOfMemoryError) "die PDF ist zu groß" else errText(it)}") }
+        }
+    }
+    fun leavePen() { if (saving) return; if (pen?.changed == true) askLeave = true else dropPen() }
+    BackHandler(pen != null) { leavePen() }
+    val sideways = rememberScrollState()
+    Immersive(!chrome && pen == null)
 
     Box(Modifier.fillMaxSize().background(if (night) Color(0xFF202020) else Color(0xFF6B6B6B))) {
         BoxWithConstraints(Modifier.fillMaxSize()
@@ -252,7 +317,10 @@ fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
                         val ev = awaitPointerEvent(PointerEventPass.Initial)
                         if (ev.changes.count { it.pressed } >= 2) {
                             val z = ev.calculateZoom()
-                            if (z != 1f) { zoom = (zoom * z).coerceIn(1f, 5f); ev.changes.forEach { it.consume() } }
+                            if (z != 1f) zoom = (zoom * z).coerceIn(1f, 5f)
+                            // one finger writes, so two also scroll
+                            if (pen != null) ev.calculatePan().let { list.dispatchRawDelta(-it.y); sideways.dispatchRawDelta(-it.x) }
+                            if (z != 1f || pen != null) ev.changes.forEach { it.consume() }
                         }
                     } while (ev.changes.any { it.pressed })
                 }
@@ -261,24 +329,33 @@ fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
             val wDp = maxWidth * zoom
             // sharper pages after zooming, in steps so pages are not drawn again on every frame
             val renderPx = (with(density) { maxWidth.roundToPx() } * when { zoom < 1.4f -> 1f; zoom < 2.4f -> 2f; else -> 3f }).toInt().coerceAtMost(3200)
-            Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState(), enabled = zoom > 1.01f)) {
-                LazyColumn(state = list, modifier = Modifier.width(wDp).fillMaxHeight(), contentPadding = PaddingValues(vertical = 6.dp),
+            Box(Modifier.fillMaxSize().horizontalScroll(sideways, enabled = zoom > 1.01f && pen == null)) {
+                LazyColumn(state = list, modifier = Modifier.width(wDp).fillMaxHeight(), userScrollEnabled = pen == null,
+                    // while writing, the bars stay: the first and last page can be pulled out from under them
+                    contentPadding = if (pen == null) PaddingValues(vertical = 6.dp) else PaddingValues(top = 96.dp, bottom = 170.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(doc.count, key = { it }) { i ->
                         val (pw, ph) = doc.sizes[i]
-                        val bmp by produceState<Bitmap?>(null, i, renderPx) { value = withContext(Dispatchers.IO) { runCatching { doc.render(i, renderPx) }.getOrNull() } }
+                        val bmp by produceState<Bitmap?>(null, i, renderPx, clean) { val from = clean?.first ?: doc; value = withContext(Dispatchers.IO) { runCatching { from.render(i, renderPx) }.getOrNull() } }
                         Box(Modifier.width(wDp).aspectRatio(pw.toFloat() / ph).background(if (night) Color.Black else Color.White)
                             .pointerInput(Unit) {
                                 detectTapGestures(onTap = { chrome = !chrome }, onDoubleTap = { zoom = if (zoom > 1.2f) 1f else 2.5f })
                             }) {
                             bmp?.let { Image(it.asImageBitmap(), "Seite ${i + 1}", Modifier.fillMaxSize(), colorFilter = if (night) INVERT else null) }
+                            pen?.let { PdfPenPage(it, i, pw.toFloat()) }
                         }
                     }
                 }
             }
         }
 
-        if (chrome) {
+        if (preparing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 60.dp))
+        val p = pen
+        if (p != null) {
+            PdfPenTop(p, saving, onCancel = { leavePen() }, onDone = { savePen() })
+            if (!saving) PdfPenBar(p, Modifier.align(Alignment.BottomCenter))
+            else Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitEachGesture { awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } })
+        } else if (chrome) {
             Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = .96f), shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }
@@ -295,6 +372,7 @@ fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
+                            if (!inSafe) com.multiapp.ui.MenuLine("In die PDF schreiben", Icons.Rounded.Draw) { menu = false; startPen() }
                             com.multiapp.ui.MenuLine("Gehe zu Seite …", Icons.Rounded.Pin) { menu = false; goto = true }
                             com.multiapp.ui.MenuLine("Inhalt", Icons.AutoMirrored.Rounded.List) { menu = false; outlineSheet = true }
                             com.multiapp.ui.MenuLine("Text dieser Seite kopieren", Icons.Rounded.ContentCopy) { menu = false; copyPage() }
@@ -315,6 +393,7 @@ fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
                 Column(Modifier.navigationBarsPadding()) {
                     // „Inhalt“ · „Text kopieren“ · „Suchen“ (picked 5A)
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!inSafe) AssistChip(onClick = { startPen() }, label = { Text("Schreiben") }, leadingIcon = { Icon(Icons.Rounded.Draw, null) })
                         AssistChip(onClick = { outlineSheet = true }, label = { Text("Inhalt") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) })
                         AssistChip(onClick = { copyPage() }, label = { Text("Text kopieren") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
                         AssistChip(onClick = { searchSheet = true }, label = { Text("Suchen") }, leadingIcon = { Icon(Icons.Rounded.Search, null) })
@@ -331,6 +410,9 @@ fun PdfReader(file: File, o: Open, onClose: () -> Unit) {
         }
     }
 
+    pen?.let { PdfNoteDialog(it) }
+    if (askLeave) AlertDialog(onDismissRequest = { askLeave = false }, title = { Text("Geschriebenes speichern?") },
+        confirmButton = { com.multiapp.ui.DialogButtons(com.multiapp.ui.Act("Speichern") { savePen() }, com.multiapp.ui.Act("Verwerfen") { dropPen() }, com.multiapp.ui.Act("Abbrechen") { askLeave = false }) })
     if (goto) {
         var t by remember { mutableStateOf("") }
         fun go() { t.toIntOrNull()?.let { n -> scope.launch { list.scrollToItem((n - 1).coerceIn(0, doc.count - 1)) } }; goto = false }

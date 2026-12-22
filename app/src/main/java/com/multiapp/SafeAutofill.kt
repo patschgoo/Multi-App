@@ -163,18 +163,21 @@ class SafeAutofillService : AutofillService() {
 }
 
 /**
- * Asks for the fingerprint (or the Tresor password) every time, also when the Tresor is open (re-check 6A), then shows
- * the Zugangsdaten that fit this site or app exactly. „Andere Zugangsdaten …“ shows all others with the target named,
- * so nothing goes to a strange app by mistake.
+ * A small window over another app that asks for the fingerprint or the Tresor password every time, also when the Tresor
+ * is open (re-check 6A), and closes the Tresor again if it was opened only for this. Used by Autofill and by passkeys.
  */
-class SafeAutofillActivity : FragmentActivity() {
+abstract class SafeConfirmActivity : FragmentActivity() {
     private var wasOpen = false
-    /** 0 = unlock, 1 = fitting ones, 2 = all others */
-    private var phase by mutableStateOf(0)
+    /** 0 = unlock, others = the next steps of the window */
+    protected var phase by mutableStateOf(0)
 
-    private val form: SafeAutofill.Form
-        @Suppress("DEPRECATION")
-        get() = SafeAutofill.Form(intent.getParcelableExtra("user"), intent.getParcelableExtra("pass"), intent.getStringExtra("pkg").orEmpty(), intent.getStringExtra("domain"))
+    /** What is confirmed, in one sentence. */
+    protected abstract val why: String
+    protected abstract val bioTitle: String
+    /** The Tresor is open and confirmed, its lists are filled. */
+    protected abstract fun confirmed()
+    protected abstract fun cancelled()
+    @androidx.compose.runtime.Composable protected abstract fun NextStep()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -183,14 +186,7 @@ class SafeAutofillActivity : FragmentActivity() {
         wasOpen = Safe.open
         // never shown in screenshots or the recent apps (passwords on screen)
         window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        setContent {
-            MultiTheme {
-                when (phase) {
-                    0 -> UnlockDialog()
-                    else -> PickDialog(all = phase == 2)
-                }
-            }
-        }
+        setContent { MultiTheme { if (phase == 0) UnlockDialog() else NextStep() } }
     }
 
     @androidx.compose.runtime.Composable
@@ -201,11 +197,11 @@ class SafeAutofillActivity : FragmentActivity() {
         val bio = Safe.bioEnabled(this) && BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
         androidx.compose.runtime.LaunchedEffect(Unit) { if (bio) askBio { err = it } }
         AlertDialog(
-            onDismissRequest = { cancel() },
+            onDismissRequest = { cancelled() },
             title = { Text("Multi-App Tresor") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Zum Ausfüllen für ${SafeAutofill.targetName(this@SafeAutofillActivity, form)} den Tresor bestätigen.")
+                    Text(why)
                     OutlinedTextField(pw, { pw = it; err = null }, label = { Text("Tresor-Passwort") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(), isError = err != null, modifier = Modifier.fillMaxWidth())
                     err?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
@@ -215,7 +211,7 @@ class SafeAutofillActivity : FragmentActivity() {
                 TextButton(enabled = pw.isNotEmpty() && !busy, onClick = {
                     busy = true
                     lifecycleScope.launch {
-                        val ok = withContext(Dispatchers.IO) { runCatching { Safe.unlock(this@SafeAutofillActivity, pw) }.getOrDefault(false) }
+                        val ok = withContext(Dispatchers.IO) { runCatching { Safe.unlock(this@SafeConfirmActivity, pw) }.getOrDefault(false) }
                         busy = false
                         if (ok) unlocked() else err = "Falsches Passwort"
                     }
@@ -224,11 +220,80 @@ class SafeAutofillActivity : FragmentActivity() {
             dismissButton = {
                 Row {
                     if (bio) TextButton(onClick = { askBio { err = it } }) { Text("Fingerabdruck") }
-                    TextButton(onClick = { cancel() }) { Text("Abbrechen") }
+                    TextButton(onClick = { cancelled() }) { Text("Abbrechen") }
                 }
             },
         )
     }
+
+    private fun askBio(onErr: (String) -> Unit) {
+        val c = Safe.bioCipher(this, forOpen = true) ?: run { onErr("Fingerabdruck geht nicht mehr, bitte das Passwort eingeben"); return }
+        val p = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                val ok = result.cryptoObject?.cipher ?: return
+                lifecycleScope.launch {
+                    val r = withContext(Dispatchers.IO) { Safe.unlockBio(this@SafeConfirmActivity, ok) }
+                    if (r) unlocked() else onErr("Hat nicht geklappt, bitte das Passwort eingeben")
+                }
+            }
+        })
+        p.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(bioTitle).setSubtitle("Multi-App Tresor")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG).setNegativeButtonText("Passwort eingeben").build(),
+            BiometricPrompt.CryptoObject(c))
+    }
+
+    private fun unlocked() {
+        lifecycleScope.launch {
+            // the lists are filled on the main thread right after opening
+            var tries = 0
+            while (!SafeSecrets.loaded && tries < 100) { kotlinx.coroutines.delay(50); tries++ }
+            confirmed()
+        }
+    }
+
+    protected fun leave(result: Int, data: Intent? = null) {
+        closeIfOpenedHere()
+        setResult(result, data)
+        finish()
+    }
+
+    /** Home or another app instead of choosing: the Tresor doesn't stay open behind it. */
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && !isFinishing && !wasOpen && Safe.open) cancelled()
+    }
+
+    /** opened only for this: close the Tresor again right away */
+    private fun closeIfOpenedHere() { if (!wasOpen && Safe.open) Safe.close(this) }
+}
+
+/**
+ * Shows the Zugangsdaten that fit this site or app exactly, after [SafeConfirmActivity] asked. „Andere Zugangsdaten …“
+ * shows all others with the target named, so nothing goes to a strange app by mistake.
+ */
+class SafeAutofillActivity : SafeConfirmActivity() {
+    private val form: SafeAutofill.Form
+        @Suppress("DEPRECATION")
+        get() = SafeAutofill.Form(intent.getParcelableExtra("user"), intent.getParcelableExtra("pass"), intent.getStringExtra("pkg").orEmpty(), intent.getStringExtra("domain"))
+
+    override val why get() = "Zum Ausfüllen für ${SafeAutofill.targetName(this, form)} den Tresor bestätigen."
+    override val bioTitle = "Zugangsdaten einsetzen"
+
+    // 1 = fitting ones, 2 = all others
+    @androidx.compose.runtime.Composable
+    override fun NextStep() = PickDialog(all = phase == 2)
+
+    override fun confirmed() {
+        if (SafeSecrets.logins.isEmpty()) {
+            com.multiapp.ui.toast(this, "Keine Zugangsdaten im Tresor")
+            cancelled()
+        } else phase = if (SafeSecrets.matching(form.pkg, form.domain).isEmpty()) 2 else 1
+    }
+
+    override fun cancelled() = leave(RESULT_CANCELED)
+
+    private fun choose(l: SafeSecrets.Login) =
+        leave(RESULT_OK, Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, SafeAutofill.response(this, form, l)))
 
     @androidx.compose.runtime.Composable
     private fun PickDialog(all: Boolean) {
@@ -236,7 +301,7 @@ class SafeAutofillActivity : FragmentActivity() {
         val fit = remember(SafeSecrets.logins.size) { SafeSecrets.matching(f.pkg, f.domain) }
         val list = if (all) SafeSecrets.logins.filter { it !in fit }.sortedBy { it.site.lowercase() } else fit
         AlertDialog(
-            onDismissRequest = { cancel() },
+            onDismissRequest = { cancelled() },
             title = { Text(if (all) "Andere Zugangsdaten" else "Zugangsdaten einsetzen") },
             text = {
                 Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -263,56 +328,9 @@ class SafeAutofillActivity : FragmentActivity() {
             dismissButton = {
                 Row {
                     if (all && fit.isNotEmpty()) TextButton(onClick = { phase = 1 }) { Text("Zurück") }
-                    TextButton(onClick = { cancel() }) { Text("Abbrechen") }
+                    TextButton(onClick = { cancelled() }) { Text("Abbrechen") }
                 }
             },
         )
     }
-
-    private fun askBio(onErr: (String) -> Unit) {
-        val c = Safe.bioCipher(this, forOpen = true) ?: run { onErr("Fingerabdruck geht nicht mehr, bitte das Passwort eingeben"); return }
-        val p = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                val ok = result.cryptoObject?.cipher ?: return
-                lifecycleScope.launch {
-                    val r = withContext(Dispatchers.IO) { Safe.unlockBio(this@SafeAutofillActivity, ok) }
-                    if (r) unlocked() else onErr("Hat nicht geklappt, bitte das Passwort eingeben")
-                }
-            }
-        })
-        p.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Zugangsdaten einsetzen").setSubtitle("Multi-App Tresor")
-            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG).setNegativeButtonText("Passwort eingeben").build(),
-            BiometricPrompt.CryptoObject(c))
-    }
-
-    private fun unlocked() {
-        lifecycleScope.launch {
-            // the lists are filled on the main thread right after opening
-            var tries = 0
-            while (SafeSecrets.logins.isEmpty() && tries < 10) { kotlinx.coroutines.delay(50); tries++ }
-            if (SafeSecrets.logins.isEmpty()) {
-                com.multiapp.ui.toast(this@SafeAutofillActivity, "Keine Zugangsdaten im Tresor")
-                cancel(); return@launch
-            }
-            phase = if (SafeSecrets.matching(form.pkg, form.domain).isEmpty()) 2 else 1
-        }
-    }
-
-    private fun choose(l: SafeSecrets.Login) {
-        val resp = SafeAutofill.response(this, form, l)
-        closeIfOpenedHere()
-        setResult(RESULT_OK, Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, resp))
-        finish()
-    }
-
-    private fun cancel() { closeIfOpenedHere(); setResult(RESULT_CANCELED); finish() }
-
-    /** Home or another app instead of choosing: the Tresor doesn't stay open behind it. */
-    override fun onStop() {
-        super.onStop()
-        if (!isChangingConfigurations && !isFinishing && !wasOpen && Safe.open) cancel()
-    }
-
-    /** opened only for this: close the Tresor again right away */
-    private fun closeIfOpenedHere() { if (!wasOpen && Safe.open) Safe.close(this) }
 }

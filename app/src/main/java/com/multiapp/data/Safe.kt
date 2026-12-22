@@ -453,6 +453,7 @@ object Safe {
         holds = 0
         close(ctx)
         disableBio(ctx)
+        PasskeyIndex.write(ctx, emptyList())
         dir(ctx).listFiles()?.forEach { it.delete() }
     }
 

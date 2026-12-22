@@ -74,7 +74,7 @@ object SettingsTerms {
             "Meistgenutzt", "Anheften", "Umrechner", "Werkzeuge", "Vorlagen", "Kacheln", "Plus-Menü", "Vibration bei Aktionen",
             "Zurück aus Dateien-Bereichen zur Startseite", "Letzten Tab merken",
         ),
-        "voice" to listOf(
+        "voice" to listOf("Aufnahmen von selbst in Text",
             "Sprache", "Sprechen", "Mikrofon", "Mikrofon in Eingabefeldern", "Spracheingabe", "Sprechen im Plus-Menü", "Schnell-Kachel Sprechen",
             "Plus gedrückt halten", "Diktieren", "Satzzeichen automatisch", "Sprachnotiz", "Mikrofon im Rechner", "Vorlesen", "Heute-Karte vorlesen",
             "Plane deinen Tag vorlesen", "Morgens vorlesen", "Ergebnis vorlesen", "Erinnerungen ansagen", "Kopfhörer", "Vorlesen im Textmenü", "Stimme",
