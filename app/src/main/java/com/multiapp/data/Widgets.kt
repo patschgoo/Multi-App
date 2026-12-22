@@ -65,7 +65,9 @@ object Widgets {
             // Musik follows the player itself (MoreWidgets.musicChanged), Schnellstart only its setup and look
             MusicWidget::class.java to emptySet<Kind>(), LaunchWidget::class.java to emptySet<Kind>(),
             TimerWidget::class.java to setOf(Kind.CLOCK),
-            CountdownWidget::class.java to setOf(Kind.COUNTDOWN), PhotoWidget::class.java to emptySet<Kind>())
+            CountdownWidget::class.java to setOf(Kind.COUNTDOWN), PhotoWidget::class.java to emptySet<Kind>(),
+            // Karte is refreshed by Cards itself
+            CardWidget::class.java to emptySet<Kind>())
     }
 
     private fun wanted(c: Class<*>, kinds: Set<Kind>) = Kind.LOOK in kinds || shows[c].orEmpty().any { it in kinds }
@@ -588,7 +590,7 @@ object Widgets {
             BookmarksWidget::class.java to R.layout.widget_prev_bookmarks, TodayWeekWidget::class.java to R.layout.widget_prev_todayweek,
             CountdownWidget::class.java to R.layout.widget_prev_countdown, TimerWidget::class.java to R.layout.widget_prev_timer,
             PhotoWidget::class.java to R.layout.widget_prev_photo, LaunchWidget::class.java to R.layout.widget_prev_launch,
-            NoteListWidget::class.java to R.layout.widget_prev_notelist)
+            NoteListWidget::class.java to R.layout.widget_prev_notelist, CardWidget::class.java to R.layout.widget_prev_card)
     }
 
     /** An example widget in a look (for the widget list and the setup screen's preview). */

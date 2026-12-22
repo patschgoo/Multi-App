@@ -85,6 +85,8 @@ data class Note(
     val archived: Boolean = false,
     /** a „Zeichnung“ note (features 9A): the strokes as JSON (see DrawData); photos[0] is its picture */
     val drawing: String? = null,
+    /** the sum line (long-run 15B): 0 when prices are found, 1 always, 2 never */
+    val sum: Int = 0,
 ) {
     val locked get() = passHash != null
     /** The first photo (list cover). */
@@ -686,7 +688,7 @@ object Store {
         .put("pass", n.passHash ?: JSONObject.NULL).put("check", n.checklist).put("items", stepsTo(n.items))
         .put("image", n.image ?: JSONObject.NULL).put("photos", JSONArray(n.photos)).put("modified", n.modified).put("rem", n.reminder ?: JSONObject.NULL)
         .put("enc", n.cipher ?: JSONObject.NULL).put("created", n.created)
-        .apply { n.memo?.let { put("memo", it) }; if (n.font != 0) put("font", n.font); if (n.textSize != 0) put("fs", n.textSize); if (n.archived) put("arch", true); n.drawing?.let { put("draw", it) } }
+        .apply { n.memo?.let { put("memo", it) }; if (n.font != 0) put("font", n.font); if (n.textSize != 0) put("fs", n.textSize); if (n.archived) put("arch", true); n.drawing?.let { put("draw", it) }; if (n.sum != 0) put("sum", n.sum) }
         .withExtra(n.extra)
 
     fun noteFrom(o: JSONObject) = Note(
@@ -696,11 +698,11 @@ object Store {
         photos = o.optJSONArray("photos")?.toStrList() ?: listOfNotNull(o.optStringOrNull("image")), modified = o.optLong("modified"), reminder = o.optLongOrNull("rem"),
         cipher = o.optStringOrNull("enc"), created = o.optLong("created", o.optLong("modified")), extra = o.extraKeys(NOTE_KEYS),
         memo = o.optStringOrNull("memo"), font = o.optInt("font"), textSize = o.optInt("fs"), archived = o.optBoolean("arch"),
-        drawing = o.optStringOrNull("draw"),
+        drawing = o.optStringOrNull("draw"), sum = o.optInt("sum"),
     )
 
     private val TASK_KEYS = setOf("id", "title", "list", "imp", "myDay", "due", "rem", "done", "doneAt", "steps", "note", "created", "rep", "ord", "pr")
-    private val NOTE_KEYS = setOf("id", "title", "body", "folder", "color", "pinned", "pass", "check", "items", "image", "photos", "modified", "rem", "enc", "created", "memo", "font", "fs", "arch", "draw")
+    private val NOTE_KEYS = setOf("id", "title", "body", "folder", "color", "pinned", "pass", "check", "items", "image", "photos", "modified", "rem", "enc", "created", "memo", "font", "fs", "arch", "draw", "sum")
 
     /** Keys of [this] not in [known] as JSON text (fields of a newer version), or null. */
     private fun JSONObject.extraKeys(known: Set<String>): String? {

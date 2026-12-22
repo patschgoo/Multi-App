@@ -29,6 +29,7 @@ PREVIEWS = {
     "todayweek": [("week", None), ("s", "Termine"), ("p", "09:30  Zahnarzt"), ("s", "Aufgaben für heute"), ("p", "○  Geschenk kaufen")],
     "countdown": [("s", "🎄 Weihnachten"), ("big", "3"), ("p", "Tage · Do., 24. Dez.")],
     "timer": [("th", "⏱ Timer", "Stoppuhr ▶"), ("chips", ["1 min", "5 min", "10 min", "15 min"])],
+    "card": [("t", "Drogerie-Karte"), ("center", "▌▎█▍▌▎▌█▎▍", "4 006381 333931")],
     "photo": [("center", "🖼", "Ein Foto am Tag aus deinem Album")],
     "launch": [("chips_fill", ["📝", "✅", "📄", "▦", "🧮"])],
     "notelist": [("th", "Notizen", "+"), ("p", "Einkaufsliste · Milch, Brot"), ("p", "WLAN Gäste"), ("p", "Ideen Geburtstag")],

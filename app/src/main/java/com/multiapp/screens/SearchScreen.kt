@@ -63,6 +63,7 @@ import com.multiapp.data.EventDraft
 import com.multiapp.data.SearchActs
 import com.multiapp.data.Task
 import com.multiapp.ui.de
+import com.multiapp.ui.deDate
 import com.multiapp.ui.relDay
 import java.time.LocalDate
 import java.time.LocalTime
@@ -415,6 +416,18 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
                 more += Hit(Mod.BIBLIOTHEK, s.title, listOf(if (s.comic) "Comic" else "Buch", s.author, if (s.items.size > 1) "${s.items.size} Bände" else "")
                     .filter { it.isNotBlank() }.joinToString(" · "), "Bibliothek") { go(Mod.BIBLIOTHEK, "series:${s.key}") }
             }
+    }
+    // cards and expenses (long-run 15A, 16A)
+    runCatching {
+        com.multiapp.data.Cards.load(ctx); com.multiapp.data.Expenses.load(ctx)
+        com.multiapp.data.Cards.list.filter { it.name.lowercase().contains(l) || it.note.lowercase().contains(l) }.forEach { c ->
+            more += Hit(Mod.WERKZEUGE, c.name, com.multiapp.data.Cards.kindName(c.format), "Karten") { go(Mod.WERKZEUGE, "karten:${c.id}") }
+        }
+        com.multiapp.data.Expenses.list.filter { it.shop.lowercase().contains(l) || it.note.lowercase().contains(l) }.sortedByDescending { it.day }.take(20).forEach { e ->
+            more += Hit(Mod.WERKZEUGE, "${e.shop.ifBlank { e.cat }} · ${com.multiapp.data.Expenses.money(e.cents, e.cur)}", "${e.date.deDate()} · ${e.cat}", "Ausgaben") {
+                com.multiapp.data.Expenses.draft = e; go(Mod.WERKZEUGE, "ausgaben")
+            }
+        }
     }
     // recordings by name and by what was said in them (picked 11B)
     withContext(Dispatchers.IO) {

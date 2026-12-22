@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
@@ -184,6 +185,14 @@ internal fun ReviewView(
             runCatching { p0.text ?: Ocr.read(Pipeline.render(p0.copy(enhance = Enhance.of(Preset.ORIGINAL)), 1800)).text }.getOrNull()
         }
     }
+    // long-run 15A: a receipt offers itself as an expense; its rows need the places of the lines, not just the text
+    val receipt by produceState<com.multiapp.data.Receipt.Info?>(null, firstPage?.id, firstPage?.rotation, firstPage?.corners) {
+        val p0 = firstPage ?: return@produceState
+        value = withContext(Dispatchers.Default) {
+            runCatching { com.multiapp.data.Receipt.parse(receiptRows(firstRead(p0)), java.time.LocalDate.now()) }.getOrNull()?.takeIf { it.sure }
+        }
+    }
+    var spent by remember { mutableStateOf<com.multiapp.data.Expense?>(null) }
     val suggestion = remember(firstText) { firstText?.let { runCatching { Ocr.suggestName(it) }.getOrNull() } }
     // picked together 13A: a deadline in the letter („zahlbar bis 15.1.“) offers a task with that date
     val deadline = remember(firstText) { firstText?.let { runCatching { com.multiapp.data.Convert.deadline(it) }.getOrNull() } }
@@ -304,6 +313,21 @@ internal fun ReviewView(
                         modifier = Modifier.padding(start = 8.dp))
                 }
             }
+            receipt?.let { r ->
+                val made = spent
+                val e = remember(r) { com.multiapp.data.Expenses.load(ctx); com.multiapp.data.Expenses.from(r) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.AssistChip(onClick = {
+                        if (made != null) { com.multiapp.data.Expenses.remove(ctx, made.id); spent = null; toast(ctx, "Ausgabe wieder entfernt") }
+                        else {
+                            val x = e.copy(id = System.nanoTime())
+                            com.multiapp.data.Expenses.put(ctx, x); spent = x
+                            toast(ctx, "In Werkzeuge › Ausgaben eingetragen (${x.cat})")
+                        }
+                    }, label = { Text((if (made != null) "✓ Ausgabe: " else "Als Ausgabe: ") + listOf(e.shop, com.multiapp.data.Expenses.money(e.cents, e.cur)).filter { it.isNotBlank() }.joinToString(" · "), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                        leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Payments, null, Modifier.size(18.dp)) })
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(12.dp).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(name, { name = it; nameEdited = true }, Modifier.weight(1f), label = { Text("Name") }, singleLine = true)
                 Spacer(Modifier.width(10.dp))
@@ -319,6 +343,8 @@ internal fun ReviewView(
         onAll = { e -> for (i in pages.indices) pages[i] = pages[i].copy(enhance = e, text = if (i == sel) null else pages[i].text); toast(ctx, "Auf alle Seiten angewendet") })
     if (exportSheet) ExportSheet(pages.toList(), paper, name, editing, auto, onDismiss = { exportSheet = false }, onSaved = { f -> exportSheet = false; onSaved(f) }, toSafe = toSafe)
 }
+
+private fun firstRead(p: ScanPage): Ocr.Page = Ocr.read(Pipeline.render(p.copy(enhance = Enhance.of(Preset.ORIGINAL)), 1800))
 
 /** The page being dragged and how far it moved since its last place change. */
 private class PageDrag {

@@ -349,6 +349,7 @@ class WidgetSetupActivity : ComponentActivity() {
             com.multiapp.data.TimerWidget::class.java -> "Timer"
             com.multiapp.data.PhotoWidget::class.java -> "Fotorahmen"
             com.multiapp.data.LaunchWidget::class.java -> "Schnellstart"
+            com.multiapp.data.CardWidget::class.java -> "Karte"
             com.multiapp.data.ClockWidget::class.java -> "Uhr"
             else -> "Widget einrichten"
         }
@@ -366,6 +367,7 @@ class WidgetSetupActivity : ComponentActivity() {
         var album by mutableLongStateOf(WCfg.long(ctx, id, "ph.album", 0L))
         var phName by mutableStateOf(WCfg.bool(ctx, id, "ph.name", true))
         var albums by mutableStateOf<List<Pair<Long, String>>>(emptyList())
+        var cardId by mutableLongStateOf(WCfg.long(ctx, id, "card", 0L))
         var launch by mutableStateOf(com.multiapp.data.ExtraWidgets.launchKeys(ctx, id))
 
         init {
@@ -435,6 +437,12 @@ class WidgetSetupActivity : ComponentActivity() {
                     albums.forEach { (aid, name) -> Choice(name, album == aid) { album = aid } }
                     SwitchRow("Albumname zeigen", phName) { phName = it }
                 }
+                com.multiapp.data.CardWidget::class.java -> {
+                    Label("Welche Karte?")
+                    val cards = remember { if (AppLock.hidesAll(ctx)) emptyList() else { com.multiapp.data.Cards.load(ctx); com.multiapp.data.Cards.sorted() } }
+                    Choice("Die zuletzt gezeigte", cardId == 0L) { cardId = 0L }
+                    cards.forEach { k -> Choice(k.name.ifBlank { "Karte" }, cardId == k.id) { cardId = k.id } }
+                }
                 com.multiapp.data.LaunchWidget::class.java -> {
                     Label("Knöpfe (bis zu 8, in dieser Reihenfolge)")
                     com.multiapp.data.ExtraWidgets.actions.forEach { a ->
@@ -472,6 +480,7 @@ class WidgetSetupActivity : ComponentActivity() {
                 com.multiapp.data.PhotoWidget::class.java -> {
                     WCfg.put(ctx, id, "ph.album", album.takeIf { it != 0L }); WCfg.put(ctx, id, "ph.name", phName)
                 }
+                com.multiapp.data.CardWidget::class.java -> WCfg.put(ctx, id, "card", cardId.takeIf { it != 0L })
                 com.multiapp.data.LaunchWidget::class.java -> WCfg.put(ctx, id, "ln", launch.joinToString(",").ifEmpty { null })
             }
         }
