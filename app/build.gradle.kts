@@ -1,6 +1,5 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("androidx.baselineprofile")
 }
@@ -9,7 +8,7 @@ val smallOpenCv: File? = System.getenv("OPENCV_SDK")?.let { file(it) }?.takeIf {
 
 android {
     namespace = "com.multiapp"
-    compileSdk = 36
+    compileSdk = 37
 
     // CI passes the runner's NDK (-PndkVer / ORG_GRADLE_PROJECT_ndkVer) so the build can strip debug info from native
     // libraries (7-Zip shipped 14 MB of it before, picked size 1A). Without it the build still works, unstripped.
@@ -65,9 +64,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
     }
     buildFeatures {
         compose = true
