@@ -97,6 +97,10 @@ object SettingsTerms {
             "Aus anderer App", "Simple Notepad", "Google Keep", "Google Tasks", "Takeout", "Evernote", "ColorNote", "Todoist", "TickTick", "Notion",
             "Obsidian", "CSV", "Mit Passwort schützen", "Anhänge mitsichern", "Sicherung als Datei",
         ),
+        "sync" to listOf(
+            "Abgleich", "Synchronisieren", "Sync", "Geräte verbinden", "Tablet", "Zweites Handy", "Liste teilen", "Geteilte Listen", "Aufgaben und Gewohnheiten",
+            "Notizen", "Multi-App Kalender", "Tresor: Zugangsdaten und Karten", "Direkt im selben WLAN", "Abgleich nur im WLAN", "Server oder Ordner", "Name für die anderen",
+        ),
         "online" to listOf(
             "Wetter", "Auch im Kalender (Tag und Liste)", "Ort für das Wetter", "Open-Meteo",
             "Automatische Updates", "Währungskurse", "Schulferien", "Feiertage", "Titelbilder", "Internet", "Liedtexte", "LRCLIB", "Lyrics",

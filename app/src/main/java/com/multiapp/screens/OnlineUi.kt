@@ -117,7 +117,7 @@ fun OnlineContent() {
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
     Text("Texterkennung und QR-Codes laufen immer komplett auf dem Handy. Die Statistik-Meldung der Google-Bibliothek dafür ist ausgebaut: nichts geht ins Internet.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-    Text("Cloud-Sicherung (Google Drive, Dropbox, OneDrive, Nextcloud, eigener Server) richtest du unter Sicherung ein. Sie ist aus, bis du einen Auftrag anlegst.",
+    Text("Cloud-Sicherung (Google Drive, Dropbox, OneDrive, Nextcloud, eigener Server) richtest du unter Sicherung ein. Sie ist aus, bis du einen Auftrag anlegst. Dasselbe gilt für den Abgleich zwischen deinen Geräten (Einstellungen › Abgleich): Er geht nur zu deinem Server, in deinen Ordner oder direkt ins WLAN.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
 }
 

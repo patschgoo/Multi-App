@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.ui.unit.sp
@@ -200,6 +201,11 @@ private val groups: List<SetGroup> = listOf(
             Section("Aus anderer App übernehmen") { ForeignImportSection() } },
         jumps = listOf("Datei" to "Sicherung als Datei", "Automatisch" to "Automatische Sicherung", "Erinnern" to "Erinnern",
             "Stände" to "Frühere Stände", "Andere App" to "Aus anderer App übernehmen")),
+    SetGroup("sync", "Abgleich", Icons.Rounded.SyncAlt, Color(0xFF3F6F8F), "abgleich",
+        SettingsTerms.of("sync"),
+        summary = { val o = com.multiapp.data.Sync.own(); val n = com.multiapp.data.Sync.rooms.count { it.list != null }
+            listOfNotNull(if (o != null) "Eigene Geräte" else null, if (n > 0) com.multiapp.ui.anz(n, "geteilte Liste") else null).joinToString(" · ").ifEmpty { "Aus" } },
+        content = { Section("Abgleich") { SyncSection() } }),
     SetGroup("online", "Online-Funktionen", Icons.Rounded.CloudOff, Color(0xFF6E6A62), "einstellungen",
         SettingsTerms.of("online"),
         summary = {

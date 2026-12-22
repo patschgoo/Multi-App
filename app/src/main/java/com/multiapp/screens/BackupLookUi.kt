@@ -95,7 +95,7 @@ private suspend fun takeBack(ctx: Context, d: LookData, images: File?, picks: Li
         out.toString()
     }
     if (picks.any { it.kind != BackupLook.Kind.PIC }) {
-        Store.restore(merged)
+        Store.restore(merged, single = true)
         Reminders.rescheduleAll(ctx)
     }
     return picks.size

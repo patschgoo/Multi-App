@@ -115,6 +115,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         // positions and the library read ahead (they are also read the first time something needs them)
         val fresh = savedInstanceState == null
         val ctx = applicationContext
+        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) runCatching { com.multiapp.data.Sync.onForeground(ctx) }
         window.decorView.post {
             Thread {
                 // „Vorlesen“ in other apps' text menus follows the setting (also after a restore)
@@ -360,8 +361,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         // the Tresor closes after 30 s in the background, and whenever the app lock locks again
         com.multiapp.data.Safe.onForeground(this)
         if (AppLock.locked) com.multiapp.data.Safe.close(this)
+        if (dataReady) runCatching { com.multiapp.data.Sync.onForeground(applicationContext) }
     }
-    override fun onStop() { super.onStop(); AppLock.onBackground(); com.multiapp.data.Safe.onBackground(); Store.flush() }
+    override fun onStop() { super.onStop(); AppLock.onBackground(); com.multiapp.data.Safe.onBackground(); com.multiapp.data.Sync.onBackground(); Store.flush() }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)

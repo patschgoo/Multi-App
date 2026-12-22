@@ -99,6 +99,7 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Abgleich zwischen deinen Geräten, verschlüsselt über deinen Server, einen Ordner oder direkt im WLAN, und Aufgabenlisten mit anderen teilen: Einstellungen › Abgleich.",
         "Wetter für einen Ort deiner Wahl auf der Heute-Karte und im Kalender, zum Einschalten unter Einstellungen › Online-Funktionen. Gesendet wird nur der Ort.",
         "Erinnern, wenn etwas passiert: eine Aufgabe meldet sich beim Ankommen an einem Ort oder beim Gehen, wenn sich das Auto oder der Kopfhörer per Bluetooth verbindet oder trennt, oder wenn das Handy ins WLAN zuhause kommt. Anfangs aus, der Standort bleibt auf dem Handy.",
         "Ausgaben und Karten: Werkzeuge › Ausgaben liest Betrag, Geschäft und Datum vom fotografierten Kassenbon und zeigt den Monat mit Balken je Kategorie; Notizen und Checklisten mit Preisen zeigen darunter die Summe; Werkzeuge › Karten zeigt Kundenkarten groß und hell an der Kasse, auch als Widget; private Karten mit Vorder- und Rückseite liegen im Tresor unter „Karten“.",
@@ -580,6 +581,16 @@ object Help {
             "Fotos oder Alben zuerst" to "{more} › Galerie-Einstellungen › „Beim Öffnen zeigen“: Fotos, Alben oder Zuletzt (der Tab, den du zuletzt benutzt hast).",
             "Weniger Nachfragen" to "Android fragt vor Papierkorb und Verschieben. Mit „Medien verwalten“ ({more} › Galerie-Einstellungen, ab Android 12) oder dem Zugriff auf alle Dateien fällt die Frage weg.",
             "Offline" to "Die Galerie arbeitet nur auf dem Handy, ohne Internet und ohne Konto.",
+        )),
+        HelpTopic("abgleich", "Abgleich", "Mehrere eigene Geräte gleich halten und Listen mit anderen teilen", listOf(
+            "Zwei Geräte verbinden" to "Einstellungen › Abgleich › „Einrichten“: wählen, ob sich deine Geräte nur direkt im selben WLAN treffen oder zusätzlich über einen eigenen Server oder einen Ordner. Dann „Gerät dazunehmen“ und den Code mit dem anderen Gerät scannen („Code scannen“). Aufgaben, Notizen und Termine werden zusammengelegt, nichts wird gelöscht.",
+            "Was abgeglichen wird" to "Einzeln an und aus: Aufgaben und Gewohnheiten, Notizen mit Fotos und Memos, der Multi-App Kalender. Dazu auf Wunsch Zugangsdaten, Codes, Passkeys und Karten aus dem Tresor, mit einem eigenen Passwort. Nicht dabei: Einstellungen, Wecker, Ausgaben, Kundenkarten und Dateien.",
+            "Wann es läuft" to "Mit Server oder Ordner: jede Stunde, kurz nach einer Änderung und beim Öffnen der App. Direkt im WLAN: solange die App auf beiden Geräten offen ist. „Jetzt abgleichen“ geht immer.",
+            "Wenn zwei etwas ändern" to "Es zählt die spätere Änderung, aber jede Angabe für sich: hakst du hier ab und änderst dort das Datum, bleibt beides. Haben zwei Geräte denselben Notiztext geändert, bleibt die andere Fassung als eigene Notiz „… (andere Fassung)“ erhalten.",
+            "Löschen" to "Gelöschtes verschwindet auf allen Geräten und liegt dort unter „Zuletzt gelöscht“. Fehlt auf einem Gerät plötzlich mehr als die Hälfte, fragt die App zuerst.",
+            "Liste teilen" to "Aufgaben › Liste gedrückt halten › „Liste teilen …“. Den Code scannt die andere Person unter Einstellungen › Abgleich › „Einladung scannen“, oder du schickst ihn als Text. In der Liste steht dann, wer zuletzt etwas geändert hat. Erinnerungen und „Mein Tag“ bleiben bei jedem selbst.",
+            "Ist das sicher?" to "Alles wird auf dem Gerät verschlüsselt. Auf dem Server oder im Ordner liegt nur Unlesbares, der Schlüssel steckt im Code zum Verbinden: zeig ihn nur Leuten, die mitlesen sollen. Im WLAN antwortet die App nur Geräten, die den Schlüssel haben.",
+            "Nach dem Wiederherstellen einer Sicherung" to "Neueres von den anderen Geräten kommt danach wieder dazu. Möchtest du wirklich auf den alten Stand zurück, beende vorher den Abgleich.",
         )),
         HelpTopic("sicherung", "Sicherung", "Daten sichern und wiederherstellen", listOf(
             "Einzelnes zurückholen" to "In Einstellungen › Sicherung bei „Frühere Stände“ auf „Ansehen“ tippen, oder eine Sicherungsdatei wählen und „Nur Einzelnes zurückholen“. Die Seite zeigt Notizen, Aufgaben, Termine, Bilder und mehr aus diesem Stand mit „fehlt jetzt auf dem Handy“, „ist heute anders“ oder „gleich“. Nur was du ankreuzt, kommt zurück, der Rest bleibt, wie er ist.",
