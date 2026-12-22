@@ -723,6 +723,8 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onOpen
     }
     fun apply(t: Triple<String, String, List<Step>>) { title = t.first; body = t.second; items = t.third; last = t }
 
+    // not matched with other devices while it is open for writing
+    androidx.compose.runtime.DisposableEffect(n.id) { val k = "n:${n.id}"; com.multiapp.data.Sync.open.add(k); onDispose { com.multiapp.data.Sync.open.remove(k) } }
     fun put(x: Note) = Store.upsertNote(NoteVault.seal(x))
     fun current() = (Store.notes.firstOrNull { it.id == n.id } ?: n).copy(title = title, body = body, items = items)
     fun isEmpty(x: Note) = x.title.isBlank() && x.body.isBlank() && x.items.none { it.title.isNotBlank() } && x.photos.isEmpty() && x.memo == null

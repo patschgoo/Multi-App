@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.Dns
 import com.multiapp.ui.anz
 
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -234,6 +235,12 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
 
     viewer?.let { (k, f) -> ViewerHost(f, k, onClose = { viewer = null }); return }
 
+    // long-run 19A: the chosen book server instead of the phone's own books
+    LaunchedEffect(Unit) { com.multiapp.data.net.BookServers.load(ctx) }
+    var addServer by remember { mutableStateOf(false) }
+    if (addServer) BookServerDialog(null, { addServer = false }) { addServer = false; LibChip.server = it.id }
+    val server = LibChip.server
+
     // Back closes a series, the search or an open shelf, then the chosen chip and storage, then leaves — the same in every area
     val filtered = chip != ALL || u.storage != ALL
     fun clearFilters() { chip = ALL; if (u.storage != ALL) Library.changeUser(ctx, u.copy(storage = ALL)) }
@@ -407,6 +414,7 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem(text = { Text("Neues Regal") }, leadingIcon = { Icon(Icons.Rounded.Add, null) }, onClick = { menu = false; newShelf = true })
+                            com.multiapp.ui.MenuLine("Bücher-Server hinzufügen", Icons.Rounded.Dns) { menu = false; addServer = true }
                             com.multiapp.ui.MenuCheck("Dokumente anzeigen", u.docs) { Library.changeUser(ctx, u.copy(docs = !u.docs)) }
                             if (u.hidden.isNotEmpty()) DropdownMenuItem(text = { Text("Ausgeblendete (${u.hidden.size})") }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
                                 onClick = { menu = false; hiddenOpen = true })
@@ -433,6 +441,11 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LinearProgressIndicator(progress = { Library.scanDone.toFloat() / Library.scanTotal.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                 }
+            }
+            if (com.multiapp.data.net.BookServers.list.isNotEmpty() && search == null && shelfOpen == null && !LibSel.on) BookServerChips(server) { LibChip.server = it }
+            if (server != null && search == null && shelfOpen == null) {
+                BookServerPane(server, onLeave = { LibChip.server = null }) { f -> val k = Viewers.kind(f); if (k != null) viewer = k to f else toast(ctx, "Dieses Format kann die App nicht öffnen") }
+                return@Column
             }
             // the chip row slides away while scrolling down and comes back as soon as you scroll up
             val hide = com.multiapp.ui.rememberHideOnScroll()
@@ -1079,4 +1092,6 @@ private fun DocMenu(f: File, onDismiss: () -> Unit, onOpen: () -> Unit, nav: Nav
 }
 
 /** The chip chosen last in the library; kept while the app runs, so leaving and coming back keeps the filter. */
-private object LibChip { var last: String = ALL }
+private object LibChip { var last: String = ALL
+    /** the chosen book server, null = the books on the phone */
+    var server by mutableStateOf<Long?>(null) }

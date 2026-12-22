@@ -354,6 +354,7 @@ object Store {
         dirty = false
         // The JSON is built on the writer thread from a read-only snapshot taken now (typing stays smooth);
         // the single writer thread keeps the order of writes.
+        if (::app.isInitialized) runCatching { Sync.touched(app) }
         val snap = Snapshot.takeSnapshot()
         write { try { snap.enter { json() } } finally { snap.dispose() } }
     }
@@ -461,8 +462,9 @@ object Store {
     /**
      * Replaces all data with [text] (a backup or a safety copy) and writes it at once. Throws if [text] is not readable at all.
      * The data as it was before is kept as "data-vorher.json". Returns how many entries could not be read.
+     * [single]: [text] is the present state with single entries put back (they count as changes for the Abgleich).
      */
-    fun restore(text: String): Int {
+    fun restore(text: String, single: Boolean = false): Int {
         val o = JSONObject(text) // throws if it is not a backup
         main.removeCallbacks(flushTask)
         // alarms of the items being replaced must not ring (the restored ones are set again afterwards)
@@ -477,6 +479,7 @@ object Store {
         loadProblem = null
         afterLoad()
         dirty = true
+        if (!single && ::app.isInitialized) runCatching { Sync.onRestored(app) }
         flush()
         changed(Widgets.EVERYTHING)
         return bad
@@ -533,7 +536,9 @@ object Store {
                 val offset = java.time.temporal.ChronoUnit.DAYS.between(base, at.toLocalDate())
                 nextDue.plusDays(offset).atTime(at.toLocalTime()).atZone(zone).toInstant().toEpochMilli()
             }
-            val next = t.copy(id = System.nanoTime(), done = false, doneAt = null, due = nextDue.toEpochDay(), repeat = nextRule,
+            // the same number on every device, so ticking it on two of them makes one new task (Abgleich)
+            val same = SyncDoc.idOf("${t.id}/${nextDue.toEpochDay()}")
+            val next = t.copy(id = if (tasks.none { it.id == same }) same else System.nanoTime(), done = false, doneAt = null, due = nextDue.toEpochDay(), repeat = nextRule,
                 reminder = nextReminder, myDay = null, steps = t.steps.map { it.copy(done = false) }, created = System.currentTimeMillis())
             tasks.add(next)
             if (::app.isInitialized) Reminders.schedule(app, next)
@@ -570,6 +575,9 @@ object Store {
         lists.forEach { l -> h = h * 31 + l.size; l.forEach { h = h * 31 + System.identityHashCode(it) } }
         return h
     }
+
+    /** Changes when tasks, notes, habits or own events change (for the Abgleich). Main thread. */
+    fun contentPrint(): Long = ids(tasks, taskLists, notes, folders, habits, localEvents)
 
     private fun widgetState() = WidgetPrint(ids(tasks, taskLists), ids(notes, folders), ids(habits), ids(localEvents) * 31 + calVersion,
         // how often areas were opened changes all the time and no widget shows it
@@ -668,7 +676,7 @@ object Store {
         return r
     }
 
-    private fun taskTo(t: Task) = JSONObject().put("id", t.id).put("title", t.title).put("list", t.list)
+    internal fun taskTo(t: Task) = JSONObject().put("id", t.id).put("title", t.title).put("list", t.list)
         .put("imp", t.important).put("myDay", t.myDay ?: JSONObject.NULL).put("due", t.due ?: JSONObject.NULL)
         .put("rem", t.reminder ?: JSONObject.NULL).put("done", t.done).put("doneAt", t.doneAt ?: JSONObject.NULL)
         .put("steps", stepsTo(t.steps)).put("note", t.note).put("created", t.created).put("rep", t.repeat ?: JSONObject.NULL)
@@ -676,7 +684,7 @@ object Store {
         .apply { if (t.prio != 0) put("pr", t.prio) }
         .withExtra(t.extra)
 
-    private fun taskFrom(o: JSONObject) = Task(
+    internal fun taskFrom(o: JSONObject) = Task(
         id = o.getLong("id"), title = o.getString("title"), list = o.optString("list", Task.DEFAULT_LIST),
         important = o.optBoolean("imp"), myDay = o.optLongOrNull("myDay"), due = o.optLongOrNull("due"),
         reminder = o.optLongOrNull("rem"), done = o.optBoolean("done"), doneAt = o.optLongOrNull("doneAt"),

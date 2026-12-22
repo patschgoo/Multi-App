@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.Podcasts
 import com.multiapp.ui.fileSelected
 import com.multiapp.ui.appear
 import com.multiapp.ui.anz
@@ -70,9 +71,9 @@ import java.io.File
 
 private val TILE = listOf(0xFF5E3FC4, 0xFF1F6E7A, 0xFF2F6B3A, 0xFF8A3A4A, 0xFF8A6A2A, 0xFFC2185B, 0xFF3755C3, 0xFFD9622B, 0xFF00796B, 0xFF6B4FBB)
     .map { Color(it) }
-private val TABS = listOf("Start", "Titel", "Alben", "Künstler", "Ordner", "Playlists")
+private val TABS = listOf("Start", "Titel", "Alben", "Künstler", "Ordner", "Playlists", "Podcasts")
 private val TAB_ICONS = listOf(Icons.Rounded.Home, Icons.Rounded.MusicNote, Icons.Rounded.Album, Icons.Rounded.Person, Icons.Rounded.Folder,
-    Icons.AutoMirrored.Rounded.QueueMusic)
+    Icons.AutoMirrored.Rounded.QueueMusic, Icons.Rounded.Podcasts)
 
 fun tileColor(key: String): Color = TILE[AudioLib.tileColour(key) % TILE.size]
 
@@ -119,6 +120,7 @@ private sealed class APage {
     data class Folder(val dir: File) : APage()
     data class Artist(val name: String) : APage()
     data class List(val name: String) : APage()
+    data class Pod(val id: String) : APage()
 }
 
 /** The Musik tile on the start page (optional, hidden at first): the same music library as Dateien › Audio. */
@@ -188,6 +190,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
                 ?: run { page = null }
             is APage.Folder -> AlbumPage(AudioLib.folderAlbum(p.dir, base), onBack = { page = null }, actions = actions, onSaveList = { newList = it })
             is APage.Artist -> ArtistPage(p.name, base, onBack = { page = null }, onAlbum = { page = APage.Album(it.key) }, actions = actions)
+            is APage.Pod -> PodcastPage(p.id) { page = null }
             is APage.List -> PlaylistPage(p.name, base, onBack = { page = null }, actions = actions)
         }
         addTo?.let { paths -> AddToPlaylistDialog(paths, onDismiss = { addTo = null }, onNew = { addTo = null; newList = paths }) }
@@ -246,7 +249,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
             val types = listOf("Alle", "Musik", "Hörbücher") + if (u.showTones) listOf("Töne") else emptyList()
             // the filter row slides away while scrolling down and comes back as soon as you scroll up
             val hide = com.multiapp.ui.rememberHideOnScroll()
-            com.multiapp.ui.ScrollAway(hide) {
+            if (u.tab != 6) com.multiapp.ui.ScrollAway(hide) {
                 FilterBar(listOf(
                     FilterSection("Speicher", storageOptions(vols), u.storage) { v -> AudioLib.change(ctx) { it.copy(storage = v) } },
                     FilterSection("Art", types, u.type) { v -> AudioLib.change(ctx) { it.copy(type = v) } },
@@ -256,6 +259,7 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
             com.multiapp.ui.FitTabs(TABS, u.tab, icons = TAB_ICONS) { i -> AudioLib.change(ctx) { it.copy(tab = i) } }
             Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
             when {
+                u.tab == 6 -> PodcastsTab { page = APage.Pod(it) }
                 all.isEmpty() && AudioLib.scanning -> Text("Suche Musik …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 all.isEmpty() -> EmptyState(Icons.Rounded.MusicNote, Color(0xFF9C5FC9), "Keine Musik gefunden",
                     "MP3, M4A, FLAC, OGG und andere Audiodateien auf dem Handy erscheinen hier nach Alben, Künstlern und Ordnern sortiert.",

@@ -43,7 +43,7 @@ object Backup {
         // what was said in them (picked 11)
         RecTexts.FILE,
         // Ausgaben (15A) and Karten (16A)
-        Expenses.FILE, Cards.FILE,
+        Expenses.FILE, Cards.FILE, Podcasts.FILE, com.multiapp.data.net.BookServers.FILE,
         // places and reminders at a place (17A+B)
         Triggers.FILE)
     /** Names and face data of „Gleiche Person“: only in backups with a password (re-check 18B) */
@@ -490,6 +490,8 @@ object Backup {
         if (Expenses.FILE in names) runCatching { Expenses.reload(ctx) }
         if (Triggers.FILE in names) runCatching { Triggers.reload(ctx) }
         if (Cards.FILE in names) runCatching { Cards.reload(ctx) }
+        if (Podcasts.FILE in names) runCatching { Podcasts.reload(ctx) }
+        if (com.multiapp.data.net.BookServers.FILE in names) runCatching { com.multiapp.data.net.BookServers.reload(ctx) }
         if (Faces.FILE in names) runCatching { Faces.reload(ctx) }
     }
 }

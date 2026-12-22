@@ -7,6 +7,7 @@ private val PLURAL = mapOf(
     "Dokument" to "Dokumente", "Gewohnheit" to "Gewohnheiten", "Eintrag" to "Einträge", "App" to "Apps", "Lied" to "Lieder",
     "Tag" to "Tage", "Archiv" to "Archive", "Serie" to "Serien", "Band" to "Bände", "Liste" to "Listen", "Woche" to "Wochen",
     "Monat" to "Monate", "Album" to "Alben", "Minute" to "Minuten", "Stunde" to "Stunden", "Runde" to "Runden", "Marke" to "Marken", "Bestätigungscode" to "Bestätigungscodes", "Code" to "Codes", "Ausgabe" to "Ausgaben", "Betrag" to "Beträge", "Karte" to "Karten",
+    "Folge" to "Folgen", "neue Folge" to "neue Folgen", "geteilte Liste" to "geteilte Listen",
 )
 
 fun plural(n: Int, one: String): String = if (n == 1) one else PLURAL[one] ?: one

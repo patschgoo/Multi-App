@@ -269,6 +269,38 @@ object SafeSecrets {
         return v
     }
 
+    // ---- Abgleich (long-run 14A) ----
+
+    private fun loginJson(it: Login) = JSONObject().put("id", it.id).put("s", it.site).put("u", it.user).put("p", it.pw).put("w", it.url).put("n", it.note).put("c", it.changed)
+
+    /** All entries for the Abgleich; pictures of cards and when a card was used stay on each phone. */
+    fun entries(): Map<String, JSONObject> = logins.associate { "l:${it.id}" to loginJson(it) } + codes.associate { "c:${it.id}" to codeJson(it) } +
+        keys.associate { "p:${it.id}" to keyJson(it) } + cards.associate { "k:${it.id}" to it.json().apply { remove("p"); remove("u") } }
+
+    /** Puts entries of another device in (null = deleted there, goes to „Gelöscht“); false = nothing was saved. */
+    fun take(ctx: Context, l: Map<String, JSONObject?>): Boolean {
+        if (!Safe.open || !loaded || blocked) return false
+        val now = System.currentTimeMillis()
+        for ((k, o) in l) {
+            val id = k.substringAfter(':').toLongOrNull() ?: continue
+            when (k.substringBefore(':')) {
+                "l" -> { val i = logins.indexOfFirst { it.id == id }
+                    if (o == null) { if (i >= 0) binLogins.add(logins.removeAt(i) to now) }
+                    else Login(id, o.optString("s"), o.optString("u"), o.optString("p"), o.optString("w"), o.optString("n"), o.optLong("c")).let { if (i >= 0) logins[i] = it else logins.add(it) } }
+                "c" -> { val i = codes.indexOfFirst { it.id == id }
+                    if (o == null) { if (i >= 0) binCodes.add(codes.removeAt(i) to now) } else codeOf(o.put("id", id)).let { if (i >= 0) codes[i] = it else codes.add(it) } }
+                "p" -> { val i = keys.indexOfFirst { it.id == id }
+                    if (o == null) { if (i >= 0) binKeys.add(keys.removeAt(i) to now) } else keyOf(o.put("id", id)).let { if (i >= 0) keys[i] = it else keys.add(it) } }
+                "k" -> { val i = cards.indexOfFirst { it.id == id }
+                    if (o == null) { if (i >= 0) binCards.add(cards.removeAt(i) to now) }
+                    else Card.from(o.put("id", id)).let { c -> if (i >= 0) cards[i] = c.copy(pics = cards[i].pics, used = cards[i].used) else cards.add(c) } }
+            }
+        }
+        val ok = store(ctx)
+        PasskeyIndex.write(ctx, keys.toList())
+        return ok
+    }
+
     /** Moves logins and codes to „Gelöscht“ (re-check 12A); [restore] takes them back. */
     fun remove(ctx: Context, loginIds: Set<Long>, codeIds: Set<Long>) {
         val now = System.currentTimeMillis()

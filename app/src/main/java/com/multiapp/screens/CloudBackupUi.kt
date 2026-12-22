@@ -126,7 +126,7 @@ fun CloudBackupSection() {
 }
 
 /** Readable name of a picked file or folder, e.g. "Google Drive · Multi-App.zip". */
-private fun describe(ctx: android.content.Context, u: Uri, tree: Boolean): String {
+internal fun describe(ctx: android.content.Context, u: Uri, tree: Boolean): String {
     val a = u.authority ?: ""
     val app = when {
         "google.android.apps.docs" in a -> "Google Drive"

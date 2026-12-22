@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.rounded.Flag
@@ -203,6 +204,7 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
     var habitAsk by remember { mutableStateOf<List<com.multiapp.data.Habit>?>(null) }
     var listAsk by remember { mutableStateOf<String?>(null) }
     var listMenu by remember { mutableStateOf<String?>(null) }
+    var shareList by remember { mutableStateOf<String?>(null) }
     var renameList by remember { mutableStateOf<String?>(null) }
     // list colour/emoji and groups (picked 5B)
     var styleList by remember { mutableStateOf<String?>(null) }
@@ -513,6 +515,7 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
                                     if (n != Task.DEFAULT_LIST) DropdownMenuItem(text = { Text("Umbenennen") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { listMenu = null; renameList = n })
                                     DropdownMenuItem(text = { Text("Farbe und Symbol …") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) }, onClick = { listMenu = null; styleList = n })
                                     DropdownMenuItem(text = { Text("In Gruppe …") }, leadingIcon = { Icon(Icons.Rounded.Folder, null) }, onClick = { listMenu = null; groupList = n })
+                                    DropdownMenuItem(text = { Text(if (com.multiapp.data.Sync.shared(n) == null) "Liste teilen …" else "Geteilt mit …") }, leadingIcon = { Icon(Icons.Rounded.Group, null) }, onClick = { listMenu = null; shareList = n })
                                     DropdownMenuItem(text = { Text("Als Vorlage speichern") }, leadingIcon = { Icon(Icons.Rounded.BookmarkAdd, null) }, onClick = { listMenu = null; saveTpl = n })
                                     DropdownMenuItem(text = { Text("Verknüpfungen …") }, leadingIcon = { Icon(Icons.Rounded.Link, null) }, onClick = { listMenu = null; linkList = n })
                                     if (n != Task.DEFAULT_LIST) DropdownMenuItem(text = { Text("Liste löschen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { listMenu = null; listAsk = n })
@@ -573,6 +576,8 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
                         else Text("${open.size} offen", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                // long-run 14B: who else is in this list
+                if (com.multiapp.data.Sync.shared(filter) != null) item { SharedLine(filter, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { shareList = filter } }
                 // picked look 8A: a button with the same word as „+ Aufgabe“; a search without hits offers „Überall suchen“
                 if (open.isEmpty()) item {
                     if (words.isNotEmpty()) { if (done.isEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary, "Nichts gefunden für „$words“",
@@ -666,6 +671,8 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
         LaunchedEffect(l) {
             delList = null
             val gone = Store.tasks.filter { it.list == l }
+            // a shared list ends only here; the others keep theirs
+            com.multiapp.data.Sync.listGone(ctx, l)
             val at = Store.taskLists.indexOf(l)
             gone.forEach { Reminders.cancel(ctx, it); Store.deleteTask(it.id) }
             Store.taskLists.remove(l)
@@ -686,6 +693,7 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
                 Store.tasks.filter { it.list == old }.forEach { Store.upsertTask(it.copy(list = n)) }
                 val i = Store.taskLists.indexOf(old); if (i >= 0) Store.taskLists[i] = n
                 TaskListMeta.rename(old, n)
+                com.multiapp.data.Sync.listRenamed(ctx, old, n)
                 com.multiapp.data.Links.rekey(ctx, com.multiapp.data.Links.Kind.LIST, old, n, n)
                 Store.save(); if (filter == old) filter = n
             }
@@ -694,6 +702,7 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
     styleList?.let { l -> ListStyleDialog(l) { styleList = null } }
     if (tplList) ListFromTemplateDialog(onDismiss = { tplList = false }) { name -> filter = name }
     saveTpl?.let { l -> SaveListTemplateDialog(l) { saveTpl = null } }
+    shareList?.let { l -> ShareListDialog(l) { shareList = null } }
     groupList?.let { l -> ListGroupDialog(l) { groupList = null } }
     linkList?.let { l -> LinksSheet(com.multiapp.data.Links.End.list(l), nav) { linkList = null } }
     renameGroup?.let { old ->
@@ -823,6 +832,7 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
                     t.dueDate?.let { add(if (t.overdue) "Überfällig, ${relDay(it)}" else relDay(it)) }
                     t.reminder?.let { add("Erinnerung ${millisToTime(it).de()}") }
                     com.multiapp.data.RepeatRule.labelOf(t.repeat)?.let { add(it) }
+                    com.multiapp.data.Sync.lastBy(t.list, t.id)?.let { (who, at) -> add("von $who · ${agoShort(at)}") }
                 }
                 // @tags as small chips under the title (features 10C)
                 if (t.tags.isNotEmpty()) Row(Modifier.padding(top = 2.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1074,6 +1084,7 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
     var remDate by remember { mutableStateOf<LocalDate?>(null) }
     val askNotif = com.multiapp.ui.rememberNotificationAsk()
 
+    androidx.compose.runtime.DisposableEffect(t.id) { val k = "t:${t.id}"; com.multiapp.data.Sync.open.add(k); onDispose { com.multiapp.data.Sync.open.remove(k) } }
     fun cur() = Store.tasks.firstOrNull { it.id == t.id } ?: t
     fun upd(n: Task) { Store.upsertTask(n); Reminders.schedule(ctx, n) }
     var gone by remember(t.id) { mutableStateOf(false) }

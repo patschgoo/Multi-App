@@ -112,12 +112,33 @@ fun OnlineContent() {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    // long-run 19: podcasts and book servers have no switch either, they are off until one is added
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.multiapp.data.Podcasts.load(ctx); com.multiapp.data.net.BookServers.load(ctx) }
+    var podRules by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (podRules) PodcastRules { podRules = false }
+    val pods = com.multiapp.data.Podcasts.shows
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Podcasts", fontWeight = FontWeight.Medium)
+            Text(if (pods.isEmpty()) "Keine. Aus, bis du unter Musik › Podcasts einen hinzufügst." else "Lädt neue Folgen von: " + pods.joinToString(", ") { it.title } + ". Entfernen unter Musik › Podcasts.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (pods.isNotEmpty()) androidx.compose.material3.TextButton(onClick = { podRules = true }) { Text("Regeln") }
+    }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    val books = com.multiapp.data.net.BookServers.list
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text("Bücher-Server", fontWeight = FontWeight.Medium)
+        Text(if (books.isEmpty()) "Keiner. Aus, bis du in der Bibliothek unter ⋮ › „Bücher-Server hinzufügen“ deinen eigenen Server einträgst." else "Verbindet sich nur mit: " + books.joinToString(", ") { it.name } + ", sobald du ihn in der Bibliothek antippst.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
     OnlineRow("Cloud-Ordner in Dateien", "Eine Karte „Cloud“ in Dateien für Ordner von OneDrive, Dropbox, Nextcloud … Die Verbindung macht die jeweilige App, Multi-App nutzt nur Androids Auswahl.",
         Store.prefs.cloudOn, false) { setPrefs(Store.prefs.copy(cloudOn = it)) }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
     Text("Texterkennung und QR-Codes laufen immer komplett auf dem Handy. Die Statistik-Meldung der Google-Bibliothek dafür ist ausgebaut: nichts geht ins Internet.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-    Text("Cloud-Sicherung (Google Drive, Dropbox, OneDrive, Nextcloud, eigener Server) richtest du unter Sicherung ein. Sie ist aus, bis du einen Auftrag anlegst.",
+    Text("Cloud-Sicherung (Google Drive, Dropbox, OneDrive, Nextcloud, eigener Server) richtest du unter Sicherung ein. Sie ist aus, bis du einen Auftrag anlegst. Dasselbe gilt für den Abgleich zwischen deinen Geräten (Einstellungen › Abgleich): Er geht nur zu deinem Server, in deinen Ordner oder direkt ins WLAN.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
 }
 
