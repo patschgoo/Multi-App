@@ -1,5 +1,12 @@
 package com.multiapp.screens
 
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import com.multiapp.ui.thingOuter
 import com.multiapp.ui.listMove
 import androidx.compose.foundation.combinedClickable
@@ -63,7 +70,10 @@ fun HabitsPane(modifier: Modifier, onEdit: (Habit) -> Unit) {
     var detail by remember { mutableStateOf<Long?>(null) }
     detail?.let { id -> Store.habits.firstOrNull { it.id == id }?.let { h -> HabitDetail(h, full = Store.look.habitTap == 1, onEdit = { detail = null; onEdit(h) }) { detail = null } } }
     val list = Store.habits.sortedWith(compareBy<Habit>({ it.paused }, { !it.openOn(today) }, { it.name.lowercase() }))
-    LazyColumn(modifier, contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp)) {
+    val two = Store.prefs.views.habitsTwo
+    fun open(h: Habit) { if (HabitSel.on) HabitSel.toggle(h.id) else if (Store.look.habitTap == 0) onEdit(h) else detail = h.id }
+    PinchBox(modifier, onStep = { d -> stepTwo(two, d)?.let { n -> setViews { copy(habitsTwo = n) }; perRow(if (n) 2 else 1) } }) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp)) {
         if (list.isEmpty()) item {
             // picked look 8A: the same word as the + button
             EmptyState(Icons.Rounded.LocalFireDepartment, Color(0xFFD9622B), "Noch keine Gewohnheiten",
@@ -74,7 +84,13 @@ fun HabitsPane(modifier: Modifier, onEdit: (Habit) -> Unit) {
             val done = list.count { !it.paused && it.counts(today) && it.doneOn(today) }
             com.multiapp.ui.SectionHeader(if (due == 0) "Heute ist nichts fällig" else "Heute $done von $due erledigt")
         }
-        items(list, key = { it.id }) { h -> HabitCard(h, today, Modifier.listMove(this), { Habits.toggleToday(ctx, h.id, it) }) { if (HabitSel.on) HabitSel.toggle(h.id) else if (Store.look.habitTap == 0) onEdit(h) else detail = h.id } }
+        if (two) items(list.chunked(2), key = { it.first().id }) { pair ->
+            Row(Modifier.listMove(this).fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { h -> HabitTile(h, today, Modifier.weight(1f).fillMaxHeight(), { Habits.toggleToday(ctx, h.id, it) }) { open(h) } }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        } else items(list, key = { it.id }) { h -> HabitCard(h, today, Modifier.listMove(this), { Habits.toggleToday(ctx, h.id, it) }) { open(h) } }
+    }
     }
 }
 
@@ -118,53 +134,130 @@ private fun HabitCard(h: Habit, today: LocalDate, modifier: Modifier = Modifier,
                     }
                     Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                 }
-                val done = h.doneOn(today)
-                val skipped = h.skippedOn(today) && !done
-                val dueToday = h.due(today) && !skipped
-                // while selecting, the circle takes the tick's place (same side as every list)
-                if (HabitSel.on) com.multiapp.ui.SelCircle(sel, Modifier.padding(10.dp))
-                else Box(Modifier.size(44.dp).clip(CircleShape).then(if (done) Modifier.background(c) else Modifier.border(2.dp, if (dueToday) c else MaterialTheme.colorScheme.outlineVariant, CircleShape))
-                    .choice(if (skipped) "Heute übersprungen, tippen nimmt es zurück" else if (done) "Heute erledigt" else "Heute abhaken", done) {
-                        if (skipped) { com.multiapp.data.Habits.upsert(ctx, HabitMath.setSkipped(h, today, false)); return@choice }
-                        if (h.measurable) { amountDay = today; return@choice }
-                        if (!done) com.multiapp.data.Feel.tick(ctx)
-                        onToggle(today)
-                        if (!done && Store.habits.filter { !it.paused && it.counts(today) }.all { it.id == h.id || it.doneOn(today) }) com.multiapp.data.Feel.celebrate()
-                    }, contentAlignment = Alignment.Center) {
-                    if (done) Icon(Icons.Rounded.Check, null, tint = onColor(c))
-                    else if (h.measurable && h.amountOn(today) > 0) Text(HabitMath.num(h.amountOn(today)), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    else if (skipped) Icon(Icons.Rounded.SkipNext, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else if (!dueToday) Text("frei", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                HabitRing(h, today, sel, onAmount = { amountDay = today }) { onToggle(today) }
             }
-            // the last seven days, evenly spaced over the width; tap to fix a forgotten day
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                (6 downTo 0).forEach { back ->
-                    val d = today.minusDays(back.toLong())
-                    val done = h.doneOn(d)
-                    val pausedDay = h.pausedOn(d) && !done
-                    val due = h.due(d) && !pausedDay
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                        Text(DayLetters[d.dayOfWeek.value - 1], style = MaterialTheme.typography.labelSmall,
-                            color = if (back == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = if (back == 0) FontWeight.Bold else FontWeight.Normal)
-                        Box(Modifier.padding(top = 3.dp).size(26.dp).clip(CircleShape)
-                            .then(when {
-                                done -> Modifier.background(c)
-                                // paused (holiday): grey, doesn't break the streak
-                                pausedDay -> Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                due -> Modifier.border(1.5.dp, c.copy(alpha = .5f), CircleShape)
-                                else -> Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
-                            })
-                            .combinedClickable(onClick = { tap(d) }, onLongClick = { sheetDay = d }), contentAlignment = Alignment.Center) {
-                            Text("${d.dayOfMonth}", style = MaterialTheme.typography.labelSmall,
-                                color = when { done -> onColor(c); pausedDay -> MaterialTheme.colorScheme.outline; else -> MaterialTheme.colorScheme.onSurface })
-                        }
-                    }
+            HabitWeek(h, today, onDay = ::tap) { sheetDay = it }
+        }
+    }
+    }
+}
+
+/** The circle for today: ticks it, asks for the amount, or takes a skipped day back; while selecting the usual circle. */
+@Composable
+private fun HabitRing(h: Habit, today: LocalDate, sel: Boolean, onAmount: () -> Unit, onToggle: () -> Unit) {
+    val ctx = LocalContext.current
+    val c = Color(h.color)
+    val done = h.doneOn(today)
+    val skipped = h.skippedOn(today) && !done
+    val dueToday = h.due(today) && !skipped
+    // while selecting, the circle takes the tick's place (same side as every list)
+    if (HabitSel.on) com.multiapp.ui.SelCircle(sel, Modifier.padding(10.dp))
+    else Box(Modifier.size(44.dp).clip(CircleShape).then(if (done) Modifier.background(c) else Modifier.border(2.dp, if (dueToday) c else MaterialTheme.colorScheme.outlineVariant, CircleShape))
+        .choice(if (skipped) "Heute übersprungen, tippen nimmt es zurück" else if (done) "Heute erledigt" else "Heute abhaken", done) {
+            if (skipped) { com.multiapp.data.Habits.upsert(ctx, HabitMath.setSkipped(h, today, false)); return@choice }
+            if (h.measurable) { onAmount(); return@choice }
+            if (!done) com.multiapp.data.Feel.tick(ctx)
+            onToggle()
+            if (!done && Store.habits.filter { !it.paused && it.counts(today) }.all { it.id == h.id || it.doneOn(today) }) com.multiapp.data.Feel.celebrate()
+        }, contentAlignment = Alignment.Center) {
+        if (done) Icon(Icons.Rounded.Check, null, tint = onColor(c))
+        else if (h.measurable && h.amountOn(today) > 0) Text(HabitMath.num(h.amountOn(today)), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        else if (skipped) Icon(Icons.Rounded.SkipNext, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        else if (!dueToday) Text("frei", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The last seven days as circles: tap to fix a forgotten day, hold for its note. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun HabitWeek(h: Habit, today: LocalDate, onDay: (LocalDate) -> Unit, onHold: (LocalDate) -> Unit) {
+    val c = Color(h.color)
+    // the last seven days, evenly spaced over the width; tap to fix a forgotten day
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        (6 downTo 0).forEach { back ->
+            val d = today.minusDays(back.toLong())
+            val done = h.doneOn(d)
+            val pausedDay = h.pausedOn(d) && !done
+            val due = h.due(d) && !pausedDay
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                Text(DayLetters[d.dayOfWeek.value - 1], style = MaterialTheme.typography.labelSmall,
+                    color = if (back == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (back == 0) FontWeight.Bold else FontWeight.Normal)
+                Box(Modifier.padding(top = 3.dp).size(26.dp).clip(CircleShape)
+                    .then(when {
+                        done -> Modifier.background(c)
+                        // paused (holiday): grey, doesn't break the streak
+                        pausedDay -> Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        due -> Modifier.border(1.5.dp, c.copy(alpha = .5f), CircleShape)
+                        else -> Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+                    })
+                    .combinedClickable(onClick = { onDay(d) }, onLongClick = { onHold(d) }), contentAlignment = Alignment.Center) {
+                    Text("${d.dayOfMonth}", style = MaterialTheme.typography.labelSmall,
+                        color = when { done -> onColor(c); pausedDay -> MaterialTheme.colorScheme.outline; else -> MaterialTheme.colorScheme.onSurface })
                 }
             }
         }
     }
+}
+
+/** Two fingers between one and two per row: together two, apart one. */
+internal fun stepTwo(two: Boolean, d: Int): Boolean? = (d > 0).takeIf { it != two }
+
+/** 2 per row: symbol and today's circle on top, name, streak, the week as small bars (a tap on them shows the days). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun HabitTile(h: Habit, today: LocalDate, modifier: Modifier, onToggle: (LocalDate) -> Unit, onOpen: () -> Unit) {
+    val c = Color(h.color)
+    val sel = h.id in HabitSel.picked
+    var amountDay by remember { mutableStateOf<LocalDate?>(null) }
+    var sheetDay by remember { mutableStateOf<LocalDate?>(null) }
+    var week by remember { mutableStateOf(false) }
+    amountDay?.let { d -> HabitDaySheet(h, d) { amountDay = null } }
+    sheetDay?.let { d -> HabitDaySheet(h, d) { sheetDay = null } }
+    fun tap(d: LocalDate) { if (h.measurable) amountDay = d else onToggle(d) }
+    if (week) com.multiapp.ui.AppSheet(onDismissRequest = { week = false }) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
+            Text(h.name, style = MaterialTheme.typography.titleLarge)
+            Text("Einen Tag antippen hakt ihn ab, gedrückt halten öffnet Notiz und Überspringen.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HabitWeek(h, today, onDay = ::tap) { sheetDay = it }
+        }
+    }
+    Surface(shape = rs(18), color = if (sel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = modifier.clip(rs(18)).combinedClickable(onClick = onOpen, onLongClick = { HabitSel.toggle(h.id) }).rowActions(
+            (if (h.doneOn(today)) "Heute nicht erledigt" else "Heute abhaken") to { tap(today) },
+            "Notiz zu heute" to { sheetDay = today },
+            "Die letzten sieben Tage" to { week = true },
+            "Auswählen" to { HabitSel.toggle(h.id) },
+        )) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Box(Modifier.size(38.dp).clip(CircleShape).background(c.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
+                    if (h.emoji.isNotBlank()) Text(h.emoji, style = MaterialTheme.typography.titleMedium)
+                    else Icon(Icons.Rounded.LocalFireDepartment, null, tint = c)
+                }
+                HabitRing(h, today, sel, onAmount = { amountDay = today }) { onToggle(today) }
+            }
+            Text(h.name, Modifier.padding(top = 8.dp), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val streak = HabitMath.streak(h, today)
+            Text(when {
+                h.paused -> "pausiert"
+                h.measurable -> "${HabitMath.num(h.amountOn(today))} von ${HabitMath.num(h.goal)}${if (h.unit.isNotBlank()) " " + h.unit else ""}"
+                streak > 0 -> "🔥 ${com.multiapp.ui.anz(streak, HabitMath.streakUnit(h))} in Folge"
+                else -> "Noch keine Serie"
+            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+            Spacer(Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().clip(rs(8)).clickable(onClickLabel = "Die letzten sieben Tage") { week = true }.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                (6 downTo 0).forEach { back ->
+                    val d = today.minusDays(back.toLong())
+                    Box(Modifier.weight(1f).height(7.dp).clip(CircleShape).background(when {
+                        h.doneOn(d) -> c
+                        h.due(d) && !h.pausedOn(d) -> c.copy(alpha = .28f)
+                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    }))
+                }
+            }
+        }
     }
 }
 

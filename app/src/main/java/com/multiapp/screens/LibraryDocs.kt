@@ -126,21 +126,24 @@ fun LibDocsView(list: List<LibDoc>?, onOpen: (File) -> Unit, onLong: (File) -> U
         }
     }
     if (l.isEmpty()) { header(); com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.Description, MaterialTheme.colorScheme.primary, "Keine Dokumente gefunden", "Mit einem anderen Filter oder Suchwort versuchen."); return }
-    if (asList) LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+    val row = rowLook(com.multiapp.data.RowArea.DOCS)
+    if (asList) PinchRows(com.multiapp.data.RowArea.DOCS, Modifier.fillMaxSize()) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
         item { header() }
         items(l, key = { it.f.absolutePath }) { d ->
             val sel = d.f.absolutePath in LibSel.docs
             Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(d.f) }, onLongClick = { onLong(d.f) })
-                .then(if (sel) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier).padding(horizontal = 16.dp, vertical = 6.dp),
+                .then(if (sel) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier).padding(horizontal = 16.dp, vertical = row.pad(6)),
                 verticalAlignment = Alignment.CenterVertically) {
-                DocPage(d.f, 40.dp, 54.dp, badge = false, hidden = d.hide)
+                DocPage(d.f, row.icon(40), row.icon(54), badge = false, hidden = d.hide)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(docSub(d), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(d.name, maxLines = if (row.big) 2 else 1, overflow = TextOverflow.Ellipsis, style = row.title)
+                    if (!row.compact) Text(docSub(d), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (LibSel.on) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 10.dp))
             }
         }
+    }
     } else BoxWithConstraints(Modifier.fillMaxSize()) {
         // the pages fill the width evenly
         val cols = gridCols(com.multiapp.data.GridArea.DOCS)
@@ -178,13 +181,14 @@ fun DocCard(d: LibDoc, w: Dp, onOpen: (File) -> Unit, onLong: (File) -> Unit) {
 /** A "Dokumente" row on Alle: first pages that scroll sideways. */
 @Composable
 fun DocsShelfRow(title: String, list: List<LibDoc>, onAll: () -> Unit, onOpen: (File) -> Unit, onLong: (File) -> Unit) {
+    val w = shelfWidth(com.multiapp.data.ShelfArea.BOOKS, 100)
     Column(Modifier.padding(top = 6.dp, bottom = 6.dp)) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onAll).padding(start = 18.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text("Alle ${list.size} ›", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(list.take(30), key = { it.f.absolutePath }) { d -> DocCard(d, 100.dp, onOpen, onLong) }
+            items(list.take(30), key = { it.f.absolutePath }) { d -> DocCard(d, w, onOpen, onLong) }
         }
     }
 }

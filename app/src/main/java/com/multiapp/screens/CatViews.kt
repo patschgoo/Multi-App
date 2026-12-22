@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.unit.Dp
 import com.multiapp.ui.anz
 
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -130,23 +130,28 @@ private fun Pill(text: String, color: Color = MaterialTheme.colorScheme.onSurfac
 @Composable
 private fun FileRow(
     f: File, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit,
-    sub: @Composable () -> Unit, lead: (@Composable () -> Unit)? = null, end: (@Composable () -> Unit)? = null,
+    sub: @Composable () -> Unit, lead: (@Composable (Dp) -> Unit)? = null, end: (@Composable () -> Unit)? = null, short: String? = null,
 ) {
     val sel = f in selected
+    val row = rowLook(com.multiapp.data.RowArea.FILES)
+    // Kompakt: one line with [short] at the end; rows whose second line says more than that keep it
+    val oneLine = row.compact && short != null
+    val pic = row.icon(42)
     Row(
         Modifier.fillMaxWidth().combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })
             .then(if (sel) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .6f)) else Modifier)
-            .padding(start = 16.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
+            .padding(start = 16.dp, end = 12.dp, top = row.pad(7), bottom = row.pad(7)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (lead != null) lead() else Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(10)), contentAlignment = Alignment.Center) {
+        if (lead != null) lead(pic) else Box(Modifier.size(pic).background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(10)), contentAlignment = Alignment.Center) {
             val media = FileOps.kind(f).let { it == Kind.IMAGE || it == Kind.VIDEO }
-            if (media) Thumb(f, 42.dp, fill = true) else Thumb(f, 42.dp)
+            if (media) Thumb(f, pic, fill = true) else Thumb(f, pic)
         }
         Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
-            Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            sub()
+            Text(f.name, maxLines = if (row.big) 2 else 1, overflow = TextOverflow.Ellipsis, style = row.title)
+            if (!oneLine) sub()
         }
+        if (oneLine) RowEnd(short.orEmpty())
         end?.invoke()
         if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 6.dp))
     }
@@ -182,11 +187,11 @@ fun InstallerCards(files: List<File>, infos: Map<String, ApkInfo?>, selected: Se
         items(files, key = { it.absolutePath }) { f ->
             val info = infos[f.absolutePath]
             FileRow(f, selected, onClick, onLong,
-                lead = {
+                lead = { size ->
                     val icon by produceState(null as android.graphics.Bitmap?, f) { value = withContext(Dispatchers.IO) { Installers.icon(ctx, f) } }
                     val b = icon
-                    if (b != null) Image(b.asImageBitmap(), null, Modifier.size(42.dp))
-                    else IconTile(Icons.Rounded.Android, Color(0xFF3F8F3A), 42.dp)
+                    if (b != null) Image(b.asImageBitmap(), null, Modifier.size(size))
+                    else IconTile(Icons.Rounded.Android, Color(0xFF3F8F3A), size)
                 },
                 sub = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -267,7 +272,7 @@ fun ArchiveRows(files: List<File>, sums: Map<String, ArchiveOps.Summary?>, selec
             val s = sums[f.absolutePath]
             val test = com.multiapp.data.Store.archiveTest(f)
             FileRow(f, selected, onClick, onLong,
-                lead = { ArchiveBadge(f) },
+                lead = { ArchiveBadge(f, it) },
                 sub = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // with a test mark the counts make room for it
@@ -287,13 +292,19 @@ fun ArchiveRows(files: List<File>, sums: Map<String, ArchiveOps.Summary?>, selec
 
 // ------------------------------------------------------------------------------------------------ Screenshots
 
-/** Phone-shaped previews, 3 per row, by day; with [icon] the app's icon in the corner, with [note] a line under each (where a search word was found). */
+/** Phone-shaped previews (or only their upper part, „Ansicht …“), by day; with [icon] the app's icon in the corner, with [note] a line under each (where a search word was found). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ShotGrid(files: List<File>, icon: ((File) -> com.multiapp.data.ShotIndex.App?)?, note: ((File) -> String?)?, selected: Set<File>,
+fun ShotGrid(files: List<File>, icon: ((File) -> com.multiapp.data.ShotIndex.App?)?, app: (File) -> com.multiapp.data.ShotIndex.App?, note: ((File) -> String?)?, selected: Set<File>,
              onClick: (File) -> Unit, onLong: (File) -> Unit, top: (@Composable () -> Unit)? = null) {
     val groups = remember(files) { files.groupBy { dayName(it.lastModified()) } }
-    LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 96.dp),
+    val area = com.multiapp.data.GridArea.SHOTS
+    val cols = gridCols(area)
+    val v = com.multiapp.data.Store.prefs.views
+    // big ones are read from the file sharper
+    val px = when { cols <= 2 -> 768; cols == 3 || v.shotTop -> 512; else -> 256 }
+    PinchGrid(area) {
+    LazyVerticalGrid(GridCells.Fixed(cols), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (top != null) item(span = { GridItemSpan(maxLineSpan) }) { top() }
         groups.forEach { (day, l) ->
@@ -302,11 +313,17 @@ fun ShotGrid(files: List<File>, icon: ((File) -> com.multiapp.data.ShotIndex.App
                 val f = l[i]
                 val sel = f in selected
                 Column {
-                    Box(Modifier.fillMaxWidth().aspectRatio(9f / 19f).background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(12))
+                    Box(Modifier.fillMaxWidth().aspectRatio(if (v.shotTop) 1f else 9f / 19f).background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(12))
                         .combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })) {
-                        com.multiapp.ui.SelShrink(sel, Modifier.fillMaxSize()) { Thumb(f, 48.dp, fill = true) }
+                        com.multiapp.ui.SelShrink(sel, Modifier.fillMaxSize()) { Thumb(f, 48.dp, fill = true, px = px, top = v.shotTop) }
                         if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(5.dp), 22.dp, onDark = true)
                         icon?.invoke(f)?.let { a -> Box(Modifier.align(Alignment.BottomEnd).padding(5.dp)) { ShotAppIcon(a, 22.dp) } }
+                    }
+                    if (v.shotNames) {
+                        Text(app(f)?.label ?: "Screenshot", Modifier.fillMaxWidth().padding(top = 4.dp), style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(shotTime.format(java.time.Instant.ofEpochMilli(f.lastModified()).atZone(java.time.ZoneId.systemDefault())),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
                     note?.invoke(f)?.let { t ->
                         Text(t, Modifier.fillMaxWidth().padding(top = 3.dp), style = MaterialTheme.typography.labelSmall,
@@ -316,22 +333,49 @@ fun ShotGrid(files: List<File>, icon: ((File) -> com.multiapp.data.ShotIndex.App
             }
         }
     }
+    }
+}
+
+private val shotTime = DateTimeFormatter.ofPattern("HH:mm")
+
+/** ⋮ › „Ansicht …“ in Screenshots. */
+@Composable
+fun ShotViewSheet(onDismiss: () -> Unit) = ViewSheet(onDismiss, "Gilt nur für Screenshots. Zwei Finger zusammen oder auseinander ändern die Zahl auch direkt.") {
+    val v = com.multiapp.data.Store.prefs.views
+    GridNumberRow(com.multiapp.data.GridArea.SHOTS)
+    PrefSwitch("Nur der obere Teil", "Zum Quadrat abgeschnitten: etwa doppelt so viele passen auf den Bildschirm", v.shotTop) { on -> setViews { copy(shotTop = on) } }
+    PrefSwitch("App und Zeit darunter", "Aus welcher App das Bild ist und wann es gemacht wurde", v.shotNames) { on -> setViews { copy(shotNames = on) } }
 }
 
 // ------------------------------------------------------------------------------------------------ Neu and Downloads
 
-/** Files grouped by [group] (in the order they come), with previews. [footer] goes at the end (e.g. a clean-up card). */
+/** Files grouped by [group] (in the order they come), with previews, as a list or as a [grid]. [footer] goes at the end (e.g. a clean-up card). */
 @Composable
 fun DayList(files: List<File>, group: (File) -> String, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit,
-            sub: (File) -> String, head: @Composable () -> Unit = {}, footer: (LazyListScope.() -> Unit)? = null) {
+            sub: (File) -> String, head: @Composable () -> Unit = {}, grid: Boolean = false, footer: (@Composable () -> Unit)? = null) {
     val groups = remember(files) { files.groupBy(group) }
+    if (grid) {
+        val area = com.multiapp.data.GridArea.FILES
+        PinchGrid(area) {
+            LazyVerticalGrid(GridCells.Fixed(gridCols(area)), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 96.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                item(key = "head", span = { GridItemSpan(maxLineSpan) }) { Box { head() } }
+                groups.forEach { (g, l) ->
+                    item(key = "h$g", span = { GridItemSpan(maxLineSpan) }) { GroupHead(g, l.size) }
+                    items(l.size, key = { l[it].absolutePath }) { i -> val f = l[i]; FileTile(f, f in selected, selected.isNotEmpty(), Modifier, { onClick(f) }, { onLong(f) }) }
+                }
+                if (footer != null) item(key = "clean", span = { GridItemSpan(maxLineSpan) }) { footer() }
+            }
+        }
+        return
+    }
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
         item(key = "head") { head() }
         groups.forEach { (g, l) ->
             item(key = "h$g") { GroupHead(g, l.size) }
-            items(l, key = { it.absolutePath }) { f -> FileRow(f, selected, onClick, onLong, sub = { SubText(sub(f)) }) }
+            items(l, key = { it.absolutePath }) { f -> FileRow(f, selected, onClick, onLong, sub = { SubText(sub(f)) }, short = fmtSize(f.length())) }
         }
-        footer?.invoke(this)
+        if (footer != null) item(key = "clean") { footer() }
     }
 }
 
@@ -342,6 +386,7 @@ fun DayList(files: List<File>, group: (File) -> String, selected: Set<File>, onC
 @Composable
 fun SizeBars(files: List<File>, selected: Set<File>, onClick: (File) -> Unit, onToggle: (File) -> Unit, head: (@Composable () -> Unit)? = null) {
     val max = remember(files) { files.maxOfOrNull { it.length() }?.coerceAtLeast(1) ?: 1L }
+    val row = rowLook(com.multiapp.data.RowArea.FILES)
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
         item {
           Column {
@@ -354,17 +399,17 @@ fun SizeBars(files: List<File>, selected: Set<File>, onClick: (File) -> Unit, on
             val sel = f in selected
             Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onClick(f) }, onLongClick = { onToggle(f) })
                 .then(if (sel) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .6f)) else Modifier)
-                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(10)), contentAlignment = Alignment.Center) {
+                .padding(start = 16.dp, end = 16.dp, top = row.pad(6), bottom = row.pad(6)), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(row.icon(40)).background(MaterialTheme.colorScheme.surfaceContainerLowest, rs(10)), contentAlignment = Alignment.Center) {
                     val media = FileOps.kind(f).let { it == Kind.IMAGE || it == Kind.VIDEO }
-                    if (media) Thumb(f, 40.dp, fill = true) else Thumb(f, 40.dp)
+                    if (media) Thumb(f, row.icon(40), fill = true) else Thumb(f, row.icon(40))
                 }
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(f.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(f.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = row.title)
                         Text(fmtSize(f.length()), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     }
-                    Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(5.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, rs(3))) {
+                    Box(Modifier.padding(top = row.pad(6)).fillMaxWidth().height(5.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, rs(3))) {
                         Box(Modifier.fillMaxWidth((f.length().toFloat() / max).coerceIn(.02f, 1f)).fillMaxHeight().background(Color(0xFFFFB68A), rs(3)))
                     }
                 }

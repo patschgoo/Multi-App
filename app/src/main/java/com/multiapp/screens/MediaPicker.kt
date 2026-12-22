@@ -434,7 +434,8 @@ fun MediaChooser(
                         delay(16)
                     }
                 }
-                LazyVerticalGrid(GridCells.Adaptive(gridCell(104)), Modifier.fillMaxSize().pointerInput(Unit) {
+                PinchGrid(com.multiapp.data.GridArea.PICKER) {
+                LazyVerticalGrid(GridCells.Fixed(gridCols(com.multiapp.data.GridArea.PICKER)), Modifier.fillMaxSize().pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         // before the long-press time: a tap chooses, moving scrolls the grid as always
@@ -443,7 +444,9 @@ fun MediaChooser(
                             while (r == null) {
                                 val e = awaitPointerEvent(PointerEventPass.Initial)
                                 val c = e.changes.firstOrNull { it.id == down.id }
-                                if (c == null || !c.pressed) r = "up"
+                                // two fingers change the number per row and choose nothing
+                                if (e.changes.count { it.pressed } > 1) r = "move"
+                                else if (c == null || !c.pressed) r = "up"
                                 else if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) r = "move"
                             }
                             r
@@ -456,6 +459,7 @@ fun MediaChooser(
                         while (true) {
                             val e = awaitPointerEvent(PointerEventPass.Initial)
                             val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!dragging && e.changes.count { it.pressed } > 1) { anchor = -1; return@awaitEachGesture }
                             // the held finger belongs to the chooser now: the grid neither scrolls nor gets a tap
                             c.consume()
                             if (!c.pressed) break
@@ -491,6 +495,7 @@ fun MediaChooser(
                             }
                         }
                     }
+                }
                 }
                 if (shown.isEmpty()) Box(Modifier.fillMaxSize().padding(top = if (header != null) 72.dp else 0.dp), contentAlignment = Alignment.Center) {
                     if (loading) CircularProgressIndicator()

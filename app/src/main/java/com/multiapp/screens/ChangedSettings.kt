@@ -68,6 +68,12 @@ fun changedSettings(ctx: Context): List<ChangedSetting> = Changes().apply {
     // numbers per row chosen in the areas without a settings page of their own for them
     val rows = p.gridCols.filterKeys { it != GridArea.ALBUMS.key && it != GridArea.PHOTOS.key }
     add("look", "Eigene Zahlen pro Reihe", rows.size, 0, { "$it" }, pr { copy(gridCols = gridCols - rows.keys) })
+    val v = p.views; val v0 = p0.views
+    fun vw(change: com.multiapp.data.Views.() -> com.multiapp.data.Views): () -> Unit = pr { copy(views = views.change()) }
+    pick("look", "Zeilenhöhe in Listen", v.rowSize, v0.rowSize, listOf("Kompakt", "Normal", "Groß"), vw { copy(rowSize = v0.rowSize) })
+    add("look", "Eigene Zeilenhöhen", v.rows.size, 0, { "$it" }, vw { copy(rows = emptyMap()) })
+    add("look", "Reihen zum Wischen", v.shelves.count { it.value != com.multiapp.data.RowSize.NORMAL }, 0, { "$it" }, vw { copy(shelves = emptyMap()) })
+    add("look", "Das Neueste groß oben", v.shelfBig.size, 0, { "$it" }, vw { copy(shelfBig = emptySet()) })
     pick("look", "Listen-Stil", l.listStyle, l0.listStyle, listOf("Flach", "Karten"), lk { copy(listStyle = l0.listStyle) })
     pick("look", "Farbe der Benachrichtigungen", l.notifColor, l0.notifColor, listOf("Bereichsfarbe", "Akzentfarbe"), lk { copy(notifColor = l0.notifColor) })
     pick("look", "Farben in Einstellungen", p.setColors, p0.setColors, listOf("Wie die Bereiche", "Einheitlich"), pr { copy(setColors = p0.setColors) })
@@ -106,6 +112,7 @@ fun changedSettings(ctx: Context): List<ChangedSetting> = Changes().apply {
     // Uhr
     Clock.load(ctx)
     fun clock(change: () -> Unit): () -> Unit = { change(); Clock.save(ctx) }
+    pick("clock", "Orte der Weltuhr", if (v.worldTwo) 1 else 0, 0, listOf("1 pro Reihe", "2 pro Reihe, hell und dunkel"), vw { copy(worldTwo = false) })
     pick("clock", "Wecker-Ansicht", p.alarmView, p0.alarmView, listOf("Karten", "Wochentage", "Kompakt", "2 pro Reihe"), pr { copy(alarmView = p0.alarmView) })
     switch("clock", "Zwei-Wochen-Streifen", p.alarmStrip, p0.alarmStrip, pr { copy(alarmStrip = p0.alarmStrip) })
     add("clock", "Wecker: Schlummern", Clock.snoozeMin, 10, { "$it Min." }, clock { Clock.snoozeMin = 10 })
@@ -120,6 +127,7 @@ fun changedSettings(ctx: Context): List<ChangedSetting> = Changes().apply {
     switch("clock", "Heimatzeit auf Reisen", Clock.homeAuto, true, clock { Clock.homeAuto = true })
 
     // Aufgaben und Notizen
+    pick("tasks", "Gewohnheiten pro Reihe", if (v.habitsTwo) 1 else 0, 0, listOf("1", "2"), vw { copy(habitsTwo = false) })
     pick("tasks", "Datum im Titel erkennen", p.dateParse, p0.dateParse, listOf("Aus", "Automatisch", "Nur vorschlagen"), pr { copy(dateParse = p0.dateParse) })
     switch("tasks", "Morgens „Plane deinen Tag“", p.planNotif, p0.planNotif) {
         setPrefs(Store.prefs.copy(planNotif = p0.planNotif)); com.multiapp.data.Reminders.schedulePlan(ctx)
@@ -152,6 +160,11 @@ fun changedSettings(ctx: Context): List<ChangedSetting> = Changes().apply {
     switch("files", "Groß als Blöcke nach Art", p.largeBlocks, p0.largeBlocks, pr { copy(largeBlocks = p0.largeBlocks) })
     switch("files", "Cloud-Ordner in Dateien", p.cloudOn, p0.cloudOn, pr { copy(cloudOn = p0.cloudOn) })
     switch("files", "Papierkorb als Raster", p.trashGrid, p0.trashGrid, pr { copy(trashGrid = p0.trashGrid) })
+    switch("files", "Nur der obere Teil", v.shotTop, v0.shotTop, vw { copy(shotTop = false) })
+    switch("files", "App und Zeit darunter", v.shotNames, v0.shotNames, vw { copy(shotNames = false) })
+    pick("files", "Apps zeigen als", v.apps, v0.apps, listOf("Liste", "Symbole", "Kacheln"), vw { copy(apps = v0.apps) })
+    pick("files", "Künstler zeigen als", if (v.artistPics) 1 else 0, 0, listOf("Liste", "Bilder"), vw { copy(artistPics = false) })
+    pick("files", "Playlists zeigen als", if (v.listCovers) 1 else 0, 0, listOf("Liste", "Cover"), vw { copy(listCovers = false) })
     switch("files", "Screenshots nach App filtern", p.shotApps, p0.shotApps, pr { copy(shotApps = p0.shotApps) })
     switch("files", "App-Symbol auf jeder Vorschau", p.shotIcon, p0.shotIcon, pr { copy(shotIcon = p0.shotIcon) })
     switch("files", "Geöffnete App merken", p.shotSeen, p0.shotSeen, pr { copy(shotSeen = p0.shotSeen) })

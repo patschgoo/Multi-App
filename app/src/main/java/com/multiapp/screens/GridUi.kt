@@ -109,20 +109,12 @@ fun Modifier.pinchSteps(on: Boolean = true, onStep: (Int) -> Unit): Modifier = i
     }
 }
 
-/**
- * A grid whose number per row changes with two fingers; the new number shows for a moment.
- * [onStep] does the step itself and returns what to show; without it the number of [area] (or [own]) changes.
- */
+/** Something whose size changes with two fingers: [onStep] does the step and returns what to show for a moment (null = at the end). */
 @Composable
-fun PinchGrid(area: GridArea, modifier: Modifier = Modifier, own: String? = null, on: Boolean = true,
-              onStep: ((Int) -> String?)? = null, content: @Composable BoxScope.() -> Unit) {
+fun PinchBox(modifier: Modifier = Modifier, on: Boolean = true, onStep: (Int) -> String?, content: @Composable BoxScope.() -> Unit) {
     var pill by remember { mutableStateOf("") }
     var shown by remember { mutableIntStateOf(0) }
-    val now = gridNumber(area, own)
-    Box(modifier.pinchSteps(on) { d ->
-        val t = if (onStep != null) onStep(d) else GridCols.step(area, now, d)?.let { n -> setGridCols(gridKey(area, own), n); perRow(n) }
-        if (t != null) { pill = t; shown++ }
-    }) {
+    Box(modifier.pinchSteps(on) { d -> onStep(d)?.let { pill = it; shown++ } }) {
         content()
         LaunchedEffect(shown) { if (shown > 0) { delay(1100); shown = 0 } }
         AnimatedVisibility(shown > 0, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp), enter = fadeIn(), exit = fadeOut()) {
@@ -131,6 +123,17 @@ fun PinchGrid(area: GridArea, modifier: Modifier = Modifier, own: String? = null
             }
         }
     }
+}
+
+/**
+ * A grid whose number per row changes with two fingers; the new number shows for a moment.
+ * [onStep] does the step itself and returns what to show; without it the number of [area] (or [own]) changes.
+ */
+@Composable
+fun PinchGrid(area: GridArea, modifier: Modifier = Modifier, own: String? = null, on: Boolean = true,
+              onStep: ((Int) -> String?)? = null, content: @Composable BoxScope.() -> Unit) {
+    val now = gridNumber(area, own)
+    PinchBox(modifier, on, onStep ?: { d -> GridCols.step(area, now, d)?.let { n -> setGridCols(gridKey(area, own), n); perRow(n) } }, content)
 }
 
 fun perRow(n: Int): String = "$n pro Reihe"
@@ -172,7 +175,7 @@ fun GridSizeRow() {
     val p = Store.prefs
     Label("Größe aller Raster")
     ChoiceRow(listOf("Groß", "Normal", "Klein"), p.gridSize) { setPrefs(Store.prefs.copy(gridSize = it)) }
-    Text("Alben, Fotos, Bücher, Musik, Notizen, Dateien und Dokumente: eine Größe für alle. Eine Zahl, die du in einem Bereich unter „Ansicht …“ gewählt hast, gilt dort weiter.",
+    Text("Alben, Fotos, Bücher, Musik, Notizen, Dateien, Dokumente und Screenshots: eine Größe für alle. Eine Zahl, die du in einem Bereich unter „Ansicht …“ gewählt hast, gilt dort weiter.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (p.gridCols.isNotEmpty()) TextButton(onClick = { setPrefs(Store.prefs.copy(gridCols = emptyMap())) }) { Text("Eigene Zahlen löschen (${p.gridCols.size})") }
 }

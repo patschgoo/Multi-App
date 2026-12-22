@@ -494,8 +494,16 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
                     val rows = listOf("Weiterlesen", "Neue Kapitel") + (if (u.fav.isNotEmpty()) listOf(FAVS) else emptyList()) +
                         u.shelves.map { it.name } + listOf(COMICS, BOOKS, "Fertig gelesen")
                     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                        val big = shelf("Weiterlesen").firstOrNull()?.takeIf { shelfBig(com.multiapp.data.ShelfArea.BOOKS) }
+                        if (big != null) item(key = "big") {
+                            val st = stats[big.key]
+                            val next = st?.next ?: big.items.first()
+                            val p = if (big.single) Reading.get(big.items.first().file)?.progress ?: 0f else st?.frac ?: 0f
+                            BigNewest(big.title, (if (big.single) big.author + " · " else next.name.substringBefore(" · ") + " · ").removePrefix(" · ") + "${(p * 100).toInt()} %", p, "Weiterlesen",
+                                onOpen = { tapSeries(big) }, onGo = { open(next.file) }) { SeriesCover(big, Modifier.width(112.dp).aspectRatio(2f / 3f).clip(rs(12))) }
+                        }
                         rows.forEach { r ->
-                            val l = shelf(r)
+                            val l = shelf(r).let { if (r == "Weiterlesen" && big != null) it.drop(1) else it }
                             if (l.isNotEmpty()) item(key = "row:$r") {
                                 ShelfRow(r, l, stats, onAll = { shelfOpen = r }, onOpen = ::tapSeries,
                                     onLong = ::longSeries, wide = r == "Weiterlesen")
@@ -524,6 +532,8 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
     if (viewSheet) ViewSheet({ viewSheet = false }, "Gilt nur für die Bibliothek. Zwei Finger zusammen oder auseinander ändern die Zahl auch direkt.") {
         GridNumberRow(com.multiapp.data.GridArea.BOOKS)
         if (u.docs) GridNumberRow(com.multiapp.data.GridArea.DOCS)
+        if (!u.grid) RowSizeRow(com.multiapp.data.RowArea.CHAPTERS)
+        ShelfRows(com.multiapp.data.ShelfArea.BOOKS, "Das zuletzt gelesene Buch mit Fortschritt und Knopf zum Weiterlesen")
     }
     if (hiddenOpen) HiddenDialog(all.filter { it.key in u.hidden }) { hiddenOpen = false }
     docMenu?.let { f -> DocMenu(f, onDismiss = { docMenu = null }, onOpen = { docMenu = null; open(f) }, nav = nav) }
@@ -568,7 +578,7 @@ private fun ShelfRow(title: String, list: List<Library.Series>, stats: Map<Strin
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(list.take(30), key = { it.key }) { s ->
-                SeriesCard(s, stats[s.key], if (wide) 112.dp else 100.dp, onOpen, onLong, showNext = wide)
+                SeriesCard(s, stats[s.key], shelfWidth(com.multiapp.data.ShelfArea.BOOKS, if (wide) 112 else 100), onOpen, onLong, showNext = wide)
             }
         }
     }
@@ -692,7 +702,8 @@ private fun SeriesPage(s: Library.Series, onBack: () -> Unit, onOpen: (File) -> 
             )
         },
     ) { pad ->
-        PinchGrid(com.multiapp.data.GridArea.CHAPTERS, Modifier.padding(pad).fillMaxSize(), on = grid) {
+        PinchRows(com.multiapp.data.RowArea.CHAPTERS, Modifier.padding(pad).fillMaxSize(), on = !grid) {
+        PinchGrid(com.multiapp.data.GridArea.CHAPTERS, Modifier.fillMaxSize(), on = grid) {
         LazyVerticalGrid(
             GridCells.Fixed(if (grid) gridCols(com.multiapp.data.GridArea.CHAPTERS) else 1),
             Modifier.fillMaxSize(),
@@ -745,6 +756,7 @@ private fun SeriesPage(s: Library.Series, onBack: () -> Unit, onOpen: (File) -> 
             }
         }
         }
+        }
     }
 
 }
@@ -766,19 +778,21 @@ private fun markRead(item: Library.Item, read: Boolean) {
 @Composable
 private fun ChapterRow(it: Library.Item, st: com.multiapp.data.ReadState?, isNew: Boolean, sel: Boolean?, onClick: () -> Unit, onLong: () -> Unit) {
     val done = st?.finished == true
+    val row = rowLook(com.multiapp.data.RowArea.CHAPTERS)
     Row(Modifier.fillMaxWidth().background(if (sel == true) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-        .combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 18.dp, vertical = 9.dp),
+        .combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 18.dp, vertical = row.pad(9)),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(it.name, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified)
+            Text(it.name, maxLines = if (row.compact) 1 else 2, overflow = TextOverflow.Ellipsis, style = row.title, color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified)
             val sub = when {
                 done -> "Gelesen"
                 st != null && st.total > 0 -> if (it.meta.comic) "Seite ${st.pos + 1} von ${st.total}" else "${(st.progress * 100).toInt()} % gelesen"
                 else -> com.multiapp.ui.fmtSize(it.file.length())
             } + " · " + com.multiapp.ui.fmtDate(it.file.lastModified())
-            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            if (st != null && !done && st.total > 0) LinearProgressIndicator(progress = { st.progress }, modifier = Modifier.fillMaxWidth(.7f).padding(top = 5.dp))
+            if (!row.compact) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            if (!row.compact && st != null && !done && st.total > 0) LinearProgressIndicator(progress = { st.progress }, modifier = Modifier.fillMaxWidth(.7f).padding(top = 5.dp))
         }
+        if (row.compact && !done && st != null && st.total > 0) RowEnd("${(st.progress * 100).toInt()} %")
         when {
             isNew -> Text("neu", Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 8.dp, vertical = 2.dp),
                 color = MaterialTheme.colorScheme.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)

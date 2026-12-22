@@ -109,6 +109,8 @@ data class Prefs(
     val gridCols: Map<String, Int> = emptyMap(),
     /** size of all grids without an own number: 0 Groß, 1 Normal, 2 Klein */
     val gridSize: Int = GridCols.NORMAL,
+    /** row height in lists, sideways rows, and what else „Ansicht …“ offers */
+    val views: Views = Views(),
     /** Galerie › Alben: -1 as the Kachel-Stil says, 0 name below, 1 name on the picture, 2 list, 3 one big per row, 4 pictures only */
     val albumLook: Int = -1,
     val albumName: Boolean = true,
@@ -284,7 +286,7 @@ data class Prefs(
         .put("listGroup", JSONObject().also { o -> listGroup.forEach { (k, v) -> o.put(Tr.store(k), v) } })
         .put("taskGroups", JSONArray(taskGroups))
         .put("galFav", JSONArray(galFav.toList())).put("galHidden", JSONArray(galHidden.toList()))
-        .put("gridCols", JSONObject().also { o -> gridCols.forEach { (k, v) -> o.put(k, v) } }).put("gridSize", gridSize)
+        .put("gridCols", JSONObject().also { o -> gridCols.forEach { (k, v) -> o.put(k, v) } }).put("gridSize", gridSize).put("views", views.toJson())
         .put("albumLook", albumLook).put("albumName", albumName).put("albumCount", albumCount).put("albumShortcuts", albumShortcuts)
         .put("albumHero", albumHero).put("galPins", JSONArray(galPins)).put("galWhole", galWhole).put("galSort", galSort)
         .put("galStart", galStart).put("galLastTab", galLastTab).put("qrDesign", qrDesign)
@@ -369,6 +371,7 @@ data class Prefs(
                 gridCols = o.optJSONObject("gridCols")?.let { m -> m.keys().asSequence().associateWith { m.optInt(it) }.filterValues { it in 1..6 } }
                     ?: o.optInt("galCols", 4).takeIf { it != 4 && it in 2..6 }?.let { mapOf(GridArea.PHOTOS.key to it) } ?: d.gridCols,
                 gridSize = o.optInt("gridSize", d.gridSize).coerceIn(0, 2),
+                views = Views.fromJson(o.optJSONObject("views")),
                 albumLook = o.optInt("albumLook", d.albumLook).coerceIn(-1, 4),
                 albumName = o.optBoolean("albumName", d.albumName),
                 albumCount = o.optBoolean("albumCount", d.albumCount),

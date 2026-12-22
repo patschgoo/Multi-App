@@ -1,5 +1,11 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.material.icons.rounded.GridView
+import com.multiapp.data.RowArea
+import com.multiapp.data.GridArea
 import com.multiapp.ui.fileSelected
 import com.multiapp.ui.anz
 
@@ -109,6 +115,7 @@ fun AppsScreen(nav: Nav) {
     var detail by remember { mutableStateOf<AppItem?>(null) }
     var busy by remember { mutableStateOf(false) }
     var pickDir by remember { mutableStateOf(false) }
+    var viewSheet by remember { mutableStateOf(false) }
 
     val list = (apps ?: emptyList())
         .filter { it.system == system }
@@ -166,6 +173,7 @@ fun AppsScreen(nav: Nav) {
                 Box {
                     IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                     DropdownMenu(more, { more = false }) {
+                        com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { more = false; viewSheet = true }
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Folder, null) }, text = { Text("Zielordner wählen …") },
                             onClick = { more = false; pickDir = true })
                         if (Store.prefs.apkDir.isNotEmpty()) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Download, null) },
@@ -191,32 +199,34 @@ fun AppsScreen(nav: Nav) {
             if (apps == null || busy) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             Text("${anz(list.size, "App")} · Tippen für Details, lange drücken zum Auswählen", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-            LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-                items(list, key = { it.pkg }) { a ->
-                    val on = a.pkg in selected
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .combinedClickable(
-                                onClick = { if (selected.isNotEmpty()) { selected = if (on) selected - a.pkg else selected + a.pkg } else { detail = a } },
-                                onLongClick = { selected = if (on) selected - a.pkg else selected + a.pkg },
-                            )
-                            .fileSelected(on)
-                            .padding(horizontal = if (on && com.multiapp.ui.listCards()) 8.dp else 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppIcon(a.pkg, 44)
-                        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                            Text(a.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${a.version} · ${fmtSize(a.size)}" + if (a.parts > 1) " · ${a.parts} Teile" else "",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                        }
-                        if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(on)
+            fun tap(a: AppItem) { if (selected.isNotEmpty()) selected = if (a.pkg in selected) selected - a.pkg else selected + a.pkg else detail = a }
+            fun hold(a: AppItem) { selected = if (a.pkg in selected) selected - a.pkg else selected + a.pkg }
+            when (Store.prefs.views.apps) {
+                1 -> PinchGrid(GridArea.APPS) {
+                    LazyVerticalGrid(GridCells.Fixed(gridCols(GridArea.APPS)), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 96.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(list.size, key = { list[it].pkg }) { i -> AppCell(list[i], list[i].pkg in selected, selected.isNotEmpty(), { tap(list[i]) }, { hold(list[i]) }) }
+                    }
+                }
+                2 -> LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 96.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(list.size, key = { list[it].pkg }) { i -> AppTile(list[i], list[i].pkg in selected, selected.isNotEmpty(), { tap(list[i]) }, { hold(list[i]) }) }
+                }
+                else -> PinchRows(RowArea.APPS, Modifier.fillMaxSize()) {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                        items(list, key = { it.pkg }) { a -> AppRow(a, a.pkg in selected, selected.isNotEmpty(), { tap(a) }, { hold(a) }) }
                     }
                 }
             }
         }
     }
 
+    if (viewSheet) ViewSheet({ viewSheet = false }) {
+        val v = Store.prefs.views
+        Label("Apps zeigen als")
+        ChoiceRow(listOf("Liste", "Symbole", "Kacheln"), v.apps) { setViews { copy(apps = it) } }
+        when (v.apps) { 0 -> RowSizeRow(RowArea.APPS); 1 -> GridNumberRow(GridArea.APPS) }
+    }
     if (pickDir) FolderPicker(ApkOps.ownDir()?.takeIf { it.isDirectory } ?: com.multiapp.data.FileOps.root, "Hier sichern", onCancel = { pickDir = false }) { d ->
         pickDir = false
         Store.prefs = Store.prefs.copy(apkDir = d.absolutePath); Store.save()
@@ -263,12 +273,66 @@ fun AppsScreen(nav: Nav) {
     }
 }
 
+/** List: icon, name, version and size. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppRow(a: AppItem, on: Boolean, selecting: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
+    val row = rowLook(RowArea.APPS)
+    Row(
+        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong).fileSelected(on)
+            .padding(horizontal = if (on && com.multiapp.ui.listCards()) 8.dp else 16.dp, vertical = row.pad(8)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(a.pkg, row.icon(44).value.toInt())
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(a.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = row.title)
+            if (!row.compact) Text("${a.version} · ${fmtSize(a.size)}" + if (a.parts > 1) " · ${a.parts} Teile" else "",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        if (row.compact) RowEnd(fmtSize(a.size))
+        if (selecting) com.multiapp.ui.SelCircle(on, Modifier.padding(start = 8.dp))
+    }
+}
+
+/** Symbole: the icon with name and size below; the version comes with a tap. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppCell(a: AppItem, on: Boolean, selecting: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
+    Box(Modifier.fillMaxWidth().clip(rs(14)).then(if (on) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
+        .combinedClickable(onClick = onClick, onLongClick = onLong)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            AppIcon(a.pkg, 54)
+            Text(a.label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
+                minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(fmtSize(a.size), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        if (selecting) com.multiapp.ui.SelCircle(on, Modifier.align(Alignment.TopEnd).padding(4.dp), 22.dp)
+    }
+}
+
+/** Kacheln: 2 per row, icon left, name and size beside it. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppTile(a: AppItem, on: Boolean, selecting: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
+    Surface(shape = rs(16), color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = Modifier.fillMaxWidth().clip(rs(16)).combinedClickable(onClick = onClick, onLongClick = onLong)) {
+        Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(a.pkg, 40)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(a.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(fmtSize(a.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            if (selecting) com.multiapp.ui.SelCircle(on, Modifier.padding(start = 4.dp), 22.dp)
+        }
+    }
+}
+
 @Composable
 private fun AppIcon(pkg: String, size: Int) {
     val ctx = LocalContext.current
     val bmp by produceState(iconCache[pkg], pkg) {
         if (!iconCache.containsKey(pkg)) {
-            value = withContext(Dispatchers.IO) { runCatching { ApkOps.icon(ctx, pkg)?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull() }
+            value = withContext(Dispatchers.IO) { runCatching { ApkOps.icon(ctx, pkg)?.toBitmap(144, 144)?.asImageBitmap() }.getOrNull() }
             iconCache[pkg] = value
         }
     }

@@ -1021,6 +1021,7 @@ fun GallerySettingsContent() {
         GridNumberRow(com.multiapp.data.GridArea.ALBUMS) { n -> pickAlbumCols(n) }
         TextButton(onClick = { albumLook = true }) { Text("Aussehen der Alben …") }
         GridNumberRow(com.multiapp.data.GridArea.PHOTOS)
+        GridNumberRow(com.multiapp.data.GridArea.PICKER)
         Text("Auch in der Galerie über ⋮ › „Ansicht …“ und mit zwei Fingern.", style = MaterialTheme.typography.bodySmall)
         PrefSwitch("Ganze Fotos", "Nichts wird zum Quadrat abgeschnitten: breite Fotos bleiben breit, hohe bleiben hoch", Store.prefs.galWhole) { setPrefs(Store.prefs.copy(galWhole = it)) }
         Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { Store.prefs = Store.prefs.copy(galVideoRow = !Store.prefs.galVideoRow); Store.save() }
@@ -1120,9 +1121,18 @@ private fun VideoRow(vids: List<Media>, onOpen: (Int) -> Unit) {
         Text("Videos", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         Text("${vids.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    val big = shelfBig(com.multiapp.data.ShelfArea.GALLERY)
+    val w = shelfWidth(com.multiapp.data.ShelfArea.GALLERY, 168)
+    // the newest over the whole width; a tap plays it, as on every video
+    if (big) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clickable { onOpen(0) }, contentAlignment = Alignment.Center) {
+        Thumb(vids[0], 1024, Modifier.fillMaxWidth().aspectRatio(16f / 9f), corner = 16)
+        Icon(Icons.Rounded.PlayArrow, "Abspielen", Modifier.size(56.dp).background(Color.Black.copy(alpha = .5f), CircleShape).padding(10.dp), tint = Color.White)
+    }
+    val first = if (big) 1 else 0
     androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(vids.size.coerceAtMost(60), key = { vids[it].id }) { i ->
-            Thumb(vids[i], 384, Modifier.width(168.dp).height(96.dp).clickable { onOpen(i) }, corner = 12)
+        items((vids.size - first).coerceIn(0, 60), key = { vids[it + first].id }) { n ->
+            val i = n + first
+            Thumb(vids[i], 384, Modifier.width(w).aspectRatio(1.75f).clickable { onOpen(i) }, corner = 12)
         }
     }
 }

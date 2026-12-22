@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.toggleable
@@ -196,6 +197,7 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
     var lastList by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(F_MYDAY) }
     if (filter != F_HABITS) lastList = filter
     var openId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
+    var viewSheet by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var newList by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
@@ -396,6 +398,7 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
                 }
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(menu, { menu = false }) {
+                    com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { menu = false; viewSheet = true }
                     if (!habits) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, text = { Text("Aus Text importieren") }, onClick = { menu = false; importText = "" })
                     if (!habits) DropdownMenuItem(text = { Text("Sortieren …") }, leadingIcon = { Icon(Icons.Rounded.SwapVert, null) }, onClick = { menu = false; sortMenu = true })
                     if (!habits) DropdownMenuItem(text = { Text("Eigene Ansicht …") }, leadingIcon = { Icon(Icons.Rounded.FilterList, null) }, onClick = { menu = false; newView = true })
@@ -565,7 +568,8 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
             }
             }
             if (habits) HabitsPane(Modifier.weight(1f)) { habitEdit = it }
-            else LazyColumn(Modifier.weight(1f).reorderViewport(taskOrder), state = taskListState, contentPadding = PaddingValues(bottom = 96.dp)) {
+            else PinchRows(com.multiapp.data.RowArea.TASKS, Modifier.weight(1f), on = !arrangeTasks) {
+            LazyColumn(Modifier.fillMaxSize().reorderViewport(taskOrder), state = taskListState, contentPadding = PaddingValues(bottom = 96.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(filter.removePrefix(VIEW), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
@@ -612,9 +616,16 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
                     if (showDone) items(done, key = { it.id }) { t -> TaskRow(t, filter, t.id in picked, picked.isNotEmpty(), { toggle(t) }, Modifier.listMove(this)) { if (picked.isNotEmpty()) toggle(t) else openId = t.id } }
                 }
             }
+            }
         }
     }
 
+    if (viewSheet) {
+        if (habits) ViewSheet({ viewSheet = false }, "Auch mit zwei Fingern: zusammen für zwei pro Reihe, auseinander für eine.") {
+            Label("Gewohnheiten pro Reihe")
+            ChoiceRow(listOf("1", "2"), if (Store.prefs.views.habitsTwo) 1 else 0) { n -> setViews { copy(habitsTwo = n == 1) } }
+        } else RowSheet(com.multiapp.data.RowArea.TASKS) { viewSheet = false }
+    }
     if (adding) QuickAddTask(filter) { adding = false }
     if (pickDate) com.multiapp.ui.DatePick(pickedTasks.firstOrNull()?.dueDate, { pickDate = false }) { d ->
         pickDate = false; updAll { it.copy(due = d.toEpochDay()) }
@@ -793,8 +804,9 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
             }
         },
     ) {
+    val look = rowLook(com.multiapp.data.RowArea.TASKS)
     ThingSurface(
-        selected,
+        selected, min = look.min(56),
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else if (listCards()) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.background,
         modifier = Modifier.combinedClickable(onClick = onOpen, onLongClick = onLong)
             // TalkBack reads the row as one ("Milch kaufen, nicht erledigt, fällig morgen") and offers the actions
@@ -811,13 +823,13 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
             },
     ) {
         Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            PrioCheck(shownDone, t.prio) { toggle() }
-            Column(Modifier.weight(1f).padding(vertical = 10.dp, horizontal = 0.dp).padding(end = 8.dp)) {
+            PrioCheck(shownDone, t.prio, look.icon(24).coerceIn(20.dp, 30.dp)) { toggle() }
+            Column(Modifier.weight(1f).padding(vertical = look.pad(10), horizontal = 0.dp).padding(end = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Wichtig: a small yellow star before the title, also while selecting (picked 9A; no star button on the row, 14A)
                     if (t.important) Icon(Icons.Rounded.Star, "Wichtig", Modifier.padding(end = 4.dp).size(17.dp), tint = Color(0xFFF6C344))
                     val lineColor = MaterialTheme.colorScheme.outline
-                    Text(t.plainTitle, textDecoration = if (t.done && strike >= .999f) TextDecoration.LineThrough else null,
+                    Text(t.plainTitle, style = look.title, maxLines = if (look.compact) 1 else Int.MAX_VALUE, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textDecoration = if (t.done && strike >= .999f) TextDecoration.LineThrough else null,
                         color = if (shownDone) MaterialTheme.colorScheme.outline else Color.Unspecified,
                         modifier = Modifier.drawWithContent {
                             drawContent()
@@ -835,17 +847,20 @@ private fun TaskRow(t: Task, filter: String, selected: Boolean, selecting: Boole
                     com.multiapp.data.Sync.lastBy(t.list, t.id)?.let { (who, at) -> add("von $who · ${agoShort(at)}") }
                 }
                 // @tags as small chips under the title (features 10C)
-                if (t.tags.isNotEmpty()) Row(Modifier.padding(top = 2.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (t.tags.isNotEmpty() && !look.compact) Row(Modifier.padding(top = 2.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     t.tags.take(4).forEach { tg -> TagPill(tg) }
                 }
-                if (parts.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                if (parts.isNotEmpty() && !look.compact) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (t.steps.isNotEmpty()) Icon(Icons.Rounded.AccountTree, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                         color = if (t.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 3.dp))
                 }
             }
-            if (selecting) com.multiapp.ui.SelCircle(selected, Modifier.padding(12.dp))
+            // Kompakt: only when it is due, at the end of the line
+            if (look.compact) t.dueDate?.let { Text(relDay(it), Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false,
+                color = if (t.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (selecting) com.multiapp.ui.SelCircle(selected, Modifier.padding(if (look.compact) 6.dp else 12.dp))
         }
     }
     }

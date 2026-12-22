@@ -466,6 +466,7 @@ fun WidgetLookSection() {
 fun ListAndNotifLook() {
     val l = Store.look
     GridSizeRow()
+    AllRowsSize()
     Label("Listen-Stil")
     ChoiceRow(listOf("Flach", "Karten"), l.listStyle) { setLook(Store.look.copy(listStyle = it)) }
     Text(if (l.listStyle == 0) "Zeilen über die ganze Breite mit dünnen Linien dazwischen" else "Aufgaben, Termine, Wecker und Gewohnheiten als Karten mit Abstand",

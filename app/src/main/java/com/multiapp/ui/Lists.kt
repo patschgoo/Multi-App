@@ -1,5 +1,6 @@
 package com.multiapp.ui
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,10 +54,10 @@ fun thingColor(selected: Boolean): Color = when {
  * Flat rows get a thin line underneath, inset like the text.
  */
 @Composable
-fun ThingSurface(selected: Boolean, modifier: Modifier = Modifier, color: Color = thingColor(selected), content: @Composable () -> Unit) {
+fun ThingSurface(selected: Boolean, modifier: Modifier = Modifier, color: Color = thingColor(selected), min: Dp = 56.dp, content: @Composable () -> Unit) {
     val shape = thingShape()
     Column {
-        Surface(shape = shape, color = color, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).then(modifier)) { content() }
+        Surface(shape = shape, color = color, modifier = Modifier.fillMaxWidth().heightIn(min = min).clip(shape).then(modifier)) { content() }
         if (!listCards()) HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .7f))
     }
 }

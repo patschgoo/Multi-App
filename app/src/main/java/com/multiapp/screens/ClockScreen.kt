@@ -2,6 +2,10 @@
 
 package com.multiapp.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.foundation.layout.wrapContentWidth
 import com.multiapp.ui.listMove
 import android.app.NotificationManager
@@ -177,6 +181,11 @@ fun ClockScreen(nav: Nav) {
     LaunchedEffect(Unit) { Clock.load(ctx) }
     // Opens on the first tab, or on the one used last when "Letzten Tab merken" is on
     var tab by remember { mutableIntStateOf(com.multiapp.data.Store.prefs.let { if (it.lastTabs) it.clockTab else 0 }) }
+    var viewSheet by remember { mutableStateOf(false) }
+    if (viewSheet) ViewSheet({ viewSheet = false }, "Auch mit zwei Fingern: zusammen für zwei pro Reihe, auseinander für eine.") {
+        Label("Orte pro Reihe")
+        ChoiceRow(listOf("1", "2"), if (com.multiapp.data.Store.prefs.views.worldTwo) 1 else 0) { n -> setViews { copy(worldTwo = n == 1) } }
+    }
     LaunchedEffect(tab) { val p = com.multiapp.data.Store.prefs; if (p.lastTabs && p.clockTab != tab) setPrefs(p.copy(clockTab = tab)) }
     var newAlarm by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<Alarm?>(null) }
@@ -260,6 +269,7 @@ fun ClockScreen(nav: Nav) {
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                     DropdownMenu(menu, { menu = false }) {
+                        if (tab == 1) com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { menu = false; viewSheet = true }
                         DropdownMenuItem({ Text("Wecker exportieren") }, leadingIcon = { Icon(Icons.Rounded.Upload, null) }, onClick = {
                             menu = false; export.launch("Multi-App-Wecker-${LocalDate.now()}.json")
                         })
@@ -728,6 +738,27 @@ private fun WorldTab(color: Color, onAdd: () -> Unit = {}, onEvent: (com.multiap
     var details by remember { mutableStateOf<Place?>(null) }
     details?.let { p -> PlaceDetails(p, color) { details = null } }
     if (asEvent) PlannerEventSheet(now, home, onDismiss = { asEvent = false }) { d -> asEvent = false; onEvent(d) }
+    val two = com.multiapp.data.Store.prefs.views.worldTwo
+    @Composable
+    fun PlaceMenu(i: Int) {
+        val p = Clock.places.getOrNull(i) ?: return
+        DropdownMenu(menuFor == i, { menuFor = null }) {
+            if (i > 0) DropdownMenuItem({ Text("Nach oben") }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null) }, onClick = {
+                menuFor = null; val x = Clock.places.removeAt(i); Clock.places.add(i - 1, x); Clock.save(ctx)
+            })
+            if (i < Clock.places.size - 1) DropdownMenuItem({ Text("Nach unten") }, leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null) }, onClick = {
+                menuFor = null; val x = Clock.places.removeAt(i); Clock.places.add(i + 1, x); Clock.save(ctx)
+            })
+            DropdownMenuItem({ Text("Als Heimatzeit") }, leadingIcon = { Icon(Icons.Rounded.Home, null) }, onClick = {
+                menuFor = null; Clock.homeZone = p.zone; Clock.save(ctx); toast(ctx, "Heimatzeit: ${p.name}")
+            })
+            DropdownMenuItem({ Text("Entfernen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = {
+                menuFor = null; val gone = Clock.places.removeAt(i); Clock.save(ctx)
+                com.multiapp.ui.Undo.show("${gone.name} entfernt") { Clock.places.add(i.coerceAtMost(Clock.places.size), gone); Clock.save(ctx) }
+            })
+        }
+    }
+    PinchBox(Modifier.fillMaxSize(), onStep = { d -> stepTwo(two, d)?.let { n -> setViews { copy(worldTwo = n) }; perRow(if (n) 2 else 1) } }) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
@@ -750,30 +781,31 @@ private fun WorldTab(color: Color, onAdd: () -> Unit = {}, onEvent: (com.multiap
         if (home != null || Clock.places.isNotEmpty()) item(key = "planner") {
             TimePlanner(now, shift, color, onShift = { shift = it }, onEvent = { asEvent = true })
         }
-        if (home != null) item { PlaceRow(Place("Zuhause", home), now, color, Icons.Rounded.Home, planning = shift != 0, onTap = { details = Place("Zuhause", home) }) {} }
+        if (two) {
+            // „Zuhause“ first, then the places in their order (-1 = Zuhause: no menu)
+            val cells = (if (home != null) listOf(-1 to Place("Zuhause", home)) else emptyList()) + Clock.places.mapIndexed { i, p -> i to p }
+            items(cells.chunked(2), key = { "2:" + it.first().first }) { pair ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { (i, p) ->
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            PlaceTile(p, now, color, i < 0, Modifier.fillMaxWidth().fillMaxHeight(), onTap = { details = p }) { if (i >= 0) menuFor = i }
+                            if (i >= 0) PlaceMenu(i)
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        } else if (home != null) item { PlaceRow(Place("Zuhause", home), now, color, Icons.Rounded.Home, planning = shift != 0, onTap = { details = Place("Zuhause", home) }) {} }
         if (Clock.places.isEmpty()) item {
             EmptyState(Icons.Rounded.Language, color, "Keine Orte", "Füge Städte hinzu und sieh ihre Uhrzeit – ganz ohne Internet.", action = "+ Ort", onAction = onAdd)
         }
-        itemsIndexed(Clock.places, key = { i, p -> "$i-${p.zone}-${p.name}" }) { i, p ->
+        if (!two) itemsIndexed(Clock.places, key = { i, p -> "$i-${p.zone}-${p.name}" }) { i, p ->
             Box {
                 PlaceRow(p, now, color, null, planning = shift != 0, onTap = { details = p }) { menuFor = i }
-                DropdownMenu(menuFor == i, { menuFor = null }) {
-                    if (i > 0) DropdownMenuItem({ Text("Nach oben") }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null) }, onClick = {
-                        menuFor = null; val x = Clock.places.removeAt(i); Clock.places.add(i - 1, x); Clock.save(ctx)
-                    })
-                    if (i < Clock.places.size - 1) DropdownMenuItem({ Text("Nach unten") }, leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null) }, onClick = {
-                        menuFor = null; val x = Clock.places.removeAt(i); Clock.places.add(i + 1, x); Clock.save(ctx)
-                    })
-                    DropdownMenuItem({ Text("Als Heimatzeit") }, leadingIcon = { Icon(Icons.Rounded.Home, null) }, onClick = {
-                        menuFor = null; Clock.homeZone = p.zone; Clock.save(ctx); toast(ctx, "Heimatzeit: ${p.name}")
-                    })
-                    DropdownMenuItem({ Text("Entfernen") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = {
-                        menuFor = null; val gone = Clock.places.removeAt(i); Clock.save(ctx)
-                        com.multiapp.ui.Undo.show("${gone.name} entfernt") { Clock.places.add(i.coerceAtMost(Clock.places.size), gone); Clock.save(ctx) }
-                    })
-                }
+                PlaceMenu(i)
             }
         }
+    }
     }
 }
 
@@ -857,6 +889,31 @@ private fun PlaceRow(p: Place, now: Long, color: Color, icon: androidx.compose.u
             if (night) Icon(Icons.Rounded.NightsStay, "Nacht", Modifier.padding(end = 8.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             if (Clock.analog) AnalogClock(t.toLocalTime(), color, Modifier.size(52.dp), small = true)
             else Text(t.toLocalTime().toString().take(5), fontSize = 32.sp, fontWeight = FontWeight.Light)
+        }
+    }
+}
+
+/** 2 per row: light with a sun by day, dark with a moon at night, the same in the light and the dark style. */
+@Composable
+private fun PlaceTile(p: Place, now: Long, color: Color, home: Boolean, modifier: Modifier, onTap: () -> Unit, onMenu: () -> Unit) {
+    val z = runCatching { ZoneId.of(p.zone) }.getOrDefault(ZoneId.systemDefault())
+    val t = Instant.ofEpochMilli(now).atZone(z)
+    val hereDate = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
+    val day = when (t.toLocalDate().compareTo(hereDate)) { 0 -> "Heute"; in 1..Int.MAX_VALUE -> "Morgen"; else -> "Gestern" }
+    val night = isNight(t.toLocalTime())
+    val ink = if (night) Color(0xFFE6E9FF) else Color(0xFF14213D)
+    Surface(shape = rs(18), color = if (night) Color(0xFF1D2745) else Color(0xFFCFE2FF), contentColor = ink,
+        modifier = modifier.clip(rs(18)).combinedClickable(onLongClick = onMenu, onClick = onTap)) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (home) Icon(Icons.Rounded.Home, null, Modifier.padding(end = 6.dp).size(18.dp))
+                Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(if (night) Icons.Rounded.NightsStay else Icons.Rounded.WbSunny, if (night) "Nacht" else "Tag", Modifier.padding(start = 6.dp).size(18.dp),
+                    tint = if (night) Color(0xFFB8C4FF) else Color(0xFFB26A00))
+            }
+            if (Clock.analog) AnalogClock(t.toLocalTime(), color, Modifier.padding(vertical = 6.dp).size(72.dp), small = true)
+            else Text(t.toLocalTime().toString().take(5), Modifier.padding(vertical = 4.dp), fontSize = 34.sp, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false)
+            Text("$day, ${Cities.offsetText(p.zone, Instant.ofEpochMilli(now))}", style = MaterialTheme.typography.bodySmall, maxLines = 2)
         }
     }
 }
@@ -1287,6 +1344,9 @@ fun ClockSettingsContent() {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ChoiceRow("Wecker-Ansicht", listOf(1 to "Wochentage", 0 to "Karten", 2 to "Kompakt", 3 to "2 pro Reihe"), com.multiapp.data.Store.prefs.alarmView) {
             com.multiapp.data.Store.prefs = com.multiapp.data.Store.prefs.copy(alarmView = it); com.multiapp.data.Store.save()
+        }
+        ChoiceRow("Orte der Weltuhr", listOf(0 to "1 pro Reihe", 1 to "2 pro Reihe, hell und dunkel"), if (com.multiapp.data.Store.prefs.views.worldTwo) 1 else 0) { n ->
+            setViews { copy(worldTwo = n == 1) }
         }
         ChoiceRow("Zwei-Wochen-Streifen", listOf(0 to "Aus", 1 to "Bei Schichten und Rhythmen"), if (com.multiapp.data.Store.prefs.alarmStrip) 1 else 0) {
             com.multiapp.data.Store.prefs = com.multiapp.data.Store.prefs.copy(alarmStrip = it == 1); com.multiapp.data.Store.save()

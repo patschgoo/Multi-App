@@ -470,12 +470,13 @@ fun NotesScreen(nav: Nav) {
                     // picked look 8A: the same word as the + button
                     action = if (folder == ARCH) null else "+ Notiz", onAction = { create(false) })
             }
-            PinchGrid(com.multiapp.data.GridArea.NOTES, Modifier.weight(1f), on = Store.look.notesView == 0) {
+            PinchRows(com.multiapp.data.RowArea.NOTES, Modifier.weight(1f), on = Store.look.notesView == 1) {
+            PinchGrid(com.multiapp.data.GridArea.NOTES, Modifier.fillMaxSize(), on = Store.look.notesView == 0) {
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(if (Store.look.notesView == 0) gridCols(com.multiapp.data.GridArea.NOTES) else 1),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalItemSpacing = 10.dp,
+                verticalItemSpacing = if (Store.look.notesView == 1) rowLook(com.multiapp.data.RowArea.NOTES).pad(10) else 10.dp,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(list, key = { it.id }) { n ->
@@ -490,14 +491,16 @@ fun NotesScreen(nav: Nav) {
                 }
             }
             }
+            }
         }
     }
 
-    if (viewSheet) ViewSheet({ viewSheet = false }, "Zwei Finger zusammen oder auseinander ändern die Zahl der Kacheln auch direkt.") {
+    if (viewSheet) ViewSheet({ viewSheet = false }, "Zwei Finger zusammen oder auseinander ändern die Zahl der Kacheln und die Höhe der Zeilen auch direkt.") {
         Label("Notizen zeigen als")
         // the stored numbers stay: 0 Kacheln, 1 Liste, 2 Groß
         ChoiceRow(listOf("Kacheln", "Liste", "Groß"), Store.look.notesView) { setLook(Store.look.copy(notesView = it)) }
         if (Store.look.notesView == 0) GridNumberRow(com.multiapp.data.GridArea.NOTES)
+        if (Store.look.notesView == 1) RowSizeRow(com.multiapp.data.RowArea.NOTES)
     }
 
     unlockFor?.let { n ->
@@ -586,6 +589,7 @@ private fun Modifier.noteActions(n: Note): Modifier {
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun NoteRow(n: Note, selected: Boolean, selecting: Boolean, onLong: () -> Unit, onClick: () -> Unit) {
+    val row = rowLook(com.multiapp.data.RowArea.NOTES)
     val look = Store.look
     val strip = if (n.color > 0 && look.noteColors) NoteColors[n.color] else MaterialTheme.colorScheme.outlineVariant
     val preview = when {
@@ -595,16 +599,16 @@ private fun NoteRow(n: Note, selected: Boolean, selecting: Boolean, onLong: () -
     }
     Surface(shape = rs(14), color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
         modifier = Modifier.fillMaxWidth().clip(rs(14)).combinedClickable(onClick = onClick, onLongClick = onLong).noteActions(n)) {
-        Row(Modifier.height(IntrinsicSize.Min).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(IntrinsicSize.Min).padding(horizontal = 10.dp, vertical = row.pad(10)), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(5.dp).fillMaxHeight().clip(rs(3)).background(strip))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(n.displayTitle, Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(n.displayTitle, Modifier.weight(1f), style = row.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (n.pinned) Icon(Icons.Rounded.PushPin, "Angeheftet", Modifier.size(16.dp))
                     if (n.locked) Icon(Icons.Rounded.Lock, "Gesperrt", Modifier.size(16.dp))
                 }
-                if (preview.isNotBlank()) Text(preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = when (look.notePreview) { 0 -> 1; 1 -> 3; else -> Int.MAX_VALUE }, overflow = TextOverflow.Ellipsis)
+                if (preview.isNotBlank() && !row.compact) Text(preview, style = if (row.big) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = when (look.notePreview) { 0 -> if (row.big) 3 else 1; 1 -> if (row.big) 6 else 3; else -> Int.MAX_VALUE }, overflow = TextOverflow.Ellipsis)
             }
             Text(relDay(millisToDate(n.modified)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 8.dp))
