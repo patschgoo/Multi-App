@@ -160,6 +160,8 @@ data class Prefs(
     val toolSubs: Boolean = false,
     /** Einstellungen overview colours (look 5): 0 like the areas (start-tile colours, own ones too), 1 one neutral colour for all */
     val setColors: Int = 0,
+    /** Einstellungen starts with the few everyday settings („Einfach“, long run 6A); off = all groups */
+    val setSimple: Boolean = false,
     /** zuletzt benutztes Werkzeug je Werkzeug-Seite ("PDF" -> Titel) */
     val toolLast: Map<String, String> = emptyMap(),
     /** Dateien › Groß as blocks by kind instead of size bars */
@@ -268,7 +270,7 @@ data class Prefs(
         .put("catBackStart", catBackStart).put("catSort", catSort).put("catDesc", catDesc).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("calcMem", calcMem).put("showSensitive", showSensitive).put("secureShots", secureShots)
         .put("scan", scan.toJson())
         .put("catAsFiles", JSONArray(catAsFiles.toList())).put("galVideoRow", galVideoRow)
-        .put("alarmView", alarmView).put("alarmStrip", alarmStrip).put("viewerStyle", viewerStyle).put("toolList", toolList).put("toolSubs", toolSubs).put("setColors", setColors)
+        .put("alarmView", alarmView).put("alarmStrip", alarmStrip).put("viewerStyle", viewerStyle).put("toolList", toolList).put("toolSubs", toolSubs).put("setColors", setColors).put("setSimple", setSimple)
         .put("toolLast", JSONObject().also { o -> toolLast.forEach { (k, v) -> o.put(k, v) } }).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
         .put("shotApps", shotApps).put("shotIcon", shotIcon).put("shotSeen", shotSeen).put("shotRead", shotRead).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
         .put("filesParts", JSONArray(filesParts)).put("filesTiles", JSONArray(filesTiles)).put("filesHidden", JSONArray(filesHidden.toList()))
@@ -367,6 +369,7 @@ data class Prefs(
                 toolList = o.optInt("toolList", d.toolList).coerceIn(0, 3),
                 toolSubs = o.optBoolean("toolSubs", d.toolSubs),
                 setColors = o.optInt("setColors", d.setColors).coerceIn(0, 1),
+                setSimple = o.optBoolean("setSimple", d.setSimple),
                 toolLast = o.optJSONObject("toolLast")?.let { a -> a.keys().asSequence().associateWith { a.optString(it) } } ?: d.toolLast,
                 largeBlocks = o.optBoolean("largeBlocks", d.largeBlocks),
                 trashGrid = o.optBoolean("trashGrid", d.trashGrid),

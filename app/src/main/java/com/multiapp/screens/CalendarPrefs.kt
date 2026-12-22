@@ -256,8 +256,7 @@ fun CalendarPrefs() {
             }
         }
     }
-    PrefChoice("Erinnerung bei ganztägigen Terminen", null, listOf("Keine") + allDayReminderChoices.map { reminderLabel(it, true) },
-        allDayReminderChoices.indexOf(p.allDayRem) + 1) { i -> setPrefs(p.copy(allDayRem = if (i == 0) -1 else allDayReminderChoices[i - 1])) }
+    AllDayRemPref()
     val durs = listOf(15, 30, 45, 60, 90, 120)
     PrefChoice("Dauer", null, durs.map { if (it < 60) "$it Min." else if (it % 60 == 0) "${it / 60} Std." else "${it / 60},5 Std." },
         durs.indexOf(p.evDuration).coerceAtLeast(0)) { setPrefs(p.copy(evDuration = durs[it])) }
@@ -274,6 +273,14 @@ fun CalendarPrefs() {
         awayChanged(ctx)
         periodEdit = null
     } }
+}
+
+/** When all-day events remind; also on the „Einfach“ page of Erinnerungen. */
+@Composable
+internal fun AllDayRemPref() {
+    val p = Store.prefs
+    PrefChoice("Erinnerung bei ganztägigen Terminen", null, listOf("Keine") + allDayReminderChoices.map { reminderLabel(it, true) },
+        allDayReminderChoices.indexOf(p.allDayRem) + 1) { i -> setPrefs(p.copy(allDayRem = if (i == 0) -1 else allDayReminderChoices[i - 1])) }
 }
 
 @Composable

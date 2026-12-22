@@ -92,6 +92,10 @@ import com.multiapp.ui.tileBack
 import com.multiapp.ui.tileShape
 import com.multiapp.ui.tint
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.automirrored.rounded.Undo
 
 /**
  * One group of settings: an entry on the overview with its current state, and its own page.
@@ -103,6 +107,8 @@ private class SetGroup(
     val key: String, val title: String, val icon: ImageVector, private val own: Color, val help: String,
     val terms: List<String>, val summary: @Composable () -> String, val content: @Composable () -> Unit,
     val mod: com.multiapp.ui.Mod? = null, val jumps: List<Pair<String, String>> = emptyList(),
+    /** a page of „Einfach“: the group with everything, linked at its end */
+    val full: String? = null,
 ) {
     /** Colour on the overview: Aussehen › „Farben in Einstellungen“ „Wie die Bereiche“ (also own tile colours) or „Einheitlich“. */
     val color: Color get() = when {
@@ -205,23 +211,76 @@ private val groups: List<SetGroup> = listOf(
         SettingsTerms.of("about"),
         summary = { "Version ${Updater.currentName(LocalContext.current)}" },
         content = {
-            Section("Hilfe und Einrichtung") {
-                Text("Alle Funktionen erklärt, mit Suche. Oder die Fragen vom ersten Start noch einmal durchgehen.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { Help.open() }, modifier = Modifier.weight(1f)) { Text("Hilfe") }
-                    OutlinedButton(onClick = { Setup.show = true }, modifier = Modifier.weight(1f)) { Text("Einrichtung") }
-                }
-            }
+            HelpAndSetup()
             Section("Dein Jahr") { YearReviewEntry() }
             Section("Fehlerberichte") { CrashReportsSection() }
             Section("Über") {
                 UpdateSection()
-                Text("Kalender, Aufgaben, Notizen, Dateien, Archive, Rechner und App-Sicherung in einer App. Deine Daten bleiben auf dem Gerät. Ins Internet geht die App nur mit den Online-Funktionen, die du selbst einschaltest.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp))
+                AboutText()
             }
             Section(INSTALL_GUIDE) { InstallGuide() }
         }),
+)
+
+/** Help and the first questions again. */
+@Composable
+private fun HelpAndSetup() {
+    Section("Hilfe und Einrichtung") {
+        Text("Alle Funktionen erklärt, mit Suche. Oder die Fragen vom ersten Start noch einmal durchgehen.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = { Help.open() }, modifier = Modifier.weight(1f)) { Text("Hilfe") }
+            OutlinedButton(onClick = { Setup.show = true }, modifier = Modifier.weight(1f)) { Text("Einrichtung") }
+        }
+    }
+}
+
+@Composable
+private fun AboutText() {
+    Text("Kalender, Aufgaben, Notizen, Dateien, Archive, Rechner und App-Sicherung in einer App. Deine Daten bleiben auf dem Gerät. Ins Internet geht die App nur mit den Online-Funktionen, die du selbst einschaltest.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 12.dp))
+}
+
+/** „Einfach“ (long run 6A): the few everyday settings, about 25. Each page links to its group with everything. */
+private val simple: List<SetGroup> = listOf(
+    SetGroup("s:look", "Aussehen", Icons.Rounded.Palette, Color(0xFF6B5B95), "einstellungen", emptyList(),
+        summary = { settingsSummary("look") }, full = "look",
+        content = { Section("Aussehen") { LookSection(extras = false); TextSizePref() }; Section("Designs") { DesignsSection() } }),
+    SetGroup("s:start", "Startseite", Icons.Rounded.Home, Color(0xFF4A6491), "start", emptyList(),
+        summary = { settingsSummary("start") }, full = "start",
+        content = {
+            Section("Heute-Karte") {
+                val s = Store.settings
+                ChoiceRow(listOf("Ausführlich", "Kompakt", "Aus"), if (!s.showCard) 2 else Store.look.cardStyle) {
+                    Store.settings = s.copy(showCard = it != 2)
+                    if (it != 2) Store.look = Store.look.copy(cardStyle = it)
+                    Store.save()
+                }
+            }
+            Section("Kacheln") { TilesPickList() }
+        }),
+    SetGroup("s:remind", "Erinnerungen", Icons.Rounded.Notifications, Color(0xFF2E7D5B), "aufgaben", emptyList(),
+        summary = {
+            com.multiapp.data.TaskMore.ensure(LocalContext.current)
+            "Plane deinen Tag ${onOff(Store.prefs.planNotif)} · Schlummern " + com.multiapp.data.TaskMore.snooze.firstOrNull()?.let { com.multiapp.data.TaskMore.label(it) }.orEmpty()
+        }, full = "tasks",
+        content = {
+            Section("Am Morgen") { PlanPref() }
+            Section("Schlummern") { SnoozePrefs() }
+            Section("Termine") { AllDayRemPref() }
+        }),
+    SetGroup("s:lock", "Sperre", Icons.Rounded.Lock, Color(0xFFA04A4A), "einstellungen", emptyList(),
+        summary = { settingsSummary("lock") }, full = "lock",
+        content = { Section("Sperre") { LockSection() }; Section("Berechtigungen") { PermissionsContent() } }),
+    SetGroup("s:backup", "Sicherung", Icons.Rounded.Backup, Color(0xFF4F7A73), "sicherung", emptyList(),
+        summary = { settingsSummary("backup") }, full = "backup",
+        content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() } }),
+    SetGroup("s:update", "Updates", Icons.Rounded.SystemUpdate, Color(0xFF6E6A62), "einstellungen", emptyList(),
+        summary = { if (Updater.auto) "Automatisch, ${Updater.everyLabel(Updater.every)}" else "Von Hand" }, full = "about",
+        content = { Section("Automatisch") { AutoUpdatePref() }; Section("Version") { UpdateSection() } }),
+    SetGroup("s:about", "Hilfe und Über", Icons.AutoMirrored.Rounded.Help, Color(0xFF5A7A4E), "start", emptyList(),
+        summary = { settingsSummary("about") }, full = "about",
+        content = { HelpAndSetup(); Section("Über") { AboutText() } }),
 )
 
 /** Heading of the guide card; also searchable. */
@@ -257,7 +316,9 @@ fun SettingsScreen(nav: Nav) {
     androidx.compose.runtime.LaunchedEffect(nav.pending) {
         nav.takeFor(com.multiapp.ui.Mod.EINSTELLUNGEN)?.takeIf { it.startsWith("set:") }?.let { SettingsNav.page = it.removePrefix("set:") }
     }
-    val page = groups.firstOrNull { it.key == SettingsNav.page }
+    val page = (groups + simple).firstOrNull { it.key == SettingsNav.page }
+    // 0 Einfach, 1 Alles, 2 Geändert (long run 6A, 6B); the first two are kept
+    var changed by rememberSaveable { mutableStateOf(false) }
     // A page opened straight from another area (Kalender › Kalender-Einstellungen, a help link): back returns there
     val direct = remember { if (nav.from != null) SettingsNav.page else null }
     if (page != null) {
@@ -281,15 +342,37 @@ fun SettingsScreen(nav: Nav) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalSectionSpots provides (if (page.jumps.isNotEmpty()) spots else null)) {
                         page.content()
                     }
+                    page.full?.let { k ->
+                        OutlinedButton(onClick = { SettingsNav.page = k }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                            Text("Alle Einstellungen: " + (groups.firstOrNull { it.key == k }?.title ?: ""), textAlign = TextAlign.Center)
+                        }
+                    }
                     Spacer(Modifier.height(24.dp))
                 }
             }
         }
         return
     }
+    val gs = if (Store.prefs.setSimple) simple else groups
+    val ctx = LocalContext.current
+    val mine = changedSettings(ctx)
+    val views: @Composable (Modifier) -> Unit = { m ->
+        ChoiceRow(listOf("Einfach", "Alles", if (mine.isEmpty()) "Geändert" else "Geändert · ${mine.size}"),
+            if (changed) 2 else if (Store.prefs.setSimple) 0 else 1, m) {
+            changed = it == 2
+            if (it != 2) setPrefs(Store.prefs.copy(setSimple = it == 0))
+        }
+    }
+    if (changed && q.isBlank()) {
+        BackHandler { changed = false }
+        Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) { PartStyleMenu(com.multiapp.data.TilePart.SETTINGS) } }) { pad ->
+            ChangedList(mine, q, { q = it }, views, Modifier.padding(pad))
+        }
+        return
+    }
     val arr = com.multiapp.data.TileStyle.current.settings
     if (arr != com.multiapp.data.SettingsArrangement.TODAY) {
-        Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) { PartStyleMenu(com.multiapp.data.TilePart.SETTINGS) } }) { pad -> TiledOverview(arr, q, { q = it }, Modifier.padding(pad)) }
+        Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) { PartStyleMenu(com.multiapp.data.TilePart.SETTINGS) } }) { pad -> TiledOverview(arr, gs, q, { q = it }, views, Modifier.padding(pad)) }
         return
     }
     Scaffold(topBar = { ModuleTopBar("Einstellungen", nav) { PartStyleMenu(com.multiapp.data.TilePart.SETTINGS) } }) { pad ->
@@ -309,8 +392,9 @@ fun SettingsScreen(nav: Nav) {
                 items(hits) { (term, g) -> GroupRow(g, term, g.title) }
                 items(help) { h -> HelpHitRow(h) }
             } else {
+                item { views(Modifier.padding(horizontal = 16.dp)) }
                 item { QuickSwitches() }
-                items(groups, key = { it.key }) { g -> GroupRow(g, g.title, g.summary()) }
+                items(gs, key = { it.key }) { g -> GroupRow(g, g.title, g.summary()) }
             }
         }
     }
@@ -385,7 +469,8 @@ private fun HelpHitRow(h: HelpHit) {
  * B: a light list of slim tiles; C: 3 per row, big symbols with names only).
  */
 @Composable
-private fun TiledOverview(arr: com.multiapp.data.SettingsArrangement, q: String, setQ: (String) -> Unit, modifier: Modifier) {
+private fun TiledOverview(arr: com.multiapp.data.SettingsArrangement, groups: List<SetGroup>, q: String, setQ: (String) -> Unit,
+    views: @Composable (Modifier) -> Unit, modifier: Modifier) {
     val st = com.multiapp.ui.tileStyleHere()
     val gap = st.gap
     val side = 8.dp
@@ -404,6 +489,7 @@ private fun TiledOverview(arr: com.multiapp.data.SettingsArrangement, q: String,
                 items(help) { h -> HelpHitRow(h) }
             }
         } else {
+            views(Modifier.padding(horizontal = side))
             QuickChips(Modifier.padding(horizontal = side, vertical = 2.dp))
             Spacer(Modifier.height(6.dp))
             when (arr) {
@@ -416,7 +502,7 @@ private fun TiledOverview(arr: com.multiapp.data.SettingsArrangement, q: String,
                 else -> androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                     val c = arr == com.multiapp.data.SettingsArrangement.C
                     val cols = if (c) 3 else 2
-                    val main = if (c) groups else groups.filter { it.key != "about" }
+                    val main = if (c) groups else groups.filter { !it.key.endsWith("about") }
                     val rows = main.chunked(cols)
                     val slim = 46.dp
                     // rows share the screen; on small screens they keep a minimum height and the page scrolls
@@ -435,7 +521,7 @@ private fun TiledOverview(arr: com.multiapp.data.SettingsArrangement, q: String,
                                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
-                        if (!c) groups.firstOrNull { it.key == "about" }?.let { g ->
+                        if (!c) groups.firstOrNull { it.key.endsWith("about") }?.let { g ->
                             SlimTile(g, stacked = false, Modifier.height(slim))
                         }
                         Spacer(Modifier.height(16.dp))
@@ -557,6 +643,44 @@ private fun GroupRow(g: SetGroup, title: String, sub: String) {
             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * „Geändert“ (long run 6B): every setting that isn't as after a fresh install, with its value and the standard.
+ * A tap opens its group, ↶ sets only this one back.
+ */
+@Composable
+private fun ChangedList(mine: List<ChangedSetting>, q: String, setQ: (String) -> Unit, views: @Composable (Modifier) -> Unit, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { com.multiapp.ui.SearchBox(q, setQ, "Einstellungen durchsuchen") }
+        item { views(Modifier.padding(horizontal = 16.dp)) }
+        if (mine.isEmpty()) item {
+            com.multiapp.ui.EmptyState(Icons.Rounded.SettingsBackupRestore, MaterialTheme.colorScheme.primary, "Alles ist auf Standard",
+                "Was du änderst, steht dann hier und lässt sich einzeln zurücksetzen.", size = com.multiapp.ui.EmptySize.SEARCH)
+        }
+        items(mine, key = { it.group + "|" + it.title }) { c ->
+            val g = groups.first { it.key == c.group }
+            Row(Modifier.fillMaxWidth().clickable { SettingsNav.page = g.key }.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                IconTile(g.icon, g.color, 40.dp)
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(c.title, style = MaterialTheme.typography.bodyLarge)
+                    Text("${c.now} · Standard: ${c.def}", style = MaterialTheme.typography.bodySmall, color = muted)
+                }
+                IconButton(onClick = {
+                    val back = c.reset
+                    back()
+                    com.multiapp.ui.toast(ctx, "„${c.title}“ ist wieder auf Standard: ${c.def}")
+                }) { Icon(Icons.AutoMirrored.Rounded.Undo, "${c.title} zurücksetzen", tint = MaterialTheme.colorScheme.primary) }
+            }
+        }
+        if (mine.isNotEmpty()) item {
+            Text("↶ setzt nur diese eine zurück. Eigene Farben, Reihenfolgen und Listen stehen hier nicht.", Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodySmall, color = muted)
+        }
     }
 }
 

@@ -104,14 +104,13 @@ fun PrefValue(title: String, value: String, sub: String? = null, onClick: () -> 
     }
 }
 
+/** The morning notification „Plane deinen Tag“ and its time; also on the „Einfach“ page of Erinnerungen. */
 @Composable
-fun TasksPrefs() {
+internal fun PlanPref() {
     val ctx = LocalContext.current
     val p = Store.prefs
     var pickTime by remember { mutableStateOf(false) }
     val askNotif = com.multiapp.ui.rememberNotificationAsk()
-    PrefChoice("Datum im Titel erkennen", "„Zahnarzt morgen 9 Uhr !“ → Datum, Erinnerung, Wichtig; „#Liste“ wählt die Liste",
-        listOf("Aus", "Automatisch", "Nur vorschlagen"), p.dateParse) { setPrefs(p.copy(dateParse = it)) }
     PrefSwitch("Morgens „Plane deinen Tag“", "Benachrichtigung mit Aufgaben von gestern, überfälligen und heute fälligen", p.planNotif, def = com.multiapp.data.Prefs().planNotif) {
         setPrefs(p.copy(planNotif = it)); Reminders.schedulePlan(ctx)
         if (it) askNotif()
@@ -120,6 +119,15 @@ fun TasksPrefs() {
     if (pickTime) TimePick(LocalTime.of(p.planTime / 60, p.planTime % 60), { pickTime = false }) { t ->
         setPrefs(Store.prefs.copy(planTime = t.hour * 60 + t.minute)); Reminders.schedulePlan(ctx)
     }
+}
+
+@Composable
+fun TasksPrefs() {
+    val ctx = LocalContext.current
+    val p = Store.prefs
+    PrefChoice("Datum im Titel erkennen", "„Zahnarzt morgen 9 Uhr !“ → Datum, Erinnerung, Wichtig; „#Liste“ wählt die Liste",
+        listOf("Aus", "Automatisch", "Nur vorschlagen"), p.dateParse) { setPrefs(p.copy(dateParse = it)) }
+    PlanPref()
     PrefChoice("Gewohnheiten in Aufgaben", "Als zweiter Reiter oben oder als Chip bei den Listen. Eine eigene Kachel gibt es unter Einstellungen › Startseite.",
         listOf("Reiter oben", "Chip"), if (p.habitTabs) 0 else 1, def = 0) { setPrefs(p.copy(habitTabs = it == 0)) }
     PrefSwitch("Erledigte Aufgaben nach 90 Tagen löschen", "Sie kommen zuerst in den Papierkorb der Aufgaben und lassen sich dort noch ${anz(Store.TASK_TRASH_DAYS, "Tag")} zurückholen", p.purgeDone, def = com.multiapp.data.Prefs().purgeDone) {

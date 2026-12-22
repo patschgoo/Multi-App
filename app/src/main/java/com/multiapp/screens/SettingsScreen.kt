@@ -346,7 +346,7 @@ internal fun QuickTilesSection() {
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun LookSection() {
+fun LookSection(extras: Boolean = true) {
     val s = Store.settings
     fun set(n: com.multiapp.data.Settings) { Store.settings = n; Store.save() }
     var picker by remember { mutableStateOf(false) }
@@ -392,6 +392,7 @@ fun LookSection() {
         picker = false
         set(Store.settings.copy(accent = com.multiapp.ui.Accents.size, customAccent = c))
     }
+    if (!extras) return
     LookExtras()
     ListAndNotifLook()
     // look 5 (A+B, default A): colours of the groups on the Einstellungen overview

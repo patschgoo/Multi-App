@@ -152,6 +152,13 @@ fun LookExtras() {
             }
         }
     }
+    TextSizePref()
+}
+
+/** Text size of the app; also on the „Einfach“ page of Aussehen. */
+@Composable
+internal fun TextSizePref() {
+    val l = Store.look
     LookSlider("Textgröße", l.textScale, .8f..1.4f, "${(l.textScale * 100).toInt()} %", steps = 11) { setLook(Store.look.copy(textScale = (it * 20).toInt() / 20f)) }
 }
 
