@@ -76,6 +76,7 @@ import com.multiapp.data.Expenses
 import com.multiapp.data.FileOps
 import com.multiapp.data.Money
 import com.multiapp.data.Receipt
+import com.multiapp.data.Tr
 import com.multiapp.data.scan.Ocr
 import com.multiapp.ui.AddFabMenu
 import com.multiapp.ui.AddKind
@@ -275,7 +276,7 @@ private fun ExpenseRow(e: Expense, onClick: () -> Unit) {
 
 @Composable
 private fun ExpenseDialog(e0: Expense, onDismiss: () -> Unit, onDelete: (() -> Unit)?, onSave: (Expense) -> Unit) {
-    var amount by remember(e0) { mutableStateOf(if (e0.cents == 0L) "" else Money.format(java.math.BigDecimal(e0.cents).movePointLeft(2))) }
+    var amount by remember(e0) { mutableStateOf(if (e0.cents == 0L) "" else Tr.num(Money.format(java.math.BigDecimal(e0.cents).movePointLeft(2)))) }
     var cur by remember(e0) { mutableStateOf(e0.cur) }
     var shop by remember(e0) { mutableStateOf(e0.shop) }
     var cat by remember(e0) { mutableStateOf(e0.cat) }
@@ -285,7 +286,7 @@ private fun ExpenseDialog(e0: Expense, onDismiss: () -> Unit, onDelete: (() -> U
     var note by remember(e0) { mutableStateOf(e0.note) }
     var datePick by remember { mutableStateOf(false) }
     var ownCat by remember { mutableStateOf<String?>(null) }
-    val cents = Money.parse(amount)?.takeIf { it > 0 && it < 10_000_000 }?.let { Math.round(it * 100) }
+    val cents = Money.parse(amount, Tr.en)?.takeIf { it > 0 && it < 10_000_000 }?.let { Math.round(it * 100) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (e0.id != 0L) "Ausgabe" else if (e0.read) "Vom Beleg gelesen" else "Neue Ausgabe") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (e0.read && e0.id == 0L) Text("Bitte kurz prüfen, ob alles stimmt.", style = MaterialTheme.typography.bodySmall)

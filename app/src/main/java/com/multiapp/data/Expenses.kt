@@ -39,7 +39,7 @@ object Expenses {
         o.optJSONArray("e")?.let { a ->
             for (i in 0 until a.length()) runCatching {
                 val x = a.getJSONObject(i)
-                list += Expense(x.getLong("id"), x.getLong("c"), x.optString("cur", "EUR"), x.optString("s"), x.optString("k", Receipt.OTHER), x.getLong("d"), x.optString("n"), x.optBoolean("r"))
+                list += Expense(x.getLong("id"), x.getLong("c"), x.optString("cur", "EUR"), x.optString("s"), Tr.load(x.optString("k", Receipt.OTHER)), x.getLong("d"), x.optString("n"), x.optBoolean("r"))
             }
         }
         o.optJSONArray("cats")?.let { a -> for (i in 0 until a.length()) ownCats += a.getString(i) }
@@ -48,7 +48,7 @@ object Expenses {
     fun reload(ctx: Context) { list.clear(); ownCats.clear(); loaded = false; load(ctx) }
 
     private fun save(ctx: Context) {
-        val o = JSONObject().put("e", JSONArray(list.map { JSONObject().put("id", it.id).put("c", it.cents).put("cur", it.cur).put("s", it.shop).put("k", it.cat).put("d", it.day)
+        val o = JSONObject().put("e", JSONArray(list.map { JSONObject().put("id", it.id).put("c", it.cents).put("cur", it.cur).put("s", it.shop).put("k", Tr.store(it.cat)).put("d", it.day)
             .put("n", it.note).apply { if (it.read) put("r", true) } })).put("cats", JSONArray(ownCats.toList()))
         SideFiles.write(File(ctx.filesDir, FILE), o.toString())
     }
@@ -78,7 +78,7 @@ object Expenses {
     fun from(i: Receipt.Info): Expense = Expense(0, i.total, i.currency ?: currency(), i.shop, catOf(i.shop) ?: i.category, (i.date ?: LocalDate.now()).toEpochDay(), read = true)
 
     private val signs = mapOf("EUR" to "€", "USD" to "$", "GBP" to "£", "PLN" to "zł", "CZK" to "Kč", "TRY" to "₺")
-    fun money(cents: Long, cur: String): String = Money.format(BigDecimal(cents).movePointLeft(2)) + " " + (signs[cur] ?: cur)
+    fun money(cents: Long, cur: String): String = Tr.num(Money.format(BigDecimal(cents).movePointLeft(2))) + " " + (signs[cur] ?: cur)
 
     fun csv(l: List<Expense>): String = buildString {
         fun q(s: String) = if (s.any { it == ';' || it == '"' || it == '\n' }) "\"" + s.replace("\"", "\"\"") + "\"" else s.let { if (it.firstOrNull() in setOf('=', '+', '@')) "'$it" else it }

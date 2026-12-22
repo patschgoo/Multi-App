@@ -54,6 +54,8 @@ import com.multiapp.ui.Nav
 import com.multiapp.ui.SwitcherSheet
 
 class MainActivity : androidx.fragment.app.FragmentActivity() {
+    override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(base); com.multiapp.data.Tr.dress(this) }
+
     private val nav = Nav()
 
     /** True once the UI is set up (data.json read); intents that come earlier wait in [early]. */
@@ -72,6 +74,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if (themeSee) setTheme(R.style.Theme_MultiApp_SeeThrough)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // the phone got another language while the app was still in memory: its texts are built only once, so start anew
+        if (com.multiapp.data.Tr.stale(this) && com.multiapp.data.Updater.working(applicationContext) == null) { com.multiapp.screens.restartApp(this); return }
         // offline crash reports (Einstellungen › Hilfe und Über › Fehlerberichte); nothing is sent
         com.multiapp.data.CrashLog.install(this)
         // one picture cache for the app, emptied when Android needs memory (picked 8C)
@@ -122,6 +126,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 runCatching { com.multiapp.data.Speaker.syncSelectRead(ctx) }
                 // the widget list's examples: once per app version and look (speed 1C)
                 runCatching { com.multiapp.data.Widgets.publishPreviews(ctx) }
+                if (com.multiapp.data.Tr.changed(ctx)) runCatching { com.multiapp.data.Widgets.requestUpdate(ctx) }
                 if (fresh) {
                     runCatching { com.multiapp.data.Reminders.rescheduleAll(ctx) }
                     runCatching { com.multiapp.data.Reminders.checkMissed(ctx) }

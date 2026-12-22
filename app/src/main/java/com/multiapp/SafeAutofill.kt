@@ -167,6 +167,8 @@ class SafeAutofillService : AutofillService() {
  * is open (re-check 6A), and closes the Tresor again if it was opened only for this. Used by Autofill and by passkeys.
  */
 abstract class SafeConfirmActivity : FragmentActivity() {
+    override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(base); com.multiapp.data.Tr.dress(this) }
+
     private var wasOpen = false
     /** 0 = unlock, others = the next steps of the window */
     protected var phase by mutableStateOf(0)

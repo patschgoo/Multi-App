@@ -265,8 +265,8 @@ object PkPass {
     fun open(f: File): Pass = ZipFile(f).use { z ->
         fun bytes(n: String) = z.getEntry(n)?.let { e -> z.getInputStream(e).use { it.readBytes() } }
         val json = org.json.JSONObject(String(bytes("pass.json") ?: error("Kein Wallet-Ticket"), Charsets.UTF_8).removePrefix("\uFEFF"))
-        // translations: German first, then English
-        val lang = listOf("de", java.util.Locale.getDefault().language, "en", "Base").distinct()
+        // translations: the app's language first, then English
+        val lang = listOf(if (com.multiapp.data.Tr.en) "en" else "de", java.util.Locale.getDefault().language, "en", "Base").distinct()
         val strings = HashMap<String, String>()
         lang.reversed().forEach { l ->
             bytes("$l.lproj/pass.strings")?.let { raw ->

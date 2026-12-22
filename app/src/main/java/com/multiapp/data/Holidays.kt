@@ -456,7 +456,7 @@ object Holidays {
             val a = JSONArray(f.readText())
             (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
                 val names = o.optJSONArray("name")
-                val name = names?.let { n -> (0 until n.length()).map { n.getJSONObject(it) }.let { l -> (l.firstOrNull { it.optString("language") == "DE" } ?: l.firstOrNull())?.optString("text") } } ?: "Ferien"
+                val name = names?.let { n -> (0 until n.length()).map { n.getJSONObject(it) }.let { l -> (l.firstOrNull { it.optString("language") == (if (Tr.en) "EN" else "DE") } ?: l.firstOrNull())?.optString("text") } } ?: "Ferien"
                 Triple(LocalDate.parse(o.getString("startDate")), LocalDate.parse(o.getString("endDate")), name)
             }
         }.getOrDefault(emptyList())
@@ -473,7 +473,7 @@ object Holidays {
             if (p.schoolHol && p.holCountry.isNotEmpty()) {
                 val sub = if (p.holRegion.isNotEmpty()) "&subdivisionCode=${p.holRegion}" else ""
                 jobs += "school-${p.holCountry}-${p.holRegion}-$y.json" to
-                    "https://openholidaysapi.org/SchoolHolidays?countryIsoCode=${p.holCountry}&languageIsoCode=DE&validFrom=$y-01-01&validTo=$y-12-31$sub"
+                    "https://openholidaysapi.org/SchoolHolidays?countryIsoCode=${p.holCountry}&languageIsoCode=${if (Tr.en) "EN" else "DE"}&validFrom=$y-01-01&validTo=$y-12-31$sub"
             }
         }
         val todo = jobs.filter { (name, _) -> !File(cacheDir(), name).exists() && synchronized(loading) { loading.add(name) } }

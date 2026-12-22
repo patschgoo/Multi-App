@@ -71,7 +71,7 @@ private fun lastText(ms: Long): String {
     if (ms <= 0) return "noch nie"
     val t = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
     val d = t.toLocalDate()
-    val day = when (d) { LocalDate.now() -> "heute"; LocalDate.now().minusDays(1) -> "gestern"; else -> "%02d.%02d.".format(d.dayOfMonth, d.monthValue) }
+    val day = when (d) { LocalDate.now() -> "heute"; LocalDate.now().minusDays(1) -> "gestern"; else -> d.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.")) }
     return "zuletzt $day %02d:%02d".format(t.hour, t.minute)
 }
 

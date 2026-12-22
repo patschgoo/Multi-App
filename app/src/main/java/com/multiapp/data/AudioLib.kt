@@ -114,7 +114,7 @@ object AudioLib {
             folderKind = strMap("folderKind"), covers = strMap("covers"),
             showTones = o.optBoolean("showTones"), bookMode = o.optInt("bookMode"), longMin = o.optInt("longMin", 20),
             speed = o.optDouble("speed", 1.0).toFloat(), bookSpeed = o.optDouble("bookSpeed", 1.0).toFloat(), eq = o.optInt("eq", -1),
-            storage = o.optString("storage", "Alle"), type = o.optString("type", "Alle"), tab = o.optInt("tab"), asFiles = o.optBoolean("asFiles"),
+            storage = Tr.load(o.optString("storage", "Alle")), type = Tr.load(o.optString("type", "Alle")), tab = o.optInt("tab"), asFiles = o.optBoolean("asFiles"),
             favHeart = o.optBoolean("favHeart"),
             eqBands = o.optJSONArray("eqBands")?.let { a -> (0 until a.length()).map { a.optInt(it) } } ?: emptyList(),
             bass = o.optInt("bass").coerceIn(0, 1000), loud = o.optInt("loud").coerceIn(0, 1000),
@@ -136,7 +136,7 @@ object AudioLib {
         o.put("folderKind", JSONObject(u.folderKind)); o.put("covers", JSONObject(u.covers))
         o.put("showTones", u.showTones); o.put("bookMode", u.bookMode); o.put("longMin", u.longMin)
         o.put("speed", u.speed.toDouble()); o.put("bookSpeed", u.bookSpeed.toDouble()); o.put("eq", u.eq)
-        o.put("storage", u.storage); o.put("type", u.type); o.put("tab", u.tab); o.put("asFiles", u.asFiles); o.put("favHeart", u.favHeart)
+        o.put("storage", Tr.store(u.storage)); o.put("type", Tr.store(u.type)); o.put("tab", u.tab); o.put("asFiles", u.asFiles); o.put("favHeart", u.favHeart)
         o.put("eqBands", JSONArray(u.eqBands)); o.put("bass", u.bass); o.put("loud", u.loud)
         o.put("marks", JSONObject().apply {
             u.marks.forEach { (k, l) -> put(k, JSONArray().apply { l.forEach { m -> put(JSONObject().put("pos", m.pos).put("note", m.note).put("at", m.at)) } }) }

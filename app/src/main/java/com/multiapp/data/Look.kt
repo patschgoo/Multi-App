@@ -89,7 +89,7 @@ data class Look(
     val keyStyle: Int = 0,
     val keyVibrate: Boolean = false,
     val keySound: Boolean = false,
-    val decimalPoint: Boolean = false,
+    val decimalPoint: Boolean = Tr.en,
     /** 0 auto, else fixed number of decimals */
     val decimals: Int = 0,
     // Feel

@@ -285,7 +285,7 @@ fun SlideStrip(titles: List<String>, cur: Int, bg: androidx.compose.ui.graphics.
         ) {
             items(titles.size) { i ->
                 val sel = i == cur
-                val t = titles[i].replace(Regex("^Folie \\d+:?\\s*"), "")
+                val t = titles[i].replace(Regex("^(?:Folie|Slide) \\d+:?\\s*"), "")
                 Column(
                     Modifier.width(104.dp).height(60.dp)
                         .border(if (sel) 2.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else fg.copy(alpha = .25f), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))

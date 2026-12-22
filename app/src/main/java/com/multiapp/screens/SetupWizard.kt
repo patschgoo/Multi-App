@@ -76,6 +76,10 @@ fun SetupWizard(onDone: () -> Unit) {
     var finished by remember { mutableStateOf(false) }
     val all = listOf(
         Step(Icons.Rounded.Restore, "Willkommen bei Multi-App", "Aufgaben, Notizen, Kalender, Uhr, Dateien, Galerie, Musik, Tresor und mehr in einer App. Alles lässt sich später in den Einstellungen ändern.", quick = true) {
+            Text("Sprache der App · App language", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(8.dp))
+            LanguageSection(hints = false)
+            Spacer(Modifier.height(16.dp))
             Text("Wie möchtest du starten?", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))
             ModeCard("Schnell (5 Schritte)", "Aussehen, Kalender, Sperre, Startseite. Der Rest bleibt auf den Standardwerten.", quick) { quick = true }

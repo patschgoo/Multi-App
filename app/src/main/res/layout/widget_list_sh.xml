@@ -5,13 +5,13 @@
     android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_bg">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-            android:textColor="@color/w_accent" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:text="Aufgaben" />
+            android:textColor="@color/w_accent" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:text="@string/t_aufgaben" />
         <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/add" android:layout_width="36dp" android:layout_height="36dp" android:gravity="center"
             android:background="@drawable/widget_chip" android:textColor="@color/w_fg" android:textSize="20sp" android:text="+"
-            android:contentDescription="Neu" />
+            android:contentDescription="@string/t_neu" />
     </LinearLayout>
     <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:divider="@null" android:dividerHeight="0dp" android:paddingTop="4dp" />
     <TextView android:shadowColor="#E6000000" android:shadowRadius="6" android:shadowDx="0" android:shadowDy="1"  android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:textColor="@color/w_sub" android:textSize="14sp" android:paddingTop="6dp" android:text="Nichts da" android:visibility="gone" />
+        android:textColor="@color/w_sub" android:textSize="14sp" android:paddingTop="6dp" android:text="@string/t_nichts_da" android:visibility="gone" />
 </LinearLayout>

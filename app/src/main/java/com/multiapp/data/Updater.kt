@@ -141,7 +141,7 @@ object Updater {
      * What an automatic install would interrupt right now, or null when nothing runs. Installing ends the app,
      * so it waits for copying, packing, a backup, music, reading aloud, a ringing alarm, a timer or the open app.
      */
-    fun busy(ctx: Context): String? {
+    fun working(ctx: Context): String? {
         if (CopyJob.running) return "Kopieren läuft noch"
         if (ArchiveJob.running) return "Packen läuft noch"
         if (CloudBackup.running.isNotEmpty()) return "Sicherung läuft noch"
@@ -155,6 +155,12 @@ object Updater {
         if (com.multiapp.data.net.ShareService.ftpOn || com.multiapp.data.net.ShareService.webOn) return "PC-Zugriff ist an"
         Clock.load(ctx)
         if (Clock.timers.any { it.running }) return "Ein Timer läuft"
+        return null
+    }
+
+    /** Like [working], and also while the app is open. */
+    fun busy(ctx: Context): String? {
+        working(ctx)?.let { return it }
         val inFront = runCatching {
             android.app.ActivityManager.RunningAppProcessInfo().also { android.app.ActivityManager.getMyMemoryState(it) }.importance <=
                 android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND

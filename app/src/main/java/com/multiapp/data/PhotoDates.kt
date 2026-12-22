@@ -60,11 +60,16 @@ object PhotoDates {
     fun show(ms: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         java.time.Instant.ofEpochMilli(ms).atZone(zone).format(DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm"))
 
-    /** Typed day „12.05.2024“ (also 12.5.24) and optional time „18:31“; null when it isn't a real date. */
+    /** Typed day „12.05.2024“ (also 12.5.24, and 2024-05-12 as in English) and optional time „18:31“; null when it isn't a real date. */
     fun parseTyped(date: String, time: String): Pair<LocalDate, LocalTime?>? {
-        val d = Regex("""^\s*(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})\s*$""").find(date) ?: return null
-        val y = d.groupValues[3].toInt().let { if (it < 100) 2000 + it else it }
-        val day = runCatching { LocalDate.of(y, d.groupValues[2].toInt(), d.groupValues[1].toInt()) }.getOrNull() ?: return null
+        val iso = Regex("""^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$""").find(date)?.groupValues
+        val d = Regex("""^\s*(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})\s*$""").find(date)?.groupValues
+        val (y, m, dd) = when {
+            iso != null -> Triple(iso[1].toInt(), iso[2].toInt(), iso[3].toInt())
+            d != null -> Triple(d[3].toInt().let { if (it < 100) 2000 + it else it }, d[2].toInt(), d[1].toInt())
+            else -> return null
+        }
+        val day = runCatching { LocalDate.of(y, m, dd) }.getOrNull() ?: return null
         if (time.isBlank()) return day to null
         val t = Regex("""^\s*(\d{1,2})[:.](\d{2})\s*$""").find(time) ?: return null
         val lt = runCatching { LocalTime.of(t.groupValues[1].toInt(), t.groupValues[2].toInt()) }.getOrNull() ?: return null

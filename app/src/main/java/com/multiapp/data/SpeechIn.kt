@@ -21,7 +21,7 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Speaking to the app: German speech recognition on the phone.
+ * Speaking to the app: speech recognition on the phone in the language of the app.
  *
  * Android 12+: the on-device recogniser ([SpeechRecognizer.createOnDeviceSpeechRecognizer]) when it exists.
  * Otherwise the phone's normal recogniser with [RecognizerIntent.EXTRA_PREFER_OFFLINE]; when „Nur auf dem Gerät“
@@ -29,9 +29,9 @@ import java.io.FileOutputStream
  * All calls on the main thread.
  */
 object SpeechIn {
-    const val LANG = "de-DE"
+    val LANG: String get() = Tr.speech.toLanguageTag()
 
-    /** Result of the last check whether German is installed for on-device recognition (Android 13+); null = not known. */
+    /** Result of the last check whether the language is installed for on-device recognition (Android 13+); null = not known. */
     @Volatile var germanInstalled: Boolean? = null
         private set
 
@@ -65,7 +65,7 @@ object SpeechIn {
     }
 
     /**
-     * Android 13+: asks the on-device recogniser whether German is installed. [done] runs on the main thread with
+     * Android 13+: asks the on-device recogniser whether the language is installed. [done] runs on the main thread with
      * true/false, or null when it can't be told (older Android, no on-device recogniser).
      */
     fun checkGerman(ctx: Context, done: (Boolean?) -> Unit) {
@@ -83,7 +83,7 @@ object SpeechIn {
             r.checkRecognitionSupport(intent(ctx, partial = false, punct = false), ContextCompat.getMainExecutor(ctx),
                 object : android.speech.RecognitionSupportCallback {
                     override fun onSupportResult(s: android.speech.RecognitionSupport) {
-                        answer(s.installedOnDeviceLanguages.any { it.lowercase().startsWith("de") })
+                        answer(s.installedOnDeviceLanguages.any { it.lowercase().startsWith(Tr.speech.language) })
                     }
                     override fun onError(error: Int) { answer(null) }
                 })

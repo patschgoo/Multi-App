@@ -262,7 +262,7 @@ object HabitMath {
 
     /** 2 → „2“, 1.5 → „1,5“ */
     fun num(v: Double): String = if (v == Math.floor(v) && kotlin.math.abs(v) < 1e9) v.toLong().toString()
-        else java.math.BigDecimal(v).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().replace('.', ',')
+        else Tr.num(java.math.BigDecimal(v).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().replace('.', ','))
 
     /** Sets the amount of [d]; done when it reaches the goal. */
     fun setAmount(h: Habit, d: LocalDate, v: Double): Habit {

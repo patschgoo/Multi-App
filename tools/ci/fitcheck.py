@@ -59,10 +59,11 @@ def literals(s):
 
 
 def languages():
-    """German as written in the code, and every translation (assets/lang/<code>.json: German text -> text)."""
-    r = {"de": {}}
-    for p in sorted(glob.glob(f"{ROOT}/assets/lang/*.json")):
-        r[os.path.basename(p)[:-5]] = json.load(open(p, encoding="utf-8"))
+    """German as written in the code, and every translation (tools/lang/<code>.json: German text -> text)."""
+    r = {"de": lambda name: {}}
+    for p in sorted(glob.glob(f"{ROOT}/../../../tools/lang/*.json")):
+        w = json.load(open(p, encoding="utf-8"))
+        r[os.path.basename(p)[:-5]] = lambda name, w=w: {**w["all"], **w["files"].get(os.path.basename(name), {}), **{k: k for k in w["keep"].get(os.path.basename(name), [])}}
     return r
 
 
@@ -76,7 +77,8 @@ def main():
         if not p.endswith("ui/FitRows.kt"):
             for m in re.finditer(r"\b(?:Primary|Secondary|Scrollable)?TabRow\(|\bSegmentedButton\(", t):
                 bad.append(f"{name}:{line(m.start())}: use FitTabs, FitSegments or ScrollTabs (ui/FitRows.kt)")
-        for lang, words in langs.items():
+        for lang, of in langs.items():
+            words = of(name)
             tr = lambda s: words.get(s, s)
             for m in re.finditer(r"\b(ChoiceRow|FitTabs|FitSegments)\(", t):
                 lm = re.match(r"[^\n]{0,60}?listOf\(([^()]*(?:\([^()]*\)[^()]*)*)\)", t[m.end():])

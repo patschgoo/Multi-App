@@ -41,6 +41,8 @@ import kotlinx.coroutines.withContext
  * editing for another app, and choosing photos (PICK / GET_CONTENT). Everything else opens the Galerie area in the app.
  */
 class GalleryActivity : ComponentActivity() {
+    override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(base); com.multiapp.data.Tr.dress(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)

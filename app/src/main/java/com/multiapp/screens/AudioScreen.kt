@@ -1080,7 +1080,7 @@ fun FullPlayer() {
                 Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     val sleepLabel = when { Music.sleepAt == -1L -> "Titelende"; Music.sleepAt > 0 -> "${((Music.sleepAt - System.currentTimeMillis()) / 60000 + 1).coerceAtLeast(1)} Min."; else -> "Schlaf-Timer" }
                     PlayerExtra(Icons.Rounded.Bedtime, sleepLabel, Music.sleepAt != 0L) { sleepDlg = true }
-                    PlayerExtra(Icons.Rounded.Speed, "%.2f×".format(Music.speed).replace(".", ",").replace(",00×", ",0×"), Music.speed != 1f) { speedDlg = true }
+                    PlayerExtra(Icons.Rounded.Speed, com.multiapp.data.Tr.num("%.2f×".format(Music.speed).replace(".", ",").replace(",00×", ",0×")), Music.speed != 1f) { speedDlg = true }
                     PlayerExtra(Icons.Rounded.Equalizer, "Klang", com.multiapp.data.SoundFx.on) { eqDlg = true }
                     if (!book) PlayerExtra(Icons.Rounded.Subtitles, "Liedtext", lyricsOn) { lyricsOn = !lyricsOn }
                     PlayerExtra(Icons.AutoMirrored.Rounded.QueueMusic, "Warteschlange", false) { queueSheet = true }
@@ -1094,7 +1094,7 @@ fun FullPlayer() {
     }
     if (speedDlg) {
         val speeds = listOf(0.5f, 0.75f, 0.9f, 1f, 1.1f, 1.25f, 1.5f, 1.75f, 2f)
-        ChoiceDialog("Tempo" + if (book) " (Hörbücher)" else "", speeds.map { "%.2f×".format(it).replace(".", ",") }, speeds.indexOf(Music.speed),
+        ChoiceDialog("Tempo" + if (book) " (Hörbücher)" else "", speeds.map { com.multiapp.data.Tr.num("%.2f×".format(it).replace(".", ",")) }, speeds.indexOf(Music.speed),
             onDismiss = { speedDlg = false }) { i -> Music.changeSpeed(speeds[i]); speedDlg = false }
     }
     if (eqDlg) SoundSheet { eqDlg = false }

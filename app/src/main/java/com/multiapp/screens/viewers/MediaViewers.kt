@@ -514,7 +514,7 @@ private fun VideoStage(player: ExoPlayer, uri: () -> Uri, name: () -> String, ch
             // equal parts of the width, so no label is squeezed with large text
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
                 val m = Modifier.weight(1f)
-                VideoTool(Icons.Rounded.Speed, "%.2f×".format(speed).replace(".", ",").replace(",00×", ",0×"), m, "Tempo") { speedSheet = true; onTouch() }
+                VideoTool(Icons.Rounded.Speed, com.multiapp.data.Tr.num("%.2f×".format(speed).replace(".", ",").replace(",00×", ",0×")), m, "Tempo") { speedSheet = true; onTouch() }
                 if (texts.isNotEmpty()) VideoTool(Icons.Rounded.Subtitles, "Untertitel", m) { subSheet = true; onTouch() }
                 if (audios.size > 1) VideoTool(Icons.Rounded.RecordVoiceOver, "Tonspur", m) { audioSheet = true; onTouch() }
                 VideoTool(Icons.Rounded.ScreenRotation, "Drehen", m) { landscape = !landscape; rotate(act, landscape); onTouch() }
@@ -533,7 +533,7 @@ private fun VideoStage(player: ExoPlayer, uri: () -> Uri, name: () -> String, ch
     }
     if (speedSheet) {
         val speeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
-        com.multiapp.ui.ChoiceSheet("Tempo", speeds.map { com.multiapp.ui.Choice(it, "%.2f×".format(it).replace(".", ",")) }, player.playbackParameters.speed,
+        com.multiapp.ui.ChoiceSheet("Tempo", speeds.map { com.multiapp.ui.Choice(it, com.multiapp.data.Tr.num("%.2f×".format(it).replace(".", ","))) }, player.playbackParameters.speed,
             onDismiss = { speedSheet = false }) { player.setPlaybackSpeed(it) }
     }
     if (subSheet) {

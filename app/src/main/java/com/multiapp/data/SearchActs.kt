@@ -150,7 +150,7 @@ object SearchActs {
 
     private fun convert(q: String, rates: Map<String, Double>): Act? {
         val m = convRx.matchEntire(q) ?: return null
-        val raw = Calc.fromPaste(m.groupValues[1]) ?: return null
+        val raw = Calc.fromPaste(m.groupValues[1], Tr.en) ?: return null
         val v = Calc.eval(raw) ?: return null
         val from = m.groupValues[2].trim(); val to = m.groupValues[3].trim()
         for (c in Units.categories) {
@@ -158,13 +158,13 @@ object SearchActs {
             val b = unit(c, to) ?: continue
             if (a === b) return null
             val r = b.fromBase(a.toBase(v))
-            return Act.Result("${Calc.format(v)} ${a.symbol}", number(r) + " ${b.symbol}", true)
+            return Act.Result("${Calc.show(Calc.format(v))} ${a.symbol}", Calc.show(number(r)) + " ${b.symbol}", true)
         }
         fun money(w: String) = (moneyWords[w.lowercase()] ?: w.uppercase()).takeIf { it in rates }
         val a = money(from) ?: return null
         val b = money(to) ?: return null
         if (a == b) return null
-        return Act.Result("${Calc.format(v)} $a", Money.format(v / rates.getValue(a) * rates.getValue(b)).replace(Regex("[\\s\u00A0]*€"), "") + " $b", true)
+        return Act.Result("${Calc.show(Calc.format(v))} $a", Calc.show(Money.format(v / rates.getValue(a) * rates.getValue(b))).replace(Regex("[\\s\u00A0]*€"), "") + " $b", true)
     }
 
     /** Four places that count are enough here: 8,047 km, 0,0003 kg */
@@ -183,13 +183,13 @@ object SearchActs {
         // dates, times and phone numbers are no sums
         if (Regex("\\d{4}-\\d{1,2}(?:-\\d{1,2})?|\\+?\\d{2,}[ /-]\\d[\\d /-]*|\\d{1,2}[:.]\\d{2}(?: ?- ?\\d{1,2}[:.]\\d{2})?|0\\d+.*|\\+\\d.*", IC).matches(s.trim()) &&
             !Regex("\\d{1,3}(?:[-/ ]\\d{1,3})?").matches(s.trim())) return null
-        val e = Calc.fromPaste(s) ?: if (s.any { it.isDigit() } && Regex("(?<![\\p{L}])(plus|minus|mal|geteilt|durch|prozent|wurzel|hoch|times|divided)(?![\\p{L}])", IC).containsMatchIn(s))
+        val e = Calc.fromPaste(s, Tr.en) ?: if (s.any { it.isDigit() } && Regex("(?<![\\p{L}])(plus|minus|mal|geteilt|durch|prozent|wurzel|hoch|times|divided)(?![\\p{L}])", IC).containsMatchIn(s))
             SpokenCalc.toExpression(s) else null
         if (e == null || e.none { it.isDigit() } || !Regex("[+−×÷^√∛!²]|\\d%").containsMatchIn(e.drop(1)) && !e.startsWith("√")) return null
         val v = (Calc.calc(e) as? Calc.Out.Ok)?.v ?: return null
         val percent = '%' in e
         val r = Calc.plain(v, if (percent) 2 else 0)
-        return Act.Result(Calc.show(e), Calc.group(r), false)
+        return Act.Result(Calc.show(e), Calc.show(Calc.group(r)), false)
     }
 
     // ------------------------------------------------------------ Termin, Aufgabe, Notiz

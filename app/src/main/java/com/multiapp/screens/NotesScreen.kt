@@ -1042,7 +1042,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onOpen
             remember(lines, n.sum) { NoteSum.shown(n.sum, lines) }?.let { s ->
                 val open = if (n.checklist && items.any { it.done }) NoteSum.of(items.filter { !it.done }.map { it.title }, always = true) else null
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).background(fg.copy(alpha = .08f), rs(12))
-                    .clickable { com.multiapp.ui.copyText(ctx, com.multiapp.data.Money.format(s.total), "Summe") }.padding(14.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    .clickable { com.multiapp.ui.copyText(ctx, com.multiapp.data.Tr.num(com.multiapp.data.Money.format(s.total)), "Summe") }.padding(14.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Summe", color = fg, fontWeight = FontWeight.Medium)
                         Text(com.multiapp.ui.anz(s.count, "Betrag") + (open?.let { " · offen " + NoteSum.text(it) } ?: ""), color = fg.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)

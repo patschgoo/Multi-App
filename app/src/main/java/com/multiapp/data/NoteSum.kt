@@ -11,6 +11,7 @@ object NoteSum {
 
     // a minus counts only right before the number; „10-12 Uhr“, dates, times, phone numbers and „2 x Milch“ are no amounts
     private val end = Regex("""(?:^|[\s:=(])([-−+]?)\s?(€|EUR|CHF|\$|£)?\s?(\d{1,3}(?:[. ]\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s?(€|EUR|CHF|\$|£|-)?\s*\)?[.;,]?\s*$""")
+    private val endEn = Regex(end.pattern.replace("""\d{1,3}(?:[. ]\d{3})+(?:,\d{1,2})?""", """\d{1,3}(?:[, ]\d{3})+(?:\.\d{1,2})?"""))
     private val sumLine = Regex("""^\W*(summe|gesamt|total|insgesamt)\b""", RegexOption.IGNORE_CASE)
 
     private class Hit(val v: BigDecimal, val cents: Boolean, val cur: String)
@@ -18,13 +19,14 @@ object NoteSum {
     private fun hit(line: String): Hit? {
         val t = line.trimEnd()
         if (t.isBlank() || sumLine.containsMatchIn(t)) return null
-        val m = end.find(t) ?: return null
+        val m = (if (Tr.en) endEn else end).find(t) ?: return null
         val raw = m.groupValues[3]
         val cur = m.groupValues[2].ifEmpty { m.groupValues[4].takeIf { it != "-" }.orEmpty() }
         // „12.5“ could be a date, „0151 23456“ a phone number
         if (cur.isEmpty() && Regex("""^0\d""").containsMatchIn(raw)) return null
         if (cur.isEmpty() && !raw.contains(',') && Regex("""\d[ /:.-]*$""").containsMatchIn(t.substring(0, m.range.first).trimEnd())) return null
-        val v = if (raw.contains(',')) raw.replace(".", "").replace(" ", "").replace(',', '.')
+        val v = if (Tr.en && !Regex("""^\d+,\d{1,2}$""").matches(raw)) raw.replace(",", "").replace(" ", "")
+            else if (raw.contains(',')) raw.replace(".", "").replace(" ", "").replace(',', '.')
             else if (Regex("""^\d+\.\d{1,2}$""").matches(raw)) raw else raw.replace(".", "").replace(" ", "")
         val n = v.toBigDecimalOrNull() ?: return null
         return Hit(if (m.groupValues[1] in setOf("-", "−")) n.negate() else n, Regex("""[.,]\d{2}$""").containsMatchIn(raw), cur)
@@ -50,6 +52,6 @@ object NoteSum {
 
     fun text(s: Sum): String {
         val whole = s.total.stripTrailingZeros().scale() <= 0 && s.euro.isEmpty()
-        return (if (whole) Money.format(s.total).substringBefore(',') else Money.format(s.total)) + if (s.euro.isEmpty()) "" else " " + s.euro
+        return Tr.num(if (whole) Money.format(s.total).substringBefore(',') else Money.format(s.total)) + if (s.euro.isEmpty()) "" else " " + s.euro
     }
 }

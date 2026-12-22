@@ -29,8 +29,9 @@ for cls, key, name in T:
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_{key}_info" />
         </receiver>''')
-p = R / "res/values/strings.xml"; t = p.read_text()
+p = R / "res/values-de/strings.xml"; t = p.read_text()
 t = re.sub(r'    <string name="widget_app_.*\n', "", t).replace("</resources>", "\n".join(strs) + "\n</resources>"); p.write_text(t)
+# English: a new tile needs its line in res/values/strings.xml by hand; the manifest's labels are done by tools/lang/res.py after this
 p = R / "AndroidManifest.xml"; t = p.read_text()
 b, e = "        <!-- APP-TILES-BEGIN (tools/gen_app_tiles.py) -->\n", "        <!-- APP-TILES-END -->\n"
 block = b + "\n".join(rec) + "\n" + e

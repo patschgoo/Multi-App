@@ -47,7 +47,7 @@ object Cities {
         RAW.split(',').map { it.trim() }.filter { it.contains('|') }.mapNotNull { e ->
             val (n, z) = e.split('|').map { it.trim() }
             val zone = when { z in zones -> z; z == "Europe/Kyiv" && "Europe/Kiev" in zones -> "Europe/Kiev"; z == "America/Nuuk" && "America/Godthab" in zones -> "America/Godthab"; else -> null }
-            zone?.let { Place(n, it) }
+            zone?.let { Place(EnglishWords.city(n), it) }
         }.let { l -> ByName.sort(l) { it.name } }
     }
 
