@@ -59,16 +59,7 @@ fun OnlineContent() {
     val ctx = LocalContext.current
     Text("Multi-App funktioniert komplett offline. Diese Funktionen gehen nur ins Internet, wenn du sie einschaltest:",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    OnlineRow("Automatische Updates", "Neue Funktionen und Fehlerbehebungen kommen von selbst. Fragt bei GitHub nach und installiert still.",
-        Updater.auto, true) { Updater.setAuto(ctx, it) }
-    if (Updater.auto) {
-        val hours = listOf(12, 24, 168)
-        ChoiceRow(hours.map { Updater.everyLabel(it) }, hours.indexOf(Updater.every)) { Updater.setAuto(ctx, true, hours = hours[it]) }
-        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Nur im WLAN", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Switch(Updater.wifi, { Updater.setAuto(ctx, true, wifi = it) })
-        }
-    }
+    AutoUpdatePref()
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
     OnlineRow("Währungskurse laden", "Aktuelle Kurse der Europäischen Zentralbank für den Währungsrechner, höchstens alle 6 Stunden.",
         Store.settings.ratesAuto, true) { Store.settings = Store.settings.copy(ratesAuto = it); Store.save() }
@@ -109,4 +100,20 @@ fun OnlineContent() {
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
     Text("Cloud-Sicherung (Google Drive, Dropbox, OneDrive, Nextcloud, eigener Server) richtest du unter Sicherung ein. Sie ist aus, bis du einen Auftrag anlegst.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+}
+
+/** Automatic updates: switch, how often, Wi-Fi only; also on the „Einfach“ page of Updates. */
+@Composable
+internal fun AutoUpdatePref() {
+    val ctx = LocalContext.current
+    OnlineRow("Automatische Updates", "Neue Funktionen und Fehlerbehebungen kommen von selbst. Fragt bei GitHub nach und installiert still.",
+        Updater.auto, true) { Updater.setAuto(ctx, it) }
+    if (Updater.auto) {
+        val hours = listOf(12, 24, 168)
+        ChoiceRow(hours.map { Updater.everyLabel(it) }, hours.indexOf(Updater.every)) { Updater.setAuto(ctx, true, hours = hours[it]) }
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Nur im WLAN", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Switch(Updater.wifi, { Updater.setAuto(ctx, true, wifi = it) })
+        }
+    }
 }

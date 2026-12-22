@@ -72,7 +72,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -132,15 +131,6 @@ import java.util.Locale
 
 /** Text files the built-in editor opens. */
 val TEXT_EXT = setOf("txt", "log", "json", "csv", "md", "xml", "ini", "cfg", "conf", "yml", "yaml", "properties", "srt", "html", "css", "js", "kt", "java", "py", "sh", "gradle", "toml")
-
-/** Which built-in viewer fits [f]: "image", "text", "audio" or null (open in another app). */
-fun ownViewer(f: File): String? = when {
-    !com.multiapp.data.Store.prefs.ownViewers -> null
-    FileOps.kind(f) == Kind.IMAGE && f.extension.lowercase() != "heic" -> "image"
-    FileOps.kind(f) == Kind.AUDIO -> "audio"
-    f.extension.lowercase() in TEXT_EXT && f.length() < 5_000_000 -> "text"
-    else -> null
-}
 
 private fun decode(f: File, max: Int = 2048): Bitmap? = runCatching {
     val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -346,12 +336,33 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
         }
     }
     val dirty = loaded != null && value.text != savedText
+    // „Speichern unter“ for a file whose own place can't be written: text, bytes, what comes after
+    var pending by remember { mutableStateOf<Triple<String, ByteArray, () -> Unit>?>(null) }
+    val saveAs = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")) { u ->
+        val (t, bytes, then) = pending ?: return@rememberLauncherForActivityResult
+        pending = null
+        if (u == null) { toast(ctx, "Nicht gespeichert"); return@rememberLauncherForActivityResult }
+        scope.launch {
+            if (withContext(Dispatchers.IO) { com.multiapp.data.EditBack.write(ctx, u, bytes) }) {
+                com.multiapp.data.EditBack.moveTo(file, u)
+                savedText = t; toast(ctx, "Gespeichert"); then()
+            } else toast(ctx, "Speichern fehlgeschlagen")
+        }
+    }
     fun save(then: () -> Unit = {}) {
         val t = value.text
         scope.launch {
             val d = codec ?: com.multiapp.data.TextCodec.decode(ByteArray(0))
             val r = withContext(Dispatchers.IO) {
                 runCatching { com.multiapp.data.TextCodec.encode(t, d).also { (bytes, _) -> com.multiapp.data.TextCodec.writeAtomically(file, bytes) } }.getOrNull()
+            }
+            // opened from another app: into the real file too; when that isn't allowed, ask where to save (second check 2A)
+            if (r != null && com.multiapp.data.EditBack.isCopy(file) && !withContext(Dispatchers.IO) { com.multiapp.data.EditBack.push(ctx, file, r.first) }) {
+                pending = Triple(t, r.first, then)
+                toast(ctx, "Hier lässt sich die Datei nicht ändern. Bitte wählen, wo sie gespeichert wird.")
+                runCatching { saveAs.launch(file.name) }.onFailure { toast(ctx, "Speichern fehlgeschlagen") }
+                return@launch
             }
             if (r != null) {
                 savedText = t
@@ -399,7 +410,7 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
                             m = false
                             val t = value.text.trim()
                             runCatching { if (t.startsWith("[")) org.json.JSONArray(t).toString(2) else org.json.JSONObject(t).toString(2) }
-                                .onSuccess { value = TextFieldValue(it.replace("\\/", "/")) }.onFailure { toast(ctx, "Kein gültiges JSON: ${it.message ?: ""}") }
+                                .onSuccess { value = TextFieldValue(it.replace("\\/", "/")) }.onFailure { toast(ctx, "Kein gültiges JSON") }
                         })
                         if (com.multiapp.data.Voice.readAloud) {
                             val reading = com.multiapp.data.Speaker.active && com.multiapp.data.Speaker.source == "file:${file.path}"
@@ -460,19 +471,16 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
         onDismissRequest = { ask = false },
         title = { Text("Änderungen speichern?") },
         text = { Text("„${file.name}“ wurde geändert.") },
-        confirmButton = { TextButton(onClick = { ask = false; save { onClose(true) } }) { Text("Speichern") } },
-        dismissButton = { Row {
-            TextButton(onClick = { ask = false; onClose(false) }) { Text("Verwerfen") }
-            TextButton(onClick = { ask = false }) { Text("Abbrechen") }
-        } },
+        confirmButton = {
+            com.multiapp.ui.DialogButtons(
+                com.multiapp.ui.Act("Speichern") { ask = false; save { onClose(true) } },
+                com.multiapp.ui.Act("Verwerfen") { ask = false; onClose(false) },
+                com.multiapp.ui.Act("Abbrechen") { ask = false })
+        },
     )
 }
 
 // ------------------------------------------------------------------------------------------------ music
-
-/** Small player shown at the bottom of Dateien while music plays. */
-@Composable
-fun MusicBar() = MiniPlayer()
 
 
 // ------------------------------------------------------------------------------------------------ copy conflicts
@@ -549,7 +557,7 @@ fun PropertiesSheet(f: File, onDismiss: () -> Unit) {
     fun copy(label: String, s: String) {
         com.multiapp.ui.copyText(ctx, s, label, msg = "$label kopiert")
     }
-    ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(f.name, style = MaterialTheme.typography.titleLarge)
             @Composable fun kv(k: String, v: String, onCopy: (() -> Unit)? = null) {

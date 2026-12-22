@@ -22,7 +22,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -62,7 +61,7 @@ fun <T> ChoiceSheet(
     actions: List<ChoiceAction> = emptyList(),
     onPick: (T) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = options.size > 7),
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = options.size > 7),
         shape = rs(28)) {
         ChoiceBody(title, options, { it == selected }, actions = actions, onDismiss = onDismiss) { onPick(it); onDismiss() }
     }
@@ -87,7 +86,7 @@ fun <T> MultiChoiceSheet(
     LaunchedEffect(selected) {
         if (selected != before[0]) { picked = picked + (selected - before[0]); before[0] = selected }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = options.size > 7), shape = rs(28)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = options.size > 7), shape = rs(28)) {
         ChoiceBody(title, options, { it in picked }, multi = true, actions = actions, onDismiss = onDismiss) { v -> picked = if (v in picked) picked - v else picked + v }
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))

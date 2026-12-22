@@ -1,14 +1,13 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,13 +64,17 @@ fun PhotoDateDialog(items: List<Media>, fromName: Boolean, onClose: () -> Unit) 
     // only real changes (a minute or more)
     val todo = plan.mapNotNull { (m, t) -> t?.takeIf { kotlin.math.abs(it - m.time) >= 60_000 }?.let { m to it } }
 
+    // HEIC photos, videos …: the date can't go into the file, only Multi-App remembers it (second check 15)
+    val onlyHere = todo.count { !Gallery.takesDate(it.first) }
+
     fun apply() {
         busy = true
         runner.run("date", { Gallery.setDates(ctx, todo) }) { d ->
             busy = false
             toast(ctx, when {
+                d.ok > 0 && d.failed == 0 && onlyHere == d.ok -> "Neues Datum gemerkt, nur in Multi-App"
                 d.ok > 0 && d.failed == 0 -> if (d.ok == 1) "Datum geändert" else "Datum bei ${d.ok} Fotos geändert"
-                d.ok > 0 -> "Datum bei ${d.ok} Fotos geändert, ${d.failed} ging nicht"
+                d.ok > 0 -> "Datum bei ${if (d.ok == 1) "1 Foto" else "${d.ok} Fotos"} geändert, ${d.failed} ${if (d.failed == 1) "ging" else "gingen"} nicht"
                 d.failed > 0 -> "Datum konnte nicht geändert werden."
                 else -> "Nichts geändert"
             })
@@ -82,7 +85,7 @@ fun PhotoDateDialog(items: List<Media>, fromName: Boolean, onClose: () -> Unit) 
     AlertDialog(onDismissRequest = { if (!busy) onClose() },
         title = { Text(if (fromName) "Datum aus Dateiname" else "Datum ändern") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!fromName) {
                     OutlinedTextField(date, { date = it }, label = { Text("Datum") }, placeholder = { Text("TT.MM.JJJJ") }, singleLine = true,
                         isError = PhotoDates.parseTyped(date, "") == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -94,8 +97,9 @@ fun PhotoDateDialog(items: List<Media>, fromName: Boolean, onClose: () -> Unit) 
                 Text(if (todo.isEmpty()) (if (fromName) "In den Namen wurde kein neues Datum gefunden." else "Keine Änderung.")
                     else "${todo.size} von ${items.size} ${if (items.size == 1) "Foto" else "Fotos"} bekommen ein neues Datum:",
                     style = MaterialTheme.typography.bodyMedium)
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
-                    items(plan, key = { it.first.uri.toString() }) { (m, t) ->
+                Column(Modifier.fillMaxWidth()) {
+                    // the first ones are enough to see what happens
+                    plan.take(40).forEach { (m, t) ->
                         Column(Modifier.padding(vertical = 4.dp)) {
                             Text(m.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Row {
@@ -107,7 +111,11 @@ fun PhotoDateDialog(items: List<Media>, fromName: Boolean, onClose: () -> Unit) 
                         }
                     }
                 }
-                Text("Schreibt das Aufnahmedatum ins Foto (EXIF) und setzt die Zeit der Datei.", style = MaterialTheme.typography.bodySmall,
+                if (plan.size > 40) Text("und ${plan.size - 40} weitere", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (onlyHere > 0) Text((if (onlyHere == todo.size) "" else "${com.multiapp.ui.anz(onlyHere, "Datei")} davon: ") +
+                    "In HEIC-Fotos und Videos lässt sich das Datum nicht hineinschreiben. Multi-App merkt sich das neue Datum und zeigt es in der Galerie; andere Apps zeigen weiter das alte.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                if (onlyHere < todo.size || todo.isEmpty()) Text("Schreibt das Aufnahmedatum ins Foto (EXIF) und setzt die Zeit der Datei.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },

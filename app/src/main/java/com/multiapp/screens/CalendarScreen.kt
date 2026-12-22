@@ -1,5 +1,10 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Celebration
 import com.multiapp.ui.thingOuter
 import com.multiapp.ui.anz
 
@@ -196,6 +201,7 @@ fun CalendarScreen(nav: Nav) {
     }
     var draft by remember { mutableStateOf<EventDraft?>(null) }
     var evMenu by remember { mutableStateOf<Ev?>(null) }
+    var taskMenu by remember { mutableStateOf<Long?>(null) }
     // tap and long-press on an event open the same sheet (picked 3A)
     var moveEv by remember { mutableStateOf<Ev?>(null) }
     var delEv by remember { mutableStateOf<Ev?>(null) }
@@ -203,6 +209,7 @@ fun CalendarScreen(nav: Nav) {
     androidx.activity.compose.BackHandler(calQ != null) { calQ = null }
     var calsOpen by remember { mutableStateOf(false) }
     var exportOpen by remember { mutableStateOf(false) }
+    var trashView by remember { mutableStateOf(false) }
     // features 15A: ⋮ › Drucken / als PDF
     var printAsk by remember { mutableStateOf(false) }
     var tplPick by remember { mutableStateOf(false) }
@@ -286,6 +293,7 @@ fun CalendarScreen(nav: Nav) {
     val dayTasks = Store.tasks.filter { it.dueDate == selected }
     val empty = dayEvents.isEmpty() && dayTasks.isEmpty()
 
+    if (trashView) { AllBin(BinKind.EVENTS) { trashView = false }; return }
     Scaffold(
         topBar = {
             val head = when (view) {
@@ -326,6 +334,7 @@ fun CalendarScreen(nav: Nav) {
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.NotificationsActive, null) }, text = { Text("Geburtstags-Erinnerungen …") }, onClick = { importMenu = false; bdayRemind = true })
                     }
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Visibility, null) }, text = { Text("Kalender auswählen …") }, onClick = { importMenu = false; calsOpen = true })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text(binLabel(BinKind.EVENTS)) }, onClick = { importMenu = false; trashView = true })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Settings, null) }, text = { Text("Kalender-Einstellungen") }, onClick = { importMenu = false; SettingsNav.page = "cal"; nav.jump(Mod.EINSTELLUNGEN) })
                     HelpMenuItem(Mod.KALENDER) { importMenu = false }
                 }
@@ -361,16 +370,11 @@ fun CalendarScreen(nav: Nav) {
                     else -> month = month.plusMonths(n)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { step(-1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Zurück") }
-                val viewFit = com.multiapp.ui.rememberFitGroup()
-                SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                    val order = listOf(0 to "Monat", 1 to "Woche", 3 to "3 Tage", 4 to "Tag", 2 to "Liste", 5 to "Jahr")
-                    order.forEachIndexed { i, (v, l) ->
-                        SegmentedButton(view == v, { setView(v) }, SegmentedButtonDefaults.itemShape(i, order.size), icon = {}) { com.multiapp.ui.FitText(l, group = viewFit) }
-                    }
-                }
-                IconButton(onClick = { step(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Weiter") }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { step(-1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Zurück") }
+                val order = listOf(0 to "Monat", 1 to "Woche", 3 to "3 Tage", 4 to "Tag", 2 to "Liste", 5 to "Jahr")
+                com.multiapp.ui.FitSegments(order.map { it.second }, order.indexOfFirst { it.first == view }, Modifier.weight(1f)) { setView(order[it].first) }
+                IconButton(onClick = { step(1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Weiter") }
             }
             // swipe left/right = the arrows, in every view (picked 1A)
             Column(Modifier.weight(1f).fillMaxWidth().swipeSteps { step(it) }) {
@@ -385,7 +389,7 @@ fun CalendarScreen(nav: Nav) {
                     onEventLong = { longEv(it) },
                     canDrag = { canDragEvent(it, writable) },
                     onDrop = { e, days0, mins, resize -> moveEventAsk(ctx, e, days0, mins, resize) },
-                    onTask = { t -> nav.jump(Mod.AUFGABEN, "open:${t.id}") }) { e ->
+                    onTask = { t -> taskMenu = t.id }) { e ->
                     if (e.id < 0) negTap(e) else evMenu = e
                 }
             } else if (view == 5) {
@@ -560,6 +564,25 @@ fun CalendarScreen(nav: Nav) {
     if (showNew) EventDialog(selected, onReminderSaved = askNotif, onDismiss = { showNew = false })
     // one sheet for tap and long-press (picked 3A)
     subSheet?.let { e -> SubEventSheet(e) { subSheet = null } }
+    // a task in Woche, 3 Tage or Tag (second check 19A): „Erledigt“ first, then open it
+    taskMenu?.let { id ->
+        val t = Store.tasks.firstOrNull { it.id == id }
+        if (t == null) taskMenu = null
+        else com.multiapp.ui.ChoiceSheet(t.plainTitle.ifBlank { t.title }, listOf(
+            com.multiapp.ui.Choice(0, if (t.done) "Wieder offen" else "Erledigt", Icons.Rounded.TaskAlt),
+            com.multiapp.ui.Choice(1, "Öffnen", Icons.Rounded.OpenInNew),
+        ) + if (t.done) emptyList() else listOf(com.multiapp.ui.Choice(2, "Einen Tag später", Icons.Rounded.Event)), null, onDismiss = { taskMenu = null }) { k ->
+            fun put(n: com.multiapp.data.Task, said: String) {
+                Store.upsertTask(n); com.multiapp.data.Reminders.schedule(ctx, n)
+                com.multiapp.ui.Undo.show(said) { Store.upsertTask(t); com.multiapp.data.Reminders.schedule(ctx, t) }
+            }
+            when (k) {
+                0 -> put(t.copy(done = !t.done, doneAt = System.currentTimeMillis()), if (t.done) "Wieder offen" else "Erledigt")
+                1 -> nav.jump(Mod.AUFGABEN, "open:${t.id}")
+                else -> put(t.copy(due = (t.due ?: LocalDate.now().toEpochDay()) + 1), "Einen Tag später")
+            }
+        }
+    }
     evMenu?.let { e ->
         EventSheet(e, nav, onDismiss = { evMenu = null },
             onEdit = { f -> evMenu = null; editing = f },
@@ -972,12 +995,11 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
         title = { Text(if (edit != null) "Änderungen speichern?" else "Termin speichern?") },
         text = { Text(if (edit != null) "Du hast den Termin geändert." else "Der Termin ist noch nicht gespeichert.") },
         confirmButton = {
-            Row {
-                androidx.compose.material3.TextButton(onClick = { askDiscard = false; onDismiss(false) }) { Text("Verwerfen") }
-                androidx.compose.material3.TextButton(onClick = { askDiscard = false; save() }, enabled = title.isNotBlank()) { Text("Speichern") }
-            }
+            com.multiapp.ui.DialogButtons(
+                com.multiapp.ui.Act("Speichern", enabled = title.isNotBlank()) { askDiscard = false; save() },
+                com.multiapp.ui.Act("Verwerfen") { askDiscard = false; onDismiss(false) },
+                com.multiapp.ui.Act("Abbrechen") { askDiscard = false })
         },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { askDiscard = false }) { Text("Abbrechen") } },
     )
     when (pick) {
         "date" -> DatePick(date, { pick = "" }) { val shift = java.time.temporal.ChronoUnit.DAYS.between(date, endDate); date = it; endDate = it.plusDays(maxOf(0, shift)) }
@@ -995,24 +1017,25 @@ private data class EvDrag(val id: Long, val begin: Long, val resize: Boolean, va
 /** Start of the week [d] is in, for week start [ws] (1 = Monday). */
 private fun startOfWeekOf(d: LocalDate, ws: Int): LocalDate = d.minusDays(((d.dayOfWeek.value - ws + 7) % 7).toLong())
 
-/** Features 11A: one task in the all-day strip of Woche / 3 Tage / Tag. Tap ticks it (with undo), hold opens it. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+/** The colour [c] as small text on [bg]: made darker or lighter until it can be read (4.5 : 1). */
+private fun readableOn(c: Int, bg: Color): Color {
+    val b = bg.copy(alpha = 1f).toArgb()
+    val light = com.multiapp.data.ColorMath.contrast(0xFF000000.toInt(), b) > 10
+    return if (com.multiapp.data.ColorMath.contrast(c, b) >= 4.5) Color(c or 0xFF000000.toInt())
+    else Color(com.multiapp.data.ColorMath.readableTone(c, if (light) .45f else .6f, b, darker = light))
+}
+
+/** Features 11A: one task in the all-day strip of Woche / 3 Tage / Tag. A tap opens it like an event (second check 19A). */
 @Composable
 private fun WeekTaskChip(t: com.multiapp.data.Task, onOpen: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val haptic = LocalHapticFeedback.current
     Text((if (t.done) "✓ " else "○ ") + t.plainTitle.ifBlank { t.title }, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         color = if (t.done) cs.onSurfaceVariant else cs.onSecondaryContainer,
         textDecoration = if (t.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
         modifier = Modifier.padding(vertical = 1.dp).fillMaxWidth().clip(rs(3))
             .background(if (t.done) cs.surfaceContainerHigh else cs.secondaryContainer)
-            .semantics { contentDescription = "Aufgabe ${t.title}, " + (if (t.done) "erledigt" else "offen") + ". Tippen hakt ab, gedrückt halten öffnet." }
-            .combinedClickable(onClick = {
-                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                val before = t
-                Store.upsertTask(t.copy(done = !t.done, doneAt = System.currentTimeMillis()))
-                com.multiapp.ui.Undo.show(if (t.done) "Wieder offen" else "Erledigt") { Store.upsertTask(before) }
-            }, onLongClick = onOpen)
+            .semantics { contentDescription = "Aufgabe ${t.title}, " + (if (t.done) "erledigt" else "offen") }
+            .clickable(onClick = onOpen)
             .padding(horizontal = 2.dp))
 }
 
@@ -1027,7 +1050,7 @@ private fun WeekView(days: List<LocalDate>, selected: LocalDate, events: List<Ev
                      onHeader: (LocalDate) -> Unit = onDay,
                      onNew: (LocalDate, Int) -> Unit = { _, _ -> }, onEventLong: (Ev) -> Unit = {},
                      canDrag: (Ev) -> Boolean = { false }, onDrop: (Ev, Long, Long, Boolean) -> Unit = { _, _, _, _ -> },
-                     /** features 11A: hold a task in the all-day strip */
+                     /** features 11A: tap a task in the all-day strip */
                      onTask: (com.multiapp.data.Task) -> Unit = {},
                      onEvent: (Ev) -> Unit) {
     // hour height from the setting (Klein 40 / Normal 56 / Groß 72), pinch with two fingers changes it (picked 4C)
@@ -1057,26 +1080,41 @@ private fun WeekView(days: List<LocalDate>, selected: LocalDate, events: List<Ev
             }
         }
         val allDay = events.filter { it.allDay }
-        // features 11A: tasks due on each day as small rows in the all-day strip (open ones first); tap ticks, hold opens
+        // „+2“: the whole day in a sheet
+        var full by remember { mutableStateOf<LocalDate?>(null) }
+        full?.let { d ->
+            val rows = hol[d].orEmpty().map { h -> com.multiapp.ui.Choice<() -> Unit>({}, h.name, Icons.Rounded.Celebration) } +
+                allDay.filter { it.on(d) }.map { e -> com.multiapp.ui.Choice<() -> Unit>({ onEvent(e) }, e.title, Icons.Rounded.Event) } +
+                Store.tasks.filter { it.dueDate == d }.map { t -> com.multiapp.ui.Choice<() -> Unit>({ onTask(t) }, (if (t.done) "✓ " else "") + t.plainTitle, Icons.Rounded.TaskAlt) }
+            com.multiapp.ui.ChoiceSheet(d.deLong(), rows, null, onDismiss = { full = null }) { it() }
+        }
+        // features 11A: tasks due on each day as small rows in the all-day strip (open ones first)
         val dayTasks = days.associateWith { d -> Store.tasks.filter { it.dueDate == d }.sortedBy { it.done } }
         if (allDay.isNotEmpty() || days.any { hol[it] != null } || dayTasks.values.any { it.isNotEmpty() }) Row(Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp)) {
             Spacer(Modifier.width(gutter))
             days.forEach { d ->
                 Column(Modifier.weight(1f).padding(horizontal = 1.dp)) {
-                    hol[d].orEmpty().take(2).forEach { hd ->
+                    // everything (default) or three and „+2“ (second check 13)
+                    val all = Store.prefs.allDayAll
+                    val hols = hol[d].orEmpty()
+                    val maxH = if (all) hols.size else 2
+                    hols.take(maxH).forEach { hd ->
                         Text(hd.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
-                            color = Color(Holidays.KIND_COLORS[hd.kind] ?: 0xFF888888.toInt()), modifier = Modifier.fillMaxWidth().clickable { onDay(d) })
+                            color = readableOn(Holidays.KIND_COLORS[hd.kind] ?: 0xFF888888.toInt(), cs.background), modifier = Modifier.fillMaxWidth().clickable { onDay(d) })
                     }
-                    allDay.filter { it.on(d) }.take(3).forEach { e ->
+                    val evs = allDay.filter { it.on(d) }
+                    val maxE = if (all) evs.size else 3
+                    evs.take(maxE).forEach { e ->
                         Text(e.title, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = evText(e.color),
                             modifier = Modifier.padding(vertical = 1.dp).fillMaxWidth().clip(rs(3))
                                 .background(Color(e.color or 0xFF000000.toInt())).combinedClickable(onClick = { onEvent(e) }, onLongClick = { onEventLong(e) }).padding(horizontal = 2.dp))
                     }
                     val ts = dayTasks[d].orEmpty()
-                    val maxT = if (days.size == 1) 6 else 3
+                    val maxT = if (all) ts.size else if (days.size == 1) 6 else 3
                     ts.take(maxT).forEach { t -> WeekTaskChip(t, onOpen = { onTask(t) }) }
-                    if (ts.size > maxT) Text("+${ts.size - maxT}", fontSize = 11.sp, color = cs.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth().clickable { onHeader(d) }.padding(horizontal = 2.dp))
+                    val more = (hols.size - maxH).coerceAtLeast(0) + (evs.size - maxE).coerceAtLeast(0) + (ts.size - maxT).coerceAtLeast(0)
+                    if (more > 0) Text("+$more", fontSize = 11.sp, color = cs.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().clickable { full = d }.padding(horizontal = 2.dp))
                 }
             }
         }

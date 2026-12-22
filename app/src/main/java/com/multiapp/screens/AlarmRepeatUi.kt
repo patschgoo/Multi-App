@@ -61,16 +61,16 @@ import java.util.Locale
 private val fRepDay = DateTimeFormatter.ofPattern("EE, d. MMM", Locale.GERMANY)
 
 /** Name of an alarm's repeat type, for the chooser row. */
-internal fun repeatTypeName(r: Int): String = when (r) {
-    AlarmRepeat.WEEKS -> "Alle N Wochen"
+internal fun repeatTypeName(r: Int, every: Int): String = when (r) {
+    AlarmRepeat.WEEKS -> if (every == 1) "Jede Woche" else "Alle $every Wochen"
     AlarmRepeat.SHIFTS -> "Schichtplan"
-    AlarmRepeat.DAYS -> "Alle N Tage"
+    AlarmRepeat.DAYS -> if (every == 1) "Jeden Tag" else "Alle $every Tage"
     else -> "Wochentage"
 }
 
 /**
- * Features 12: the „Wiederholen“ part of the alarm editor. A row opens a chooser (Wochentage, Alle N Wochen,
- * Schichtplan, Alle N Tage); [weekdays] draws the old day circles + chips for the first type and the day circles for N weeks.
+ * Features 12: the „Wiederholen“ part of the alarm editor. A row opens a chooser (Wochentage, Alle paar Wochen,
+ * Schichtplan, Alle paar Tage); [weekdays] draws the old day circles + chips for the first type and the day circles for N weeks.
  */
 @Composable
 internal fun AlarmRepeatEditor(a: Alarm, color: Color, onChange: (Alarm) -> Unit, weekdays: @Composable (showChips: Boolean) -> Unit) {
@@ -82,7 +82,7 @@ internal fun AlarmRepeatEditor(a: Alarm, color: Color, onChange: (Alarm) -> Unit
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("Wiederholen", style = MaterialTheme.typography.titleSmall)
-            Text(repeatTypeName(a.repeat), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(repeatTypeName(a.repeat, a.every), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         TextButton(onClick = { choose = true }) { Text("Ändern") }
     }
@@ -104,9 +104,9 @@ internal fun AlarmRepeatEditor(a: Alarm, color: Color, onChange: (Alarm) -> Unit
     }
     if (choose) ChoiceSheet("Wiederholen", listOf(
         Choice(AlarmRepeat.WEEKDAYS, "Wochentage", Icons.Rounded.CalendarMonth, "Jede Woche an den gewählten Tagen, oder einmal"),
-        Choice(AlarmRepeat.WEEKS, "Alle N Wochen", Icons.Rounded.ViewWeek, "Z. B. alle 2 Wochen Mo und Mi, ab einer Startwoche"),
+        Choice(AlarmRepeat.WEEKS, "Alle paar Wochen", Icons.Rounded.ViewWeek, "Z. B. alle 2 Wochen Mo und Mi, ab einer Startwoche"),
         Choice(AlarmRepeat.SHIFTS, "Schichtplan", Icons.Rounded.WorkHistory, "Z. B. 3 Früh · 3 Spät · 2 frei, mit eigener Zeit je Schicht"),
-        Choice(AlarmRepeat.DAYS, "Alle N Tage", Icons.Rounded.Event, "Z. B. alle 3 Tage ab einem Datum"),
+        Choice(AlarmRepeat.DAYS, "Alle paar Tage", Icons.Rounded.Event, "Z. B. alle 3 Tage ab einem Datum"),
     ), a.repeat, onDismiss = { choose = false }) { r ->
         val start = a.from ?: LocalDate.now().toEpochDay()
         onChange(when (r) {

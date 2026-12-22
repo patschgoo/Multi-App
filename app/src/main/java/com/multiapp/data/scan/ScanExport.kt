@@ -76,19 +76,6 @@ object ScanExport {
         }
     }
 
-    /** Word with each page's picture above its text (for "Ordner wählen" and sharing it is the same file). */
-    fun wordWithPictures(ctx: Context, name: String, pages: List<ScanPage>): File {
-        val t = texts(pages)
-        val content = pages.mapIndexed { i, p ->
-            val b = Pipeline.render(p, 1600)
-            val bos = ByteArrayOutputStream()
-            b.compress(Bitmap.CompressFormat.JPEG, 85, bos)
-            Docx.PageContent(Docx.Img(bos.toByteArray(), b.width, b.height).also { b.recycle() },
-                t[i].split(Regex("\n\\s*\n")).map { it.trim() }.filter { it.isNotEmpty() })
-        }
-        return File(outDir(ctx), Pipeline.safeName(name) + ".docx").also { Docx.write(it, name, content) }
-    }
-
     /**
      * "Speichern": into the folder from the scanner settings, else Dokumente/Scans.
      * Returns the saved files that are plain files (empty when saved through Android's folder access or MediaStore).

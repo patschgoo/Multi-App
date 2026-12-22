@@ -27,7 +27,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -92,8 +91,7 @@ fun MoveToSheet(files: List<File>, move: Boolean, onDismiss: () -> Unit, onStart
         else conflicts = c to dir
     }
     val st = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    if (browse == null && conflicts == null) ModalBottomSheet(onDismissRequest = onDismiss, sheetState = st,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+    if (browse == null && conflicts == null) com.multiapp.ui.AppSheet(onDismissRequest = onDismiss, sheetState = st) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
             Text("${if (files.size == 1) files[0].name else "${anz(files.size, "Element")}"} · $verb nach …", Modifier.padding(start = 4.dp, bottom = 6.dp),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

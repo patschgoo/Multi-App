@@ -110,9 +110,6 @@ object Holidays {
     /** Most days the workday tools may walk (about 100 years), so big numbers can't freeze the app. */
     const val MAX_WORKDAYS = 36_500
 
-    fun isWorkday(d: LocalDate, cc: String, region: String): Boolean =
-        d.dayOfWeek !in weekend(cc) && legal(cc, region, d.year).none { it.date == d }
-
     fun workdays(a: LocalDate, b: LocalDate, cc: String, region: String): Int {
         val (from, to) = if (a <= b) a to b else b to a
         val off = (from.year..to.year).flatMap { legal(cc, region, it) }.map { it.date }.toSet()

@@ -161,8 +161,6 @@ object ShotIndex {
         ready++
     }
 
-    fun installedLabel(pkg: String): String? = labels[pkg]
-
     /** Apps with a start screen, for „Andere App suchen …“ (after [prepare]). */
     fun launchable(ctx: Context): List<App> = labels.entries
         .filter { ctx.packageManager.getLaunchIntentForPackage(it.key) != null }
@@ -321,13 +319,6 @@ object ShotIndex {
         texts.forEach { (k, v) -> o.put(k, JSONObject().put("m", v.mtime).put("t", v.text).put("k", v.kinds.joinToString(","))) }
         val text = o.toString()
         io.execute { runCatching { val t = File(d, "shottext.json.tmp"); t.writeText(text); t.renameTo(File(d, "shottext.json")) } }
-    }
-
-    fun forgetTexts(ctx: Context) {
-        load(ctx)
-        texts = emptyMap()
-        val d = dir ?: return
-        io.execute { File(d, "shottext.json").delete() }
     }
 
     private const val WORK = "shot-text"

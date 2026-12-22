@@ -25,7 +25,6 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.URI
-import java.net.URLDecoder
 import java.util.EnumSet
 import java.util.concurrent.TimeUnit
 
@@ -37,11 +36,14 @@ interface Remote : AutoCloseable {
     val home: String
     fun list(path: String): List<RFile>
     fun download(path: String, out: OutputStream, progress: (Long) -> Unit)
-    fun upload(input: InputStream, path: String, progress: (Long) -> Unit)
+    /** [size] in bytes when known (-1 = unknown) */
+    fun upload(input: InputStream, path: String, size: Long = -1, progress: (Long) -> Unit)
     fun mkdir(path: String)
     fun delete(f: RFile)
     /** Renames a file in the same folder; the target name must not exist yet. */
     fun rename(from: String, to: String)
+    /** „Bild.jpg“ and „bild.JPG“ are the same file there (Windows shares) */
+    val ignoreCase: Boolean get() = false
 
     companion object {
         /**
@@ -90,6 +92,9 @@ class SftpRemote private constructor(private val session: com.jcraft.jsch.Sessio
             s.setPassword(pw)
             s.setConfig("StrictHostKeyChecking", "yes")
             s.setConfig("PreferredAuthentications", "password,keyboard-interactive")
+            // a server that goes away without a word: give up after about a minute instead of waiting for ever
+            s.serverAliveInterval = 20_000
+            s.serverAliveCountMax = 3
             try {
                 s.connect(15000)
             } catch (e: com.jcraft.jsch.JSchException) {
@@ -125,7 +130,7 @@ class SftpRemote private constructor(private val session: com.jcraft.jsch.Sessio
     }
 
     override fun download(path: String, out: OutputStream, progress: (Long) -> Unit) = ch.get(path, out, mon(progress))
-    override fun upload(input: InputStream, path: String, progress: (Long) -> Unit) = ch.put(input, path, mon(progress))
+    override fun upload(input: InputStream, path: String, size: Long, progress: (Long) -> Unit) = ch.put(input, path, mon(progress))
     override fun mkdir(path: String) = ch.mkdir(path)
     override fun delete(f: RFile) { if (f.dir) ch.rmdir(f.path) else ch.rm(f.path) }
     override fun rename(from: String, to: String) = ch.rename(from, to)
@@ -162,6 +167,10 @@ class FtpRemote(c: ServerConf, pw: String) : Remote {
         controlEncoding = "UTF-8"
         connectTimeout = 15000
         connect(c.host, c.port)
+        // Wi-Fi gone in the middle: give up after a minute instead of waiting for ever
+        soTimeout = 60_000
+        setDataTimeout(java.time.Duration.ofSeconds(60))
+        setControlKeepAliveTimeout(java.time.Duration.ofSeconds(30))
         if (!login(c.user.ifBlank { "anonymous" }, pw)) { runCatching { disconnect() }; error("Anmeldung abgelehnt") }
         enterLocalPassiveMode()
         setFileType(FTP.BINARY_FILE_TYPE)
@@ -174,7 +183,7 @@ class FtpRemote(c: ServerConf, pw: String) : Remote {
     override fun download(path: String, out: OutputStream, progress: (Long) -> Unit) {
         if (!ftp.retrieveFile(path, CountingOut(out, progress))) error(ftp.replyString.trim())
     }
-    override fun upload(input: InputStream, path: String, progress: (Long) -> Unit) {
+    override fun upload(input: InputStream, path: String, size: Long, progress: (Long) -> Unit) {
         if (!ftp.storeFile(path, CountingIn(input, progress))) error(ftp.replyString.trim())
     }
     override fun mkdir(path: String) { if (!ftp.makeDirectory(path)) error(ftp.replyString.trim()) }
@@ -193,6 +202,7 @@ class SmbRemote(c: ServerConf, pw: String) : Remote {
     )
     private val share: DiskShare = session.connectShare(c.share.ifBlank { error("Bitte eine Freigabe angeben") }) as DiskShare
     override val home: String = c.start.ifBlank { "/" }
+    override val ignoreCase get() = true
 
     private fun p(path: String) = path.trim('/').replace('/', '\\')
 
@@ -205,7 +215,7 @@ class SmbRemote(c: ServerConf, pw: String) : Remote {
             f.inputStream.use { it.copyTo(CountingOut(out, progress), 1 shl 16) }
         }
     }
-    override fun upload(input: InputStream, path: String, progress: (Long) -> Unit) {
+    override fun upload(input: InputStream, path: String, size: Long, progress: (Long) -> Unit) {
         share.openFile(p(path), EnumSet.of(AccessMask.GENERIC_WRITE), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OVERWRITE_IF, null).use { f ->
             f.outputStream.use { o -> CountingIn(input, progress).copyTo(o, 1 shl 16) }
         }
@@ -223,6 +233,11 @@ class SmbRemote(c: ServerConf, pw: String) : Remote {
 class DavRemote(c: ServerConf, pw: String) : Remote {
     private val base = c.host.trimEnd('/').let { if (it.startsWith("http")) it else "https://$it" }
     private val basePath = URI(base).rawPath.trimEnd('/')
+    init {
+        // http:// sends the password readable: only inside the home network (picked 17B)
+        if (base.startsWith("http://", ignoreCase = true) && !LocalNet.isLocalHost(URI(base).host))
+            error("Außerhalb deines Heimnetzes nur mit https://. Über http:// wäre das Passwort unterwegs lesbar.")
+    }
     private val auth = Credentials.basic(c.user, pw)
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     override val home: String = c.start.ifBlank { "/" }
@@ -254,7 +269,7 @@ class DavRemote(c: ServerConf, pw: String) : Remote {
                     XmlPullParser.END_TAG -> {
                         tag = ""
                         if (x.name == "response") {
-                            val hp = URLDecoder.decode(URI(href).rawPath ?: href, "UTF-8").removePrefix(URLDecoder.decode(basePath, "UTF-8")).trimEnd('/').ifEmpty { "/" }
+                            val hp = android.net.Uri.decode(URI(href).rawPath ?: href).removePrefix(android.net.Uri.decode(basePath)).trimEnd('/').ifEmpty { "/" }
                             if (hp.trimEnd('/') != path.trimEnd('/').ifEmpty { "/" } && hp != "/") out += RFile(hp.substringAfterLast('/'), hp, dir, size, time)
                         }
                     }
@@ -271,9 +286,12 @@ class DavRemote(c: ServerConf, pw: String) : Remote {
         }
     }
 
-    override fun upload(input: InputStream, path: String, progress: (Long) -> Unit) {
+    override fun upload(input: InputStream, path: String, size: Long, progress: (Long) -> Unit) {
         val body = object : RequestBody() {
             override fun contentType() = "application/octet-stream".toMediaType()
+            override fun contentLength() = size
+            // the stream can only be read once: OkHttp must not send it a second time (that would arrive empty)
+            override fun isOneShot() = true
             override fun writeTo(sink: BufferedSink) { CountingIn(input, progress).copyTo(sink.outputStream(), 1 shl 16) }
         }
         http.newCall(req(path).put(body).build()).execute().use { if (!it.isSuccessful) error("Server antwortet ${it.code}") }

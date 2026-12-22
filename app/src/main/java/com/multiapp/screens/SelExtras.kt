@@ -2,7 +2,11 @@ package com.multiapp.screens
 
 import com.multiapp.ui.anz
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import kotlinx.coroutines.launch
@@ -184,9 +188,8 @@ fun notifyRenamed(ctx: android.content.Context, done: List<Pair<File, File>>) {
     if (done.isEmpty()) return
     val app = ctx.applicationContext
     val main = android.os.Handler(android.os.Looper.getMainLooper())
-    main.post { runCatching { com.multiapp.data.AudioLib.renamed(app, done.associate { it.first.absolutePath to it.second.absolutePath }) } }
-    // links to a renamed file or folder go along (Zusammenspiel 14A)
-    main.post { done.forEach { (a, b) -> runCatching { com.multiapp.data.Links.moved(app, a, b) } } }
+    // reading places, bookmarks, playlists, favourites and links go along
+    com.multiapp.data.Moved.apply(app, done)
     val paths = done.flatMap { listOf(it.first.absolutePath, it.second.absolutePath) }.toTypedArray()
     var left = paths.size
     runCatching {
@@ -195,4 +198,30 @@ fun notifyRenamed(ctx: android.content.Context, done: List<Pair<File, File>>) {
         }
     }
     main.post { com.multiapp.data.Gallery.version++ }
+}
+
+/** Files with a reading place, playlist, favourite or link that got a new name in another app: take it all along? (second check 5B) */
+@Composable
+fun MovedAsk() {
+    val l = com.multiapp.data.Moved.found
+    if (l.isEmpty()) return
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    AlertDialog(
+        onDismissRequest = { com.multiapp.data.Moved.later() },
+        title = { Text(if (l.size == 1) "Datei wiedergefunden" else "${l.size} Dateien wiedergefunden") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text((if (l.size == 1) "Diese Datei wurde" else "Diese Dateien wurden") + " in einer anderen App umbenannt oder verschoben. Lesestellen, Lesezeichen, Markierungen, Playlists, Favoriten und Verknüpfungen mitnehmen?")
+                l.take(30).forEach { (a, b) ->
+                    Column {
+                        Text(a.name, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("→ " + if (a.name == b.name) (b.parentFile?.name ?: b.path) + "/" + b.name else b.name, fontSize = 14.sp)
+                    }
+                }
+                if (l.size > 30) Text("und ${l.size - 30} weitere", fontSize = 13.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = { com.multiapp.data.Moved.answer(ctx, true); com.multiapp.ui.toast(ctx, "Mitgenommen") }) { Text("Mitnehmen") } },
+        dismissButton = { TextButton(onClick = { com.multiapp.data.Moved.answer(ctx, false) }) { Text("Nein") } },
+    )
 }

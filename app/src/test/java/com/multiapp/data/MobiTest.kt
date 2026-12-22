@@ -72,6 +72,27 @@ class MobiTest {
         assertEquals(Mobi.DRM, e?.message)
     }
 
+    @Test fun selfClosedTagsAreOpened() {
+        assertEquals("<a id=\"p1\"></a>Text<br/><img src=\"a/b.jpg\" /><title></title>", Mobi.openTags("<a id=\"p1\"/>Text<br/><img src=\"a/b.jpg\" /><title/>"))
+        assertEquals("<a href=\"x/\">y</a>", Mobi.openTags("<a href=\"x/\">y</a>"))
+    }
+
+    @Test fun kf8LinksGoToTheirPlace() {
+        val sk0 = "<html><head></head><body><div aid=\"0\"></div></body></html>"
+        val fr0 = "<h1>Eins</h1><p>Text<a href=\"kindle:pos:fid:0001:off:000000000B\">1</a></p>"
+        val fr1 = "<p>Note</p><p>Fuss</p>"
+        val at0 = sk0.indexOf("</div>")
+        val skel = indx(listOf(intArrayOf(1, 1, 0x01, 0), intArrayOf(6, 2, 0x02, 0), intArrayOf(0, 0, 0, 1)), 0, listOf("SKEL0000000" to listOf(0x03, 2, 0, sk0.length)))
+        val fragTagx = listOf(intArrayOf(2, 1, 0x01, 0), intArrayOf(3, 1, 0x02, 0), intArrayOf(4, 1, 0x04, 0), intArrayOf(6, 2, 0x08, 0), intArrayOf(0, 0, 0, 1))
+        val frag = indx(fragTagx, 1, listOf("$at0" to listOf(0x0F, 0, 0, 0, 0, fr0.length), "${at0 + fr0.length}" to listOf(0x0F, 0, 0, 1, 0, fr1.length)))
+        val sel = "P-//*[@aid='0']".toByteArray()
+        val ctoc = byteArrayOf((0x80 or sel.size).toByte()) + sel + ByteArray(4)
+        val m = Mobi(build((sk0 + fr0 + fr1).toByteArray(), compression = 1, encryption = 0, version = 8,
+            fields = mapOf(0x6C to 7L, 0xFC to 2L, 0xF8 to 4L, 0xC0 to 0xFFFFFFFFL, 0xF4 to 0xFFFFFFFFL), extra = skel + frag + listOf(ctoc, JPEG)), "datei")
+        val c = String(m.resource("part0.html")!!)
+        assertTrue(c, c.contains("href=\"part0.html#kp1_11\"") && c.contains("<p>Note</p><a id=\"kp1_11\"></a><p>Fuss</p>"))
+    }
+
     @Test fun kf8PartsAreRebuiltFromSkeletonsAndFragments() {
         val sk0 = "<?xml version=\"1.0\"?><html><head></head><body><div aid=\"0\"></div></body></html>"
         val fr0 = "<h1>Erstes</h1><p>Hallo KF8</p>"

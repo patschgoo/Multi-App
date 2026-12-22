@@ -24,6 +24,32 @@ object CalSeries {
 
     // ------------------------------------------------------------------------------------------------ delete
 
+    /**
+     * What [delete] is about to take away, as an entry of its own for the Papierkorb: the single event, or the series from
+     * [occ] on. Null when that can't be told apart (a counted series that can't be read). Call it before deleting.
+     */
+    fun keepBefore(ctx: Context, f: CalendarRepo.Full, occ: Long, scope: Scope): Long? {
+        val len = f.end - f.begin
+        LocalCal.find(f.id)?.let { old ->
+            return when (scope) {
+                Scope.ONE -> ItemTrash.put(old.copy(begin = occ, end = occ + len, rrule = null, uid = null, ex = emptyList(), until = null))
+                Scope.FOLLOWING -> ItemTrash.put(LocalCal.withEx(old.copy(begin = occ, end = occ + len, uid = null),
+                    LocalCal.exMs(old).filter { it > occ }, LocalCal.untilMs(old)))
+                Scope.ALL -> ItemTrash.put(old)
+            }
+        }
+        return when (scope) {
+            Scope.ONE -> ItemTrash.put(f.copy(begin = occ, end = occ + len, rrule = null))
+            Scope.FOLLOWING -> {
+                val rule = f.rrule ?: return null
+                val count = ruleParts(rule)["COUNT"]?.toIntOrNull()
+                val rest = if (count == null) rule else countBefore(ctx, f, occ)?.let { stripParts(rule, setOf("COUNT")) + ";COUNT=" + (count - it).coerceAtLeast(1) } ?: return null
+                ItemTrash.put(f.copy(begin = occ, end = occ + len, rrule = rest))
+            }
+            Scope.ALL -> ItemTrash.put(f)
+        }
+    }
+
     /** Deletes the occurrence starting at [occ] ([ONE]), it and all later ones ([FOLLOWING]); ALL is handled by the caller. */
     fun delete(ctx: Context, f: CalendarRepo.Full, occ: Long, scope: Scope): Done {
         val local = LocalCal.find(f.id)

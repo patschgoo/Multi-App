@@ -97,7 +97,7 @@ object Attachments {
         val files = dir(ctx).listFiles()?.filter { it.isFile && it.name.startsWith(PREFIX) }.orEmpty()
         if (files.isEmpty()) return
         val (taskIds, localIds) = java.util.concurrent.FutureTask(java.util.concurrent.Callable {
-            (Store.tasks.map { it.id } + Store.taskTrash.map { it.first.id }).toSet() to Store.localEvents.map { it.id }.toSet()
+            (Store.tasks.map { it.id } + Store.taskTrash.map { it.first.id }).toSet() to (Store.localEvents.map { it.id } + Store.itemTrash.map { it.src }).toSet()
         }).also { android.os.Handler(android.os.Looper.getMainLooper()).post(it) }.get(10, java.util.concurrent.TimeUnit.SECONDS)
         // nothing loaded (new install or unreadable save file): don't guess, keep everything
         if (taskIds.isEmpty() && localIds.isEmpty() && Store.notes.isEmpty()) return

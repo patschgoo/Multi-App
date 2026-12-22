@@ -336,7 +336,7 @@ fun NotesScreen(nav: Nav) {
         Store.upsertNote(n); openId = n.id
     }
 
-    if (trashView) { NotesTrash { trashView = false }; return }
+    if (trashView) { AllBin(BinKind.NOTES) { trashView = false }; return }
     saveFiles?.let { l -> SaveNotesAsFile(l) { saveFiles = null } }
 
     // a note deleted elsewhere drops out of the selection
@@ -405,7 +405,7 @@ fun NotesScreen(nav: Nav) {
                         onClick = { importMenu = false; pickDir.launch(null) })
                     DropdownMenuItem(text = { Text("Aus anderer App übernehmen …") }, leadingIcon = { Icon(Icons.Rounded.MoveToInbox, null) },
                         onClick = { importMenu = false; foreign = true })
-                    DropdownMenuItem(text = { Text(if (Store.noteTrash.isEmpty()) "Papierkorb" else "Papierkorb (${Store.noteTrash.size})") },
+                    DropdownMenuItem(text = { Text(binLabel(BinKind.NOTES)) },
                         leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { importMenu = false; trashView = true })
                     HelpMenuItem(Mod.NOTIZEN) { importMenu = false }
                 }
@@ -1081,14 +1081,19 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onOpen
             remPick = ""; remDate = null
         }
     }
-    if (confirmDel) ConfirmDialog("Notiz löschen?",
-        if (Store.prefs.noteTrash) "„${n.displayTitle}“ kommt in den Papierkorb und bleibt dort 30 Tage." else "„${n.displayTitle}“ wird endgültig gelöscht.",
-        onDismiss = { confirmDel = false }) {
+    fun remove() {
         if (!isEmpty(current())) put(current())
         deleted = true
         com.multiapp.data.Feel.tick(ctx)
         if (Store.deleteNote(n.id)) onTrashed(n.id)
         onClose()
+    }
+    // into the Papierkorb: as set in „Vor dem Löschen fragen“ (second check 22); without a Papierkorb always
+    if (confirmDel) {
+        if (Store.prefs.noteTrash && !com.multiapp.ui.DeleteAsk.needed(1)) androidx.compose.runtime.LaunchedEffect(Unit) { confirmDel = false; remove() }
+        else ConfirmDialog("Notiz löschen?",
+            if (Store.prefs.noteTrash) "„${n.displayTitle}“ kommt in den Papierkorb und bleibt dort 30 Tage." else "„${n.displayTitle}“ wird endgültig gelöscht.",
+            onDismiss = { confirmDel = false }) { confirmDel = false; remove() }
     }
     viewPhoto?.let { p ->
         PhotoViewer(n.id, p, onClose = { viewPhoto = null },
@@ -1201,7 +1206,7 @@ fun PasswordDialog(title: String, confirm: Boolean, onDismiss: () -> Unit, error
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun TemplatePicker(onDismiss: () -> Unit, onPick: (NoteTemplate) -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = rs(28)) {
             Text("Aus Vorlage", style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp).semantics { heading() })
@@ -1246,7 +1251,7 @@ private fun VersionsSheet(n: Note, onDismiss: () -> Unit, onRestore: (Note) -> U
     val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("EEE, d. MMM yyyy, HH:mm", java.util.Locale.GERMAN) }
     fun whenOf(v: NoteVersion) = java.time.Instant.ofEpochMilli(v.time).atZone(java.time.ZoneId.systemDefault()).format(fmt)
     fun textOf(x: Note) = if (x.checklist) x.items.joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.title } else x.body
-    androidx.compose.material3.ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             Text("Frühere Versionen", style = MaterialTheme.typography.titleLarge)
             Text("Für jeden Tag mit Änderungen wird der letzte Stand aufbewahrt (bis zu 30).",
@@ -1258,10 +1263,7 @@ private fun VersionsSheet(n: Note, onDismiss: () -> Unit, onRestore: (Note) -> U
                 Text(whenOf(p), fontWeight = FontWeight.Bold)
                 Text(p.note.title.ifBlank { "(ohne Titel)" }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                 Text(textOf(p.note), Modifier.padding(vertical = 8.dp).heightIn(max = 320.dp).verticalScroll(rememberScrollState()))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { preview = null }) { Text("Zurück") }
-                    androidx.compose.material3.Button(onClick = { onRestore(p.note) }) { Text("Diese Version wiederherstellen") }
-                }
+                com.multiapp.ui.DialogButtons(com.multiapp.ui.Act("Diese Version wiederherstellen") { onRestore(p.note) }, com.multiapp.ui.Act("Zurück") { preview = null })
             } else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 480.dp)) {
                 items(list) { v ->
                     Column(Modifier.fillMaxWidth().clickable { preview = v }.padding(vertical = 10.dp)) {
@@ -1270,31 +1272,6 @@ private fun VersionsSheet(n: Note, onDismiss: () -> Unit, onRestore: (Note) -> U
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun NotesTrash(onClose: () -> Unit) {
-    // the same bin as everywhere (picked 4A–6A): cards like the notes, long-press selects, tap shows the note
-    val recs = Store.noteTrash.toList().map { (note, t) ->
-        val left = (30 - ((System.currentTimeMillis() - t) / 86_400_000L)).coerceAtLeast(0).toInt()
-        BinRecord(note.id, note.displayTitle,
-            if (note.locked) "Gesperrt" else (if (note.checklist) note.items.joinToString(", ") { it.title } else note.body).replace("\n", " ").take(60), t, left)
-    }
-    RecordBin("Papierkorb", recs, onBack = onClose,
-        onRestore = { ids -> ids.forEach { Store.restoreNote(it) } },
-        onForever = { ids -> ids.forEach { Store.purgeNote(it) } },
-    ) { id ->
-        val n = Store.noteTrash.firstOrNull { it.first.id == id }?.first
-        if (n != null) Column {
-            Text(n.displayTitle, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(vertical = 8.dp))
-            when {
-                n.locked -> Text("Gesperrte Notiz: nach dem Wiederherstellen mit dem Passwort öffnen.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                n.checklist -> n.items.forEach { Text((if (it.done) "☑ " else "☐ ") + it.title, Modifier.padding(vertical = 2.dp)) }
-                else -> Text(n.body)
             }
         }
     }

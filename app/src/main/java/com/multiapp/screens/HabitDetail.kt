@@ -79,7 +79,7 @@ fun HabitDetail(h: Habit, full: Boolean, onEdit: () -> Unit, onClose: () -> Unit
     BackHandler { onClose() }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         // picked look 15A: the page slides in from the right like the other detail pages
-        Surface(Modifier.fillMaxSize().appear(), color = MaterialTheme.colorScheme.surface) {
+        Surface(Modifier.fillMaxSize().appear(), color = com.multiapp.ui.overPage(MaterialTheme.colorScheme.surface)) {
             Column(Modifier.systemBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }

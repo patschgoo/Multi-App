@@ -89,8 +89,10 @@ val VAT_RATES: Map<String, List<Double>> = mapOf(
 )
 
 private fun num(s: String): Double? = Money.parse(s, Store.look.decimalPoint)
-private fun money(v: Double) = Money.format(v)
-private fun money(v: java.math.BigDecimal) = Money.format(v)
+/** With the decimal sign chosen in the Rechner. */
+private fun money(v: Double) = Calc.show(Money.format(v))
+private fun dec(v: Double) = Calc.show(Calc.format(v))
+private fun money(v: java.math.BigDecimal) = Calc.show(Money.format(v))
 
 @Composable
 fun CalcTools() {
@@ -169,8 +171,8 @@ private fun VatCountryButton(cc: String, own: Map<String, Double>, onPick: (Stri
                     items(list) { c ->
                         Row(Modifier.fillMaxWidth().clickable { open = false; onPick(c) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(Holidays.countryName(c), Modifier.weight(1f))
-                            val hint = VAT_RATES[c]?.first()?.let { Calc.format(it) + " %" }
-                                ?: own[c]?.let { Calc.format(it) + " % · gemerkt" } ?: "Eigener Satz"
+                            val hint = VAT_RATES[c]?.first()?.let { dec(it) + " %" }
+                                ?: own[c]?.let { dec(it) + " % · gemerkt" } ?: "Eigener Satz"
                             Text(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                         }
                     }
@@ -201,10 +203,10 @@ private fun VatTool() {
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         known.forEach { r ->
-            FilterChip(own.isEmpty() && rate == r, { rate = r; own = "" }, label = { Text(Calc.format(r) + " %") })
+            FilterChip(own.isEmpty() && rate == r, { rate = r; own = "" }, label = { Text(dec(r) + " %") })
         }
         // the own rate remembered for this country (bugs 14B)
-        if (saved != null && saved !in known) FilterChip(own.isEmpty() && rate == saved, { rate = saved; own = "" }, label = { Text(Calc.format(saved) + " % · gemerkt") })
+        if (saved != null && saved !in known) FilterChip(own.isEmpty() && rate == saved, { rate = saved; own = "" }, label = { Text(dec(saved) + " % · gemerkt") })
         FilterChip(own.isNotEmpty(), { runCatching { ownFocus.requestFocus() } }, label = { Text("Eigener Satz …") })
     }
     NumField("Eigener Satz", own, "%", Modifier.fillMaxWidth().focusRequester(ownFocus)) { own = it }
@@ -224,7 +226,7 @@ private fun VatTool() {
     val r = ratePct / 100
     val a = num(amount) ?: return
     val v = Money.vat(a, ratePct, gross)
-    ResultCard(listOf("Netto" to money(v.net), "MwSt (${Calc.format(r * 100)} %)" to money(v.vat), "Brutto" to money(v.gross)),
+    ResultCard(listOf("Netto" to money(v.net), "MwSt (${dec(r * 100)} %)" to money(v.vat), "Brutto" to money(v.gross)),
         big = if (gross) 0 else 2)
 }
 
@@ -240,7 +242,7 @@ private fun DiscountTool() {
     val after1 = p * (1 - (num(pct) ?: 0.0) / 100)
     val after = after1 * (1 - (num(extra) ?: 0.0) / 100)
     val newPrice = Money.cents(after)
-    ResultCard(listOf("Du sparst" to money(Money.cents(p) - newPrice), "Gesamtrabatt" to Calc.format(Math.round((1 - after / p) * 1000) / 10.0) + " %", "Neuer Preis" to money(newPrice)))
+    ResultCard(listOf("Du sparst" to money(Money.cents(p) - newPrice), "Gesamtrabatt" to dec(Math.round((1 - after / p) * 1000) / 10.0) + " %", "Neuer Preis" to money(newPrice)))
 }
 
 @Composable
@@ -296,9 +298,9 @@ private fun PercentTool() {
     val x = num(a) ?: return
     val y = num(b) ?: return
     val res = when (mode) {
-        0 -> "Ergebnis" to Calc.format(x / 100 * y)
-        1 -> "Anteil" to if (y == 0.0) "–" else Calc.format(Math.round(x / y * 10000) / 100.0) + " %"
-        else -> "Änderung" to if (x == 0.0) "–" else (if (y >= x) "+" else "") + Calc.format(Math.round((y - x) / x * 10000) / 100.0) + " %"
+        0 -> "Ergebnis" to dec(x / 100 * y)
+        1 -> "Anteil" to if (y == 0.0) "–" else dec(Math.round(x / y * 10000) / 100.0) + " %"
+        else -> "Änderung" to if (x == 0.0) "–" else (if (y >= x) "+" else "") + dec(Math.round((y - x) / x * 10000) / 100.0) + " %"
     }
     ResultCard(listOf(res))
 }
@@ -350,7 +352,7 @@ private fun DateTool() {
         }
         val k = n.trim().toIntOrNull() ?: return
         if (workOnly && kotlin.math.abs(k) > Holidays.MAX_WORKDAYS)
-            Text("Arbeitstage: höchstens ${Calc.format(Holidays.MAX_WORKDAYS.toDouble())} Tage.", color = MaterialTheme.colorScheme.error,
+            Text("Arbeitstage: höchstens ${dec(Holidays.MAX_WORKDAYS.toDouble())} Tage.", color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall)
         val r = remember(a, k, workOnly, cc, p.holRegion) {
             if (workOnly) Holidays.addWorkdays(a, k, cc, p.holRegion) else a.plusDays(k.toLong())
@@ -370,7 +372,7 @@ private fun AgeTool() {
     val until = ChronoUnit.DAYS.between(now, next)
     ResultCard(listOf(
         "Genau" to "${per.years} J., ${per.months} M., ${per.days} T.",
-        "Gelebte Tage" to Calc.format(ChronoUnit.DAYS.between(born, now).toDouble()),
+        "Gelebte Tage" to dec(ChronoUnit.DAYS.between(born, now).toDouble()),
         "Nächster Geburtstag" to if (until == 0L) "Heute 🎉" else "in $until Tagen (${next.format(DateTimeFormatter.ofPattern("EEEE", Locale.GERMAN))})",
         "Alter" to "${per.years} Jahre",
     ))
@@ -415,7 +417,7 @@ private fun FormulaTool() {
                 val values = formulaVars(f.expr).associateWith { num(vals["$i:${it}"].orEmpty()) ?: Double.NaN }.filterValues { !it.isNaN() }
                 val r = formulaEval(f.expr, values)
                 HorizontalDivider()
-                Text(if (r == null) "Alle Werte eingeben" else "= " + Calc.format(Math.round(r * 100) / 100.0),
+                Text(if (r == null) "Alle Werte eingeben" else "= " + dec(Math.round(r * 100) / 100.0),
                     fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
         }

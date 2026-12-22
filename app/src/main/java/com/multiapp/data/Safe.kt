@@ -173,7 +173,17 @@ object Safe {
         writeKeyJson(ctx, o)
     }
 
+    /** Files are coming in right now ([SafeImport]): closing waits until they are inside. */
+    private var holds = 0
+    private var closeLater = false
+    fun hold() { holds++ }
+    fun release(ctx: Context) {
+        holds = (holds - 1).coerceAtLeast(0)
+        if (holds == 0 && closeLater) { closeLater = false; close(ctx) }
+    }
+
     fun close(ctx: Context?) {
+        if (holds > 0 && ctx != null) { closeLater = true; return }
         master = null
         open = false
         items.clear()
@@ -244,19 +254,63 @@ object Safe {
         val k = master ?: return
         val f = File(dir(ctx), INDEX)
         items.clear()
-        if (!f.isFile) return
+        if (!f.isFile) { found(ctx, k); return }
         val a = JSONArray(String(ChunkCrypt.decryptBytes(k, f)))
         for (i in 0 until a.length()) a.getJSONObject(i).let {
             items.add(Item(it.getLong("id"), it.optString("n"), it.optLong("s"), it.optString("m"), it.optLong("a"), it.optBoolean("t"),
                 if (it.has("d")) it.optLong("d") else null, if (it.has("o")) it.optString("o") else null))
         }
+        found(ctx, k)
         // the Tresor's bin empties itself after [BIN_DAYS] days
         val old = items.filter { it.del != null && it.daysLeft() <= 0 && System.currentTimeMillis() - it.del > BIN_DAYS * 86_400_000L }.map { it.id }.toSet()
         if (old.isNotEmpty()) delete(ctx, old)
     }
 
+    /** Files that lie in the Tresor but are in no list (the app was ended in the middle of an import) come back into it. */
+    private fun found(ctx: Context, k: SecretKeySpec) {
+        val known = items.map { it.id }.toSet()
+        val lost = dir(ctx).listFiles()?.filter { BLOB.matches(it.name) && it.name.removeSuffix(".bin").toLongOrNull()?.let { id -> id !in known } == true }.orEmpty()
+        if (lost.isEmpty()) return
+        lost.forEach { f ->
+            val head = ByteArrayOutputStream()
+            var size = 0L
+            // read whole: only a file that is complete and opens with this key counts
+            val ok = runCatching { ChunkCrypt.decrypt(k, f, object : OutputStream() {
+                override fun write(b: Int) { size++; if (head.size() < 16) head.write(b) }
+                override fun write(b: ByteArray, off: Int, len: Int) { size += len; if (head.size() < 16) head.write(b, off, minOf(len, 16 - head.size())) }
+            }) }.isSuccess
+            if (!ok) return@forEach
+            val (ext, mime) = sniff(head.toByteArray())
+            val id = f.name.removeSuffix(".bin").toLong()
+            items.add(Item(id, "Wiedergefunden ${java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.GERMANY).format(java.util.Date(f.lastModified()))}.$ext",
+                size, mime, f.lastModified(), mime.startsWith("image/") && runCatching { makeThumb(ctx, k, id) }.getOrDefault(false)))
+        }
+        runCatching { saveIndex(ctx) }
+    }
+
+    /** File ending and type from the first bytes. */
+    internal fun sniff(b: ByteArray): Pair<String, String> {
+        fun at(i: Int, s: String) = b.size >= i + s.length && s.indices.all { b[i + it] == s[it].code.toByte() }
+        return when {
+            b.size > 2 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() -> "jpg" to "image/jpeg"
+            at(1, "PNG") -> "png" to "image/png"
+            at(0, "GIF8") -> "gif" to "image/gif"
+            at(8, "WEBP") -> "webp" to "image/webp"
+            at(4, "ftyphei") || at(4, "ftypmif1") -> "heic" to "image/heic"
+            at(4, "ftypM4A") -> "m4a" to "audio/mp4"
+            at(4, "ftyp") -> "mp4" to "video/mp4"
+            at(0, "%PDF") -> "pdf" to "application/pdf"
+            at(0, "PK") -> "zip" to "application/zip"
+            at(0, "ID3") -> "mp3" to "audio/mpeg"
+            else -> "bin" to "application/octet-stream"
+        }
+    }
+
+    /** Removes a file that was encrypted but not entered in the list. */
+    fun drop(ctx: Context, id: Long) { blob(ctx, id).delete(); thumbFile(ctx, id).delete() }
+
     private fun saveIndex(ctx: Context) {
-        val k = master ?: return
+        val k = master ?: throw IllegalStateException("Tresor ist zu")
         val a = JSONArray(items.map { JSONObject().put("id", it.id).put("n", it.name).put("s", it.size).put("m", it.mime).put("a", it.added).put("t", it.hasThumb)
             .apply { if (it.del != null) put("d", it.del); if (it.orig != null) put("o", it.orig) } })
         ChunkCrypt.encryptBytes(k, a.toString().toByteArray(), File(dir(ctx), INDEX))
@@ -331,8 +385,7 @@ object Safe {
     fun delete(ctx: Context, ids: Set<Long>) {
         ids.forEach { blob(ctx, it).delete(); thumbFile(ctx, it).delete() }
         items.removeAll { it.id in ids }
-        saveIndex(ctx)
-        version++
+        saveIndexSafe(ctx)
     }
 
     /**
@@ -392,17 +445,16 @@ object Safe {
         val i = items.indexOfFirst { it.id == id }
         if (i < 0) return
         items[i] = items[i].copy(name = SafeName.of(name, items[i].name))
-        saveIndex(ctx)
+        saveIndexSafe(ctx)
     }
 
     /** Removes the whole Tresor (forgotten password). */
     fun wipe(ctx: Context) {
+        holds = 0
         close(ctx)
         disableBio(ctx)
         dir(ctx).listFiles()?.forEach { it.delete() }
     }
-
-    fun totalSize() = items.filter { !it.inBin }.sumOf { it.size }
 
     // ---------- moving the Tresor to another phone ----------
     /** All encrypted files as one ZIP (still encrypted; the same password opens it). */
@@ -452,6 +504,7 @@ object Safe {
     fun install(ctx: Context, staged: File, keepOld: Boolean): Import {
         val r = checkStaged(staged)
         if (r != Import.OK) return r
+        holds = 0
         close(ctx)
         disableBio(ctx)
         val cur = File(ctx.filesDir, "tresor")

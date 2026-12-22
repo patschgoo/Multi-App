@@ -19,4 +19,22 @@
     <string name="widget_launch">Schnellstart: bis zu 8 Bereiche oder Aktionen</string>
     <string name="widget_notelist">Notizliste: neueste Notizen, antippen öffnet sie</string>
     <string name="widget_bookmarks">Lesezeichen: Ordner mit einem Tipp öffnen</string>
+    <string name="widget_app_tasks">Aufgaben mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_notes">Notizen mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_calendar">Kalender mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_clock">Uhr mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_calc">Rechner mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_files">Dateien mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_safe">Tresor mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_gallery">Galerie mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_library">Bibliothek mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_music">Musik mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_archive">Archive mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tools">Werkzeuge mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_apps">Apps sichern mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_habits">Gewohnheiten mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_settings">Einstellungen mit einem Tipp öffnen (1×1)</string>
+    <string name="alarm_reader">Multi-App: Wecker lesen</string>
+    <string name="alarm_reader_short">Liest einmal die Weckerliste deiner alten Uhr-App</string>
+    <string name="alarm_reader_text">Nur für „Aus anderer Uhr-App …“ in Multi-App › Uhr: öffnet die gewählte Uhr-App, liest die Weckerliste vom Bildschirm und schaltet sich danach selbst wieder aus. Andere Apps werden nicht gelesen, nichts verlässt das Handy.</string>
 </resources>

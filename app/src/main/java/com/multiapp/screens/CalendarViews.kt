@@ -47,7 +47,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -146,8 +145,7 @@ internal fun EventSheet(
         val x = full ?: CalendarRepo.load(ctx, e.id)
         if (x == null) toast(ctx, "Termin nicht gefunden") else f(x)
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = cs.surfaceContainerLow) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         Column(Modifier.navigationBarsPadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 // header: colour bar, title, time, calendar
@@ -256,8 +254,7 @@ private fun SheetAction(icon: ImageVector, label: String, tint: Color, modifier:
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DaySheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         Column(Modifier.navigationBarsPadding().heightIn(min = 200.dp)) { content() }
     }
 }

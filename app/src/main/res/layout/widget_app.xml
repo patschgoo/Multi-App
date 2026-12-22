@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App-Widget (1 × 1), looks „Kachel“ and „Rund“: the tile, the name below like an app icon -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center" android:padding="2dp">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ImageView android:id="@+id/tile" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:scaleType="fitCenter" android:src="@drawable/widget_tile_round" android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/symbol" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:scaleType="fitCenter" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <TextView android:id="@+id/label" android:layout_width="match_parent" android:layout_height="18dp" android:gravity="center"
+        android:textColor="#FFFFFFFF" android:maxLines="1" android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDy="1"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="0.5sp" />
+</LinearLayout>

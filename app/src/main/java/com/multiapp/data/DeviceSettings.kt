@@ -11,7 +11,8 @@ import org.json.JSONObject
  */
 object DeviceSettings {
     fun json(ctx: Context): String = JSONObject()
-        .put("update", JSONObject().put("auto", Updater.autoEnabled(ctx)).put("hours", Updater.hours(ctx)).put("wifi", Updater.wifiOnly(ctx)))
+        .put("update", JSONObject().put("auto", Updater.autoEnabled(ctx)).put("hours", Updater.hours(ctx)).put("wifi", Updater.wifiOnly(ctx))
+            .put("calm", Updater.calmOnly(ctx)).put("backup", Updater.backupFirst(ctx)))
         .put("birthdays", JSONObject().put("on", Birthdays.enabled(ctx)))
         .put("setup", JSONObject().put("done", Setup.isDone(ctx)))
         .put("voice", Voice.apply { load(ctx) }.toJson())
@@ -26,7 +27,8 @@ object DeviceSettings {
     fun apply(ctx: Context, text: String) {
         val o = runCatching { JSONObject(text) }.getOrNull() ?: return
         runCatching {
-            o.optJSONObject("update")?.let { u -> Updater.setAuto(ctx, u.optBoolean("auto", false), u.optInt("hours", 12), u.optBoolean("wifi", true)) }
+            o.optJSONObject("update")?.let { u -> Updater.setAuto(ctx, u.optBoolean("auto", false), u.optInt("hours", 12), u.optBoolean("wifi", true))
+                Updater.setCalm(ctx, u.optBoolean("calm", false)); Updater.setBackup(ctx, u.optBoolean("backup", true)) }
         }
         runCatching { o.optJSONObject("birthdays")?.let { Birthdays.setEnabled(ctx, it.optBoolean("on", true)) } }
         runCatching { o.optJSONObject("setup")?.let { if (it.optBoolean("done")) Setup.markDone(ctx) } }

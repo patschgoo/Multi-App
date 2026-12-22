@@ -63,7 +63,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -126,6 +125,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.foundation.verticalScroll
 
@@ -144,6 +144,8 @@ enum class Mod(val title: String, val icon: ImageVector, val color: Color) {
     BIBLIOTHEK("Bibliothek", Icons.Rounded.AutoStories, Color(0xFF8E5BD8)),
     /** optional tile (hidden at first): the music library from Dateien › Audio */
     MUSIK("Musik", Icons.Rounded.LibraryMusic, Color(0xFF9C5FC9)),
+    /** optional tile (hidden at first): the second tab of Aufgaben on its own (long run 4A) */
+    GEWOHNHEITEN("Gewohnheiten", Icons.Rounded.LocalFireDepartment, Color(0xFFC75B12)),
     EINSTELLUNGEN("Einstellungen", Icons.Rounded.Settings, Color(0xFF5D5E67)),
 }
 
@@ -296,7 +298,7 @@ fun TodayChip(onClick: () -> Unit) {
 @Composable
 fun SwitcherSheet(nav: Nav) {
     if (!nav.showSwitcher) return
-    ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = { nav.showSwitcher = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = { nav.showSwitcher = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Wechseln zu", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
         Spacer(Modifier.height(8.dp))
         // Columns share the width; all names shrink together to one size, never broken inside a word
@@ -523,8 +525,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String = "Löschen", onD
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
-        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        confirmButton = { DialogButtons(Act(confirm) { onConfirm(); onDismiss() }, Act("Abbrechen") { onDismiss() }) },
     )
 }
 
@@ -585,15 +586,6 @@ fun searchAllFor(words: String?): (() -> Unit)? {
     val w = words?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     val n = NavHolder.nav ?: return null
     return { n.searchEverywhere(w) }
-}
-
-/** Grey box of the final size while a picture loads; [loaded] fades the picture in over it (picked 7A). */
-@Composable
-fun ImagePlaceholder(loaded: Boolean, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = rs(10), content: @Composable () -> Unit) {
-    val a by androidx.compose.animation.core.animateFloatAsState(if (loaded) 1f else 0f, androidx.compose.animation.core.tween(150), label = "ph")
-    Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        if (loaded) Box(Modifier.fillMaxSize().alpha(a)) { content() }
-    }
 }
 
 

@@ -187,6 +187,7 @@ object LocalCal {
     fun delete(ctx: Context, id: Long): Boolean {
         val e = find(id) ?: return false
         Reminders.cancelEvent(ctx, e)
+        Reminders.dropSnooze(ctx, "event", id)
         Store.localEvents.removeAll { it.id == id }
         Store.save(); Store.calVersion++
         return true

@@ -17,6 +17,8 @@ data class Look(
     val seeThrough: Boolean = false,
     /** how much of the wallpaper shows, 0.1..0.9 */
     val seeAmount: Float = 0.5f,
+    /** „Durchsichtig“: pages and sheets over the app blur what is behind (second check 18B) instead of being solid */
+    val frost: Boolean = true,
     /** dark background colour from a design (0 = computed from the accent) */
     val bg: Int = 0,
     /** soft accent gradient at the top of the start page */
@@ -78,6 +80,10 @@ data class Look(
     val wStyle: Int = 1,
     /** corners of the widgets: -1 like Einstellungen › Aussehen › Ecken, else 0 Eckig, 2 Leicht, 4 Rund (pick 4A + note) */
     val wCorner: Int = -1,
+    /** App-Widgets (1 × 1): 0 tile with the name below, 1 name inside, 2 round and see-through (default) */
+    val wTile: Int = 2,
+    /** App-Widgets: 0 dark or light like the app, 1 always light, 2 always dark */
+    val wTileTheme: Int = 0,
     // Calculator
     /** 0 round, 1 square, 2 flat */
     val keyStyle: Int = 0,
@@ -106,14 +112,14 @@ data class Look(
     val designs: List<Design> = emptyList(),
 ) {
     fun toJson(): JSONObject = JSONObject()
-        .put("dynamic", dynamic).put("colorStyle", colorStyle).put("seeThrough", seeThrough).put("seeAmount", seeAmount.toDouble())
+        .put("dynamic", dynamic).put("colorStyle", colorStyle).put("seeThrough", seeThrough).put("seeAmount", seeAmount.toDouble()).put("frost", frost)
         .put("gradient", gradient).put("bg", bg).put("corners", corners).put("font", font).put("textScale", textScale.toDouble())
         .put("tileStyle", tileStyle).put("tileColors", JSONObject(tileColors as Map<*, *>)).put("tileIcons", JSONObject(tileIcons as Map<*, *>))
         .put("homeLayout", homeLayout).put("tileSize", tileSize).put("cardStyle", cardStyle).put("cardOrder", JSONArray(cardOrder))
         .put("greet", greet).put("name", name).put("iconShape", iconShape).put("iconStyle", iconStyle).put("iconColor", iconColor)
         .put("calMarks", calMarks).put("weekendTint", weekendTint).put("dimPast", dimPast)
         .put("notesView", notesView).put("notePreview", notePreview).put("noteColors", noteColors).put("noteSort", noteSort)
-        .put("wAlpha", wAlpha.toDouble()).put("wTheme", wTheme).put("wColors", wColors).put("wText", wText.toDouble()).put("wStyle", wStyle).put("wCorner", wCorner)
+        .put("wAlpha", wAlpha.toDouble()).put("wTheme", wTheme).put("wColors", wColors).put("wText", wText.toDouble()).put("wStyle", wStyle).put("wCorner", wCorner).put("wTile", wTile).put("wTileTheme", wTileTheme)
         .put("keyStyle", keyStyle).put("keyVibrate", keyVibrate).put("keySound", keySound).put("decimalPoint", decimalPoint).put("decimals", decimals)
         .put("anim", anim).put("haptics", haptics).put("hapticStrength", hapticStrength).put("swipeModules", swipeModules).put("confetti", confetti)
         .put("listStyle", listStyle).put("notifColor", notifColor).put("noteDark", noteDark).put("habitTap", habitTap)
@@ -131,7 +137,7 @@ data class Look(
             fun strs(k: String) = o.optJSONObject(k)?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } }
             return Look(
                 dynamic = o.optBoolean("dynamic", d.dynamic), colorStyle = o.optInt("colorStyle", d.colorStyle),
-                seeThrough = o.optBoolean("seeThrough", d.seeThrough), seeAmount = f("seeAmount", d.seeAmount).coerceIn(.1f, SEE_MAX),
+                seeThrough = o.optBoolean("seeThrough", d.seeThrough), seeAmount = f("seeAmount", d.seeAmount).coerceIn(.1f, SEE_MAX), frost = o.optBoolean("frost", d.frost),
                 gradient = o.optBoolean("gradient", d.gradient), bg = o.optInt("bg", d.bg), corners = o.optInt("corners", d.corners),
                 font = o.optInt("font", d.font), textScale = f("textScale", d.textScale),
                 tileStyle = o.optInt("tileStyle", d.tileStyle), tileColors = ints("tileColors") ?: d.tileColors, tileIcons = strs("tileIcons") ?: d.tileIcons,
@@ -145,7 +151,7 @@ data class Look(
                 calMarks = o.optInt("calMarks", d.calMarks), weekendTint = o.optBoolean("weekendTint", d.weekendTint), dimPast = o.optBoolean("dimPast", d.dimPast),
                 notesView = o.optInt("notesView", d.notesView), notePreview = o.optInt("notePreview", d.notePreview),
                 noteColors = o.optBoolean("noteColors", d.noteColors), noteSort = o.optInt("noteSort", d.noteSort),
-                wAlpha = f("wAlpha", d.wAlpha), wTheme = o.optInt("wTheme", d.wTheme), wColors = o.optInt("wColors", d.wColors), wText = f("wText", d.wText), wStyle = o.optInt("wStyle", d.wStyle), wCorner = o.optInt("wCorner", d.wCorner),
+                wAlpha = f("wAlpha", d.wAlpha), wTheme = o.optInt("wTheme", d.wTheme), wColors = o.optInt("wColors", d.wColors), wText = f("wText", d.wText), wStyle = o.optInt("wStyle", d.wStyle), wCorner = o.optInt("wCorner", d.wCorner), wTile = o.optInt("wTile", d.wTile).coerceIn(0, 2), wTileTheme = o.optInt("wTileTheme", d.wTileTheme).coerceIn(0, 2),
                 keyStyle = o.optInt("keyStyle", d.keyStyle), keyVibrate = o.optBoolean("keyVibrate", d.keyVibrate), keySound = o.optBoolean("keySound", d.keySound),
                 decimalPoint = o.optBoolean("decimalPoint", d.decimalPoint), decimals = o.optInt("decimals", d.decimals),
                 anim = o.optInt("anim", d.anim), haptics = o.optBoolean("haptics", d.haptics), hapticStrength = o.optInt("hapticStrength", d.hapticStrength),

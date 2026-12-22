@@ -25,6 +25,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.Bookmark
@@ -47,7 +51,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -455,12 +458,12 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr", tint = onBar) }
                             DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem(text = { Text("Lesezeichen (${marks.size})") }, onClick = { menu = false; marksSheet = true })
-                                DropdownMenuItem(text = { Text("Markierungen (${highlights.size})") }, onClick = { menu = false; hlSheet = true })
-                                DropdownMenuItem(text = { Text("Im ganzen Buch suchen") }, onClick = { menu = false; bookSearch = search ?: "" })
-                                if (file.extension.lowercase() in setOf("txt", "md", "markdown")) DropdownMenuItem(text = { Text("Als Text bearbeiten") }, onClick = { menu = false; o.switchTo(VK.TEXT) })
-                                DropdownMenuItem(text = { Text("Teilen") }, onClick = { menu = false; FileOps.share(ctx, listOf(file)) })
-                                DropdownMenuItem(text = { Text("In anderer App öffnen") }, onClick = { menu = false; FileOps.open(ctx, file) })
+                                com.multiapp.ui.MenuLine("Lesezeichen (${marks.size})", Icons.Rounded.Bookmark) { menu = false; marksSheet = true }
+                                com.multiapp.ui.MenuLine("Markierungen (${highlights.size})", Icons.Rounded.BorderColor) { menu = false; hlSheet = true }
+                                com.multiapp.ui.MenuLine("Im ganzen Buch suchen", Icons.Rounded.Search) { menu = false; bookSearch = search ?: "" }
+                                if (file.extension.lowercase() in setOf("txt", "md", "markdown")) com.multiapp.ui.MenuLine("Als Text bearbeiten", Icons.Rounded.Edit) { menu = false; o.switchTo(VK.TEXT) }
+                                com.multiapp.ui.MenuLine("Teilen", Icons.Rounded.Share) { menu = false; FileOps.share(ctx, listOf(file)) }
+                                com.multiapp.ui.MenuLine("In anderer App öffnen", Icons.AutoMirrored.Rounded.OpenInNew) { menu = false; FileOps.open(ctx, file) }
                             }
                         }
                     }
@@ -503,18 +506,21 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                         onClose = { info = false },
                     )
                     search?.let { q ->
-                        Row(Modifier.padding(horizontal = 8.dp).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            // the app's one search field (picked 7A); ✕ at the end of the row closes the search
+                        Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 4.dp)) {
+                            // the app's one search field (picked 7A), over the whole width; its ✕ closes the search (second check 23)
                             com.multiapp.ui.SearchBox(q, { v ->
                                 search = v
                                 web?.setFindListener { a, n, _ -> hits = (if (n > 0) a + 1 else 0) to n }
                                 if (v.isBlank()) web?.clearMatches() else web?.findAllAsync(v)
-                            }, "Im Kapitel suchen", Modifier.weight(1f), onSearch = { web?.findNext(true) },
-                                suffix = { Text("${hits.first}/${hits.second}") }, outer = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp), trailing = {})
-                            if (book.chapters.size > 1) androidx.compose.material3.TextButton(onClick = { bookSearch = q }) { Text("Ganzes Buch", color = onBar, fontSize = 13.sp) }
-                            IconButton(onClick = { web?.findNext(false) }) { Icon(Icons.Rounded.KeyboardArrowUp, "Vorheriger Treffer", tint = onBar) }
-                            IconButton(onClick = { web?.findNext(true) }) { Icon(Icons.Rounded.KeyboardArrowDown, "Nächster Treffer", tint = onBar) }
-                            IconButton(onClick = { search = null; web?.clearMatches() }) { Icon(Icons.Rounded.Close, "Suche schließen", tint = onBar) }
+                            }, "Im Kapitel suchen", onSearch = { web?.findNext(true) },
+                                suffix = { if (q.isNotBlank()) Text("${hits.first}/${hits.second}") }, outer = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
+                                trailing = { IconButton(onClick = { search = null; web?.clearMatches() }) { Icon(Icons.Rounded.Close, "Suche schließen") } })
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                if (book.chapters.size > 1) FilterChip(false, { bookSearch = q }, { Text("Ganzes Buch") })
+                                Spacer(Modifier.weight(1f))
+                                IconButton(onClick = { web?.findNext(false) }, enabled = hits.second > 0) { Icon(Icons.Rounded.KeyboardArrowUp, "Vorheriger Treffer", tint = onBar.copy(alpha = if (hits.second > 0) 1f else .4f)) }
+                                IconButton(onClick = { web?.findNext(true) }, enabled = hits.second > 0) { Icon(Icons.Rounded.KeyboardArrowDown, "Nächster Treffer", tint = onBar.copy(alpha = if (hits.second > 0) 1f else .4f)) }
+                            }
                         }
                     }
                 }
@@ -528,7 +534,7 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                 onNote = { hlNote = h; hlCard = null },
                 onCopy = { com.multiapp.ui.copyText(ctx, h.text, "Zitat"); hlCard = null },
                 onLookUp = { lookUp(ctx, h.text); hlCard = null },
-                onDelete = { Reading.removeHighlight(file, h.id); hlCard = null; toast(ctx, "Markierung entfernt") },
+                onDelete = { Reading.removeHighlight(file, h.id); hlCard = null; com.multiapp.ui.Undo.show("Markierung entfernt") { Reading.putHighlight(file, h, book.title) } },
                 onClose = { hlCard = null },
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).then(if (!chrome) Modifier.navigationBarsPadding() else Modifier))
         }
@@ -558,7 +564,7 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
         }
     }
 
-    if (toc) ModalBottomSheet(onDismissRequest = { toc = false }) {
+    if (toc) com.multiapp.ui.AppSheet(onDismissRequest = { toc = false }) {
         Text("Inhalt", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
         if (book.author.isNotBlank()) Text(book.author, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
         LazyColumn(Modifier.padding(bottom = 24.dp)) {
@@ -570,7 +576,7 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
             }
         }
     }
-    if (looks) ModalBottomSheet(onDismissRequest = { looks = false }) {
+    if (looks) com.multiapp.ui.AppSheet(onDismissRequest = { looks = false }) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Schrift und Farben", style = MaterialTheme.typography.titleLarge)
             Text("Schriftgröße ${prefs.fontSize} %")
@@ -608,7 +614,7 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
             if (h.chapter == chapter) web?.evaluateJavascript(jump, null) else load(h.chapter, Js(jump))
         },
         onEdit = { h -> hlSheet = false; hlNote = h },
-        onDelete = { h -> Reading.removeHighlight(file, h.id) },
+        onDelete = { h -> Reading.removeHighlight(file, h.id); com.multiapp.ui.Undo.show("Markierung entfernt") { Reading.putHighlight(file, h, book.title) } },
         onExport = { hlSheet = false; exportHighlights(ctx, book, shownTitle, highlights) },
     ) { hlSheet = false }
     hlNote?.let { h ->

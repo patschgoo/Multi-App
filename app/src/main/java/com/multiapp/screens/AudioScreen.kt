@@ -252,15 +252,8 @@ fun AudioBody(onBack: () -> Unit, onFiles: (() -> Unit)?, nav: com.multiapp.ui.N
                     FilterSection("Art", types, u.type) { v -> AudioLib.change(ctx) { it.copy(type = v) } },
                 ))
             }
-            TabRow(u.tab.coerceIn(0, TABS.lastIndex), containerColor = Color.Transparent) {
-                TABS.forEachIndexed { i, t ->
-                    // a symbol above a small label: six tabs fit a phone and stay easy to hit
-                    Tab(u.tab == i, { AudioLib.change(ctx) { it.copy(tab = i) } }, Modifier.height(60.dp)) {
-                        Icon(TAB_ICONS[i], null, Modifier.size(24.dp))
-                        FitText(t, Modifier.padding(horizontal = 2.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp))
-                    }
-                }
-            }
+            // a symbol above a small label: six tabs fit a phone and stay easy to hit
+            com.multiapp.ui.FitTabs(TABS, u.tab, icons = TAB_ICONS) { i -> AudioLib.change(ctx) { it.copy(tab = i) } }
             Box(Modifier.fillMaxSize().nestedScroll(hide.connection)) {
             when {
                 all.isEmpty() && AudioLib.scanning -> Text("Suche Musik …", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -623,7 +616,7 @@ private fun AlbumPage(a: AudioLib.Album, onBack: () -> Unit, actions: TrackActio
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Row(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                com.multiapp.ui.WrapRow(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { Music.playQueue(ctx, files, resume ?: 0) }) {
                         Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp))
                         Text(if (resume != null && resume > 0 || (resume == 0 && AudioLib.position(tracks[0]) > 0)) "Weiterhören" else "Abspielen")
@@ -741,10 +734,9 @@ private fun PlaylistsTab(base: List<AudioLib.Track>, onOpen: (String) -> Unit, o
         item(FAV) { musikFav().let { l -> PlRow(FAV, l.on, if (u.favHeart) Color(0xFFC2185B) else Color(0xFFC69214), "${u.fav.size} Titel") { onOpen(FAV) } } }
         items(u.playlists, key = { "pl:" + it.name }) { p -> PlRow(p.name, Icons.AutoMirrored.Rounded.QueueMusic, Color(0xFF5E3FC4), "${p.paths.size} Titel") { onOpen(p.name) } }
         item {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onNew, Modifier.weight(1f)) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(6.dp)); Text("Neue Playlist") }
-                OutlinedButton(onClick = onImport, Modifier.weight(1f)) { Icon(Icons.Rounded.FileOpen, null); Spacer(Modifier.width(6.dp)); Text("Importieren") }
-            }
+            com.multiapp.ui.ButtonRow(listOf(
+                com.multiapp.ui.Act("Neue Playlist", Icons.Rounded.Add, com.multiapp.ui.BtnLook.OUTLINED, onClick = onNew),
+                com.multiapp.ui.Act("Importieren", Icons.Rounded.FileOpen, com.multiapp.ui.BtnLook.OUTLINED, onClick = onImport)), Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         }
     }
 }
@@ -921,7 +913,7 @@ private fun CoverSheet(a: AudioLib.Album, onDismiss: () -> Unit) {
         val uri = l.firstOrNull()
         if (uri != null) AudioLib.copyCover(ctx, a.key, uri)?.let { AudioLib.setCover(ctx, a.key, it); onDismiss() } ?: toast(ctx, "Bild konnte nicht übernommen werden")
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AlbumArt(a, 56.dp, 8)
@@ -1117,7 +1109,7 @@ private fun chapterAt(l: List<com.multiapp.data.formats.Chapters.Chapter>, ms: L
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChapterSheet(chapters: List<com.multiapp.data.formats.Chapters.Chapter>, now: Int, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Text("Kapitel · ${chapters.size}", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.titleMedium)
         val state = androidx.compose.foundation.lazy.rememberLazyListState((now - 2).coerceAtLeast(0))
         LazyColumn(Modifier.heightIn(max = 520.dp), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -1156,7 +1148,7 @@ private fun MarkDialog(f: File, at: Long, chapters: List<com.multiapp.data.forma
 private fun MarksSheet(f: File, chapters: List<com.multiapp.data.formats.Chapters.Chapter>, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val marks = AudioLib.user.marks[f.absolutePath].orEmpty().sortedBy { it.pos }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Text("Meine Stellen", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.titleMedium)
         if (marks.isEmpty()) Text("Noch keine Lesezeichen. Tippe im Player auf „Lesezeichen“, um die Stelle mit einer Notiz zu merken.",
             Modifier.padding(horizontal = 20.dp, vertical = 12.dp).padding(bottom = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1187,7 +1179,7 @@ private fun SoundSheet(onDismiss: () -> Unit) {
     var levels by remember { mutableStateOf(info?.levels.orEmpty()) }
     var bass by remember { mutableFloatStateOf(u.bass.toFloat()) }
     var loud by remember { mutableFloatStateOf(u.loud.toFloat()) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text("Klang", style = MaterialTheme.typography.titleMedium)
             if (info == null || info.bands.isEmpty()) Text("Dieses Handy bietet keinen Equalizer an. Bass und „Lauter“ gehen trotzdem.",
@@ -1259,7 +1251,7 @@ private fun ChoiceDialog(title: String, options: List<String>, selected: Int, on
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QueueSheet(onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Text("Warteschlange · ${Music.queue.size} Titel", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.titleMedium)
         LazyColumn(Modifier.heightIn(max = 520.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
             itemsIndexed(Music.queue, key = { i, f -> "$i:${f.absolutePath}" }) { i, f ->

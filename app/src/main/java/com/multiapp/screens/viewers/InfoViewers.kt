@@ -441,7 +441,7 @@ fun TorrentViewer(file: File, onClose: () -> Unit) {
                     if (t.createdBy.isNotBlank()) KV("Erstellt mit", t.createdBy)
                     t.created?.let { KV("Erstellt am", DATE.format(java.util.Date(it))) }
                     KV("Stückgröße", fmtSize(t.pieceLength) + if (t.private) " · privat" else "")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+                    com.multiapp.ui.WrapRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                         OutlinedButton(onClick = { copy(ctx, "Magnet-Link", t.magnet) }) { Text("Magnet-Link kopieren") }
                         OutlinedButton(onClick = { if (!FileOps.open(ctx, file)) toast(ctx, "Keine Torrent-App gefunden") }) { Text("Torrent-App") }
                     }

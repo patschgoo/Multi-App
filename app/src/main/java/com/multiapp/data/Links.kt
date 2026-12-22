@@ -128,6 +128,9 @@ object Links {
         if (changed) { all = next; save() }
     }
 
+    /** Every linked file ([Moved] looks after them). */
+    fun filePaths(): List<String> = all.flatMap { listOf(it.a, it.b) }.filter { it.kind == Kind.FILE }.map { it.ref }
+
     /** A file or folder moved or renamed in Dateien: links to it (and to files inside a folder) go along. */
     fun moved(ctx: Context, from: File, to: File) {
         load(ctx)

@@ -13,6 +13,9 @@ import java.io.File
 object VoiceMemo {
     /** note that should start recording when it opens („Nur Sprachaufnahme“ in the Notizen + menu) */
     @Volatile var startFor: Long? = null
+    /** a memo is being recorded right now (an update waits for it) */
+    @Volatile var recording = false
+        private set
 
     fun dir(ctx: Context) = File(ctx.filesDir, "images").apply { mkdirs() }
 
@@ -70,7 +73,7 @@ object VoiceMemo {
             rec.setOutputFile(file.absolutePath)
             rec.prepare()
             rec.start()
-            started = true
+            started = true; recording = true
             true
         }.getOrElse { runCatching { rec.release() }; file.delete(); false }
 
@@ -80,7 +83,7 @@ object VoiceMemo {
         /** Stops; true when a usable file was written. */
         fun stop(): Boolean {
             if (!started) return false
-            started = false
+            started = false; recording = false
             val ok = runCatching { rec.stop(); true }.getOrDefault(false)
             runCatching { rec.release() }
             if (!ok || file.length() == 0L) { file.delete(); return false }
@@ -90,7 +93,7 @@ object VoiceMemo {
         /** Stops and throws the recording away. */
         fun cancel() {
             if (started) runCatching { rec.stop() }
-            started = false
+            started = false; recording = false
             runCatching { rec.release() }
             file.delete()
         }

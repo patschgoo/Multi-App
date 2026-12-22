@@ -799,8 +799,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 val dir = (view as FView.Dir).dir
                 val f = extractTo!!
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${f.name} hierhin entpacken", Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    com.multiapp.ui.WrapRow(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Text("${f.name} hierhin entpacken", Modifier.weight(1f).align(Alignment.CenterVertically), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         TextButton(onClick = { extractTo = null }) { Text("Abbrechen") }
                         Button(enabled = !ArchiveJob.running, onClick = {
                             extractTo = null
@@ -811,9 +811,9 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
             } else if (clip != null && view is FView.Dir) {
                 val dir = (view as FView.Dir).dir
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.multiapp.ui.WrapRow(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Text(clip!!.first.size.let { n -> if (n == 1) "1 Element" else "${anz(n, "Element")}" } + if (clip!!.second) " verschieben" else " kopieren",
-                            Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Modifier.weight(1f).align(Alignment.CenterVertically), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         TextButton(onClick = { clip = null }) { Text("Abbrechen") }
                         Button(onClick = {
                             val (files, move) = clip!!
@@ -921,7 +921,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         size = com.multiapp.ui.EmptySize.SEARCH,
                         onSearchAll = com.multiapp.ui.searchAllFor(find))
                     if (deep != null && (deep.running || deep.capped)) Text(
-                        if (deep.capped) "Erste ${files.size} Treffer · Suche genauer eingrenzen" else "Sucht weiter … ${deep.folders} Ordner",
+                        if (deep.capped) "Die ersten ${files.size} Treffer · Suche genauer eingrenzen" else "Sucht weiter … ${deep.folders} Ordner",
                         Modifier.padding(horizontal = 20.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
                     val drag = com.multiapp.ui.rememberDragSel(files, selected) { selected = it }
@@ -1266,16 +1266,6 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
 }
 
 private fun Set<File>.toggle(f: File) = if (f in this) this - f else this + f
-
-@Composable
-private fun BarBtn(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, null)
-        // one line: shrinks a little instead of breaking when five buttons share the bar
-        com.multiapp.ui.FitText(label, style = MaterialTheme.typography.labelMedium)
-    }
-}
 
 @Composable
 private fun Breadcrumb(dir: File, root: File, rootName: String, onGo: (File?) -> Unit) {

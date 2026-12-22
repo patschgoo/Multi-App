@@ -264,7 +264,6 @@ fun GalleryScreen(
     var sel by remember { mutableStateOf(setOf<Long>()) }
     var menu by remember { mutableStateOf(false) }
     var selMenu by remember { mutableStateOf(false) }
-    var askTrash by remember { mutableStateOf(false) }
     var pickAlbum by remember { mutableStateOf<Boolean?>(null) } // true = move, false = copy
     var foldersDialog by remember { mutableStateOf(false) }
     var settingsDialog by remember { mutableStateOf(false) }
@@ -383,7 +382,6 @@ fun GalleryScreen(
         }
     }
     /** The viewer's bin button asks first too (the same question as the grid). */
-    var viewerAsk by remember { mutableStateOf<Media?>(null) }
 
     BackHandler(enabled = sel.isNotEmpty() || view != null) { if (sel.isNotEmpty()) sel = emptySet() else view = null }
     // Search by file or album name over all photos and videos
@@ -502,10 +500,7 @@ fun GalleryScreen(
                     onShare = if (inTrash) null else { { Gallery.share(ctx, selected) } },
                     onSelectAll = { sel = shown.map { it.id }.toSet() },
                     onRange = { sel = com.multiapp.ui.fillRange(shown.map { it.id }, sel) },
-                    onDelete = if (inTrash) null else { {
-                        // Galerie asks first, with the same question as Dokumente
-                        askTrash = true
-                    } },
+                    onDelete = if (inTrash) null else { { val l = selected; com.multiapp.ui.DeleteAsk.run(l.size) { toTrash(l) } } },
                     extra = {
                         if (inTrash) {
                             IconButton(onClick = {
@@ -619,11 +614,9 @@ fun GalleryScreen(
                     ) { i -> if (!inTrash) viewer = shown to i }
                 }
                 else -> {
-                    TabRow(tab) {
-                        Tab(tab == 0, { tab = 0; sel = emptySet(); if (!embedded) rememberTab(0) }, text = { Text("Fotos") })
-                        Tab(tab == 1, { tab = 1; sel = emptySet(); if (!embedded) rememberTab(1) }, text = { Text("Alben") })
-                        // Personen, Tiere, Dinge as circles (17 follow-up C)
-                        if (!embedded && onlyVideo == null) Tab(tab == 2, { tab = 2; sel = emptySet(); rememberTab(2) }, text = { Text("Entdecken") })
+                    // Personen, Tiere, Dinge as circles (17 follow-up C)
+                    com.multiapp.ui.FitTabs(listOf("Fotos", "Alben") + if (!embedded && onlyVideo == null) listOf("Entdecken") else emptyList(), tab) {
+                        tab = it; sel = emptySet(); if (!embedded) rememberTab(it)
                     }
                     if (tab == 2 && !embedded && onlyVideo == null) {
                         DiscoverTab(remember(base, prefs.galHidden) { base.filter { it.folder !in prefs.galHidden } }) { list, i -> viewerPlay = false; viewer = list to i }
@@ -686,16 +679,10 @@ fun GalleryScreen(
     viewer?.let { (list, start) ->
         GalleryViewer(list, start,
             onEdit = { m -> editing = m },
-            onTrash = { m -> viewerAsk = m },
+            onTrash = { m -> com.multiapp.ui.DeleteAsk.run(1) { toTrash(listOf(m)) { val l = list - m; viewer = if (l.isEmpty()) null else l to list.indexOf(m).coerceAtMost(l.lastIndex) } } },
             nav = nav,
             autoPlay = viewerPlay,
         ) { viewer = null; viewerPlay = false }
-        viewerAsk?.let { m ->
-            com.multiapp.ui.TrashAskDialog(1, { viewerAsk = null }) {
-                viewerAsk = null
-                toTrash(listOf(m)) { val l = list - m; viewer = if (l.isEmpty()) null else l to list.indexOf(m).coerceAtMost(l.lastIndex) }
-            }
-        }
     }
     moveTo?.let { l -> MoveToSheet(l, true, onDismiss = { moveTo = null }) { reload() } }
     copyTo?.let { l -> MoveToSheet(l, false, onDismiss = { copyTo = null }) { reload() } }
@@ -727,7 +714,6 @@ fun GalleryScreen(
     if (sortDialog) com.multiapp.ui.ChoiceSheet("Alben sortieren",
         listOf("Zuletzt geändert", "Name (A–Z)", "Name (Z–A)", "Größe", "Anzahl").mapIndexed { i, l -> com.multiapp.ui.Choice(i, l) },
         prefs.galSort, onDismiss = { sortDialog = false }) { i -> Store.prefs = Store.prefs.copy(galSort = i); Store.save() }
-    if (askTrash) com.multiapp.ui.TrashAskDialog(selected.size, { askTrash = false }) { askTrash = false; toTrash(selected) }
     confirm?.let { a ->
         com.multiapp.ui.ConfirmDialog(a.title, a.text, a.verb, { confirm = null }) { confirm = null; a.action() }
     }
@@ -1007,7 +993,7 @@ private fun AlbumPickerDialog(albums: List<Album>, title: String, onDismiss: () 
         return
     }
     val cs = MaterialTheme.colorScheme
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = rs(28)) {
         Text(title, style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp).semantics { heading() })

@@ -105,9 +105,9 @@ fun PermissionsContent() {
     }
 }
 
-/** Picks a backup file (also from Google Drive etc.), asks for its password if needed, and restores it. */
+/** Picks a backup file (also from Google Drive etc.; or takes [from]), asks for its password if needed, and restores it. */
 @Composable
-fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modifier, onDone: () -> Unit = {}) {
+fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modifier, from: Uri? = null, onLooked: () -> Unit = {}, onDone: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<Backup.Content?>(null) }
@@ -116,6 +116,16 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
     // Automatic uploads of folders in the file: listed and only kept on when the person ticks the box
     var newJobs by remember { mutableStateOf<List<com.multiapp.data.BackupJob>>(emptyList()) }
     var keepJobs by remember { mutableStateOf(false) }
+    var noTresor by remember { mutableStateOf(false) }
+    // long run 8A: look inside and take back single things
+    var look by remember { mutableStateOf<Backup.Content?>(null) }
+    look?.let { c -> BackupLookPage("In der Sicherung", c.json, c.images) { look = null; onLooked() } }
+    if (noTresor) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { noTresor = false },
+        title = { Text("Tresor nicht übernommen") },
+        text = { Text("Alles andere ist wiederhergestellt, der Tresor aus der Sicherung aber nicht: Er ist unvollständig oder der Speicher reicht nicht. Bewahre die Sicherung und das alte Handy auf, mach Platz und stelle noch einmal wieder her. Ein Tresor, der schon hier war, ist unverändert.") },
+        confirmButton = { TextButton(onClick = { noTresor = false }) { Text("Verstanden") } },
+    )
     fun readBackup(u: Uri, pw: String?) = scope.launch {
         val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u, pw).let { it to com.multiapp.data.RestoreGuard.newUploadJobs(it.json) } } }
         r.onSuccess { (b, jobs) -> newJobs = jobs; keepJobs = false; pending = b }.onFailure {
@@ -127,7 +137,7 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
     askOpenPw?.let { u ->
         PasswordDialog("Passwort der Sicherung", confirm = false, onDismiss = { askOpenPw = null; openPwErr = null }, error = openPwErr) { pw -> askOpenPw = null; readBackup(u, pw) }
     }
-    OutlinedButton(onClick = { open.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = modifier) { Text(label) }
+    OutlinedButton(onClick = { if (from != null) readBackup(from, null) else open.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = modifier) { Text(label) }
     pending?.let { c ->
         val newer = remember(c) { Store.formatOf(c.json) > Store.FORMAT }
         // p17 1A: a Tresor in the backup goes into an empty Tresor; over one with files the person decides
@@ -142,24 +152,34 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
             val pause = if (keepJobs) emptySet<Long>() else newJobs.map { it.id }.toSet()
             val replace = replaceTresor || phoneSafe == 0
             scope.launch {
-                runCatching { val bad = Backup.apply(ctx, c, replace); com.multiapp.data.RestoreGuard.pause(ctx, pause); bad }
-                    .onSuccess { bad ->
+                runCatching { val r = Backup.apply(ctx, c, replace); com.multiapp.data.RestoreGuard.pause(ctx, pause); r }
+                    .onSuccess { r ->
+                        val bad = r.bad
+                        if (backupSafe > 0 && replace && r.tresor != com.multiapp.data.Safe.Import.OK) noTresor = true
                         onDone()
                         toast(ctx, "Wiederhergestellt: ${anz(Store.notes.size, "Notiz")}, ${anz(Store.tasks.size, "Aufgabe")}" +
-                            (if (backupSafe > 0 && replace) ", Tresor (mit seinem Passwort öffnen)" else "") +
+                            (if (r.tresor == com.multiapp.data.Safe.Import.OK && backupSafe > 0) ", Tresor (mit seinem Passwort öffnen)" else "") +
                             if (bad > 0) " ($bad beschädigte Einträge übersprungen)" else "")
                     }
                     .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
             }
         }
-        if (newJobs.isEmpty() && merged == null && !(backupSafe > 0 && phoneSafe > 0)) ConfirmDialog("Sicherung wiederherstellen?", intro,
-            "Wiederherstellen", { pending = null }) { restore() }
-        else androidx.compose.material3.AlertDialog(
+        val inside = remember(c) { Backup.contents(c) }
+        androidx.compose.material3.AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text("Sicherung wiederherstellen?") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(intro)
+                    if (inside.isNotEmpty()) {
+                        Text("In dieser Sicherung", fontWeight = FontWeight.Medium)
+                        inside.forEach { (what, n) ->
+                            Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                                Text(what, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Text(n, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                    Text(intro, Modifier.padding(top = 10.dp))
                     if (merged != null) Text(merged, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
                     if (backupSafe > 0 && phoneSafe > 0) {
                         Text("In der Sicherung ist ein Tresor ($backupSafe ${if (backupSafe == 1) "Datei" else "Dateien"}). Auf diesem Handy ist schon einer ($phoneSafe ${if (phoneSafe == 1) "Datei" else "Dateien"}).",
@@ -183,8 +203,11 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { restore() }) { Text("Wiederherstellen") } },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text("Abbrechen") } },
+            confirmButton = {
+                com.multiapp.ui.DialogButtons(com.multiapp.ui.Act("Wiederherstellen") { restore() },
+                    com.multiapp.ui.Act("Nur Einzelnes zurückholen") { pending = null; look = c },
+                    com.multiapp.ui.Act("Abbrechen") { pending = null })
+            },
         )
     }
 }
@@ -303,7 +326,11 @@ internal fun QuickTilesSection() {
         Triple(com.multiapp.data.CalcTile::class.java, "Rechner", com.multiapp.R.drawable.tile_calc),
         Triple(com.multiapp.data.ScanTile::class.java, "Dokument scannen", com.multiapp.R.drawable.tile_scan),
         Triple(com.multiapp.data.QrTile::class.java, "QR-Code scannen", com.multiapp.R.drawable.tile_qr),
-    )
+        Triple(com.multiapp.data.TimerTile::class.java, "Timer", com.multiapp.R.drawable.tile_timer),
+        Triple(com.multiapp.data.FtpTile::class.java, "PC-Zugriff", com.multiapp.R.drawable.tile_pc),
+        Triple(com.multiapp.data.WebTile::class.java, "WLAN-Übertragung", com.multiapp.R.drawable.tile_wifi),
+        // „Sprechen“ only works (and shows) once it is switched on
+    ) + listOfNotNull(Triple(com.multiapp.data.SpeakTile::class.java, "Sprechen", com.multiapp.R.drawable.tile_speak).takeIf { com.multiapp.data.Voice.speakTile })
     tiles.forEach { (cls, label, icon) ->
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f))
@@ -325,17 +352,11 @@ internal fun QuickTilesSection() {
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun LookSection() {
+fun LookSection(extras: Boolean = true) {
     val s = Store.settings
     fun set(n: com.multiapp.data.Settings) { Store.settings = n; Store.save() }
     var picker by remember { mutableStateOf(false) }
-    val themeFit = com.multiapp.ui.rememberFitGroup()
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        listOf("System", "Hell", "Dunkel").forEachIndexed { i, l ->
-            SegmentedButton(s.themeMode == i, { set(s.copy(themeMode = i)) },
-                SegmentedButtonDefaults.itemShape(i, 3)) { com.multiapp.ui.FitText(l, group = themeFit) }
-        }
-    }
+    com.multiapp.ui.FitSegments(listOf("System", "Hell", "Dunkel"), s.themeMode) { set(s.copy(themeMode = it)) }
     Box(Modifier.padding(top = 4.dp)) {
         PrefSwitch("Tiefschwarz", "Schwarzer Hintergrund im dunklen Design, spart Akku bei OLED", s.black, def = false) { set(s.copy(black = it)) }
     }
@@ -371,6 +392,7 @@ fun LookSection() {
         picker = false
         set(Store.settings.copy(accent = com.multiapp.ui.Accents.size, customAccent = c))
     }
+    if (!extras) return
     LookExtras()
     ListAndNotifLook()
     // look 5 (A+B, default A): colours of the groups on the Einstellungen overview

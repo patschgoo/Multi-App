@@ -136,7 +136,7 @@ fun AppFileViewer(file: File, o: Open, onClose: (Boolean) -> Unit) {
                 }
                 if (d.sameSigner == false) Text("Achtung: Anders signiert als die installierte App. Ein Update ist so nicht möglich, nur Deinstallieren und neu installieren.",
                     color = MaterialTheme.colorScheme.error)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.multiapp.ui.WrapRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { Installers.install(ctx, file)?.let { toast(ctx, it) } }) { Text("Installieren") }
                     o.browse?.let { b -> OutlinedButton(onClick = { b(file) }) { Text("Inhalt ansehen") } }
                 }

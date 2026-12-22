@@ -134,16 +134,16 @@ fun CleanupPage(refresh: Int, onFile: (File) -> Unit, onDuplicates: () -> Unit, 
                                 if (g.files.size > shown.size) Text("… und ${g.files.size - shown.size} weitere (kommen mit)", Modifier.padding(start = 16.dp),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 val picked = g.files.filter { it.absolutePath !in off }
-                                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                                    OutlinedButton(onClick = {
-                                        val all = g.files.map { it.absolutePath }.toSet()
-                                        off = if (all.all { it in off }) off - all else off + all
-                                    }) { Text(if (picked.isEmpty()) "Alle" else "Keine") }
-                                    Button(enabled = picked.isNotEmpty(), onClick = {
+                                com.multiapp.ui.ButtonRow(listOf(
+                                    com.multiapp.ui.Act("In den Papierkorb (${fmtSize(Cleanup.size(picked)).takeIf { Cleanup.size(picked) > 0 } ?: anz(picked.size, "Ordner")})",
+                                        look = com.multiapp.ui.BtnLook.FILLED, enabled = picked.isNotEmpty()) {
                                         open = null
                                         com.multiapp.ui.trashWithUndo(ctx, picked) { again++ }
-                                    }) { Text("In den Papierkorb (${fmtSize(Cleanup.size(picked)).takeIf { Cleanup.size(picked) > 0 } ?: anz(picked.size, "Ordner")})") }
-                                }
+                                    },
+                                    com.multiapp.ui.Act(if (picked.isEmpty()) "Alle auswählen" else "Keine auswählen", look = com.multiapp.ui.BtnLook.OUTLINED) {
+                                        val all = g.files.map { it.absolutePath }.toSet()
+                                        off = if (all.all { it in off }) off - all else off + all
+                                    }), Modifier.padding(12.dp))
                             }
                         }
                     }

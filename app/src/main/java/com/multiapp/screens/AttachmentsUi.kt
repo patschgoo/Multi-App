@@ -144,7 +144,7 @@ fun AttachmentViewer(f: File, onClose: () -> Unit) {
         return
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize(), color = if (kind == VK.IMAGE) Color.Black else MaterialTheme.colorScheme.surface) {
+        Surface(Modifier.fillMaxSize(), color = if (kind == VK.IMAGE) Color.Black else com.multiapp.ui.overPage(MaterialTheme.colorScheme.surface)) {
             if (kind == VK.IMAGE) AttImage(f, onClose) else ViewerHost(f, kind, onClose = { onClose() })
         }
     }

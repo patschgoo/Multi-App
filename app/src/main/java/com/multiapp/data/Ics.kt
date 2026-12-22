@@ -97,7 +97,7 @@ object Ics {
             val t = LocalDateTime.parse(v.take(15), DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"))
             val zone = when {
                 v.endsWith("Z") -> ZoneOffset.UTC
-                params["TZID"] != null -> runCatching { ZoneId.of(params["TZID"]) }.getOrDefault(ZoneId.systemDefault())
+                params["TZID"] != null -> IcsZones.of(params.getValue("TZID")) ?: ZoneId.systemDefault()
                 else -> ZoneId.systemDefault()
             }
             t.atZone(zone).toInstant().toEpochMilli() to (if (zone == ZoneOffset.UTC) "UTC" else zone.id)

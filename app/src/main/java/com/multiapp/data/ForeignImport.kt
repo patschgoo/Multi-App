@@ -22,7 +22,7 @@ object ForeignImport {
             out.toByteArray()
         } ?: error("Die Datei lässt sich nicht öffnen.")
         val h = ForeignFormats.parse(name, bytes, password)
-        h.sqlite?.let { db -> runCatching { simpleNotepad(ctx, db, h) }.onFailure { h.skipped += "Simple Notepad: Datenbank nicht lesbar (${it.message})" } }
+        h.sqlite?.let { db -> runCatching { simpleNotepad(ctx, db, h) }.onFailure { h.skipped += "Simple Notepad: Datenbank nicht lesbar" } }
         return h
     }
 

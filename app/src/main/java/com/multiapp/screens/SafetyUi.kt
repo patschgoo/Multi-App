@@ -60,7 +60,7 @@ private suspend fun restoreStand(ctx: android.content.Context, f: File, label: S
     r.onSuccess { bad ->
         Reminders.rescheduleAll(ctx)
         toast(ctx, "Stand vom $label wiederhergestellt" + if (bad > 0) " ($bad beschädigte Einträge übersprungen)" else "")
-    }.onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${it.message}") }
+    }.onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
 }
 
 /** Einstellungen › Sicherung › Frühere Stände: the daily copies on the phone, to go back to one. */
@@ -71,7 +71,10 @@ fun SafetyCopiesSection() {
     var tick by remember { mutableIntStateOf(0) }
     val list by produceState<List<Stand>?>(null, tick) { value = withContext(Dispatchers.IO) { stands(ctx.filesDir) } }
     var ask by remember { mutableStateOf<Stand?>(null) }
-    Text("Multi-App legt jeden Tag eine Kopie deiner Daten auf dem Handy ab (die letzten 7 Tage, ohne Internet). So kommst du zu einem früheren Stand zurück.",
+    // long run 8A: single things out of an earlier state
+    var look by remember { mutableStateOf<Pair<Stand, String>?>(null) }
+    look?.let { (s, json) -> BackupLookPage("Stand vom ${standLabel(s.time)}", json, null) { look = null; tick++ } }
+    Text("Multi-App legt jeden Tag eine Kopie deiner Daten auf dem Handy ab (die letzten 7 Tage, ohne Internet). „Ansehen“ holt einzelne Dinge zurück, „Zurückholen“ den ganzen Stand.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val l = list
     if (l != null && l.isEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.History, MaterialTheme.colorScheme.primary, "Noch keine früheren Stände",
@@ -83,6 +86,7 @@ fun SafetyCopiesSection() {
                 Text((if (s.beforeRestore) standLabel(s.time) + " · " else "") + "${anz(s.tasks, "Aufgabe")} · ${anz(s.notes, "Notiz")}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { runCatching { s.file.readText() } }.onSuccess { look = s to it } } }) { Text("Ansehen") }
             TextButton(onClick = { ask = s }) { Text("Zurückholen") }
         }
     }
@@ -123,12 +127,12 @@ fun DataProblemDialog() {
             }
         },
         confirmButton = {
-            if (latest != null) TextButton(enabled = !busy, onClick = {
+            val go = com.multiapp.ui.Act("So weitermachen", enabled = !busy) { Store.continueAfterProblem() }
+            if (latest == null) com.multiapp.ui.DialogButtons(go)
+            else com.multiapp.ui.DialogButtons(com.multiapp.ui.Act("Letzte Sicherung wiederherstellen", enabled = !busy) {
                 busy = true
                 scope.launch { restoreStand(ctx, latest.file, standLabel(latest.time)); busy = false }
-            }) { Text("Letzte Sicherung wiederherstellen") }
-            else TextButton(onClick = { Store.continueAfterProblem() }) { Text("So weitermachen") }
+            }, go)
         },
-        dismissButton = if (latest != null) { { TextButton(enabled = !busy, onClick = { Store.continueAfterProblem() }) { Text("So weitermachen") } } } else null,
     )
 }

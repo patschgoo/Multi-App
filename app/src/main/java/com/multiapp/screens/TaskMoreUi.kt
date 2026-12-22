@@ -12,6 +12,14 @@ fun TaskExtrasPrefs() {
     LaunchedEffect(Unit) { TaskMore.ensure(ctx) }
     PrefSwitch("Schlagwörter als Chips", "„@büro“ im Titel: eine Reihe mit den Schlagwörtern und eigenen Ansichten über der Liste",
         TaskMore.tagChips, def = true) { TaskMore.changeTagChips(it) }
+    SnoozePrefs()
+}
+
+/** The snooze buttons of reminders; also on the „Einfach“ page of Erinnerungen. */
+@Composable
+internal fun SnoozePrefs() {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { TaskMore.ensure(ctx) }
     val keys = TaskMore.SNOOZE_CHOICES
     val names = keys.map { TaskMore.label(it) }
     val cur = TaskMore.snooze

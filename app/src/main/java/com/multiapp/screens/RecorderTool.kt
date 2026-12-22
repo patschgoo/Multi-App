@@ -111,6 +111,7 @@ fun RecorderTool(nav: Nav, onBack: () -> Unit) {
     val shownNow = if (q0.isEmpty()) list else list.filter { it.title.lowercase().contains(q0) }
     LaunchedEffect(list) { sel.retainAll(list.map { it.file.absolutePath }.toSet()) }
     androidx.activity.compose.BackHandler(enabled = sel.isNotEmpty()) { sel.clear() }
+    androidx.activity.compose.BackHandler(enabled = sel.isEmpty() && query != null) { query = null }
     val picked = list.filter { it.file.absolutePath in sel }
 
     Scaffold(topBar = {
@@ -204,7 +205,7 @@ private fun RecordCard(onRecord: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             } else Text("Bereit", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(vertical = 4.dp))
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalIconButton(onClick = { Recordings.mark(); toast(ctx, "Marke bei ${Recordings.clock(Recordings.elapsed())}") }, enabled = Recordings.active) {
+                FilledTonalIconButton(onClick = { Recordings.mark(ctx); toast(ctx, "Marke bei ${Recordings.clock(Recordings.elapsed())}") }, enabled = Recordings.active) {
                     Icon(Icons.Rounded.BookmarkAdd, "Marke setzen")
                 }
                 Box(Modifier.size(68.dp).clip(CircleShape).background(Color(0xFFE53935)).clickable {

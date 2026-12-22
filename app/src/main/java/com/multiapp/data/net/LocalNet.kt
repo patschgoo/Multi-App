@@ -20,6 +20,10 @@ object LocalNet {
         return false
     }
 
+    /** Does [host] (name or address) lie in the local network? Asks the network: not on the main thread. */
+    fun isLocalHost(host: String?): Boolean = host != null &&
+        runCatching { InetAddress.getAllByName(host.removeSurrounding("[", "]")).let { l -> l.isNotEmpty() && l.all(::isLocal) } }.getOrDefault(false)
+
     /** Is [a] an IPv4 address the phone can show as its local address? */
     fun isLocalV4(a: InetAddress?) = a is Inet4Address && !a.isLoopbackAddress && (a.isSiteLocalAddress || a.isLinkLocalAddress)
 }

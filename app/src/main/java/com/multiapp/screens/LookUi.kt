@@ -122,6 +122,8 @@ fun LookExtras() {
     if (l.seeThrough) {
         val amount = l.seeAmount.coerceIn(.1f, Look.SEE_MAX)
         LookSlider("Wie viel durchscheint", amount, .1f..Look.SEE_MAX, "${(amount * 100).roundToInt()} %") { setLook(Store.look.copy(seeAmount = it)) }
+        PrefSwitch("Milchglas", if (android.os.Build.VERSION.SDK_INT >= 31) "Seiten und Auswahlen über der App zeigen den Hintergrund verschwommen. Aus: deckend"
+            else "Braucht Android 12. Auf diesem Handy sind Seiten und Auswahlen über der App deckend", l.frost, def = com.multiapp.data.Look().frost) { setLook(Store.look.copy(frost = it)) }
     }
     PrefSwitch("Farbverlauf auf der Startseite", "Sanfter Verlauf in deiner Akzentfarbe oben", l.gradient, def = com.multiapp.data.Look().gradient) { setLook(l.copy(gradient = it)) }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -150,6 +152,13 @@ fun LookExtras() {
             }
         }
     }
+    TextSizePref()
+}
+
+/** Text size of the app; also on the „Einfach“ page of Aussehen. */
+@Composable
+internal fun TextSizePref() {
+    val l = Store.look
     LookSlider("Textgröße", l.textScale, .8f..1.4f, "${(l.textScale * 100).toInt()} %", steps = 11) { setLook(Store.look.copy(textScale = (it * 20).toInt() / 20f)) }
 }
 
@@ -170,15 +179,14 @@ fun DesignsSection() {
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
-    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = { saving = true }) { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Text(" Speichern") }
-        OutlinedButton(onClick = {
+    com.multiapp.ui.SymbolRow(listOf(
+        com.multiapp.ui.Act("Speichern", Icons.Rounded.Add) { saving = true },
+        com.multiapp.ui.Act("Teilen", Icons.Rounded.Share) {
             val code = currentDesign("Mein Design").code()
             ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(android.content.Intent.EXTRA_TEXT, code), "Design teilen"))
-        }) { Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Text(" Teilen") }
-        OutlinedButton(onClick = { loading = true }) { Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp)); Text(" Laden") }
-    }
+        },
+        com.multiapp.ui.Act("Laden", Icons.Rounded.ContentPaste) { loading = true }), Modifier.padding(top = 10.dp))
     if (saving) {
         var name by remember { mutableStateOf("Mein Design") }
         AlertDialog(onDismissRequest = { saving = false }, title = { Text("Aktuelles Design speichern") },
@@ -371,6 +379,43 @@ private fun IconPreview(g: Int, b: Int, color: Int, selected: Boolean, size: and
             if (fg != 0) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(fg), null, Modifier.requiredSize(size * 1.5f))
         }
     }
+}
+
+/** Looks of the 1 × 1 app widgets, the default first. */
+internal val TILE_LOOKS = listOf(2 to "Rund, durchsichtig", 0 to "Farbige Kachel, Name darunter", 1 to "Name in der Kachel")
+
+/** 1 × 1 app widgets as they look on the home screen, on a wallpaper-like background. */
+@Composable
+internal fun TilePreview(classes: List<Class<*>>, look: Int) {
+    val ctx = LocalContext.current
+    // drawn again when something they show changes
+    val key = listOf(look, Store.look.wTileTheme, Store.settings.themeMode, Store.look.tileColors, Store.look.tileIcons)
+    Row(Modifier.fillMaxWidth().clip(rs(18)).background(Brush.linearGradient(listOf(Color(0xFF8FB4DC), Color(0xFFE3CF98), Color(0xFF4C6B52)))).padding(12.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly) {
+        classes.forEach { c ->
+            androidx.compose.runtime.key(c, key) {
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { x ->
+                        android.widget.FrameLayout(x).also { f -> runCatching { f.addView(com.multiapp.data.AppTiles.views(ctx, c, 0, look).apply(ctx, f)) } }
+                    },
+                    modifier = Modifier.width(76.dp).height(88.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Einstellungen › Widgets: the look of the 1 × 1 app widgets, dark or light (picked 2A: like the app by default). */
+@Composable
+fun AppTilesSection() {
+    val ctx = LocalContext.current
+    val l = Store.look
+    fun set(n: Look) { setLook(n); com.multiapp.data.Widgets.requestUpdate(ctx); com.multiapp.data.Widgets.publishPreviews(ctx) }
+    TilePreview(com.multiapp.data.AppTiles.classes.take(4), l.wTile)
+    PrefChoice("Aussehen", "Für jede der 15 Apps gibt es ein kleines Widget: Startbildschirm lange drücken › Widgets › Multi-App", TILE_LOOKS.map { it.second },
+        TILE_LOOKS.indexOfFirst { it.first == l.wTile }.coerceAtLeast(0), def = 0) { set(l.copy(wTile = TILE_LOOKS[it].first)) }
+    PrefChoice("Hell oder dunkel", "Gilt auch für App-Widgets, die schon auf dem Startbildschirm sind", listOf("Wie die App", "Immer dunkel", "Immer hell"),
+        when (l.wTileTheme) { 2 -> 1; 1 -> 2; else -> 0 }, def = 0) { set(l.copy(wTileTheme = when (it) { 1 -> 2; 2 -> 1; else -> 0 })) }
 }
 
 /**

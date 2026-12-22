@@ -62,7 +62,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -212,10 +211,7 @@ internal fun ReviewView(
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            TabRow(tab, Modifier.padding(horizontal = 12.dp), containerColor = Color.Transparent) {
-                Tab(tab == 0, { tab = 0 }, text = { Text("Scan") })
-                Tab(tab == 1, { tab = 1 }, text = { Text("Text") })
-            }
+            com.multiapp.ui.FitTabs(listOf("Scan", "Text"), tab, Modifier.padding(horizontal = 12.dp)) { tab = it }
             if (tab == 0) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Raster", "Streifen", "Liste").forEachIndexed { i, l ->
                     FilterChip(view == i, { setView(i) }, { Text(l, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) }, Modifier.weight(1f))
@@ -258,21 +254,18 @@ internal fun ReviewView(
                 }
             }
             if (tab == 0) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = { onCrop(sel) }) { Icon(Icons.Rounded.Crop, null, Modifier.size(18.dp)); Text(" Ränder") }
-                    TextButton(onClick = { page?.let { pages[sel] = it.copy(rotation = (it.rotation + 90) % 360, text = null) } }) {
-                        Icon(Icons.Rounded.RotateRight, null, Modifier.size(18.dp)); Text(" Drehen")
-                    }
-                    TextButton(onClick = { enhanceSheet = true }) { Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp)); Text(" Verbessern") }
-                    TextButton(onClick = {
+                com.multiapp.ui.SymbolRow(listOf(
+                    com.multiapp.ui.Act("Ränder", Icons.Rounded.Crop) { onCrop(sel) },
+                    com.multiapp.ui.Act("Drehen", Icons.Rounded.RotateRight) { page?.let { pages[sel] = it.copy(rotation = (it.rotation + 90) % 360, text = null) } },
+                    com.multiapp.ui.Act("Verbessern", Icons.Rounded.Tune) { enhanceSheet = true },
+                    com.multiapp.ui.Act("Löschen", Icons.Rounded.Delete) {
                         if (page != null) {
                             pages.removeAt(sel)
                             // a book photo holds two pages; photos of a saved scan are tidied when it is saved again
                             if (page.original.parentFile?.name == "scan" && pages.none { it.original == page.original }) page.original.delete()
                             if (pages.isEmpty()) onAddMore()
                         }
-                    }) { Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)); Text(" Löschen") }
-                }
+                    }), Modifier.padding(horizontal = 8.dp))
                 // the look applies to every page; fixes and sliders per page are in "Verbessern"
                 val cur = page?.enhance?.preset ?: Preset.AUTO
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -471,7 +464,7 @@ private fun TextTab(page: ScanPage, s: Shown?, name: String, onText: (String) ->
             else -> OutlinedTextField(text ?: "", onText, Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp),
                 placeholder = { Text("Kein Text erkannt") }, supportingText = { Text(if (page.text != null) "Von dir korrigiert" else "Bearbeitbar") })
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        com.multiapp.ui.WrapRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             TextButton(enabled = !text.isNullOrBlank(), onClick = { ScanExport.copyText(ctx, text ?: ""); com.multiapp.ui.copiedToast(ctx) }) {
                 Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)); Text(" Alles kopieren")
             }
@@ -487,7 +480,7 @@ private fun TextTab(page: ScanPage, s: Shown?, name: String, onText: (String) ->
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EnhanceSheet(e: Enhance, onDismiss: () -> Unit, onChange: (Enhance) -> Unit, onAll: (Enhance) -> Unit) {
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    com.multiapp.ui.AppSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
             Text("Verbessern", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 6.dp))
             PrefSwitch("Magisch säubern", "Papier weiß, Schrift dunkler und schärfer", e.magic) { onChange(e.copy(magic = it)) }
@@ -497,9 +490,8 @@ private fun EnhanceSheet(e: Enhance, onDismiss: () -> Unit, onChange: (Enhance) 
             EnhanceSlider("Helligkeit", e.brightness, -50, 50) { onChange(e.copy(brightness = it)) }
             EnhanceSlider("Kontrast", e.contrast, -50, 50) { onChange(e.copy(contrast = it)) }
             EnhanceSlider("Schärfe", e.sharpness, 0, 100) { onChange(e.copy(sharpness = it)) }
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.multiapp.ui.WrapRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton({ onChange(Enhance.of(e.preset)) }) { Text("Zurücksetzen") }
-                Spacer(Modifier.weight(1f))
                 androidx.compose.material3.FilledTonalButton({ onAll(e) }) { Text("Auf alle Seiten") }
             }
         }
@@ -558,7 +550,7 @@ private fun ExportSheet(pages: List<ScanPage>, paper: PaperSize, name: String, e
         }
     }
 
-    ModalBottomSheet({ if (busy == null) onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    com.multiapp.ui.AppSheet({ if (busy == null) onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
             Text("Speichern und teilen", style = MaterialTheme.typography.titleLarge)
             auto?.let { a -> Text("Schon automatisch gespeichert: ${a.where}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }

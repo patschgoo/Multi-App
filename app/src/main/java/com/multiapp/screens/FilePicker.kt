@@ -187,7 +187,7 @@ internal fun FilePickerScreen(req: Pickers.FileReq) {
 
     Dialog(onDismissRequest = { if (searching) { searching = false; query = "" } else if (!atTop && dir != null) up() else close() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Surface(Modifier.fillMaxSize(), color = com.multiapp.ui.overPage()) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = close) { Icon(Icons.Rounded.Close, "Schließen") }

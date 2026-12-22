@@ -51,7 +51,31 @@ object VideoBg {
     internal var back: Intent? = null
     private var listener: Player.Listener? = null
 
+    /** A video that only plays its sound while the app lock covers the app; [shown] once its screen is back (second check 21). */
+    class Kept(val player: ExoPlayer, val name: String) { var shown = false }
+    var kept by mutableStateOf<Kept?>(null)
+        private set
+
+    /** The screen of [p] closes: true = only the app lock covers it and the sound goes on, so the player must live on. */
+    fun keep(p: ExoPlayer, name: String): Boolean {
+        if (player !== p || !audioOnly || !AppLock.blocks(notes = false)) return false
+        kept = Kept(p, name)
+        return true
+    }
+
+    /** The kept video's screen was closed by hand; its player is released with the screen. */
+    fun forgetKept() { kept = null }
+
+    /** Nobody shows the kept video (still locked): its player goes. */
+    private fun dropKept() {
+        val k = kept?.takeIf { !it.shown } ?: return
+        kept = null
+        if (player === k.player) player = null
+        k.player.release()
+    }
+
     fun register(p: ExoPlayer, name: String) {
+        if (kept?.player !== p) dropKept()
         if (player !== p) player?.let { old -> listener?.let { old.removeListener(it) } }
         player = p; title = name
     }
@@ -86,6 +110,7 @@ object VideoBg {
         audioOnly = false
         player?.let { p -> listener?.let { p.removeListener(it) } }
         listener = null
+        dropKept()
         runCatching { ctx.stopService(Intent(ctx, VideoAudioService::class.java)) }
     }
 
@@ -116,7 +141,7 @@ object VideoBg {
 /** The notification while a video's sound plays on in the background („Nur Ton weiterspielen“). */
 class VideoAudioService : Service() {
     companion object {
-        const val ID = 0x3A5
+        const val ID = 0x3A7
         const val CH = "video_audio"
         private var session: MediaSessionCompat? = null
 
@@ -151,7 +176,7 @@ class VideoAudioService : Service() {
                     .setActions(PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP)
                     .setState(if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED, pos, if (playing) 1f else 0f).build())
             }
-            val show = VideoBg.back?.let { PendingIntent.getActivity(ctx, 0x3A6, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+            val show = VideoBg.back?.let { PendingIntent.getActivity(ctx, 0x3A8, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
             fun t(ms: Long) = (ms / 1000).let { if (it >= 3600) "%d:%02d:%02d".format(it / 3600, (it / 60) % 60, it % 60) else "%d:%02d".format(it / 60, it % 60) }
             return NotificationCompat.Builder(ctx, CH)
                 .look(NotifLook.Kind.MUSIC)

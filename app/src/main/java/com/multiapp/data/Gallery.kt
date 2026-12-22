@@ -114,6 +114,7 @@ object Gallery {
         val uri = MediaStore.Files.getContentUri("external")
         val sel = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE},${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
         val out = ArrayList<Media>()
+        val own = OwnDates.all(ctx)
         val c = if (Build.VERSION.SDK_INT >= 30) {
             val cols = COLS + MediaStore.MediaColumns.DATE_EXPIRES
             val args = Bundle().apply {
@@ -131,7 +132,7 @@ object Gallery {
                 val path = it.getString(1) ?: continue
                 val video = it.getInt(3) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
                 val taken = it.getLong(4)
-                val time = if (taken > 0) taken else it.getLong(5) * 1000
+                val time = own[path] ?: if (taken > 0) taken else it.getLong(5) * 1000
                 val orient = it.getInt(14)
                 var w = it.getInt(7); var h = it.getInt(8)
                 if (orient == 90 || orient == 270) { val t = w; w = h; h = t }
@@ -153,8 +154,8 @@ object Gallery {
     fun albums(items: List<Media>, sort: Int = 0): List<Album> {
         val list = items.groupBy { it.bucketId }.map { (id, l) -> Album(id, l.first().bucket, l.first().folder, l.first().relPath, l) }
         return when (sort) {
-            1 -> list.sortedBy { it.name.lowercase() }
-            2 -> list.sortedByDescending { it.name.lowercase() }
+            1 -> ByName.sort(list) { it.name }
+            2 -> ByName.sort(list) { it.name }.reversed()
             3 -> list.sortedByDescending { it.size }
             4 -> list.sortedByDescending { it.count }
             else -> list.sortedWith(compareBy<Album>({ !isCamera(it) }, { -it.latest }))
@@ -211,13 +212,7 @@ object Gallery {
         if (!dir.renameTo(to)) return "Umbenennen ging nicht (Zugriff auf alle Dateien nötig?)"
         val fresh = old.map { to.absolutePath + "/" + it.substringAfterLast('/') }
         android.media.MediaScannerConnection.scanFile(ctx, (old + fresh).toTypedArray(), null, null)
-        val p = Store.prefs
-        val pre = dir.absolutePath + "/"
-        Store.prefs = p.copy(
-            galFav = p.galFav.map { if (it.startsWith(pre)) to.absolutePath + "/" + it.removePrefix(pre) else it }.toSet(),
-            galHidden = p.galHidden.map { if (it == dir.absolutePath) to.absolutePath else it }.toSet(),
-        )
-        Store.save()
+        Moved.apply(ctx, listOf(dir to to))
         version++
         return null
     }
@@ -304,24 +299,32 @@ object Gallery {
     /** Folder for a new album: Pictures/<name>/ (relative path as MediaStore writes it). */
     fun newAlbumPath(name: String): String = Environment.DIRECTORY_PICTURES + "/" + SafeName.of(name.trim(), "Album") + "/"
 
+    private fun pathOf(ctx: Context, uri: android.net.Uri): String? = runCatching {
+        @Suppress("DEPRECATION")
+        ctx.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()
+
     /** Moves into [relPath] (e.g. "Pictures/Urlaub/"). With file access directly, else with MediaStore's write request. */
     fun move(ctx: Context, items: List<Media>, relPath: String): Result {
         if (items.isEmpty()) return Result.Done(0)
         fun doMove(): Result.Done {
             var ok = 0
             val scan = ArrayList<String>()
-            val fav = Store.prefs.galFav.toMutableSet()
+            val went = ArrayList<Pair<File, File>>()
             items.forEach { m ->
                 val done = if (FileOps.hasAccess() && Build.VERSION.SDK_INT < 30) {
                     val dest = free(File(volumeRoot(m.path), relPath), m.name)
                     dest.parentFile?.mkdirs()
-                    File(m.path).renameTo(dest).also { if (it) { scan += m.path; scan += dest.path; if (fav.remove(m.path)) fav += dest.path } }
+                    File(m.path).renameTo(dest).also { if (it) { scan += m.path; scan += dest.path; went += File(m.path) to dest } }
                 } else runCatching {
                     ctx.contentResolver.update(m.uri, ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, relPath) }, null, null) > 0
-                }.getOrDefault(false).also { if (it && fav.remove(m.path)) fav += File(File(volumeRoot(m.path), relPath), m.name).path }
+                }.getOrDefault(false).also { ok2 ->
+                    // Android may give it another name when this one is taken: ask where it is now
+                    if (ok2) went += File(m.path) to File(pathOf(ctx, m.uri) ?: File(File(volumeRoot(m.path), relPath), m.name).path)
+                }
                 if (done) ok++
             }
-            if (fav != Store.prefs.galFav) { Store.prefs = Store.prefs.copy(galFav = fav); Store.save() }
+            Moved.apply(ctx, went)
             changed(ctx, scan)
             return Result.Done(ok, items.size - ok)
         }
@@ -540,14 +543,20 @@ object Gallery {
      * time, and the media index (scanned again, which reads the new EXIF; DATE_TAKEN also set directly where allowed).
      * Without all-files access Android asks once for the whole batch (11+), like the other Galerie changes.
      */
-    fun setDates(ctx: Context, items: List<Pair<Media, Long>>): Result {
-        if (items.isEmpty()) return Result.Done(0)
+    fun setDates(ctx: Context, all: List<Pair<Media, Long>>): Result {
+        if (all.isEmpty()) return Result.Done(0)
+        // HEIC, videos …: Android would read the old date from the file again, so Multi-App keeps the new one itself (second check 15)
+        val (items, own) = all.partition { takesDate(it.first) }
         fun doIt(): Result.Done {
             var ok = 0
-            items.forEach { (m, t) -> if (runCatching { writeDate(ctx, m, t) }.getOrDefault(false)) ok++ }
+            val written = HashMap<String, Long?>()
+            items.forEach { (m, t) -> if (runCatching { writeDate(ctx, m, t) }.getOrDefault(false)) { ok++; written[m.path] = null } }
+            own.forEach { (m, t) -> if (m.path.isNotEmpty()) { ok++; written[m.path] = t } }
+            OwnDates.set(ctx, written)
             changed(ctx, items.mapNotNull { it.first.path.takeIf { p -> p.isNotEmpty() } })
-            return Result.Done(ok, items.size - ok)
+            return Result.Done(ok, all.size - ok)
         }
+        if (items.isEmpty()) return doIt()
         if (Build.VERSION.SDK_INT >= 30 && !mayWrite(ctx)) {
             val pi = MediaStore.createWriteRequest(ctx.contentResolver, items.map { it.first.uri })
             return Result.Ask(pi.intentSender) { doIt() }
@@ -555,13 +564,19 @@ object Gallery {
         return doIt()
     }
 
+    /** The date can be written into the file itself (EXIF); otherwise only Multi-App remembers it. */
+    fun takesDate(m: Media): Boolean = !m.video && m.mime.lowercase() in EXIF_WRITABLE
+
+    /** Shown again, e.g. after a restore. */
+    fun touch() { version++ }
+
     private val EXIF_WRITABLE = setOf("image/jpeg", "image/jpg", "image/png", "image/webp")
 
     private fun writeDate(ctx: Context, m: Media, t: Long): Boolean {
         val f = File(m.path)
         val direct = m.path.isNotEmpty() && FileOps.hasAccess() && f.canWrite()
         var done = false
-        if (!m.video && m.mime in EXIF_WRITABLE) {
+        if (takesDate(m)) {
             val text = PhotoDates.exifText(t); val off = PhotoDates.exifOffset(t)
             fun fill(e: androidx.exifinterface.media.ExifInterface) {
                 e.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_DATETIME_ORIGINAL, text)

@@ -30,6 +30,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Close
@@ -358,15 +362,13 @@ fun PhotoEditor(m: Media?, source: Uri, target: Uri? = null, canReplace: Boolean
                     AdjustRow("Wärme", st.warm) { st.warm = it }
                 }
             }
-            TabRow(tab, containerColor = Color.Transparent) {
-                listOf("Zuschneiden", "Filter", "Anpassen", "Markieren").forEachIndexed { i, s -> Tab(tab == i, {
-                    if (i == 3 && tab == 3) Unit
-                    else if (i == 3) {
-                        // Markieren draws on the edited picture in the drawing tool of Notizen (pen, marker, text, arrow)
-                        lastTab = tab; tab = 3
-                        scope.launch { markBase = withContext(Dispatchers.IO) { runCatching { render(2048) }.getOrNull() }; if (markBase == null) { tab = lastTab; toast(ctx, "Fehler beim Bearbeiten dieses Elements") } }
-                    } else tab = i
-                }, text = { Text(s, maxLines = 1) }) }
+            com.multiapp.ui.FitTabs(listOf("Zuschneiden", "Filter", "Anpassen", "Markieren"), tab, icons = listOf(Icons.Rounded.Crop, Icons.Rounded.AutoAwesome, Icons.Rounded.Tune, Icons.Rounded.Draw)) { i ->
+                if (i == 3 && tab == 3) Unit
+                else if (i == 3) {
+                    // Markieren draws on the edited picture in the drawing tool of Notizen (pen, marker, text, arrow)
+                    lastTab = tab; tab = 3
+                    scope.launch { markBase = withContext(Dispatchers.IO) { runCatching { render(2048) }.getOrNull() }; if (markBase == null) { tab = lastTab; toast(ctx, "Fehler beim Bearbeiten dieses Elements") } }
+                } else tab = i
             }
         }
     }

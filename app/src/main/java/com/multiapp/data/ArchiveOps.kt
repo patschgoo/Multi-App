@@ -917,7 +917,7 @@ object ArchiveOps {
         when {
             level <= 0 -> compressionMethod = net.lingala.zip4j.model.enums.CompressionMethod.STORE
             level <= 2 -> compressionLevel = net.lingala.zip4j.model.enums.CompressionLevel.FASTEST
-            level >= 8 -> compressionLevel = net.lingala.zip4j.model.enums.CompressionLevel.ULTRA
+            level >= 8 -> compressionLevel = net.lingala.zip4j.model.enums.CompressionLevel.MAXIMUM
             else -> compressionLevel = net.lingala.zip4j.model.enums.CompressionLevel.NORMAL
         }
         if (!password.isNullOrEmpty()) {

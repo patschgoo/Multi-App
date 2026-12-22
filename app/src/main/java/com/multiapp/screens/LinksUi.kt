@@ -39,7 +39,6 @@ import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -168,7 +167,7 @@ fun LinkedWith(self: Links.End, nav: Nav, modifier: Modifier = Modifier, add: Bo
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LinksSheet(self: Links.End, nav: Nav, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = rs(28)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss, shape = rs(28)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
             Row { Icon(linkIcon(self.kind), null, tint = linkColor(self.kind)); Text(linkText(self), Modifier.padding(start = 12.dp),
                 style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -217,7 +216,8 @@ fun LinkPicker(self: Links.End, onDismiss: () -> Unit) {
     }
     val l = q.trim().lowercase()
     val picks: List<Pick> = when (kind) {
-        Links.Kind.NOTE -> Store.notes.filter { !it.locked || l.isEmpty() }.filter { l.isEmpty() || it.displayTitle.lowercase().contains(l) || (!it.locked && it.body.lowercase().contains(l)) }
+        // „Nur Notizen“ or the whole app locked: no titles here either
+        Links.Kind.NOTE -> if (com.multiapp.data.AppLock.blocks(notes = true)) emptyList() else Store.notes.filter { !it.locked || l.isEmpty() }.filter { l.isEmpty() || it.displayTitle.lowercase().contains(l) || (!it.locked && it.body.lowercase().contains(l)) }
             .sortedByDescending { it.modified }.take(60).map { Pick(Links.End.note(it), it.folder ?: "") }
         Links.Kind.TASK -> Store.tasks.filter { l.isEmpty() || it.title.lowercase().contains(l) }.sortedBy { it.done }.take(60)
             .map { Pick(Links.End.task(it), (if (it.done) "Erledigt · " else "") + TaskListMeta.label(it.list)) }
@@ -227,7 +227,7 @@ fun LinkPicker(self: Links.End, onDismiss: () -> Unit) {
             .map { Pick(Links.End.event(it), eventTimeText(it)) }
         else -> emptyList()
     }.filter { it.end.key != self.key }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = rs(28)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = rs(28)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Text("Verknüpfen mit …", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -237,7 +237,7 @@ fun LinkPicker(self: Links.End, onDismiss: () -> Unit) {
                 }
             }
             SearchBox(q, { q = it }, "Suchen", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
-            if (picks.isEmpty()) Text(if (kind == Links.Kind.EVENT && !CalendarRepo.canRead(ctx) && Store.localEvents.isEmpty()) "Keine Termine gefunden" else "Nichts gefunden",
+            if (picks.isEmpty()) Text(if (kind == Links.Kind.NOTE && com.multiapp.data.AppLock.blocks(notes = true)) "Notizen sind gesperrt. Öffne sie einmal, dann stehen sie hier." else if (kind == Links.Kind.EVENT && !CalendarRepo.canRead(ctx) && Store.localEvents.isEmpty()) "Keine Termine gefunden" else "Nichts gefunden",
                 Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(Modifier.heightIn(max = 520.dp)) {
                 items(picks, key = { it.end.key }) { p ->

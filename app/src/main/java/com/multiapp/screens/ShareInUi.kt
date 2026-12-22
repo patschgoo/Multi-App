@@ -1,8 +1,10 @@
 package com.multiapp.screens
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AlarmAdd
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -44,6 +46,8 @@ object ScanPhotos {
 fun ShareInHost(nav: Nav) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    // the sheet goes at once, reading goes on
+    val appScope = remember { kotlinx.coroutines.MainScope() }
     val items = ShareIn.items
     var step by remember { mutableStateOf<String?>(null) }
     if (items.isEmpty()) return
@@ -69,8 +73,11 @@ fun ShareInHost(nav: Nav) {
         null -> ChoiceSheet<String>(
             title = "$what empfangen",
             options = buildList<Choice<String>> {
+                if (items.any { ShareIn.isIcs(it.name, it.mime) }) add(Choice("ics", "Termine übernehmen", Icons.Rounded.Event, sub = "In deinen Kalender, mit Vorschau"))
                 if (photos.isNotEmpty() || ShareIn.text.isNotBlank()) add(Choice("note", "In Notiz", Icons.Rounded.StickyNote2,
                     sub = if (others > 0) "Nur die Fotos kommen in die Notiz" else null))
+                // screenshots of a clock app, a shift plan …: the times become alarms, after a list to check
+                if (photos.isNotEmpty() && others == 0) add(Choice("alarm", "Als Wecker", Icons.Rounded.AlarmAdd, sub = "Uhrzeiten und Tage aus dem Bild lesen"))
                 add(Choice("safe", "In den Tresor", Icons.Rounded.Lock, sub = "Verschlüsselt, nur mit deinem Passwort zu sehen"))
                 add(Choice("files", "In Dateien speichern", Icons.Rounded.Folder))
                 add(Choice("task", "An Aufgabe anhängen", Icons.Rounded.AttachFile))
@@ -84,6 +91,11 @@ fun ShareInHost(nav: Nav) {
         ) { pick ->
             step = pick
             when (pick) {
+                "ics" -> scope.launch {
+                    val one = withContext(Dispatchers.IO) { runCatching { ShareIn.oneIcs(ctx, items.filter { ShareIn.isIcs(it.name, it.mime) }) }.getOrNull() }
+                    done()
+                    if (one == null) toast(ctx, "Die Kalenderdatei konnte nicht gelesen werden") else nav.open(Mod.KALENDER, "ics:" + android.net.Uri.fromFile(one))
+                }
                 "note" -> scope.launch {
                     val text = ShareIn.text.trim()
                     val paths = withContext(Dispatchers.IO) { photos.mapNotNull { NotePhotos.importFile(ctx, it.file) } }
@@ -94,6 +106,11 @@ fun ShareInHost(nav: Nav) {
                     nav.open(Mod.NOTIZEN, "open:${n.id}")
                 }
                 "safe" -> { val l = handOver("to-safe"); done(); nav.open(Mod.TRESOR, "addcopy:" + l.joinToString("\n") { it.absolutePath }) }
+                "alarm" -> {
+                    val l = handOver("to-files").map { android.net.Uri.fromFile(it) }
+                    done(); nav.open(Mod.UHR)
+                    readAlarmPictures(ctx, appScope, l)
+                }
                 "scan" -> { val l = handOver("to-scan"); done(); ScanPhotos.files = l }
                 "pdf" -> scope.launch {
                     toast(ctx, "PDF wird erstellt …")

@@ -55,6 +55,9 @@ class GalleryActivity : ComponentActivity() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish(); return
         }
+        // whole app locked: only the photo that was handed over, no folder, no editing or deleting (second check 16B)
+        com.multiapp.data.AppLock.load(this)
+        val locked = com.multiapp.data.AppLock.blocks(notes = false)
         val secure = action == MediaStore.ACTION_REVIEW_SECURE
         // Opened from the lock screen by the camera: shown over it, only the photos just taken
         if (secure) setShowWhenLocked(true)
@@ -72,9 +75,11 @@ class GalleryActivity : ComponentActivity() {
                                 onCancel = { setResult(RESULT_CANCELED); finish() },
                             ) { picked -> answerPick(picked) }
                             action == Intent.ACTION_EDIT -> EditFlow(i)
-                            else -> ViewFlow(i, secure)
+                            else -> ViewFlow(i, secure || locked)
                         }
                     }
+                    // „Als GIF“ and the other video tools open here as well
+                    if (!secure && !locked) com.multiapp.screens.VideoStudioHost()
                 }
             }
         }

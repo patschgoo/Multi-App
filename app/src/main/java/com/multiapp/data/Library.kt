@@ -121,6 +121,15 @@ object Library {
         series = build(known)
     }
 
+    /** Files or folders got a new path ([Moved]): the series they were put into by hand stay. */
+    fun moved(ctx: Context, m: PathMap) {
+        load(ctx)
+        val u = user
+        val a = m.keys(u.assign).mapValues { (_, v) -> if (v.startsWith("x:")) "x:" + m(v.removePrefix("x:")) else v }
+        lastFiles = lastFiles?.map { f -> if (m.touches(f.absolutePath)) File(m(f.absolutePath)) else f }
+        if (a != u.assign) changeUser(ctx, u.copy(assign = a))
+    }
+
     fun changeUser(ctx: Context, u: User) {
         load(ctx)
         user = u
@@ -134,7 +143,7 @@ object Library {
         if (scanning) return
         scanning = true
         try {
-            val files = CatQuery.files(ctx, Cat.EBOOKS, limit = 5000)
+            val files = CatQuery.files(ctx, Cat.EBOOKS, limit = Int.MAX_VALUE)
             val todo = files.filter { f -> metas[f.absolutePath].let { it == null || it.size != f.length() || it.mtime != f.lastModified() } }
             scanTotal = todo.size; scanDone = 0
             todo.forEachIndexed { i, f ->
@@ -317,6 +326,12 @@ object Library {
     }
 
     /** The series a file belongs to. */
+    /** Without the ones hidden by hand: for search, the start tile and „Weiterlesen“ (second check 25). */
+    val visible: List<Series> get() = series.filter { it.key !in user.hidden }
+
+    /** [f] belongs to a series hidden by hand. */
+    fun isHidden(f: File): Boolean { ensure(); return user.hidden.isNotEmpty() && seriesOf(f)?.let { it.key in user.hidden } == true }
+
     fun seriesOf(f: File): Series? = series.firstOrNull { s -> s.items.any { it.file.absolutePath == f.absolutePath } }
 
     /** The chapter after [f] in its series; for files the library doesn't know yet, the next comic in the same folder. */
@@ -345,6 +360,7 @@ object Library {
 
     /** Text for the optional start tile. */
     fun tileText(): String {
+        val series = visible
         val s = series.map { it to stats(it) }.filter { it.second.started && !it.second.done }.maxByOrNull { it.second.lastRead }
             ?: return if (series.isEmpty()) "Bücher und Comics" else "${anz(series.size, "Serie")} und Bücher"
         val n = series.sumOf { x -> stats(x).let { if (it.started) it.newCount else 0 } }

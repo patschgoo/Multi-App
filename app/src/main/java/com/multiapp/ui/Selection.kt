@@ -1,5 +1,7 @@
 package com.multiapp.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.sp
 
 import androidx.compose.foundation.combinedClickable
@@ -44,7 +46,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -125,7 +126,16 @@ fun SelTopBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Auswahl aufheben") } },
         // one medium size everywhere (picked 2C), so it doesn't jump between areas with more or fewer icons
-        title = { FitText("$count ausgewählt", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Start) },
+        // narrow phone with five icons: just the number, not a tiny text
+        title = {
+            androidx.compose.foundation.layout.BoxWithConstraints {
+                val full = "$count ausgewählt"
+                val style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp)
+                val w = androidx.compose.ui.text.rememberTextMeasurer().measure(full, style, maxLines = 1).size.width
+                FitText(if (w * .8f > constraints.maxWidth) "$count" else full, style = style, textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                    modifier = Modifier.semantics { contentDescription = full })
+            }
+        },
         actions = {
             if (fav != null && onFav != null) IconButton(onClick = onFav) {
                 Icon(if (fav) favLook.on else if (favMixed) favLook.mixed else favLook.off,
@@ -227,7 +237,7 @@ private fun SelBarButton(icon: ImageVector, label: String, modifier: Modifier, e
 @Composable
 fun MoreSheet(title: String, actions: List<SelAction>, onDismiss: () -> Unit) {
     val st = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = st, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss, sheetState = st) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
             if (title.isNotBlank()) Text(title, Modifier.padding(start = 4.dp, bottom = 6.dp), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -273,7 +283,10 @@ object Undo {
 fun UndoHost() = MessageBar()
 
 /** Files into the Papierkorb in the background, then „Rückgängig“ (puts them back where they were). */
-fun trashWithUndo(ctx: android.content.Context, files: List<java.io.File>, after: () -> Unit = {}) {
+fun trashWithUndo(ctx: android.content.Context, files: List<java.io.File>, after: () -> Unit = {}) = DeleteAsk.run(files.size) { trashNow(ctx, files, after) }
+
+/** As [trashWithUndo], when it was already asked. */
+fun trashNow(ctx: android.content.Context, files: List<java.io.File>, after: () -> Unit) {
     val paths = files.map { it.absolutePath }
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
     scope.launch {
@@ -290,12 +303,6 @@ fun trashWithUndo(ctx: android.content.Context, files: List<java.io.File>, after
         }
     }
 }
-
-/** The one question before deleting, where an area asks (Galerie, Dokumente). */
-@Composable
-fun TrashAskDialog(count: Int, onDismiss: () -> Unit, onOk: () -> Unit) =
-    ConfirmDialog("In den Papierkorb?", if (count == 1) "1 Element wird in den Papierkorb gelegt. Du kannst es dort wiederherstellen."
-        else "${anz(count, "Element")} ${wird(count)} in den Papierkorb gelegt. Du kannst sie dort wiederherstellen.", "Papierkorb", onDismiss, onOk)
 
 /** A picked tile gets smaller with round corners (the Galerie's way), the same in every grid. */
 @Composable

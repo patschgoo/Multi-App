@@ -341,11 +341,17 @@ object CalendarRepo {
                 CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND, CalendarContract.Events.DURATION,
                 CalendarContract.Events.ALL_DAY, CalendarContract.Events.RRULE, CalendarContract.Events.EXDATE,
                 CalendarContract.Events.EVENT_TIMEZONE, CalendarContract.Events.UID_2445, CalendarContract.Events._ID,
-                CalendarContract.Events.LAST_DATE,
+                CalendarContract.Events.LAST_DATE, CalendarContract.Events.ORIGINAL_ID, CalendarContract.Events.ORIGINAL_INSTANCE_TIME,
+                CalendarContract.Events.STATUS,
             )
+            // single dates of a series that were deleted or moved are rows of their own: series id → the dates it leaves out
+            val left = HashMap<Long, MutableList<Long>>()
+            val rows = mutableListOf<Pair<Long, IcsEvent>>()
             val sel = "${CalendarContract.Events.CALENDAR_ID} IN (${sys.joinToString(",")}) AND ${CalendarContract.Events.DELETED} = 0"
             ctx.contentResolver.query(CalendarContract.Events.CONTENT_URI, proj, sel, null, "${CalendarContract.Events.DTSTART} ASC")?.use { c ->
                 while (c.moveToNext()) {
+                    if (!c.isNull(13) && !c.isNull(14)) left.getOrPut(c.getLong(13)) { mutableListOf() } += c.getLong(14)
+                    if (!c.isNull(15) && c.getInt(15) == CalendarContract.Events.STATUS_CANCELED) continue
                     val begin = c.getLong(3)
                     val end = if (!c.isNull(4) && c.getLong(4) > 0) c.getLong(4) else begin + durationMs(c.getString(5))
                     val allDay = c.getInt(6) == 1
@@ -353,12 +359,13 @@ object CalendarRepo {
                     val last = if (c.isNull(12)) null else c.getLong(12)
                     val inRange = begin < toMs && (if (rrule != null) (last == null || last > fromMs) else end > fromMs)
                     if (!inRange) continue
-                    out += IcsEvent(c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2) ?: "", begin, end, allDay,
+                    rows += c.getLong(11) to IcsEvent(c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2) ?: "", begin, end, allDay,
                         if (allDay) "UTC" else c.getString(9) ?: zone.id, rrule,
-                        uid = c.getString(10)?.takeIf { it.isNotBlank() } ?: "cal-${c.getLong(11)}@multi-app",
+                        uid = c.getString(10)?.takeIf { it.isNotBlank() && c.isNull(13) } ?: "cal-${c.getLong(11)}@multi-app",
                         exdates = c.getString(8)?.let { exdates(it) } ?: emptyList())
                 }
             }
+            rows.forEach { (id, e) -> out += left[id]?.takeIf { e.rrule != null }?.let { e.copy(exdates = (e.exdates + it).distinct().sorted()) } ?: e }
         }
         return out.sortedBy { it.start }
     }

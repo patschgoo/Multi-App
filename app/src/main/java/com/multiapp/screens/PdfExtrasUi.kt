@@ -311,10 +311,9 @@ internal fun PdfFromImages(nav: Nav, onBack: () -> Unit, done: (List<ToolFiles.S
                 }
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { pickPhotos() }, modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.AddPhotoAlternate, null); Spacer(Modifier.width(6.dp)); Text("Fotos") }
-                    OutlinedButton(onClick = { pickFiles() }, modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.FolderOpen, null); Spacer(Modifier.width(6.dp)); Text("Aus Dateien") }
-                }
+                com.multiapp.ui.ButtonRow(listOf(
+                    com.multiapp.ui.Act("Fotos", Icons.Rounded.AddPhotoAlternate, com.multiapp.ui.BtnLook.OUTLINED) { pickPhotos() },
+                    com.multiapp.ui.Act("Aus Dateien", Icons.Rounded.FolderOpen, com.multiapp.ui.BtnLook.OUTLINED) { pickFiles() }))
             }
             item { ExHead("Seitengröße") }
             item { ChoiceRow(PdfExtras.Paper.entries.map { it.label }, paper) { paper = it } }

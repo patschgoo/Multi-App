@@ -62,7 +62,7 @@ fun HabitsPane(modifier: Modifier, onEdit: (Habit) -> Unit) {
     // picked 7: tapping can open a detail page (Einstellungen › Aufgaben › Gewohnheit antippen öffnet)
     var detail by remember { mutableStateOf<Long?>(null) }
     detail?.let { id -> Store.habits.firstOrNull { it.id == id }?.let { h -> HabitDetail(h, full = Store.look.habitTap == 1, onEdit = { detail = null; onEdit(h) }) { detail = null } } }
-    val list = Store.habits.sortedWith(compareBy<Habit>({ it.paused }, { !it.due(today) || it.doneOn(today) }, { it.name.lowercase() }))
+    val list = Store.habits.sortedWith(compareBy<Habit>({ it.paused }, { !it.openOn(today) }, { it.name.lowercase() }))
     LazyColumn(modifier, contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp)) {
         if (list.isEmpty()) item {
             // picked look 8A: the same word as the + button
@@ -70,8 +70,8 @@ fun HabitsPane(modifier: Modifier, onEdit: (Habit) -> Unit) {
                 "Wasser trinken, lesen, laufen: einmal am Tag abhaken und die Serie wachsen sehen.",
                 action = "+ Gewohnheit", onAction = { onEdit(Habit(name = "")) })
         } else item {
-            val due = list.count { !it.paused && it.due(today) }
-            val done = list.count { !it.paused && it.due(today) && it.doneOn(today) }
+            val due = list.count { !it.paused && it.counts(today) }
+            val done = list.count { !it.paused && it.counts(today) && it.doneOn(today) }
             com.multiapp.ui.SectionHeader(if (due == 0) "Heute ist nichts fällig" else "Heute $done von $due erledigt")
         }
         items(list, key = { it.id }) { h -> HabitCard(h, today, Modifier.listMove(this), { Habits.toggleToday(ctx, h.id, it) }) { if (HabitSel.on) HabitSel.toggle(h.id) else if (Store.look.habitTap == 0) onEdit(h) else detail = h.id } }
@@ -108,6 +108,7 @@ private fun HabitCard(h: Habit, today: LocalDate, modifier: Modifier = Modifier,
                     Text(h.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val parts = buildList {
                         if (h.paused) add("pausiert")
+                        if (h.skippedOn(today) && !h.doneOn(today)) add("heute übersprungen")
                         if (h.measurable) add("${HabitMath.num(h.amountOn(today))} von ${HabitMath.num(h.goal)}${if (h.unit.isNotBlank()) " " + h.unit else ""}")
                         if (h.per != 0) add("${h.times}× pro ${if (h.per == 1) "Woche" else "Monat"} · ${if (h.per == 1) "diese Woche" else "diesen Monat"} ${h.countIn(today)} von ${h.times}")
                         add(if (streak > 0) "🔥 ${com.multiapp.ui.anz(streak, HabitMath.streakUnit(h))} in Folge" else "Noch keine Serie")
@@ -117,19 +118,22 @@ private fun HabitCard(h: Habit, today: LocalDate, modifier: Modifier = Modifier,
                     }
                     Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                 }
-                val dueToday = h.due(today)
                 val done = h.doneOn(today)
+                val skipped = h.skippedOn(today) && !done
+                val dueToday = h.due(today) && !skipped
                 // while selecting, the circle takes the tick's place (same side as every list)
                 if (HabitSel.on) com.multiapp.ui.SelCircle(sel, Modifier.padding(10.dp))
                 else Box(Modifier.size(44.dp).clip(CircleShape).then(if (done) Modifier.background(c) else Modifier.border(2.dp, if (dueToday) c else MaterialTheme.colorScheme.outlineVariant, CircleShape))
-                    .choice(if (done) "Heute erledigt" else "Heute abhaken", done) {
+                    .choice(if (skipped) "Heute übersprungen, tippen nimmt es zurück" else if (done) "Heute erledigt" else "Heute abhaken", done) {
+                        if (skipped) { com.multiapp.data.Habits.upsert(ctx, HabitMath.setSkipped(h, today, false)); return@choice }
                         if (h.measurable) { amountDay = today; return@choice }
                         if (!done) com.multiapp.data.Feel.tick(ctx)
                         onToggle(today)
-                        if (!done && Store.habits.filter { !it.paused && it.due(today) }.all { it.id == h.id || it.doneOn(today) }) com.multiapp.data.Feel.celebrate()
+                        if (!done && Store.habits.filter { !it.paused && it.counts(today) }.all { it.id == h.id || it.doneOn(today) }) com.multiapp.data.Feel.celebrate()
                     }, contentAlignment = Alignment.Center) {
                     if (done) Icon(Icons.Rounded.Check, null, tint = onColor(c))
                     else if (h.measurable && h.amountOn(today) > 0) Text(HabitMath.num(h.amountOn(today)), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    else if (skipped) Icon(Icons.Rounded.SkipNext, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     else if (!dueToday) Text("frei", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -285,8 +289,16 @@ fun HabitDialog(start: Habit, onDone: () -> Unit) {
         dismissButton = { TextButton(onClick = onDone) { Text("Abbrechen") } },
     )
     if (pickTime) TimePick(remind?.let { LocalTime.of(it / 60, it % 60) } ?: LocalTime.of(20, 0), { pickTime = false }) { t -> remind = t.hour * 60 + t.minute }
-    if (confirmDelete) ConfirmDialog("Gewohnheit löschen?", "„${start.name}“ und alle abgehakten Tage werden gelöscht.", onDismiss = { confirmDelete = false }) {
-        Habits.delete(ctx, start.id); onDone()
+    if (confirmDelete) ConfirmDialog("In den Papierkorb?", "„${start.name}“ kommt mit allen abgehakten Tagen für 30 Tage in den Papierkorb.", onDismiss = { confirmDelete = false }) {
+        deleteHabits(ctx, listOf(Store.habits.firstOrNull { it.id == start.id } ?: start)); onDone()
+    }
+}
+
+/** Deletes habits with all ticked days; „Rückgängig“ brings them back. */
+internal fun deleteHabits(ctx: android.content.Context, gone: List<Habit>) {
+    gone.forEach { Habits.delete(ctx, it.id) }
+    com.multiapp.ui.Undo.show(if (gone.size == 1) "Gewohnheit gelöscht" else "${com.multiapp.ui.anz(gone.size, "Gewohnheit")} gelöscht") {
+        gone.forEach { h -> Store.itemTrash.firstOrNull { it.src == h.id && it.kind == com.multiapp.data.ItemTrash.Kind.HABIT }?.let { com.multiapp.data.ItemTrash.drop(it.id) }; Habits.upsert(ctx, h) }
     }
 }
 
@@ -317,7 +329,7 @@ internal fun HabitDaySheet(h0: Habit, day: LocalDate, onClose: () -> Unit) {
         if (n != h) { if (!h.doneOn(day) && n.doneOn(day)) com.multiapp.data.Feel.tick(ctx); Habits.upsert(ctx, n) }
         onClose()
     }
-    ModalBottomSheet(onDismissRequest = { save() }, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = { save() }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("${h.name} · ${day.format(java.time.format.DateTimeFormatter.ofPattern("EE d. MMM", java.util.Locale.GERMANY))}",
                 style = MaterialTheme.typography.titleMedium)

@@ -97,7 +97,7 @@ object Widgets {
     }
 
     private val all: List<Class<*>> = listOf(TodayWidget::class.java, TodayWeekWidget::class.java, BookmarksWidget::class.java,
-        ClockWidget::class.java, com.multiapp.data.scan.ScanWidget::class.java) + MoreWidgets.classes + ExtraWidgets.classes
+        ClockWidget::class.java, com.multiapp.data.scan.ScanWidget::class.java) + MoreWidgets.classes + ExtraWidgets.classes + AppTiles.classes
 
     /** Draws again the widgets on the home screen that show one of [kinds] (all of them for [Kind.LOOK]). */
     fun updateAll(ctx: Context, kinds: Set<Kind> = EVERYTHING) {
@@ -171,6 +171,10 @@ object Widgets {
     fun update(ctx: Context, m: AppWidgetManager, c: Class<*>, ids: IntArray) {
         Store.load(ctx)
         // widgets with their own settings per widget (features 1-5): one look per widget
+        if (c in AppTiles.mods) {
+            ids.forEach { id -> runCatching { m.updateAppWidget(id, AppTiles.views(ctx, c, id)) } }
+            return
+        }
         if (c in ExtraWidgets.classes) {
             ids.forEach { id -> runCatching { m.updateAppWidget(id, forWidget(id) { ExtraWidgets.views(ctx, c, id) }) } }
             @Suppress("DEPRECATION")
@@ -263,13 +267,17 @@ object Widgets {
         return styled(ctx, v, listOf(R.id.title to 15f) to 2, listOf(R.id.ev_head to 12f, R.id.tk_head to 12f, R.id.empty to 14f, R.id.empty2 to 14f) to 1)
     }
 
+    /** First day of [d]'s week, as chosen in „Woche beginnt am“, and the short names from that day on. */
+    fun weekFirst(d: LocalDate): LocalDate = d.minusDays(((d.dayOfWeek.value - Store.prefs.weekStart.coerceIn(1, 7) + 7) % 7).toLong())
+    fun weekNames(): List<String> = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So").let { l -> val s = Store.prefs.weekStart.coerceIn(1, 7) - 1; l.drop(s) + l.take(s) }
+
     /** „Heute + Woche“: Mo–So with the number of appointments; a tap opens the day. */
     private fun weekStrip(ctx: Context, v: RemoteViews, id: Int) {
         val p = pal(ctx)
         val today = LocalDate.now()
-        val mon = today.minusDays((today.dayOfWeek.value - 1).toLong())
+        val mon = weekFirst(today)
         val counts = if (AppLock.hidesAll(ctx)) emptyMap() else MoreWidgets.countByDay(ctx, mon, mon.plusDays(7))
-        val names = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+        val names = weekNames()
         v.setViewVisibility(R.id.strip, View.VISIBLE)
         v.removeAllViews(R.id.strip)
         for (k in 0 until 7) {
@@ -585,6 +593,7 @@ object Widgets {
 
     /** An example widget in a look (for the widget list and the setup screen's preview). */
     fun example(ctx: Context, c: Class<*>, l: WLook = look(ctx)): RemoteViews? {
+        if (c in AppTiles.mods) return AppTiles.views(ctx, c, 0)
         val layout = previewLayouts[c] ?: return null
         return withLook(l) {
             val v = rv(ctx, layout)
@@ -610,11 +619,12 @@ object Widgets {
                 Store.load(app)
                 @Suppress("DEPRECATION")
                 val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode }.getOrDefault(0L)
-                val key = "$version/" + defaultLook().toString() + Store.look.corners + Store.settings.themeMode + Store.settings.accent
+                val key = "$version/" + defaultLook().toString() + Store.look.corners + Store.settings.themeMode + Store.settings.accent +
+                    "/${Store.look.wTile}${Store.look.wTileTheme}${(Store.look.tileColors to Store.look.tileIcons).hashCode()}"
                 val sp = app.getSharedPreferences("widget_cfg", Context.MODE_PRIVATE)
                 val same = sp.getString("previews", null) == key
                 val ok = HashSet(if (same) sp.getStringSet("previews.ok", null).orEmpty() else emptySet<String>())
-                val left = previewLayouts.keys.filter { it.name !in ok }
+                val left = (previewLayouts.keys + AppTiles.classes).filter { it.name !in ok }
                 if (left.isEmpty()) return@runCatching
                 val now = System.currentTimeMillis()
                 if (same && now - sp.getLong("previews.at", 0L) in 0L until 3_600_000L) return@runCatching

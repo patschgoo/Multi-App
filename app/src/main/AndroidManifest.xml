@@ -24,7 +24,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Werkzeuge › Aufnahmen keeps recording with the screen off -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -78,7 +77,8 @@
         android:label="@string/app_name"
         android:requestLegacyExternalStorage="true"
         android:supportsRtl="true"
-        android:theme="@style/Theme.MultiApp">
+        android:theme="@style/Theme.MultiApp"
+        android:usesCleartextTraffic="true">
 
         <activity
             android:name=".MainActivity"
@@ -3180,6 +3180,20 @@
                 <data android:mimeType="text/html" />
                 <data android:mimeType="text/markdown" />
             </intent-filter>
+            <!-- several text files at once, and text files that are not text/plain -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/xml" />
+            </intent-filter>
         </activity-alias>
 
         <activity-alias
@@ -3209,6 +3223,21 @@
                 <data android:mimeType="vnd.android.cursor.item/event" />
             </intent-filter>
         </activity-alias>
+
+        <!-- Reads another clock app's alarm list once (Uhr › ⋮ › „Aus anderer Uhr-App …“): off until asked for, off again afterwards -->
+        <service
+            android:name=".AlarmReadService"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/alarm_reader"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/alarm_reader" />
+        </service>
 
         <!-- Autofill from the Tresor (features 21C): off until switched on in Tresor › ⋮ › „Autofill in anderen Apps“ -->
         <service
@@ -3355,6 +3384,98 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quicktask_info" />
         </receiver>
+        <!-- APP-TILES-BEGIN (tools/gen_app_tiles.py) -->
+        <receiver android:name=".data.TasksAppTile" android:exported="true" android:label="Aufgaben öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tasks_info" />
+        </receiver>
+        <receiver android:name=".data.NotesAppTile" android:exported="true" android:label="Notizen öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_notes_info" />
+        </receiver>
+        <receiver android:name=".data.CalendarAppTile" android:exported="true" android:label="Kalender öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_calendar_info" />
+        </receiver>
+        <receiver android:name=".data.ClockAppTile" android:exported="true" android:label="Uhr öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_clock_info" />
+        </receiver>
+        <receiver android:name=".data.CalcAppTile" android:exported="true" android:label="Rechner öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_calc_info" />
+        </receiver>
+        <receiver android:name=".data.FilesAppTile" android:exported="true" android:label="Dateien öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_files_info" />
+        </receiver>
+        <receiver android:name=".data.SafeAppTile" android:exported="true" android:label="Tresor öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_safe_info" />
+        </receiver>
+        <receiver android:name=".data.GalleryAppTile" android:exported="true" android:label="Galerie öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_gallery_info" />
+        </receiver>
+        <receiver android:name=".data.LibraryAppTile" android:exported="true" android:label="Bibliothek öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_library_info" />
+        </receiver>
+        <receiver android:name=".data.MusicAppTile" android:exported="true" android:label="Musik öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_music_info" />
+        </receiver>
+        <receiver android:name=".data.ArchiveAppTile" android:exported="true" android:label="Archive öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_archive_info" />
+        </receiver>
+        <receiver android:name=".data.ToolsAppTile" android:exported="true" android:label="Werkzeuge öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tools_info" />
+        </receiver>
+        <receiver android:name=".data.AppsAppTile" android:exported="true" android:label="Apps sichern öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_apps_info" />
+        </receiver>
+        <receiver android:name=".data.HabitsAppTile" android:exported="true" android:label="Gewohnheiten öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_habits_info" />
+        </receiver>
+        <receiver android:name=".data.SettingsAppTile" android:exported="true" android:label="Einstellungen öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_settings_info" />
+        </receiver>
+        <!-- APP-TILES-END -->
         <receiver android:name=".data.AgendaWidget" android:exported="true" android:label="Termine">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

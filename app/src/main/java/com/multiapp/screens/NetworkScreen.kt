@@ -89,6 +89,7 @@ import com.multiapp.data.net.NewHostKey
 import com.multiapp.data.net.Proto
 import com.multiapp.data.net.RFile
 import com.multiapp.data.net.Remote
+import com.multiapp.data.net.SafeUpload
 import com.multiapp.data.net.Secret
 import com.multiapp.data.net.ServerConf
 import com.multiapp.data.net.ShareService
@@ -267,14 +268,10 @@ private fun ServerDialog(initial: ServerConf?, onDismiss: () -> Unit, onSave: (S
         title = { Text(if (initial == null) "Server hinzufügen" else "Server bearbeiten") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val protoFit = com.multiapp.ui.rememberFitGroup()
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    Proto.entries.forEachIndexed { i, p ->
-                        SegmentedButton(proto == p, {
-                            if (port == proto.port.toString()) port = p.port.toString()
-                            proto = p
-                        }, SegmentedButtonDefaults.itemShape(i, Proto.entries.size), icon = {}) { com.multiapp.ui.FitText(p.label, style = MaterialTheme.typography.labelLarge, group = protoFit) }
-                    }
+                com.multiapp.ui.FitSegments(Proto.entries.map { it.label }, proto.ordinal) {
+                    val p = Proto.entries[it]
+                    if (port == proto.port.toString()) port = p.port.toString()
+                    proto = p
                 }
                 Text(when (proto) {
                     Proto.SFTP -> "Raspberry Pi, Linux-PC oder NAS mit SSH. Benutzer z. B. „pi“."
@@ -283,6 +280,9 @@ private fun ServerDialog(initial: ServerConf?, onDismiss: () -> Unit, onSave: (S
                     Proto.WEBDAV -> "Nextcloud: https://cloud…/remote.php/dav/files/BENUTZER"
                 }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(name, { name = it }, label = { Text("Name (z. B. Raspberry Pi)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (proto == Proto.WEBDAV && host.trim().startsWith("http://", ignoreCase = true))
+                    Text("Ohne https ist das Passwort für andere im selben WLAN lesbar. Multi-App verbindet sich so nur im Heimnetz.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 OutlinedTextField(host, { host = it }, label = { Text(if (proto == Proto.WEBDAV) "Adresse (URL)" else "Adresse (z. B. 192.168.178.50)") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
                 if (proto != Proto.WEBDAV) OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("Port") }, singleLine = true,
@@ -351,8 +351,7 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
                     Text(fp, style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 }
             },
-            confirmButton = { TextButton(onClick = { newKey = null; trusted = fp }) { Text("Vertrauen und verbinden") } },
-            dismissButton = { TextButton(onClick = { newKey = null; onClose() }) { Text("Abbrechen") } },
+            confirmButton = { com.multiapp.ui.DialogButtons(com.multiapp.ui.Act("Vertrauen und verbinden") { newKey = null; trusted = fp }, com.multiapp.ui.Act("Abbrechen") { newKey = null; onClose() }) },
         )
     }
     DisposableEffect(Unit) { onDispose { val r = remote; io.execute { runCatching { r?.close() } }; io.shutdown() } }
@@ -372,6 +371,25 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
 
     // „Abbrechen“ of the running download or upload
     val stop = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    var clash by remember { mutableStateOf<Pair<List<String>, kotlinx.coroutines.CompletableDeferred<SafeUpload.Clash?>>?>(null) }
+    clash?.let { (names, answer) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { answer.complete(null) },
+            title = { Text(if (names.size == 1) "Gibt es auf dem Server schon" else "${anz(names.size, "Datei")} gibt es schon") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(names.take(5).joinToString("\n") + if (names.size > 5) "\n… und ${names.size - 5} weitere" else "")
+                    Text("Beim Ersetzen bleibt die alte Datei, bis die neue ganz angekommen ist.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { answer.complete(SafeUpload.Clash.KEEP_BOTH) }, modifier = Modifier.fillMaxWidth()) { Text("Beide behalten") }
+                    TextButton(onClick = { answer.complete(SafeUpload.Clash.REPLACE) }, modifier = Modifier.fillMaxWidth()) { Text("Ersetzen") }
+                    TextButton(onClick = { answer.complete(SafeUpload.Clash.SKIP) }, modifier = Modifier.fillMaxWidth()) { Text("Überspringen") }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { answer.complete(null) }) { Text("Abbrechen") } },
+        )
+    }
     val pick = rememberFilePicker("Zum Hochladen wählen") { uris: List<Uri> ->
         val r = remote ?: return@rememberFilePicker
         val dir = path ?: return@rememberFilePicker
@@ -379,23 +397,39 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         stop.set(false)
         scope.launch {
             var n = 0
-            for (u in uris) {
-                if (stop.get()) break
+            // what is on the server right now (the shown list may be old)
+            val there = withContext(dispatcher) { runCatching { r.list(dir) } }.getOrElse { toast(ctx, com.multiapp.data.ErrorText.of(it)); return@launch }.toMutableList()
+            val src = uris.map { u ->
                 val (name, size) = if (u.scheme == "file") java.io.File(u.path ?: "").let { com.multiapp.data.SafeName.of(it.name) to it.length() }
                 else ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-                    if (c.moveToFirst()) com.multiapp.data.SafeName.of(c.getString(0)) to c.getLong(1) else null
-                } ?: ("Datei" to 0L)
+                    if (c.moveToFirst()) com.multiapp.data.SafeName.of(c.getString(0)) to (if (c.isNull(1)) -1L else c.getLong(1)) else null
+                } ?: ("Datei" to -1L)
+                Triple(u, name, size)
+            }
+            // the same name is there already: ask once for all of them (second check 1A)
+            val doubles = src.filter { SafeUpload.clash(it.second, there, r.ignoreCase) != null }.map { it.second }
+            val rule = if (doubles.isEmpty()) SafeUpload.Clash.KEEP_BOTH else {
+                val answer = kotlinx.coroutines.CompletableDeferred<SafeUpload.Clash?>()
+                clash = doubles to answer
+                answer.await().also { clash = null } ?: return@launch
+            }
+            for ((u, wanted, size) in src) {
+                if (stop.get()) break
+                val old = SafeUpload.clash(wanted, there, r.ignoreCase)
+                if (old != null && rule == SafeUpload.Clash.SKIP) continue
+                val replace = old != null && !old.dir && rule == SafeUpload.Clash.REPLACE
+                val name = if (old == null || replace) wanted else SafeUpload.freeName(wanted, there.map { it.name })
                 job = Triple("↑ $name", 0, size)
                 val ok = withContext(dispatcher) {
-                    runCatching { ctx.contentResolver.openInputStream(u)!!.use { r.upload(StopIn(it, stop), Remote.join(dir, name)) { d -> job = Triple("↑ $name", d, size) } } }
+                    runCatching {
+                        SafeUpload.put(r, dir, name, old.takeIf { replace }, size,
+                            open = { StopIn(ctx.contentResolver.openInputStream(u) ?: throw java.io.IOException("Datei nicht lesbar"), stop) }) { d -> job = Triple("↑ $name", d, size) }
+                    }
                 }
-                ok.onSuccess { n++ }.onFailure {
-                    // a stopped upload leaves a half file on the server: remove it
-                    if (stop.get()) { withContext(dispatcher) { runCatching { r.delete(RFile(name, Remote.join(dir, name), false, 0L, 0L)) } }; toast(ctx, "Abgebrochen") }
-                    else toast(ctx, "$name: ${com.multiapp.data.ErrorText.of(it)}")
-                }
+                ok.onSuccess { n++; if (!replace) there += RFile(name, Remote.join(dir, name), false, size, 0L) }
+                    .onFailure { if (stop.get()) toast(ctx, "Abgebrochen") else toast(ctx, "$name: ${com.multiapp.data.ErrorText.of(it)}") }
             }
-            job = null; toast(ctx, "$n Datei(en) hochgeladen"); tick++
+            job = null; toast(ctx, "${anz(n, "Datei")} hochgeladen"); tick++
         }
     }
 

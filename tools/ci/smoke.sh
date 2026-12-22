@@ -14,7 +14,7 @@ sleep 8
 mods="KALENDER AUFGABEN NOTIZEN DATEIEN RECHNER UHR ARCHIVE APPS WERKZEUGE TRESOR GALERIE BIBLIOTHEK MUSIK EINSTELLUNGEN"
 fail=0
 for m in $mods; do
-  adb shell am start -n $pkg/.MainActivity --es open "$m" >/dev/null 2>&1
+  adb shell am start -n $pkg/.MainActivity -f 0x34000000 --es open "$m" >/dev/null 2>&1
   sleep 4
   if ! adb shell pidof $pkg >/dev/null; then echo "::error::Multi-App is not running after opening $m"; fail=1; fi
   echo "opened $m"

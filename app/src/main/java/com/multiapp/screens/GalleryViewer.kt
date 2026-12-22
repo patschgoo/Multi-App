@@ -54,7 +54,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -227,7 +226,7 @@ fun GalleryViewer(
         } }
     }
     readText?.let { m -> PhotoTextSheet({ Gallery.decode(ctx, m.uri, 2400) }, nav) { readText = null } }
-    if (info) ModalBottomSheet(onDismissRequest = { info = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+    if (info) com.multiapp.ui.AppSheet(onDismissRequest = { info = false }) {
         MediaInfo(cur)
         // picked feature 14C: the date of this photo (written into the photo and the file)
         if (!secure && known && !cur.video) TextButton(onClick = { info = false; dateFor = listOf(cur) }, modifier = Modifier.padding(start = 12.dp, bottom = 16.dp)) {

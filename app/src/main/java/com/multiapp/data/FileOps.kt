@@ -92,8 +92,8 @@ object FileOps {
         }
         val c: Comparator<File> = when (by) {
             1, 2 -> compareBy { num[it] ?: 0L }
-            3 -> compareBy<File> { it.extension.lowercase() }.thenBy { it.name.lowercase() }
-            else -> compareBy { it.name.lowercase() }
+            3 -> compareBy<File> { it.extension.lowercase() }.then(ByName.by { it.name })
+            else -> ByName.by { it.name }
         }
         return files.sortedWith(compareBy<File> { isDir[it] != true }.then(if (desc) c.reversed() else c))
     }
@@ -116,6 +116,11 @@ object FileOps {
      * Photos younger than a day are left alone, so a note that is being created right now keeps its picture.
      */
     fun cleanNoteLeftovers(ctx: Context) {
+        // The save file could not be read this time or a few days ago: notes may still come back from a backup or „Frühere Stände“,
+        // so their pictures and versions stay (second check 8)
+        val mark = File(ctx.filesDir, "load_problem_at")
+        if (Store.loadProblem != null) { runCatching { mark.writeText("") }; return }
+        if (mark.exists()) { if (System.currentTimeMillis() - mark.lastModified() < 14 * 86_400_000L) return else mark.delete() }
         val (ids, images) = java.util.concurrent.FutureTask(java.util.concurrent.Callable {
             val all = Store.notes.toList() + Store.noteTrash.map { it.first }
             all.map { it.id }.toSet() to all.flatMap { n -> n.files.map { File(it).name } }.toSet()

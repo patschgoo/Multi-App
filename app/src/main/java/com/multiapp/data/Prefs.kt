@@ -65,6 +65,10 @@ data class Prefs(
     val monthGrid: Int = 0,
     /** Woche/3 Tage/Tag: height of one hour in dp (Klein 40, Normal 56, Groß 72; pinch changes it in between) */
     val hourH: Int = 56,
+    /** Woche, 3 Tage, Tag: every all-day event, holiday and task on top (second check 13B); off = three and „+2“ */
+    val allDayAll: Boolean = true,
+    /** Vor dem Löschen fragen, wenn es nur in den Papierkorb geht (second check 22): 0 nie, 1 ab 10 Dateien, 2 immer */
+    val askDelete: Int = 0,
     /** Jahr view (picked 5 A+B): 0 all 12 months on one screen, 1 bigger months, two per row (default) */
     val yearLayout: Int = 1,
 
@@ -82,6 +86,8 @@ data class Prefs(
     // ---- tasks ----
     /** Done tasks older than 90 days go to the task Papierkorb by themselves (off by default) */
     val purgeDone: Boolean = false,
+    /** Gewohnheiten in Aufgaben: true = second tab on top (long run 4B, ★), false = a chip between the lists */
+    val habitTabs: Boolean = true,
     /** task sort per list name: 0 Wichtig+Fällig (default), 1 Fälligkeit, 2 Alphabet, 3 Neueste zuerst, 4 Älteste zuerst */
     val taskSort: Map<String, Int> = emptyMap(),
     /** swiping a task row (picked 11C): "done", "important", "myday", "trash" or "none" for each direction */
@@ -144,6 +150,8 @@ data class Prefs(
     val galVideoRow: Boolean = false,
     // screens w9: Wecker-Ansicht 0 Karten (wie bisher), 1 Wochentage (Standard), 2 Kompakt, 3 Zwei pro Reihe
     val alarmView: Int = 1,
+    /** Shift and rhythm alarms show their next 14 days as a strip (second check 24B, off by default) */
+    val alarmStrip: Boolean = false,
     /** Galerie-Betrachter: 0 Fotostreifen (Standard), 1 nur Positionslinie */
     val viewerStyle: Int = 0,
     /** Werkzeug-Listen (PDF, „Mehr“ in Bilder und Videos): 0 Liste wie bisher, 1 Gruppen 2 pro Reihe, 2 kompakt gruppiert (Standard), 3 drei pro Reihe */
@@ -152,6 +160,8 @@ data class Prefs(
     val toolSubs: Boolean = false,
     /** Einstellungen overview colours (look 5): 0 like the areas (start-tile colours, own ones too), 1 one neutral colour for all */
     val setColors: Int = 0,
+    /** Einstellungen starts with the few everyday settings („Einfach“, long run 6A); off = all groups */
+    val setSimple: Boolean = false,
     /** zuletzt benutztes Werkzeug je Werkzeug-Seite ("PDF" -> Titel) */
     val toolLast: Map<String, String> = emptyMap(),
     /** Dateien › Groß as blocks by kind instead of size bars */
@@ -236,7 +246,7 @@ data class Prefs(
         .put("noteTrash", noteTrash).put("noteVersions", noteVersions)
         .put("holCountry", holCountry).put("holRegion", holRegion)
         .put("holKinds", JSONArray(holKinds.toList())).put("holHidden", JSONArray(holHidden.toList()))
-        .put("holExtra", JSONArray(holExtra)).put("showKw", showKw).put("monthGrid", monthGrid).put("hourH", hourH).put("yearLayout", yearLayout).put("weekStart", weekStart)
+        .put("holExtra", JSONArray(holExtra)).put("showKw", showKw).put("monthGrid", monthGrid).put("hourH", hourH).put("allDayAll", allDayAll).put("askDelete", askDelete).put("yearLayout", yearLayout).put("weekStart", weekStart)
         .put("schoolHol", schoolHol).put("holOnline", holOnline).put("ownPeriodsOn", ownPeriodsOn)
         .put("periods", JSONArray(periods.map { JSONObject().put("n", it.name).put("f", it.from).put("t", it.to).put("c", it.color).also { o -> it.away?.let { a -> o.put("a", a) } } }))
         .also { o -> awayWords?.let { o.put("awayWords", JSONArray(it)) } }
@@ -246,7 +256,7 @@ data class Prefs(
         .put("vatOwn", JSONObject().also { o -> vatOwn.forEach { (k, v) -> o.put(k, v) } })
         .put("formulas", JSONArray(formulas.map { JSONObject().put("n", it.name).put("e", it.expr) }))
         .put("bookmarks", JSONArray(bookmarks)).put("ownViewers", ownViewers)
-        .put("purgeDone", purgeDone)
+        .put("purgeDone", purgeDone).put("habitTabs", habitTabs)
         .put("taskSort", JSONObject().also { o -> taskSort.forEach { (k, v) -> o.put(k, v) } })
         .put("taskSwipeRight", taskSwipeRight).put("taskSwipeLeft", taskSwipeLeft)
         .put("listColor", JSONObject().also { o -> listColor.forEach { (k, v) -> o.put(k, v) } })
@@ -260,7 +270,7 @@ data class Prefs(
         .put("catBackStart", catBackStart).put("catSort", catSort).put("catDesc", catDesc).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("calcMem", calcMem).put("showSensitive", showSensitive).put("secureShots", secureShots)
         .put("scan", scan.toJson())
         .put("catAsFiles", JSONArray(catAsFiles.toList())).put("galVideoRow", galVideoRow)
-        .put("alarmView", alarmView).put("viewerStyle", viewerStyle).put("toolList", toolList).put("toolSubs", toolSubs).put("setColors", setColors)
+        .put("alarmView", alarmView).put("alarmStrip", alarmStrip).put("viewerStyle", viewerStyle).put("toolList", toolList).put("toolSubs", toolSubs).put("setColors", setColors).put("setSimple", setSimple)
         .put("toolLast", JSONObject().also { o -> toolLast.forEach { (k, v) -> o.put(k, v) } }).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
         .put("shotApps", shotApps).put("shotIcon", shotIcon).put("shotSeen", shotSeen).put("shotRead", shotRead).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
         .put("filesParts", JSONArray(filesParts)).put("filesTiles", JSONArray(filesTiles)).put("filesHidden", JSONArray(filesHidden.toList()))
@@ -302,7 +312,7 @@ data class Prefs(
                 monthGrid = o.optInt("monthGrid", d.monthGrid).coerceIn(0, 2),
                 hourH = o.optInt("hourH", d.hourH).coerceIn(32, 96),
                 yearLayout = o.optInt("yearLayout", d.yearLayout).coerceIn(0, 1),
-                weekStart = o.optInt("weekStart", d.weekStart),
+                weekStart = o.optInt("weekStart", d.weekStart), allDayAll = o.optBoolean("allDayAll", d.allDayAll), askDelete = o.optInt("askDelete", d.askDelete),
                 schoolHol = o.optBoolean("schoolHol", d.schoolHol),
                 holOnline = o.optBoolean("holOnline", d.holOnline),
                 ownPeriodsOn = o.optBoolean("ownPeriodsOn", d.ownPeriodsOn),
@@ -323,7 +333,7 @@ data class Prefs(
                 } ?: d.formulas,
                 bookmarks = strs("bookmarks") ?: d.bookmarks,
                 ownViewers = o.optBoolean("ownViewers", d.ownViewers),
-                purgeDone = o.optBoolean("purgeDone", d.purgeDone),
+                purgeDone = o.optBoolean("purgeDone", d.purgeDone), habitTabs = o.optBoolean("habitTabs", d.habitTabs),
                 taskSort = o.optJSONObject("taskSort")?.let { t -> t.keys().asSequence().associateWith { t.optInt(it) } } ?: d.taskSort,
                 taskSwipeRight = o.optString("taskSwipeRight", d.taskSwipeRight),
                 taskSwipeLeft = o.optString("taskSwipeLeft", d.taskSwipeLeft),
@@ -354,11 +364,12 @@ data class Prefs(
                 scan = com.multiapp.data.scan.ScanSet.from(o.optJSONObject("scan")),
                 catAsFiles = o.optJSONArray("catAsFiles")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: d.catAsFiles,
                 galVideoRow = o.optBoolean("galVideoRow", d.galVideoRow),
-                alarmView = o.optInt("alarmView", d.alarmView).coerceIn(0, 3),
+                alarmStrip = o.optBoolean("alarmStrip", d.alarmStrip), alarmView = o.optInt("alarmView", d.alarmView).coerceIn(0, 3),
                 viewerStyle = o.optInt("viewerStyle", d.viewerStyle).coerceIn(0, 1),
                 toolList = o.optInt("toolList", d.toolList).coerceIn(0, 3),
                 toolSubs = o.optBoolean("toolSubs", d.toolSubs),
                 setColors = o.optInt("setColors", d.setColors).coerceIn(0, 1),
+                setSimple = o.optBoolean("setSimple", d.setSimple),
                 toolLast = o.optJSONObject("toolLast")?.let { a -> a.keys().asSequence().associateWith { a.optString(it) } } ?: d.toolLast,
                 largeBlocks = o.optBoolean("largeBlocks", d.largeBlocks),
                 trashGrid = o.optBoolean("trashGrid", d.trashGrid),

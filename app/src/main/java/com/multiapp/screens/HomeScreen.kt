@@ -128,6 +128,7 @@ import com.multiapp.ui.deLong
 import com.multiapp.ui.fmtSize
 import com.multiapp.ui.millisToTime
 import com.multiapp.ui.de
+import com.multiapp.ui.relDay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -202,6 +203,7 @@ fun HomeScreen(nav: Nav) {
     // a new day at midnight or on coming back (picked 15A)
     val today = com.multiapp.ui.rememberToday()
     var customize by remember { mutableStateOf(false) }
+    var openFolder by remember { mutableStateOf<com.multiapp.data.TileFolder?>(null) }
     var editTile by remember { mutableStateOf<Mod?>(null) }
     var fabOpen by remember { mutableStateOf(false) }
     var plusEdit by remember { mutableStateOf(false) }
@@ -282,7 +284,7 @@ fun HomeScreen(nav: Nav) {
             val cardMax = maxHeight * .4f
             val fullH = maxHeight
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (newLook) ts.gap.coerceAtLeast(6.dp) else 10.dp)) {
-                Updater.available?.let { rel -> UpdateBanner(rel) { updateDialog = true } }
+                Updater.offered?.let { rel -> UpdateBanner(rel) { updateDialog = true } }
                 TipBanner(nav)
                 if (settings.showCard) {
                     TodayCard(settings, events, countdown, nav, Modifier.heightIn(max = cardMax), onConnect = {
@@ -296,10 +298,14 @@ fun HomeScreen(nav: Nav) {
                     })
                 }
                 val tiles = orderedTiles(settings).filter { it.name !in settings.hiddenTiles }
+                // tile folders (long run 3B): one place per folder, standing at its first tile
+                val places = com.multiapp.data.TileFolders.cells(tiles.map { it.name }, settings.folders, settings.foldersOn)
+                val folderAt = places.filter { it.folder != null }.associateBy { it.lead }
+                val leads = places.map { p -> tiles.first { it.name == p.lead } }
                 val chosen = when (Store.look.homeLayout) { 1 -> 3; 2 -> 1; else -> 2 }
                 // Many tiles: rows that would get too low switch to one more column, so all fit evenly on one screen
                 val room = fullH - (if (settings.showCard) cardMax else 0.dp)
-                fun rowH(c: Int) = room / ((tiles.size + c - 1) / c).coerceAtLeast(1)
+                fun rowH(c: Int) = room / ((leads.size + c - 1) / c).coerceAtLeast(1)
                 val cols = when {
                     // the new arrangements: 2 per row (A, B, C) or 3 per row with „Neu“ (D)
                     arr == StartArrangement.D -> 3
@@ -310,7 +316,7 @@ fun HomeScreen(nav: Nav) {
                 }
                 val gap = if (newLook) ts.gap else if (cols == 1) 8.dp else 10.dp
                 // Anordnung D: the + is the last tile „Neu“ (null)
-                val cells: List<Mod?> = if (arr == StartArrangement.D) tiles + listOf<Mod?>(null) else tiles
+                val cells: List<Mod?> = if (arr == StartArrangement.D) leads + listOf<Mod?>(null) else leads
                 // Long-press: the tile lifts and a ring fills for 1 s. Drag before it is full = move the tile; let it fill = Symbol und Farbe.
                 val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                 val bounds = remember { mutableMapOf<Mod, androidx.compose.ui.geometry.Rect>() }
@@ -324,11 +330,27 @@ fun HomeScreen(nav: Nav) {
                 }
                 fun dropTarget(m: Mod): Mod? {
                     val c = (bounds[m] ?: return null).center + off
-                    return bounds.entries.firstOrNull { it.key != m && it.key in tiles && it.value.contains(c) }?.key
+                    return bounds.entries.firstOrNull { it.key != m && it.key in leads && it.value.contains(c) }?.key
                 }
                 val over = lifted?.takeIf { dragging }?.let { dropTarget(it) }
+                // held still over another tile: letting go makes a folder instead of moving
+                var intoFolder by remember { mutableStateOf<Mod?>(null) }
+                LaunchedEffect(over) {
+                    intoFolder = null
+                    if (over != null && Store.settings.foldersOn) {
+                        kotlinx.coroutines.delay(FOLDER_MS)
+                        intoFolder = over
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    }
+                }
+                fun fold(m: Mod, t: Mod) {
+                    val before = Store.settings.folders
+                    Store.settings = Store.settings.copy(folders = com.multiapp.data.TileFolders.put(before, m.name, t.name, t.title)); Store.save()
+                    com.multiapp.ui.Undo.show("In den Ordner gelegt") { Store.settings = Store.settings.copy(folders = before); Store.save() }
+                }
                 fun drop(m: Mod) {
                     val t = dropTarget(m) ?: return
+                    if (intoFolder == t && Store.settings.foldersOn) { fold(m, t); return }
                     val o = orderedTiles(Store.settings).map { it.name }
                     // while the app sorts by use, moving by hand asks first (off, or keep on and pin the tile there)
                     byUseMove(com.multiapp.data.ByUse.TILES, o, o.indexOf(m.name), o.indexOf(t.name)) { Store.settings = Store.settings.copy(tileOrder = it); Store.save() }
@@ -354,12 +376,14 @@ fun HomeScreen(nav: Nav) {
                                     .graphicsLayer {
                                         if (up) { translationX = off.x; translationY = off.y; scaleX = 1.06f; scaleY = 1.06f }
                                     }
-                                    .then(if (over == m) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, rs(20)) else Modifier)
+                                    .then(if (intoFolder == m && over == m) Modifier.border(4.dp, MaterialTheme.colorScheme.tertiary, rs(20))
+                                        else if (over == m) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, rs(20)) else Modifier)
                                     .semantics {
                                         customActions = listOf(
                                             CustomAccessibilityAction("Nach vorne") { step(m, -1); true },
                                             CustomAccessibilityAction("Nach hinten") { step(m, 1); true },
-                                        )
+                                        ) + (if (!settings.foldersOn) emptyList() else leads.getOrNull(leads.indexOf(m) - 1)?.let { p ->
+                                            listOf(CustomAccessibilityAction("In einen Ordner mit ${p.title}") { fold(m, p); true }) }.orEmpty())
                                     }
                                 val press = Modifier.pointerInput(m) {
                                         awaitEachGesture {
@@ -385,14 +409,16 @@ fun HomeScreen(nav: Nav) {
                                             }
                                             if (edit) {
                                                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                                editTile = m
+                                                if (folderAt[m.name] != null) openFolder = folderAt[m.name]?.folder else editTile = m
                                                 // swallow the rest of this touch so letting go does not open the area
                                                 do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
                                             } else if (dragging) drop(m)
                                             lifted = null; dragging = false; off = androidx.compose.ui.geometry.Offset.Zero
                                         }
                                     }
-                                if (newLook) StartStyledTile(m, events, ts, arr, Modifier.weight(1f).fillMaxHeight().then(gesture),
+                                val place = folderAt[m.name]
+                                if (place != null) FolderTile(place, m, ts, arr, newLook, Modifier.weight(1f).fillMaxHeight().then(gesture), lifted = up, press = press) { openFolder = place.folder }
+                                else if (newLook) StartStyledTile(m, events, ts, arr, Modifier.weight(1f).fillMaxHeight().then(gesture),
                                     ring = if (up && !dragging) ring.value else null, lifted = up, press = press) { nav.open(m) }
                                 else Tile(m, tileInfo(m, events), Modifier.weight(1f).fillMaxHeight().then(gesture), cols,
                                     ring = if (up && !dragging) ring.value else null, lifted = up, press = press) { nav.open(m) }
@@ -467,6 +493,7 @@ fun HomeScreen(nav: Nav) {
     }
 
     if (customize) CustomizeDialog { customize = false }
+    openFolder?.let { f -> TileFolderSheet(f, onChange = { openFolder = it }, onOpen = { openFolder = null; nav.open(it) }) { openFolder = null } }
     if (plusEdit) PlusMenuDialog { plusEdit = false }
     editTile?.let { m -> TileEditDialog(m) { editTile = null } }
     // Back from a module that a search hit opened shows that search again
@@ -620,6 +647,9 @@ private fun StartStyledTile(m: Mod, events: List<Ev>, ts: TileStyle, arr: StartA
         onClick = onClick)
 }
 
+/** How long a dragged tile has to rest on another until letting go makes a folder. */
+private const val FOLDER_MS = 700L
+
 /** Anordnung D: the + as the last tile „Neu“; long-press opens „Plus-Menü anpassen“. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -638,7 +668,7 @@ private fun hhmm(ms: Long): String = millisToTime(ms).de()
 
 /** Title of a note for a live line (locked notes say so, untitled ones show their first line). */
 private fun noteName(n: com.multiapp.data.Note): String = when {
-    n.passHash != null -> "Gesperrte Notiz"
+    n.passHash != null || com.multiapp.data.AppLock.blocks(notes = true) -> "Gesperrte Notiz"
     n.title.isNotBlank() -> n.title
     else -> n.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(40) ?: "Notiz"
 }
@@ -669,6 +699,7 @@ private fun liveOne(m: Mod, events: List<Ev>): String? = when (m) {
     Mod.UHR -> com.multiapp.data.Clock.timers.firstOrNull { it.running }?.let { timerText(it) } ?: alarmText()
     Mod.DATEIEN -> runCatching { "${fmtSize(StatFs(Environment.getExternalStorageDirectory().path).availableBytes)} frei" }.getOrNull()
     Mod.TRESOR -> if (com.multiapp.data.Safe.open) "Offen" else "Gesperrt"
+    Mod.GEWOHNHEITEN -> LocalDate.now().let { t -> Store.habits.firstOrNull { !it.paused && it.openOn(t) }?.let { "Offen: ${it.name}" } }
     Mod.GALERIE -> com.multiapp.data.Gallery.cache.let { l ->
         val start = LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val n = l.count { it.time >= start }
@@ -689,9 +720,10 @@ private fun liveTwo(m: Mod, events: List<Ev>): List<TileLine> = when (m) {
         alarmText()?.let { TileLine(Icons.Rounded.Alarm, it) },
         com.multiapp.data.Clock.timers.firstOrNull { it.running }?.let { TileLine(Icons.Rounded.Timer, timerText(it)) },
     )
-    Mod.RECHNER -> Store.calcHistory.takeLast(2).reversed().map { TileLine(Icons.Rounded.History, it) }
+    Mod.RECHNER -> Store.calcHistory.takeLast(2).reversed().map { TileLine(Icons.Rounded.History, com.multiapp.data.Calc.show(it)) }
     Mod.TRESOR -> listOf(TileLine(Icons.Rounded.Lock, if (com.multiapp.data.Safe.open) "Offen" else "Gesperrt")) +
         (if (com.multiapp.data.Safe.open) listOf(TileLine(Icons.Rounded.Folder, anz(com.multiapp.data.Safe.items.count { !it.inBin }, "Datei"))) else emptyList())
+    Mod.GEWOHNHEITEN -> LocalDate.now().let { t -> Store.habits.filter { !it.paused && it.openOn(t) }.take(2).map { TileLine(Icons.Rounded.RadioButtonUnchecked, it.name) } }
     Mod.MUSIK -> com.multiapp.data.Music.current?.let { f ->
         val t = com.multiapp.data.AudioLib.tracks.firstOrNull { it.file == f }
         listOfNotNull(TileLine(Icons.Rounded.MusicNote, t?.title ?: f.nameWithoutExtension), t?.artist?.takeIf { it.isNotBlank() }?.let { TileLine(Icons.Rounded.Person, it) })
@@ -721,10 +753,16 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
         if (st.totalBytes > 0 && used * 10 >= st.totalBytes * 9) "⚠ Speicher fast voll: nur noch ${fmtSize(st.availableBytes)} frei"
         else "${fmtSize(used)} von ${fmtSize(st.totalBytes)} belegt"
     }.getOrDefault("Speicher durchsuchen")
-    Mod.RECHNER -> Store.calcHistory.lastOrNull()?.substringAfterLast("= ")?.let { "Letzte: $it" } ?: "Rechnen & Umrechnen"
+    Mod.RECHNER -> Store.calcHistory.lastOrNull()?.substringAfterLast("= ")?.let { "Letzte: ${com.multiapp.data.Calc.show(it)}" } ?: "Rechnen & Umrechnen"
     Mod.ARCHIVE -> archiveTileText()
     Mod.APPS -> "Apps als APK sichern"
     Mod.WERKZEUGE -> "PDF, Bilder, Scanner, QR"
+    Mod.GEWOHNHEITEN -> {
+        val t = LocalDate.now()
+        val due = Store.habits.count { !it.paused && it.counts(t) }
+        if (Store.habits.isEmpty()) "Einmal am Tag abhaken" else if (due == 0) "Heute nichts fällig"
+        else "${Store.habits.count { !it.paused && it.counts(t) && it.doneOn(t) }} von $due heute"
+    }
     Mod.TRESOR -> if (com.multiapp.data.Safe.open) "Offen · " + anz(com.multiapp.data.Safe.items.count { !it.inBin }, "Datei") else "Verschlüsselte Fotos und Dateien"
     Mod.GALERIE -> com.multiapp.data.Gallery.cache.let { l ->
         if (l.isEmpty()) "Fotos und Videos" else { val v = l.count { it.video }; com.multiapp.ui.parts(l.size - v to "Foto", v to "Video") }
@@ -796,6 +834,32 @@ private fun CardPill(text: String, onP: Color, bold: Boolean = false) {
         modifier = Modifier.padding(start = 8.dp).clip(rs(11)).background(onP.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 3.dp))
 }
 
+/** A reminder put off with a snooze button (second check 9B): when it comes; tapping changes the time or drops it. */
+@Composable
+private fun SnoozeLine(s: com.multiapp.data.Snoozes.Item, onP: Color) {
+    val ctx = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    val at = java.time.Instant.ofEpochMilli(s.at).atZone(java.time.ZoneId.systemDefault())
+    Box {
+        Row(Modifier.fillMaxWidth().clickable { menu = true }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Snooze, "Erinnerung verschoben", tint = onP.copy(alpha = .85f), modifier = Modifier.padding(end = 8.dp).size(20.dp))
+            Text(s.title.ifBlank { "Erinnerung" }, Modifier.weight(1f), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CardPill((if (at.toLocalDate() != java.time.LocalDate.now()) relDay(at.toLocalDate()) + " " else "") + at.toLocalTime().de(), onP)
+        }
+        androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+            com.multiapp.data.TaskMore.snooze.forEach { k ->
+                androidx.compose.material3.DropdownMenuItem(text = { Text(com.multiapp.data.TaskMore.label(k)) }, leadingIcon = { Icon(Icons.Rounded.Snooze, null) }, onClick = {
+                    menu = false; com.multiapp.data.Reminders.snoozeAt(ctx, s.kind, s.id, s.title, com.multiapp.data.TaskMore.at(k))
+                })
+            }
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Nicht mehr erinnern") }, leadingIcon = { Icon(Icons.Rounded.NotificationsOff, null) }, onClick = {
+                menu = false; com.multiapp.data.Reminders.dropSnooze(ctx, s.kind, s.id)
+                com.multiapp.ui.Undo.show("Erinnerung weggelassen") { com.multiapp.data.Reminders.snoozeAt(ctx, s.kind, s.id, s.title, s.at) }
+            })
+        }
+    }
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiapp.data.Countdown.Item>, nav: Nav, modifier: Modifier = Modifier,
@@ -806,11 +870,13 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
     com.multiapp.ui.DayTick.day // read so the card is drawn again on a new day
     val todayTasks = Store.tasks.filter { it.forToday && !it.done }.sortedByDescending { it.important }
     val pinned = if (s.cardNote) Store.notes.filter { it.pinned && !it.locked }.maxByOrNull { it.modified } else null
-    val reading = remember(com.multiapp.data.Reading.version) { if (com.multiapp.data.Reading.prefs.onToday) com.multiapp.data.Reading.recent(2) else emptyList() }
+    val reading = remember(com.multiapp.data.Reading.version, com.multiapp.data.Library.user.hidden) { if (com.multiapp.data.Reading.prefs.onToday) com.multiapp.data.Reading.recent(8).filter { !com.multiapp.data.Library.isHidden(java.io.File(it.path)) }.take(2) else emptyList() }
     // picked 6A: Gewohnheiten (tickable), the next alarm with „Überspringen“, birthdays of the next 7 days
     HomeExtras.init(ctx)
     val today = com.multiapp.ui.DayTick.day
-    val dueHabits = Store.habits.filter { !it.paused && it.due(today) }.sortedBy { it.doneOn(today) }
+    com.multiapp.data.Snoozes.load(ctx)
+    val snoozed = com.multiapp.data.Snoozes.all.filter { it.kind != "note" || !com.multiapp.data.AppLock.blocks(notes = true) }
+    val dueHabits = Store.habits.filter { !it.paused && it.due(today) && (it.counts(today) || it.skippedOn(today)) }.sortedBy { !it.openOn(today) }
     val nextAlarm = com.multiapp.data.Clock.alarms.toList().let { com.multiapp.data.Clock.upcoming() }
         ?.takeIf { java.time.Duration.between(java.time.LocalDateTime.now(), it.second).toHours() < 24 }
     val birthdays by androidx.compose.runtime.produceState(emptyList<Ev>(), today, HomeExtras.cardBirthdays) {
@@ -886,7 +952,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
             }
         }),
         "tk" to (s.cardTasks to {
-            if (todayTasks.isEmpty()) listOf(CardLine {
+            if (todayTasks.isEmpty() && snoozed.isEmpty()) listOf(CardLine {
                 Text("Keine Aufgaben für heute", color = onP.copy(alpha = .9f), modifier = Modifier.clickable { nav.open(Mod.AUFGABEN) })
             }) else todayTasks.map { t ->
                 CardLine {
@@ -914,7 +980,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                         }
                     }
                 }
-            }
+            } + snoozed.map { sn -> CardLine { SnoozeLine(sn, onP) } }
         }),
         // books, comics and PDFs read lately and not finished
         "rd" to ((com.multiapp.data.Reading.prefs.onToday && reading.isNotEmpty()) to {
@@ -934,14 +1000,20 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
             dueHabits.map { h ->
                 CardLine {
                     val done = h.doneOn(today)
+                    // skipped today: grey, not counted; „zurück“ takes it back
+                    val skipped = h.skippedOn(today) && !done
                     Row(Modifier.fillMaxWidth().clickable { nav.open(Mod.AUFGABEN, "habits") }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(28.dp)) {
-                            RoundCheck(done, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); com.multiapp.data.Habits.toggleToday(ctx, h.id) }
+                            if (!skipped) RoundCheck(done, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); com.multiapp.data.Habits.toggleToday(ctx, h.id) }
                         }
-                        Text((h.emoji.takeIf { it.isNotBlank() }?.let { "$it " } ?: "") + h.name, Modifier.weight(1f), color = if (done) onP.copy(alpha = .6f) else onP,
+                        Text((h.emoji.takeIf { it.isNotBlank() }?.let { "$it " } ?: "") + h.name, Modifier.weight(1f), color = if (done || skipped) onP.copy(alpha = .6f) else onP,
                             style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val streak = com.multiapp.data.HabitMath.streak(h, today)
-                        if (streak > 1) CardPill("$streak Tage", onP)
+                        if (skipped) Text("Übersprungen · zurück", color = onP, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                            modifier = Modifier.padding(start = 8.dp).clip(rs(11)).background(onP.copy(alpha = .16f)).clickable {
+                                com.multiapp.data.Habits.upsert(ctx, com.multiapp.data.HabitMath.setSkipped(h, today, false))
+                            }.padding(horizontal = 8.dp, vertical = 3.dp))
+                        else if (streak > 1) CardPill("$streak Tage", onP)
                     }
                 }
             }
@@ -1172,6 +1244,8 @@ fun CustomizeContent(scroll: Boolean = true) {
             if (s.tileOrder.isNotEmpty()) TextButton(onClick = { com.multiapp.data.ByUse.clearPins(com.multiapp.data.ByUse.TILES); set(Store.settings.copy(tileOrder = emptyList())) }) { Text("Standard-Reihenfolge") }
         }
         TilesByUseSwitch()
+        PrefSwitch("Kachel-Ordner", "Auf der Startseite eine Kachel auf eine andere ziehen und kurz still halten: beide kommen in einen Ordner." +
+            (if (s.folders.isNotEmpty()) " Jetzt: " + s.folders.joinToString(", ") { "„${it.name}“" } + "." else ""), s.foldersOn, def = false) { set(Store.settings.copy(foldersOn = it)) }
         val order = if (s.tilesByUse) orderedTiles(s) else manualTiles(s)
         fun move(i: Int, j: Int) = byUseMove(com.multiapp.data.ByUse.TILES, order.map { it.name }, i, j) { set(Store.settings.copy(tileOrder = it)) }
         order.forEachIndexed { i, m ->

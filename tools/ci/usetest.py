@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""Uses the app like a person (picked long-run 20A) and compares pictures of every area (20B).
+
+usetest.py NEW.apk OUTDIR [--old OLD.apk] [--ref REFDIR]
+
+1. with OLD.apk: sets the version before up, writes a task and a note, then updates to NEW.apk: both must still be there
+2. closes and opens the app: still there
+3. backup into Downloads, wipes the app, restores the backup: still there
+4. takes a picture of every area; an empty picture fails, a picture that differs a lot from REFDIR is listed (report.html)
+
+Runs on the emulator only (needs `adb root` to read data.json, so the check looks at what was really saved).
+"""
+import html, json, os, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+PKG = "com.multiapp"
+AREAS = ["START", "KALENDER", "AUFGABEN", "NOTIZEN", "DATEIEN", "RECHNER", "UHR", "ARCHIVE", "APPS", "WERKZEUGE", "TRESOR",
+         "GALERIE", "BIBLIOTHEK", "MUSIK", "EINSTELLUNGEN"]
+TASK, NOTE = "Testaufgabe Milch kaufen", "Testnotiz Geheimrezept"
+out = sys.argv[2]
+os.makedirs(out, exist_ok=True)
+
+
+def opt(name):
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else None
+
+
+def adb(*a, binary=False, check=False, timeout=120):
+    r = subprocess.run(["adb", *a], capture_output=True, timeout=timeout)
+    if check and r.returncode:
+        raise SystemExit(f"adb {' '.join(a)} failed: {r.stderr.decode(errors='replace')}")
+    return r.stdout if binary else r.stdout.decode(errors="replace")
+
+
+def sh(cmd, **k):
+    return adb("shell", cmd, **k)
+
+
+def fail(text):
+    print(f"::error::{text}")
+    shot("fehler")
+    raw = dump_raw()
+    with open(f"{out}/fehler.xml", "w") as f:
+        f.write(raw)
+    print("Auf dem Bildschirm: " + " | ".join(html.unescape(s) for s in re.findall(r'(?:text|content-desc)="([^"]+)"', raw)[:80]))
+    with open("smoke-logcat.txt", "a") as f:
+        f.write(adb("logcat", "-d"))
+    raise SystemExit(1)
+
+
+def step(text):
+    print(f"[{time.strftime('%H:%M:%S')}] {text}", flush=True)
+
+
+def shot(name):
+    data = adb("exec-out", "screencap", "-p", binary=True)
+    with open(f"{out}/{name}.png", "wb") as f:
+        f.write(data)
+
+
+def dump_raw():
+    for _ in range(4):
+        sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null 2>&1")
+        t = sh("cat /sdcard/ui.xml 2>/dev/null")
+        if t.startswith("<?xml"):
+            return t
+        time.sleep(1)
+    return ""
+
+
+def nodes():
+    t = dump_raw()
+    if not t:
+        return []
+    r = []
+    for n in ET.fromstring(t).iter("node"):
+        m = re.findall(r"\d+", n.get("bounds", ""))
+        if len(m) == 4:
+            x1, y1, x2, y2 = map(int, m)
+            r.append((n.get("text") or "", n.get("content-desc") or "", (x1 + x2) // 2, (y1 + y2) // 2, y2 > y1 and x2 > x1))
+    return r
+
+
+def find(texts, exact=True):
+    texts = [texts] if isinstance(texts, str) else texts
+    ns = nodes()
+    for want in texts:
+        for t, d, x, y, ok in ns:
+            if ok and any((s.lower() == want.lower()) if exact else (want.lower() in s.lower()) for s in (t, d) if s):
+                return x, y
+    return None
+
+
+def shows(text, wait=20):
+    """The app may still be starting: looks again until [wait] seconds are over."""
+    end = time.time() + wait
+    while time.time() < end:
+        if find(text, exact=False):
+            return True
+        time.sleep(1)
+    return False
+
+
+def tasks_show(where):
+    """Aufgaben opens on Mein Tag; the test's task has no day, so it is under Alle."""
+    start("AUFGABEN")
+    tap(["Alle", "All"], wait=25)
+    if not shows(TASK):
+        fail(f"Nach dem {where} zeigt Aufgaben die Aufgabe nicht")
+
+
+def screen():
+    """Width and height; the emulator's default screen is small, so swipes must not use fixed places."""
+    m = re.findall(r"(\d+)x(\d+)", sh("wm size"))
+    return tuple(map(int, m[-1])) if m else (320, 640)
+
+
+def tap(texts, exact=True, wait=15, scroll=False, need=True):
+    end = time.time() + (max(wait, 60) if scroll else wait)
+    while time.time() < end:
+        p = find(texts, exact)
+        if p:
+            sh(f"input tap {p[0]} {p[1]}")
+            time.sleep(1.2)
+            return True
+        if scroll:
+            w, h = screen()
+            sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 400")
+        time.sleep(0.8)
+    if need:
+        fail(f"„{texts}“ nicht gefunden")
+    return False
+
+
+def start(area=None):
+    # with these flags (new task, single top, clear top) a running app gets the area; without them it only comes to the front
+    sh(f"am start -W -n {PKG}/.MainActivity" + (f" -f 0x34000000 --es open {area}" if area else ""))
+    time.sleep(3)
+
+
+def home():
+    sh("input keyevent KEYCODE_HOME")
+    time.sleep(2)
+
+
+def alive(where):
+    if not sh(f"pidof {PKG}").strip():
+        fail(f"Multi-App läuft nicht mehr: {where}")
+
+
+def setup():
+    """First start: Weiter, Rest überspringen, Los geht's. Nothing to do once the setup was finished."""
+    start()
+    tap(["Weiter", "Next"], wait=25)
+    tap(["Rest überspringen", "Skip the rest"])
+    tap(["Los geht's", "Let's go"], scroll=True)
+    time.sleep(2)
+    # questions Android asks once (notifications …)
+    tap(["Allow", "Zulassen"], wait=3, need=False)
+
+
+def data():
+    sh("sync")
+    t = sh(f"cat /data/data/{PKG}/files/data.json")
+    try:
+        return json.loads(t)
+    except ValueError:
+        fail(f"data.json ist nicht lesbar: {t[:200]!r}")
+
+
+def expect(where):
+    d = data()
+    tasks = [t.get("title") for t in d.get("tasks", [])]
+    notes = json.dumps(d.get("notes", []), ensure_ascii=False)
+    if TASK not in tasks:
+        fail(f"{where}: die Aufgabe fehlt (da sind: {tasks})")
+    if NOTE not in notes:
+        fail(f"{where}: die Notiz fehlt")
+    step(f"OK {where}: Aufgabe und Notiz sind da")
+
+
+def write_things():
+    sh(f"am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{TASK}' -n {PKG}/.ShareAsTasks")
+    time.sleep(3)
+    tap(["1 importieren", "Import 1"])
+    sh(f"am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{NOTE}' -n {PKG}/.ShareAsNote")
+    time.sleep(4)
+    home()
+
+
+def docs_ui_save():
+    tap(["SAVE", "Save", "SPEICHERN", "Speichern"], wait=20)
+
+
+def backup_and_restore():
+    sh("rm -f /sdcard/Download/Multi-App-Sicherung-*.zip")
+    start("EINSTELLUNGEN")
+    tap(["Sicherung", "Backup"], scroll=True)
+    tap(["Jetzt sichern", "Back up now"], scroll=True)
+    docs_ui_save()
+    for _ in range(30):
+        time.sleep(1)
+        size = sh("stat -c %s /sdcard/Download/Multi-App-*.zip 2>/dev/null").strip()
+        if size.isdigit() and int(size) > 500:
+            break
+    else:
+        fail("Die Sicherung wurde nicht geschrieben")
+    step(f"Sicherung geschrieben: {size} Bytes")
+    time.sleep(2)
+    sh(f"pm clear {PKG}")
+    grant()
+    start()
+    tap(["Aus Sicherung wiederherstellen", "Restore from a backup"], wait=25, scroll=True)
+    time.sleep(3)
+    if not find("Multi-App-", exact=False):
+        tap(["Show roots", "Navigation anzeigen"], need=False, wait=5)
+        tap(["Downloads", "Download"], need=False, wait=5)
+    # the file itself, not its „Preview the file …“ button
+    name = sh("ls /sdcard/Download/ | grep Multi-App-Sicherung").strip().splitlines()[0]
+    tap(name)
+    tap(["Wiederherstellen", "Restore"], wait=30)
+    time.sleep(5)
+    tap(["Los geht's", "Let's go"], scroll=True, need=False)
+    home()
+    expect("nach dem Wiederherstellen")
+
+
+def grant():
+    for p in ["POST_NOTIFICATIONS", "READ_CALENDAR", "WRITE_CALENDAR", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_AUDIO", "CAMERA", "READ_CONTACTS"]:
+        sh(f"pm grant {PKG} android.permission.{p} 2>/dev/null")
+    sh(f"appops set {PKG} MANAGE_EXTERNAL_STORAGE allow")
+
+
+def pictures(ref):
+    from PIL import Image, ImageChops
+    odd, last = [], None
+    for a in AREAS:
+        if a == "START":
+            sh(f"am force-stop {PKG}")
+            start()
+        else:
+            start(a)
+        time.sleep(2)
+        alive(a)
+        shot(a)
+        im = Image.open(f"{out}/{a}.png").convert("L")
+        w, h = im.size
+        im = im.crop((0, h // 14, w, h - h // 14)).resize((135, 270))
+        if last is not None and max(ImageChops.difference(im, last).histogram()[25:]) == 0:
+            fail(f"{a}: zeigt dasselbe wie der Bereich davor, wurde also nicht geöffnet")
+        last = im
+        hist = im.histogram()
+        if max(hist) > 0.995 * sum(hist):
+            fail(f"{a}: der Bildschirm ist leer")
+        if ref and os.path.exists(f"{ref}/{a}.png"):
+            o = Image.open(f"{ref}/{a}.png").convert("L")
+            o = o.crop((0, h // 14, w, h - h // 14)).resize((135, 270))
+            d = ImageChops.difference(im, o).histogram()
+            part = sum(d[25:]) / sum(d)
+            if part > 0.12:
+                odd.append((a, part))
+    rows = "".join(f"<tr><td>{html.escape(a)} · {p:.0%} anders</td><td><img src='vorher/{a}.png' width=300></td><td><img src='{a}.png' width=300></td></tr>" for a, p in odd)
+    with open(f"{out}/report.html", "w") as f:
+        f.write(f"<meta charset=utf-8><title>Bereiche im Vergleich</title><table><tr><th>Bereich<th>vorher<th>jetzt</tr>{rows}</table>" + ("" if rows else "<p>Keine großen Unterschiede.</p>"))
+    if odd:
+        os.makedirs(f"{out}/vorher", exist_ok=True)
+        for a, _ in odd:
+            subprocess.run(["cp", f"{ref}/{a}.png", f"{out}/vorher/{a}.png"])
+        print("::warning::Sieht anders aus als in der Version davor (gewollt? report.html im Artefakt bilder): " + ", ".join(f"{a} {p:.0%}" for a, p in odd))
+    step(f"{len(AREAS)} Bilder, {len(odd)} deutlich anders")
+
+
+def crashes():
+    log = adb("logcat", "-d")
+    with open("smoke-logcat.txt", "w") as f:
+        f.write(log)
+    for m in re.finditer(r"FATAL EXCEPTION.*\n(?:.*\n){0,25}", log):
+        if PKG in m.group(0):
+            print("::error::" + m.group(0).replace("\n", "%0A")[:3000])
+            raise SystemExit(1)
+    if f"ANR in {PKG}" in log:
+        fail("„App reagiert nicht“ im Protokoll")
+
+
+def main():
+    new, old, ref = sys.argv[1], opt("--old"), opt("--ref")
+    adb("root"); time.sleep(3); adb("wait-for-device")
+    # the same day and time for every run, so the pictures can be compared
+    sh("settings put global auto_time 0; settings put global auto_time_zone 0; setprop persist.sys.timezone Europe/Berlin; date 121409002026.00")
+    sh("settings put system time_12_24 24; settings put global heads_up_notifications_enabled 0")
+    adb("logcat", "-c")
+    adb("uninstall", PKG)
+    first = old if old and os.path.exists(old) else new
+    adb("install", "-r", "-g", first, check=True, timeout=300)
+    grant()
+    setup()
+    write_things()
+    expect("nach dem Schreiben")
+    if first != new:
+        adb("install", "-r", "-g", new, check=True, timeout=300)
+        tasks_show("Update")
+        home()
+        expect("nach dem Update von der Version davor")
+    else:
+        print("::notice::Keine Version davor gefunden, das Update wurde nicht geprüft")
+    sh(f"am force-stop {PKG}")
+    tasks_show("Neustart")
+    home()
+    expect("nach dem Neustart")
+    backup_and_restore()
+    pictures(ref)
+    crashes()
+    step("Alles in Ordnung")
+
+
+main()

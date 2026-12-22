@@ -195,9 +195,11 @@ object ExtraWidgets {
         val sel = if (album != 0L) "${MediaStore.Images.Media.BUCKET_ID}=?" else null
         val args = if (album != 0L) arrayOf(album.toString()) else null
         ctx.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.BUCKET_DISPLAY_NAME), sel, args,
+            arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.BUCKET_DISPLAY_NAME, @Suppress("DEPRECATION") MediaStore.Images.Media.DATA), sel, args,
             "${MediaStore.Images.Media.DATE_ADDED} DESC")?.use { c ->
-            while (c.moveToNext() && ids.size < 2000) ids += c.getLong(0) to (c.getString(1) ?: "")
+            // albums hidden in the Galerie stay out, except the one chosen for this widget
+            val hidden = if (album == 0L) Store.prefs.galHidden else emptySet()
+            while (c.moveToNext() && ids.size < 2000) if (hidden.isEmpty() || c.getString(2)?.substringBeforeLast('/') !in hidden) ids += c.getLong(0) to (c.getString(1) ?: "")
         }
         if (ids.isEmpty()) return null
         val day = LocalDate.now().toEpochDay()

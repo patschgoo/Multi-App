@@ -230,7 +230,7 @@ fun SqliteViewer(file: File, o: Open, onClose: () -> Unit) {
                 }
                 result = names to rows
             }
-        }.onFailure { err = it.message ?: "Fehler in der Abfrage"; result = null }
+        }.onFailure { err = "Die Abfrage geht so nicht. Technisch: ${it.message.orEmpty().take(200)}"; result = null }
     }
     androidx.compose.runtime.LaunchedEffect(table, limit) { table?.let { t -> query("SELECT * FROM \"${t.replace("\"", "\"\"")}\"", limit) } }
     androidx.activity.compose.BackHandler(enabled = table != null || sql != null) { table = null; sql = null; result = null; limit = 300 }

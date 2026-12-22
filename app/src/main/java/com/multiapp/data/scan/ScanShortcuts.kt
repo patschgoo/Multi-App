@@ -90,7 +90,8 @@ object ScanShortcuts {
         if (text) {
             listOf(R.id.scan_new, R.id.scan_text, R.id.scan_last).forEach { v.setTextViewCompoundDrawables(it, 0, 0, 0, 0) }
         } else {
-            val pic = runCatching { lastPicture(ctx) }.getOrNull()
+            // no picture of a paper on the home screen while the whole app is locked
+            val pic = if (com.multiapp.data.AppLock.hidesAll(ctx)) null else runCatching { lastPicture(ctx) }.getOrNull()
             if (pic != null) {
                 v.setImageViewBitmap(R.id.scan_pic, pic)
                 v.setViewVisibility(R.id.scan_pic, android.view.View.VISIBLE)

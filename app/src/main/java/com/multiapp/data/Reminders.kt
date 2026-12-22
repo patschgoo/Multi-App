@@ -145,11 +145,35 @@ object Reminders {
 
     /** Snooze: shows the same reminder again in [minutes]. */
     fun snooze(ctx: Context, kind: String, id: Long, title: String, minutes: Int = 10) =
-        set(ctx, System.currentTimeMillis() + minutes * 60_000L, pi(ctx, kind, id, title), true)
+        snoozeAt(ctx, kind, id, title, System.currentTimeMillis() + minutes * 60_000L)
 
     /** Snooze until [at] (features 13A: the snooze buttons you choose, e.g. „Morgen 9:00“). */
-    fun snoozeAt(ctx: Context, kind: String, id: Long, title: String, at: Long) =
-        set(ctx, at.coerceAtLeast(System.currentTimeMillis() + 30_000L), pi(ctx, kind, id, title), true)
+    fun snoozeAt(ctx: Context, kind: String, id: Long, title: String, at: Long) {
+        val t = at.coerceAtLeast(System.currentTimeMillis() + 30_000L)
+        Snoozes.put(ctx, Snoozes.Item(kind, id, t, title))
+        set(ctx, t, snoozePi(ctx, kind, id, title), true)
+    }
+
+    /** Its own alarm next to the item's normal one, so setting one never drops the other. */
+    private fun snoozePi(ctx: Context, kind: String, id: Long, title: String): PendingIntent {
+        val i = Intent(ctx, ReminderReceiver::class.java).putExtra("id", id).putExtra("title", title).putExtra("kind", kind)
+            .putExtra("again", true).setAction("again:$kind:$id")
+        return PendingIntent.getBroadcast(ctx, code(kind, id) xor 0x10000000, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    /** The put-off reminder of this item is over: shown, done, deleted, or it got a new time. */
+    fun dropSnooze(ctx: Context, kind: String, id: Long) {
+        if (Snoozes.remove(ctx, kind, id)) ctx.getSystemService(AlarmManager::class.java)?.cancel(snoozePi(ctx, kind, id, ""))
+    }
+
+    /** After a restart, an update or a restore: every put-off reminder again; one whose time passed comes now. */
+    private fun snoozesAgain(ctx: Context) {
+        Snoozes.load(ctx)
+        Snoozes.all.forEach { s ->
+            val there = when (s.kind) { "event" -> LocalCal.find(s.id) != null; "note" -> Store.notes.any { it.id == s.id }; else -> Store.tasks.any { it.id == s.id && !it.done } }
+            if (there) set(ctx, s.at.coerceAtLeast(System.currentTimeMillis() + 5_000L), snoozePi(ctx, s.kind, s.id, s.title), true) else dropSnooze(ctx, s.kind, s.id)
+        }
+    }
 
     private fun action(ctx: Context, what: String, kind: String, id: Long, title: String, key: String = ""): PendingIntent {
         val i = Intent(ctx, ReminderReceiver::class.java).setAction("$what:$kind:$id:$key")
@@ -159,17 +183,26 @@ object Reminders {
 
     fun notifId(id: Long) = (id % Int.MAX_VALUE).toInt()
 
-    fun schedule(ctx: Context, t: Task) { noteZone(ctx); set(ctx, t.reminder, pi(ctx, "task", t.id, t.title), !t.done) }
-    fun cancel(ctx: Context, t: Task) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, "task", t.id, t.title)) }
+    fun schedule(ctx: Context, t: Task) {
+        noteZone(ctx)
+        // done, or a new time was chosen: the put-off reminder is over
+        if (t.done || (t.reminder ?: 0L) > System.currentTimeMillis()) dropSnooze(ctx, "task", t.id)
+        set(ctx, t.reminder, pi(ctx, "task", t.id, t.title), !t.done)
+    }
+    fun cancel(ctx: Context, t: Task) { dropSnooze(ctx, "task", t.id); ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, "task", t.id, t.title)) }
 
-    fun schedule(ctx: Context, n: Note) { noteZone(ctx); set(ctx, n.reminder, pi(ctx, "note", n.id, n.displayTitle), true) }
+    fun schedule(ctx: Context, n: Note) {
+        noteZone(ctx)
+        if ((n.reminder ?: 0L) > System.currentTimeMillis()) dropSnooze(ctx, "note", n.id)
+        set(ctx, n.reminder, pi(ctx, "note", n.id, n.displayTitle), true)
+    }
 
     /** Remembers the time zone reminders were first set in (updated on every full reschedule), see [onClockChanged]. */
     private fun noteZone(ctx: Context) {
         val sp = ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE)
         if (sp.getString("zone", null) == null) sp.edit().putString("zone", java.time.ZoneId.systemDefault().id).apply()
     }
-    fun cancel(ctx: Context, n: Note) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, "note", n.id, n.displayTitle)) }
+    fun cancel(ctx: Context, n: Note) { dropSnooze(ctx, "note", n.id); ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, "note", n.id, n.displayTitle)) }
 
     fun scheduleEvent(ctx: Context, e: LocalEvent, at: Long?) = set(ctx, at, pi(ctx, "event", e.id, e.title), true)
     fun cancelEvent(ctx: Context, e: LocalEvent) { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, "event", e.id, e.title)) }
@@ -363,6 +396,7 @@ object Reminders {
         Store.tasks.filter { it.reminder != null && !it.done }.forEach { schedule(ctx, it) }
         Store.notes.filter { it.reminder != null }.forEach { schedule(ctx, it) }
         Habits.scheduleAll(ctx)
+        runCatching { snoozesAgain(ctx) }
         runCatching { Birthdays.scheduleRemind(ctx) }
     }
 
@@ -441,6 +475,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 return
             }
         }
+        if (intent.getBooleanExtra("again", false)) Reminders.dropSnooze(ctx, kind, id)
         // Only ring for items that still exist and are open (ticked elsewhere, deleted or replaced by a restore: silent).
         Store.load(ctx)
         val current: String = when (kind) {

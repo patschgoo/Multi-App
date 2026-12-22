@@ -71,6 +71,8 @@ import com.multiapp.data.ArchiveOps
 import com.multiapp.data.FileOps
 import com.multiapp.data.NeedsPassword
 import com.multiapp.data.WrongPassword
+import com.multiapp.screens.viewers.ViewerHost
+import com.multiapp.screens.viewers.Viewers
 import com.multiapp.ui.fmtSize
 import com.multiapp.ui.toast
 import kotlinx.coroutines.Dispatchers
@@ -105,6 +107,7 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
     // result of „Testen“: true = in Ordnung, false = beschädigt, with the text
     var tested by remember(file) { mutableStateOf<Pair<Boolean, String>?>(null) }
     var testing by remember(file) { mutableStateOf(false) }
+    var viewing by remember(file) { mutableStateOf<Pair<com.multiapp.screens.viewers.VK, File>?>(null) }
     var menu by remember { mutableStateOf(false) }
     // picked 8A/9B: change ZIP/7z in place, turn anything into ZIP/7z, rescue damaged ZIPs (only the real file, not one opened from inside)
     val arch = rememberArchiveActions()
@@ -156,6 +159,9 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
         }
         map.values.sortedWith(compareByDescending<Item> { it.isDir }.thenBy { it.name.lowercase() })
     }
+
+    // a file from the archive in Multi-App's own viewer, over the archive
+    viewing?.let { (k, f) -> ViewerHost(f, k, onClose = { viewing = null }); return }
 
     fun back() {
         when {
@@ -218,7 +224,9 @@ fun ArchiveBrowser(start: File, onClose: () -> Unit, onExtracted: (File) -> Unit
         scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { ArchiveOps.extractToCache(ctx, file, password, all, e) } }
             r.onSuccess { f ->
+                val own = Viewers.kind(f)
                 if (ArchiveOps.canBrowse(f) && f.extension.lowercase() != "apk") stack = stack + f
+                else if (own != null) { com.multiapp.data.EditBack.nowhere(f); viewing = own to f }
                 else if (!FileOps.open(ctx, f)) toast(ctx, "Keine App zum Öffnen von .${f.extension} gefunden")
             }.onFailure { ex ->
                 when (ex) {

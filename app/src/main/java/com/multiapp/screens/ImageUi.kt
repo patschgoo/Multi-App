@@ -217,14 +217,9 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
             }
 
             Text("Vor dem Teilen", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { runAll(false) }, enabled = busy == null, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.LocationOff, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Standort entfernen", maxLines = 1)
-                }
-                FilledTonalButton(onClick = { runAll(true) }, enabled = busy == null, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.CleaningServices, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Alle Daten", maxLines = 1)
-                }
-            }
+            com.multiapp.ui.ButtonRow(listOf(
+                com.multiapp.ui.Act("Standort entfernen", Icons.Rounded.LocationOff, enabled = busy == null) { runAll(false) },
+                com.multiapp.ui.Act("Alle Daten", Icons.Rounded.CleaningServices, enabled = busy == null) { runAll(true) }))
 
             Text("Bearbeiten", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
             if (one != null) {
