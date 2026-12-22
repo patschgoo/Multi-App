@@ -7,7 +7,7 @@ R = pathlib.Path(__file__).resolve().parent.parent / "app/src/main"
 T = [("TasksAppTile", "tasks", "Aufgaben"), ("NotesAppTile", "notes", "Notizen"), ("CalendarAppTile", "calendar", "Kalender"), ("ClockAppTile", "clock", "Uhr"),
      ("CalcAppTile", "calc", "Rechner"), ("FilesAppTile", "files", "Dateien"), ("SafeAppTile", "safe", "Tresor"), ("GalleryAppTile", "gallery", "Galerie"),
      ("LibraryAppTile", "library", "Bibliothek"), ("MusicAppTile", "music", "Musik"), ("ArchiveAppTile", "archive", "Archive"), ("ToolsAppTile", "tools", "Werkzeuge"),
-     ("AppsAppTile", "apps", "Apps sichern"), ("SettingsAppTile", "settings", "Einstellungen")]
+     ("AppsAppTile", "apps", "Apps sichern"), ("HabitsAppTile", "habits", "Gewohnheiten"), ("SettingsAppTile", "settings", "Einstellungen")]
 rec, strs = [], []
 for cls, key, name in T:
     (R / f"res/xml/widget_app_{key}_info.xml").write_text(f'''<?xml version="1.0" encoding="utf-8"?>

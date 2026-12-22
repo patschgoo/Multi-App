@@ -449,13 +449,17 @@ fun BinButtons(busy: Boolean, onRestore: () -> Unit, onDelete: () -> Unit) {
  * Bin for records kept in the app (Notizen, Aufgaben): cards like the notes, selection like everywhere, tap opens a
  * read-only look with the two buttons (4A, 5A, 6A).
  */
-class BinRecord(val id: Long, val title: String, val sub: String, val time: Long, val days: Int)
+class BinRecord(val id: Long, val title: String, val sub: String, val time: Long, val days: Int,
+    /** symbol and colour in front, when the bin holds several kinds */
+    val icon: androidx.compose.ui.graphics.vector.ImageVector? = null, val color: Color = Color.Unspecified)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun RecordBin(
     title: String, items: List<BinRecord>, onBack: () -> Unit,
     onRestore: (List<Long>) -> Unit, onForever: (List<Long>) -> Unit,
+    /** chips above the list (which kinds to show) */
+    chips: (@Composable () -> Unit)? = null,
     preview: @Composable (Long) -> Unit,
 ) {
     var sel by remember { mutableStateOf(setOf<Long>()) }
@@ -496,13 +500,14 @@ fun RecordBin(
             ), title = if (picked.size == 1) picked[0].title else "${anz(picked.size, "Element")}", kind = "bin")
         },
     ) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad)) {
+        chips?.invoke()
         if (items.isEmpty()) {
-            EmptyState(Icons.Rounded.Delete, Color(0xFF757780), "Der Papierkorb ist leer", "Gelöschtes bleibt hier eine Weile und kann wiederhergestellt werden.",
-                Modifier.padding(pad))
-            return@Scaffold
+            EmptyState(Icons.Rounded.Delete, Color(0xFF757780), "Der Papierkorb ist leer", "Gelöschtes bleibt hier 30 Tage und kann wiederhergestellt werden.", Modifier)
+            return@Column
         }
         val groups = items.sortedByDescending { it.time }.groupBy { groupOf(it.time) }
-        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             groups.forEach { (g, l) ->
                 item(key = "h$g") { BinHead(g, l.size) }
                 items(l, key = { it.id }) { r ->
@@ -512,16 +517,23 @@ fun RecordBin(
                         Row(Modifier.combinedClickable(onLongClick = { sel = if (on) sel - r.id else sel + r.id }) {
                             if (sel.isNotEmpty()) sel = if (on) sel - r.id else sel + r.id else look = r.id
                         }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            r.icon?.let { Icon(it, null, Modifier.padding(end = 12.dp).size(22.dp), tint = r.color) }
                             Column(Modifier.weight(1f)) {
                                 Text(r.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(listOf(r.sub, leftText(r.days)).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             if (sel.isNotEmpty()) SelCircle(on, Modifier.padding(start = 8.dp))
+                            else IconButton(onClick = { onRestore(listOf(r.id)) }) { Icon(Icons.Rounded.Restore, "Wiederherstellen", tint = MaterialTheme.colorScheme.primary) }
                         }
                     }
                 }
             }
+            item(key = "foot") {
+                Text("30 Tage, dann endgültig weg", Modifier.fillMaxWidth().padding(16.dp), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
         }
     }
     look?.let { id ->

@@ -283,7 +283,7 @@ fun HomeScreen(nav: Nav) {
             val cardMax = maxHeight * .4f
             val fullH = maxHeight
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (newLook) ts.gap.coerceAtLeast(6.dp) else 10.dp)) {
-                Updater.available?.let { rel -> UpdateBanner(rel) { updateDialog = true } }
+                Updater.offered?.let { rel -> UpdateBanner(rel) { updateDialog = true } }
                 TipBanner(nav)
                 if (settings.showCard) {
                     TodayCard(settings, events, countdown, nav, Modifier.heightIn(max = cardMax), onConnect = {
@@ -670,6 +670,7 @@ private fun liveOne(m: Mod, events: List<Ev>): String? = when (m) {
     Mod.UHR -> com.multiapp.data.Clock.timers.firstOrNull { it.running }?.let { timerText(it) } ?: alarmText()
     Mod.DATEIEN -> runCatching { "${fmtSize(StatFs(Environment.getExternalStorageDirectory().path).availableBytes)} frei" }.getOrNull()
     Mod.TRESOR -> if (com.multiapp.data.Safe.open) "Offen" else "Gesperrt"
+    Mod.GEWOHNHEITEN -> LocalDate.now().let { t -> Store.habits.firstOrNull { !it.paused && it.openOn(t) }?.let { "Offen: ${it.name}" } }
     Mod.GALERIE -> com.multiapp.data.Gallery.cache.let { l ->
         val start = LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val n = l.count { it.time >= start }
@@ -693,6 +694,7 @@ private fun liveTwo(m: Mod, events: List<Ev>): List<TileLine> = when (m) {
     Mod.RECHNER -> Store.calcHistory.takeLast(2).reversed().map { TileLine(Icons.Rounded.History, com.multiapp.data.Calc.show(it)) }
     Mod.TRESOR -> listOf(TileLine(Icons.Rounded.Lock, if (com.multiapp.data.Safe.open) "Offen" else "Gesperrt")) +
         (if (com.multiapp.data.Safe.open) listOf(TileLine(Icons.Rounded.Folder, anz(com.multiapp.data.Safe.items.count { !it.inBin }, "Datei"))) else emptyList())
+    Mod.GEWOHNHEITEN -> LocalDate.now().let { t -> Store.habits.filter { !it.paused && it.openOn(t) }.take(2).map { TileLine(Icons.Rounded.RadioButtonUnchecked, it.name) } }
     Mod.MUSIK -> com.multiapp.data.Music.current?.let { f ->
         val t = com.multiapp.data.AudioLib.tracks.firstOrNull { it.file == f }
         listOfNotNull(TileLine(Icons.Rounded.MusicNote, t?.title ?: f.nameWithoutExtension), t?.artist?.takeIf { it.isNotBlank() }?.let { TileLine(Icons.Rounded.Person, it) })
@@ -726,6 +728,12 @@ private fun tileInfo(m: Mod, events: List<Ev>): String = when (m) {
     Mod.ARCHIVE -> archiveTileText()
     Mod.APPS -> "Apps als APK sichern"
     Mod.WERKZEUGE -> "PDF, Bilder, Scanner, QR"
+    Mod.GEWOHNHEITEN -> {
+        val t = LocalDate.now()
+        val due = Store.habits.count { !it.paused && it.counts(t) }
+        if (Store.habits.isEmpty()) "Einmal am Tag abhaken" else if (due == 0) "Heute nichts fällig"
+        else "${Store.habits.count { !it.paused && it.counts(t) && it.doneOn(t) }} von $due heute"
+    }
     Mod.TRESOR -> if (com.multiapp.data.Safe.open) "Offen · " + anz(com.multiapp.data.Safe.items.count { !it.inBin }, "Datei") else "Verschlüsselte Fotos und Dateien"
     Mod.GALERIE -> com.multiapp.data.Gallery.cache.let { l ->
         if (l.isEmpty()) "Fotos und Videos" else { val v = l.count { it.video }; com.multiapp.ui.parts(l.size - v to "Foto", v to "Video") }

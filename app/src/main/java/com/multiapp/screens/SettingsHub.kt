@@ -220,8 +220,12 @@ private val groups: List<SetGroup> = listOf(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 12.dp))
             }
+            Section(INSTALL_GUIDE) { InstallGuide() }
         }),
 )
+
+/** Heading of the guide card; also searchable. */
+private const val INSTALL_GUIDE = "Damit Updates weiter gehen"
 
 /** Settings matching [q] for the start page's search (picked 15A): group key, the matching word, the group's title. */
 internal fun settingsHits(q: String): List<Triple<String, String, String>> {

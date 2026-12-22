@@ -147,8 +147,9 @@ object Backup {
     /**
      * Builds the backup into a temp file and reads it back to check it. The caller deletes the file.
      * Throws (and leaves nothing behind) when it could not be built completely.
+     * [tresor] false leaves the Tresor out; [keepPrivate] also takes what only goes into protected files (signature, faces).
      */
-    fun build(ctx: Context, pw: String?): File {
+    fun build(ctx: Context, pw: String?, tresor: Boolean = true, keepPrivate: Boolean = !pw.isNullOrEmpty()): File {
         val f = File.createTempFile("sicherung", ".zip", workDir(ctx))
         try {
             FileOutputStream(f).use { o ->
@@ -157,7 +158,7 @@ object Backup {
                     File(ctx.filesDir, "images").listFiles()?.filter { it.isFile &&
                         // „Anhänge mitsichern“ (p6 5A)
                         (Store.prefs.backupAtt || !it.name.startsWith(Attachments.PREFIX)) }.orEmpty(),
-                    extras(ctx, withPrivate = !pw.isNullOrEmpty()), Safe.backupFiles(ctx), pics(ctx, withPrivate = !pw.isNullOrEmpty()))
+                    extras(ctx, withPrivate = keepPrivate), if (tresor) Safe.backupFiles(ctx) else emptyList(), pics(ctx, withPrivate = keepPrivate))
                 o.fd.sync()
             }
             verify(f, pw)

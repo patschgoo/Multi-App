@@ -406,7 +406,7 @@ fun AppTilesSection() {
     val l = Store.look
     fun set(n: Look) { setLook(n); com.multiapp.data.Widgets.requestUpdate(ctx); com.multiapp.data.Widgets.publishPreviews(ctx) }
     TilePreview(com.multiapp.data.AppTiles.classes.take(4), l.wTile)
-    PrefChoice("Aussehen", "Für jede der 14 Apps gibt es ein kleines Widget: Startbildschirm lange drücken › Widgets › Multi-App", TILE_LOOKS.map { it.second },
+    PrefChoice("Aussehen", "Für jede der 15 Apps gibt es ein kleines Widget: Startbildschirm lange drücken › Widgets › Multi-App", TILE_LOOKS.map { it.second },
         TILE_LOOKS.indexOfFirst { it.first == l.wTile }.coerceAtLeast(0), def = 0) { set(l.copy(wTile = TILE_LOOKS[it].first)) }
     PrefChoice("Hell oder dunkel", "Gilt auch für App-Widgets, die schon auf dem Startbildschirm sind", listOf("Wie die App", "Immer dunkel", "Immer hell"),
         when (l.wTileTheme) { 2 -> 1; 1 -> 2; else -> 0 }, def = 0) { set(l.copy(wTileTheme = when (it) { 1 -> 2; 2 -> 1; else -> 0 })) }

@@ -209,6 +209,7 @@ fun CalendarScreen(nav: Nav) {
     androidx.activity.compose.BackHandler(calQ != null) { calQ = null }
     var calsOpen by remember { mutableStateOf(false) }
     var exportOpen by remember { mutableStateOf(false) }
+    var trashView by remember { mutableStateOf(false) }
     // features 15A: ⋮ › Drucken / als PDF
     var printAsk by remember { mutableStateOf(false) }
     var tplPick by remember { mutableStateOf(false) }
@@ -292,6 +293,7 @@ fun CalendarScreen(nav: Nav) {
     val dayTasks = Store.tasks.filter { it.dueDate == selected }
     val empty = dayEvents.isEmpty() && dayTasks.isEmpty()
 
+    if (trashView) { AllBin(BinKind.EVENTS) { trashView = false }; return }
     Scaffold(
         topBar = {
             val head = when (view) {
@@ -332,6 +334,7 @@ fun CalendarScreen(nav: Nav) {
                             DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.NotificationsActive, null) }, text = { Text("Geburtstags-Erinnerungen …") }, onClick = { importMenu = false; bdayRemind = true })
                     }
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Visibility, null) }, text = { Text("Kalender auswählen …") }, onClick = { importMenu = false; calsOpen = true })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Delete, null) }, text = { Text(binLabel(BinKind.EVENTS)) }, onClick = { importMenu = false; trashView = true })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Settings, null) }, text = { Text("Kalender-Einstellungen") }, onClick = { importMenu = false; SettingsNav.page = "cal"; nav.jump(Mod.EINSTELLUNGEN) })
                     HelpMenuItem(Mod.KALENDER) { importMenu = false }
                 }

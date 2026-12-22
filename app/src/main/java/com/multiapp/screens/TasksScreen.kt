@@ -187,9 +187,13 @@ private const val VIEW = "view:"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TasksScreen(nav: Nav) {
+fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): only the habits */ habitsOnly: Boolean = false) {
     // kept when the phone is rotated or the screen is recreated
-    var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(F_MYDAY) }
+    var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if (habitsOnly) F_HABITS else F_MYDAY) }
+    // „Aufgaben | Gewohnheiten“ on top (long run 4B); the list chosen before comes back with the first tab
+    val tabs = !habitsOnly && Store.prefs.habitTabs
+    var lastList by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(F_MYDAY) }
+    if (filter != F_HABITS) lastList = filter
     var openId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     var adding by remember { mutableStateOf(false) }
     var newList by remember { mutableStateOf(false) }
@@ -234,7 +238,9 @@ fun TasksScreen(nav: Nav) {
     // keyed on the action, so a reminder or widget tapped while Aufgaben is already open works too
     // a task opened from elsewhere (Kalender, Suche, a reminder): closing it returns there
     var leaveOnClose by remember { mutableStateOf(false) }
+    var newHabit by remember { mutableStateOf(false) }
     LaunchedEffect(nav.pending) {
+        if (habitsOnly) { if (nav.takeFor(Mod.GEWOHNHEITEN) == "new") newHabit = true; return@LaunchedEffect }
         val a = nav.takeFor(Mod.AUFGABEN) ?: return@LaunchedEffect
         if (a == "new") adding = true
         // the + of a list widget (features 1A): a new task in that list
@@ -258,7 +264,7 @@ fun TasksScreen(nav: Nav) {
     }
 
     // the tasks' own Papierkorb, shown like every bin (picked 4A–6A)
-    if (trashView) { TaskTrashBin { trashView = false }; return }
+    if (trashView) { AllBin(if (filter == F_HABITS) BinKind.HABITS else BinKind.TASKS) { trashView = false }; return }
 
     // read as state: the lists move on at midnight and on coming back on a new day (picked 15A)
     val today = com.multiapp.ui.rememberToday().toEpochDay()
@@ -311,6 +317,7 @@ fun TasksScreen(nav: Nav) {
     val habits = filter == F_HABITS
     if (stats) StatsDialog(habits) { stats = false }
     var habitEdit by remember { mutableStateOf<com.multiapp.data.Habit?>(null) }
+    LaunchedEffect(newHabit) { if (newHabit) { habitEdit = com.multiapp.data.Habit(name = ""); newHabit = false } }
 
     if (picked.isNotEmpty() && picked.any { id -> Store.tasks.none { it.id == id } }) picked = picked.filter { id -> Store.tasks.any { it.id == id } }.toSet()
     val pickedTasks = Store.tasks.filter { it.id in picked }
@@ -380,14 +387,14 @@ fun TasksScreen(nav: Nav) {
                         onClick = { close(); updAll { it.copy(due = null) } })
                 },
             ) else
-            ModuleTopBar("Aufgaben", nav, onBack = { if (find != null) find = null else nav.back() }) {
-                if (find == null) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
+            ModuleTopBar(if (habitsOnly) "Gewohnheiten" else "Aufgaben", nav, onBack = { if (find != null) find = null else nav.back() }) {
+                if (find == null && !(habits && (tabs || habitsOnly))) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                 if (filter == F_MYDAY) IconButton(onClick = { suggest = true }) {
                     Icon(Icons.Rounded.Lightbulb, "Vorschläge")
                 }
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, text = { Text("Aus Text importieren") }, onClick = { menu = false; importText = "" })
+                    if (!habits) DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, text = { Text("Aus Text importieren") }, onClick = { menu = false; importText = "" })
                     if (!habits) DropdownMenuItem(text = { Text("Sortieren …") }, leadingIcon = { Icon(Icons.Rounded.SwapVert, null) }, onClick = { menu = false; sortMenu = true })
                     if (!habits) DropdownMenuItem(text = { Text("Eigene Ansicht …") }, leadingIcon = { Icon(Icons.Rounded.FilterList, null) }, onClick = { menu = false; newView = true })
                     if (!habits && open.isNotEmpty()) DropdownMenuItem(text = { Text("Liste als Text teilen") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = {
@@ -416,7 +423,7 @@ fun TasksScreen(nav: Nav) {
                                     gone.forEach { Store.restoreTask(it.id) }
                                 }
                             })
-                    DropdownMenuItem(text = { Text(if (Store.taskTrash.isEmpty()) "Papierkorb" else "Papierkorb (${Store.taskTrash.size})") },
+                    DropdownMenuItem(text = { Text(binLabel(if (habits) BinKind.HABITS else BinKind.TASKS)) },
                         leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { menu = false; trashView = true })
                     HelpMenuItem(com.multiapp.ui.Mod.AUFGABEN) { menu = false }
                 }
@@ -432,6 +439,14 @@ fun TasksScreen(nav: Nav) {
             find?.let { q ->
                 com.multiapp.ui.SearchField(q, { find = it }, "In allen Listen suchen", onClose = { find = null })
             }
+            if (tabs) {
+                val hOpen = com.multiapp.data.Habits.openToday()
+                androidx.compose.material3.TabRow(if (habits) 1 else 0, containerColor = Color.Transparent) {
+                    androidx.compose.material3.Tab(!habits, { if (habits) filter = lastList }, text = { Text("Aufgaben") })
+                    androidx.compose.material3.Tab(habits, { find = null; filter = F_HABITS }, text = { Text(if (hOpen > 0) "$F_HABITS · $hOpen" else F_HABITS, maxLines = 1) })
+                }
+            }
+            if (!(habits && (tabs || habitsOnly))) {
             // the four smart lists as equal tiles with their counts, own lists in one chip row below
             val openCount: (String) -> Int = { f ->
                 Store.tasks.count { t -> !t.done && when (f) {
@@ -464,7 +479,7 @@ fun TasksScreen(nav: Nav) {
                 }
             }
             LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                item {
+                if (!tabs) item {
                     val hOpen = com.multiapp.data.Habits.openToday()
                     FilterChip(habits, { filter = F_HABITS }, label = { Text(if (hOpen > 0) "$F_HABITS · $hOpen" else F_HABITS) },
                         leadingIcon = { Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(18.dp)) })
@@ -545,6 +560,7 @@ fun TasksScreen(nav: Nav) {
                         com.multiapp.ui.LongChip(false, "Ansicht", leading = Icons.Rounded.Add, onLong = { newView = true }) { newView = true }
                     }
                 }
+            }
             }
             if (habits) HabitsPane(Modifier.weight(1f)) { habitEdit = it }
             else LazyColumn(Modifier.weight(1f).reorderViewport(taskOrder), state = taskListState, contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -1307,33 +1323,6 @@ fun NameDialog(title: String, initial: String, check: (String) -> String? = { nu
         confirmButton = { TextButton(onClick = { onResult(v.text) }, enabled = v.text.isNotBlank() && check(v.text.trim()) == null) { Text("OK") } },
         dismissButton = { TextButton(onClick = { onResult(null) }) { Text("Abbrechen") } },
     )
-}
-
-
-/** Papierkorb for tasks (30 days), shown like every bin: cards, long-press selects, tap shows the task (picked 4A–6A). */
-@Composable
-private fun TaskTrashBin(onClose: () -> Unit) {
-    val ctx = LocalContext.current
-    val recs = Store.taskTrash.toList().map { (t, at) ->
-        BinRecord(t.id, t.title, t.list, at, (Store.TASK_TRASH_DAYS - ((System.currentTimeMillis() - at) / 86_400_000L)).coerceAtLeast(0).toInt())
-    }
-    RecordBin("Papierkorb", recs, onBack = onClose,
-        onRestore = { ids -> ids.forEach { id -> val t = Store.taskTrash.firstOrNull { it.first.id == id }?.first; Store.restoreTask(id); if (t != null) Reminders.schedule(ctx, t) } },
-        onForever = { ids -> Store.taskTrash.removeAll { it.first.id in ids }; Store.save()
-            // their attachments go with them (p6 5A)
-            val app = ctx.applicationContext; Thread { ids.forEach { com.multiapp.data.Attachments.removeAll(app, com.multiapp.data.Attachments.taskKey(it)) } }.start() },
-    ) { id ->
-        val t = Store.taskTrash.firstOrNull { it.first.id == id }?.first
-        if (t != null) Column {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-                if (t.important) Icon(Icons.Rounded.Star, "Wichtig", Modifier.padding(end = 6.dp).size(20.dp), tint = Color(0xFFF6C344))
-                Text(t.title, style = MaterialTheme.typography.headlineSmall)
-            }
-            Text(listOfNotNull(t.list, t.dueDate?.let { relDay(it) }).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            t.steps.forEach { Text((if (it.done) "☑ " else "☐ ") + it.title, Modifier.padding(top = 4.dp)) }
-            if (t.note.isNotBlank()) Text(t.note, Modifier.padding(top = 10.dp))
-        }
-    }
 }
 
 

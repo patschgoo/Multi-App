@@ -160,4 +160,87 @@ fun UpdateSection() {
             color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
     }
     if (dialog && rel != null) UpdateDialog(rel) { dialog = false }
+    if (Updater.auto) {
+        PrefChoice(UPDATE_WHICH, if (Updater.calm) "Erst wenn 2 Tage keine neuere kam. Schnelle Korrekturen sind dann schon drin." else "Jede neue Version, sobald sie da ist.",
+            listOf("Sofort", "Ruhig"), if (Updater.calm) 1 else 0, def = 0) { Updater.setCalm(ctx, it == 1) }
+        if (Updater.calm && rel != null && Updater.offered == null) Text("Version ${rel.name} kommt von selbst am ${ripeDay(rel)}, wenn bis dahin keine neuere erscheint. Mit „Aktualisieren“ sofort.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
+    }
+    UpdateBackupPart()
+}
+
+/** Title of the choice in Einstellungen › Hilfe und Über (also searchable). */
+const val UPDATE_WHICH = "Welche Updates"
+
+private fun ripeDay(rel: Release) = java.text.SimpleDateFormat("EEEE, HH:mm", Locale.GERMANY)
+    .format(Date(rel.at + Updater.CALM_DAYS * 86_400_000L)) + " Uhr"
+
+/** „Vor jedem Update sichern“: the switch, the last backup made for an update and the way back. */
+@Composable
+private fun UpdateBackupPart() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var tick by remember { mutableStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    val last = remember(tick, Updater.progress) { com.multiapp.data.UpdateBackup.last(ctx) }
+    PrefSwitch("Vor jedem Update sichern", "Eine Sicherung in der App, falls eine Version Ärger macht. Ohne den Tresor, den ein Update nicht anfasst.",
+        Updater.backup, def = true) { Updater.setBackup(ctx, it) }
+    Text(if (last == null) "Noch keine Sicherung vor einem Update."
+        else "Letzte Sicherung: ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale.GERMANY).format(Date(last.time))}, Version ${last.version}, ${mb(last.file.length())}",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = {
+            busy = true
+            scope.launch {
+                val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.multiapp.data.UpdateBackup.make(ctx) } }
+                busy = false; tick++
+                com.multiapp.ui.toast(ctx, r.fold({ "Gesichert" }, { "Sicherung fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}" }))
+            }
+        }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(if (busy) "Sichert …" else "Jetzt sichern") }
+        if (last != null) RestoreButton("Zurückholen", Modifier.weight(1f), from = android.net.Uri.fromFile(last.file))
+    }
+}
+
+/** The steps of „Damit Updates weiter gehen“; the text after | explains. */
+private val GUIDE = listOf(
+    "Entwickleroptionen öffnen|Einstellungen des Handys › Telefoninfo (bei Samsung noch „Softwareinformationen“): 7-mal auf „Buildnummer“ tippen. Danach stehen sie unter „System“ oder ganz unten.",
+    "„Apps von nicht verifizierten Entwicklern zulassen“ einschalten|Den Schritten auf dem Bildschirm folgen: Displaysperre bestätigen, Handy neu starten.",
+    "Einmal 24 Stunden warten|Das verlangt Android als Schutz vor Betrügern. Danach nie wieder.",
+    "„Dauerhaft“ wählen|Nicht „7 Tage“. Danach gehen Updates wieder, eventuell mit einem „Trotzdem installieren“.",
+)
+
+/**
+ * „Damit Updates weiter gehen“ (long run 1C): from 2027 on Android asks for registered developers outside the Play Store.
+ * Says honestly what that means here and leads to the phone's own switch.
+ */
+@Composable
+fun InstallGuide() {
+    val ctx = LocalContext.current
+    var ticked by remember { mutableStateOf(Updater.guideSteps(ctx)) }
+    if (Updater.blocked) Surface(shape = rs(14), color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Text("Android hat das letzte Update nicht erlaubt, weil Multi-App nicht aus dem Play Store kommt. Deine Daten sind sicher, die App läuft normal weiter. Mit diesen Schritten geht es wieder:",
+            Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+    }
+    Text("Ab 2027 lässt Android Apps von außerhalb des Play Stores nur noch zu, wenn der Entwickler angemeldet ist, oder wenn du es auf deinem Handy selbst erlaubst. " +
+        "Solange Updates ankommen, musst du nichts tun. Den Schalter gibt es noch nicht auf jedem Handy.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    GUIDE.forEachIndexed { i, s ->
+        val on = i in ticked
+        val flip = { ticked = if (on) ticked - i else ticked + i; Updater.setGuideSteps(ctx, ticked) }
+        Row(Modifier.fillMaxWidth().clickable { flip() }.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(on, { flip() })
+            Column(Modifier.weight(1f)) {
+                Text("${i + 1}. ${s.substringBefore('|')}", style = MaterialTheme.typography.bodyMedium)
+                Text(s.substringAfter('|'), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    FilledTonalButton(onClick = {
+        // the developer options when they are on already, otherwise the page with the build number
+        val devOn = runCatching { android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1 }.getOrDefault(false)
+        val tries = listOfNotNull(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS.takeIf { devOn },
+            android.provider.Settings.ACTION_DEVICE_INFO_SETTINGS, android.provider.Settings.ACTION_SETTINGS)
+        if (tries.none { a -> runCatching { ctx.startActivity(android.content.Intent(a)) }.isSuccess }) com.multiapp.ui.toast(ctx, "Bitte die Einstellungen des Handys öffnen")
+    }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Hinführen") }
 }

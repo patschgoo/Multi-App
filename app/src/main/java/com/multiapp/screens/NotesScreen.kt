@@ -336,7 +336,7 @@ fun NotesScreen(nav: Nav) {
         Store.upsertNote(n); openId = n.id
     }
 
-    if (trashView) { NotesTrash { trashView = false }; return }
+    if (trashView) { AllBin(BinKind.NOTES) { trashView = false }; return }
     saveFiles?.let { l -> SaveNotesAsFile(l) { saveFiles = null } }
 
     // a note deleted elsewhere drops out of the selection
@@ -405,7 +405,7 @@ fun NotesScreen(nav: Nav) {
                         onClick = { importMenu = false; pickDir.launch(null) })
                     DropdownMenuItem(text = { Text("Aus anderer App übernehmen …") }, leadingIcon = { Icon(Icons.Rounded.MoveToInbox, null) },
                         onClick = { importMenu = false; foreign = true })
-                    DropdownMenuItem(text = { Text(if (Store.noteTrash.isEmpty()) "Papierkorb" else "Papierkorb (${Store.noteTrash.size})") },
+                    DropdownMenuItem(text = { Text(binLabel(BinKind.NOTES)) },
                         leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { importMenu = false; trashView = true })
                     HelpMenuItem(Mod.NOTIZEN) { importMenu = false }
                 }
@@ -1275,31 +1275,6 @@ private fun VersionsSheet(n: Note, onDismiss: () -> Unit, onRestore: (Note) -> U
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun NotesTrash(onClose: () -> Unit) {
-    // the same bin as everywhere (picked 4A–6A): cards like the notes, long-press selects, tap shows the note
-    val recs = Store.noteTrash.toList().map { (note, t) ->
-        val left = (30 - ((System.currentTimeMillis() - t) / 86_400_000L)).coerceAtLeast(0).toInt()
-        BinRecord(note.id, note.displayTitle,
-            if (note.locked) "Gesperrt" else (if (note.checklist) note.items.joinToString(", ") { it.title } else note.body).replace("\n", " ").take(60), t, left)
-    }
-    RecordBin("Papierkorb", recs, onBack = onClose,
-        onRestore = { ids -> ids.forEach { Store.restoreNote(it) } },
-        onForever = { ids -> ids.forEach { Store.purgeNote(it) } },
-    ) { id ->
-        val n = Store.noteTrash.firstOrNull { it.first.id == id }?.first
-        if (n != null) Column {
-            Text(n.displayTitle, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(vertical = 8.dp))
-            when {
-                n.locked -> Text("Gesperrte Notiz: nach dem Wiederherstellen mit dem Passwort öffnen.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                n.checklist -> n.items.forEach { Text((if (it.done) "☑ " else "☐ ") + it.title, Modifier.padding(vertical = 2.dp)) }
-                else -> Text(n.body)
             }
         }
     }

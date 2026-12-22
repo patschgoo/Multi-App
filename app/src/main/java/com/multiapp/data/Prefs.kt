@@ -86,6 +86,8 @@ data class Prefs(
     // ---- tasks ----
     /** Done tasks older than 90 days go to the task Papierkorb by themselves (off by default) */
     val purgeDone: Boolean = false,
+    /** Gewohnheiten in Aufgaben: true = second tab on top (long run 4B, ★), false = a chip between the lists */
+    val habitTabs: Boolean = true,
     /** task sort per list name: 0 Wichtig+Fällig (default), 1 Fälligkeit, 2 Alphabet, 3 Neueste zuerst, 4 Älteste zuerst */
     val taskSort: Map<String, Int> = emptyMap(),
     /** swiping a task row (picked 11C): "done", "important", "myday", "trash" or "none" for each direction */
@@ -252,7 +254,7 @@ data class Prefs(
         .put("vatOwn", JSONObject().also { o -> vatOwn.forEach { (k, v) -> o.put(k, v) } })
         .put("formulas", JSONArray(formulas.map { JSONObject().put("n", it.name).put("e", it.expr) }))
         .put("bookmarks", JSONArray(bookmarks)).put("ownViewers", ownViewers)
-        .put("purgeDone", purgeDone)
+        .put("purgeDone", purgeDone).put("habitTabs", habitTabs)
         .put("taskSort", JSONObject().also { o -> taskSort.forEach { (k, v) -> o.put(k, v) } })
         .put("taskSwipeRight", taskSwipeRight).put("taskSwipeLeft", taskSwipeLeft)
         .put("listColor", JSONObject().also { o -> listColor.forEach { (k, v) -> o.put(k, v) } })
@@ -329,7 +331,7 @@ data class Prefs(
                 } ?: d.formulas,
                 bookmarks = strs("bookmarks") ?: d.bookmarks,
                 ownViewers = o.optBoolean("ownViewers", d.ownViewers),
-                purgeDone = o.optBoolean("purgeDone", d.purgeDone),
+                purgeDone = o.optBoolean("purgeDone", d.purgeDone), habitTabs = o.optBoolean("habitTabs", d.habitTabs),
                 taskSort = o.optJSONObject("taskSort")?.let { t -> t.keys().asSequence().associateWith { t.optInt(it) } } ?: d.taskSort,
                 taskSwipeRight = o.optString("taskSwipeRight", d.taskSwipeRight),
                 taskSwipeLeft = o.optString("taskSwipeLeft", d.taskSwipeLeft),

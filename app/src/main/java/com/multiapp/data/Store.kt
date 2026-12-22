@@ -105,8 +105,8 @@ data class Settings(
     val cardTasks: Boolean = true,
     val cardNote: Boolean = true,
     val tileOrder: List<String> = emptyList(),
-    /** BIBLIOTHEK and MUSIK start hidden: they are optional (also in Dateien › E-Books and Audio) */
-    val hiddenTiles: Set<String> = emptySet(),
+    /** GEWOHNHEITEN starts hidden: habits are the second tab of Aufgaben, the tile is an extra */
+    val hiddenTiles: Set<String> = setOf("GEWOHNHEITEN"),
     /** sort start page tiles by how often they were opened in the last 4 weeks (off by default) */
     val tilesByUse: Boolean = false,
     /** opens per area: area name -> epoch days of the opens in the last 28 days */
@@ -199,6 +199,8 @@ object Store {
     val noteTrash = mutableStateListOf<Pair<Note, Long>>()
     /** Deleted tasks with the time they were deleted; kept 30 days ("Zuletzt gelöscht"). */
     val taskTrash = mutableStateListOf<Pair<Task, Long>>()
+    /** deleted habits and events, kept as long as tasks (see ItemTrash) */
+    val itemTrash = mutableStateListOf<ItemTrash.Item>()
     var rates by mutableStateOf<Map<String, Double>>(emptyMap())
     var ratesDate by mutableStateOf("")
     var ratesFetched by mutableStateOf(0L)
@@ -281,7 +283,7 @@ object Store {
                     showCard = s.optBoolean("showCard", true), cardEvents = s.optBoolean("cardEvents", true), cardTasks = s.optBoolean("cardTasks", true),
                     cardNote = s.optBoolean("cardNote", true),
                     tileOrder = s.optJSONArray("tileOrder")?.toStrList() ?: emptyList(),
-                    hiddenTiles = (s.optJSONArray("hidden")?.toStrList()?.toSet() ?: emptySet()) + (if (s.has("hidden2")) emptySet() else setOf("BIBLIOTHEK")) + (if (s.has("hidden3")) emptySet() else setOf("MUSIK")),
+                    hiddenTiles = (s.optJSONArray("hidden")?.toStrList()?.toSet() ?: emptySet()) + (if (s.has("hidden2")) emptySet() else setOf("BIBLIOTHEK")) + (if (s.has("hidden3")) emptySet() else setOf("MUSIK")) + (if (s.has("hidden4")) emptySet() else setOf("GEWOHNHEITEN")),
                     tilesByUse = s.optBoolean("tilesByUse", false),
                     tileUse = s.optJSONObject("tileUse")?.let { u -> u.keys().asSequence().associateWith { k -> u.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optInt(it) } } ?: emptyList() } } ?: emptyMap(),
                     cardCountdown = s.optBoolean("cardCd", true),
@@ -302,6 +304,8 @@ object Store {
         part { o.optJSONObject("look")?.let { rawParts["look"] = it }; look = Look.from(o.optJSONObject("look")) }
         objs("noteTrash") { noteTrash.add(noteFrom(it.getJSONObject("n")) to it.optLong("t")) }
         objs("taskTrash") { taskTrash.add(taskFrom(it.getJSONObject("t")) to it.optLong("at")) }
+        objs("itemTrash") { itemTrash.add(ItemTrash.from(it)) }
+        itemTrash.removeAll { it.at < System.currentTimeMillis() - TASK_TRASH_DAYS * 86_400_000L }
         taskTrash.removeAll { it.second < System.currentTimeMillis() - TASK_TRASH_DAYS * 86_400_000L }
         val cut = System.currentTimeMillis() - 30L * 86_400_000L
         // Expired notes take their photo and earlier versions with them (as "Endgültig löschen" does)
@@ -315,7 +319,7 @@ object Store {
 
     /** Top-level keys this version writes in [json]. */
     private val KNOWN = setOf("v", "tasks", "taskLists", "notes", "folders", "templates", "calc", "archives", "servers", "localEvents",
-        "backupJobs", "habits", "trash", "settings", "prefs", "look", "noteTrash", "taskTrash", "rates", "ratesDate", "ratesFetched")
+        "backupJobs", "habits", "trash", "settings", "prefs", "look", "noteTrash", "taskTrash", "itemTrash", "rates", "ratesDate", "ratesFetched")
 
     /** Tidying after data was read: no note history for locked notes, old done tasks (when switched on). */
     private fun afterLoad() {
@@ -410,7 +414,7 @@ object Store {
         val s = settings
         o.put("settings", JSONObject().put("showCard", s.showCard).put("cardEvents", s.cardEvents)
             .put("cardTasks", s.cardTasks).put("cardNote", s.cardNote)
-            .put("tileOrder", JSONArray(s.tileOrder)).put("hidden", JSONArray(s.hiddenTiles.toList())).put("hidden2", true).put("hidden3", true)
+            .put("tileOrder", JSONArray(s.tileOrder)).put("hidden", JSONArray(s.hiddenTiles.toList())).put("hidden2", true).put("hidden3", true).put("hidden4", true)
             .put("tilesByUse", s.tilesByUse).put("tileUse", JSONObject().also { o2 -> s.tileUse.forEach { (k, v) -> o2.put(k, JSONArray(v)) } })
             .put("cardCd", s.cardCountdown).put("cdIds", JSONArray(s.countdownIds.map { it.toString() }))
             .put("theme", s.themeMode).put("black", s.black).put("accent", s.accent).put("customAccent", s.customAccent).put("backupPw", s.backupPw).put("calView", s.calView)
@@ -422,6 +426,7 @@ object Store {
         o.put("look", look.toJson().keepUnknown("look"))
         o.put("noteTrash", JSONArray(noteTrash.map { JSONObject().put("n", noteTo(it.first)).put("t", it.second) }))
         o.put("taskTrash", JSONArray(taskTrash.map { JSONObject().put("t", taskTo(it.first)).put("at", it.second) }))
+        o.put("itemTrash", JSONArray(itemTrash.map { it.toJson() }))
         o.put("rates", JSONObject().also { r -> rates.forEach { (k, v) -> r.put(k, v) } })
         o.put("ratesDate", ratesDate)
         o.put("ratesFetched", ratesFetched)
@@ -457,7 +462,7 @@ object Store {
         if (::app.isInitialized) Reminders.cancelAll(app)
         val before = file
         if (diskClean) io.execute { DailyCopies.keepBeforeRestore(before, DailyCopies.dir(before.parentFile ?: before)) }
-        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear(); servers.clear(); localEvents.clear(); backupJobs.clear(); habits.clear(); noteTrash.clear(); taskTrash.clear()
+        tasks.clear(); taskLists.clear(); notes.clear(); folders.clear(); templates.clear(); calcHistory.clear(); archives.clear(); trash.clear(); trashTime.clear(); servers.clear(); localEvents.clear(); backupJobs.clear(); habits.clear(); noteTrash.clear(); taskTrash.clear(); itemTrash.clear()
         settings = Settings(); prefs = Prefs(); look = Look()
         val bad = readAll(o)
         loaded = true

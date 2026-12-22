@@ -32,7 +32,9 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 /** A GitHub release of this app. */
-data class Release(val code: Int, val name: String, val notes: String, val url: String, val size: Long)
+data class Release(val code: Int, val name: String, val notes: String, val url: String, val size: Long,
+    /** when it was published (ms), 0 = unknown */
+    val at: Long = 0)
 
 /**
  * Updates from GitHub releases of patschgoo/Multi-App. Every merge to main publishes
@@ -54,6 +56,8 @@ object Updater {
     var lastCheck by mutableStateOf(0L)
     /** An automatic update that waits because something runs: "1.0.274 · Kopieren läuft noch". */
     var waiting by mutableStateOf<String?>(null)
+    /** Android refused the last update because the app's developer isn't registered (long run 1C): shows the guide. */
+    var blocked by mutableStateOf(false)
     /** Set once after the app was updated: the release that is now installed. */
     var justUpdated by mutableStateOf<Release?>(null)
 
@@ -70,11 +74,32 @@ object Updater {
     /** check interval in hours: 12, 24 or 168 */
     fun hours(ctx: Context) = prefs(ctx).getInt("hours", 12)
     fun wifiOnly(ctx: Context) = prefs(ctx).getBoolean("wifi", true)
+    /** „Ruhig“ (long run 2A): an automatic update only once [CALM_DAYS] days passed without a newer version */
+    fun calmOnly(ctx: Context) = prefs(ctx).getBoolean("calm", false)
+    /** „Vor jedem Update sichern“ (long run 2C) */
+    fun backupFirst(ctx: Context) = prefs(ctx).getBoolean("backup", true)
 
-    /** Compose mirror of [autoEnabled], [hours], [wifiOnly] */
+    const val CALM_DAYS = 2
+
+    /** Whether [rel] may come by itself now: always, or with „Ruhig“ once it is [CALM_DAYS] days old (nothing newer came since). */
+    fun ripe(rel: Release, calm: Boolean, now: Long): Boolean = !calm || rel.at <= 0 || now - rel.at >= CALM_DAYS * 86_400_000L
+
+    /** The update offered on the start page; with „Ruhig“ only once it is ripe (Einstellungen always shows it). */
+    val offered: Release? get() = available?.takeIf { ripe(it, calm, System.currentTimeMillis()) }
+
+    /** Compose mirror of [autoEnabled], [hours], [wifiOnly], [calmOnly], [backupFirst] */
     var auto by mutableStateOf(false)
     var every by mutableStateOf(12)
     var wifi by mutableStateOf(true)
+    var calm by mutableStateOf(false)
+    var backup by mutableStateOf(true)
+
+    fun setCalm(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("calm", on).apply(); calm = on }
+    fun setBackup(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("backup", on).apply(); backup = on }
+
+    /** The steps of the guide „Damit Updates weiter gehen“ the person ticked. */
+    fun guideSteps(ctx: Context): Set<Int> = prefs(ctx).getStringSet("guide", null).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
+    fun setGuideSteps(ctx: Context, s: Set<Int>) { prefs(ctx).edit().putStringSet("guide", s.map { "$it" }.toSet()).apply() }
 
     fun setAuto(ctx: Context, on: Boolean, hours: Int = this.every, wifi: Boolean = this.wifi) {
         prefs(ctx).edit().putBoolean("auto", on).putInt("hours", hours).putBoolean("wifi", wifi).apply()
@@ -88,7 +113,8 @@ object Updater {
     fun onAppStart(ctx: Context) {
         val p = prefs(ctx)
         lastCheck = p.getLong("lastCheck", 0)
-        auto = autoEnabled(ctx); every = hours(ctx); wifi = wifiOnly(ctx)
+        auto = autoEnabled(ctx); every = hours(ctx); wifi = wifiOnly(ctx); calm = calmOnly(ctx); backup = backupFirst(ctx)
+        blocked = p.getInt("blockedCode", 0) > currentCode(ctx)
         val now = currentCode(ctx)
         val before = p.getInt("seenCode", 0)
         if (before in 1 until now) {
@@ -171,7 +197,8 @@ object Updater {
                 val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
                     .firstOrNull { it.getString("name").endsWith(".apk") } ?: return@runCatching null
                 Release(code, tag.removePrefix("v"), o.optString("body").trim(),
-                    apk.getString("browser_download_url"), apk.optLong("size"))
+                    apk.getString("browser_download_url"), apk.optLong("size"),
+                    runCatching { java.time.Instant.parse(o.getString("published_at")).toEpochMilli() }.getOrDefault(0L))
             } finally { c.disconnect() }
         }
         val rel = r.getOrNull()?.takeIf { it.code > currentCode(ctx) }
@@ -227,7 +254,14 @@ object Updater {
             withContext(Dispatchers.Main) { progress = 1f }
             // something started while loading (only for the automatic update; the button is pressed in the open app)
             if (background) busy(ctx)?.let { why -> withContext(Dispatchers.Main) { progress = null }; postpone(ctx, rel, why); return@withContext }
+            // „Vor jedem Update sichern“: without a complete backup the update doesn't start
+            if (backupFirst(ctx)) runCatching { UpdateBackup.make(ctx) }.onFailure { e ->
+                withContext(Dispatchers.Main) { progress = null; error = "Update nicht gestartet, die Sicherung davor ging nicht: ${ErrorText.of(e)}" }
+                if (background) postpone(ctx, rel, "Die Sicherung davor ging nicht")
+                return@withContext
+            }
             clearWaiting(ctx)
+            prefs(ctx).edit().putInt("installing", rel.code).apply()
             install(ctx, file)
         } catch (e: Exception) {
             withContext(Dispatchers.Main) { progress = null; error = "Update fehlgeschlagen: ${ErrorText.of(e)}" }
@@ -257,6 +291,20 @@ object Updater {
             runCatching { installer.abandonSession(id) }
             throw e
         }
+    }
+
+    /** Android's reason in a failed install result: true when it is the rule about registered developers. */
+    internal fun developerBlocked(intent: Intent): Boolean {
+        // the constant exists since Android 16 QPR2 only, so it is looked up by name
+        val key = runCatching { PackageInstaller::class.java.getField("EXTRA_DEVELOPER_VERIFICATION_FAILURE_REASON").get(null) as String }.getOrNull()
+        if (key != null && intent.hasExtra(key)) return true
+        return intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty().contains("VERIFICATION", ignoreCase = true) &&
+            intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty().contains("DEVELOPER", ignoreCase = true)
+    }
+
+    internal fun noteBlocked(ctx: Context) {
+        prefs(ctx).edit().putInt("blockedCode", prefs(ctx).getInt("installing", 0)).apply()
+        blocked = true
     }
 
     internal fun notify(ctx: Context, title: String, text: String, intent: Intent?) {
@@ -307,7 +355,12 @@ class UpdateReceiver : BroadcastReceiver() {
             } else {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Installation abgebrochen"
                 Updater.progress = null
-                Updater.error = "Update fehlgeschlagen: $msg"
+                if (Updater.developerBlocked(intent)) {
+                    Updater.noteBlocked(ctx)
+                    Updater.error = "Android hat das Update nicht erlaubt"
+                    Updater.notify(ctx, "Android hat das Update nicht erlaubt", "Tippen für die Schritte, damit Updates weiter gehen",
+                        OwnIntents.sign(ctx, Intent(ctx, com.multiapp.MainActivity::class.java).putExtra("open", "EINSTELLUNGEN").putExtra("action", "set:about")))
+                } else Updater.error = "Update fehlgeschlagen: $msg"
             }
         }
     }
@@ -319,6 +372,8 @@ class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val ctx = applicationContext
         if (!Updater.autoEnabled(ctx)) return Result.success()
         val rel = Updater.check(ctx) ?: return Result.success()
+        // „Ruhig“: a newer version may still follow; the next check asks again
+        if (!Updater.ripe(rel, Updater.calmOnly(ctx), System.currentTimeMillis())) return Result.success()
         if (!ctx.packageManager.canRequestPackageInstalls()) {
             Updater.notify(ctx, "Update ${rel.name} verfügbar", "Tippen, um es in Multi-App zu installieren",
                 Intent(ctx, com.multiapp.MainActivity::class.java))

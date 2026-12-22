@@ -289,7 +289,7 @@ fun HabitDialog(start: Habit, onDone: () -> Unit) {
         dismissButton = { TextButton(onClick = onDone) { Text("Abbrechen") } },
     )
     if (pickTime) TimePick(remind?.let { LocalTime.of(it / 60, it % 60) } ?: LocalTime.of(20, 0), { pickTime = false }) { t -> remind = t.hour * 60 + t.minute }
-    if (confirmDelete) ConfirmDialog("Gewohnheit löschen?", "„${start.name}“ und alle abgehakten Tage werden gelöscht.", onDismiss = { confirmDelete = false }) {
+    if (confirmDelete) ConfirmDialog("In den Papierkorb?", "„${start.name}“ kommt mit allen abgehakten Tagen für 30 Tage in den Papierkorb.", onDismiss = { confirmDelete = false }) {
         deleteHabits(ctx, listOf(Store.habits.firstOrNull { it.id == start.id } ?: start)); onDone()
     }
 }
@@ -297,7 +297,9 @@ fun HabitDialog(start: Habit, onDone: () -> Unit) {
 /** Deletes habits with all ticked days; „Rückgängig“ brings them back. */
 internal fun deleteHabits(ctx: android.content.Context, gone: List<Habit>) {
     gone.forEach { Habits.delete(ctx, it.id) }
-    com.multiapp.ui.Undo.show(if (gone.size == 1) "Gewohnheit gelöscht" else "${com.multiapp.ui.anz(gone.size, "Gewohnheit")} gelöscht") { gone.forEach { Habits.upsert(ctx, it) } }
+    com.multiapp.ui.Undo.show(if (gone.size == 1) "Gewohnheit gelöscht" else "${com.multiapp.ui.anz(gone.size, "Gewohnheit")} gelöscht") {
+        gone.forEach { h -> Store.itemTrash.firstOrNull { it.src == h.id && it.kind == com.multiapp.data.ItemTrash.Kind.HABIT }?.let { com.multiapp.data.ItemTrash.drop(it.id) }; Habits.upsert(ctx, h) }
+    }
 }
 
 /** Dark text/ticks on light habit colours, white on dark ones. */

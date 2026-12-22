@@ -34,6 +34,7 @@ object SettingsTerms {
             "Heimatzeit", "Weltuhr", "Zeitzone", "Zwei Wochen", "Schicht",
         ),
         "tasks" to listOf(
+            "Gewohnheiten in Aufgaben", "Reiter",
             "Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Erledigte Aufgaben löschen", "Wischen", "Papierkorb für Notizen",
             "Versionen", "Notizen-Ansicht", "Vorschau", "Sortierung", "Formatierung", "Markdown", "Fett", "Überschrift", "Volle Formatierung",
             "Text in Fotos lesen", "Texterkennung", "Schlagwörter", "Schlummern", "Priorität", "Datum im Titel erkennen", "Morgens „Plane deinen Tag“",
@@ -101,6 +102,7 @@ object SettingsTerms {
         ),
         "about" to listOf(
             "Hilfe", "Einrichtung", "Updates", "Version", "Über", "Fehlerberichte", "Absturz", "Dein Jahr", "Jahresrückblick",
+            "Welche Updates", "Ruhig", "Sofort", "Vor jedem Update sichern", "Damit Updates weiter gehen", "Entwickleroptionen", "Nicht verifizierte Entwickler",
         ),
     )
 

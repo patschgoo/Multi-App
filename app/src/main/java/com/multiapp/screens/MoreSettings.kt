@@ -120,6 +120,8 @@ fun TasksPrefs() {
     if (pickTime) TimePick(LocalTime.of(p.planTime / 60, p.planTime % 60), { pickTime = false }) { t ->
         setPrefs(Store.prefs.copy(planTime = t.hour * 60 + t.minute)); Reminders.schedulePlan(ctx)
     }
+    PrefChoice("Gewohnheiten in Aufgaben", "Als zweiter Reiter oben oder als Chip bei den Listen. Eine eigene Kachel gibt es unter Einstellungen › Startseite.",
+        listOf("Reiter oben", "Chip"), if (p.habitTabs) 0 else 1, def = 0) { setPrefs(p.copy(habitTabs = it == 0)) }
     PrefSwitch("Erledigte Aufgaben nach 90 Tagen löschen", "Sie kommen zuerst in den Papierkorb der Aufgaben und lassen sich dort noch ${anz(Store.TASK_TRASH_DAYS, "Tag")} zurückholen", p.purgeDone, def = com.multiapp.data.Prefs().purgeDone) {
         setPrefs(p.copy(purgeDone = it))
         if (it) Store.purgeOldDone().let { n -> if (n > 0) com.multiapp.ui.toast(ctx, "$n erledigte Aufgaben in den Papierkorb gelegt") }

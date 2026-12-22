@@ -32,7 +32,7 @@ object AppTiles {
         ClockAppTile::class.java to Mod.UHR, CalcAppTile::class.java to Mod.RECHNER, FilesAppTile::class.java to Mod.DATEIEN,
         SafeAppTile::class.java to Mod.TRESOR, GalleryAppTile::class.java to Mod.GALERIE, LibraryAppTile::class.java to Mod.BIBLIOTHEK,
         MusicAppTile::class.java to Mod.MUSIK, ArchiveAppTile::class.java to Mod.ARCHIVE, ToolsAppTile::class.java to Mod.WERKZEUGE,
-        AppsAppTile::class.java to Mod.APPS, SettingsAppTile::class.java to Mod.EINSTELLUNGEN,
+        AppsAppTile::class.java to Mod.APPS, HabitsAppTile::class.java to Mod.GEWOHNHEITEN, SettingsAppTile::class.java to Mod.EINSTELLUNGEN,
     )
     val classes: List<Class<*>> = mods.keys.toList()
 
@@ -57,6 +57,7 @@ object AppTiles {
         Mod.MUSIK -> listOf(Tap("play", "Abspielen und Pause", m.name, "toggle"))
         Mod.WERKZEUGE -> listOf(Tap("scan", "Dokument scannen", Mod.DATEIEN.name, "scan"), Tap("qr", "QR-Code scannen", "QR", null),
             Tap("pdf", "PDF", m.name, "pdf"), Tap("rec", "Aufnahme starten", m.name, "aufnahmen:rec"))
+        Mod.GEWOHNHEITEN -> listOf(Tap("new", "Neue Gewohnheit", m.name, "new"))
         Mod.EINSTELLUNGEN -> listOf(Tap("backup", "Sicherung", m.name, "set:backup"), Tap("look", "Aussehen", m.name, "set:look"))
         else -> emptyList()
     }
@@ -153,4 +154,5 @@ class MusicAppTile : ExtraWidget(MusicAppTile::class.java)
 class ArchiveAppTile : ExtraWidget(ArchiveAppTile::class.java)
 class ToolsAppTile : ExtraWidget(ToolsAppTile::class.java)
 class AppsAppTile : ExtraWidget(AppsAppTile::class.java)
+class HabitsAppTile : ExtraWidget(HabitsAppTile::class.java)
 class SettingsAppTile : ExtraWidget(SettingsAppTile::class.java)

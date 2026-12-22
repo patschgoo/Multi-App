@@ -62,7 +62,7 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="#user-content-voice"><b>🎙️ Voice</b></a><br><sub>Speak to add and dictate, have notes and your day read aloud. Offline, off until you switch it on.</sub></td>
-    <td width="50%" valign="top"><a href="#user-content-extras"><b>🧩 Widgets and lock</b></a><br><sub>33 home screen widgets (a 1×1 one for every app), each in its own look, quick tiles and an optional lock.</sub></td>
+    <td width="50%" valign="top"><a href="#user-content-extras"><b>🧩 Widgets and lock</b></a><br><sub>34 home screen widgets (a 1×1 one for every app), each in its own look, quick tiles and an optional lock.</sub></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="#user-content-tools"><b>🛠️ Werkzeuge</b></a><br><sub>PDF merge, split, sign, forms, compress, password, picture and video tools, scanner and an in-app QR scanner.</sub></td>
@@ -182,7 +182,7 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 - **Statistik** (⋮ in Aufgaben and in Gewohnheiten): tasks done, or habits ticked of due, per day of this week, per week of this month or per month of this year.
 - A task opens as three cards: title with check, star and steps; "Planen" (Mein Tag, Fällig, Erinnerung, Wiederholen); "Mehr" (Liste, attachments, note); created/done date at the bottom.
 - Long-press selects several tasks: important, share, select all, Papierkorb on top; done, date, list and Mein Tag below.
-- Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 30 days under ⋮ › Papierkorb. ⋮ › Erledigte aufräumen moves all done tasks of the list there at once; optionally they move there by themselves after 90 days.
+- Deleting shows "Rückgängig" at the bottom. Deleted tasks stay 30 days under ⋮ › Papierkorb. It is one page for everything you type: tasks, notes, events (also from the phone's calendars) and habits with all their ticked days. ⋮ › Erledigte aufräumen moves all done tasks of the list there at once; optionally they move there by themselves after 90 days.
 
 </details>
 
@@ -517,7 +517,7 @@ Speak instead of typing, and let the app read to you. Everything runs on the pho
 Small things that make daily use quicker and safer.
 
 - Optional lock for the whole app or only notes, with fingerprint or password. While locked, widgets, the Heute card, reminders and the recent-apps preview show no content. "Passwort vergessen?" unlocks with the phone's own screen lock.
-- Widgets (33): a small 1×1 one for each of the 14 apps (round, tile or name inside; dark or light like the app; opens it or starts something), Heute (tap events, tick tasks, countdown), Heute + Woche, Mein Tag / any list (with due times), a scrolling task list with +, a 1×1 „Aufgabe“, Termine, Monat, Woche, Schnelle Notiz (each widget its own note, checklists tickable; a note can also be pinned in the status bar), Notizliste, Gewohnheiten, Musik, Uhr (digital, analog or big), Scanner (with a picture of the last scan), Lesezeichen (icons or text, chosen folders), Countdown, Timer and stopwatch, Fotorahmen (a photo a day from an album) and Schnellstart (up to 8 buttons). The phone's widget list shows every widget with example content. When placed, a widget asks what to show (list, note, album, folders, buttons, date) and how it should look. Every widget can have its own look (hold it › settings): Glas (default), filled, no background, outline or wallpaper colours, opacity (also on Android 10/11), colours, light/dark, text size and corners. Music also shows in Android Auto (playlists, albums, artists). Quick settings tiles: new note, new task, calculator, scanner, QR code and (when switched on) Sprechen. Also "PC-Zugriff" and "WLAN-Übertragung" as switches that show the address while on, and "Timer" that starts the length used last.
+- Widgets (34): a small 1×1 one for each of the 15 areas (round, tile or name inside; dark or light like the app; opens it or starts something), Heute (tap events, tick tasks, countdown), Heute + Woche, Mein Tag / any list (with due times), a scrolling task list with +, a 1×1 „Aufgabe“, Termine, Monat, Woche, Schnelle Notiz (each widget its own note, checklists tickable; a note can also be pinned in the status bar), Notizliste, Gewohnheiten, Musik, Uhr (digital, analog or big), Scanner (with a picture of the last scan), Lesezeichen (icons or text, chosen folders), Countdown, Timer and stopwatch, Fotorahmen (a photo a day from an album) and Schnellstart (up to 8 buttons). The phone's widget list shows every widget with example content. When placed, a widget asks what to show (list, note, album, folders, buttons, date) and how it should look. Every widget can have its own look (hold it › settings): Glas (default), filled, no background, outline or wallpaper colours, opacity (also on Android 10/11), colours, light/dark, text size and corners. Music also shows in Android Auto (playlists, albums, artists). Quick settings tiles: new note, new task, calculator, scanner, QR code and (when switched on) Sprechen. Also "PC-Zugriff" and "WLAN-Übertragung" as switches that show the address while on, and "Timer" that starts the length used last.
 
 </details>
 
@@ -573,6 +573,8 @@ Multi-App is only available here on GitHub, not on Google Play. The app can upda
 <br>
 
 Open Einstellungen › Hilfe und Über and tap **Nach Updates suchen**. With automatic updates switched on (off by default, recommended), the app checks twice a day, daily or weekly, optionally only on Wi-Fi, and installs silently. While something is running (copy, archive, backup, music, read-aloud, an alarm or timer, or you are using the app) the update waits and tries again an hour later. On Android 12 and newer this needs no tap from the second update on. Your data stays.
+
+**Welche Updates** chooses between *Sofort* (every version) and *Ruhig* (only once two days passed without a newer one). **Vor jedem Update sichern** keeps one backup inside the app, made right before each update, with a button to bring it back. **Damit Updates weiter gehen** explains Android's 2027 rule for apps from outside the Play Store in four steps you can tick off.
 
 </details>
 

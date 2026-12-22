@@ -105,9 +105,9 @@ fun PermissionsContent() {
     }
 }
 
-/** Picks a backup file (also from Google Drive etc.), asks for its password if needed, and restores it. */
+/** Picks a backup file (also from Google Drive etc.; or takes [from]), asks for its password if needed, and restores it. */
 @Composable
-fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modifier, onDone: () -> Unit = {}) {
+fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modifier, from: Uri? = null, onDone: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<Backup.Content?>(null) }
@@ -134,7 +134,7 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
     askOpenPw?.let { u ->
         PasswordDialog("Passwort der Sicherung", confirm = false, onDismiss = { askOpenPw = null; openPwErr = null }, error = openPwErr) { pw -> askOpenPw = null; readBackup(u, pw) }
     }
-    OutlinedButton(onClick = { open.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = modifier) { Text(label) }
+    OutlinedButton(onClick = { if (from != null) readBackup(from, null) else open.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = modifier) { Text(label) }
     pending?.let { c ->
         val newer = remember(c) { Store.formatOf(c.json) > Store.FORMAT }
         // p17 1A: a Tresor in the backup goes into an empty Tresor; over one with files the person decides

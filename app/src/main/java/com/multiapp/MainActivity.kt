@@ -219,6 +219,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             null -> com.multiapp.ui.InPart(com.multiapp.data.TilePart.START) { HomeScreen(n) }
                             Mod.KALENDER -> CalendarScreen(n)
                             Mod.AUFGABEN -> TasksScreen(n)
+                            Mod.GEWOHNHEITEN -> TasksScreen(n, habitsOnly = true)
                             Mod.NOTIZEN -> if (!AppLock.blocks(notes = true)) NotesScreen(n)
                             Mod.DATEIEN -> com.multiapp.ui.InPart(com.multiapp.data.TilePart.FILES) { FilesScreen(n) }
                             Mod.RECHNER -> CalculatorScreen(n)

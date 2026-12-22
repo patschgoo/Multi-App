@@ -125,6 +125,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.foundation.verticalScroll
 
@@ -143,6 +144,8 @@ enum class Mod(val title: String, val icon: ImageVector, val color: Color) {
     BIBLIOTHEK("Bibliothek", Icons.Rounded.AutoStories, Color(0xFF8E5BD8)),
     /** optional tile (hidden at first): the music library from Dateien › Audio */
     MUSIK("Musik", Icons.Rounded.LibraryMusic, Color(0xFF9C5FC9)),
+    /** optional tile (hidden at first): the second tab of Aufgaben on its own (long run 4A) */
+    GEWOHNHEITEN("Gewohnheiten", Icons.Rounded.LocalFireDepartment, Color(0xFFC75B12)),
     EINSTELLUNGEN("Einstellungen", Icons.Rounded.Settings, Color(0xFF5D5E67)),
 }
 

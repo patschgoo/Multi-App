@@ -32,5 +32,6 @@
     <string name="widget_app_archive">Archive mit einem Tipp öffnen (1×1)</string>
     <string name="widget_app_tools">Werkzeuge mit einem Tipp öffnen (1×1)</string>
     <string name="widget_app_apps">Apps sichern mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_habits">Gewohnheiten mit einem Tipp öffnen (1×1)</string>
     <string name="widget_app_settings">Einstellungen mit einem Tipp öffnen (1×1)</string>
 </resources>

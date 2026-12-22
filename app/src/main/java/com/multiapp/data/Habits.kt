@@ -347,8 +347,9 @@ object Habits {
         schedule(ctx, h)
     }
 
+    /** Deletes a habit into the Papierkorb, with all its ticked days. */
     fun delete(ctx: Context, id: Long) {
-        Store.habits.firstOrNull { it.id == id }?.let { cancel(ctx, it) }
+        Store.habits.firstOrNull { it.id == id }?.let { cancel(ctx, it); ItemTrash.put(it) }
         Store.habits.removeAll { it.id == id }
         Store.save()
     }
