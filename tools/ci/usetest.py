@@ -154,7 +154,7 @@ def expect(where):
 def write_things():
     sh(f"am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT \"'{TASK}'\" -n {PKG}/.ShareAsTasks")
     time.sleep(3)
-    tap(["1 Aufgabe hinzufügen", "Hinzufügen", "Übernehmen", "Importieren", "Add 1 task", "Add"], exact=False)
+    tap(["1 importieren", "Import 1"])
     sh(f"am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT \"'{NOTE}'\" -n {PKG}/.ShareAsNote")
     time.sleep(4)
     home()
