@@ -175,7 +175,7 @@ class ShareService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("share", "Dateiübertragung", NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 1, Intent(this, ShareService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
-        val open = PendingIntent.getActivity(this, 2, com.multiapp.data.OwnIntents.sign(this, Intent(this, com.multiapp.MainActivity::class.java).putExtra("open", "DATEIEN").putExtra("action", "net")),
+        val open = PendingIntent.getActivity(this, 2, com.multiapp.data.AreaWin.intent(this, "DATEIEN", "net"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val lines = if (ip == null && (ftp != null || web != null)) listOf("Kein WLAN – Adresse erscheint, sobald verbunden") else listOfNotNull(
             ftp?.let { if (ftpLocked) "PC: zu viele falsche Passwörter – neu einschalten" else "PC: ftp://$ip:${it.port}" },

@@ -16,7 +16,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.multiapp.MainActivity
 import com.multiapp.data.NotifLook.look
 import org.json.JSONArray
 import org.json.JSONObject
@@ -189,8 +188,7 @@ class RecTextService : Service() {
     }
 
     private fun note(name: String, p: Float): Notification {
-        val open = PendingIntent.getActivity(this, 0x3B6, OwnIntents.sign(this, Intent(this, MainActivity::class.java).putExtra("open", "WERKZEUGE")
-            .putExtra("action", "aufnahmen").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(this, 0x3B6, AreaWin.intent(this, "WERKZEUGE", "aufnahmen"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this, 0x3B7, Intent(this, RecTextService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CH).look(NotifLook.Kind.MUSIC).setContentTitle("Aufnahme wird zu Text").setContentText(name)
             .setProgress(100, (p * 100).toInt(), p <= 0f).setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setContentIntent(open).addAction(0, "Anhalten", stop).build()

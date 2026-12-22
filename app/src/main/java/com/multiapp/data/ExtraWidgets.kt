@@ -255,7 +255,7 @@ object ExtraWidgets {
         v.setTextViewText(R.id.title, "Notizen")
         Widgets.listAdapter(ctx, v, R.id.list, R.id.empty, "notes", id)
         v.setTextViewText(R.id.empty, if (AppLock.hidesNotes(ctx)) LOCKED else "Noch keine Notizen")
-        v.setPendingIntentTemplate(R.id.list, Widgets.openTemplate(ctx, id, 2))
+        v.setPendingIntentTemplate(R.id.list, Widgets.openTemplate(ctx, "NOTIZEN", id, 2))
         v.setOnClickPendingIntent(R.id.title, Widgets.open(ctx, code(id, 1), "NOTIZEN"))
         v.setOnClickPendingIntent(R.id.empty, Widgets.open(ctx, code(id, 1), "NOTIZEN"))
         v.setOnClickPendingIntent(R.id.add, Widgets.open(ctx, code(id, 2), "NOTIZEN", "new"))

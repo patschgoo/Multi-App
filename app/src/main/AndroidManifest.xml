@@ -111,6 +111,125 @@
         </activity>
 
 
+        <!-- One area in its own window, like an app of its own (data/AreaWin.kt): one window per area -->
+        <activity
+            android:name=".AreaActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MultiApp.StartingArea"
+            android:documentLaunchMode="intoExisting"
+            android:taskAffinity="com.multiapp.area"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:supportsPictureInPicture="true"
+            android:windowSoftInputMode="adjustResize" />
+        <!-- The areas' own symbols in the app list, off until Einstellungen › Aussehen und Designs turns one on -->
+        <activity
+            android:name=".AreaIconActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <!-- AREA-ICONS-BEGIN (tools/gen_area_icons.py) -->
+        <activity-alias android:name=".Area_KALENDER" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_area_kalender" android:label="@string/t_kalender" android:targetActivity=".AreaIconActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Area_AUFGABEN" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_area_aufgaben" android:label="@string/t_aufgaben" android:targetActivity=".AreaIconActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Area_NOTIZEN" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_area_notizen" android:label="@string/t_notizen" android:targetActivity=".AreaIconActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Area_DATEIEN" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_area_dateien" android:label="@string/t_dateien" android:targetActivity=".AreaIconActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Area_RECHNER" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_area_rechner" android:label="@string/t_rechner" android:targetActivity=".AreaIconActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Area_UHR" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_area_uhr" android:label="@string/t_uhr" android:targetActivity=".AreaIconActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Area_ARCHIVE" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_area_archive" android:label="@string/t_archive" android:targetActivity=".AreaIconActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Area_APPS" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_area_apps" android:label="@string/t_apps_sichern" android:targetActivity=".AreaIconActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Area_WERKZEUGE" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_area_werkzeuge" android:label="@string/t_werkzeuge" android:targetActivity=".AreaIconActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Area_TRESOR" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_area_tresor" android:label="@string/t_tresor" android:targetActivity=".AreaIconActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Area_GALERIE" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_area_galerie" android:label="@string/t_galerie" android:targetActivity=".AreaIconActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Area_BIBLIOTHEK" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_area_bibliothek" android:label="@string/t_bibliothek" android:targetActivity=".AreaIconActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Area_MUSIK" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_area_musik" android:label="@string/t_musik" android:targetActivity=".AreaIconActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Area_GEWOHNHEITEN" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_area_gewohnheiten" android:label="@string/t_gewohnheiten" android:targetActivity=".AreaIconActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- AREA-ICONS-END -->
+
         <!-- "Öffnen mit Multi-App": books, comics, PDFs, documents, media and more from other apps, in the built-in viewers -->
         <activity
             android:name=".ViewerActivity"

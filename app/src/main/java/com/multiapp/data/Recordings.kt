@@ -18,7 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.multiapp.MainActivity
 import com.multiapp.data.NotifLook.look
 import org.json.JSONArray
 import org.json.JSONObject
@@ -286,8 +285,7 @@ class RecorderService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
         fun note(ctx: Context): Notification {
-            val open = PendingIntent.getActivity(ctx, 0x3B2, OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java).putExtra("open", "WERKZEUGE")
-                .putExtra("action", "aufnahmen").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val open = PendingIntent.getActivity(ctx, 0x3B2, AreaWin.intent(ctx, "WERKZEUGE", "aufnahmen"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val paused = Recordings.paused
             return NotificationCompat.Builder(ctx, CH)
                 .look(NotifLook.Kind.MUSIC)

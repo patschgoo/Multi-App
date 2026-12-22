@@ -125,7 +125,7 @@ fun SimilarPhotos(all: List<Media>, onBack: () -> Unit, onTrash: (List<Media>, (
     Scaffold(
         topBar = {
             // the shared top bar of every area (re-check 14A)
-            val nav = com.multiapp.ui.NavHolder.nav
+            val nav = com.multiapp.ui.LocalNav.current ?: com.multiapp.ui.NavHolder.nav
             val t = if (tab == 0) "Ähnliche Fotos" else "Unscharfe Fotos"
             if (nav != null) com.multiapp.ui.ModuleTopBar(t, nav, onBack = onBack)
             else TopAppBar(colors = com.multiapp.ui.barColors(), title = { com.multiapp.ui.TitleText(t) },
@@ -366,7 +366,7 @@ private fun DiscoverGrid(o: DiscoverOpen, people: List<com.multiapp.data.Faces.P
     var removing by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         // the shared top bar (re-check 14A)
-        val nav = com.multiapp.ui.NavHolder.nav
+        val nav = com.multiapp.ui.LocalNav.current ?: com.multiapp.ui.NavHolder.nav
         if (nav != null) com.multiapp.ui.ModuleTopBar(o.title, nav, onBack = onClose) {
             Text(anz(o.items.size, "Foto"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 4.dp))
         } else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {

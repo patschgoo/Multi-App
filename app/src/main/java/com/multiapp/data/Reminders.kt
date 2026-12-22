@@ -11,7 +11,6 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.multiapp.MainActivity
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -290,7 +289,7 @@ object Reminders {
             if (dueToday > 0) add("$dueToday heute fällig")
         }
         val open = PendingIntent.getActivity(ctx, PLAN_ID,
-            OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java).putExtra("open", "AUFGABEN").putExtra("action", "plan").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)),
+            AreaWin.intent(ctx, "AUFGABEN", "plan", "plan"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val take = PendingIntent.getBroadcast(ctx, PLAN_ID + 1, Intent(ctx, PlanReceiver::class.java).setAction("take"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -366,8 +365,7 @@ object Reminders {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Erinnerungen", NotificationManager.IMPORTANCE_HIGH))
         val onlyNotes = list.all { it.first == "note" }
         val open = PendingIntent.getActivity(ctx, MISSED_ID,
-            OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java).putExtra("open", if (onlyNotes) "NOTIZEN" else "AUFGABEN")
-                .setData(android.net.Uri.parse("multiapp://missed")).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)),
+            AreaWin.intent(ctx, if (onlyNotes) "NOTIZEN" else "AUFGABEN", id = "missed"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val taskIds = list.filter { it.first == "task" }.map { it.second }.toLongArray()
         val n = NotificationCompat.Builder(ctx, CHANNEL)
@@ -409,9 +407,7 @@ object Reminders {
         val event = kind == "event"
         // one tap intent per item: a unique request code and data, so two reminders never share (and overwrite) one
         val open = PendingIntent.getActivity(ctx, code(kind, id),
-            OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java).putExtra("open", if (event) "KALENDER" else if (note) "NOTIZEN" else "AUFGABEN").putExtra("action", "open:$id")
-                .setData(android.net.Uri.parse("multiapp://open/$kind/$id"))
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)),
+            AreaWin.intent(ctx, if (event) "KALENDER" else if (note) "NOTIZEN" else "AUFGABEN", "open:$id", "open/$kind/$id"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         // Sperre: no title or details while the lock covers them (Ganze App: all, Nur Notizen: notes)
         val hide = if (note) AppLock.hidesNotes(ctx) else AppLock.hidesAll(ctx)

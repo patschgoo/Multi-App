@@ -67,7 +67,7 @@ fun setLanguage(ctx: Context, p: Tr.Pick) {
 /** Saves everything and starts the app from the beginning. */
 fun restartApp(ctx: Context) {
     val app = ctx.applicationContext
-    val start = app.packageManager.getLaunchIntentForPackage(app.packageName)?.component ?: return
+    val start = com.multiapp.data.AppIcons.current(app)
     Store.flushSync()
     app.startActivity(Intent.makeRestartActivityTask(start))
     Runtime.getRuntime().exit(0)

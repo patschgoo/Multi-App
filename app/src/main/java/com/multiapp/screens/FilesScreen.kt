@@ -2090,10 +2090,8 @@ private fun InstallerList(files: List<File>, infos: Map<String, ApkInfo?>, selec
 fun pinFolderShortcut(ctx: android.content.Context, dir: File) {
     val sm = ctx.getSystemService(android.content.pm.ShortcutManager::class.java)
     if (sm == null || !sm.isRequestPinShortcutSupported) { toast(ctx, "Dein Startbildschirm unterstützt keine Verknüpfungen"); return }
-    val intent = Intent(ctx, com.multiapp.MainActivity::class.java).setAction(Intent.ACTION_VIEW)
-        .putExtra("open", "DATEIEN").putExtra("action", "dir:${dir.absolutePath}").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-    com.multiapp.data.OwnIntents.sign(ctx, intent)
-    val info = android.content.pm.ShortcutInfo.Builder(ctx, "dir:" + dir.absolutePath.hashCode())
+    val intent = com.multiapp.data.AreaWin.intent(ctx, "DATEIEN", "dir:${dir.absolutePath}")
+    val info = android.content.pm.ShortcutInfo.Builder(ctx, "dir:" + dir.absolutePath.hashCode()).setActivity(com.multiapp.data.AppIcons.current(ctx))
         .setShortLabel(com.multiapp.data.Widgets.bookmarkName(dir.absolutePath).take(20))
         .setLongLabel(dir.absolutePath.take(60))
         .setIcon(android.graphics.drawable.Icon.createWithResource(ctx, com.multiapp.R.drawable.ic_shortcut_folder))

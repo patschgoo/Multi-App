@@ -27,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.multiapp.AlarmActivity
-import com.multiapp.MainActivity
 import com.multiapp.R
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -69,11 +68,9 @@ object ClockAlarms {
 
     /** Opens the Uhr area (for the alarm icon in the status bar and taps on notifications). */
     fun openPi(ctx: Context, action: String? = null, code: Int = 0x7A00): PendingIntent {
-        val i = Intent(ctx, MainActivity::class.java).putExtra("open", "UHR").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .setData(Uri.parse("multiapp://clock/$code"))
-        if (action != null) i.putExtra("action", action)
         // before the first unlock the app's key can't be read: the tap then just opens the app
-        return PendingIntent.getActivity(ctx, code, if (DirectBoot.locked(ctx)) i else OwnIntents.sign(ctx, i), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val i = AreaWin.intent(ctx, "UHR", action, "clock/$code", sign = !DirectBoot.locked(ctx))
+        return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     /** Exact wake-up at a [Clock.mono] time (timers): counted from boot, so a changed clock doesn't move it. */

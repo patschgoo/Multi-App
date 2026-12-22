@@ -992,13 +992,10 @@ private suspend fun pinSeriesShortcut(ctx: android.content.Context, s: Library.S
                 ?: if (s.comic) com.multiapp.data.CoverFinder.series(ctx, s) else com.multiapp.data.CoverFinder.book(ctx, s.items.first().file, s.title)
         }.getOrNull()?.let { squareIcon(it) }
     }
-    val intent = android.content.Intent(ctx, com.multiapp.MainActivity::class.java).setAction(android.content.Intent.ACTION_VIEW)
-        .putExtra("open", Mod.BIBLIOTHEK.name).putExtra("action", if (s.single) "file:${s.items.first().file.absolutePath}" else "series:${s.key}")
-        .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
-    com.multiapp.data.OwnIntents.sign(ctx, intent)
+    val intent = com.multiapp.data.AreaWin.intent(ctx, Mod.BIBLIOTHEK.name, if (s.single) "file:${s.items.first().file.absolutePath}" else "series:${s.key}")
     val icon = if (bmp != null) android.graphics.drawable.Icon.createWithAdaptiveBitmap(bmp)
         else android.graphics.drawable.Icon.createWithResource(ctx, com.multiapp.R.drawable.ic_shortcut_folder)
-    val info = android.content.pm.ShortcutInfo.Builder(ctx, "series:" + s.key.hashCode())
+    val info = android.content.pm.ShortcutInfo.Builder(ctx, "series:" + s.key.hashCode()).setActivity(com.multiapp.data.AppIcons.current(ctx))
         .setShortLabel(s.title.take(20)).setLongLabel(s.title.take(60)).setIcon(icon).setIntent(intent).build()
     runCatching { sm.requestPinShortcut(info, null) }.onFailure { toast(ctx, "Verknüpfung nicht möglich") }
 }

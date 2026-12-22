@@ -365,7 +365,7 @@ class UpdateReceiver : BroadcastReceiver() {
                     Updater.noteBlocked(ctx)
                     Updater.error = "Android hat das Update nicht erlaubt"
                     Updater.notify(ctx, "Android hat das Update nicht erlaubt", "Tippen für die Schritte, damit Updates weiter gehen",
-                        OwnIntents.sign(ctx, Intent(ctx, com.multiapp.MainActivity::class.java).putExtra("open", "EINSTELLUNGEN").putExtra("action", "set:about")))
+                        AreaWin.intent(ctx, "EINSTELLUNGEN", "set:about"))
                 } else Updater.error = "Update fehlgeschlagen: $msg"
             }
         }

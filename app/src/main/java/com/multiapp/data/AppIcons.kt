@@ -32,6 +32,7 @@ object AppIcons {
             if (pm.getComponentEnabledSetting(cn) != want) pm.setComponentEnabledSetting(cn, want, PackageManager.DONT_KILL_APP)
         }
         Store.look = Store.look.copy(iconShape = g, iconStyle = b, iconColor = c); Store.save()
+        runCatching { com.multiapp.data.scan.ScanShortcuts.publish(ctx) }
     }
 
     /**
@@ -44,6 +45,15 @@ object AppIcons {
         if (want == DEFAULT) return
         val state = ctx.packageManager.getComponentEnabledSetting(name(ctx, want.first, want.second, want.third))
         if (state != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) runCatching { set(ctx, want.first, want.second, want.third) }
+    }
+
+    /** The launcher entry that is switched on. */
+    fun current(ctx: Context): ComponentName {
+        val l = Store.look
+        val cn = name(ctx, l.iconShape, l.iconStyle, l.iconColor)
+        val on = Triple(l.iconShape, l.iconStyle, l.iconColor) == DEFAULT ||
+            ctx.packageManager.getComponentEnabledSetting(cn) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        return if (on) cn else name(ctx, DEFAULT.first, DEFAULT.second, DEFAULT.third)
     }
 
     /** Foreground drawable of an icon, for previews in the app. */

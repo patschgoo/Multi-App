@@ -15,7 +15,12 @@ object QrScanner {
     /** The last scan result, shown by [com.multiapp.screens.QrResultDialog]. */
     var result by mutableStateOf<Code?>(null)
     /** True while the scanner screen is shown. */
-    var scanning by mutableStateOf(false)
+    var scanning: Boolean
+        get() = session != null
+        set(v) { session = if (v) Any() else null }
+    /** One opening of the scanner; it belongs to the window it was opened in. */
+    var session by mutableStateOf<Any?>(null)
+        private set
     /**
      * Set by an area that scans for itself (Tresor › Codes): the read text goes only there, not into the history and
      * not into the result window (a 2FA secret must not stay anywhere unencrypted). Cleared when the scanner closes.

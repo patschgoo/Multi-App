@@ -16,7 +16,6 @@ import android.text.style.StyleSpan
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
-import com.multiapp.MainActivity
 import com.multiapp.R
 import java.io.File
 import java.time.Instant
@@ -67,9 +66,7 @@ object MoreWidgets {
 
     /** Template that opens the app; each row adds its „action“ (a day in the calendar). */
     private fun openTemplate(ctx: Context, module: String, widget: Int): PendingIntent {
-        val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra("open", module).setData(uri("open", module, widget))
-        OwnIntents.sign(ctx, i)
+        val i = AreaWin.intent(ctx, module, id = "open/$widget")
         return PendingIntent.getActivity(ctx, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
     }
 

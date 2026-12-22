@@ -164,7 +164,19 @@ class Nav {
         showSwitcher = false
     }
 
+    /**
+     * The area this window belongs to when it runs as its own app (data/AreaWin.kt); null = Multi-App itself. Back from
+     * another area returns to it first, and on its own first page the window closes ([leave], picked 3A).
+     */
+    var base: Mod? = null
+    var leave: () -> Unit = {}
+    /** Shows Multi-App's start page from an area's own window; not null = search there for these words. */
+    var toStart: (String?) -> Unit = {}
+    /** On the first level of the window's own area: Back leaves. */
+    val atBase: Boolean get() = base != null && current == base && (from == null || from == base)
+
     fun home() {
+        if (base != null) { showSwitcher = false; toStart(null); return }
         current = null
         showSwitcher = false
     }
@@ -196,6 +208,7 @@ class Nav {
         from = null
         searchBack = null
         if (f != null && f != current) { pending = null; showSwitcher = false; current = f }
+        else if (base != null) { if (current == base) leave() else { pending = null; showSwitcher = false; current = base } }
         else { home(); if (s != null) searchAgain = s }
     }
 
@@ -272,11 +285,14 @@ fun barColors() = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
 /** ▦ „Wechseln zu“: the last icon of every area's top bar. Without [nav] it uses the activity's ([NavHolder]). */
 @Composable
 fun SwitcherButton(nav: Nav? = null) {
-    val n = nav ?: NavHolder.nav ?: return
+    val n = nav ?: LocalNav.current ?: NavHolder.nav ?: return
     IconButton(onClick = { n.showSwitcher = true }) { Icon(Icons.Rounded.Apps, "Modul wechseln") }
 }
 
-/** The running activity's [Nav], for screens that are not handed one (Papierkorb, Bibliothek inside Dateien …). */
+/** The [Nav] of the window a screen is drawn in. */
+val LocalNav = androidx.compose.runtime.staticCompositionLocalOf<Nav?> { null }
+
+/** The [Nav] of the window in front, for taps in screens that are not handed one (Papierkorb, Bibliothek inside Dateien …). */
 object NavHolder { var nav: Nav? = null }
 
 /** „Heute“ as a small date chip with today's day number (Kalender top bar, picked 3A). */
@@ -579,13 +595,13 @@ fun EmptyState(icon: ImageVector, color: Color, title: String, text: String, mod
 enum class EmptySize { PAGE, SECTION, SEARCH }
 
 /** „Überall suchen“: the start page's search with the same words. */
-fun Nav.searchEverywhere(words: String) { home(); searchAgain = words }
+fun Nav.searchEverywhere(words: String) { if (base != null) toStart(words) else { home(); searchAgain = words } }
 
 /** „Überall suchen“ for an [EmptyState] after a search without hits (picked look 8A); null when nothing was typed. */
 fun searchAllFor(words: String?): (() -> Unit)? {
     val w = words?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    val n = NavHolder.nav ?: return null
-    return { n.searchEverywhere(w) }
+    if (NavHolder.nav == null) return null
+    return { NavHolder.nav?.searchEverywhere(w) }
 }
 
 

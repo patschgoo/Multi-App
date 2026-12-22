@@ -357,6 +357,23 @@ fun IconSection() {
     TextButton(onClick = { set(l.iconShape, l.iconStyle, Store.settings.accent.coerceIn(0, Accents.lastIndex)) }) { Text("Wie Akzentfarbe") }
 }
 
+/** Einstellungen › App-Symbol: a symbol of its own in the phone's app list for each area (picked 5A, 2026-12-22). */
+@Composable
+fun AreaIconSection() {
+    val ctx = LocalContext.current
+    val on = Store.prefs.areaIcons
+    Text("Zeigt einen Bereich zusätzlich als eigene App in der App-Liste, auch für Ordner und die untere Leiste. Er öffnet sich in seinem eigenen Fenster, Zurück beendet ihn.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
+    orderedTiles(Store.settings).filter { it in com.multiapp.data.AreaIcons.mods }.forEach { m ->
+        fun set(v: Boolean) = com.multiapp.data.AreaIcons.set(ctx, m, v)
+        Row(Modifier.fillMaxWidth().clip(rs(12)).clickable { set(m.name !in on) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.multiapp.ui.IconTile(m.icon, m.color, 36.dp)
+            Text(m.title, Modifier.weight(1f).padding(horizontal = 14.dp))
+            androidx.compose.material3.Switch(m.name in on, { set(it) })
+        }
+    }
+}
+
 /** One app icon as the launcher shows it: background plus the generated foreground, cut to [shape]. */
 @Composable
 private fun IconPreview(g: Int, b: Int, color: Int, selected: Boolean, size: androidx.compose.ui.unit.Dp,

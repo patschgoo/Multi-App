@@ -47,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.multiapp.MainActivity
 import com.multiapp.data.AppLock
 import com.multiapp.data.CalendarRepo
 import com.multiapp.data.Ev
@@ -141,7 +140,7 @@ fun MorningPage(onClose: () -> Unit) {
                     runCatching { ctx.startForegroundService(Intent(ctx, ReadService::class.java).setAction("day")) }
                 }) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Vorlesen") }
                 Button(onClick = {
-                    openApp(Intent(ctx, MainActivity::class.java).putExtra("open", "AUFGABEN").putExtra("action", "plan"))
+                    openApp(com.multiapp.data.AreaWin.intent(ctx, "AUFGABEN", "plan"))
                 }, modifier = Modifier.weight(1f)) { Text("Plane deinen Tag") }
             }
             TextButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)) { Text("Schließen", color = mu) }

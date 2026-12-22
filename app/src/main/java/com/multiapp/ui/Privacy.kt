@@ -7,9 +7,7 @@ import android.os.Build
 import android.os.PersistableBundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateMapOf
 
 /**
  * Screens that show secret content (Tresor, an unlocked locked note) call [SecureWhileShown]. While at least one
@@ -17,14 +15,18 @@ import androidx.compose.runtime.setValue
  * no screenshots, no screen recording, a blank card in „Letzte Apps“. Everywhere else screenshots stay possible.
  */
 object SecureScreen {
-    var shown by mutableIntStateOf(0)
+    /** counted per window (its [Nav]): one with secret content doesn't blank the others */
+    private val by = mutableStateMapOf<Nav?, Int>()
+    fun shownIn(n: Nav?): Boolean = (by[n] ?: 0) > 0
+    internal fun add(n: Nav?, d: Int) { val c = (by[n] ?: 0) + d; if (c > 0) by[n] = c else by.remove(n) }
 }
 
 @Composable
 fun SecureWhileShown() {
-    DisposableEffect(Unit) {
-        SecureScreen.shown++
-        onDispose { SecureScreen.shown-- }
+    val n = LocalNav.current
+    DisposableEffect(n) {
+        SecureScreen.add(n, 1)
+        onDispose { SecureScreen.add(n, -1) }
     }
 }
 

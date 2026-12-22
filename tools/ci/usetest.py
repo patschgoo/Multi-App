@@ -7,7 +7,8 @@ usetest.py NEW.apk OUTDIR [--old OLD.apk] [--ref REFDIR]
 2. closes and opens the app: still there
 3. backup into Downloads, wipes the app, restores the backup: still there
 4. takes a picture of every area in German; an empty picture fails, a picture that differs a lot from REFDIR is listed (report.html)
-5. the same in English (en-….png): the start page must show English names
+5. opens an area in its own window as a widget does: Back leaves, the area switcher returns to it first, Multi-App stays open
+6. the same pictures in English (en-….png): the start page must show English names
 
 The emulator speaks English, so steps 1 to 3 run in the language „Wie das Handy“ picks there; the version before may be German only.
 
@@ -315,6 +316,68 @@ def pictures(ref):
     step(f"{len(AREAS)} Bilder, {len(odd)} deutlich anders")
 
 
+def front():
+    """The activity in front, e.g. „com.multiapp/.AreaActivity“."""
+    m = re.search(r"topResumedActivity=.*? ([\w.]+/[\w.$]+)", sh("dumpsys activity activities"))
+    return m[1] if m else ""
+
+
+def in_front(want, where, wait=15):
+    """[want]: the end of the activity's name, or None when no window of Multi-App may be in front."""
+    end = time.time() + wait
+    while time.time() < end:
+        f = front()
+        if (not f.startswith(PKG + "/")) if want is None else f == f"{PKG}/.{want}":
+            return
+        time.sleep(1)
+    fail(f"{where}: vorne ist {front()}")
+
+
+def back():
+    sh("input keyevent KEYCODE_BACK")
+    time.sleep(2)
+
+
+def own_window():
+    """An area opened by a widget runs like an app of its own (mockup 2026-12-22, picks 1B 3A 4A 5A)."""
+    def area(m):
+        # as data/AreaWin.kt does it: new task and new document
+        sh(f"am start -W -n {PKG}/.AreaActivity -a com.multiapp.AREA -d multiapp://area/{m} -f 0x10080000 --es open {m}")
+        time.sleep(3)
+
+    start("RECHNER")
+    home()
+    area("GALERIE")
+    in_front("AreaActivity", "Galerie im eigenen Fenster")
+    shot("fenster-galerie")
+    sh("input keyevent KEYCODE_APP_SWITCH")
+    time.sleep(3)
+    shot("fenster-letzte-apps")
+    home()
+    area("GALERIE")
+    back()
+    in_front(None, "Zurück in der Galerie beendet sie nicht")
+    area("GALERIE")
+    tap(["Modul wechseln", "Switch module"])
+    tap("Notizen")
+    back()
+    in_front("AreaActivity", "Zurück nach dem Wechseln")
+    back()
+    in_front(None, "Zurück aus dem ersten Bereich")
+    # the area's own symbol in the app list
+    sh(f"pm enable {PKG}/com.multiapp.Area_UHR")
+    time.sleep(2)
+    sh(f"am start -n {PKG}/com.multiapp.Area_UHR")
+    in_front("AreaActivity", "Eigenes Symbol der Uhr")
+    back()
+    in_front(None, "Zurück in der Uhr")
+    start()
+    in_front("MainActivity", "Multi-App nach den Fenstern")
+    sh(f"pm default-state {PKG}/com.multiapp.Area_UHR")
+    alive("eigene Fenster")
+    step("Eigene Fenster: Zurück beendet, Wechseln führt erst zurück")
+
+
 def crashes():
     log = adb("logcat", "-d")
     with open("smoke-logcat.txt", "w") as f:
@@ -355,6 +418,7 @@ def main():
     backup_and_restore()
     language("DE")
     pictures(ref)
+    own_window()
     english()
     crashes()
     step("Alles in Ordnung")

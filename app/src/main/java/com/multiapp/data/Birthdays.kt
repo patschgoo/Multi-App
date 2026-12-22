@@ -156,8 +156,7 @@ object Birthdays {
         list.forEachIndexed { i, b ->
             val id = CODE + 1 + (b.name.hashCode() and 0xFFF)
             val open = android.app.PendingIntent.getActivity(ctx, id,
-                OwnIntents.sign(ctx, android.content.Intent(ctx, com.multiapp.MainActivity::class.java).putExtra("open", "KALENDER")
-                    .setData(android.net.Uri.parse("multiapp://open/birthday/$i")).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)),
+                AreaWin.intent(ctx, "KALENDER", id = "birthday/$i"),
                 android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
             val b0 = androidx.core.app.NotificationCompat.Builder(ctx, CH)
                 .look(NotifLook.Kind.EVENT)

@@ -16,6 +16,10 @@
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="postSplashScreenTheme">@style/Theme.MultiApp</item>
     </style>
+    <!-- an area's own window (AreaActivity): the same, without Multi-App's symbol -->
+    <style name="Theme.MultiApp.StartingArea" parent="Theme.MultiApp.Starting">
+        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
     <!-- „Vorlesen“ from other apps' text menus: only the small player over the other app -->
     <style name="Theme.MultiApp.ReadText" parent="android:Theme.Translucent.NoTitleBar">
         <item name="android:windowIsTranslucent">true</item>
