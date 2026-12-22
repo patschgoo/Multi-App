@@ -29,7 +29,6 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -186,8 +185,7 @@ fun SpeakAddSheet(nav: Nav, onDismiss: () -> Unit) {
         }
         onDismiss()
     }
-    ModalBottomSheet(onDismissRequest = { sp.cancel(); onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = { sp.cancel(); onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp).imePadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (sp.listening) "Ich höre zu …" else if (text.isBlank()) "Sprechen" else "Stimmt das so?",

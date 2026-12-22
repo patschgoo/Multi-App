@@ -39,7 +39,6 @@ import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -168,7 +167,7 @@ fun LinkedWith(self: Links.End, nav: Nav, modifier: Modifier = Modifier, add: Bo
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LinksSheet(self: Links.End, nav: Nav, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = rs(28)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss, shape = rs(28)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
             Row { Icon(linkIcon(self.kind), null, tint = linkColor(self.kind)); Text(linkText(self), Modifier.padding(start = 12.dp),
                 style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -228,7 +227,7 @@ fun LinkPicker(self: Links.End, onDismiss: () -> Unit) {
             .map { Pick(Links.End.event(it), eventTimeText(it)) }
         else -> emptyList()
     }.filter { it.end.key != self.key }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = rs(28)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = rs(28)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Text("Verknüpfen mit …", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

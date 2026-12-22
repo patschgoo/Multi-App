@@ -190,7 +190,6 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     var details by remember { mutableStateOf<File?>(null) }
     // long-press selects (as in every list); the bars on top and below act on the selection
     var picked by remember { mutableStateOf(setOf<File>()) }
-    var askTrash by remember { mutableStateOf(false) }
     fun toggle(f: File) { picked = if (f in picked) picked - f else picked + f }
     var cleanAsk by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
@@ -246,7 +245,7 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
                     },
                     onSelectAll = { picked = shown.map { it.f }.toSet() },
                     onRange = { picked = com.multiapp.ui.fillRange(shown.map { it.f }, picked) },
-                    onDelete = { askTrash = true },
+                    onDelete = { val l = picked.toList(); com.multiapp.ui.DeleteAsk.run(l.size) { picked = emptySet(); com.multiapp.ui.trashNow(ctx, l) { refresh++ } } },
                     menu = { close ->
                         com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); picked = shown.map { it.f }.toSet() - picked }
                     })
@@ -427,11 +426,6 @@ fun DocsBody(nav: Nav, onBack: () -> Unit, onOpen: (File) -> Unit, onFiles: () -
     copyTo?.let { l -> MoveToSheet(l, false, onDismiss = { copyTo = null }) }
     renaming?.let { f -> RenameFileDialog(f, onDismiss = { renaming = null }) { refresh++ } }
     details?.let { f -> PropertiesSheet(f) { details = null } }
-    // Dokumente asks first, with the same question as Galerie; then „Rückgängig“ as everywhere
-    if (askTrash) com.multiapp.ui.TrashAskDialog(picked.size, { askTrash = false }) {
-        askTrash = false; val l = picked.toList(); picked = emptySet()
-        com.multiapp.ui.trashWithUndo(ctx, l) { refresh++ }
-    }
     if (cleanAsk) {
         val empties = all.filter { it.empty }
         ConfirmDialog("Leere Dateien aufräumen?", if (empties.isEmpty()) "Es gibt keine leeren Dokumente." else

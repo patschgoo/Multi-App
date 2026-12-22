@@ -528,7 +528,7 @@ fun RecordBin(
         val r = items.firstOrNull { it.id == id }
         if (r == null) look = null
         else Dialog(onDismissRequest = { look = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Surface(Modifier.fillMaxSize(), color = com.multiapp.ui.overPage(MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { look = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }

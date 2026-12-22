@@ -257,12 +257,12 @@ object AudioLib {
         val sorted = l.sortedWith(compareBy<Track>({ it.disc }, { if (it.track == 0) Int.MAX_VALUE else it.track }, { it.title.lowercase() }))
         val artists = l.map { it.artist }.filter { it.isNotBlank() }.distinct()
         Album(k, l.first().album, if (artists.size == 1) artists.first() else if (artists.isEmpty()) "" else "Verschiedene", sorted, l.first().file.parentFile)
-    }.sortedBy { it.title.lowercase() }
+    }.let { l -> ByName.sort(l) { it.title } }
 
     /** A folder as an album (own order: track numbers, then names). */
     fun folderAlbum(dir: File, list: List<Track>): Album {
         val l = list.filter { it.file.parentFile == dir }
-        val sorted = l.sortedWith(compareBy<Track>({ it.disc }, { if (it.track == 0) Int.MAX_VALUE else it.track }, { it.file.name.lowercase() }))
+        val sorted = l.sortedWith(compareBy<Track>({ it.disc }, { if (it.track == 0) Int.MAX_VALUE else it.track }).then(ByName.by { it.file.name }))
         return Album("dir|${dir.absolutePath}", dir.name, l.map { it.artist }.filter { it.isNotBlank() }.distinct().singleOrNull() ?: "", sorted, dir)
     }
 

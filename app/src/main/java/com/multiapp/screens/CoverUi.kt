@@ -44,7 +44,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -189,7 +188,7 @@ internal fun CoverSheet(s: Library.Series, onDismiss: () -> Unit) {
             Images.decode(tmp, 2000).also { tmp.delete() }?.let { it to null }
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(bottom = 28.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 20.dp)) {
                 Text("Titelbild ändern", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -292,7 +291,7 @@ private fun OnlineSheet(s: Library.Series, onDismiss: () -> Unit, onPicked: (Bit
         value = null
         value = withContext(Dispatchers.IO) { OnlineCovers.search(search, s.comic) }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(bottom = 28.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 20.dp)) {
                 Text("Online suchen", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))

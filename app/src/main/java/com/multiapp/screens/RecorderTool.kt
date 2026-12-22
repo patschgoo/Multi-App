@@ -111,6 +111,7 @@ fun RecorderTool(nav: Nav, onBack: () -> Unit) {
     val shownNow = if (q0.isEmpty()) list else list.filter { it.title.lowercase().contains(q0) }
     LaunchedEffect(list) { sel.retainAll(list.map { it.file.absolutePath }.toSet()) }
     androidx.activity.compose.BackHandler(enabled = sel.isNotEmpty()) { sel.clear() }
+    androidx.activity.compose.BackHandler(enabled = sel.isEmpty() && query != null) { query = null }
     val picked = list.filter { it.file.absolutePath in sel }
 
     Scaffold(topBar = {

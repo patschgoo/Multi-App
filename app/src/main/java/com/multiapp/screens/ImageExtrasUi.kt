@@ -63,7 +63,7 @@ fun ImageExtra.icon() = when (this) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ImageMoreSheet(count: Int, onEdit: () -> Unit, onPick: (ImageExtra) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         // look 17B: the tools in the look of Einstellungen › Werkzeuge › Werkzeug-Listen, like the PDF page
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
             val items = listOf(ToolItem(Icons.Rounded.Tune, "Bearbeiten", "Größe, Zuschneiden, Drehen, Format, Qualität") { onDismiss(); onEdit() }) +

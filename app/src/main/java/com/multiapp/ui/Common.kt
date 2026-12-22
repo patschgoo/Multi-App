@@ -63,7 +63,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -296,7 +295,7 @@ fun TodayChip(onClick: () -> Unit) {
 @Composable
 fun SwitcherSheet(nav: Nav) {
     if (!nav.showSwitcher) return
-    ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = { nav.showSwitcher = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = { nav.showSwitcher = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Wechseln zu", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
         Spacer(Modifier.height(8.dp))
         // Columns share the width; all names shrink together to one size, never broken inside a word

@@ -84,7 +84,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -226,6 +225,11 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
         val a = nav?.takeFor(Mod.BIBLIOTHEK) ?: return@LaunchedEffect
         if (a.startsWith("series:")) wantSeries = a.removePrefix("series:")
         if (a.startsWith("file:")) File(a.removePrefix("file:")).takeIf { it.isFile }?.let { open(it) }
+        // the App-Widget „Weiterlesen“: the book, comic or PDF read last
+        if (a == "continue") {
+            val f = withContext(Dispatchers.IO) { com.multiapp.data.Reading.recent(1, 3650).firstOrNull()?.let { File(it.path) } }
+            if (f != null) open(f) else toast(ctx, "Noch nichts angefangen")
+        }
     }
 
     viewer?.let { (k, f) -> ViewerHost(f, k, onClose = { viewer = null }); return }
@@ -577,7 +581,7 @@ private fun SeriesCard(s: Library.Series, st: Library.Stats?, width: Dp?, onOpen
             if (st != null) {
                 if (LibSel.on) Unit
                 else if (st.done && !s.single || (bookProgress ?: 0f) >= .985f) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(22.dp).clip(CircleShape).background(Color(0xFF2E7D5B)),
-                    contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Check, "Fertig", Modifier.size(16.dp), tint = Color.White) }
+                    contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Check, "Gelesen", Modifier.size(16.dp), tint = Color.White) }
                 else if (st.newCount > 0 && s.comic) Text("${st.newCount} neu", Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(50))
                     .background(MaterialTheme.colorScheme.primary).padding(horizontal = 7.dp, vertical = 2.dp),
                     color = MaterialTheme.colorScheme.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -593,9 +597,9 @@ private fun SeriesCard(s: Library.Series, st: Library.Stats?, width: Dp?, onOpen
         Text(s.title, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
         val sub = when {
             st == null -> ""
-            s.single -> bookProgress?.let { if (it >= .985f) "Fertig" else "${(it * 100).toInt()} %" } ?: s.author.ifBlank { s.items.first().file.extension.uppercase() }
+            s.single -> bookProgress?.let { if (it >= .985f) "Gelesen" else "${(it * 100).toInt()} %" } ?: s.author.ifBlank { s.items.first().file.extension.uppercase() }
             showNext && st.next != null && !st.done -> st.next.name.substringBefore(" · ").replace("Kapitel", "Kap.")
-            st.done -> "Fertig"
+            st.done -> "Gelesen"
             st.started -> "${st.read} von ${st.total} gelesen"
             else -> if (s.comic) "${st.total} Kapitel" else "${anz(st.total, "Band")}"
         }
@@ -816,7 +820,7 @@ private fun EditSheet(s: Library.Series, all: List<Library.Series>, onDismiss: (
     val changed = s.key in u.rename || s.key in u.cover || u.merge.containsValue(s.key) || s.items.any { it.file.absolutePath in u.assign }
     val fav = s.key in u.fav
     val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp)) {
                 SeriesCover(s, Modifier.width(44.dp).aspectRatio(2f / 3f).clip(rs(6)))

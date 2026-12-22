@@ -33,7 +33,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -148,7 +147,7 @@ fun DjvuReader(file: File, o: Open, onClose: () -> Unit) {
     }
     if (marksSheet) MarksSheet(marks, { "Seite ${it.pos + 1}" }, onPick = { m -> marksSheet = false; web?.evaluateJavascript("maGo(${m.pos})", null) },
         onDelete = { Reading.removeMark(file, "djvu", it) }) { marksSheet = false }
-    if (searchSheet) ModalBottomSheet(onDismissRequest = { searchSheet = false }) {
+    if (searchSheet) com.multiapp.ui.AppSheet(onDismissRequest = { searchSheet = false }) {
         var q by remember { mutableStateOf("") }
         Column(Modifier.padding(horizontal = 20.dp)) {
             // the app's one search field (picked 7A)

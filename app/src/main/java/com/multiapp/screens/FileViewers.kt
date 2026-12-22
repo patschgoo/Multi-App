@@ -72,7 +72,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -420,7 +419,7 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
                             m = false
                             val t = value.text.trim()
                             runCatching { if (t.startsWith("[")) org.json.JSONArray(t).toString(2) else org.json.JSONObject(t).toString(2) }
-                                .onSuccess { value = TextFieldValue(it.replace("\\/", "/")) }.onFailure { toast(ctx, "Kein gültiges JSON: ${it.message ?: ""}") }
+                                .onSuccess { value = TextFieldValue(it.replace("\\/", "/")) }.onFailure { toast(ctx, "Kein gültiges JSON") }
                         })
                         if (com.multiapp.data.Voice.readAloud) {
                             val reading = com.multiapp.data.Speaker.active && com.multiapp.data.Speaker.source == "file:${file.path}"
@@ -570,7 +569,7 @@ fun PropertiesSheet(f: File, onDismiss: () -> Unit) {
     fun copy(label: String, s: String) {
         com.multiapp.ui.copyText(ctx, s, label, msg = "$label kopiert")
     }
-    ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(f.name, style = MaterialTheme.typography.titleLarge)
             @Composable fun kv(k: String, v: String, onCopy: (() -> Unit)? = null) {

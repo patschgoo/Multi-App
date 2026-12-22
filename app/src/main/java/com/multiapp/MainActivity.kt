@@ -244,7 +244,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     // „In den Papierkorb gelegt · Rückgängig“, the same in every area
                     if (!lockShown) com.multiapp.ui.UndoHost()
                     com.multiapp.screens.ByUseAsk.Host()
-                    if (!lockShown) com.multiapp.screens.MovedAsk()
+                    if (!lockShown) { com.multiapp.screens.MovedAsk(); com.multiapp.ui.DeleteAskHost() }
                     // Kürzen and Als GIF, over every screen
                     if (!lockShown) com.multiapp.screens.VideoStudioHost()
                     // own QR scanner (camera inside Multi-App), over every screen

@@ -62,7 +62,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -487,7 +486,7 @@ private fun TextTab(page: ScanPage, s: Shown?, name: String, onText: (String) ->
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EnhanceSheet(e: Enhance, onDismiss: () -> Unit, onChange: (Enhance) -> Unit, onAll: (Enhance) -> Unit) {
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    com.multiapp.ui.AppSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
             Text("Verbessern", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 6.dp))
             PrefSwitch("Magisch säubern", "Papier weiß, Schrift dunkler und schärfer", e.magic) { onChange(e.copy(magic = it)) }
@@ -558,7 +557,7 @@ private fun ExportSheet(pages: List<ScanPage>, paper: PaperSize, name: String, e
         }
     }
 
-    ModalBottomSheet({ if (busy == null) onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    com.multiapp.ui.AppSheet({ if (busy == null) onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
             Text("Speichern und teilen", style = MaterialTheme.typography.titleLarge)
             auto?.let { a -> Text("Schon automatisch gespeichert: ${a.where}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }

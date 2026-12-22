@@ -921,7 +921,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         size = com.multiapp.ui.EmptySize.SEARCH,
                         onSearchAll = com.multiapp.ui.searchAllFor(find))
                     if (deep != null && (deep.running || deep.capped)) Text(
-                        if (deep.capped) "Erste ${files.size} Treffer · Suche genauer eingrenzen" else "Sucht weiter … ${deep.folders} Ordner",
+                        if (deep.capped) "Die ersten ${files.size} Treffer · Suche genauer eingrenzen" else "Sucht weiter … ${deep.folders} Ordner",
                         Modifier.padding(horizontal = 20.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
                     val drag = com.multiapp.ui.rememberDragSel(files, selected) { selected = it }

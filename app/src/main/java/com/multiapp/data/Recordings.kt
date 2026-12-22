@@ -272,7 +272,12 @@ class RecorderService : Service() {
             if (!Recordings.active) return
             runCatching { ctx.getSystemService(NotificationManager::class.java).notify(ID, note(ctx.applicationContext)) }
         }
-        fun end(ctx: Context) { runCatching { ctx.applicationContext.stopService(Intent(ctx.applicationContext, RecorderService::class.java)) } }
+        /** As a command after the start command, not stopService: stopped before it showed its notification, Android would end the whole app. */
+        fun end(ctx: Context) {
+            val app = ctx.applicationContext
+            val i = Intent(app, RecorderService::class.java)
+            runCatching { app.startService(i.setAction("end")) }.onFailure { runCatching { app.stopService(i) } }
+        }
 
         private fun pi(ctx: Context, action: String, code: Int) = PendingIntent.getService(ctx, code, Intent(ctx, RecorderService::class.java).setAction(action),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -299,6 +304,10 @@ class RecorderService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CH, "Aufnahmen", NotificationManager.IMPORTANCE_LOW))
+        if (intent?.action == "end") {
+            if (!Recordings.active) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+            return START_NOT_STICKY
+        }
         val n = note(this)
         if (Build.VERSION.SDK_INT >= 30) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(ID, n)
         when (intent?.action) {

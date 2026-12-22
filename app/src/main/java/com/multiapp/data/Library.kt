@@ -143,7 +143,7 @@ object Library {
         if (scanning) return
         scanning = true
         try {
-            val files = CatQuery.files(ctx, Cat.EBOOKS, limit = 5000)
+            val files = CatQuery.files(ctx, Cat.EBOOKS, limit = Int.MAX_VALUE)
             val todo = files.filter { f -> metas[f.absolutePath].let { it == null || it.size != f.length() || it.mtime != f.lastModified() } }
             scanTotal = todo.size; scanDone = 0
             todo.forEachIndexed { i, f ->

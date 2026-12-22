@@ -127,7 +127,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.Scaffold
@@ -637,11 +636,8 @@ fun TasksScreen(nav: Nav) {
             (if (gone.size == 1) "„${gone[0].name}“ und alle abgehakten Tage werden" else "Sie und alle abgehakten Tage werden") +
                 " gelöscht. Für Gewohnheiten gibt es keinen Papierkorb.", onDismiss = { habitAsk = null }) {
             habitAsk = null
-            gone.forEach { com.multiapp.data.Habits.delete(ctx, it.id) }
             HabitSel.picked = emptySet()
-            com.multiapp.ui.Undo.show(if (gone.size == 1) "Gewohnheit gelöscht" else "${anz(gone.size, "Gewohnheit")} gelöscht") {
-                gone.forEach { com.multiapp.data.Habits.upsert(ctx, it) }
-            }
+            deleteHabits(ctx, gone)
         }
     }
     // deleting a list asks first (p6 2A); its tasks go to „Zuletzt gelöscht“, „Rückgängig“ brings everything back
@@ -890,7 +886,7 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
             androidx.compose.ui.text.input.TransformedText(b.toAnnotatedString(), androidx.compose.ui.text.input.OffsetMapping.Identity)
         }
     }
-    ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = { add(); onDone() }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = { add(); onDone() }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp).imePadding()) {
             OutlinedTextField(
                 title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Neue Aufgabe in „${(if (use) parsed.list else null) ?: baseList}“") }, singleLine = true,
@@ -944,7 +940,7 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
 private fun SuggestSheet(onDone: () -> Unit) {
     val (y, o, soon) = Reminders.suggestions()
     val today = LocalDate.now().toEpochDay()
-    ModalBottomSheet(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f), onDismissRequest = onDone) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDone) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Lightbulb, null, tint = MaterialTheme.colorScheme.tertiary)

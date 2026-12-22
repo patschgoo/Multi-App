@@ -68,7 +68,7 @@ class WidgetSetupActivity : ComponentActivity() {
         if (c == null) { finish(); return }
         setContent {
             Themed {
-                when (cls) {
+                if (c in com.multiapp.data.AppTiles.mods) TileSetup(c) else when (cls) {
                     TasksWidget::class.java.name, TaskListWidget::class.java.name -> TaskSetup(c, cls == TaskListWidget::class.java.name)
                     NoteWidget::class.java.name -> NoteSetup(c)
                     else -> LookOnly(c)
@@ -153,6 +153,42 @@ class WidgetSetupActivity : ComponentActivity() {
                 TextButton(onClick = {
                     WCfg.put(ctx, id, "list", sel); WCfg.put(ctx, id, "done", showDone); WCfg.put(ctx, id, "due", showDue)
                     saveLook(look.value)
+                    done()
+                }) { Text("Fertig") }
+            },
+            dismissButton = { TextButton(onClick = { finish() }) { Text("Abbrechen") } },
+        )
+    }
+
+    /** A 1 × 1 app widget: what a tap does and its look (picked 1 A+B+D, 3 A+B). */
+    @Composable
+    private fun TileSetup(c: Class<*>) {
+        val ctx = this
+        val m = com.multiapp.data.AppTiles.mods.getValue(c)
+        var tap by remember { mutableStateOf(WCfg.str(ctx, id, "tl.tap")) }
+        var look by remember { mutableStateOf(WCfg.int(ctx, id, "tl.look", -1)) }
+        val taps = com.multiapp.data.AppTiles.taps(m)
+        AlertDialog(
+            onDismissRequest = { finish() },
+            title = { Text(m.title) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    com.multiapp.screens.TilePreview(listOf(c), look.takeIf { it >= 0 } ?: Store.look.wTile)
+                    if (taps.isNotEmpty()) {
+                        Text("Beim Antippen", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+                        Choice("${m.title} öffnen", taps.none { it.key == tap }) { tap = null }
+                        taps.forEach { t -> Choice(t.label, tap == t.key) { tap = t.key } }
+                    }
+                    Text("Aussehen", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+                    Choice("Wie Einstellungen › Widgets", look < 0) { look = -1 }
+                    TILE_LOOKS.forEach { (k, n) -> Choice(n, look == k) { look = k } }
+                    Text("Hell oder dunkel gilt für alle: Einstellungen › Widgets.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    WCfg.put(ctx, id, "tl.tap", tap); WCfg.put(ctx, id, "tl.look", look.takeIf { it >= 0 })
                     done()
                 }) { Text("Fertig") }
             },

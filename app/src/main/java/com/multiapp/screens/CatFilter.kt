@@ -21,7 +21,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,7 +66,7 @@ fun FilterBar(sections: List<FilterSection>, modifier: Modifier = Modifier, tail
 @Composable
 fun FilterSheet(sections: List<FilterSection>, onDismiss: () -> Unit) {
     val active = sections.filter { it.active }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Filter", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

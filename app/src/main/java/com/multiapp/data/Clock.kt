@@ -391,6 +391,16 @@ object Clock {
         else -> a.days.sorted().joinToString(", ") { DOW[it - 1] }
     }
 
+    /** The time an alarm shows in the list and, for a shift plan, the shift's name: what really rings next (second check 24). */
+    fun shown(a: Alarm, now: LocalDateTime = LocalDateTime.now()): Pair<String, String?> {
+        if (a.repeat != AlarmRepeat.SHIFTS) return a.time to null
+        val at = next(a.copy(on = true, snoozeUntil = null), now) ?: return a.time to null
+        val s = AlarmRepeat.shiftOn(a.from?.let { LocalDate.ofEpochDay(it) }, a.shifts, at.toLocalDate())
+        val d = at.toLocalDate()
+        val day = when (d) { now.toLocalDate() -> "heute"; now.toLocalDate().plusDays(1) -> "morgen"; else -> DOW[d.dayOfWeek.value - 1] }
+        return "%02d:%02d".format(at.hour, at.minute) to (s?.label?.takeIf { it.isNotBlank() } ?: "Schicht") + ", " + day
+    }
+
     /** „in 7 Std. 20 Min.“ */
     fun inText(ms: Long): String {
         val m = (ms + 59_999) / 60_000
@@ -434,7 +444,8 @@ object Clock {
         val out = mutableListOf<Alarm>()
         for (i in 0 until arr.length()) {
             val a = arr.optJSONObject(i)?.let(Alarm::fromJson) ?: continue
-            val dup = (existing + out).any { it.hour == a.hour && it.minute == a.minute && it.days == a.days && it.date == a.date && it.label == a.label }
+            val dup = (existing + out).any { it.hour == a.hour && it.minute == a.minute && it.days == a.days && it.date == a.date && it.label == a.label &&
+                it.repeat == a.repeat && it.every == a.every && it.from == a.from && it.shifts == a.shifts }
             if (!dup) out += a.copy(id = newId(), skip = null, snoozeUntil = null)
         }
         return out

@@ -51,7 +51,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -387,7 +386,7 @@ private fun PdfSearchSheet(file: File, onPick: (Int) -> Unit, onDismiss: () -> U
         }
         done = 1f
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
             // the app's one search field (picked 7A); the search runs on „Suchen“ on the keyboard
             com.multiapp.ui.SearchBox(q, { q = it }, "In der PDF suchen", onSearch = { run = q.trim() },
@@ -452,7 +451,7 @@ private fun PdfPassword(file: File, modifier: Modifier, onOpen: (File) -> Unit, 
 private fun PdfOutlineSheet(file: File, current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val items by produceState<Result<List<PdfOutline>>?>(null, file) { value = withContext(Dispatchers.IO) { runCatching { pdfOutline(ctx, file) } } }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Text("Inhalt", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
         val r = items
         when {

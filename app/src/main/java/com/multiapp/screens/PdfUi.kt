@@ -500,7 +500,7 @@ private fun PdfForm(nav: Nav, given: File?, onBack: () -> Unit, done: (List<Tool
     }
     Scaffold(topBar = { ToolBar("Formular ausfüllen", nav, onBack) }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { FileHeader(file, fields?.let { "${it.size} Felder" } ?: "", change) }
+            item { FileHeader(file, fields?.let { if (it.size == 1) "1 Feld" else "${it.size} Felder" } ?: "", change) }
             val fl = fields
             if (fl == null) item { BusyRow("Felder werden gelesen …") }
             else if (fl.isEmpty()) item {
@@ -550,7 +550,7 @@ private fun PdfForm(nav: Nav, given: File?, onBack: () -> Unit, done: (List<Tool
                             val v = values.toMap(); val fl2 = flatten
                             var failed = 0
                             runCatching { savePdf(ctx, outName(f, "ausgefüllt")) { failed = PdfOps.fill(ctx, f, v, fl2, it) } }
-                                .onSuccess { if (failed > 0) toast(ctx, "$failed Felder konnten nicht gesetzt werden"); done(listOf(it)) }
+                                .onSuccess { if (failed > 0) toast(ctx, if (failed == 1) "1 Feld konnte nicht gesetzt werden" else "$failed Felder konnten nicht gesetzt werden"); done(listOf(it)) }
                                 .onFailure { toast(ctx, "Fehler: " + ErrorText.of(it)) }
                             busy = false
                         }

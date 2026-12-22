@@ -182,7 +182,7 @@ private val groups: List<SetGroup> = listOf(
     SetGroup("widgets", "Widgets und Schnelleinstellungen", Icons.Rounded.Widgets, Color(0xFF8A7A3E), "widgets",
         SettingsTerms.of("widgets"),
         summary = { "Aussehen der Widgets · 5 Schnell-Kacheln" },
-        content = { Section("Widgets") { WidgetLookSection() }; Section("Schnelleinstellungen") { QuickTilesSection() } }),
+        content = { Section("App-Widgets (1 × 1)") { AppTilesSection() }; Section("Widgets") { WidgetLookSection() }; Section("Schnelleinstellungen") { QuickTilesSection() } }),
     SetGroup("lock", "Sperre und Berechtigungen", Icons.Rounded.Lock, Color(0xFFA04A4A), "einstellungen",
         SettingsTerms.of("lock"),
         summary = { "Sperre: ${AppLock.scope.label}" },

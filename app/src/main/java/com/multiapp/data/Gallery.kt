@@ -153,8 +153,8 @@ object Gallery {
     fun albums(items: List<Media>, sort: Int = 0): List<Album> {
         val list = items.groupBy { it.bucketId }.map { (id, l) -> Album(id, l.first().bucket, l.first().folder, l.first().relPath, l) }
         return when (sort) {
-            1 -> list.sortedBy { it.name.lowercase() }
-            2 -> list.sortedByDescending { it.name.lowercase() }
+            1 -> ByName.sort(list) { it.name }
+            2 -> ByName.sort(list) { it.name }.reversed()
             3 -> list.sortedByDescending { it.size }
             4 -> list.sortedByDescending { it.count }
             else -> list.sortedWith(compareBy<Album>({ !isCamera(it) }, { -it.latest }))

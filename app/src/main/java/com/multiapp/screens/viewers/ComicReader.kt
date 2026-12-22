@@ -50,7 +50,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -297,7 +296,7 @@ private fun ComicChapter(file: File, o: Open, onClose: () -> Unit, onNext: (File
         }
     }
 
-    if (modeSheet) ModalBottomSheet(onDismissRequest = { modeSheet = false }) {
+    if (modeSheet) com.multiapp.ui.AppSheet(onDismissRequest = { modeSheet = false }) {
         var series by remember { mutableStateOf(true) }
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Lesemodus", style = MaterialTheme.typography.titleLarge)
@@ -370,7 +369,7 @@ private fun EndCard(file: File, next: Library.Item?, onNext: () -> Unit, onClose
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MarksSheet(marks: List<ReadMark>, label: (ReadMark) -> String, onPick: (ReadMark) -> Unit, onDelete: (ReadMark) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text("Lesezeichen", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
             if (marks.isEmpty()) Text("Noch keine. Tippe oben auf das Lesezeichen-Symbol, um die aktuelle Stelle zu merken.", color = MaterialTheme.colorScheme.onSurfaceVariant)

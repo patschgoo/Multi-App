@@ -188,9 +188,8 @@ private fun TilePartsSection() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PartStyleSheet(part: TilePart, onDismiss: () -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         val key = TileStyle.partKey(part)
         val main = TileStyle.current
         // own styles and presets with the same look (on today's layouts) are put together, in the order of the cards

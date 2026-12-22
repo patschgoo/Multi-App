@@ -47,7 +47,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -528,7 +527,7 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
                 onNote = { hlNote = h; hlCard = null },
                 onCopy = { com.multiapp.ui.copyText(ctx, h.text, "Zitat"); hlCard = null },
                 onLookUp = { lookUp(ctx, h.text); hlCard = null },
-                onDelete = { Reading.removeHighlight(file, h.id); hlCard = null; toast(ctx, "Markierung entfernt") },
+                onDelete = { Reading.removeHighlight(file, h.id); hlCard = null; com.multiapp.ui.Undo.show("Markierung entfernt") { Reading.putHighlight(file, h, book.title) } },
                 onClose = { hlCard = null },
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).then(if (!chrome) Modifier.navigationBarsPadding() else Modifier))
         }
@@ -558,7 +557,7 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
         }
     }
 
-    if (toc) ModalBottomSheet(onDismissRequest = { toc = false }) {
+    if (toc) com.multiapp.ui.AppSheet(onDismissRequest = { toc = false }) {
         Text("Inhalt", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
         if (book.author.isNotBlank()) Text(book.author, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
         LazyColumn(Modifier.padding(bottom = 24.dp)) {
@@ -570,7 +569,7 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
             }
         }
     }
-    if (looks) ModalBottomSheet(onDismissRequest = { looks = false }) {
+    if (looks) com.multiapp.ui.AppSheet(onDismissRequest = { looks = false }) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Schrift und Farben", style = MaterialTheme.typography.titleLarge)
             Text("Schriftgröße ${prefs.fontSize} %")
@@ -608,7 +607,7 @@ fun BookReader(file: File, o: Open, onClose: () -> Unit) {
             if (h.chapter == chapter) web?.evaluateJavascript(jump, null) else load(h.chapter, Js(jump))
         },
         onEdit = { h -> hlSheet = false; hlNote = h },
-        onDelete = { h -> Reading.removeHighlight(file, h.id) },
+        onDelete = { h -> Reading.removeHighlight(file, h.id); com.multiapp.ui.Undo.show("Markierung entfernt") { Reading.putHighlight(file, h, book.title) } },
         onExport = { hlSheet = false; exportHighlights(ctx, book, shownTitle, highlights) },
     ) { hlSheet = false }
     hlNote?.let { h ->

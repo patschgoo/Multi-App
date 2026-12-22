@@ -290,8 +290,14 @@ fun HabitDialog(start: Habit, onDone: () -> Unit) {
     )
     if (pickTime) TimePick(remind?.let { LocalTime.of(it / 60, it % 60) } ?: LocalTime.of(20, 0), { pickTime = false }) { t -> remind = t.hour * 60 + t.minute }
     if (confirmDelete) ConfirmDialog("Gewohnheit löschen?", "„${start.name}“ und alle abgehakten Tage werden gelöscht.", onDismiss = { confirmDelete = false }) {
-        Habits.delete(ctx, start.id); onDone()
+        deleteHabits(ctx, listOf(Store.habits.firstOrNull { it.id == start.id } ?: start)); onDone()
     }
+}
+
+/** Deletes habits with all ticked days; „Rückgängig“ brings them back. */
+internal fun deleteHabits(ctx: android.content.Context, gone: List<Habit>) {
+    gone.forEach { Habits.delete(ctx, it.id) }
+    com.multiapp.ui.Undo.show(if (gone.size == 1) "Gewohnheit gelöscht" else "${com.multiapp.ui.anz(gone.size, "Gewohnheit")} gelöscht") { gone.forEach { Habits.upsert(ctx, it) } }
 }
 
 /** Dark text/ticks on light habit colours, white on dark ones. */
@@ -321,7 +327,7 @@ internal fun HabitDaySheet(h0: Habit, day: LocalDate, onClose: () -> Unit) {
         if (n != h) { if (!h.doneOn(day) && n.doneOn(day)) com.multiapp.data.Feel.tick(ctx); Habits.upsert(ctx, n) }
         onClose()
     }
-    ModalBottomSheet(onDismissRequest = { save() }, containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)) {
+    com.multiapp.ui.AppSheet(onDismissRequest = { save() }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("${h.name} · ${day.format(java.time.format.DateTimeFormatter.ofPattern("EE d. MMM", java.util.Locale.GERMANY))}",
                 style = MaterialTheme.typography.titleMedium)

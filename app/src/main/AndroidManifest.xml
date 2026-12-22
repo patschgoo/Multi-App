@@ -3370,6 +3370,92 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quicktask_info" />
         </receiver>
+        <!-- APP-TILES-BEGIN (tools/gen_app_tiles.py) -->
+        <receiver android:name=".data.TasksAppTile" android:exported="true" android:label="Aufgaben öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tasks_info" />
+        </receiver>
+        <receiver android:name=".data.NotesAppTile" android:exported="true" android:label="Notizen öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_notes_info" />
+        </receiver>
+        <receiver android:name=".data.CalendarAppTile" android:exported="true" android:label="Kalender öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_calendar_info" />
+        </receiver>
+        <receiver android:name=".data.ClockAppTile" android:exported="true" android:label="Uhr öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_clock_info" />
+        </receiver>
+        <receiver android:name=".data.CalcAppTile" android:exported="true" android:label="Rechner öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_calc_info" />
+        </receiver>
+        <receiver android:name=".data.FilesAppTile" android:exported="true" android:label="Dateien öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_files_info" />
+        </receiver>
+        <receiver android:name=".data.SafeAppTile" android:exported="true" android:label="Tresor öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_safe_info" />
+        </receiver>
+        <receiver android:name=".data.GalleryAppTile" android:exported="true" android:label="Galerie öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_gallery_info" />
+        </receiver>
+        <receiver android:name=".data.LibraryAppTile" android:exported="true" android:label="Bibliothek öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_library_info" />
+        </receiver>
+        <receiver android:name=".data.MusicAppTile" android:exported="true" android:label="Musik öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_music_info" />
+        </receiver>
+        <receiver android:name=".data.ArchiveAppTile" android:exported="true" android:label="Archive öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_archive_info" />
+        </receiver>
+        <receiver android:name=".data.ToolsAppTile" android:exported="true" android:label="Werkzeuge öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tools_info" />
+        </receiver>
+        <receiver android:name=".data.AppsAppTile" android:exported="true" android:label="Apps sichern öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_apps_info" />
+        </receiver>
+        <receiver android:name=".data.SettingsAppTile" android:exported="true" android:label="Einstellungen öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_settings_info" />
+        </receiver>
+        <!-- APP-TILES-END -->
         <receiver android:name=".data.AgendaWidget" android:exported="true" android:label="Termine">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

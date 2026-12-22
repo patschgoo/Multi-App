@@ -48,7 +48,7 @@ object Cities {
             val (n, z) = e.split('|').map { it.trim() }
             val zone = when { z in zones -> z; z == "Europe/Kyiv" && "Europe/Kiev" in zones -> "Europe/Kiev"; z == "America/Nuuk" && "America/Godthab" in zones -> "America/Godthab"; else -> null }
             zone?.let { Place(n, it) }
-        }.sortedBy { it.name.lowercase() }
+        }.let { l -> ByName.sort(l) { it.name } }
     }
 
     /** Every time zone of the phone as a place ("America/Argentina/Cordoba" → "Cordoba"). */
@@ -56,7 +56,7 @@ object Cities {
         ZoneId.getAvailableZoneIds().filter { it.contains('/') && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }
             .map { Place(it.substringAfterLast('/').replace('_', ' '), it) }
             .filter { p -> known.none { it.zone == p.zone && it.name.equals(p.name, true) } }
-            .sortedBy { it.name.lowercase() }
+            .let { l -> ByName.sort(l) { it.name } }
     }
 
     fun search(q: String): List<Place> {

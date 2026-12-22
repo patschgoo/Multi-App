@@ -197,7 +197,7 @@ fun ForeignImportDialog(onDismiss: () -> Unit, onDone: () -> Unit = {}) {
         scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { com.multiapp.data.ForeignImport.read(ctx, u, pw) } }
             busy = false
-            r.onSuccess { haul = it }.onFailure { error = it.message ?: "Die Datei ließ sich nicht lesen." }
+            r.onSuccess { haul = it }.onFailure { error = com.multiapp.data.ErrorText.of(it).takeIf { t -> t != com.multiapp.data.ErrorText.UNKNOWN } ?: "Die Datei ließ sich nicht lesen." }
         }
     }
     val pick = rememberFilePicker("Export-Datei wählen", multiple = false) { l ->

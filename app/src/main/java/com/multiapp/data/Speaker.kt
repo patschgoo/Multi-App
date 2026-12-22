@@ -291,13 +291,12 @@ object Speaker {
     fun stop(keepService: Boolean = false) {
         currentId = null
         onEnd = null
-        val had = active
         pieces = emptyList(); index = 0; playing = false; source = null; resumeOnGain = false
         if (sayId == null) runCatching { tts?.stop() }
         setNoisy(false)
         if (sayId == null) abandonFocus()
         session?.let { runCatching { it.isActive = false; it.release() } }; session = null
-        if (had && serviceOn && !keepService && ::app.isInitialized) runCatching { app.stopService(Intent(app, ReadService::class.java)) }
+        if (serviceOn && !keepService && ::app.isInitialized) runCatching { app.stopService(Intent(app, ReadService::class.java)) }
         if (!keepService) serviceOn = false
     }
 

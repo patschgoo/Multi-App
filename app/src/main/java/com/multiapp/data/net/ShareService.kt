@@ -123,7 +123,11 @@ class ShareService : Service() {
 
         fun set(ctx: Context, ftpWanted: Boolean, webWanted: Boolean) {
             val i = Intent(ctx, ShareService::class.java).putExtra("ftp", ftpWanted).putExtra("web", webWanted)
-            if (!ftpWanted && !webWanted) { ctx.stopService(i); return }
+            if (!ftpWanted && !webWanted) {
+                // as a command after a start that may still be under way (see RecorderService.end)
+                runCatching { ctx.startService(Intent(ctx, ShareService::class.java).setAction("stop")) }.onFailure { ctx.stopService(i) }
+                return
+            }
             ctx.startForegroundService(i)
         }
 

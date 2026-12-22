@@ -245,9 +245,9 @@ fun OpenError(f: File, message: String, o: Open?, modifier: Modifier = Modifier)
 /** Readable text for an exception. */
 fun errText(e: Throwable): String = when (e) {
     is OutOfMemoryError -> "Die Datei ist zu groß zum Anzeigen."
-    is IllegalStateException -> e.message ?: "Die Datei kann nicht gelesen werden."
+    is IllegalStateException -> com.multiapp.data.ErrorText.of(e).takeIf { it != com.multiapp.data.ErrorText.UNKNOWN } ?: "Die Datei kann nicht gelesen werden."
     is SecurityException -> "Die Datei ist geschützt (Passwort oder Rechte)."
-    else -> "Die Datei kann nicht gelesen werden" + (e.message?.let { ": $it" } ?: ".")
+    else -> "Die Datei kann nicht gelesen werden" + (com.multiapp.data.ErrorText.of(e).takeIf { it != com.multiapp.data.ErrorText.UNKNOWN }?.let { ": $it" } ?: ".")
 }
 
 /** Loads something off the main thread; [Result] keeps the error for [OpenError]. */

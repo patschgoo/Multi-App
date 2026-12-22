@@ -98,7 +98,7 @@ fun DrawPad(
     }
 
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
-        Surface(Modifier.fillMaxSize(), color = if (photo != null) Color.Black else MaterialTheme.colorScheme.surface) {
+        Surface(Modifier.fillMaxSize(), color = if (photo != null) Color.Black else com.multiapp.ui.overPage(MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 // top: close, title, undo, redo, done
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {

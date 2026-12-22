@@ -116,7 +116,7 @@ object VideoBg {
 /** The notification while a video's sound plays on in the background („Nur Ton weiterspielen“). */
 class VideoAudioService : Service() {
     companion object {
-        const val ID = 0x3A5
+        const val ID = 0x3A7
         const val CH = "video_audio"
         private var session: MediaSessionCompat? = null
 
@@ -151,7 +151,7 @@ class VideoAudioService : Service() {
                     .setActions(PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP)
                     .setState(if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED, pos, if (playing) 1f else 0f).build())
             }
-            val show = VideoBg.back?.let { PendingIntent.getActivity(ctx, 0x3A6, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+            val show = VideoBg.back?.let { PendingIntent.getActivity(ctx, 0x3A8, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
             fun t(ms: Long) = (ms / 1000).let { if (it >= 3600) "%d:%02d:%02d".format(it / 3600, (it / 60) % 60, it % 60) else "%d:%02d".format(it / 60, it % 60) }
             return NotificationCompat.Builder(ctx, CH)
                 .look(NotifLook.Kind.MUSIC)

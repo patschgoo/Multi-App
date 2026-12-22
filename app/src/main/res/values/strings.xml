@@ -19,4 +19,18 @@
     <string name="widget_launch">Schnellstart: bis zu 8 Bereiche oder Aktionen</string>
     <string name="widget_notelist">Notizliste: neueste Notizen, antippen öffnet sie</string>
     <string name="widget_bookmarks">Lesezeichen: Ordner mit einem Tipp öffnen</string>
+    <string name="widget_app_tasks">Aufgaben mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_notes">Notizen mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_calendar">Kalender mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_clock">Uhr mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_calc">Rechner mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_files">Dateien mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_safe">Tresor mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_gallery">Galerie mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_library">Bibliothek mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_music">Musik mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_archive">Archive mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tools">Werkzeuge mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_apps">Apps sichern mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_settings">Einstellungen mit einem Tipp öffnen (1×1)</string>
 </resources>

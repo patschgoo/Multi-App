@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -75,12 +77,13 @@ fun AddFabMenu(label: String, kinds: List<AddKind>, open: Boolean, onOpen: (Bool
         val none = remember { MutableInteractionSource() }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).clickable(none, null) { onOpen(false) }) {
             Column(
-                Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+                Modifier.align(Alignment.BottomEnd).systemBarsPadding().padding(16.dp),
                 horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 val shown = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
-                AnimatedVisibility(visibleState = shown, enter = fadeIn() + slideInVertically { it / 4 }, exit = fadeOut() + slideOutVertically { it / 4 }) {
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AnimatedVisibility(visibleState = shown, modifier = Modifier.weight(1f, fill = false), enter = fadeIn() + slideInVertically { it / 4 }, exit = fadeOut() + slideOutVertically { it / 4 }) {
+                    // landscape or split screen: more kinds than fit, they scroll (starting at the button)
+                    Column(Modifier.verticalScroll(rememberScrollState(Int.MAX_VALUE)), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         kinds.forEach { k ->
                             Surface(
                                 onClick = { onOpen(false); k.onClick() },

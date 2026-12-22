@@ -13,7 +13,7 @@ object SettingsTerms {
             "Farbverlauf", "Ecken", "Schrift", "Textgröße", "Designs", "Design teilen", "App-Symbol", "Kachel-Stil", "Kacheln", "Ruhig", "Bunt",
             "Kompakt", "Klassisch", "Luftig", "Akzent", "Live", "Leicht", "Raster", "Anordnung", "Farbverlauf auf der Startseite", "Fertige Symbole",
             "Form", "Hintergrund", "Farbe", "Listen-Stil", "Flach", "Karten", "Farbe der Benachrichtigungen", "Bereichsfarbe", "Symbol", "Abstände",
-            "Info-Zeile", "Inhalt der Start-Kacheln", "Seiten", "Farben in Einstellungen", "Einheitlich",
+            "Info-Zeile", "Inhalt der Start-Kacheln", "Seiten", "Farben in Einstellungen", "Einheitlich", "Milchglas",
         ),
         "start" to listOf(
             "Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown", "Plus-Menü", "Plus",
@@ -25,13 +25,13 @@ object SettingsTerms {
             "Zeiträume", "Erinnerung für Termine", "Wochenenden", "Termine im Monat", "Kalender abonnieren", "Abo", "Link", "webcal", "ics", "DAVx5",
             "CalDAV", "Nextcloud", "Bundesland / Region", "Welche Termine", "Termine im Monat als", "Wochenenden hervorheben",
             "Vergangene Tage abdunkeln", "Kalenderwochen anzeigen", "Stundenhöhe", "Jahresansicht", "Woche beginnt am", "Eigene Zeiträume",
-            "Zählt als Urlaub", "Erinnerung bei ganztägigen Terminen", "Dauer", "Kalender", "Gewohnheiten im Urlaub pausieren", "Tagesnotiz",
+            "Zählt als Urlaub", "Erinnerung bei ganztägigen Terminen", "Dauer", "Kalender", "Gewohnheiten im Urlaub pausieren", "Tagesnotiz", "Ganztägiges oben",
             "Fotos zu Terminen",
         ),
         "clock" to listOf(
             "Wecker", "Wecker-Ansicht", "Schlummern", "Verstummt", "Lautstärketasten", "Hinweis vor dem Wecker", "Timer", "Timer-Ton", "Timer vibrieren",
             "Timer-Vorlagen", "Vorlagen", "Eier", "Fokus", "Bist du wach?", "Wach-Aufgabe", "Rechenaufgabe", "Schütteln", "Analoge Uhr", "Sekunden",
-            "Heimatzeit", "Weltuhr", "Zeitzone",
+            "Heimatzeit", "Weltuhr", "Zeitzone", "Zwei Wochen", "Schicht",
         ),
         "tasks" to listOf(
             "Datum im Titel", "Plane deinen Tag", "Morgen-Benachrichtigung", "Erledigte Aufgaben löschen", "Wischen", "Papierkorb für Notizen",
@@ -48,7 +48,7 @@ object SettingsTerms {
             "Speicherort", "Eigene Betrachter verwenden", "Bild im Bild", "Video", "Nur Ton weiterspielen", "Tabs in Ordnern", "Passwort- und Schlüsseldateien normal zeigen", "Groß als Blöcke nach Art",
             "Cloud-Ordner in Dateien (online)", "Screenshots nach App filtern", "App-Symbol auf jeder Vorschau", "Geöffnete App merken",
             "Text in Screenshots lesen", "Alte Screenshots aufräumen", "Alt heißt älter als", "Automatisch auslösen", "Format", "Automatisch speichern",
-            "Ordner fürs automatische Speichern", "Format fürs automatische Speichern", "Bereiche", "Scannen und Netzwerk", "Speicher",
+            "Ordner fürs automatische Speichern", "Format fürs automatische Speichern", "Bereiche", "Scannen und Netzwerk", "Speicher", "Vor dem Löschen fragen",
         ),
         "gallery" to listOf(
             "Galerie", "Beim Öffnen zeigen", "Videos als Reihe", "Betrachter", "Fotostreifen", "Positionslinie", "Vor 1 Jahr", "Erinnerungen",
@@ -82,7 +82,7 @@ object SettingsTerms {
         "widgets" to listOf(
             "Widgets", "Deckkraft", "Kacheln im Schnellmenü", "Schnelleinstellungen", "Neue Notiz", "QR-Code", "Aufgabenliste", "Termine-Widget", "Monat",
             "Woche", "Gewohnheiten-Widget", "Musik-Widget", "Android Auto", "Auto", "Notiz anheften", "Statusleiste", "Stil", "Farben", "Textgröße",
-            "Ecken",
+            "Ecken", "App-Widgets", "1 × 1", "1x1", "Kleines Widget", "Aussehen", "Hell oder dunkel",
         ),
         "lock" to listOf(
             "Sperre", "Fingerabdruck", "Passwort", "Berechtigungen", "Kalender-Zugriff", "Kontakte", "Alle Dateien", "Benachrichtigungen", "Datenschutz",

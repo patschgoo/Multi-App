@@ -60,7 +60,7 @@ private suspend fun restoreStand(ctx: android.content.Context, f: File, label: S
     r.onSuccess { bad ->
         Reminders.rescheduleAll(ctx)
         toast(ctx, "Stand vom $label wiederhergestellt" + if (bad > 0) " ($bad beschädigte Einträge übersprungen)" else "")
-    }.onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${it.message}") }
+    }.onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
 }
 
 /** Einstellungen › Sicherung › Frühere Stände: the daily copies on the phone, to go back to one. */

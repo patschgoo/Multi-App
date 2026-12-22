@@ -138,8 +138,15 @@ fun SafeCodes(find: String?, sel: MutableList<Long>, onScan: () -> Unit) {
     val q = find?.trim().orEmpty()
     val list = shownCodes(find)
     val now = rememberTicker(1000L, list.isNotEmpty())
-    // features 19B: counter codes (HOTP) show their code only after a tap
-    var shown by remember { mutableStateOf(setOf<Long>()) }
+    // features 19B: counter codes (HOTP) show their code only after a tap; a fetched code counts as used at once,
+    // so it isn't offered again next time (the website would refuse it)
+    var fetched by remember { mutableStateOf(mapOf<Long, String>()) }
+    fun fetch(c: SafeSecrets.Code) {
+        val got = SafeSecrets.code(c) ?: return
+        SafeSecrets.nextCounter(ctx, c)
+        fetched = fetched + (c.id to got)
+        SafeSecrets.copySecret(ctx, got, "Code kopiert")
+    }
     MigrationImportDialog()
     if (list.isEmpty()) {
         com.multiapp.ui.EmptyState(Icons.Rounded.QrCodeScanner, Color(0xFF5E35B1), if (q.isEmpty()) "Noch keine Bestätigungscodes" else "Nichts gefunden",
@@ -150,14 +157,14 @@ fun SafeCodes(find: String?, sel: MutableList<Long>, onScan: () -> Unit) {
     LazyColumn(contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(list, key = { it.id }) { c ->
             val on = c.id in sel
-            val code = SafeSecrets.code(c, now)
+            val code = if (c.hotp) fetched[c.id] ?: SafeSecrets.code(c, now) else SafeSecrets.code(c, now)
             val left = SafeSecrets.secondsLeft(c, now)
-            val hidden = c.hotp && c.id !in shown
+            val hidden = c.hotp && c.id !in fetched
             Surface(shape = rs(16), color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth().clip(rs(16)).combinedClickable(
                     onClick = {
                         if (sel.isNotEmpty()) { if (on) sel.remove(c.id) else sel.add(c.id) }
-                        else if (hidden) { shown = shown + c.id; code?.let { SafeSecrets.copySecret(ctx, it, "Code kopiert") } }
+                        else if (hidden) fetch(c)
                         else code?.let { SafeSecrets.copySecret(ctx, it, "Code kopiert") }
                     },
                     onLongClick = { if (on) sel.remove(c.id) else sel.add(c.id) })) {
@@ -171,11 +178,7 @@ fun SafeCodes(find: String?, sel: MutableList<Long>, onScan: () -> Unit) {
                             fontFamily = FontFamily.Monospace, color = if (code == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                     }
                     if (sel.isNotEmpty()) com.multiapp.ui.SelCircle(on)
-                    else if (!hidden && code != null) TextButton(onClick = {
-                        // the shown code was used: count on and show the next one
-                        val v = SafeSecrets.nextCounter(ctx, c)
-                        SafeSecrets.code(v)?.let { SafeSecrets.copySecret(ctx, it, "Nächster Code kopiert") }
-                    }) { Text("Nächster Code") }
+                    else if (!hidden && code != null) TextButton(onClick = { fetch(c) }) { Text("Nächster Code") }
                 } else Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Letter(c.issuer.ifBlank { c.account })
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -248,8 +251,13 @@ fun LoginDialog(start: SafeSecrets.Login?, onDismiss: () -> Unit) {
     var note by remember { mutableStateOf(start?.note.orEmpty()) }
     var show by remember { mutableStateOf(false) }
     var gen by remember { mutableStateOf(false) }
+    // something typed (or a password generated): a tap beside the window or back asks first (second check 8)
+    val changed = site != start?.site.orEmpty() || user != start?.user.orEmpty() || pw != start?.pw.orEmpty() || url != start?.url.orEmpty() || note != start?.note.orEmpty()
+    var drop by remember { mutableStateOf(false) }
+    if (drop) ConfirmDialog("Eingaben verwerfen?", if (pw.isNotEmpty() && pw != start?.pw) "Auch das neue Passwort ist dann weg." else "Was du eingegeben hast, wird nicht gespeichert.",
+        "Verwerfen", { drop = false }) { onDismiss() }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (changed) drop = true else onDismiss() },
         title = { Text(if (start == null) "Neue Zugangsdaten" else "Zugangsdaten") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -261,7 +269,7 @@ fun LoginDialog(start: SafeSecrets.Login?, onDismiss: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     trailingIcon = {
                         Row {
-                            IconButton(onClick = { show = !show }) { Icon(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (show) "Verbergen" else "Zeigen") }
+                            IconButton(onClick = { show = !show }) { Icon(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (show) "Ausblenden" else "Zeigen") }
                             IconButton(onClick = { gen = true }) { Icon(Icons.Rounded.Password, "Passwort erzeugen") }
                         }
                     })

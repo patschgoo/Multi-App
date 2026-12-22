@@ -36,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -311,7 +310,7 @@ internal fun BookSearchSheet(book: Book, start: String, onPick: (BookHit, String
         }
         done = 1f
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
             Text("Im ganzen Buch suchen", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
             com.multiapp.ui.SearchBox(q, { q = it }, "Wort oder Satz", onSearch = { run = q.trim() },
@@ -339,7 +338,7 @@ internal fun BookSearchSheet(book: Book, start: String, onPick: (BookHit, String
 @Composable
 internal fun HighlightsSheet(book: Book, list: List<Highlight>, onPick: (Highlight) -> Unit, onEdit: (Highlight) -> Unit,
                              onDelete: (Highlight) -> Unit, onExport: () -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Markierungen", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             if (list.isNotEmpty()) TextButton(onClick = onExport) { Text("In Notiz exportieren") }

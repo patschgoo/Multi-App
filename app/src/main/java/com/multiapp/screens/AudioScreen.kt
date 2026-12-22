@@ -921,7 +921,7 @@ private fun CoverSheet(a: AudioLib.Album, onDismiss: () -> Unit) {
         val uri = l.firstOrNull()
         if (uri != null) AudioLib.copyCover(ctx, a.key, uri)?.let { AudioLib.setCover(ctx, a.key, it); onDismiss() } ?: toast(ctx, "Bild konnte nicht übernommen werden")
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AlbumArt(a, 56.dp, 8)
@@ -1117,7 +1117,7 @@ private fun chapterAt(l: List<com.multiapp.data.formats.Chapters.Chapter>, ms: L
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChapterSheet(chapters: List<com.multiapp.data.formats.Chapters.Chapter>, now: Int, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Text("Kapitel · ${chapters.size}", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.titleMedium)
         val state = androidx.compose.foundation.lazy.rememberLazyListState((now - 2).coerceAtLeast(0))
         LazyColumn(Modifier.heightIn(max = 520.dp), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -1156,7 +1156,7 @@ private fun MarkDialog(f: File, at: Long, chapters: List<com.multiapp.data.forma
 private fun MarksSheet(f: File, chapters: List<com.multiapp.data.formats.Chapters.Chapter>, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val marks = AudioLib.user.marks[f.absolutePath].orEmpty().sortedBy { it.pos }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Text("Meine Stellen", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.titleMedium)
         if (marks.isEmpty()) Text("Noch keine Lesezeichen. Tippe im Player auf „Lesezeichen“, um die Stelle mit einer Notiz zu merken.",
             Modifier.padding(horizontal = 20.dp, vertical = 12.dp).padding(bottom = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1187,7 +1187,7 @@ private fun SoundSheet(onDismiss: () -> Unit) {
     var levels by remember { mutableStateOf(info?.levels.orEmpty()) }
     var bass by remember { mutableFloatStateOf(u.bass.toFloat()) }
     var loud by remember { mutableFloatStateOf(u.loud.toFloat()) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text("Klang", style = MaterialTheme.typography.titleMedium)
             if (info == null || info.bands.isEmpty()) Text("Dieses Handy bietet keinen Equalizer an. Bass und „Lauter“ gehen trotzdem.",
@@ -1259,7 +1259,7 @@ private fun ChoiceDialog(title: String, options: List<String>, selected: Int, on
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QueueSheet(onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Text("Warteschlange · ${Music.queue.size} Titel", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.titleMedium)
         LazyColumn(Modifier.heightIn(max = 520.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
             itemsIndexed(Music.queue, key = { i, f -> "$i:${f.absolutePath}" }) { i, f ->
