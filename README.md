@@ -117,6 +117,7 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 - Global search across tasks, notes, events and file names, plus own sections for text inside documents, text in screenshots, music, the library and the help (3 hits each with "Alle zeigen"; the Tresor is never searched).
 - The search also does things: "Timer 10 min", "Wecker 6:30", "49,90 · 19 %", "dunkel an" or "Zahnarzt morgen 9 Uhr" show a button that does it right away.
 - Heute card extras: today's habits to tick ("2 von 3"), the next alarm within 24 hours with "Überspringen", birthdays of the next 7 days, a line when the last backup is older than 14 days, and "Dein Jahr" (a shareable year in review) from mid-December through January.
+- Weather line on the Heute card ("4° / −1° · ab 15 Uhr Schnee") and next to the days in the calendar, for a town you choose. Off until switched on.
 - A short tip above the Heute card every few days, each only once, with "Zeigen" and ✕ (Settings › Start page › Tipps).
 - QR and barcode scanner inside the app (camera, torch, from a picture, history; offline): open links, join Wi-Fi, save contacts and events, or keep any code as a note.
 - The + on the start page has no word next to it (every area shows "+ Notiz", "+ Termin" …): space is tight there and the + does two things, tap = new, hold = speak (with Settings › Sprache und Vorlesen › "Plus gedrückt halten"). The in-app help (Startseite › Plus-Knopf) says the same.
@@ -565,6 +566,7 @@ Everything works without internet. There is no account, no tracking and no ads. 
 | Holidays for countries without built-in rules | public holiday data (Nager.Date) |
 | Online covers for comics and books (by hand or automatic) | AniList, MangaDex, Open Library (only the title) |
 | Online lyrics for songs without an .lrc file | lrclib.net (title, artist, album, length; optionally only on Wi-Fi) |
+| Weather for one town, on the Heute card and in the calendar | open-meteo.com (only the town you chose, at most once an hour) |
 | Subscribed calendars (.ics links you add) | only the links you add, daily, weekly or by hand |
 | Backup jobs and network connections | only the targets you set up |
 

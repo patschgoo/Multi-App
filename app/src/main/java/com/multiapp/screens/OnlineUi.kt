@@ -14,6 +14,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -79,6 +81,23 @@ fun OnlineContent() {
     if (Store.prefs.lyricsWeb) Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Nur im WLAN", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Switch(Store.prefs.lyricsWifi, { setPrefs(Store.prefs.copy(lyricsWifi = it)) })
+    }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    // long-run 18
+    var town by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (town) TownDialog { town = false }
+    OnlineRow("Wetter", "Für einen Ort deiner Wahl, auf der Heute-Karte und im Kalender. Lädt höchstens einmal in der Stunde von open-meteo.com; gesendet wird nur der Ort, nie dein Standort.",
+        Store.prefs.weather, false) { v -> if (v && com.multiapp.data.Weather.town == null) town = true else { setPrefs(Store.prefs.copy(weather = v)); if (!v) com.multiapp.data.Weather.clear(ctx) } }
+    if (Store.prefs.weather) {
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Ort: ${com.multiapp.data.Weather.town?.name.orEmpty()}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.material3.TextButton(onClick = { town = true }) { Text("Ändern") }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Auch im Kalender (Tag und Liste)", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Switch(Store.prefs.weatherCal, { setPrefs(Store.prefs.copy(weatherCal = it)) })
+        }
+        Text("Wetterdaten: Open-Meteo.com (CC BY 4.0)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
     // calendar subscriptions go online too (re-check 10A): no switch, they are on as long as one exists

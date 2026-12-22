@@ -897,6 +897,10 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
     // picked 4A and 18A: a line when the last backup is old, and „Dein Jahr“ in December and January
     val nudge = HomeExtras.nudge(ctx).also { HomeExtras.lastBackup; HomeExtras.nudgeHidden; HomeExtras.nudgeDays }
     val reviewYear = HomeExtras.reviewYear(today)?.takeIf { it != HomeExtras.reviewHidden }
+    WeatherWatch()
+    val weatherToday = com.multiapp.data.Weather.day(today)
+    var weatherOpen by remember { mutableStateOf(false) }
+    if (weatherOpen) WeatherDays { weatherOpen = false }
     var review by remember { mutableStateOf<Int?>(null) }
     review?.let { YearReviewDialog(it) { review = null } }
     if (look.cardStyle == 1) {
@@ -916,6 +920,20 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
         return
     }
     val parts: Map<String, Pair<Boolean, () -> List<CardLine>>> = mapOf(
+        // „4° / −1° · ab 15 Uhr Schnee“ and the town (long-run 18A)
+        "we" to ((weatherToday != null) to {
+            listOfNotNull(weatherToday?.let { d ->
+                CardLine {
+                    val f = com.multiapp.data.Weather.now
+                    Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { weatherOpen = true }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(com.multiapp.data.Forecast.sky(d.code).emoji, Modifier.width(28.dp), fontSize = 18.sp)
+                        Text(com.multiapp.data.Forecast.span(d) + " · " + (f?.outlook(java.time.LocalDateTime.now(f.zone ?: java.time.ZoneId.systemDefault())) ?: ""), Modifier.weight(1f), color = onP,
+                            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        CardPill(com.multiapp.data.Weather.town?.name.orEmpty(), onP)
+                    }
+                }
+            })
+        }),
         "cd" to ((s.cardCountdown && countdown.isNotEmpty()) to {
             countdown.map { c ->
                 CardLine {
@@ -1213,12 +1231,14 @@ fun CustomizeContent(scroll: Boolean = true) {
         if (s.showCard) {
             val names = mapOf("cd" to "Countdown (Reisen, Urlaub, markierte Termine)", "ev" to "Termine", "tk" to "Aufgaben", "nt" to "Angeheftete Notiz",
                 "rd" to "Weiterlesen (Bücher, Comics, PDFs)", "hb" to "Gewohnheiten (zum Abhaken)", "al" to "Nächster Wecker (in 24 Stunden)",
-                "bd" to "Geburtstage (nächste 7 Tage)", "mm" to "Vor 1 Jahr (Fotos von diesem Tag)")
+                "we" to "Wetter (online)", "bd" to "Geburtstage (nächste 7 Tage)", "mm" to "Vor 1 Jahr (Fotos von diesem Tag)")
             val cctx = LocalContext.current
             HomeExtras.init(cctx)
+            var townPick by remember { mutableStateOf(false) }
+            if (townPick) TownDialog { townPick = false }
             l.cardOrder.forEachIndexed { i, k ->
                 val on = when (k) { "cd" -> s.cardCountdown; "ev" -> s.cardEvents; "tk" -> s.cardTasks; "rd" -> com.multiapp.data.Reading.prefs.onToday
-                    "hb", "al", "bd" -> HomeExtras.partOn(k); "mm" -> com.multiapp.data.PhotoMore.load(cctx).memHeute; else -> s.cardNote }
+                    "we" -> Store.prefs.weather; "hb", "al", "bd" -> HomeExtras.partOn(k); "mm" -> com.multiapp.data.PhotoMore.load(cctx).memHeute; else -> s.cardNote }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(names[k] ?: k, Modifier.weight(1f))
                     IconButton(enabled = i > 0, onClick = { val o = l.cardOrder.toMutableList(); o.add(i - 1, o.removeAt(i)); setLook(l.copy(cardOrder = o)) },
@@ -1227,6 +1247,7 @@ fun CustomizeContent(scroll: Boolean = true) {
                         modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
                     Switch(on, { v ->
                         if (k == "rd") com.multiapp.data.Reading.changePrefs(com.multiapp.data.Reading.prefs.copy(onToday = v))
+                        else if (k == "we") { if (v && com.multiapp.data.Weather.town == null) townPick = true else setPrefs(Store.prefs.copy(weather = v)) }
                         else if (k == "hb" || k == "al" || k == "bd") HomeExtras.setCardPart(cctx, k, v)
                         else if (k == "mm") com.multiapp.data.PhotoMore.set(cctx, com.multiapp.data.PhotoMore.load(cctx).copy(memHeute = v))
                         else set(when (k) { "cd" -> s.copy(cardCountdown = v); "ev" -> s.copy(cardEvents = v); "tk" -> s.copy(cardTasks = v); else -> s.copy(cardNote = v) })
