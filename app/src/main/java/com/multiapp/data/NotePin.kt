@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.multiapp.MainActivity
 import com.multiapp.data.NotifLook.look
 
 /**
@@ -63,10 +62,7 @@ object NotePin {
             n.checklist -> n.items.joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.title }
             else -> n.body
         }
-        val open = PendingIntent.getActivity(ctx, nid(n.id), OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra("open", "NOTIZEN").putExtra("action", "open:${n.id}")
-            .setData(android.net.Uri.parse("multiapp://notepin/${n.id}"))), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(ctx, nid(n.id), AreaWin.intent(ctx, "NOTIZEN", "open:${n.id}", "notepin/${n.id}"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val unpin = PendingIntent.getBroadcast(ctx, nid(n.id), Intent(ctx, NotePinReceiver::class.java).setAction(UNPIN).putExtra("id", n.id)
             .setData(android.net.Uri.parse("multiapp://notepin/${n.id}")), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val b = NotificationCompat.Builder(ctx, CH)

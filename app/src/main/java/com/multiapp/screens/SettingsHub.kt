@@ -134,7 +134,7 @@ private val groups: List<SetGroup> = listOf(
                 com.multiapp.ui.Accents.getOrNull(s.accent)?.first ?: "Eigene Farbe",
                 if (s.black) "Tiefschwarz" else null, "Kacheln: " + com.multiapp.data.TileStyle.current.shownName).filterNotNull().joinToString(" · ")
         },
-        content = { Section("Kachel-Stil") { TileStyleSection() }; Section("Aussehen") { LookSection() }; Section("Designs") { DesignsSection() }; Section("App-Symbol") { IconSection() } },
+        content = { Section("Kachel-Stil") { TileStyleSection() }; Section("Aussehen") { LookSection() }; Section("Designs") { DesignsSection() }; Section("App-Symbol") { IconSection() }; Section("Eigene Symbole in der App-Liste") { AreaIconSection() } },
         jumps = listOf("Kachel-Stil" to "Kachel-Stil", "Farben" to "Aussehen", "Designs" to "Designs", "Symbol" to "App-Symbol")),
     SetGroup("lang", "Sprache der App", Icons.Rounded.Language, Color(0xFF3F6F8F), "einstellungen",
         SettingsTerms.of("lang"), summary = { languageSummary() }, content = { Section("Sprache der App") { LanguageSection() } }),

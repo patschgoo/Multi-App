@@ -106,8 +106,10 @@ class AlarmReadService : AccessibilityService() {
         done = true
         AlarmImport.fromClock = true; AlarmImport.pictures = 0
         AlarmImport.show(found)
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra("open", com.multiapp.ui.Mod.UHR.name))
+        // back into the window it was started from
+        val uhr = com.multiapp.ui.Mod.UHR.name
+        startActivity(if (com.multiapp.data.Windows.active is AreaActivity) com.multiapp.data.AreaWin.intent(this, uhr)
+            else Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("open", uhr))
         quit()
     }
 

@@ -13,7 +13,6 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.multiapp.MainActivity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -401,8 +400,7 @@ object Habits {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Gewohnheiten", NotificationManager.IMPORTANCE_DEFAULT))
         val hide = AppLock.hidesAll(ctx)
         val open = PendingIntent.getActivity(ctx, notifId(h.id),
-            OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java).putExtra("open", "AUFGABEN").putExtra("action", "habits")
-                .setData(android.net.Uri.parse("multiapp://open/habit/${h.id}")).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)),
+            AreaWin.intent(ctx, "AUFGABEN", "habits", "habit/${h.id}"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val streak = HabitMath.streak(h)
         val n = NotificationCompat.Builder(ctx, CHANNEL)

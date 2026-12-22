@@ -212,8 +212,7 @@ object Tidy {
     private fun notify(ctx: Context, title: String, text: String) {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(CH, "Aufräumen", NotificationManager.IMPORTANCE_LOW))
-        val open = Intent(ctx, com.multiapp.MainActivity::class.java).putExtra("open", "DATEIEN").putExtra("action", "trash")
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).let { OwnIntents.sign(ctx, it) }
+        val open = AreaWin.intent(ctx, "DATEIEN", "trash")
         val b = NotificationCompat.Builder(ctx, CH).look(NotifLook.Kind.COPY)
             .setContentTitle(title).setContentText(text).setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(ctx, 77, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))

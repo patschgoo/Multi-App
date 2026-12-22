@@ -9,7 +9,9 @@
     <string name="t_als_aufgaben">As tasks</string>
     <string name="t_als_notiz">As note</string>
     <string name="t_als_termin">As event</string>
+    <string name="t_apps_sichern">Back up apps</string>
     <string name="t_apps_sichern_oeffnen">Open save apps</string>
+    <string name="t_archive">Archives</string>
     <string name="t_archive_oeffnen">Open archives</string>
     <string name="t_aufgabe">Task</string>
     <string name="t_aufgaben">Tasks</string>
@@ -18,10 +20,12 @@
     <string name="t_aufgaben_oeffnen">Open tasks</string>
     <string name="t_aufgabenliste">Task list</string>
     <string name="t_ausrechnen">Calculate</string>
+    <string name="t_bibliothek">Library</string>
     <string name="t_bibliothek_oeffnen">Open library</string>
     <string name="t_brot">"☐  Bread"</string>
     <string name="t_checkliste">+ Checklist</string>
     <string name="t_code_der_karte">Code of the card</string>
+    <string name="t_dateien">Files</string>
     <string name="t_dateien_oeffnen">Open files</string>
     <string name="t_dezember_2026">December 2026</string>
     <string name="t_di">Tue\n·</string>
@@ -39,6 +43,7 @@
     <string name="t_foto">Photo</string>
     <string name="t_fotorahmen">Photo frame</string>
     <string name="t_fr">Fri\n·</string>
+    <string name="t_galerie">Gallery</string>
     <string name="t_galerie_oeffnen">Open gallery</string>
     <string name="t_ganztaegig_heiligabend">"All day  Christmas Eve"</string>
     <string name="t_geschenk_kaufen">"★  Buy present"</string>
@@ -53,6 +58,7 @@
     <string name="t_heute_woche">Today + week</string>
     <string name="t_ideen_geburtstag">Birthday ideas</string>
     <string name="t_in_notiz">To note</string>
+    <string name="t_kalender">Calendar</string>
     <string name="t_kalender_oeffnen">Open calendar</string>
     <string name="t_karte">Card</string>
     <string name="t_keine_angeheftete_notiz">No pinned note</string>
@@ -112,6 +118,7 @@
     <string name="t_termine">Events</string>
     <string name="t_titelbild">Cover</string>
     <string name="t_tokio">Tokyo</string>
+    <string name="t_tresor">Safe</string>
     <string name="t_tresor_oeffnen">Open Safe</string>
     <string name="t_uhr">Clock</string>
     <string name="t_uhr_oeffnen">Open clock</string>
@@ -120,6 +127,7 @@
     <string name="t_wasser">Water</string>
     <string name="t_weihnachten">🎄 Christmas</string>
     <string name="t_weiter">Continue</string>
+    <string name="t_werkzeuge">Tools</string>
     <string name="t_werkzeuge_oeffnen">Open tools</string>
     <string name="t_wlan_gaeste">Guest Wi-Fi</string>
     <string name="t_wlan_uebertragung">Wi-Fi transfer</string>

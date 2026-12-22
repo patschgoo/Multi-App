@@ -53,8 +53,7 @@ class GalleryActivity : ComponentActivity() {
         val picking = action == Intent.ACTION_PICK || action == Intent.ACTION_GET_CONTENT
         val folderView = action == Intent.ACTION_VIEW && type.startsWith("vnd.android.cursor.dir")
         if (action == Intent.ACTION_MAIN || folderView || (!picking && i.data == null && i.clipData == null)) {
-            startActivity(Intent(this, MainActivity::class.java).putExtra("open", "GALERIE")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            startActivity(com.multiapp.data.AreaWin.intent(this, "GALERIE"))
             finish(); return
         }
         // whole app locked: only the photo that was handed over, no folder, no editing or deleting (second check 16B)

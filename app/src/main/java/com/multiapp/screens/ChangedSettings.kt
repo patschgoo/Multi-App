@@ -64,6 +64,7 @@ fun changedSettings(ctx: Context): List<ChangedSetting> = Changes().apply {
     pick("look", "Schrift", l.font, l0.font, listOf("System", "Rund", "Serif", "Mono"), lk { copy(font = l0.font) })
     add("look", "Textgröße", l.textScale, l0.textScale, ::percent, lk { copy(textScale = l0.textScale) })
     add("look", "Kachel-Stil", p.tileStyle, p0.tileStyle, { it.shownName }, pr { copy(tileStyle = p0.tileStyle) })
+    add("look", "Eigene Symbole in der App-Liste", p.areaIcons.size, 0, { "$it" }) { com.multiapp.data.AreaIcons.clear(ctx) }
     pick("look", "Größe aller Raster", p.gridSize, p0.gridSize, listOf("Groß", "Normal", "Klein"), pr { copy(gridSize = p0.gridSize) })
     // numbers per row chosen in the areas without a settings page of their own for them
     val rows = p.gridCols.filterKeys { it != GridArea.ALBUMS.key && it != GridArea.PHOTOS.key }

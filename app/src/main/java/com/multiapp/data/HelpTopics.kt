@@ -15,7 +15,11 @@ object Help {
     /** Text to put into the search field when the help opens. */
     var query by mutableStateOf("")
 
-    fun open(topic: String? = null) { this.topic = topic; query = ""; show = true }
+    /** Which opening of the help this is; it belongs to the window it was opened in. */
+    var opened: Any = Any()
+        private set
+
+    fun open(topic: String? = null) { this.topic = topic; query = ""; opened = Any(); show = true }
 
     /** Help chapter for each area of the app, for "Hilfe zu …" in its menu. */
     val forModule = mapOf("KALENDER" to "kalender", "AUFGABEN" to "aufgaben", "NOTIZEN" to "notizen", "DATEIEN" to "dateien",
@@ -100,6 +104,7 @@ object Help {
 
     /** "Neu in dieser Version": what the latest updates brought. Add new entries at the top with each release. */
     val news = listOf(
+        "Bereiche als eigene App: Widgets, Erinnerungen, Schnelleinstellungen und Kurzbefehle öffnen Galerie, Notizen, Uhr und alle anderen im eigenen Fenster. Zurück auf der ersten Seite beendet es, unter „Letzte Apps“ hat es eine eigene Karte, und Multi-App bleibt, wo es war. Auf Wunsch bekommt jeder Bereich ein eigenes Symbol in der App-Liste (Einstellungen › Aussehen und Designs).",
         "Noch mehr Größen zum Selbstwählen, überall mit zwei Fingern oder über ⋮ › „Ansicht …“: Screenshots (2 bis 6 pro Reihe, nur der obere Teil, App und Zeit darunter), Zeilen in allen Listen (Kompakt, Normal, Groß), Apps sichern als Symbole oder Kacheln, Künstler als runde Bilder, Playlists als Cover, Reihen zum Wischen klein bis groß und das Neueste groß oben, Gewohnheiten und Weltuhr zwei pro Reihe. Neu und Downloads folgen jetzt der Wahl zwischen Liste und Raster.",
         "Selbst wählen, wie viel in eine Reihe passt: Alben (1 bis 4), Fotos (2 bis 6), Bücher, Musik, Notizen, Dateien, Dokumente, Scans und Tresor. Mit zwei Fingern oder über ⋮ › „Ansicht …“, dort gibt es für Alben auch fünf Aussehen und „Erstes Album groß“. Alben lassen sich anheften (gedrückt halten), Fotos auch ganz statt quadratisch zeigen.",
         "Die App gibt es jetzt auch auf Englisch: Einstellungen › Sprache der App. „Wie das Handy“ nimmt Deutsch auf einem deutschen Handy, sonst Englisch. Sprechen, Vorlesen und Datum beim Tippen („dentist tomorrow 9am“) folgen der Sprache.",
@@ -633,6 +638,7 @@ object Help {
             "Widget hinzufügen" to "Startbildschirm lange drücken › Widgets › Multi-App. Die Liste zeigt jedes Widget mit Beispielinhalt in deinem Aussehen. Nach dem Ablegen fragt das Widget, was es zeigen soll (Liste, Notiz, Album, Ordner …) und wie es aussehen soll; „Fertig“ übernimmt.",
             "Alle Widgets" to "Ein kleines für jede App (1×1), dazu Heute, Heute + Woche, Aufgaben (Mein Tag oder eine Liste), Aufgabenliste (scrollt, abhaken, +), Aufgabe (1×1), Termine, Monat, Woche, Schnelle Notiz, Notizliste, Gewohnheiten, Musik, Uhr, Scanner, Lesezeichen, Countdown, Timer und Stoppuhr, Fotorahmen und Schnellstart.",
             "App-Widgets (1 × 1)" to "Für jede der 15 Apps gibt es ein kleines Widget („Notizen öffnen“, „Rechner öffnen“ …) mit Symbol und Farbe deiner Startkachel. Antippen öffnet die App. Widget lange drücken › Einstellungen: beim Antippen etwas starten (Neue Notiz, Neuer Termin, Downloads, Dokument scannen, Weiterlesen, Musik abspielen …) und das Aussehen: Rund und durchsichtig, farbige Kachel mit Namen darunter oder Name in der Kachel. Hell oder dunkel folgt der App; fest einstellen unter Einstellungen › Widgets.",
+            "Wie eine eigene App" to "Ein Bereich, der über ein Widget, eine Erinnerung, eine Schnelleinstellung oder einen Kurzbefehl geöffnet wird, läuft in seinem eigenen Fenster: Zurück auf der ersten Seite beendet ihn, statt zur Startseite zu gehen. Unter „Letzte Apps“ steht er mit eigenem Namen und Symbol, auch neben Multi-App im geteilten Bildschirm. Nach der Home-Taste geht es dort weiter, wo du warst. {apps} wechselt den Bereich, Zurück führt erst zum ersten Bereich und dann hinaus.",
             "Aussehen je Widget" to "Widget lange drücken › Einstellungen (ab Android 12) öffnet „Widget einrichten“ wieder. Unter „Aussehen“: „Wie Einstellungen › Widgets“ oder ein eigenes Aussehen nur für dieses Widget. „Als Standard für alle übrigen Widgets“ übernimmt es für alle, die kein eigenes haben.",
             "Hintergrund" to "Glas (Standard, halb durchsichtig), Fläche, Ohne (nur Text mit leichtem Schatten), Kontur (dünner Rahmen) oder Farben vom Hintergrundbild (ab Android 12). Dazu Deckkraft (auch auf Android 10 und 11), Hell, Dunkel oder Wie Handy, Farben wie die App oder Klassisch blau und die Textgröße.",
             "Ecken" to "Wie die App (folgt Einstellungen › Aussehen › Ecken, Standard), Eckig, Leicht oder Rund, für jedes Widget einzeln.",
@@ -669,6 +675,7 @@ object Help {
             "Ecken und Schrift" to "Ecken von eckig bis rund, Schrift (System, Rund, Serif, Mono) und Textgröße von 80 bis 140 %.",
             "Designs" to "Fertige Designs mit einem Tipp anwenden, das aktuelle Aussehen als eigenes Design speichern und als Code teilen oder einen Code einfügen.",
             "App-Symbol" to "Einstellungen › Aussehen und Designs › App-Symbol: eines der 12 fertigen Symbole antippen, oder unter „Eigenes Symbol zusammenstellen“ Form (Kacheln, Blüte, Symbole, Stapel, Monogramm), Hintergrund (Farbe, Dunkel, Hell, Verlauf, Neon, Transparent) und Farbe wählen. Danach muss das Symbol auf dem Startbildschirm eventuell neu abgelegt werden.",
+            "Eigene Symbole in der App-Liste" to "Einstellungen › Aussehen und Designs: jeden Bereich, den du willst, zusätzlich als eigene App anzeigen, zum Beispiel Galerie oder Notizen. Anfangs sind alle aus. Es bleibt eine App: ein Update, eine Sicherung, dieselben Daten.",
             "Bedienung" to "Animationen (aus, schnell, normal, verspielt), Vibration und ihre Stärke, Wischen zwischen Bereichen und Konfetti, wenn eine Liste erledigt ist. „Zurück aus Dateien-Bereichen zur Startseite“ und „Letzten Tab merken“ (Uhr und Rechner öffnen auf dem zuletzt benutzten Tab).",
             "Sperre" to "Die ganze App oder nur die Notizen mit Fingerabdruck oder Passwort schützen. Nach 30 Sekunden im Hintergrund wird wieder gesperrt. Gesperrt zeigen Widgets, Heute-Karte, Erinnerungen und die Vorschau der letzten Apps keinen Inhalt. „Passwort vergessen?“ entsperrt mit der Displaysperre des Handys.",
             "Milchglas" to "Einstellungen › Aussehen: Fenster, die von unten kommen, und Seiten über der App lassen den Hintergrund weich verschwommen durchscheinen (ab Android 12). Ausgeschaltet sind sie ganz deckend.",

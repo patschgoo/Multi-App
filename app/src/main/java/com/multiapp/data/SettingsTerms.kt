@@ -10,7 +10,7 @@ object SettingsTerms {
     val byGroup: Map<String, List<String>> = linkedMapOf(
         "look" to listOf(
             "Design", "Hell", "Dunkel", "Tiefschwarz", "Akzentfarbe", "Eigene Farbe", "Farben vom Hintergrundbild", "Farbstil", "Durchsichtig",
-            "Farbverlauf", "Ecken", "Schrift", "Textgröße", "Designs", "Design teilen", "App-Symbol", "Kachel-Stil", "Kacheln", "Ruhig", "Bunt",
+            "Farbverlauf", "Ecken", "Schrift", "Textgröße", "Designs", "Design teilen", "App-Symbol", "Eigene Symbole in der App-Liste", "App-Liste", "Eigene App", "Kachel-Stil", "Kacheln", "Ruhig", "Bunt",
             "Kompakt", "Klassisch", "Luftig", "Akzent", "Live", "Leicht", "Raster", "Anordnung", "Farbverlauf auf der Startseite", "Fertige Symbole",
             "Form", "Hintergrund", "Farbe", "Größe aller Raster", "Raster", "Pro Reihe", "Eigene Zahlen pro Reihe", "Zeilenhöhe in Listen", "Zeilenhöhe", "Eigene Zeilenhöhen", "Reihen zum Wischen", "Das Neueste groß oben", "Listen-Stil", "Flach", "Karten", "Farbe der Benachrichtigungen", "Bereichsfarbe", "Symbol", "Abstände",
             "Info-Zeile", "Inhalt der Start-Kacheln", "Seiten", "Farben in Einstellungen", "Einheitlich", "Milchglas",

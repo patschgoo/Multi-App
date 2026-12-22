@@ -16,7 +16,6 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import com.multiapp.MainActivity
 import com.multiapp.data.NotifLook.look
 import java.time.LocalDate
 
@@ -204,8 +203,7 @@ object HomeExtras {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(CH_FAIL, "Sicherung fehlgeschlagen", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(ctx, 0x5AF0,
-            OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java).putExtra("open", "EINSTELLUNGEN").putExtra("action", "set:backup")
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)),
+            AreaWin.intent(ctx, "EINSTELLUNGEN", "set:backup"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(ctx, CH_FAIL)
             .look(NotifLook.Kind.BACKUP)

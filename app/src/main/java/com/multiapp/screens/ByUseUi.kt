@@ -28,6 +28,8 @@ object ByUseAsk {
     private class Ask(val area: String, val then: (Boolean) -> Unit)
     private var pending by mutableStateOf<Ask?>(null)
     private val keep = mutableSetOf<String>()
+    /** The open question, if any. */
+    val open: Any? get() = pending
 
     fun ask(area: String, then: (keepOn: Boolean) -> Unit) {
         if (area in keep) then(true) else pending = Ask(area, then)

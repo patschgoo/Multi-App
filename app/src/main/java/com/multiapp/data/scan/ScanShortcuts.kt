@@ -9,9 +9,7 @@ import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.widget.RemoteViews
-import com.multiapp.MainActivity
 import com.multiapp.R
-import com.multiapp.data.OwnIntents
 import com.multiapp.data.Widgets
 import java.io.File
 
@@ -22,10 +20,7 @@ import java.io.File
  */
 object ScanShortcuts {
     private fun intent(ctx: Context, open: String, action: String?): Intent =
-        Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
-            .putExtra("open", open).also { if (action != null) it.putExtra("action", action) }
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .let { OwnIntents.sign(ctx, it) }
+        com.multiapp.data.AreaWin.intent(ctx, open, action).also { if (it.action == null) it.action = Intent.ACTION_VIEW }
 
     /** One entry that can be held on the app icon (Zusammenspiel 10A). */
     class Entry(val key: String, val short: String, val long: String, val icon: Int, val open: String, val action: String?)
@@ -66,14 +61,17 @@ object ScanShortcuts {
         // Only when something changed: after an update, a change of the chosen entries, or when they are gone
         val sig = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime }.getOrDefault(0L) + if (com.multiapp.data.Tr.en) 1 else 0
         val sp = prefs(ctx)
+        // on Multi-App's own symbol, not on one of the areas' (AreaIcons); „2“: they open the areas' own windows
+        val on = com.multiapp.data.AppIcons.current(ctx)
+        val shownNow = "2|${on.shortClassName}|" + want.joinToString(",")
         val have = runCatching { sm.dynamicShortcuts.map { it.id } }.getOrDefault(emptyList())
-        if (sp.getLong("sig", -1L) == sig && have.toSet() == want.toSet() && sp.getString("published", null) == want.joinToString(",")) return
+        if (sp.getLong("sig", -1L) == sig && have.toSet() == want.toSet() && sp.getString("published", null) == shownNow) return
         val list = want.mapIndexedNotNull { rank, k ->
             val e = entries.firstOrNull { it.key == k } ?: return@mapIndexedNotNull null
-            ShortcutInfo.Builder(ctx, e.key).setShortLabel(e.short).setLongLabel(e.long)
+            ShortcutInfo.Builder(ctx, e.key).setActivity(on).setShortLabel(e.short).setLongLabel(e.long)
                 .setIcon(Icon.createWithResource(ctx, e.icon)).setIntent(intent(ctx, e.open, e.action)).setRank(rank).build()
         }
-        runCatching { sm.setDynamicShortcuts(list) }.onSuccess { sp.edit().putLong("sig", sig).putString("published", want.joinToString(",")).apply() }
+        runCatching { sm.setDynamicShortcuts(list) }.onSuccess { sp.edit().putLong("sig", sig).putString("published", shownNow).apply() }
     }
 
     /**

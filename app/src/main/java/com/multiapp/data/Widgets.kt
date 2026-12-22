@@ -24,16 +24,14 @@ object Widgets {
     private const val LOCKED = "Gesperrt – zum Öffnen tippen"
 
     internal fun open(ctx: Context, code: Int, module: String? = null, action: String? = null): PendingIntent {
-        val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        if (module != null) i.putExtra("open", module)
-        if (action != null) i.putExtra("action", action)
         // Keeps the PendingIntents apart: Android treats two intents with the same request code and the same data as one
         // and FLAG_UPDATE_CURRENT would then give one button the other's target (codes of different widget kinds can
-        // overlap after long use, when widget ids get high). With where it leads in the data, two buttons only share a
-        // link when they lead to the same place anyway (picked 7A, 2026-12-21).
-        i.data = android.net.Uri.Builder().scheme("multiapp").authority("widget").appendPath(code.toString())
-            .appendPath(module ?: "-").appendQueryParameter("a", action ?: "").build()
-        OwnIntents.sign(ctx, i)
+        // overlap after long use, when widget ids get high). With where it leads in it, two buttons only share a
+        // link when they lead to the same place anyway (picked 7A, 2026-12-21). An area's own window needs the data for
+        // itself, so this goes into the identifier.
+        val id = "widget/$code/${module ?: "-"}/${action ?: ""}"
+        val i = if (module != null) AreaWin.intent(ctx, module, action, id)
+            else OwnIntents.sign(ctx, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP).setIdentifier(id))
         return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -258,7 +256,7 @@ object Widgets {
         // an empty part is hidden; with nothing at all one line says so
         v.setViewVisibility(R.id.ev_box, if (evRows == 0 && tkRows > 0) View.GONE else View.VISIBLE)
         v.setViewVisibility(R.id.tk_box, if (tkRows == 0) View.GONE else View.VISIBLE)
-        v.setPendingIntentTemplate(R.id.list, openTemplate(ctx, id, 1))
+        v.setPendingIntentTemplate(R.id.list, openTemplate(ctx, "KALENDER", id, 1))
         v.setPendingIntentTemplate(R.id.list2, tickTemplate(ctx, cls, id))
         if (week) weekStrip(ctx, v, id) else v.setViewVisibility(R.id.strip, View.GONE)
         v.setOnClickPendingIntent(R.id.title, open(ctx, 1))
@@ -303,7 +301,7 @@ object Widgets {
         if (!grid) v.setViewVisibility(R.id.add, View.GONE)
         listAdapter(ctx, v, R.id.list, R.id.empty, if (grid) "bmgrid" else "bookmarks", id)
         v.setTextViewText(R.id.empty, if (AppLock.hidesAll(ctx)) LOCKED else "Ordner in Dateien mit ☆ als Lesezeichen merken")
-        v.setPendingIntentTemplate(R.id.list, openTemplate(ctx, id, 1))
+        v.setPendingIntentTemplate(R.id.list, openTemplate(ctx, "DATEIEN", id, 1))
         v.setOnClickPendingIntent(R.id.title, open(ctx, 19, "DATEIEN"))
         v.setOnClickPendingIntent(R.id.empty, open(ctx, 19, "DATEIEN"))
         v.setOnClickPendingIntent(R.id.root, open(ctx, 19, "DATEIEN"))
@@ -335,11 +333,9 @@ object Widgets {
         v.setEmptyView(list, empty)
     }
 
-    /** Rows that open the app; each row adds where to („open“ and „action“). */
-    internal fun openTemplate(ctx: Context, widget: Int, k: Int): PendingIntent {
-        val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .setData(android.net.Uri.parse("multiapp://w/open/$widget/$k"))
-        OwnIntents.sign(ctx, i)
+    /** Rows that open the area [module]; each row adds what („action“). */
+    internal fun openTemplate(ctx: Context, module: String, widget: Int, k: Int): PendingIntent {
+        val i = AreaWin.intent(ctx, module, id = "rows/$widget/$k")
         return PendingIntent.getActivity(ctx, 0x30000 + (widget and 0x3FFF) * 4 + k, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
     }
 

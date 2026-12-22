@@ -109,6 +109,18 @@ object AppTiles {
         return v
     }
 
+    /** Name, symbol and colour of an area's own window for „Letzte Apps“ ([AreaWin]): the tile's colour with the white symbol. */
+    fun taskCard(m: Mod): android.app.ActivityManager.TaskDescription {
+        val px = 144f
+        val t = m.tint().toArgb() or (0xFF shl 24)
+        val b = Bitmap.createBitmap(px.toInt(), px.toInt(), Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        c.drawCircle(px / 2, px / 2, px / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = t })
+        c.drawBitmap(bitmap(m.symbol(), .56f), 0f, 0f, null)
+        @Suppress("DEPRECATION")
+        return android.app.ActivityManager.TaskDescription(m.title, b, t)
+    }
+
     /** The symbol in white on nothing, [part] of the picture's width; the widget colours it. */
     private fun bitmap(v: ImageVector, part: Float): Bitmap {
         val px = 144

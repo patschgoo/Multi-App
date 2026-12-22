@@ -123,6 +123,8 @@ data class Prefs(
     val galPins: List<String> = emptyList(),
     /** photos in their own shape instead of squares */
     val galWhole: Boolean = false,
+    /** Areas with their own symbol in the phone's app list ([AreaIcons]). */
+    val areaIcons: Set<String> = emptySet(),
     /** album order: 0 zuletzt, 1 A–Z, 2 Z–A, 3 Größe, 4 Anzahl */
     val galSort: Int = 0,
     /** tab shown when Galerie opens: 0 Fotos, 1 Alben, 2 the one used last, 3 Entdecken */
@@ -288,7 +290,7 @@ data class Prefs(
         .put("galFav", JSONArray(galFav.toList())).put("galHidden", JSONArray(galHidden.toList()))
         .put("gridCols", JSONObject().also { o -> gridCols.forEach { (k, v) -> o.put(k, v) } }).put("gridSize", gridSize).put("views", views.toJson())
         .put("albumLook", albumLook).put("albumName", albumName).put("albumCount", albumCount).put("albumShortcuts", albumShortcuts)
-        .put("albumHero", albumHero).put("galPins", JSONArray(galPins)).put("galWhole", galWhole).put("galSort", galSort)
+        .put("albumHero", albumHero).put("galPins", JSONArray(galPins)).put("galWhole", galWhole).put("areaIcons", JSONArray(areaIcons.toList())).put("galSort", galSort)
         .put("galStart", galStart).put("galLastTab", galLastTab).put("qrDesign", qrDesign)
         .put("coverWeb", coverWeb).put("coverWebOk", coverWebOk).put("bookPics", bookPics).put("chapterPic", chapterPic)
         .put("catBackStart", catBackStart).put("catSort", catSort).put("catDesc", catDesc).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("calcMem", calcMem).put("showSensitive", showSensitive).put("secureShots", secureShots)
@@ -379,6 +381,7 @@ data class Prefs(
                 albumHero = o.optBoolean("albumHero", d.albumHero),
                 galPins = strs("galPins") ?: d.galPins,
                 galWhole = o.optBoolean("galWhole", d.galWhole),
+                areaIcons = o.optJSONArray("areaIcons")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: d.areaIcons,
                 galSort = o.optInt("galSort", d.galSort),
                 galStart = o.optInt("galStart", d.galStart).coerceIn(0, 3),
                 galLastTab = o.optInt("galLastTab", d.galLastTab).coerceIn(0, 2),

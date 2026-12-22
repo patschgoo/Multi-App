@@ -20,11 +20,7 @@ abstract class QuickTile(private val module: String, private val action: String?
 
     @SuppressLint("StartActivityAndCollapseDeprecated")
     private fun open() {
-        val i = Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra("open", module)
-        if (action != null) i.putExtra("action", action)
-        com.multiapp.data.OwnIntents.sign(this, i)
+        val i = AreaWin.intent(this, module, action, "tile/$code")
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(PendingIntent.getActivity(this, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         } else {
@@ -109,10 +105,7 @@ abstract class ServerTile(private val ftp: Boolean, private val code: Int) : Til
 
     @SuppressLint("StartActivityAndCollapseDeprecated")
     private fun openNet() {
-        val i = Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra("open", "DATEIEN").putExtra("action", "net")
-        OwnIntents.sign(this, i)
+        val i = AreaWin.intent(this, "DATEIEN", "net", "tile/$code")
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(PendingIntent.getActivity(this, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         } else {

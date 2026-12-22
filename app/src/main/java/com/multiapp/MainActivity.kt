@@ -49,14 +49,24 @@ import com.multiapp.screens.NotesScreen
 import com.multiapp.screens.SettingsScreen
 import com.multiapp.screens.TasksScreen
 import com.multiapp.ui.Mod
+import com.multiapp.ui.symbol
+import com.multiapp.ui.tint
 import com.multiapp.ui.MultiTheme
 import com.multiapp.ui.Nav
 import com.multiapp.ui.SwitcherSheet
 
-class MainActivity : androidx.fragment.app.FragmentActivity() {
+/** Multi-App itself; [AreaActivity] is the same with one area in its own window. */
+open class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(base); com.multiapp.data.Tr.dress(this) }
 
     private val nav = Nav()
+
+    /** The area when this window is that area's own app, else null. */
+    private val own: Mod? by lazy { if (this is AreaActivity) com.multiapp.data.AreaWin.modOf(intent) ?: Mod.DATEIEN else null }
+    /** The first window of the app: only then what belongs to an app start is done. */
+    private var firstWindow = true
+    /** Set by the quick tile and shortcut „QR-Code“: closing the scanner without a code leaves again. */
+    private var qrFromOutside = false
 
     /** True once the UI is set up (data.json read); intents that come earlier wait in [early]. */
     private var uiReady = false
@@ -74,6 +84,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if (themeSee) setTheme(R.style.Theme_MultiApp_SeeThrough)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        firstWindow = com.multiapp.data.Windows.created(this)
+        own?.let { m ->
+            nav.base = m; nav.current = m; title = m.title
+            nav.leave = { finish() }
+            nav.toStart = { words -> runCatching { startActivity(com.multiapp.data.AreaWin.startPage(this, words?.let { "search:$it" })) } }
+        }
         // the phone got another language while the app was still in memory: its texts are built only once, so start anew
         if (com.multiapp.data.Tr.stale(this) && com.multiapp.data.Updater.working(applicationContext) == null) { com.multiapp.screens.restartApp(this); return }
         // offline crash reports (Einstellungen › Hilfe und Über › Fehlerberichte); nothing is sent
@@ -120,7 +136,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val fresh = savedInstanceState == null
         val ctx = applicationContext
         if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) runCatching { com.multiapp.data.Sync.onForeground(ctx) }
-        window.decorView.post {
+        if (firstWindow) window.decorView.post {
             Thread {
                 // „Vorlesen“ in other apps' text menus follows the setting (also after a restore)
                 runCatching { com.multiapp.data.Speaker.syncSelectRead(ctx) }
@@ -132,6 +148,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     runCatching { com.multiapp.data.Reminders.checkMissed(ctx) }
                 } else runCatching { com.multiapp.data.ClockAlarms.rescheduleAll(ctx) }
                 runCatching { com.multiapp.data.AppIcons.ensure(ctx) }
+                runCatching { com.multiapp.data.AreaIcons.ensure(ctx) }
                 // shortcuts on the app icon (chosen in Einstellungen › Startseite; Aufgabe, Notiz, Termin, Timer at first)
                 runCatching { com.multiapp.data.scan.ScanShortcuts.publish(ctx) }
                 // Aufräum-Regeln run while charging, only when one is on (Zusammenspiel 17A)
@@ -161,7 +178,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         early.toList().also { early.clear() }.forEach { handle(it) }
         applyWallpaper(com.multiapp.data.Store.look.seeThrough)
         com.multiapp.ui.NavHolder.nav = nav
+        com.multiapp.data.Windows.active = this
         setContent {
+            // for each thing the app keeps once (scanner, choosers, questions …): shown in the window it was opened in
+            fun mine(key: String, item: Any?) = com.multiapp.data.Windows.shows(key, item, this)
+            androidx.compose.runtime.CompositionLocalProvider(com.multiapp.ui.LocalNav provides nav) {
             MultiTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val n = remember { nav }
@@ -171,7 +192,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     var backP by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
                     val shownP by androidx.compose.animation.core.animateFloatAsState(backP,
                         if (backP == 0f) androidx.compose.animation.core.spring<Float>() else androidx.compose.animation.core.snap<Float>(), label = "backPeek")
-                    androidx.activity.compose.PredictiveBackHandler(enabled = n.current != null) { progress ->
+                    androidx.activity.compose.PredictiveBackHandler(enabled = n.current != null && !n.atBase) { progress ->
                         try {
                             progress.collect { e -> backP = e.progress }
                             n.back()
@@ -207,7 +228,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     })) {
                     val peek = shownP > 0.001f && n.current != null
                     // the start page behind the shrinking area (not with "Durchsichtig": it would shine through)
-                    if (peek && n.from == null && !see) com.multiapp.ui.InPart(com.multiapp.data.TilePart.START) { HomeScreen(n) }
+                    if (peek && n.from == null && n.base == null && !see) com.multiapp.ui.InPart(com.multiapp.data.TilePart.START) { HomeScreen(n) }
                     AnimatedContent(n.current, modifier = Modifier.graphicsLayer {
                         if (peek) {
                             val sc = 1f - 0.1f * shownP
@@ -252,36 +273,39 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     com.multiapp.screens.Confetti()
                     val lockShown = AppLock.blocks(notes = n.current == Mod.NOTIZEN)
                     // „In den Papierkorb gelegt · Rückgängig“, the same in every area
-                    if (!lockShown) com.multiapp.ui.UndoHost()
-                    com.multiapp.screens.ByUseAsk.Host()
-                    if (!lockShown) { com.multiapp.screens.MovedAsk(); com.multiapp.ui.DeleteAskHost() }
+                    if (!lockShown && mine("undo", com.multiapp.ui.Undo.current)) com.multiapp.ui.UndoHost()
+                    if (mine("byuse", com.multiapp.screens.ByUseAsk.open)) com.multiapp.screens.ByUseAsk.Host()
+                    if (!lockShown) {
+                        if (mine("moved", com.multiapp.data.Moved.found.takeIf { it.isNotEmpty() })) com.multiapp.screens.MovedAsk()
+                        if (mine("delete", com.multiapp.ui.DeleteAsk.open)) com.multiapp.ui.DeleteAskHost()
+                    }
                     // Kürzen and Als GIF, over every screen
-                    if (!lockShown) com.multiapp.screens.VideoStudioHost()
+                    if (!lockShown && mine("video", com.multiapp.screens.VideoStudio.job)) com.multiapp.screens.VideoStudioHost()
                     // own QR scanner (camera inside Multi-App), over every screen
-                    if (!lockShown && com.multiapp.data.QrScanner.scanning) com.multiapp.screens.QrScanScreen(n)
+                    if (!lockShown && com.multiapp.data.QrScanner.scanning && mine("qr", com.multiapp.data.QrScanner.session)) com.multiapp.screens.QrScanScreen(n)
                     // "Scan bearbeiten" from the PDF viewer: the scanner with the saved pages, over every screen
                     com.multiapp.screens.ScanEdit.id?.let { sid ->
-                        if (!lockShown) com.multiapp.screens.ScanScreen(onClose = { com.multiapp.screens.ScanEdit.id = null }, editId = sid) { f ->
+                        if (!lockShown && mine("scanedit", sid)) com.multiapp.screens.ScanScreen(onClose = { com.multiapp.screens.ScanEdit.id = null }, editId = sid) { f ->
                             com.multiapp.screens.ScanEdit.id = null
                             f?.let { n.jump(Mod.DATEIEN, "open:" + it.path) }
                         }
                     }
-                    if (!lockShown) com.multiapp.data.QrScanner.result?.let { com.multiapp.screens.QrResultDialog(it, n) }
+                    if (!lockShown && mine("qrresult", com.multiapp.data.QrScanner.result)) com.multiapp.data.QrScanner.result?.let { com.multiapp.screens.QrResultDialog(it, n) }
                     // photos and files shared into Multi-App: where they go (picked together 1A)
-                    if (!lockShown) com.multiapp.screens.ShareInHost(n)
-                    if (!lockShown && com.multiapp.data.ShareIn.busy) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    if (!lockShown && own == null) com.multiapp.screens.ShareInHost(n)
+                    if (!lockShown && own == null && com.multiapp.data.ShareIn.busy) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                         androidx.compose.material3.CircularProgressIndicator()
                     }
                     // „Wie Scan verbessern“ for shared photos: the scanner with them as pages, over every screen
                     com.multiapp.screens.ScanPhotos.files?.let { fs ->
-                        if (!lockShown) com.multiapp.screens.ScanScreen(onClose = { com.multiapp.screens.ScanPhotos.files = null }, photos = fs) { f ->
+                        if (!lockShown && mine("scanphotos", fs)) com.multiapp.screens.ScanScreen(onClose = { com.multiapp.screens.ScanPhotos.files = null }, photos = fs) { f ->
                             com.multiapp.screens.ScanPhotos.files = null
                             f?.let { n.jump(Mod.DATEIEN, "open:" + it.path) }
                         }
                     }
                     // „Scan verworfen · Rückgängig“: the scanner again with the discarded pages, over every screen
                     com.multiapp.screens.ScanUndo.reopen?.let { h ->
-                        if (!lockShown) androidx.compose.runtime.key(h) {
+                        if (!lockShown && mine("scanundo", h)) androidx.compose.runtime.key(h) {
                             com.multiapp.screens.ScanScreen(onClose = { com.multiapp.screens.ScanUndo.reopen = null }, restored = h) { f ->
                                 com.multiapp.screens.ScanUndo.reopen = null
                                 f?.let { n.jump(Mod.DATEIEN, "open:" + it.path) }
@@ -289,10 +313,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         }
                     }
                     // own choosers for photos, videos and files, over every screen (also over sheets and dialogs)
-                    if (!lockShown) com.multiapp.screens.PickerHost()
+                    if (!lockShown && mine("picker", com.multiapp.screens.Pickers.media ?: com.multiapp.screens.Pickers.file)) com.multiapp.screens.PickerHost()
                     if (lockShown)
                         LockScreen(if (AppLock.scope == AppLock.Scope.NOTES) "Notizen sind gesperrt" else "Multi-App ist gesperrt")
-                    if (com.multiapp.data.Help.show && !lockShown) com.multiapp.screens.HelpScreen(n) { com.multiapp.data.Help.show = false }
+                    if (com.multiapp.data.Help.show && !lockShown && mine("help", com.multiapp.data.Help.opened)) com.multiapp.screens.HelpScreen(n) { com.multiapp.data.Help.show = false }
                     // „Vorlesen“: the small player over every screen (next to the + on the start page); never over the lock,
                     // and no sentence of a note while notes are locked
                     val sp = com.multiapp.data.Speaker
@@ -304,7 +328,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                                 .padding(start = 16.dp, end = 88.dp, bottom = if (n.current == null) 16.dp else 76.dp))
                         }
                     // data.json could not be read completely: asked once what to do
-                    com.multiapp.screens.DataProblemDialog()
+                    if (mine("data", Store.loadProblem)) com.multiapp.screens.DataProblemDialog()
                     // Recents shows a blank card while a lock is set up (screenshots stay possible)
                     androidx.compose.runtime.LaunchedEffect(AppLock.scope) {
                         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(AppLock.scope == AppLock.Scope.OFF)
@@ -314,13 +338,23 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     // after a crash or hang: one message with „Bericht“
                     com.multiapp.screens.CrashNotice()
                     // Tresor content or an unlocked locked note on screen: no screenshots, blank card in „Letzte Apps“
-                    val secure = com.multiapp.ui.SecureScreen.shown > 0 && Store.prefs.secureShots
+                    val secure = com.multiapp.ui.SecureScreen.shownIn(n) && Store.prefs.secureShots
                     androidx.compose.runtime.LaunchedEffect(secure) {
                         if (secure) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                     }
                     // a video whose sound went on over the lock comes back
-                    if (!setupOn && !appLocked) com.multiapp.screens.viewers.KeptVideo()
+                    if (!setupOn && !appLocked && mine("kept", com.multiapp.data.VideoBg.kept)) com.multiapp.screens.viewers.KeptVideo()
+                    // an area's own window: its name and symbol in „Letzte Apps“, as on its tile
+                    own?.let { m ->
+                        val tint = m.tint(); val sym = m.symbol()
+                        androidx.compose.runtime.LaunchedEffect(tint, sym) { runCatching { setTaskDescription(com.multiapp.data.AppTiles.taskCard(m)) } }
+                    }
+                    // the QR scanner of the quick tile or shortcut was closed without a code: back to where you were
+                    val scanningQr = com.multiapp.data.QrScanner.scanning
+                    androidx.compose.runtime.LaunchedEffect(scanningQr) {
+                        if (qrFromOutside && !scanningQr) { qrFromOutside = false; if (com.multiapp.data.QrScanner.result == null) moveTaskToBack(true) }
+                    }
                     // Intents that came in while locked run once unlocked
                     androidx.compose.runtime.LaunchedEffect(AppLock.locked) {
                         if (!AppLock.locked && waiting.isNotEmpty()) { val l = waiting.toList(); waiting.clear(); l.forEach { handle(it) } }
@@ -329,6 +363,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     if (setupOn)
                         com.multiapp.screens.SetupWizard { com.multiapp.data.Setup.finish(this@MainActivity) }
                 }
+            }
             }
         }
     }
@@ -363,13 +398,32 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private companion object { const val NAV_KEY = "nav.current"; const val WIN_PREFS = "window" }
 
     override fun onStart() {
-        super.onStart(); AppLock.onForeground()
+        super.onStart()
+        // going from one window of the app to another is not coming back to it
+        val back = com.multiapp.data.Windows.started()
+        if (back) AppLock.onForeground()
         // the Tresor closes after 30 s in the background, and whenever the app lock locks again
-        com.multiapp.data.Safe.onForeground(this)
+        if (back) com.multiapp.data.Safe.onForeground(this)
         if (AppLock.locked) com.multiapp.data.Safe.close(this)
-        if (dataReady) runCatching { com.multiapp.data.Sync.onForeground(applicationContext) }
+        if (back && dataReady) runCatching { com.multiapp.data.Sync.onForeground(applicationContext) }
     }
-    override fun onStop() { super.onStop(); AppLock.onBackground(); com.multiapp.data.Safe.onBackground(); com.multiapp.data.Sync.onBackground(); Store.flush() }
+    override fun onStop() {
+        super.onStop()
+        if (com.multiapp.data.Windows.stopped()) { AppLock.onBackground(); com.multiapp.data.Safe.onBackground(); com.multiapp.data.Sync.onBackground() }
+        Store.flush()
+    }
+
+    /** The window in front, also in split screen: it gets what the app opens over its screens. */
+    override fun onTopResumedActivityChanged(top: Boolean) {
+        super.onTopResumedActivityChanged(top)
+        if (top) { com.multiapp.data.Windows.active = this; com.multiapp.ui.NavHolder.nav = nav }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        com.multiapp.data.Windows.destroyed(this)
+        if (com.multiapp.ui.NavHolder.nav === nav) com.multiapp.ui.NavHolder.nav = null
+    }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -415,7 +469,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun handle(i: android.content.Intent?) {
         if (i == null) return
         // Internal commands only from Multi-App's own widgets, tiles, notifications and shortcuts
-        val own = com.multiapp.data.OwnIntents.isOwn(this, i)
+        val signed = com.multiapp.data.OwnIntents.isOwn(this, i)
         val open = i.getStringExtra("open")
         val forNotes = open == Mod.NOTIZEN.name ||
             (i.action == android.content.Intent.ACTION_SEND && i.component?.className.orEmpty().endsWith("ShareAsNote"))
@@ -428,10 +482,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             return
         }
         open?.let { name ->
-            if (name == "QR") { if (own) com.multiapp.data.QrScanner.start(this) { m -> com.multiapp.ui.toast(this, m) }; return@let }
+            if (name == com.multiapp.data.AreaWin.START) {
+                if (signed) { nav.home(); i.getStringExtra("action")?.takeIf { it.startsWith("search:") }?.let { nav.searchAgain = it.removePrefix("search:") } }
+                return@let
+            }
+            // an area's own window that is still open and opened again without a task goes on where it was (picked 4A)
+            if (name == nav.base?.name && uiReady && i.getStringExtra("action") == null) return@let
+            if (name == "QR") { if (signed) { qrFromOutside = true; com.multiapp.data.QrScanner.start(this) { m -> com.multiapp.ui.toast(this, m) } }; return@let }
             // Quick-settings tile „Sprechen“: the start page listens and offers Aufgabe, Termin or Notiz
-            if (name == "SPEAK") { if (own && com.multiapp.data.Voice.speakTile) { nav.home(); com.multiapp.screens.SpeakRequest.open = true }; return@let }
-            Mod.entries.firstOrNull { it.name == name }?.let { nav.open(it, com.multiapp.data.OwnIntents.allowedAction(i.getStringExtra("action"), own)) }
+            if (name == "SPEAK") { if (signed && com.multiapp.data.Voice.speakTile) { nav.home(); com.multiapp.screens.SpeakRequest.open = true }; return@let }
+            Mod.entries.firstOrNull { it.name == name }?.let { nav.open(it, com.multiapp.data.OwnIntents.allowedAction(i.getStringExtra("action"), signed)) }
         }
         when (i.action) {
             android.content.Intent.ACTION_SEND, android.content.Intent.ACTION_SEND_MULTIPLE -> {

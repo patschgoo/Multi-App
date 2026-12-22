@@ -6208,7 +6208,15 @@
   "Wie alle Listen": "Like all lists",
   "In der Liste ändern zwei Finger die Zeilenhöhe auch direkt: zusammen für mehr Zeilen, auseinander für größere.": "In the list two fingers change the row height directly too: together for more rows, apart for bigger ones.",
   "Dateien, Titel, Aufgaben, Notizen, Dokumente, Apps und Termine. Eine Höhe, die du in einem Bereich gewählt hast (zwei Finger oder „Ansicht …“), gilt dort weiter.": "Files, tracks, tasks, notes, documents, apps and events. A height you chose in one area (two fingers or “View …”) stays there.",
-  "Eigene Höhen löschen ({0})": "Clear own heights ({0})"
+  "Eigene Höhen löschen ({0})": "Clear own heights ({0})",
+  "Eigene Symbole in der App-Liste": "Own symbols in the app list",
+  "App-Liste": "App list",
+  "Eigene App": "Own app",
+  "Zeigt einen Bereich zusätzlich als eigene App in der App-Liste, auch für Ordner und die untere Leiste. Er öffnet sich in seinem eigenen Fenster, Zurück beendet ihn.": "Also shows an area as its own app in the app list, for folders and the dock too. It opens in its own window, and Back closes it.",
+  "Bereiche als eigene App: Widgets, Erinnerungen, Schnelleinstellungen und Kurzbefehle öffnen Galerie, Notizen, Uhr und alle anderen im eigenen Fenster. Zurück auf der ersten Seite beendet es, unter „Letzte Apps“ hat es eine eigene Karte, und Multi-App bleibt, wo es war. Auf Wunsch bekommt jeder Bereich ein eigenes Symbol in der App-Liste (Einstellungen › Aussehen und Designs).": "Areas as their own apps: widgets, reminders, quick settings and shortcuts open Gallery, Notes, Clock and all the others in their own window. Back on the first page closes it, it has its own card in the recent apps, and Multi-App stays where it was. If you like, each area gets its own symbol in the app list (Settings › Look and themes).",
+  "Wie eine eigene App": "Like its own app",
+  "Ein Bereich, der über ein Widget, eine Erinnerung, eine Schnelleinstellung oder einen Kurzbefehl geöffnet wird, läuft in seinem eigenen Fenster: Zurück auf der ersten Seite beendet ihn, statt zur Startseite zu gehen. Unter „Letzte Apps“ steht er mit eigenem Namen und Symbol, auch neben Multi-App im geteilten Bildschirm. Nach der Home-Taste geht es dort weiter, wo du warst. {apps} wechselt den Bereich, Zurück führt erst zum ersten Bereich und dann hinaus.": "An area opened by a widget, a reminder, a quick setting or a shortcut runs in its own window: Back on the first page closes it instead of going to the start page. In the recent apps it has its own name and symbol, and it can sit next to Multi-App in split screen. After the Home button it goes on where you were. {apps} changes the area; Back first returns to the first area and then leaves.",
+  "Einstellungen › Aussehen und Designs: jeden Bereich, den du willst, zusätzlich als eigene App anzeigen, zum Beispiel Galerie oder Notizen. Anfangs sind alle aus. Es bleibt eine App: ein Update, eine Sicherung, dieselben Daten.": "Settings › Look and themes: show each area you want as its own app too, for example Gallery or Notes. All are off at first. It stays one app: one update, one backup, the same data."
  },
  "files": {
   "AlarmActivity.kt": {
