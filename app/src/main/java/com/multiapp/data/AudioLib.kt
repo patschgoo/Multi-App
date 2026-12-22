@@ -219,6 +219,7 @@ object AudioLib {
 
     /** Kind of a track: the folder mark, else the chosen way of finding audiobooks. */
     fun kind(t: Track): Kind {
+        if (t.albumKey.startsWith("pod|")) return Kind.PODCAST
         var d = t.file.parentFile
         while (d != null) {
             when (user.folderKind[d.absolutePath]) { "book" -> return Kind.BOOK; "podcast" -> return Kind.PODCAST; "music" -> return Kind.MUSIC }
@@ -237,7 +238,7 @@ object AudioLib {
         }
     }
 
-    fun isBook(f: File): Boolean = byPath[f.absolutePath]?.let { kind(it) != Kind.MUSIC } ?: false
+    fun isBook(f: File): Boolean = track(f)?.let { kind(it) != Kind.MUSIC } ?: false
 
     private val byPath: Map<String, Track> get() = tracksByPath()
     private var cacheList: List<Track>? = null
@@ -248,7 +249,7 @@ object AudioLib {
         return cacheMap
     }
 
-    fun track(f: File): Track? = byPath[f.absolutePath]
+    fun track(f: File): Track? = byPath[f.absolutePath] ?: Podcasts.track(f)
 
     /** The track for a file that is not in the index (yet): title from the file name. */
     fun trackOrGuess(f: File): Track = track(f) ?: make(f, null, null, null, 0, 0, f.lastModified(), false, false, false)
@@ -276,7 +277,8 @@ object AudioLib {
     // ------------------------------------------------------------------ playback bookkeeping (called by the player)
 
     fun savePosition(f: File, ms: Long) = changeQuiet { u -> u.copy(pos = u.pos + (f.absolutePath to ms), done = u.done - f.absolutePath) }
-    fun finished(f: File) = changeQuiet { u -> u.copy(pos = u.pos - f.absolutePath, done = u.done + f.absolutePath) }
+    fun finished(f: File) { Podcasts.heard(f); markDone(f) }
+    private fun markDone(f: File) = changeQuiet { u -> u.copy(pos = u.pos - f.absolutePath, done = u.done + f.absolutePath) }
     fun played(f: File) = changeQuiet { u ->
         u.copy(plays = u.plays + (f.absolutePath to ((u.plays[f.absolutePath] ?: 0) + 1)), last = u.last + (f.absolutePath to System.currentTimeMillis()))
     }

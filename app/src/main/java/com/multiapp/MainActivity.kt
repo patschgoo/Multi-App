@@ -132,6 +132,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 // Aufräum-Regeln run while charging, only when one is on (Zusammenspiel 17A)
                 runCatching { com.multiapp.data.Tidy.schedule(ctx) }
                 // the last queue, title and place come back paused, with the mini player (picked 17B)
+                runCatching { com.multiapp.data.Podcasts.load(ctx) }
                 runCatching { com.multiapp.data.Music.restore(ctx) }
                 runCatching { com.multiapp.data.CloudBackup.schedule(ctx) }
                 runCatching { com.multiapp.data.Reading.load(ctx) }

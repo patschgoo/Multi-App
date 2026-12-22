@@ -59,9 +59,22 @@ class RemoteSource : BaseDataSource(true) {
         try { i?.close() } finally { if (opened) { opened = false; transferEnded() } }
     }
 
+    /** http(s) for podcasts (long-run 19B), the own servers for the rest. */
+    private class Pick : DataSource {
+        private val web = androidx.media3.datasource.DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("Multi-App (Android)").createDataSource()
+        private val own = RemoteSource()
+        private var now: DataSource = own
+        override fun addTransferListener(l: androidx.media3.datasource.TransferListener) { web.addTransferListener(l); own.addTransferListener(l) }
+        override fun open(dataSpec: DataSpec): Long { now = if (dataSpec.uri.scheme == "http" || dataSpec.uri.scheme == "https") web else own; return now.open(dataSpec) }
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int = now.read(buffer, offset, length)
+        override fun getUri(): Uri? = now.uri
+        override fun getResponseHeaders(): Map<String, List<String>> = now.responseHeaders
+        override fun close() = now.close()
+    }
+
     companion object {
         /** Files and content as always, „multiapp-server:“ through a connection to the server. */
-        fun factory(ctx: Context): DataSource.Factory = DefaultDataSource.Factory(ctx, DataSource.Factory { RemoteSource() })
+        fun factory(ctx: Context): DataSource.Factory = DefaultDataSource.Factory(ctx, DataSource.Factory { Pick() })
     }
 }
 

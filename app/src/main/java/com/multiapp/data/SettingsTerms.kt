@@ -103,6 +103,7 @@ object SettingsTerms {
         ),
         "online" to listOf(
             "Wetter", "Auch im Kalender (Tag und Liste)", "Ort für das Wetter", "Open-Meteo",
+            "Podcasts", "Regeln für Podcasts", "Neue Folgen laden", "Nur im WLAN laden", "Gehörte löschen", "Nicht gehörte löschen", "Bücher-Server", "Komga", "Kavita", "Calibre",
             "Automatische Updates", "Währungskurse", "Schulferien", "Feiertage", "Titelbilder", "Internet", "Liedtexte", "LRCLIB", "Lyrics",
             "Abonnierte Kalender", "Abo", "webcal", "ics-Link",
         ),

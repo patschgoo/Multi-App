@@ -150,7 +150,7 @@ object Music {
         if (ms > 3000) AudioLib.savePosition(f, ms)
     }
 
-    private fun itemOf(f: File): MediaItem = MediaItem.Builder().setUri(com.multiapp.data.net.RemoteFiles.uri(f)).setMediaId(f.absolutePath).build()
+    private fun itemOf(f: File): MediaItem = MediaItem.Builder().setUri(Podcasts.uriOf(f) ?: com.multiapp.data.net.RemoteFiles.uri(f)).setMediaId(f.absolutePath).build()
 
     /** Where an audiobook or podcast goes on (0 for music and finished books). */
     private fun placeOf(f: File): Long =
@@ -188,8 +188,8 @@ object Music {
         override fun onPlayerError(error: PlaybackException) {
             val p = exo ?: return
             // MIDI and the like: Android's own player can do it
-            if (playAlt()) return
-            com.multiapp.ui.toast(app, "Kann ${current?.name ?: "den Titel"} nicht abspielen")
+            if (current?.let { Podcasts.uriOf(it) } == null && playAlt()) return
+            com.multiapp.ui.toast(app, if (current?.let { Podcasts.uriOf(it) } != null) "„${titleOf(current)}“ ist gerade nicht erreichbar" else "Kann ${current?.name ?: "den Titel"} nicht abspielen")
             fails++
             // a broken file is skipped, the rest of the queue plays on; when nothing works, it stops after one round
             if (fails < queue.size && p.hasNextMediaItem()) { p.seekToNextMediaItem(); p.prepare() }
@@ -356,6 +356,8 @@ object Music {
         dropAlt()
         if (sleepAt in 1..System.currentTimeMillis()) sleepAt = 0
         val p = ensurePlayer()
+        // from the internet the Wi-Fi has to stay awake too
+        p.setWakeMode(if (queue.any { Podcasts.uriOf(it) != null }) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
         // a place remembered over a restart wins; audiobooks and podcasts otherwise go on where they stopped
         val from = pendingAt.takeIf { it > 0 }?.toLong() ?: placeOf(f)
         pendingAt = -1
@@ -578,7 +580,7 @@ object Music {
 
     // ---- remembering the queue, the title and the place over a restart (picked 17B)
     /** still there; a file on a server is only asked for when it plays */
-    private fun there(f: File) = f.isFile || com.multiapp.data.net.RemoteFiles.isRemote(f)
+    private fun there(f: File) = f.isFile || com.multiapp.data.net.RemoteFiles.isRemote(f) || Podcasts.find(f) != null
     private fun lastFile(c: Context) = File(c.filesDir, "music_last.json")
     private val saver = java.util.concurrent.Executors.newSingleThreadExecutor()
 
