@@ -71,7 +71,10 @@ fun SafetyCopiesSection() {
     var tick by remember { mutableIntStateOf(0) }
     val list by produceState<List<Stand>?>(null, tick) { value = withContext(Dispatchers.IO) { stands(ctx.filesDir) } }
     var ask by remember { mutableStateOf<Stand?>(null) }
-    Text("Multi-App legt jeden Tag eine Kopie deiner Daten auf dem Handy ab (die letzten 7 Tage, ohne Internet). So kommst du zu einem früheren Stand zurück.",
+    // long run 8A: single things out of an earlier state
+    var look by remember { mutableStateOf<Pair<Stand, String>?>(null) }
+    look?.let { (s, json) -> BackupLookPage("Stand vom ${standLabel(s.time)}", json, null) { look = null; tick++ } }
+    Text("Multi-App legt jeden Tag eine Kopie deiner Daten auf dem Handy ab (die letzten 7 Tage, ohne Internet). „Ansehen“ holt einzelne Dinge zurück, „Zurückholen“ den ganzen Stand.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val l = list
     if (l != null && l.isEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.History, MaterialTheme.colorScheme.primary, "Noch keine früheren Stände",
@@ -83,6 +86,7 @@ fun SafetyCopiesSection() {
                 Text((if (s.beforeRestore) standLabel(s.time) + " · " else "") + "${anz(s.tasks, "Aufgabe")} · ${anz(s.notes, "Notiz")}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { runCatching { s.file.readText() } }.onSuccess { look = s to it } } }) { Text("Ansehen") }
             TextButton(onClick = { ask = s }) { Text("Zurückholen") }
         }
     }

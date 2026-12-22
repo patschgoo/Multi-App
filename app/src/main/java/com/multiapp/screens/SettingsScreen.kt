@@ -107,7 +107,7 @@ fun PermissionsContent() {
 
 /** Picks a backup file (also from Google Drive etc.; or takes [from]), asks for its password if needed, and restores it. */
 @Composable
-fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modifier, from: Uri? = null, onDone: () -> Unit = {}) {
+fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modifier, from: Uri? = null, onLooked: () -> Unit = {}, onDone: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<Backup.Content?>(null) }
@@ -117,6 +117,9 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
     var newJobs by remember { mutableStateOf<List<com.multiapp.data.BackupJob>>(emptyList()) }
     var keepJobs by remember { mutableStateOf(false) }
     var noTresor by remember { mutableStateOf(false) }
+    // long run 8A: look inside and take back single things
+    var look by remember { mutableStateOf<Backup.Content?>(null) }
+    look?.let { c -> BackupLookPage("In der Sicherung", c.json, c.images) { look = null; onLooked() } }
     if (noTresor) androidx.compose.material3.AlertDialog(
         onDismissRequest = { noTresor = false },
         title = { Text("Tresor nicht übernommen") },
@@ -200,8 +203,11 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { restore() }) { Text("Wiederherstellen") } },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text("Abbrechen") } },
+            confirmButton = {
+                com.multiapp.ui.DialogButtons(com.multiapp.ui.Act("Wiederherstellen") { restore() },
+                    com.multiapp.ui.Act("Nur Einzelnes zurückholen") { pending = null; look = c },
+                    com.multiapp.ui.Act("Abbrechen") { pending = null })
+            },
         )
     }
 }
