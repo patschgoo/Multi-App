@@ -79,6 +79,11 @@ data class Habit(
     fun noteOn(d: LocalDate): String? = dayNotes[d.toEpochDay()]
     fun skippedOn(d: LocalDate) = d.toEpochDay() in skipped
 
+    /** Counts on [d]: due, and neither paused nor „Übersprungen“ (done anyway counts). */
+    fun counts(d: LocalDate) = due(d) && (doneOn(d) || !pausedOn(d))
+    /** Still to do on [d]. */
+    fun openOn(d: LocalDate) = due(d) && !doneOn(d) && !pausedOn(d)
+
     /** „Messbar · Ziel 2 l pro Tag“, „3× pro Woche“, … */
     val goalText: String get() = buildList {
         if (measurable) add("Ziel ${HabitMath.num(goal)}${if (unit.isNotBlank()) " $unit" else ""} pro Tag")
@@ -349,7 +354,7 @@ object Habits {
     }
 
     /** Habits due today and not ticked yet. */
-    fun openToday(): Int { val d = LocalDate.now(); return Store.habits.count { !it.paused && it.due(d) && !it.doneOn(d) && !Away.pausesHabit(d.toEpochDay()) } }
+    fun openToday(): Int { val d = LocalDate.now(); return Store.habits.count { !it.paused && it.openOn(d) } }
 
     fun toggleToday(ctx: Context, id: Long, day: LocalDate = LocalDate.now()) {
         val h = Store.habits.firstOrNull { it.id == id } ?: return
@@ -370,7 +375,7 @@ object Habits {
         for (i in 0..14) {
             val d = now.toLocalDate().plusDays(i.toLong())
             val at = d.atTime(t)
-            if (at.isAfter(now) && h.due(d) && !h.doneOn(d) && !Away.pausesHabit(d.toEpochDay())) return at
+            if (at.isAfter(now) && h.openOn(d)) return at
         }
         return null
     }
@@ -424,7 +429,7 @@ class HabitReceiver : BroadcastReceiver() {
             }
             else -> {
                 Away.refresh(ctx)
-                if (h.due(LocalDate.now()) && !h.doneOn(LocalDate.now()) && !h.paused && !Away.pausesHabit(LocalDate.now().toEpochDay())) Habits.show(ctx, h)
+                if (!h.paused && h.openOn(LocalDate.now())) Habits.show(ctx, h)
                 Habits.schedule(ctx, h)
             }
         }

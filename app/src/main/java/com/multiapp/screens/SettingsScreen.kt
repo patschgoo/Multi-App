@@ -116,6 +116,13 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
     // Automatic uploads of folders in the file: listed and only kept on when the person ticks the box
     var newJobs by remember { mutableStateOf<List<com.multiapp.data.BackupJob>>(emptyList()) }
     var keepJobs by remember { mutableStateOf(false) }
+    var noTresor by remember { mutableStateOf(false) }
+    if (noTresor) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { noTresor = false },
+        title = { Text("Tresor nicht übernommen") },
+        text = { Text("Alles andere ist wiederhergestellt, der Tresor aus der Sicherung aber nicht: Er ist unvollständig oder der Speicher reicht nicht. Bewahre die Sicherung und das alte Handy auf, mach Platz und stelle noch einmal wieder her. Ein Tresor, der schon hier war, ist unverändert.") },
+        confirmButton = { TextButton(onClick = { noTresor = false }) { Text("Verstanden") } },
+    )
     fun readBackup(u: Uri, pw: String?) = scope.launch {
         val r = withContext(Dispatchers.IO) { runCatching { Backup.read(ctx, u, pw).let { it to com.multiapp.data.RestoreGuard.newUploadJobs(it.json) } } }
         r.onSuccess { (b, jobs) -> newJobs = jobs; keepJobs = false; pending = b }.onFailure {
@@ -142,24 +149,34 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
             val pause = if (keepJobs) emptySet<Long>() else newJobs.map { it.id }.toSet()
             val replace = replaceTresor || phoneSafe == 0
             scope.launch {
-                runCatching { val bad = Backup.apply(ctx, c, replace); com.multiapp.data.RestoreGuard.pause(ctx, pause); bad }
-                    .onSuccess { bad ->
+                runCatching { val r = Backup.apply(ctx, c, replace); com.multiapp.data.RestoreGuard.pause(ctx, pause); r }
+                    .onSuccess { r ->
+                        val bad = r.bad
+                        if (backupSafe > 0 && replace && r.tresor != com.multiapp.data.Safe.Import.OK) noTresor = true
                         onDone()
                         toast(ctx, "Wiederhergestellt: ${anz(Store.notes.size, "Notiz")}, ${anz(Store.tasks.size, "Aufgabe")}" +
-                            (if (backupSafe > 0 && replace) ", Tresor (mit seinem Passwort öffnen)" else "") +
+                            (if (r.tresor == com.multiapp.data.Safe.Import.OK && backupSafe > 0) ", Tresor (mit seinem Passwort öffnen)" else "") +
                             if (bad > 0) " ($bad beschädigte Einträge übersprungen)" else "")
                     }
                     .onFailure { toast(ctx, "Wiederherstellen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
             }
         }
-        if (newJobs.isEmpty() && merged == null && !(backupSafe > 0 && phoneSafe > 0)) ConfirmDialog("Sicherung wiederherstellen?", intro,
-            "Wiederherstellen", { pending = null }) { restore() }
-        else androidx.compose.material3.AlertDialog(
+        val inside = remember(c) { Backup.contents(c) }
+        androidx.compose.material3.AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text("Sicherung wiederherstellen?") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(intro)
+                    if (inside.isNotEmpty()) {
+                        Text("In dieser Sicherung", fontWeight = FontWeight.Medium)
+                        inside.forEach { (what, n) ->
+                            Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                                Text(what, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Text(n, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                    Text(intro, Modifier.padding(top = 10.dp))
                     if (merged != null) Text(merged, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
                     if (backupSafe > 0 && phoneSafe > 0) {
                         Text("In der Sicherung ist ein Tresor ($backupSafe ${if (backupSafe == 1) "Datei" else "Dateien"}). Auf diesem Handy ist schon einer ($phoneSafe ${if (phoneSafe == 1) "Datei" else "Dateien"}).",

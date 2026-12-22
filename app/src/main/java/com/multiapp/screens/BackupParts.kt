@@ -39,6 +39,7 @@ private fun partIcon(name: String): ImageVector = when (name) {
     "qr_code" -> Icons.Rounded.QrCode
     "history" -> Icons.Rounded.History
     "lock" -> Icons.Rounded.Lock
+    "image" -> Icons.Rounded.Image
     "link" -> Icons.Rounded.Link
     "cleaning" -> Icons.Rounded.CleaningServices
     else -> Icons.Rounded.Checklist

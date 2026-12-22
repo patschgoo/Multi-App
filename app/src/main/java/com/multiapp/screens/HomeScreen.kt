@@ -128,6 +128,7 @@ import com.multiapp.ui.deLong
 import com.multiapp.ui.fmtSize
 import com.multiapp.ui.millisToTime
 import com.multiapp.ui.de
+import com.multiapp.ui.relDay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -796,6 +797,32 @@ private fun CardPill(text: String, onP: Color, bold: Boolean = false) {
         modifier = Modifier.padding(start = 8.dp).clip(rs(11)).background(onP.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 3.dp))
 }
 
+/** A reminder put off with a snooze button (second check 9B): when it comes; tapping changes the time or drops it. */
+@Composable
+private fun SnoozeLine(s: com.multiapp.data.Snoozes.Item, onP: Color) {
+    val ctx = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    val at = java.time.Instant.ofEpochMilli(s.at).atZone(java.time.ZoneId.systemDefault())
+    Box {
+        Row(Modifier.fillMaxWidth().clickable { menu = true }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Snooze, "Erinnerung verschoben", tint = onP.copy(alpha = .85f), modifier = Modifier.padding(end = 8.dp).size(20.dp))
+            Text(s.title.ifBlank { "Erinnerung" }, Modifier.weight(1f), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CardPill((if (at.toLocalDate() != java.time.LocalDate.now()) relDay(at.toLocalDate()) + " " else "") + at.toLocalTime().de(), onP)
+        }
+        androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+            com.multiapp.data.TaskMore.snooze.forEach { k ->
+                androidx.compose.material3.DropdownMenuItem(text = { Text(com.multiapp.data.TaskMore.label(k)) }, leadingIcon = { Icon(Icons.Rounded.Snooze, null) }, onClick = {
+                    menu = false; com.multiapp.data.Reminders.snoozeAt(ctx, s.kind, s.id, s.title, com.multiapp.data.TaskMore.at(k))
+                })
+            }
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Nicht mehr erinnern") }, leadingIcon = { Icon(Icons.Rounded.NotificationsOff, null) }, onClick = {
+                menu = false; com.multiapp.data.Reminders.dropSnooze(ctx, s.kind, s.id)
+                com.multiapp.ui.Undo.show("Erinnerung weggelassen") { com.multiapp.data.Reminders.snoozeAt(ctx, s.kind, s.id, s.title, s.at) }
+            })
+        }
+    }
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiapp.data.Countdown.Item>, nav: Nav, modifier: Modifier = Modifier,
@@ -810,7 +837,9 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
     // picked 6A: Gewohnheiten (tickable), the next alarm with „Überspringen“, birthdays of the next 7 days
     HomeExtras.init(ctx)
     val today = com.multiapp.ui.DayTick.day
-    val dueHabits = Store.habits.filter { !it.paused && it.due(today) }.sortedBy { it.doneOn(today) }
+    com.multiapp.data.Snoozes.load(ctx)
+    val snoozed = com.multiapp.data.Snoozes.all.filter { it.kind != "note" || !com.multiapp.data.AppLock.blocks(notes = true) }
+    val dueHabits = Store.habits.filter { !it.paused && it.due(today) && (it.counts(today) || it.skippedOn(today)) }.sortedBy { !it.openOn(today) }
     val nextAlarm = com.multiapp.data.Clock.alarms.toList().let { com.multiapp.data.Clock.upcoming() }
         ?.takeIf { java.time.Duration.between(java.time.LocalDateTime.now(), it.second).toHours() < 24 }
     val birthdays by androidx.compose.runtime.produceState(emptyList<Ev>(), today, HomeExtras.cardBirthdays) {
@@ -886,7 +915,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
             }
         }),
         "tk" to (s.cardTasks to {
-            if (todayTasks.isEmpty()) listOf(CardLine {
+            if (todayTasks.isEmpty() && snoozed.isEmpty()) listOf(CardLine {
                 Text("Keine Aufgaben für heute", color = onP.copy(alpha = .9f), modifier = Modifier.clickable { nav.open(Mod.AUFGABEN) })
             }) else todayTasks.map { t ->
                 CardLine {
@@ -914,7 +943,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                         }
                     }
                 }
-            }
+            } + snoozed.map { sn -> CardLine { SnoozeLine(sn, onP) } }
         }),
         // books, comics and PDFs read lately and not finished
         "rd" to ((com.multiapp.data.Reading.prefs.onToday && reading.isNotEmpty()) to {
@@ -934,14 +963,20 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
             dueHabits.map { h ->
                 CardLine {
                     val done = h.doneOn(today)
+                    // skipped today: grey, not counted; „zurück“ takes it back
+                    val skipped = h.skippedOn(today) && !done
                     Row(Modifier.fillMaxWidth().clickable { nav.open(Mod.AUFGABEN, "habits") }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(28.dp)) {
-                            RoundCheck(done, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); com.multiapp.data.Habits.toggleToday(ctx, h.id) }
+                            if (!skipped) RoundCheck(done, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); com.multiapp.data.Habits.toggleToday(ctx, h.id) }
                         }
-                        Text((h.emoji.takeIf { it.isNotBlank() }?.let { "$it " } ?: "") + h.name, Modifier.weight(1f), color = if (done) onP.copy(alpha = .6f) else onP,
+                        Text((h.emoji.takeIf { it.isNotBlank() }?.let { "$it " } ?: "") + h.name, Modifier.weight(1f), color = if (done || skipped) onP.copy(alpha = .6f) else onP,
                             style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val streak = com.multiapp.data.HabitMath.streak(h, today)
-                        if (streak > 1) CardPill("$streak Tage", onP)
+                        if (skipped) Text("Übersprungen · zurück", color = onP, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                            modifier = Modifier.padding(start = 8.dp).clip(rs(11)).background(onP.copy(alpha = .16f)).clickable {
+                                com.multiapp.data.Habits.upsert(ctx, com.multiapp.data.HabitMath.setSkipped(h, today, false))
+                            }.padding(horizontal = 8.dp, vertical = 3.dp))
+                        else if (streak > 1) CardPill("$streak Tage", onP)
                     }
                 }
             }
