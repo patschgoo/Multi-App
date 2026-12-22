@@ -127,7 +127,7 @@ fun ViewerHost(start: File, kind: VK, onClose: (changed: Boolean) -> Unit, onBro
             VK.TEXT -> TextEditor(f, onRead = { o.switchTo(VK.BOOK) }) { pop(it) }
             VK.COMIC -> ComicReader(f, o) { pop() }
             VK.BOOK -> BookReader(f, o) { pop() }
-            VK.PDF -> PdfReader(f, o) { pop() }
+            VK.PDF -> PdfReader(f, o) { pop(it) }
             VK.DJVU -> DjvuReader(f, o) { pop() }
             VK.VIDEO -> VideoPlayer(f) { pop() }
             VK.SHEET -> SheetViewer(f, o) { pop() }
