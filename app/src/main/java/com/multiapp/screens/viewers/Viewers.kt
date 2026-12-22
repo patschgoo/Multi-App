@@ -62,10 +62,12 @@ object Viewers {
     val WEB = setOf("html", "htm", "xhtml", "mht", "mhtml")
 
     /** The built-in viewer for [f] by its name, or null (another app, or an archive). */
-    fun kind(f: File): VK? {
+    fun kind(f: File, always: Boolean = false): VK? {
         val n = f.name.lowercase()
         val e = f.extension.lowercase()
-        if (!Store.prefs.ownViewers) return null
+        // „Eigene Betrachter“ off: pictures, text and music go to other apps, as the switch says; everything else stays
+        if (!always && !Store.prefs.ownViewers && (e in Images.OWN || FileOps.kind(f) == Kind.AUDIO || e in setOf("m3u", "m3u8", "pls") ||
+                e in TEXT_EXT || e in setOf("txt", "log", "json", "xml"))) return null
         return when {
             n.endsWith(".fb2.zip") -> VK.BOOK
             e in Images.OWN -> VK.IMAGE

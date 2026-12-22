@@ -346,12 +346,33 @@ fun TextEditor(file: File, onRead: (() -> Unit)? = null, onClose: (changed: Bool
         }
     }
     val dirty = loaded != null && value.text != savedText
+    // „Speichern unter“ for a file whose own place can't be written: text, bytes, what comes after
+    var pending by remember { mutableStateOf<Triple<String, ByteArray, () -> Unit>?>(null) }
+    val saveAs = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")) { u ->
+        val (t, bytes, then) = pending ?: return@rememberLauncherForActivityResult
+        pending = null
+        if (u == null) { toast(ctx, "Nicht gespeichert"); return@rememberLauncherForActivityResult }
+        scope.launch {
+            if (withContext(Dispatchers.IO) { com.multiapp.data.EditBack.write(ctx, u, bytes) }) {
+                com.multiapp.data.EditBack.moveTo(file, u)
+                savedText = t; toast(ctx, "Gespeichert"); then()
+            } else toast(ctx, "Speichern fehlgeschlagen")
+        }
+    }
     fun save(then: () -> Unit = {}) {
         val t = value.text
         scope.launch {
             val d = codec ?: com.multiapp.data.TextCodec.decode(ByteArray(0))
             val r = withContext(Dispatchers.IO) {
                 runCatching { com.multiapp.data.TextCodec.encode(t, d).also { (bytes, _) -> com.multiapp.data.TextCodec.writeAtomically(file, bytes) } }.getOrNull()
+            }
+            // opened from another app: into the real file too; when that isn't allowed, ask where to save (second check 2A)
+            if (r != null && com.multiapp.data.EditBack.isCopy(file) && !withContext(Dispatchers.IO) { com.multiapp.data.EditBack.push(ctx, file, r.first) }) {
+                pending = Triple(t, r.first, then)
+                toast(ctx, "Hier lässt sich die Datei nicht ändern. Bitte wählen, wo sie gespeichert wird.")
+                runCatching { saveAs.launch(file.name) }.onFailure { toast(ctx, "Speichern fehlgeschlagen") }
+                return@launch
             }
             if (r != null) {
                 savedText = t

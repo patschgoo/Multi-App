@@ -51,6 +51,17 @@ object ShareIn {
         return owner != ctx.packageName
     }
 
+    fun isIcs(name: String, mime: String?) = name.endsWith(".ics", true) || name.endsWith(".ical", true) || mime == "text/calendar"
+    fun isIcs(ctx: Context, u: Uri, type: String?): Boolean =
+        type == "text/calendar" || runCatching { isIcs(ToolFiles.displayName(ctx, u), ctx.contentResolver.getType(u)) }.getOrDefault(false)
+
+    /** All shared calendar files as one, for one question. Background thread. */
+    fun oneIcs(ctx: Context, list: List<Item>): File {
+        val f = File(File(ctx.cacheDir, "to-files/" + System.nanoTime()).apply { mkdirs() }, "Termine.ics")
+        f.bufferedWriter().use { w -> list.forEach { w.write(TextCodec.decode(it.file.readBytes()).text.trimEnd()); w.write("\r\n") } }
+        return f
+    }
+
     /** Copies the shared streams into the cache. Background thread. Returns how many could not be read. */
     fun receive(ctx: Context, list: List<Uri>): Pair<List<Item>, Int> {
         // leftovers of earlier shares (a sheet closed by the system, a target that never ran)

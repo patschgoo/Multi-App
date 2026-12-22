@@ -64,8 +64,9 @@ class ViewerActivity : androidx.fragment.app.FragmentActivity() {
         file = null; kind = null; progress = 0f
         Thread {
             // A file that really lies on the phone also counts for "Zuletzt geöffnet" (the shown copy is in the cache)
-            runCatching { realFile(u)?.let { rf -> runOnUiThread { com.multiapp.data.Opened.add(this, rf) } } }
-            val r = runCatching { copy(u, i?.type) }
+            val real = runCatching { realFile(u) }.getOrNull()
+            real?.let { rf -> runOnUiThread { runCatching { com.multiapp.data.Opened.add(this, rf) } } }
+            val r = runCatching { copy(u, i?.type).also { com.multiapp.data.EditBack.remember(it, com.multiapp.data.EditBack.Source(u, real)) } }
             runOnUiThread {
                 val f = r.getOrNull()
                 if (f == null) {
@@ -73,7 +74,7 @@ class ViewerActivity : androidx.fragment.app.FragmentActivity() {
                     finish(); return@runOnUiThread
                 }
                 // own viewer, else bytes and checksums (the file came here because the person chose Multi-App)
-                val k = Viewers.kind(f) ?: VK.HEX
+                val k = Viewers.kind(f, always = true) ?: VK.HEX
                 file = f; kind = k
             }
         }.start()
@@ -102,7 +103,8 @@ class ViewerActivity : androidx.fragment.app.FragmentActivity() {
             val own = listOfNotNull(applicationInfo.dataDir, filesDir.parent).map { File(it).canonicalPath }
             if (own.any { p.startsWith(it) }) error("private")
         }
-        if (u.scheme == "content" && u.authority == "$packageName.files") error("own provider")
+        // „Öffnen mit“ inside Multi-App ends here too when Multi-App is chosen: ordinary files and files from an archive are fine
+        if (u.scheme == "content" && u.authority == "$packageName.files" && u.pathSegments.firstOrNull() !in setOf("external", "view")) error("own provider")
         var name = SafeName.of(ArchiveOps.displayName(this, u) ?: u.lastPathSegment, "Datei")
         // a name without extension: one from the type (e.g. application/epub+zip → .epub)
         if (!name.contains('.')) android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type ?: contentResolver.getType(u))?.let { name += ".$it" }

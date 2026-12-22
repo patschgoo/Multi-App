@@ -378,6 +378,22 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
 
+    /** A .txt file shared to „Als Aufgaben“, „Als Notiz“ or „Als Termin“: its text goes the same way as shared text. */
+    private fun sharedTextFile(i: android.content.Intent) {
+        val u = com.multiapp.data.ShareIn.uris(i).firstOrNull { com.multiapp.data.ShareIn.allowed(this, it) }
+        if (u == null) { com.multiapp.ui.toast(this, "Da war kein Text dabei"); return }
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val text = runCatching {
+                contentResolver.openInputStream(u)?.use { s -> val b = ByteArray(1_000_000); var n = 0; while (n < b.size) { val r = s.read(b, n, b.size - n); if (r < 0) break; n += r }; b.copyOf(n) }
+                    ?.let { com.multiapp.data.TextCodec.decode(it).text.trim() }
+            }.getOrNull().orEmpty()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                if (text.isEmpty()) com.multiapp.ui.toast(this@MainActivity, "Die Datei ist leer oder kein Text")
+                else handle(android.content.Intent(i).apply { removeExtra(android.content.Intent.EXTRA_STREAM); clipData = null; putExtra(android.content.Intent.EXTRA_TEXT, text) })
+            }
+        }
+    }
+
     /** Intents that arrived while the lock covered their target; [handle]d again after unlocking. */
     private val waiting = mutableListOf<android.content.Intent>()
 
@@ -407,9 +423,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 val cls = i.component?.className.orEmpty()
                 // photos and files (picked together 1A): copied in, then the „Multi-App“ sheet asks where they go
                 val streams = if (cls.endsWith("ShareFiles") || i.action == android.content.Intent.ACTION_SEND_MULTIPLE) com.multiapp.data.ShareIn.uris(i) else emptyList()
+                // one calendar file goes straight to the question „Termine übernehmen?“ (second check 12B)
+                if (streams.size == 1 && com.multiapp.data.ShareIn.allowed(this, streams[0]) && com.multiapp.data.ShareIn.isIcs(this, streams[0], i.type)) {
+                    nav.open(Mod.KALENDER, "ics:${streams[0]}"); return
+                }
                 if (streams.isNotEmpty()) { receiveShared(i, streams); return }
                 val text = i.getStringExtra(android.content.Intent.EXTRA_TEXT)?.trim().orEmpty()
-                if (text.isEmpty()) return
+                if (text.isEmpty()) { sharedTextFile(i); return }
                 if (cls.endsWith("ShareFiles")) { nav.open(Mod.NOTIZEN, "text:$text"); return }
                 when {
                     cls.endsWith("ShareAsNote") -> nav.open(Mod.NOTIZEN, "text:$text")

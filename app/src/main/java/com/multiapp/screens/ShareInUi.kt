@@ -3,6 +3,7 @@ package com.multiapp.screens
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -69,6 +70,7 @@ fun ShareInHost(nav: Nav) {
         null -> ChoiceSheet<String>(
             title = "$what empfangen",
             options = buildList<Choice<String>> {
+                if (items.any { ShareIn.isIcs(it.name, it.mime) }) add(Choice("ics", "Termine übernehmen", Icons.Rounded.Event, sub = "In deinen Kalender, mit Vorschau"))
                 if (photos.isNotEmpty() || ShareIn.text.isNotBlank()) add(Choice("note", "In Notiz", Icons.Rounded.StickyNote2,
                     sub = if (others > 0) "Nur die Fotos kommen in die Notiz" else null))
                 add(Choice("safe", "In den Tresor", Icons.Rounded.Lock, sub = "Verschlüsselt, nur mit deinem Passwort zu sehen"))
@@ -84,6 +86,11 @@ fun ShareInHost(nav: Nav) {
         ) { pick ->
             step = pick
             when (pick) {
+                "ics" -> scope.launch {
+                    val one = withContext(Dispatchers.IO) { runCatching { ShareIn.oneIcs(ctx, items.filter { ShareIn.isIcs(it.name, it.mime) }) }.getOrNull() }
+                    done()
+                    if (one == null) toast(ctx, "Die Kalenderdatei konnte nicht gelesen werden") else nav.open(Mod.KALENDER, "ics:" + android.net.Uri.fromFile(one))
+                }
                 "note" -> scope.launch {
                     val text = ShareIn.text.trim()
                     val paths = withContext(Dispatchers.IO) { photos.mapNotNull { NotePhotos.importFile(ctx, it.file) } }
