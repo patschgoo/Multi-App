@@ -136,7 +136,7 @@ internal fun BatchPage(j: CutStudio.Job) {
                     b.look?.let { Image(it.asImageBitmap(), b.name, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit) }
                     when (b.sure) {
                         null -> CircularProgressIndicator(Modifier.height(28.dp), color = Color.White)
-                        true -> Icon(Icons.Rounded.CheckCircle, "Fertig", Modifier.align(Alignment.TopEnd).padding(8.dp), tint = Color(0xFF7BD88F))
+                        true -> Icon(Icons.Rounded.CheckCircle, "Fertig", Modifier.align(Alignment.TopEnd).padding(8.dp).clip(rs(12)).background(com.multiapp.ui.Status.GUT.bg()), tint = com.multiapp.ui.Status.GUT.fg())
                         false -> Text("Prüfen", Modifier.align(Alignment.TopEnd).padding(8.dp).clip(rs(12)).background(Color(0xFFF5C542)).padding(horizontal = 9.dp, vertical = 3.dp),
                             color = Color(0xFF1A1B21), style = MaterialTheme.typography.labelMedium)
                     }

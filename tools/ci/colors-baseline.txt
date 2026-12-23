@@ -1,5 +1,7 @@
 # file colour count — fixed greens/reds in screens that are not a status colour (written by check-colors.sh --update)
 CalendarPrefs.kt 0xFFE5484D 1
+CutParts.kt 0xFF43A047 1
+CutParts.kt 0xFFE53935 1
 FilesScreen.kt 0xFF4CAF50 1
 FilesScreen.kt 0xFF8FD6A6 3
 MeasureTools.kt 0xFFE53935 1
