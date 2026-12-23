@@ -28,6 +28,16 @@ for o in opts:
     elif o == 'locales': sub('buildFeatures {', 'androidResources { localeFilters += listOf("en", "de") }\n    buildFeatures {')
     elif o == 'direct': sub(pk, 'jniLibs.useLegacyPackaging = false')
     elif o == 'gms': sub('com.google.mlkit:text-recognition:16.0.1', 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1')
+    elif o == 'nostats':
+        m = root/'app/src/main/AndroidManifest.xml'; x = m.read_text()
+        x = x.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android">', '<manifest xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools">', 1)
+        x = x.replace('    </application>', '''
+        <!-- Works offline only: without this service, ML Kit cannot send usage statistics to Google. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
+    </application>''', 1)
+        assert 'xmlns:tools' in x and 'tools:node' in x; m.write_text(x)
     elif o == 'test':
         shutil.copy(pathlib.Path(__file__).parent/'SelfTest.kt', root/'app/src/main/java/io/github/patschgoo/docsplus/SelfTest.kt')
         m = root/'app/src/main/AndroidManifest.xml'

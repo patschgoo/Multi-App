@@ -24,6 +24,9 @@ def crash(name):
     bad = [l[:200] for l in sh('logcat', '-d', '-b', 'crash').splitlines() if P in l or 'opencv' in l] + [l[:200] for l in log.splitlines() if re.search(r'UnsatisfiedLinkError|No implementation found', l)]
     print(name, 'crash lines:', bad[:8] or 'none', flush=True); return bad
 mode = sys.argv[1]
+if len(sys.argv) > 4:
+    sh('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable'); sh('shell', 'svc', 'wifi', 'disable'); sh('shell', 'svc', 'data', 'disable'); time.sleep(5)
+    print('0- flight mode', sh('shell', 'settings', 'get', 'global', 'airplane_mode_on').strip(), 'ping', sh('shell', 'ping -c 1 -W 3 8.8.8.8 2>&1 | tail -2').strip(), flush=True)
 for spec in sys.argv[2:3]:
     name, apk = spec.split('='); apk = f'apks/{apk}.apk'
     if not install(apk): continue
