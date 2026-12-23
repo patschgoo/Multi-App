@@ -85,6 +85,8 @@ fun changedSettings(ctx: Context): List<ChangedSetting> = Changes().apply {
     switch("start", "Begrüßung mit Namen", l.greet, l0.greet, lk { copy(greet = l0.greet) })
     switch("start", "Kachel-Ordner", s.foldersOn, s0.foldersOn, st { copy(foldersOn = s0.foldersOn) })
     switch("start", "Kacheln nach Nutzung sortieren", s.tilesByUse, s0.tilesByUse, st { copy(tilesByUse = s0.tilesByUse) })
+    pick("start", "Bereiche in „Wechseln zu“", p.switchMode, p0.switchMode, listOf("Wie Startseite", "Alle", "Eigene"), pr { copy(switchMode = p0.switchMode) })
+    switch("start", "Einstellungen immer zeigen", p.switchSettings, p0.switchSettings, pr { copy(switchSettings = p0.switchSettings) })
     HomeExtras.init(ctx)
     switch("start", "Tipps auf der Startseite", HomeExtras.tipsOn, true) { HomeExtras.setTips(ctx, true) }
 

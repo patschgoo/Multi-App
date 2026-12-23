@@ -378,6 +378,29 @@ def own_window():
     step("Eigene Fenster: Zurück beendet, Wechseln führt erst zurück")
 
 
+def switcher():
+    """The pencil in „Wechseln zu“ takes an area out of the list and puts it back (mockup 2026-12-23, pick 2C)."""
+    def pencil(area):
+        tap("Bereiche wählen")
+        tap(area)
+        tap("Fertig")
+
+    start("RECHNER")
+    tap("Modul wechseln")
+    if not find("Kalender"):
+        fail("„Wechseln zu“ zeigt den Kalender nicht")
+    pencil("Kalender")
+    if find("Kalender"):
+        fail("Der Kalender steht noch in „Wechseln zu“")
+    shot("wechseln-eigene")
+    pencil("Kalender")
+    if not find("Kalender"):
+        fail("Der Kalender kommt nicht zurück")
+    tap("Notizen")
+    alive("Wechseln zu")
+    step("Wechseln zu: eigene Auswahl mit dem Stift")
+
+
 def crashes():
     log = adb("logcat", "-d")
     with open("smoke-logcat.txt", "w") as f:
@@ -419,6 +442,7 @@ def main():
     language("DE")
     pictures(ref)
     own_window()
+    switcher()
     english()
     crashes()
     step("Alles in Ordnung")

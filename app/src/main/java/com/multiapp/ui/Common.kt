@@ -49,6 +49,10 @@ import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Handyman
@@ -315,8 +319,14 @@ fun TodayChip(onClick: () -> Unit) {
 fun SwitcherSheet(nav: Nav) {
     if (!nav.showSwitcher) return
     com.multiapp.ui.AppSheet(onDismissRequest = { nav.showSwitcher = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Text("Wechseln zu", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
-        Spacer(Modifier.height(8.dp))
+        var editing by remember { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (editing) "Bereiche wählen" else "Wechseln zu", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            if (editing) androidx.compose.material3.TextButton(onClick = { editing = false }) { Text("Fertig") }
+            else IconButton(onClick = { editing = true }) { Icon(Icons.Rounded.Edit, "Bereiche wählen", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (editing) Text("Antippen nimmt einen Bereich heraus oder dazu. Die Reihenfolge änderst du unter Einstellungen › Startseite.",
+            Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Columns share the width; all names shrink together to one size, never broken inside a word
         val names = rememberFitGroup()
         val arr = com.multiapp.data.TileStyle.current.switcher
@@ -324,7 +334,18 @@ fun SwitcherSheet(nav: Nav) {
         val pr = MaterialTheme.colorScheme.primary
         val cur = nav.current
         // the areas, then Startseite and Hilfe as cells that fill the last row
-        val cells = com.multiapp.screens.orderedTiles(com.multiapp.data.Store.settings).map { m ->
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val set = com.multiapp.data.Store.settings
+        val prefs = com.multiapp.data.Store.prefs
+        val tiles = com.multiapp.screens.orderedTiles(set)
+        val listed = com.multiapp.data.Switcher.shown(tiles, set.hiddenTiles, prefs)
+        // the pencil (picked 2C): every area with a tick, a tap takes it in or out
+        val cells = if (editing) com.multiapp.data.Switcher.order(tiles, if (prefs.switchMode == com.multiapp.data.Switcher.OWN) prefs.switchOrder else emptyList()).map { m ->
+            SwitchCell(m.symbol(), m.tint(), m.title, open = false, extra = false, ticked = m in listed) {
+                if (com.multiapp.data.Switcher.locked(m, prefs)) toast(ctx, "Einstellungen bleiben immer hier. Ändern: Einstellungen › Startseite › „Einstellungen immer zeigen“")
+                else com.multiapp.screens.setPrefs(com.multiapp.data.Switcher.toggle(tiles, set.hiddenTiles, com.multiapp.data.Store.prefs, m))
+            }
+        } else listed.map { m ->
             SwitchCell(m.symbol(), m.tint(), m.title, open = cur == m, extra = false) { nav.open(m) }
         } + listOf(
             SwitchCell(Icons.Rounded.Home, pr, "Startseite", open = false, extra = true) { nav.home() },
@@ -338,7 +359,16 @@ fun SwitcherSheet(nav: Nav) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
             cells.chunked(cols).forEach { row ->
                 Row(Modifier.fillMaxWidth().height(rowH), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    row.forEach { c -> SwitcherCell(c, arr, st, names, Modifier.weight(1f).fillMaxHeight()) }
+                    row.forEach { c ->
+                        val t = c.ticked
+                        if (t == null) SwitcherCell(c, arr, st, names, Modifier.weight(1f).fillMaxHeight())
+                        else Box(Modifier.weight(1f).fillMaxHeight()) {
+                            SwitcherCell(c, arr, st, names, Modifier.fillMaxSize().alpha(if (t) 1f else .5f)
+                                .semantics { stateDescription = if (t) "Ausgewählt" else "Nicht ausgewählt" })
+                            Icon(if (t) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, Modifier.align(Alignment.TopEnd).padding(end = 8.dp).size(20.dp)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow, CircleShape), tint = if (t) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                        }
+                    }
                     repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -349,7 +379,7 @@ fun SwitcherSheet(nav: Nav) {
 }
 
 /** One entry of the "Wechseln zu" sheet: an area, or Startseite / Hilfe ([extra]). */
-private class SwitchCell(val icon: ImageVector, val color: Color, val title: String, val open: Boolean, val extra: Boolean, val onClick: () -> Unit)
+private class SwitchCell(val icon: ImageVector, val color: Color, val title: String, val open: Boolean, val extra: Boolean, val ticked: Boolean? = null, val onClick: () -> Unit)
 
 /**
  * One cell of the "Wechseln zu" sheet in the arrangement [arr]:
