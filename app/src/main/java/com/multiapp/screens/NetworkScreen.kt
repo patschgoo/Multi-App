@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Upload
@@ -585,6 +586,11 @@ fun RemoteBrowser(conf: ServerConf, nav: com.multiapp.ui.Nav, onClose: () -> Uni
         Column(Modifier.padding(pad).fillMaxSize()) {
             Text(path ?: conf.subtitle, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // quality 8B: shown when this connection really is encrypted
+            if (remote?.encrypted == true && err == null) Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Icon(Icons.Rounded.Lock, null, Modifier.size(17.dp), tint = com.multiapp.ui.Status.GUT.fg())
+                com.multiapp.ui.FitText("Immer verschlüsselt, wenn der Server es kann", style = MaterialTheme.typography.bodySmall, color = com.multiapp.ui.Status.GUT.fg())
+            }
             when {
                 err != null -> Column(Modifier.padding(20.dp)) {
                     Text("Verbindung fehlgeschlagen", fontWeight = FontWeight.Medium)

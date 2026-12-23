@@ -14,7 +14,7 @@ import kt
 
 PK = "com.multiapp.data."
 #: files that hold both languages themselves, or numbers that are read back
-OWN = {"Tr.kt", "SavedWords.kt", "Plural.kt", "EnglishWords.kt"}
+OWN = {"Tr.kt", "SavedWords.kt", "Plural.kt", "EnglishWords.kt", "MlLabels.kt"}
 OWN_LOCALE = OWN | {"Calc.kt", "Money.kt"}
 
 

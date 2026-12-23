@@ -4,7 +4,9 @@ import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.msfscc.FileAttributes
 import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2ShareAccess
+import com.hierynomus.mssmb2.SMBApiException
 import com.hierynomus.smbj.SMBClient
+import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.session.Session
@@ -46,6 +48,8 @@ interface Remote : AutoCloseable {
     fun delete(f: RFile)
     /** Renames a file in the same folder; the target name must not exist yet. */
     fun rename(from: String, to: String)
+    /** the server's files travel encrypted (shown for Windows shares, which can do both) */
+    val encrypted: Boolean get() = false
     /** „Bild.jpg“ and „bild.JPG“ are the same file there (Windows shares) */
     val ignoreCase: Boolean get() = false
 
@@ -209,12 +213,32 @@ class FtpRemote(c: ServerConf, pw: String) : Remote {
 
 // ---------------- SMB (Windows shares, FRITZ!NAS, Synology, Samba on a Pi) ----------------
 class SmbRemote(c: ServerConf, pw: String) : Remote {
-    private val client = SMBClient()
-    private val conn: Connection = client.connect(c.host, c.port)
-    private val session: Session = conn.authenticate(
-        if (c.user.isBlank()) AuthenticationContext.anonymous()
-        else AuthenticationContext(c.user.substringAfter('\\'), pw.toCharArray(), c.user.substringBefore('\\', "")),
-    )
+    /**
+     * Encrypted whenever the server can (SMB 3; quality 8 A+B), which also opens servers that insist on it; older servers and guests
+     * go on without. And never a kept list: smbj would keep folder lists, so a deleted file could still be shown (quality 6A).
+     */
+    private var client = newClient(encrypt = true)
+    private val conn: Connection
+    private val session: Session
+    init {
+        val (a, b) = try { login(c, pw) } catch (e: Exception) {
+            runCatching { client.close() }
+            // the server answered but can't agree on a cipher: once more without. A refused login or no answer stays an error.
+            if (e is SMBApiException || e.cause is SMBApiException || e is java.io.IOException) throw e
+            client = newClient(encrypt = false)
+            try { login(c, pw) } catch (x: Exception) { runCatching { client.close() }; throw x }
+        }
+        conn = a; session = b
+    }
+    private fun newClient(encrypt: Boolean) = SMBClient(SmbConfig.builder().withEncryptData(encrypt).withDirectoryLeasingEnabled(false).build())
+    private fun login(c: ServerConf, pw: String): Pair<Connection, Session> {
+        val n = client.connect(c.host, c.port)
+        return n to n.authenticate(
+            if (c.user.isBlank()) AuthenticationContext.anonymous()
+            else AuthenticationContext(c.user.substringAfter('\\'), pw.toCharArray(), c.user.substringBefore('\\', "")),
+        )
+    }
+    override val encrypted: Boolean = runCatching { session.shouldEncryptData() }.getOrDefault(false)
     private val share: DiskShare = session.connectShare(c.share.ifBlank { error("Bitte eine Freigabe angeben") }) as DiskShare
     override val home: String = c.start.ifBlank { "/" }
     override val ignoreCase get() = true

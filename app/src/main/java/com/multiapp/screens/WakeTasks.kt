@@ -92,7 +92,7 @@ fun WakeChallenge(a: Alarm, onSolved: () -> Unit, onBack: () -> Unit) {
             2 -> {
                 Text("Scanne deinen Code", color = Color.White, fontSize = 28.sp, textAlign = TextAlign.Center)
                 Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(rs(24))) {
-                    WakeQrCamera { code -> if (code == a.wakeCode) onSolved() }
+                    WakeQrCamera { code -> if (com.multiapp.data.ProductCodes.same(code, a.wakeCode)) onSolved() }
                 }
                 TextButton(onClick = { kind = 1 }) { Text("Geht nicht? Stattdessen rechnen", color = Color(0xFFC5C6D0)) }
             }

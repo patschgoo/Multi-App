@@ -121,7 +121,7 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 - Keep several devices the same (tasks, habits, notes, the offline calendar, on request logins and cards from the Tresor): over your own server, a folder, or directly in the same Wi-Fi. Encrypted on the phone, off until set up.
 - Share a task list with others: everyone ticks off, and the list shows who changed what.
 - A short tip above the Heute card every few days, each only once, with "Zeigen" and ✕ (Settings › Start page › Tipps).
-- QR and barcode scanner inside the app (camera, torch, from a picture, history; offline): open links, join Wi-Fi, save contacts and events, or keep any code as a note.
+- QR and barcode scanner inside the app (camera, torch, from a picture, history, a second enlarged look at small barcodes; offline): open links, join Wi-Fi, save contacts and events, or keep any code as a note.
 - The + on the start page has no word next to it (every area shows "+ Notiz", "+ Termin" …): space is tight there and the + does two things, tap = new, hold = speak (with Settings › Sprache und Vorlesen › "Plus gedrückt halten"). The in-app help (Startseite › Plus-Knopf) says the same.
 - + menu: new event, task, note, checklist or photo note, scan a document or QR code, a timer or an alarm. "Menü anpassen …" (or a long-press on +, or Settings › Start page › Plus-Menü) hides, shows and sorts the entries; "Nach Nutzung sortieren" (off by default) puts the most used next to your thumb. The Files overview tiles, the unit converter, Tools and note templates can sort by use too (Settings › Bedienung, each off by default). Moving something by hand while it's on asks whether to switch it off or keep it on and pin that item where you put it.
 - Layout: 2 columns, 3 columns or a list, tile size, neutral or tinted tiles. Long-press a tile and drag it to move it; hold it still until the ring fills for its own colour and symbol.
@@ -246,7 +246,7 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **Aufräum-Regeln** (Speicheranalyse › Aufräum-Regeln, all off at first): screenshots older than 30 days (or 1 week, 3 months, 1 year) and installers whose app is already installed go to the Papierkorb, files right in Download are sorted into folders by type (Bilder, PDFs, Archive, Apps …), and an optional weekly "1,2 GB aufgeräumt" notification. Runs only while charging; nothing is deleted at once. The page shows what the next run would do.
 - **Document scanner:** live page outline, auto capture, modes for documents, books (two pages per photo), ID cards (front and back on one sheet) and whiteboards, crop with magnifier, clean-up presets plus "Verbessern" (shadows, wrinkles, fingers, brightness, contrast, sharpness). Scan and Text tabs: tap a line to copy it, or correct the recognised text (on the phone). Save or share as searchable PDF, JPG, PNG, Word or text, in A4, Letter, Legal, A5 or the scan's own size, print, or save to Galerie or any folder. Scans saved as PDF stay editable ("Scan bearbeiten" in the PDF viewer), also after renaming or moving them, and their pages are part of the backup. Optional auto-save of every scan (folder and format: PDF, PDF with text, JPG, Word), pages reordered in grid, strip or list view, app icon shortcuts (Scannen; Scan zu Text, Letzter Scan and QR-Code can be added in Einstellungen › Startseite) and a scanner widget. Defaults in Einstellungen › Dateien › Scanner. Edge detection and clean-up come from [Docs+](https://github.com/patschgoo/docs-).
 - **Netzwerk:**
-  - Browse and transfer files on a Raspberry Pi or Linux (SFTP), Windows/NAS shares (SMB), FTP and Nextcloud (WebDAV).
+  - Browse and transfer files on a Raspberry Pi or Linux (SFTP), Windows/NAS shares (SMB, encrypted whenever the server can), FTP and Nextcloud (WebDAV).
   - "Zugriff vom PC" turns the phone into an FTP drive. It and the browser transfer switch themselves off after 30 minutes without use. While a device is connected or a copy runs, Wi-Fi and the phone stay awake; "Bildschirm anlassen während Übertragung" also keeps the screen on while the page is open.
   - "WLAN-Übertragung" lets any browser on the same Wi-Fi upload and download with a 6-digit code.
   - Films, music and documents open directly from the server without copying them first; changed documents can be saved back.
@@ -590,7 +590,7 @@ Everything works without internet. There is no account, no tracking and no ads. 
 
 Crash reports stay on the phone too: after a crash or a hang the app shows "Multi-App wurde unerwartet beendet · Bericht" once, and Einstellungen › Hilfe und Über › Fehlerberichte lists them (error, version, area and the last 20 steps, never your content) to read, copy or share yourself. Copied passwords and Wi-Fi keys are marked as secret, so Android shows dots in its clipboard preview and keyboards don't keep them. Downloads and uploads that break off (cloud folders, PC access, Wi-Fi transfer) are never kept under their real name.
 
-Text recognition (ML Kit), QR and barcode reading (zxing-cpp) and what is in a photo or who (OpenCV with two small models in the app) always run on the phone. The usage statistics Google's library would send are removed from the app, and every build checks that they stay removed.
+Text recognition (ML Kit), QR and barcode reading (zxing-cpp, then ML Kit) and what is in a photo or who (OpenCV with two small models in the app, and ML Kit for things) always run on the phone. The usage statistics Google's library would send are removed from the app, and every build checks that they stay removed.
 
 ## Install
 
@@ -633,7 +633,7 @@ suggests library updates once a week.
 
 Built with Kotlin 2.0 and Jetpack Compose (Material 3), compile and target SDK 36, minimum SDK 29.
 Libraries: 7-Zip-JBinding, zip4j, Commons Compress, XZ, PdfBox-Android, OpenCV, CameraX, Media3
-(ExoPlayer, Transformer), ML Kit text recognition (bundled, offline, without its usage statistics),
+(ExoPlayer, Transformer), ML Kit text recognition, barcodes and image labels (bundled, offline, without its usage statistics),
 zxing-cpp (QR and barcode reading), OpenCV dnn with MobileNetV2 and YuNet from opencv_zoo (things and faces in photos), ZXing, commonmark, AndroidSVG, jaudiotagger, JSch, smbj, Commons Net,
 OkHttp and WorkManager.
 

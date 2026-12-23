@@ -16,7 +16,7 @@ import kt
 
 SRC = os.path.join(HERE, "..", "..", "app", "src", "main", "java")
 #: these hold both languages themselves
-OWN = {"Tr.kt", "SavedWords.kt", "Plural.kt", "EnglishWords.kt", "Cities.kt", "ImageLabels.kt", "IcsZones.kt", "Messages.kt"}
+OWN = {"Tr.kt", "SavedWords.kt", "Plural.kt", "EnglishWords.kt", "Cities.kt", "ImageLabels.kt", "MlLabels.kt", "IcsZones.kt", "Messages.kt"}
 WORD = re.compile(r"[A-Za-zÄÖÜäöüß]{3,}")
 
 

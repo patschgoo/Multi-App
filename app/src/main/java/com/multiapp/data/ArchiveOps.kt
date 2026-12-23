@@ -136,7 +136,7 @@ object ArchiveOps {
             when (ext) {
                 in ZIP4J -> zipExtract(file, password, dest, test = false)
                 "xz", "txz", "lzma", "tlz" -> streamExtract(file, dest)
-                else -> sevenZip(file, password, dest, test = false)
+                else -> seven(file, password, dest, test = false)
             }
             unpackInnerTar(dest)
             Store.addArchive(ArchiveEntry(file.name, "Entpackt nach ${dest.name}", "extract", path = file.absolutePath, result = dest.absolutePath))
@@ -158,7 +158,7 @@ object ArchiveOps {
             val n = when (file.extension.lowercase()) {
                 in ZIP4J -> zipExtract(file, password, null, test = true)
                 "xz", "txz", "lzma", "tlz" -> { streamOpen(file).use { it.copyTo(NullOut) }; 1 }
-                else -> sevenZip(file, password, null, test = true)
+                else -> seven(file, password, null, test = true)
             }
             val msg = "Getestet · $n ${if (n == 1) "Datei" else "Dateien"}, keine Fehler"
             log(msg, "ok")
@@ -219,9 +219,14 @@ object ArchiveOps {
         val inner = dest.listFiles()?.singleOrNull() ?: return
         if (!inner.isFile || inner.extension.lowercase() != "tar") return
         ArchiveJob.title = "Entpacke ${inner.name}"
-        sevenZip(inner, null, dest, test = false)
+        seven(inner, null, dest, test = false)
         inner.delete()
     }
+
+    /** 7-Zip, but a TAR whose long or umlaut names 7-Zip can't read goes through [TarFiles]. */
+    private fun seven(file: File, password: String?, dest: File?, test: Boolean): Int =
+        if (TarFiles.pax(file)) TarFiles.extract(file, dest, check = ArchiveJob::check) { p, name -> ArchiveJob.progress = p; ArchiveJob.detail = name }
+        else sevenZip(file, password, dest, test)
 
     /** Opens [file] with 7-Zip (RAR 4/5, 7z, TAR, GZ, BZ2, ISO, CAB, …) and extracts or tests it. Returns the file count. */
     private fun sevenZip(file: File, password: String?, dest: File?, test: Boolean): Int {
@@ -379,6 +384,7 @@ object ArchiveOps {
                 val h = z.fileHeaders
                 Summary(h.count { !it.isDirectory }, h.count { it.isDirectory }, z.isEncrypted)
             } else if (ext in setOf("xz", "txz", "lzma", "tlz")) Summary(1, 0, false)
+            else if (TarFiles.pax(file)) TarFiles.open(file) { t -> Summary(t.entries.count { !it.isDirectory }, t.entries.count { it.isDirectory }, false) }
             else {
                 val volumes = Volumes(file, null)
                 val archive: IInArchive = try {
@@ -420,7 +426,9 @@ object ArchiveOps {
                 val name = if (ext == "txz" || ext == "tlz") file.nameWithoutExtension + ".tar" else file.nameWithoutExtension
                 listOf(Entry(0, name, false, -1, file.lastModified()))
             }
-            else -> {
+            else -> if (TarFiles.pax(file)) TarFiles.open(file) { t ->
+                t.entries.mapIndexed { i, e -> Entry(i, TarFiles.path(e), e.isDirectory, if (e.isDirectory) 0 else e.realSize, e.lastModifiedDate?.time) }.filter { it.path.isNotEmpty() }
+            } else {
                 val volumes = Volumes(file, password)
                 val archive: IInArchive = try {
                     openIn(file, volumes)
@@ -484,7 +492,9 @@ object ArchiveOps {
                     }
                 }
                 "xz", "txz", "lzma", "tlz" -> streamExtract(file, dest)
-                else -> {
+                else -> if (TarFiles.pax(file)) TarFiles.extract(file, dest, chosen.mapTo(HashSet()) { it.index }, strip, ArchiveJob::check) { p, name ->
+                    ArchiveJob.progress = p; ArchiveJob.detail = name
+                } else {
                     val volumes = Volumes(file, password)
                     val archive = try { openIn(file, volumes) }
                     catch (e: SevenZipException) { volumes.close(); throw if (password.isNullOrEmpty()) NeedsPassword() else WrongPassword() }
@@ -658,7 +668,7 @@ object ArchiveOps {
         when (ext) {
             in ZIP4J -> zipExtract(file, password, dest, test = false)
             "xz", "txz", "lzma", "tlz" -> streamExtract(file, dest)
-            else -> sevenZip(file, password, dest, test = false)
+            else -> seven(file, password, dest, test = false)
         }
     }
 
