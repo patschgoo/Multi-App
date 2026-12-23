@@ -237,10 +237,8 @@ private val groups: List<SetGroup> = listOf(
 private fun HelpAndSetup() {
     Section("Hilfe und Einrichtung") {
         Text("Alle Funktionen erklärt, mit Suche. Oder die Fragen vom ersten Start noch einmal durchgehen.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = { Help.open() }, modifier = Modifier.weight(1f)) { Text("Hilfe") }
-            OutlinedButton(onClick = { Setup.show = true }, modifier = Modifier.weight(1f)) { Text("Einrichtung") }
-        }
+        com.multiapp.ui.ButtonRow(listOf(com.multiapp.ui.Act("Hilfe") { Help.open() },
+            com.multiapp.ui.Act("Einrichtung", look = com.multiapp.ui.BtnLook.OUTLINED) { Setup.show = true }), Modifier.padding(top = 8.dp))
     }
 }
 

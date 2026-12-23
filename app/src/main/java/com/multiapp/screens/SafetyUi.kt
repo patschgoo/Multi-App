@@ -1,5 +1,12 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.FitText
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import com.multiapp.ui.de
 import com.multiapp.ui.anz
 
 import androidx.compose.foundation.layout.Column
@@ -9,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,16 +46,28 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.Icons
 
 /** One earlier state of the app data for the list "Frühere Stände". */
-private class Stand(val file: File, val time: Long, val tasks: Int, val notes: Int, val beforeRestore: Boolean)
+private class Stand(val file: File, val time: Long, val tasks: Int, val notes: Int, val events: Int, val beforeRestore: Boolean)
 
 private fun standLabel(time: Long) = SimpleDateFormat("EEE, dd.MM.yyyy, HH:mm", Locale.GERMANY).format(Date(time))
+
+/** „Gestern, 22:26“, „Montag, 21.12., 13:09“: short enough for one line (picked 2026-12-23, 2B); the copies are at most a week old. */
+private fun standDay(time: Long): String {
+    val clock = com.multiapp.ui.millisToTime(time).de()
+    val day = com.multiapp.ui.millisToDate(time)
+    val now = java.time.LocalDate.now()
+    return when {
+        day == now -> "Heute, $clock"
+        day == now.minusDays(1) -> "Gestern, $clock"
+        else -> SimpleDateFormat(if (day.year == now.year) "EEEE, dd.MM., HH:mm" else "dd.MM.yyyy, HH:mm", Locale.GERMANY).format(Date(time))
+    }
+}
 
 /** Reads the safety copies (newest first). Blocking: call off the main thread. */
 private fun stands(filesDir: File): List<Stand> {
     val dir = DailyCopies.dir(filesDir)
     fun info(f: File, before: Boolean): Stand {
         val o = runCatching { JSONObject(f.readText()) }.getOrNull()
-        return Stand(f, f.lastModified(), o?.optJSONArray("tasks")?.length() ?: 0, o?.optJSONArray("notes")?.length() ?: 0, before)
+        return Stand(f, f.lastModified(), o?.optJSONArray("tasks")?.length() ?: 0, o?.optJSONArray("notes")?.length() ?: 0, o?.optJSONArray("localEvents")?.length() ?: 0, before)
     }
     return listOfNotNull(DailyCopies.beforeRestore(dir)?.let { info(it, true) }) + DailyCopies.list(dir).map { info(it.file, false) }
 }
@@ -74,7 +92,7 @@ fun SafetyCopiesSection() {
     // long run 8A: single things out of an earlier state
     var look by remember { mutableStateOf<Pair<Stand, String>?>(null) }
     look?.let { (s, json) -> BackupLookPage("Stand vom ${standLabel(s.time)}", json, null) { look = null; tick++ } }
-    Text("Multi-App legt jeden Tag eine Kopie deiner Daten auf dem Handy ab (die letzten 7 Tage, ohne Internet). „Ansehen“ holt einzelne Dinge zurück, „Zurückholen“ den ganzen Stand.",
+    Text("Multi-App legt jeden Tag eine Kopie deiner Daten auf dem Handy ab (die letzten 7 Tage, ohne Internet). Das Auge zeigt den Stand und holt einzelne Dinge zurück, der Pfeil den ganzen Stand.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val l = list
     if (l != null && l.isEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.History, MaterialTheme.colorScheme.primary, "Noch keine früheren Stände",
@@ -82,18 +100,20 @@ fun SafetyCopiesSection() {
     l?.forEach { s ->
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if (s.beforeRestore) "Vor der letzten Wiederherstellung" else standLabel(s.time))
-                Text((if (s.beforeRestore) standLabel(s.time) + " · " else "") + "${anz(s.tasks, "Aufgabe")} · ${anz(s.notes, "Notiz")}",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (s.beforeRestore) Text("Vor der letzten Wiederherstellung")
+                else FitText(standDay(s.time), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Start)
+                if (s.beforeRestore) Text(standDay(s.time), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FitText("${anz(s.tasks, "Aufgabe")} · ${anz(s.notes, "Notiz")} · ${anz(s.events, "Termin")}",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Start)
             }
-            TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { runCatching { s.file.readText() } }.onSuccess { look = s to it } } }) { Text("Ansehen") }
-            TextButton(onClick = { ask = s }) { Text("Zurückholen") }
+            IconButton(onClick = { scope.launch { withContext(Dispatchers.IO) { runCatching { s.file.readText() } }.onSuccess { look = s to it } } }) { Icon(Icons.Rounded.Visibility, "Ansehen", tint = MaterialTheme.colorScheme.primary) }
+            IconButton(onClick = { ask = s }) { Icon(Icons.Rounded.Restore, "Zurückholen", tint = MaterialTheme.colorScheme.primary) }
         }
     }
     ask?.let { s ->
         val label = standLabel(s.time)
         ConfirmDialog("Früheren Stand wiederherstellen?",
-            "Aufgaben, Notizen und Einstellungen werden durch den Stand vom $label ersetzt. Der jetzige Stand bleibt als „Vor der letzten Wiederherstellung“ in dieser Liste.",
+            "Aufgaben, Notizen, Termine im Multi-App-Kalender und Einstellungen werden durch den Stand vom $label ersetzt. Der jetzige Stand bleibt als „Vor der letzten Wiederherstellung“ in dieser Liste.",
             "Wiederherstellen", { ask = null }) {
             ask = null
             scope.launch { restoreStand(ctx, s.file, label); tick++ }

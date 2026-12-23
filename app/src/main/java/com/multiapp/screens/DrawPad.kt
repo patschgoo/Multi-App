@@ -109,7 +109,7 @@ fun DrawPad(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     val fg = if (photo != null) Color.White else MaterialTheme.colorScheme.onSurface
                     IconButton(onClick = { back() }) { Icon(Icons.Rounded.Close, "Schließen", tint = fg) }
-                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = fg, maxLines = 1)
+                    com.multiapp.ui.FitText(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = fg, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
                     IconButton(onClick = { redo.add(strokes.toList()); val p = undo.removeAt(undo.lastIndex); strokes.clear(); strokes.addAll(p) }, enabled = undo.isNotEmpty()) {
                         Icon(Icons.AutoMirrored.Rounded.Undo, "Rückgängig", tint = fg.copy(alpha = if (undo.isNotEmpty()) 1f else .35f))
                     }

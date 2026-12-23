@@ -21,7 +21,7 @@ object UpdateBackup {
 
     /** Makes the backup; throws when it could not be made completely (the one before stays then). Not on the main thread. */
     fun make(ctx: Context): Kept {
-        val tmp = Backup.build(ctx, null, tresor = false, keepPrivate = true)
+        val tmp = Backup.build(ctx, null, tresor = false, keepPrivate = true, phoneCal = false)
         try {
             val d = dir(ctx).apply { mkdirs() }
             val to = File(d, "vor-update-${Updater.currentName(ctx)}.zip")

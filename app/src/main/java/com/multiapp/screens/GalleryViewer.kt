@@ -207,15 +207,16 @@ fun GalleryViewer(
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .7f))))
                 .navigationBarsPadding().padding(top = 36.dp, bottom = 4.dp)) {
                 if (look == 0 && items.size > 1) ThumbStrip(items, pager.currentPage) { i -> scope.launch { pager.animateScrollToPage(i) } }
-                if (!secure) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    ViewerAction(Icons.Rounded.Share, "Teilen") { Gallery.share(ctx, listOf(cur)) }
-                    if (onEdit != null) ViewerAction(if (cur.video) Icons.Rounded.ContentCut else Icons.Rounded.Edit, if (cur.video) "Kürzen" else "Bearbeiten") { onEdit(cur) }
+                val fit = com.multiapp.ui.rememberFitGroup()
+                if (!secure) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                    ViewerAction(Icons.Rounded.Share, "Teilen", fit) { Gallery.share(ctx, listOf(cur)) }
+                    if (onEdit != null) ViewerAction(if (cur.video) Icons.Rounded.ContentCut else Icons.Rounded.Edit, if (cur.video) "Kürzen" else "Bearbeiten", fit) { onEdit(cur) }
                     // the same tools as in Werkzeuge › Bilder (picked 1B, 2026-12-23)
-                    if (!cur.video) ViewerAction(Icons.Rounded.ContentCut, "Freistellen") { CutStudio.open(CutStudio.Kind.CUT, listOf(cur.uri)) }
-                    if (cur.video) ViewerAction(Icons.Rounded.Gif, "Als GIF") { VideoStudio.open(listOf(cur), "gif") }
-                    else ViewerAction(Icons.Rounded.TextFields, "Text") { readText = cur }
-                    ViewerAction(Icons.Rounded.Info, "Info") { info = true }
-                    if (onTrash != null && known) ViewerAction(Icons.Rounded.Delete, "Löschen") { onTrash(cur) }
+                    if (!cur.video) ViewerAction(Icons.Rounded.ContentCut, "Freistellen", fit) { CutStudio.open(CutStudio.Kind.CUT, listOf(cur.uri)) }
+                    if (cur.video) ViewerAction(Icons.Rounded.Gif, "Als GIF", fit) { VideoStudio.open(listOf(cur), "gif") }
+                    else ViewerAction(Icons.Rounded.TextFields, "Text", fit) { readText = cur }
+                    ViewerAction(Icons.Rounded.Info, "Info", fit) { info = true }
+                    if (onTrash != null && known) ViewerAction(Icons.Rounded.Delete, "Löschen", fit) { onTrash(cur) }
                 }
                 if (look == 1 && items.size > 1) Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(2.dp).background(Color.White.copy(alpha = .2f))) {
                     // thin line: where you are in the row of photos
@@ -262,10 +263,10 @@ private fun ThumbStrip(list: List<Media>, current: Int, onPick: (Int) -> Unit) {
 }
 
 @Composable
-private fun ViewerAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    Column(Modifier.clip(com.multiapp.ui.rs(12)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 6.dp).widthIn(min = 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun androidx.compose.foundation.layout.RowScope.ViewerAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, fit: com.multiapp.ui.FitGroup, onClick: () -> Unit) {
+    Column(Modifier.weight(1f).clip(com.multiapp.ui.rs(12)).clickable(onClick = onClick).padding(horizontal = 1.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null, tint = Color.White)
-        Text(label, color = Color.White, fontSize = 11.sp, maxLines = 1)
+        com.multiapp.ui.FitText(label, Modifier.fillMaxWidth(), style = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 11.sp, letterSpacing = 0.sp), color = Color.White, group = fit)
     }
 }
 

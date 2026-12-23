@@ -80,7 +80,7 @@ internal fun CutBar(title: String, onBack: () -> Unit, next: String? = null, ena
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }
         Text(title, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         actions()
-        if (next != null) Button(onClick = onNext, enabled = enabled, modifier = Modifier.padding(start = 4.dp), contentPadding = PaddingValues(horizontal = 16.dp)) { Text(next, maxLines = 1) }
+        if (next != null) Button(onClick = onNext, enabled = enabled, modifier = Modifier.padding(start = 4.dp), contentPadding = PaddingValues(horizontal = 16.dp)) { com.multiapp.ui.FitText(next) }
     }
 }
 
@@ -258,7 +258,7 @@ internal fun ToolStrip(tools: List<CutTool>, on: Int, modifier: Modifier = Modif
 @Composable
 internal fun SlideRow(name: String, value: Float, range: ClosedFloatingPointRange<Float>, shown: String, modifier: Modifier = Modifier, onDone: () -> Unit = {}, onChange: (Float) -> Unit) {
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, Modifier.width(92.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+        com.multiapp.ui.FitText(name, Modifier.width(92.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Start)
         Slider(value, onChange, Modifier.weight(1f), valueRange = range, onValueChangeFinished = onDone)
         Text(shown, Modifier.width(46.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall)
     }

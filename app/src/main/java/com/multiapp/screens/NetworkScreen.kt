@@ -170,7 +170,7 @@ fun NetworkHome(onOpen: (ServerConf) -> Unit) {
                         }
                     }
                     if (Store.servers.isNotEmpty()) TextButton(onClick = { adding = true }, modifier = Modifier.padding(start = 6.dp)) {
-                        Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Text("  Server hinzufügen (SFTP, SMB, FTP, WebDAV)")
+                        Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Text("  Server hinzufügen")
                     }
                 }
             }

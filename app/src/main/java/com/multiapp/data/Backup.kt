@@ -1,5 +1,6 @@
 package com.multiapp.data
 
+import com.multiapp.ui.anz
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
@@ -85,7 +86,8 @@ object Backup {
         val photos = c.images?.listFiles()?.size ?: 0
         val covers = c.pics?.walkTopDown()?.count { it.isFile && it.name != "signature.png" && it.parentFile?.name != com.multiapp.data.cut.Stickers.DIR } ?: 0
         fun extra(name: String, key: String) = c.extras[name]?.let { runCatching { org.json.JSONObject(it).optJSONArray(key)?.length() }.getOrNull() } ?: 0
-        return listOf("Aufgaben" to n("tasks"), "Notizen" to n("notes"), "Termine (Offline-Kalender)" to n("localEvents"), "Gewohnheiten" to n("habits"),
+        return listOf("Aufgaben" to n("tasks"), "Notizen" to n("notes"), "Termine im Multi-App-Kalender" to n("localEvents"),
+            "Termine im Handy-Kalender (Kopie)" to (c.extras[PhoneCal.FILE]?.let { t -> PhoneCal.read(t).sumOf { it.events.size } } ?: 0), "Gewohnheiten" to n("habits"),
             "Bilder und Anhänge" to photos, "Lese-Positionen" to extra("reading.json", "items"), "Playlists" to extra("audio.json", "playlists"),
             "Verknüpfungen" to extra(Links.FILE, "links"), "Eigene Cover" to covers,
             "Sticker" to (c.pics?.let { File(it, com.multiapp.data.cut.Stickers.DIR).listFiles()?.count { f -> f.name.endsWith(".webp") } } ?: 0), "Dateien im Tresor" to c.tresorFiles)
@@ -97,7 +99,7 @@ object Backup {
         listOf("libcovers", "audiocovers", com.multiapp.data.cut.Stickers.DIR).flatMap { d -> File(ctx.filesDir, d).listFiles()?.filter { it.isFile }.orEmpty().map { "$d/${it.name}" to it } } +
             listOfNotNull(("signature.png" to File(ctx.filesDir, "signature.png")).takeIf { withPrivate && it.second.isFile })
 
-    /** Writes the backup (encrypted when [pw] is given); returns how many notes and tasks it holds. */
+    /** Writes the backup (encrypted when [pw] is given); returns how many notes, tasks and events it holds, and on a second line what became of the phone calendars. */
     fun export(ctx: Context, uri: Uri, pw: String? = null): String {
         // Built and checked completely first; the chosen file is only written once that worked.
         val tmp = build(ctx, pw)
@@ -106,22 +108,28 @@ object Backup {
                 .use { o -> tmp.inputStream().use { it.copyTo(o) } }
         } finally { tmp.delete() }
         runCatching { HomeExtras.backedUp(ctx) }
-        return summary(pw)
+        return summary(pw) + "\n" + lastPhone.let { if (it == null) "Ohne Termine aus dem Handy-Kalender" else "Dazu eine Kopie aus dem Handy-Kalender: ${anz(it, "Termin")}" }
     }
+
+    /** Events of the phone calendars in the backup that was built last; null = they aren't in it. */
+    @Volatile private var lastPhone: Int? = null
 
     /** "wt" (truncate) where the provider supports it, otherwise "w" (some cloud apps only know "w"). */
     fun openTruncating(ctx: Context, uri: Uri): java.io.OutputStream? =
         runCatching { ctx.contentResolver.openOutputStream(uri, "wt") }.getOrNull() ?: ctx.contentResolver.openOutputStream(uri, "w")
 
-    fun summary(pw: String?) = "${Store.notes.size} Notizen, ${Store.tasks.size} Aufgaben" + if (pw.isNullOrEmpty()) "" else ", mit Passwort"
+    fun summary(pw: String?) = "${anz(Store.notes.size, "Notiz")}, ${anz(Store.tasks.size, "Aufgabe")}, ${anz(Store.localEvents.size, "Termin")}" + if (pw.isNullOrEmpty()) "" else ", mit Passwort"
 
     /** One part of the Sicherung, as listed in Einstellungen › Sicherung (p17 2A). */
-    data class Part(val icon: String, val text: String, val count: String)
+    data class Part(val icon: String, val text: String, val count: String, /** small line below */ val sub: String? = null)
 
     /** What the next Sicherung holds, with counts. Reads files: call off the main thread. */
     fun parts(ctx: Context): List<Part> {
         fun obj(n: String) = File(ctx.filesDir, n).takeIf { it.isFile }?.let { runCatching { org.json.JSONObject(it.readText()) }.getOrNull() }
-        val out = mutableListOf(Part("checklist", "Notizen, Aufgaben, Termine", "${Store.notes.size} · ${Store.tasks.size}"))
+        val out = mutableListOf(Part("note", "Notizen", "${Store.notes.size}"), Part("checklist", "Aufgaben", "${Store.tasks.size}"),
+            Part("event", "Termine im Multi-App-Kalender", "${Store.localEvents.size}"),
+            // said plainly, so „0 Termine“ doesn't look like a fault (picked 2026-12-23, 9A)
+            Part("phonecal", "Termine im Handy-Kalender", if (!Store.prefs.backupCal) "nicht dabei" else PhoneCal.count(ctx)?.let { "$it als Kopie" } ?: "kein Zugriff", "z. B. Google"))
         obj("library.json")?.optJSONObject("user")?.let { u ->
             out += Part("auto_stories", "Bibliothek: Regale, Favoriten", "${u.optJSONArray("shelves")?.length() ?: 0} Regale")
         }
@@ -160,16 +168,19 @@ object Backup {
      * Throws (and leaves nothing behind) when it could not be built completely.
      * [tresor] false leaves the Tresor out; [keepPrivate] also takes what only goes into protected files (signature, faces).
      */
-    fun build(ctx: Context, pw: String?, tresor: Boolean = true, keepPrivate: Boolean = !pw.isNullOrEmpty()): File {
+    fun build(ctx: Context, pw: String?, tresor: Boolean = true, keepPrivate: Boolean = !pw.isNullOrEmpty(), phoneCal: Boolean = true): File {
         val f = File.createTempFile("sicherung", ".zip", workDir(ctx))
         try {
+            // „Handy-Kalender mitsichern“; a calendar that doesn't answer must not cost the rest of the backup, the message says it is missing
+            val phone = if (phoneCal) runCatching { PhoneCal.forBackup(ctx) }.getOrNull() else null
+            lastPhone = phone?.let { t -> PhoneCal.read(t).sumOf { it.events.size } }
             FileOutputStream(f).use { o ->
                 write(o, pw, Store.jsonForBackup(), runCatching { NoteVersions.backupText(ctx) }.getOrNull(),
                     runCatching { DeviceSettings.json(ctx) }.getOrNull(),
                     File(ctx.filesDir, "images").listFiles()?.filter { it.isFile &&
                         // „Anhänge mitsichern“ (p6 5A)
                         (Store.prefs.backupAtt || !it.name.startsWith(Attachments.PREFIX)) }.orEmpty(),
-                    extras(ctx, withPrivate = keepPrivate), if (tresor) Safe.backupFiles(ctx) else emptyList(), pics(ctx, withPrivate = keepPrivate))
+                    extras(ctx, withPrivate = keepPrivate) + (if (phone != null) mapOf(PhoneCal.FILE to phone) else emptyMap()), if (tresor) Safe.backupFiles(ctx) else emptyList(), pics(ctx, withPrivate = keepPrivate))
                 o.fd.sync()
             }
             verify(f, pw)
@@ -360,7 +371,7 @@ object Backup {
                     com.multiapp.data.scan.ScanStore.fromZip(z, e.name, stage)
                 e.name.startsWith(EXTRA) && !e.isDirectory -> {
                     val n = e.name.removePrefix(EXTRA)
-                    if (n in EXTRAS || n in PRIVATE_EXTRAS || n == QR_HISTORY) extras[n] = z.readBytes().toString(Charsets.UTF_8)
+                    if (n in EXTRAS || n in PRIVATE_EXTRAS || n == QR_HISTORY || n == PhoneCal.FILE) extras[n] = z.readBytes().toString(Charsets.UTF_8)
                 }
                 e.name.startsWith(PICS) && !e.isDirectory && stage != null -> {
                     val n = e.name.removePrefix(PICS)
@@ -417,7 +428,7 @@ object Backup {
                 if (!to.exists()) runCatching { to.parentFile?.mkdirs(); SafeFile.copy(f, to) }
             }
             // extra files: merged into the phone's ones (what is on the phone stays, p17 2A), then read again
-            c.extras.forEach { (n, text) -> runCatching { mergeExtra(ctx, n, text) } }
+            c.extras.forEach { (n, text) -> if (n != PhoneCal.FILE) runCatching { mergeExtra(ctx, n, text) } }
             if (c.extras.isNotEmpty()) reloadExtras(ctx, c.extras.keys)
             // the Tresor (p17 1A): into an empty one always, over one with files only when the person said so;
             // the old one stays aside until the new one was opened once
@@ -440,6 +451,8 @@ object Backup {
             c.settings?.let { DeviceSettings.apply(ctx, it) }
             if (QR_HISTORY in c.extras) runCatching { QrScanner.reloadHistory(ctx) }
             Reminders.rescheduleAll(ctx)
+            // the person says in which calendar the copies go, or that they aren't needed
+            c.extras[PhoneCal.FILE]?.let { t -> PhoneCal.waiting = PhoneCal.read(t).ifEmpty { null } }
             bad
         }
         // the calendar of a new phone may still be syncing: whatever isn't found now is tried again at each start

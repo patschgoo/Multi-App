@@ -331,6 +331,8 @@ open class MainActivity : androidx.fragment.app.FragmentActivity() {
                         }
                     // data.json could not be read completely: asked once what to do
                     if (mine("data", Store.loadProblem)) com.multiapp.screens.DataProblemDialog()
+                    // a restored Sicherung with a copy of the phone calendars: where they go
+                    if (!lockShown && !setupOn && mine("phonecal", com.multiapp.data.PhoneCal.waiting)) com.multiapp.screens.PhoneCalAsk()
                     // Recents shows a blank card while a lock is set up (screenshots stay possible)
                     androidx.compose.runtime.LaunchedEffect(AppLock.scope) {
                         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(AppLock.scope == AppLock.Scope.OFF)

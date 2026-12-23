@@ -122,7 +122,7 @@ private fun GroupHead(title: String, count: Int? = null) {
 
 @Composable
 private fun Pill(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, bg: Color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-    Text(text, Modifier.background(bg, rs(8)).padding(horizontal = 6.dp, vertical = 1.dp), color = color, fontSize = 11.sp, maxLines = 1)
+    Text(text, Modifier.background(bg, rs(8)).padding(horizontal = 6.dp, vertical = 1.dp), color = color, fontSize = 11.sp, maxLines = 1) // fits: one or two words as wide as they are
 }
 
 /** One file row: preview, name, a line below, something at the end; long press selects. */

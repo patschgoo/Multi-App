@@ -548,7 +548,7 @@ fun HexViewer(file: File, onClose: () -> Unit) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Vermutlich: ${guess(head)}", fontWeight = FontWeight.Medium)
                     val s = sums
-                    if (s == null) OutlinedButton(enabled = !busy, onClick = {
+                    if (s == null) OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                         busy = true
                         scope.launch {
                             sums = withContext(Dispatchers.IO) {
@@ -558,7 +558,8 @@ fun HexViewer(file: File, onClose: () -> Unit) {
                             }
                             busy = false
                         }
-                    }) { Text(if (busy) "Wird berechnet …" else "Prüfsummen berechnen (MD5, SHA-1, SHA-256)") }
+                    }) { Text(if (busy) "Wird berechnet …" else "Prüfsummen berechnen") }
+                    if (s == null) Text("MD5, SHA-1 und SHA-256", Modifier.align(Alignment.CenterHorizontally), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     else {
                         s.forEach { (k, v) -> KV(k, v, mono = true) { copy(ctx, k, v) } }
                         OutlinedTextField(compare, { compare = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Prüfsumme zum Vergleichen einfügen") },

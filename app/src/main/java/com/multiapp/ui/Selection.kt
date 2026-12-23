@@ -335,7 +335,7 @@ fun LongChip(
             Row(Modifier.padding(start = if (selected || leading != null) 8.dp else 16.dp, end = 16.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
                 val ic = if (selected) Icons.Rounded.Check else leading
                 if (ic != null) { Icon(ic, null, Modifier.size(18.dp)); androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp)) }
-                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1) // fits: in a row that slides
             }
         }
         menu()

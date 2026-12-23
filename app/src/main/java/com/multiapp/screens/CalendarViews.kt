@@ -221,13 +221,14 @@ internal fun EventSheet(
                 Spacer(Modifier.height(8.dp))
             }
             // five actions, evenly spread, symbol over the word
+            val fit = com.multiapp.ui.rememberFitGroup()
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp)) {
-                SheetAction(Icons.Rounded.Edit, "Bearbeiten", cs.onSurface, Modifier.weight(1f)) { withFull { onEdit(it) } }
-                SheetAction(Icons.Rounded.ContentCopy, "Duplizieren", cs.onSurface, Modifier.weight(1f)) { withFull { onDraft(draftOf(it)) } }
-                SheetAction(Icons.Rounded.EditCalendar, "Verschieben", cs.onSurface, Modifier.weight(1f)) { onMove() }
+                SheetAction(Icons.Rounded.Edit, "Bearbeiten", cs.onSurface, fit, Modifier.weight(1f)) { withFull { onEdit(it) } }
+                SheetAction(Icons.Rounded.ContentCopy, "Duplizieren", cs.onSurface, fit, Modifier.weight(1f)) { withFull { onDraft(draftOf(it)) } }
+                SheetAction(Icons.Rounded.EditCalendar, "Verschieben", cs.onSurface, fit, Modifier.weight(1f)) { onMove() }
                 // Teilen asks: as text or as a calendar file (picked together 11A)
-                SheetAction(Icons.Rounded.Share, "Teilen", cs.onSurface, Modifier.weight(1f)) { shareAsk = true }
-                SheetAction(Icons.Rounded.Delete, "Löschen", cs.error, Modifier.weight(1f)) { onDelete() }
+                SheetAction(Icons.Rounded.Share, "Teilen", cs.onSurface, fit, Modifier.weight(1f)) { shareAsk = true }
+                SheetAction(Icons.Rounded.Delete, "Löschen", cs.error, fit, Modifier.weight(1f)) { onDelete() }
             }
         }
     }
@@ -242,11 +243,12 @@ private fun SheetRow(icon: ImageVector, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SheetAction(icon: ImageVector, label: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun SheetAction(icon: ImageVector, label: String, tint: Color, fit: com.multiapp.ui.FitGroup, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.fillMaxHeight().clip(rs(14)).clickable(onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(icon, null, Modifier.size(24.dp), tint = tint)
-        Text(label, fontSize = 12.sp, color = tint, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+        // all words of the row shrink together until the longest one fits (picked 2026-12-23, 6A)
+        com.multiapp.ui.FitText(label, Modifier.fillMaxWidth().padding(horizontal = 1.dp).padding(top = 4.dp), style = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 12.sp, letterSpacing = 0.sp), color = tint, group = fit)
     }
 }
 

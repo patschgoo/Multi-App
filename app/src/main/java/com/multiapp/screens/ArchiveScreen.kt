@@ -113,11 +113,8 @@ fun PackDialog(defaultName: String, onDismiss: () -> Unit, onOk: (String, String
                 } else Text(if (fmt == PackFormat.TAR) "TAR packt ohne Kompression und ohne Passwort." else "${fmt.label} packt ohne Passwort (für Linux, NAS und Server).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (fmt != PackFormat.TAR) {
                     Text("Kompression", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0 to "Speichern", 1 to "Schnell", 5 to "Normal", 9 to "Beste").forEach { (l, n) ->
-                            FilterChip(selected = level == l, onClick = { level = l }, label = { Text(n) })
-                        }
-                    }
+                    val levels = listOf(0, 1, 5, 9)
+                    com.multiapp.ui.FitSegments(listOf("Speichern", "Schnell", "Normal", "Beste"), levels.indexOf(level)) { level = levels[it] }
                 }
                 if (fmt.splits) {
                     Text("In Teile aufteilen", style = MaterialTheme.typography.labelLarge)

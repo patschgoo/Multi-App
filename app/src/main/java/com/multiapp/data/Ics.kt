@@ -17,6 +17,8 @@ data class IcsEvent(
     val exdates: List<Long> = emptyList(),
     /** reminders in minutes before the start (written as VALARM; not read back) */
     val alarms: List<Int> = emptyList(),
+    /** its own colour (only in the copy of the phone calendars inside a Sicherung, never in .ics files) */
+    val color: Int? = null,
 )
 
 /**
