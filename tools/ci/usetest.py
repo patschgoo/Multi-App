@@ -183,6 +183,50 @@ def setup():
     tap(["Allow", "Zulassen"], wait=3, need=False)
 
 
+def quick_setup():
+    """All six steps of „Schnell“ with every answer for the tiles and „Wechseln zu“ (picked 1C, 2B)."""
+    def saved():
+        time.sleep(2)
+        d = data()
+        return set(d["settings"]["hidden"]), d["prefs"]
+
+    def top():
+        w, h = screen()
+        for _ in range(3):
+            sh(f"input swipe {w // 2} {h * 4 // 10} {w // 2} {h * 8 // 10} 300")
+        time.sleep(1)
+
+    for _ in range(4):
+        tap(["Weiter", "Continue"], wait=25)
+    tap(["Alltag", "Everyday"], scroll=True)
+    hidden, _ = saved()
+    if len(hidden) != 8 or "KALENDER" in hidden:
+        fail(f"Einrichtung: „Alltag“ blendet das Falsche aus: {hidden}")
+    shot("einrichtung-startseite")
+    top()
+    tap(["Vorschlag", "Suggestion"])
+    hidden, _ = saved()
+    if hidden != {"GEWOHNHEITEN"}:
+        fail(f"Einrichtung: „Vorschlag“ blendet das Falsche aus: {hidden}")
+    tap(["Weiter", "Continue"])
+    shot("einrichtung-wechseln")
+    for want, texts in ((0, ["Genau wie die Startseite", "Just like the start page"]), (2, ["Selbst wählen", "Choose yourself"])):
+        tap(texts, scroll=True)
+        _, p = saved()
+        if p["switchMode"] != want:
+            fail(f"Einrichtung: {texts[0]} ergibt {p['switchMode']}")
+    if set(p["switchOff"]) != {"GEWOHNHEITEN"}:
+        fail(f"Einrichtung: „Selbst wählen“ beginnt nicht mit der Startseite: {p['switchOff']}")
+    shot("einrichtung-selbst")
+    top()
+    tap(["Vorschlag", "Suggestion"])
+    _, p = saved()
+    if p["switchMode"] != 2 or len(p["switchOff"]) != 5:
+        fail(f"Einrichtung: „Vorschlag“ in „Wechseln zu“: {p['switchMode']} {p['switchOff']}")
+    alive("Einrichtung")
+    step("Einrichtung „Schnell“: Zusammenstellungen und „Wechseln zu“")
+
+
 def data():
     sh("sync")
     t = sh(f"cat /data/data/{PKG}/files/data.json")
@@ -231,6 +275,10 @@ def backup_and_restore():
         fail("Die Sicherung wurde nicht geschrieben")
     step(f"Sicherung geschrieben: {size} Bytes")
     time.sleep(2)
+    sh(f"pm clear {PKG}")
+    grant()
+    start()
+    quick_setup()
     sh(f"pm clear {PKG}")
     grant()
     start()

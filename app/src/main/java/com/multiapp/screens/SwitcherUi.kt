@@ -44,7 +44,18 @@ fun SwitcherSetting() {
         PrefSwitch("Ausgewählte zuerst", "In „Bereiche wählen“ (Stift in „Wechseln zu“) stehen Bereiche ohne Häkchen am Ende", p.switchOffLast, def = Prefs().switchOffLast) {
             setPrefs(Store.prefs.copy(switchOffLast = it))
         }
-        if (p.switchMode == Switcher.OWN) DragRows(Switcher.order(tiles, p), { a, b ->
+        if (p.switchMode == Switcher.OWN) SwitcherOwnList()
+    }
+}
+
+/** The own selection: every area with a tick and ⠿. Also in the first start. */
+@Composable
+fun SwitcherOwnList() {
+    val s = Store.settings
+    val p = Store.prefs
+    val tiles = orderedTiles(s)
+    Column(Modifier.fillMaxWidth()) {
+        DragRows(Switcher.order(tiles, p), { a, b ->
             if (p.switchSame) moveStartTile(tiles, a, b) else setPrefs(Switcher.move(tiles, Store.prefs, a, b))
         }) { _, m, handle ->
             val locked = Switcher.locked(m, p)
