@@ -115,8 +115,8 @@ private val inlineIcons: Map<String, ImageVector> = mapOf(
 
 /** Tip text with {symbol} marks drawn as small button icons, and [highlight] marked. */
 private fun rich(text: String, highlight: String, mark: SpanStyle): AnnotatedString = buildAnnotatedString {
-    val parts = Regex("\\{(\\w+)}").split(text)
-    val names = Regex("\\{(\\w+)}").findAll(text).map { it.groupValues[1] }.toList()
+    val parts = Help.SYMBOL.split(text)
+    val names = Help.SYMBOL.findAll(text).map { it.groupValues[1] }.toList()
     parts.forEachIndexed { i, part ->
         val h = highlight.trim()
         if (h.isEmpty()) append(part) else {
@@ -292,7 +292,7 @@ private fun Chapter(t: HelpTopic, go: (String) -> Unit) {
                         Text(title, Modifier.padding(start = 10.dp).weight(1f), fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleSmall)
                         // „Vorlesen“: the tip with its steps ({symbol} marks said as words)
                         ReadAloudButton("help:$k", title = { title }, size = 36.dp, intro = { title }) {
-                            fun said(x: String) = Regex("\\{(\\w+)}").replace(x) { m -> Help.symbolWords[m.groupValues[1]] ?: "" }
+                            fun said(x: String) = Help.SYMBOL.replace(x) { m -> Help.symbolWords[m.groupValues[1]] ?: "" }
                             said(body) + (steps?.let { st -> "\nSo geht's:\n" + st.mapIndexed { i, x -> "Schritt ${i + 1}: ${said(x)}" }.joinToString("\n") } ?: "")
                         }
                     }

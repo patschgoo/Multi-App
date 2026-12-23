@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
@@ -81,7 +82,11 @@ object FilesLayout {
         TileInfo(TRASH, "Papierkorb", Icons.Rounded.Delete, Color(0xFF757780)),
         TileInfo(SCAN, "Scannen", Icons.Rounded.DocumentScanner, Color(0xFF6B5FC9)),
         TileInfo(NET, "Netzwerk", Icons.Rounded.Lan, Color(0xFF3D8BD9)),
+        TileInfo(Cat.WHATSAPP.name, Cat.WHATSAPP.title, Icons.Rounded.Chat, Color(0xFF25A244)),
     ).associateBy { it.key }
+
+    /** Hidden parts and tiles. The WhatsApp tile starts hidden (picked 3A): it is on only while [Prefs.filesWa] is. */
+    fun hidden(p: Prefs): Set<String> = if (p.filesWa) p.filesHidden else p.filesHidden + Cat.WHATSAPP.name
 
     fun info(key: String) = tileInfo[key]
 
@@ -105,7 +110,7 @@ object FilesLayout {
 
     /** The tiles in their order, hidden ones included; Scannen and Netzwerk only when they are tiles. */
     fun tiles(p: Prefs): List<String> {
-        val present = tileInfo.keys.filter { (it != SCAN && it != NET) || p.filesTools == 1 }
+        val present = tileInfo.keys.filter { ((it != SCAN && it != NET) || p.filesTools == 1) && (it != Cat.WHATSAPP.name || com.multiapp.data.ChatFiles.hasWhatsApp()) }
         return merge(p.filesTiles, present)
     }
 
@@ -129,7 +134,7 @@ object FilesLayout {
     }
 
     fun set(p: Prefs) { Store.prefs = p; Store.save() }
-    fun toggle(key: String) { val p = Store.prefs; set(p.copy(filesHidden = if (key in p.filesHidden) p.filesHidden - key else p.filesHidden + key)) }
+    fun toggle(key: String) { val p = Store.prefs; if (key == Cat.WHATSAPP.name) set(p.copy(filesWa = !p.filesWa)) else set(p.copy(filesHidden = if (key in p.filesHidden) p.filesHidden - key else p.filesHidden + key)) }
     /** The tiles as the overview shows them: own order, or by use when that is on (Einstellungen › Bedienung). */
     fun shownTiles(p: Prefs): List<String> = com.multiapp.data.ByUse.sort(com.multiapp.data.ByUse.FILES, tiles(p)) { it }
     /** [from] and [to] are places in [shownTiles]; while sorting by use, asks first. */
@@ -143,7 +148,7 @@ object FilesLayout {
     }
     fun reset() {
         val d = Prefs()
-        set(Store.prefs.copy(filesParts = d.filesParts, filesTiles = d.filesTiles, filesHidden = d.filesHidden, filesPerRow = d.filesPerRow,
+        set(Store.prefs.copy(filesParts = d.filesParts, filesTiles = d.filesTiles, filesHidden = d.filesHidden, filesWa = d.filesWa, filesPerRow = d.filesPerRow,
             filesTools = d.filesTools, filesRecent = d.filesRecent, filesCounts = d.filesCounts, filesCompact = d.filesCompact))
     }
     val RECENT_COUNTS = listOf(3, 5, 10)
@@ -185,7 +190,7 @@ fun FilesLayoutContent() {
     Label("Bereiche", 0)
     val parts = FilesLayout.parts(p, vols)
     com.multiapp.ui.DragRows(parts, { a, b -> FilesLayout.movePart(vols, a, b) }) { _, k, handle ->
-        EditRow({ Icon(FilesLayout.partIcon(k, vols), null, Modifier.size(26.dp), tint = muted) }, FilesLayout.partName(k, vols), k in p.filesHidden,
+        EditRow({ Icon(FilesLayout.partIcon(k, vols), null, Modifier.size(26.dp), tint = muted) }, FilesLayout.partName(k, vols), k in FilesLayout.hidden(p),
             { FilesLayout.toggle(k) }, handle)
     }
     if (parts.none { it.startsWith("VOL:") })
@@ -195,7 +200,7 @@ fun FilesLayoutContent() {
     ChoiceRow(listOf("Karten", "Kacheln", "Oben in der Leiste"), p.filesTools) { FilesLayout.set(Store.prefs.copy(filesTools = it)) }
     if (p.filesTools != 1) listOf(FilesLayout.SCAN, FilesLayout.NET).forEach { k ->
         val info = FilesLayout.info(k)!!
-        EditRow({ IconTile(info.icon, info.color, 26.dp) }, info.title, k in p.filesHidden, { FilesLayout.toggle(k) })
+        EditRow({ IconTile(info.icon, info.color, 26.dp) }, info.title, k in FilesLayout.hidden(p), { FilesLayout.toggle(k) })
     }
 
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -209,7 +214,7 @@ fun FilesLayoutContent() {
         offText = "Aus: Die Kacheln bleiben in der Reihenfolge unten.")
     com.multiapp.ui.DragRows(FilesLayout.shownTiles(p), FilesLayout::moveTile) { _, k, handle ->
         val info = FilesLayout.info(k) ?: return@DragRows
-        EditRow({ IconTile(info.icon, info.color, 26.dp) }, info.title, k in p.filesHidden, { FilesLayout.toggle(k) }, handle,
+        EditRow({ IconTile(info.icon, info.color, 26.dp) }, info.title, k in FilesLayout.hidden(p), { FilesLayout.toggle(k) }, handle,
             pin = { ByUsePin(com.multiapp.data.ByUse.FILES, k, info.title) })
     }
 

@@ -51,7 +51,9 @@ enum class Cat(val title: String) {
     IMAGES("Bilder"), VIDEOS("Videos"), AUDIO("Audio"), DOCS("Dokumente"), INSTALL("Installierbar"), ARCHIVES("Archive"),
     EBOOKS("E-Books"), SCREENSHOTS("Screenshots"), NEW("Neu"), LARGE("Groß"),
     /** the Download folder (and its sub-folders), newest first; not a MediaStore query */
-    DOWNLOADS("Downloads");
+    DOWNLOADS("Downloads"),
+    /** what WhatsApp keeps in its own folders ([ChatFiles]); not a MediaStore query. Its tile is hidden until switched on (picked 3A) */
+    WHATSAPP("WhatsApp");
 
     companion object {
         val DOC_EXT = listOf("pdf", "doc", "docx", "odt", "rtf", "txt", "md", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp")
@@ -80,7 +82,7 @@ object CatQuery {
         Cat.NEW -> "(${MediaStore.Files.FileColumns.DATE_ADDED} >= ? AND ${MediaStore.Files.FileColumns.MIME_TYPE} IS NOT NULL)" to
             listOf("${System.currentTimeMillis() / 1000 - 7 * 86400}")
         Cat.LARGE -> "${MediaStore.Files.FileColumns.SIZE} >= ?" to listOf("${Cat.LARGE_BYTES}")
-        Cat.DOWNLOADS -> "0" to emptyList()
+        Cat.DOWNLOADS, Cat.WHATSAPP -> "0" to emptyList()
     }
 
     /** Files in Download and up to two folders below, newest first (hidden files left out). All of them are sorted, then cut. */
@@ -92,6 +94,7 @@ object CatQuery {
     /** Files of a category, newest first (largest first for [Cat.LARGE]). App-private folders are left out. All of them unless [limit] (picked 3A). */
     fun files(ctx: Context, c: Cat, limit: Int = Int.MAX_VALUE): List<File> {
         if (c == Cat.DOWNLOADS) return runCatching { downloads(limit) }.getOrDefault(emptyList())
+        if (c == Cat.WHATSAPP) return newest(ChatFiles.whatsApp()).take(limit)
         val (sel, args) = where(c)
         val order = if (c == Cat.LARGE) "${MediaStore.Files.FileColumns.SIZE} DESC" else "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
         val out = mutableListOf<File>()
@@ -105,11 +108,25 @@ object CatQuery {
                 }
             }
         }
-        return out
+        // chat apps' documents, which Android's index can miss (picked 2A)
+        val more = when (c) {
+            Cat.NEW -> { val since = System.currentTimeMillis() - 7 * 86_400_000L; ChatFiles.others().filter { it.lastModified() >= since } }
+            Cat.LARGE -> ChatFiles.others().filter { it.length() >= Cat.LARGE_BYTES }
+            else -> emptyList()
+        }
+        val have = out.mapTo(HashSet()) { it.absolutePath }
+        val add = more.filter { it.absolutePath !in have }
+        if (add.isEmpty()) return out
+        return (if (c == Cat.LARGE) (out + add).map { it to it.length() }.sortedByDescending { it.second }.map { it.first } else newest(out + add)).take(limit)
     }
+
+    /** Newest first; each date is read once. */
+    private fun newest(l: List<File>) = l.map { it to it.lastModified() }.sortedByDescending { it.second }.map { it.first }
 
     fun count(ctx: Context, c: Cat): Int {
         if (c == Cat.DOWNLOADS) return runCatching { downloads(Int.MAX_VALUE).size }.getOrDefault(0)
+        if (c == Cat.WHATSAPP) return ChatFiles.whatsApp().size
+        if (c == Cat.NEW || c == Cat.LARGE) return files(ctx, c).size
         val (sel, args) = where(c)
         return runCatching {
             ctx.contentResolver.query(MediaStore.Files.getContentUri("external"), arrayOf(MediaStore.Files.FileColumns._ID),
@@ -137,12 +154,15 @@ object CatQuery {
         Cat.EBOOKS -> listOf("Bücher", "Comics")
         Cat.ARCHIVES -> listOf("ZIP", "RAR", "7z", "TAR", "Andere")
         Cat.DOWNLOADS -> listOf("Apps", "PDF", "Bilder", "Videos", "Musik", "Bücher", "Archive")
+        Cat.NEW, Cat.LARGE -> listOf("Apps", "PDF", "Bilder", "Videos", "Musik", "Bücher", "Archive")
         else -> emptyList()
     }
 
     fun matchesType(chip: String, f: File): Boolean {
+        if (Endings.isEnding(chip)) return f.name.endsWith(chip, true)
         val e = f.extension.lowercase()
         return when (chip) {
+            in ChatFiles.SECTIONS - setOf("Bilder", "Videos") -> ChatFiles.section(f) == chip
             "PDF" -> e == "pdf"
             "Word" -> e in listOf("doc", "docx", "odt", "rtf")
             "Excel", "Tabellen" -> e in listOf("xls", "xlsx", "ods", "csv")

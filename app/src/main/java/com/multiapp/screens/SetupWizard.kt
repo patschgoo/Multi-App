@@ -58,12 +58,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.multiapp.data.CalendarRepo
 import com.multiapp.data.LocalCal
 import com.multiapp.data.Store
+import com.multiapp.data.Switcher
+import com.multiapp.data.TileSet
+import com.multiapp.ui.Mod
+import com.multiapp.ui.ModIcon
 
-private class Step(val icon: ImageVector, val title: String, val sub: String, val quick: Boolean = false, val content: @Composable () -> Unit)
+private class Step(val icon: ImageVector, val title: String, val sub: String, val quick: Boolean = false, val full: Boolean = true, val content: @Composable () -> Unit)
 
 /**
  * Short first-start setup. Every step can be skipped; everything can be changed later in Einstellungen.
@@ -82,7 +87,7 @@ fun SetupWizard(onDone: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Text("Wie möchtest du starten?", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))
-            ModeCard("Schnell (5 Schritte)", "Aussehen, Kalender, Sperre, Startseite. Der Rest bleibt auf den Standardwerten.", quick) { quick = true }
+            ModeCard("Schnell (6 Schritte)", "Aussehen, Kalender, Sperre, Startseite, „Wechseln zu“. Der Rest bleibt auf den Standardwerten.", quick) { quick = true }
             ModeCard("Ausführlich (8 Schritte)", "Auch Feiertage, Berechtigungen, Online-Funktionen und Startseite.", !quick) { quick = false }
             Spacer(Modifier.height(14.dp))
             Text("Vom alten Handy umgezogen? Wähle die Umzug-Datei („Multi-App-Umzug-….zip“) oder eine Sicherung aus Google Drive oder von der SD-Karte.", style = MaterialTheme.typography.bodyMedium)
@@ -99,13 +104,17 @@ fun SetupWizard(onDone: () -> Unit) {
         Step(Icons.Rounded.VerifiedUser, "Berechtigungen", "Nur was du nutzen willst. Ohne Berechtigung bleibt der Teil einfach leer.") { PermissionsContent() },
         Step(Icons.Rounded.Public, "Online-Funktionen", "Alles ist aus, bis du es einschaltest. Die empfohlenen lohnen sich.") { OnlineContent() },
         Step(Icons.Rounded.Lock, "Sperre", "Die ganze App oder nur die Notizen mit Fingerabdruck oder Passwort schützen.", quick = true) { LockSection() },
-        // All tiles are on at first; here you take away what you don't need (also in the quick setup)
-        Step(Icons.Rounded.Dashboard, "Startseite", if (quick) "Alle Kacheln sind an. Nimm weg, was du nicht brauchst; mit dem Griff rechts ziehst du sie in eine andere Reihenfolge."
+        // The quick setup starts from a ready-made set (picked 2B); the detailed one has the whole Startseite anpassen
+        Step(Icons.Rounded.Dashboard, "Startseite", if (quick) "Haken heißt: sichtbar. Nimm weg oder dazu, was du möchtest; mit dem Griff rechts ziehst du es in eine andere Reihenfolge."
             else "Was auf der Startseite zu sehen ist.", quick = true) {
-            if (quick) { TilesPickList(); Spacer(Modifier.height(8.dp)); TilesByUseSwitch() } else CustomizeContent(scroll = false)
+            if (quick) { TileSetCards(); Spacer(Modifier.height(8.dp)); TilesPickList(); Spacer(Modifier.height(8.dp)); TilesByUseSwitch() } else CustomizeContent(scroll = false)
+        },
+        // Picked 1C; the detailed setup has it in the step before
+        Step(Icons.Rounded.Apps, "Wechseln zu", "Das Raster-Symbol oben in jedem Bereich öffnet diese schnelle Auswahl. Welche Bereiche sollen darin stehen?", quick = true, full = false) {
+            SwitcherChoice()
         },
     )
-    val steps = if (quick) all.filter { it.quick } else all
+    val steps = all.filter { if (quick) it.quick else it.full }
     if (i > steps.lastIndex) i = steps.lastIndex
     val last = i == steps.lastIndex
     BackHandler(enabled = i > 0 || finished) { if (finished) finished = false else i-- }
@@ -189,6 +198,66 @@ private fun ModeCard(title: String, sub: String, sel: Boolean, onClick: () -> Un
             Text(title, fontWeight = FontWeight.Medium)
             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** Ready-made sets of start page tiles; the list below them follows and can still be changed by hand. */
+@Composable
+private fun TileSetCards() {
+    val on = TileSet.of(Store.settings.hiddenTiles)
+    TileSet.entries.forEach { t ->
+        val sel = t == on
+        fun pick() { Store.settings = Store.settings.copy(hiddenTiles = t.hidden); Store.save() }
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            .border(if (sel) 2.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, rs(14))
+            .selectable(sel) { pick() }.padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(sel, { pick() })
+                Text(t.title, Modifier.padding(start = 6.dp).weight(1f), fontWeight = FontWeight.Medium)
+                Text(if (t.shown.size == 1) "1 Kachel" else "${t.shown.size} Kacheln", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            AreaIconRows(t.shown, 8, 22.dp)
+        }
+    }
+}
+
+/** Small symbols of [areas], [perRow] next to each other over the whole width. */
+@Composable
+private fun AreaIconRows(areas: List<Mod>, perRow: Int, size: Dp) {
+    areas.chunked(perRow).forEach { r ->
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            r.forEach { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { ModIcon(it, size) } }
+            if (r.size < perRow) Spacer(Modifier.weight((perRow - r.size).toFloat()))
+        }
+    }
+}
+
+/** What „Wechseln zu“ lists: the standard selection, the same as the start page, or own ticks. */
+@Composable
+private fun SwitcherChoice() {
+    val p = Store.prefs
+    val hidden = Store.settings.hiddenTiles
+    val tiles = orderedTiles(Store.settings)
+    // the ticks made by hand come back after trying another answer
+    var kept by remember { mutableStateOf(p.takeIf { Switcher.custom(it) }) }
+    var own by remember { mutableStateOf(Switcher.custom(p)) }
+    fun pick(k: Int) {
+        val now = Store.prefs
+        if (own && k != 2) kept = now
+        if (k == 2 && !own) setPrefs(Switcher.ownAgain(tiles, hidden, now, kept))
+        if (k == 0) setPrefs(Switcher.standard(now))
+        if (k == 1) setPrefs(now.copy(switchMode = Switcher.START))
+        own = k == 2
+    }
+    val sel = if (own) 2 else when (p.switchMode) { Switcher.OWN -> 0; Switcher.START -> 1; else -> -1 }
+    ModeCard("Vorschlag", "Die 10 wichtigsten Bereiche", sel == 0) { pick(0) }
+    ModeCard("Genau wie die Startseite", "Gleiche Bereiche, gleiche Reihenfolge", sel == 1) { pick(1) }
+    ModeCard("Selbst wählen", "Eigene Häkchen und eigene Reihenfolge", sel == 2) { pick(2) }
+    Spacer(Modifier.height(8.dp))
+    if (own) SwitcherOwnList()
+    else {
+        Text("So sieht es aus", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AreaIconRows(Switcher.shown(tiles, hidden, p), 7, 30.dp)
     }
 }
 

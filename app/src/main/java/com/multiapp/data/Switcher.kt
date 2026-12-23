@@ -11,6 +11,15 @@ object Switcher {
     const val ALL = 1
     const val OWN = 2
 
+    /** The areas in the standard order (the person's own arrangement, 2026-12-23), for the start page and for „Wechseln zu“. */
+    val STANDARD = listOf(
+        Mod.AUFGABEN, Mod.GEWOHNHEITEN, Mod.NOTIZEN, Mod.KALENDER, Mod.UHR, Mod.RECHNER, Mod.DATEIEN, Mod.TRESOR,
+        Mod.GALERIE, Mod.BIBLIOTHEK, Mod.MUSIK, Mod.ARCHIVE, Mod.WERKZEUGE, Mod.APPS, Mod.EINSTELLUNGEN,
+    )
+
+    /** The areas without a tick in the standard own selection. */
+    val STANDARD_OFF = setOf(Mod.GEWOHNHEITEN, Mod.TRESOR, Mod.BIBLIOTHEK, Mod.ARCHIVE, Mod.WERKZEUGE)
+
     /** The areas to list. [tiles] is the start page's order with the hidden ones, [hidden] the names it does not show. */
     fun shown(tiles: List<Mod>, hidden: Set<String>, p: Prefs): List<Mod> = when (p.switchMode) {
         ALL -> tiles
@@ -39,6 +48,19 @@ object Switcher {
         val on = shown(tiles, hidden, p)
         return all.filter { it in on } + all.filter { it !in on }
     }
+
+    /** [p] with the standard own selection, as after a fresh install. */
+    fun standard(p: Prefs): Prefs = Prefs().let { d -> p.copy(switchMode = d.switchMode, switchOrder = d.switchOrder, switchOff = d.switchOff, switchSame = d.switchSame) }
+
+    /** Whether [p] is an own selection that differs from the standard one. */
+    fun custom(p: Prefs): Boolean = p.switchMode == OWN && p != standard(p)
+
+    /**
+     * „Selbst wählen“ of the first start: the own selection made before ([kept]), else the ticks start with what is listed now.
+     */
+    fun ownAgain(tiles: List<Mod>, hidden: Set<String>, p: Prefs, kept: Prefs?): Prefs =
+        if (kept != null) p.copy(switchMode = OWN, switchOrder = kept.switchOrder, switchOff = kept.switchOff, switchSame = kept.switchSame)
+        else own(tiles, hidden, p)
 
     /** Changes the kind of list. The first own selection starts with what is listed at the moment. */
     fun mode(tiles: List<Mod>, hidden: Set<String>, p: Prefs, mode: Int): Prefs =

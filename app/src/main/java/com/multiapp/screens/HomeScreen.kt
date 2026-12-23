@@ -146,16 +146,8 @@ import com.multiapp.ui.TileLine
 import com.multiapp.ui.gap
 import com.multiapp.ui.pagePad
 
-/** Order when the person has not moved any tile (the person's own pick, 2026-12-19): all 14, shown at first. */
-val DEFAULT_TILES = listOf(
-    Mod.AUFGABEN, Mod.NOTIZEN,
-    Mod.KALENDER, Mod.UHR,
-    Mod.RECHNER, Mod.DATEIEN,
-    Mod.TRESOR, Mod.GALERIE,
-    Mod.BIBLIOTHEK, Mod.MUSIK,
-    Mod.ARCHIVE, Mod.WERKZEUGE,
-    Mod.APPS, Mod.EINSTELLUNGEN,
-)
+/** Order when the person has not moved any tile; Gewohnheiten is hidden at first ([Settings.hiddenTiles]). */
+val DEFAULT_TILES = com.multiapp.data.Switcher.STANDARD
 
 /** Counts one opening of [m] for "Nach Nutzung sortieren" (only while that is on). */
 fun recordTileUse(m: Mod) {
