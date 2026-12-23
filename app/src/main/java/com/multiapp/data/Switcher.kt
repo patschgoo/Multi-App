@@ -11,6 +11,15 @@ object Switcher {
     const val ALL = 1
     const val OWN = 2
 
+    /** The areas in the standard order (the person's own arrangement, 2026-12-23), for the start page and for „Wechseln zu“. */
+    val STANDARD = listOf(
+        Mod.AUFGABEN, Mod.GEWOHNHEITEN, Mod.NOTIZEN, Mod.KALENDER, Mod.UHR, Mod.RECHNER, Mod.DATEIEN, Mod.TRESOR,
+        Mod.GALERIE, Mod.BIBLIOTHEK, Mod.MUSIK, Mod.ARCHIVE, Mod.WERKZEUGE, Mod.APPS, Mod.EINSTELLUNGEN,
+    )
+
+    /** The areas without a tick in the standard own selection. */
+    val STANDARD_OFF = setOf(Mod.GEWOHNHEITEN, Mod.TRESOR, Mod.BIBLIOTHEK, Mod.ARCHIVE, Mod.WERKZEUGE)
+
     /** The areas to list. [tiles] is the start page's order with the hidden ones, [hidden] the names it does not show. */
     fun shown(tiles: List<Mod>, hidden: Set<String>, p: Prefs): List<Mod> = when (p.switchMode) {
         ALL -> tiles
