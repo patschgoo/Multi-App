@@ -179,7 +179,7 @@ class GalleryActivity : ComponentActivity() {
         val asked: Uri? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(MediaStore.EXTRA_OUTPUT, Uri::class.java) else i.getParcelableExtra(MediaStore.EXTRA_OUTPUT)
         // Another app may only name a save target of its own: never Multi-App's own files, never a file:// path.
         val output = asked?.takeIf { it.scheme == "content" && !(it.authority.orEmpty().startsWith(packageName)) }
-        if (asked != null && output == null) LaunchedEffect(asked) { toast(this@GalleryActivity, "Dieses Speicherziel ist nicht erlaubt. Es wird als Kopie in Bilder/Multi-App gespeichert.") }
+        if (asked != null && output == null) LaunchedEffect(asked) { toast(this@GalleryActivity, "Dieses Speicherziel ist nicht erlaubt. Es wird als Kopie im Album „Bearbeitet“ gespeichert.") }
         PhotoEditor(media.takeIf { it.id >= 0 }, media.uri, target = output) { saved ->
             if (saved != null) setResult(RESULT_OK, Intent().setData(saved).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) else setResult(RESULT_CANCELED)
             finish()
