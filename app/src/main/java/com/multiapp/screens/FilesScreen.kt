@@ -246,13 +246,17 @@ private fun memGrid(k: String): androidx.compose.foundation.lazy.grid.LazyGridSt
 }
 
 /** Categories with their own view (unless switched to the plain list); Bilder/Videos/Audio/Dokumente/E-Books are handled before. */
-private val OWN_VIEWS = setOf(Cat.INSTALL, Cat.ARCHIVES, Cat.SCREENSHOTS, Cat.NEW, Cat.LARGE, Cat.DOWNLOADS)
+private val OWN_VIEWS = setOf(Cat.INSTALL, Cat.ARCHIVES, Cat.SCREENSHOTS, Cat.NEW, Cat.LARGE, Cat.DOWNLOADS, Cat.WHATSAPP)
+/** own views as a list by days, which also have the grid */
+private val DAY_VIEWS = setOf(Cat.NEW, Cat.DOWNLOADS, Cat.WHATSAPP)
 private fun ownView(c: Cat) = c in OWN_VIEWS && c.name !in Store.prefs.catAsFiles
 /** chips shown in the one filter row of an own view, in place of the type group of the filter sheet */
 private val QUICK_CHIPS = mapOf(
     Cat.INSTALL to listOf("Alle", "Updates", "Nicht installiert"),
     Cat.ARCHIVES to listOf("Alle", "ZIP", "RAR", "7z", "Mit Passwort"),
     Cat.DOWNLOADS to listOf("Alle", "Apps", "PDF", "Bilder", "Bücher"),
+    // no „Alle“: the page starts with the documents
+    Cat.WHATSAPP to com.multiapp.data.ChatFiles.SECTIONS,
 )
 fun ageText(days: Int) = when (days) { 7 -> "7 Tage"; 14 -> "14 Tage"; 30 -> "30 Tage"; 90 -> "3 Monate"; 180 -> "6 Monate"; 365 -> "1 Jahr"; else -> "${anz(days, "Tag")}" }
 
@@ -282,6 +286,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     // The scanner was opened from another area (Werkzeuge › Scannen)
     var scanFromOutside by remember { mutableStateOf(false) }
     var scanToText by remember { mutableStateOf(false) }
+    var fromRoot by remember { mutableStateOf(false) }
     fun enter(dir: File, back: FView?) { entry = dir to back; view = FView.Dir(dir) }
     var selected by remember { mutableStateOf(setOf<File>()) }
     // what the open view shows right now, for „Alle auswählen“ and „Auswahl umkehren“ (not state: read only on tap)
@@ -391,6 +396,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
             if (a.startsWith("open:")) File(a.removePrefix("open:")).takeIf { it.isFile }?.let { f ->
                 enter(f.parentFile ?: FileOps.root, null)
                 com.multiapp.screens.viewers.Viewers.kind(f)?.let { k -> com.multiapp.data.Opened.add(ctx, f); viewer = k to f; leaveOnClose = true }
+                    // an archive from the search (.jar, .zip …): look inside; closing it shows the folder it lies in
+                    ?: run { if (ArchiveOps.isArchive(f)) { com.multiapp.data.Opened.add(ctx, f); browse = f } }
             }
         }
     }
@@ -418,7 +425,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     // the one Papierkorb with everything (Galerie, Dokumente, Audio show only their kind from their own ⋮)
     if (view == FView.Trash) { FileBin(BinScope.ALL, onBack = { view = FView.Home }, grid = Store.prefs.trashGrid); return }
     // Back from a category (also Audio and E-Books, which are drawn below before the other back handler) goes to the Dateien start page
-    fun catBack() { if (start != null) { nav.back(); return }; view = FView.Home; if (Store.prefs.catBackStart) nav.back() }
+    // the WhatsApp page opened from „Interner Speicher“ goes back there
+    fun catBack() { if (start != null) { nav.back(); return }; if (fromRoot) { fromRoot = false; view = FView.Dir(FileOps.root); return }; view = FView.Home; if (Store.prefs.catBackStart) nav.back() }
     BackHandler(enabled = view is FView.Cat) { catBack() }
     // Audio is the music library (albums, artists, playlists, player) unless the person switched to the plain file list
     (view as? FView.Cat)?.takeIf { it.cat == Cat.AUDIO }?.let {
@@ -506,7 +514,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     if (gridSheet && sheetCat == Cat.SCREENSHOTS && ownView(Cat.SCREENSHOTS)) ShotViewSheet { gridSheet = false }
     else if (gridSheet) ViewSheet({ gridSheet = false }, "Gilt für alle Ordner und Dateilisten. Zwei Finger ändern die Zahl im Raster und die Zeilenhöhe in der Liste auch direkt.") {
         // Installierbar, Archive and Große Dateien are always lists
-        val choice = sheetCat == null || sheetCat != Cat.INSTALL && (!ownView(sheetCat) || sheetCat == Cat.NEW || sheetCat == Cat.DOWNLOADS)
+        val choice = sheetCat == null || sheetCat != Cat.INSTALL && (!ownView(sheetCat) || sheetCat in DAY_VIEWS)
         if (choice) {
             Label("Dateien zeigen als")
             ChoiceRow(listOf("Liste", "Raster"), if (Store.settings.fileGrid) 1 else 0) { Store.settings = Store.settings.copy(fileGrid = it == 1); Store.save() }
@@ -613,7 +621,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                 }
                 // the own views (Installierbar, Archive, Screenshots …) have their own layout: no grid button there
                 val catV = (view as? FView.Cat)?.cat
-                if (view is FView.Dir || (catV != null && catV != Cat.INSTALL && (!ownView(catV) || catV == Cat.NEW || catV == Cat.DOWNLOADS))) {
+                if (view is FView.Dir || (catV != null && catV != Cat.INSTALL && (!ownView(catV) || catV in DAY_VIEWS))) {
                     IconButton(onClick = { Store.settings = st.copy(fileGrid = !st.fileGrid); Store.save() }) {
                         Icon(if (st.fileGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (st.fileGrid) "Liste" else "Raster")
                     }
@@ -941,13 +949,17 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         Modifier.padding(horizontal = 20.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val click = { f: File -> if (selected.isNotEmpty()) selected = selected.toggle(f) else openFile(f) }
                     val drag = com.multiapp.ui.rememberDragSel(files, selected) { selected = it }
+                    // picked 3B: the way to WhatsApp's files, which lie seven folders deep
+                    val hasWa = remember(refresh, access) { com.multiapp.data.ChatFiles.hasWhatsApp() }
+                    val wa = hasWa && v.dir == FileOps.root && find == null && clip == null && extractTo == null
+                    val waHead: @Composable () -> Unit = { if (wa) WhatsAppRow { if (selected.isEmpty()) { fromRoot = true; view = FView.Cat(Cat.WHATSAPP) } } }
                     PinchRows(com.multiapp.data.RowArea.FILES, Modifier.fillMaxSize().nestedScroll(hide.connection), on = deep != null || !st.fileGrid) {
                         val mk = v.memKey()
                         val trash = { f: File -> com.multiapp.ui.trashWithUndo(ctx, listOf(f)) { refresh++ } }
                         if (deep != null) FileList(files, selected, onClick = click, onLong = { selected = selected + it }, drag = drag, onTrash = trash,
                             pathOf = { f -> com.multiapp.data.NameSearch.relPath(v.dir.absolutePath, f.parent).ifEmpty { "Hier" } })
-                        else if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected + it }, state = memGrid(mk), drag = drag, onTrash = trash)
-                        else FileList(files, selected, onClick = click, onLong = { selected = selected + it }, state = memList(mk), drag = drag, onTrash = trash)
+                        else if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected + it }, head = waHead, state = memGrid(mk), drag = drag, onTrash = trash)
+                        else FileList(files, selected, onClick = click, onLong = { selected = selected + it }, head = waHead, state = memList(mk), drag = drag, onTrash = trash)
                     }
                 }
                 is FView.Cat -> {
@@ -977,9 +989,10 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                         withContext(Dispatchers.IO) { all?.forEach { f -> if (f.absolutePath !in sums) { val r = ArchiveOps.summary(f); withContext(Dispatchers.Main) { sums[f.absolutePath] = r } } } }
                     }
                     val own = ownView(c)
-                    val quick = own && c in QUICK_CHIPS
                     var storage by remember(c) { mutableStateOf("Alle") }
-                    var type by remember(c) { mutableStateOf("Alle") }
+                    val quick = own && c in QUICK_CHIPS
+                    val anyType = if (quick) QUICK_CHIPS[c]!!.first() else "Alle"
+                    var type by remember(c, anyType) { mutableStateOf(anyType) }
                     var size by remember(c) { mutableStateOf("Alle") }
                     var app by remember(c) { mutableStateOf("Alle") }
                     var inhalt by remember(c) { mutableStateOf("Alle") }
@@ -1002,13 +1015,16 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     val appCounts = remember(appOf) { shotAppCounts(appOf.values) }
                     if (shots) LaunchedEffect(appCounts) { shotKnown = appCounts.map { it.first } }
                     var block by remember(c) { mutableStateOf<com.multiapp.data.Kind?>(null) }
-                    val catFiltered = storage != "Alle" || type != "Alle" || size != "Alle" || app != "Alle" || inhalt != "Alle" || block != null
-                    val clear = { storage = "Alle"; type = "Alle"; size = "Alle"; app = "Alle"; inhalt = "Alle"; block = null }
+                    val catFiltered = storage != "Alle" || type != anyType || size != "Alle" || app != "Alle" || inhalt != "Alle" || block != null
+                    val clear = { storage = "Alle"; type = anyType; size = "Alle"; app = "Alle"; inhalt = "Alle"; block = null }
                     LaunchedEffect(catFiltered) { clearCatFilters = if (catFiltered) clear else null }
                     BackHandler(enabled = catFiltered && find == null && selected.isEmpty()) { clear() }
+                    // Neu and Groß: the endings in this very list, most first, next to the groups (picked 6A)
+                    val endings = remember(all, c) { if (c == Cat.NEW || c == Cat.LARGE) com.multiapp.data.Endings.count(all.orEmpty().map { it.name }).take(20) else emptyList() }
                     val sections = buildList {
                         add(FilterSection("Speicher", storageOptions(vols), storage) { storage = it })
-                        if (!quick) CatQuery.types(c).takeIf { it.isNotEmpty() }?.let { add(FilterSection(if (c == Cat.INSTALL) "Status" else "Typ", listOf("Alle") + it, type) { v -> type = v }) }
+                        if (!quick) CatQuery.types(c).takeIf { it.isNotEmpty() }?.let { add(FilterSection(if (c == Cat.INSTALL) "Status" else "Typ", listOf("Alle") + it + endings.map { e -> e.first }, type,
+                            label = { o -> endings.firstOrNull { e -> e.first == o }?.let { e -> "${e.first} ${e.second}" } ?: o }) { v -> type = v }) }
                         // Screenshots: what they show, guessed from the text read in them (the apps are chips in the row)
                         if (shots && Store.prefs.shotRead) add(FilterSection("Inhalt", listOf("Alle") + com.multiapp.data.ShotApps.KINDS, inhalt) { inhalt = it })
                         add(FilterSection("Größe", listOf("Alle", "Leer", "Unter 1 MB", "Über 10 MB", "Über 100 MB"), size) { size = it })
@@ -1088,8 +1104,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    // Neu and Downloads follow the choice between Liste and Raster too
-                    val days = own && (c == Cat.NEW || c == Cat.DOWNLOADS)
+                    // Neu, Downloads and WhatsApp follow the choice between Liste and Raster too
+                    val days = own && c in DAY_VIEWS
                     val asGrid = Store.settings.fileGrid && (days || !own && c != Cat.INSTALL)
                     PinchRows(com.multiapp.data.RowArea.FILES, Modifier.fillMaxSize().nestedScroll(hide.connection), on = !asGrid && !(own && c == Cat.SCREENSHOTS)) {
                     val long = { f: File -> selected = selected.toggle(f) }
@@ -1128,7 +1144,10 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                             })
                         }
                         Cat.NEW -> DayList(shown, { dayBucket(it.lastModified(), "Diese Woche") }, selected, click, long,
-                            sub = { f -> "${fmtSize(f.length())} · ${f.parentFile?.name ?: ""}" }, head = head, grid = asGrid)
+                            sub = { f -> fmtSize(f.length()) + if (com.multiapp.data.ChatFiles.origin(f.absolutePath) == null) " · ${f.parentFile?.name ?: ""}" else "" },
+                            origin = { f -> com.multiapp.data.ChatFiles.origin(f.absolutePath) }, head = head, grid = asGrid)
+                        Cat.WHATSAPP -> DayList(shown, { dayBucket(it.lastModified(), fmtDate(it.lastModified())) }, selected, click, long,
+                            sub = { f -> fmtSize(f.length()) + " · " + if (com.multiapp.data.ChatFiles.sent(f.absolutePath)) "Gesendet" else "Empfangen" }, head = head, grid = asGrid)
                         Cat.DOWNLOADS -> {
                             val stale = shown.filter { f -> infos[f.absolutePath]?.status.let { it == ApkInfo.Status.SAME || it == ApkInfo.Status.OLDER } }
                             val clean: @Composable () -> Unit = {
@@ -1286,6 +1305,20 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
 
 private fun Set<File>.toggle(f: File) = if (f in this) this - f else this + f
 
+/** First row of „Interner Speicher“: opens the page with WhatsApp's files (picked 3B). */
+@Composable
+private fun WhatsAppRow(onClick: () -> Unit) {
+    val info = FilesLayout.info(Cat.WHATSAPP.name) ?: return
+    val row = rowLook(com.multiapp.data.RowArea.FILES)
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = row.pad(8)), verticalAlignment = Alignment.CenterVertically) {
+        IconTile(info.icon, info.color, row.icon(38))
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text("WhatsApp-Dateien", style = row.title)
+            Text("Dokumente, Bilder, Videos, Sprache", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable
 private fun Breadcrumb(dir: File, root: File, rootName: String, onGo: (File?) -> Unit) {
     val parts = mutableListOf<File>()
@@ -1382,11 +1415,11 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
     val longPress: (() -> Unit)? = if (arrange) null else onArrange
     var cloudOpen by remember { mutableStateOf<String?>(null) }
     fun go(f: () -> Unit) { if (!arrange) f() }
-    fun shown(k: String) = arrange || k !in p.filesHidden
+    fun shown(k: String) = arrange || k !in FilesLayout.hidden(p)
 
     @Composable
     fun ArrangeBar(k: String, handle: @Composable () -> Unit) {
-        val hid = k in p.filesHidden
+        val hid = k in FilesLayout.hidden(p)
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(FilesLayout.partIcon(k, vols), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
             Text(FilesLayout.partName(k, vols) + if (hid) " (ausgeblendet)" else "", Modifier.weight(1f).padding(start = 8.dp),
@@ -1490,8 +1523,10 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
     @Composable
     fun Tiles() {
         // every type across internal storage and SD card, with how many files each has
-        val counts by produceState(emptyMap<Cat, Int>(), refresh, access) {
-            value = withContext(Dispatchers.IO) { Cat.entries.associateWith { CatQuery.count(ctx, it) } }
+        // the WhatsApp folders are only counted while their tile is on
+        val cats = Cat.entries.filter { it != Cat.WHATSAPP || p.filesWa && com.multiapp.data.ChatFiles.hasWhatsApp() }
+        val counts by produceState(emptyMap<Cat, Int>(), refresh, access, p.filesWa) {
+            value = withContext(Dispatchers.IO) { cats.associateWith { CatQuery.count(ctx, it) } }
         }
         val keys = FilesLayout.shownTiles(p).filter { shown(it) }
         // A, B and C: four per row (the arrangement decides); A and B draw each tile in the Kachel-Stil, C keeps the bright symbols, smaller
@@ -1516,7 +1551,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                 Row(Modifier.fillMaxWidth().zIndex(if (drag in row) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(between)) {
                     row.forEach { k ->
                         val info = FilesLayout.info(k) ?: return@forEach
-                        val hid = k in p.filesHidden
+                        val hid = k in FilesLayout.hidden(p)
                         val moving = drag == k
                         val sub = when (k) {
                             FilesLayout.TRASH -> com.multiapp.data.FileTrash.items.size.toString()
@@ -1748,7 +1783,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
         Row(Modifier.fillMaxWidth().padding(horizontal = ts.pagePad, vertical = ts.gap / 2), horizontalArrangement = Arrangement.spacedBy(ts.gap)) {
             keys.forEach { k ->
                 val info = FilesLayout.info(k) ?: return@forEach
-                val hid = k in p.filesHidden
+                val hid = k in FilesLayout.hidden(p)
                 val sub = if (k == FilesLayout.SCAN) "Meine Scans" else if (netOn) "Übertragung an" else "${Store.servers.size} Server · PC"
                 StyledTile(info.icon, info.color, info.title, Modifier.weight(1f).height(56.dp), layout = TileLayout.SIDE, symbolSize = 32.dp,
                     nameSize = 15.5.sp, infoSize = 12.5.sp, nameLines = 1, infoLines = 1, pad = 10.dp, corner = 18, fade = if (hid) .4f else 1f,
@@ -1810,7 +1845,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
             val bms = Store.prefs.bookmarks
             if (k == FilesLayout.RECENT && recent.isEmpty() && !arrange) return@forEachIndexed
             item(key = k) {
-                Column(Modifier.background(drag.rowColor(at)).graphicsLayer { alpha = if (k in p.filesHidden) .45f else 1f }) {
+                Column(Modifier.background(drag.rowColor(at)).graphicsLayer { alpha = if (k in FilesLayout.hidden(p)) .45f else 1f }) {
                     if (arrange) ArrangeBar(k) { com.multiapp.ui.LazyHandle(drag, at) }
                     when {
                         k == FilesLayout.BM -> Column {
