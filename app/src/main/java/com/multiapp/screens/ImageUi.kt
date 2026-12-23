@@ -186,7 +186,7 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
             busy?.let { Box(Modifier.padding(horizontal = 12.dp)) { BusyRow(it) } }
             MediaChooser(Pickers.Kind.IMAGES, 100, chosen, { chosen = it }, Modifier.weight(1f), allLabel = "Neueste",
                 chips = listOf(MediaChip.ALL, MediaChip.CAMERA, MediaChip.SHOTS, MediaChip.ALBUMS),
-                header = { Column { FromFilesRow("Aus Dateien oder Cloud …") { pickFiles() }; ResumeRow() } })
+                header = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { FromFilesRow("Aus Dateien oder Cloud …") { pickFiles() }; ResumeRow() } })
         } else Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (saved.isNotEmpty()) SavedCard(saved) { saved = emptyList() }
             if (pics.isEmpty()) {
