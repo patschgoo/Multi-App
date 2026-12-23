@@ -2,6 +2,11 @@ package com.multiapp.data
 
 import android.content.Context
 import android.graphics.Bitmap
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
+import java.util.concurrent.TimeUnit
 import org.opencv.core.Core as CvCore
 import org.opencv.core.CvType
 import org.opencv.core.Mat as CvMat
@@ -14,9 +19,15 @@ import org.opencv.objdetect.FaceDetectorYN as CvFaceDetectorYN
 
 /**
  * What is in a picture: MobileNetV2 (ImageNet, int8, opencv_zoo) for things and animals, and YuNet for people (ImageNet
- * has no „person“ class): one face or two give „Person“, from 3 „Gruppe“, from 8 „Menschenmenge“. One per reading run of [PhotoIndex], one thread.
+ * has no „person“ class): one face or two give „Person“, from 3 „Gruppe“, from 8 „Menschenmenge“. ML Kit's labeling model (in the
+ * APK too, offline) looks as well: it knows scenes the first one has no class for (sky, forest, cake), its words count when
+ * it is quite sure ([MlLabels], quality 3A). One per reading run of [PhotoIndex], one
+ * background thread; [close] it afterwards.
  */
-internal class ImageLabeler private constructor(val net: CvNet, val faces: CvFaceDetectorYN?) {
+internal class ImageLabeler private constructor(val net: CvNet, val faces: CvFaceDetectorYN?) : AutoCloseable {
+    private val second = runCatching { ImageLabeling.getClient(ImageLabelerOptions.Builder().setConfidenceThreshold(MlLabels.MIN).build()) }.getOrNull()
+    override fun close() { runCatching { second?.close() } }
+
     companion object {
         fun open(ctx: Context): ImageLabeler? {
             if (!com.multiapp.data.scan.Pipeline.ensureCv()) return null
@@ -36,7 +47,13 @@ internal class ImageLabeler private constructor(val net: CvNet, val faces: CvFac
         val rgb = Models.mat(b, rgb = true) ?: return emptyList()
         val people = runCatching { people(rgb) }.getOrDefault(emptyList())
         val things = try { classify(rgb) } finally { rgb.release() }
-        return (people + things).take(ImageLabels.MAX)
+        return MlLabels.join((people + things).take(ImageLabels.MAX), runCatching { more(b) }.getOrDefault(emptyList()))
+    }
+
+    /** What ML Kit sees, in German. Waits, so never on the main thread. */
+    private fun more(b: Bitmap): List<Pair<String, Float>> {
+        val l = second ?: return emptyList()
+        return MlLabels.words(Tasks.await(l.process(InputImage.fromBitmap(b, 0)), 20, TimeUnit.SECONDS).map { it.text to it.confidence })
     }
 
     /** opencv_zoo's MobileNet preprocessing: RGB, 256×256, middle 224×224, /255, minus mean, divided by std, NCHW. */

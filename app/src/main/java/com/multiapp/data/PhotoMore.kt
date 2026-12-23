@@ -242,7 +242,7 @@ object PhotoMore {
 
     /**
      * German names for the English labels of ML Kit's model, used up to index version 2 (photos read before keep them
-     * until read again). New labels come in German from [ImageLabels] and pass through unchanged.
+     * until read again). New labels come in German from [ImageLabels] and [MlLabels] and pass through unchanged.
      */
     private val DE = mapOf(
         "Dog" to "Hund", "Cat" to "Katze", "Bird" to "Vogel", "Horse" to "Pferd", "Fish" to "Fisch", "Insect" to "Insekt", "Butterfly" to "Schmetterling",
@@ -271,7 +271,7 @@ object PhotoMore {
     fun labelDe(en: String): String = DE[en] ?: en
 
     /** back to English, for [EnglishWords.thing] */
-    fun labelEn(de: String): String? = DE.entries.firstOrNull { it.value == de }?.key
+    fun labelEn(de: String): String? = DE.entries.firstOrNull { it.value == de }?.key ?: MlLabels.english(de)
 
     /** People, animals or things: the follow-up for the person's note on 17 can split the „Dinge“ chip with this. */
     enum class Group { PEOPLE, ANIMALS, THINGS }
@@ -279,7 +279,7 @@ object PhotoMore {
     private val PEOPLE = setOf("Selfie", "Lächeln", "Baby", "Menschenmenge", "Gruppe", "Braut", "Bart", "Haare", "Wimpern", "Ohr", "Kind", "Person", "Tanz", "Hand")
     private val ANIMALS = setOf("Hund", "Katze", "Vogel", "Pferd", "Fisch", "Insekt", "Schmetterling", "Bär", "Rind", "Haustier", "Ente", "Schildkröte", "Biene")
 
-    fun labelGroup(de: String): Group = when (de) { in PEOPLE -> Group.PEOPLE; in ANIMALS, in ImageLabels.animals -> Group.ANIMALS; else -> Group.THINGS }
+    fun labelGroup(de: String): Group = when (de) { in PEOPLE, in MlLabels.people -> Group.PEOPLE; in ANIMALS, in MlLabels.animals, in ImageLabels.animals -> Group.ANIMALS; else -> Group.THINGS }
 
     /** Personen, Tiere, Dinge (17 follow-up A) */
     fun groupName(g: Group): String = when (g) { Group.PEOPLE -> "Personen"; Group.ANIMALS -> "Tiere"; Group.THINGS -> "Dinge" }

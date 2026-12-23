@@ -21,13 +21,13 @@ import java.util.concurrent.TimeUnit
 /**
  * What the phone reads in photos while it charges (features 17C, all offline): the place from the photo's GPS data
  * (nearest town from a built-in list, GeoNames), the text in it (ML Kit text recognition), what is in it (MobileNetV2 and
- * the YuNet face finder, run by OpenCV; see [ImageLabels]) and how sharp it is (for „Unscharfe Fotos“). Kept in files/photo_index.json; it can
+ * the YuNet face finder, run by OpenCV, and ML Kit's labels; see [ImageLabeler]) and how sharp it is (for „Unscharfe Fotos“). Kept in files/photo_index.json; it can
  * always be read again, so it is not part of the backup.
  */
 object PhotoIndex {
     private const val FILE = "photo_index.json"
-    /** 2: labels from MobileNetV2 (German words) instead of ML Kit (English): photos with older labels are read again */
-    private const val LABELS_VERSION = 2
+    /** 2: labels from MobileNetV2 (German words) instead of ML Kit (English); 3: from both (quality 3A). Older ones are read again */
+    private const val LABELS_VERSION = 3
 
     data class Info(
         /** MediaStore date of the photo when it was read (read again when it changes) */
@@ -47,9 +47,9 @@ object PhotoIndex {
     @Volatile private var map: HashMap<Long, Info>? = null
     var version by mutableIntStateOf(0)
         private set
-    /** "120 von 4 300" while reading, else null */
+    /** "120 von 4 300" while reading, else null; [Faces] writes „Gesichter, 1.480 von 3.260“ */
     var reading by mutableStateOf<String?>(null)
-        private set
+        internal set
     private val io = Executors.newSingleThreadExecutor()
 
     private fun file(ctx: Context) = File(ctx.filesDir, FILE)
@@ -202,7 +202,9 @@ object PhotoIndex {
             for ((i, p) in todo.withIndex()) {
                 if (stop()) break
                 reading = "$done von ${photos.size}"
-                val info = (runCatching { read(ctx, p, labeler.takeIf { doLabels }, doText) }.getOrNull() ?: Info(p.time)).copy(tx = doText, lb = doLabels)
+                // only the things are missing (older labels, or „Dinge“ was off): place, text and sharpness stay
+                val old = m[p.id]?.takeIf { it.mtime == p.time && (it.tx || !doText) }
+                val info = (runCatching { if (old != null) old.copy(labels = labelsOf(ctx, p, labeler)) else read(ctx, p, labeler.takeIf { doLabels }, doText) }.getOrNull() ?: old ?: Info(p.time)).copy(tx = doText || old?.tx == true, lb = doLabels)
                 synchronized(this) { map?.put(p.id, info) }
                 done++
                 if (i % 40 == 39) save(ctx, null)
@@ -210,9 +212,15 @@ object PhotoIndex {
             save(ctx, photos.mapTo(HashSet()) { it.id })
         } finally {
             reading = null
+            labeler?.close()
         }
         // „Gleiche Person“ (17 follow-up B): faces after the rest, only when switched on
         if (PhotoMore.settings.faces && !stop()) runCatching { Faces.readAll(ctx, photos, stop) }
+    }
+
+    private fun labelsOf(ctx: Context, m: Media, labeler: ImageLabeler?): List<Pair<String, Float>> {
+        val b = labeler?.let { Gallery.decode(ctx, m.uri, 1280) } ?: return emptyList()
+        return try { labeler.labels(b) } finally { b.recycle() }
     }
 
     private fun read(ctx: Context, m: Media, labeler: ImageLabeler?, doText: Boolean): Info {
