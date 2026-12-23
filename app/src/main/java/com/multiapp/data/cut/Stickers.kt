@@ -108,6 +108,13 @@ object Stickers {
     fun removePack(ctx: Context, id: String) { val p = pack(id) ?: return; packs.remove(p); write(ctx); p.stickers.forEach { base(ctx, it).delete(); file(ctx, it).delete() } }
     fun move(ctx: Context, id: String, from: Int, to: Int) { pack(id)?.let { p -> put(ctx, p.copy(stickers = p.stickers.toMutableList().apply { add(to, removeAt(from)) })) } }
     fun remove(ctx: Context, packId: String, s: Sticker) { pack(packId)?.let { p -> put(ctx, p.copy(stickers = p.stickers.filter { it.id != s.id })); base(ctx, s).delete(); file(ctx, s).delete() } }
+    /** Into another pack; its files stay the same. */
+    fun shift(ctx: Context, from: String, to: String, s: Sticker) {
+        val t = pack(to) ?: return
+        if (t.stickers.size >= MOST) return
+        pack(from)?.let { p -> put(ctx, p.copy(stickers = p.stickers.filter { it.id != s.id })) }
+        put(ctx, t.copy(stickers = t.stickers + s))
+    }
     fun setEmoji(ctx: Context, packId: String, s: Sticker, e: String) { pack(packId)?.let { p -> put(ctx, p.copy(stickers = p.stickers.map { if (it.id == s.id) it.copy(emoji = e) else it })) } }
 
     /** The pack a new sticker goes into by itself: the last one with room. */
@@ -234,7 +241,7 @@ object StickerArt {
     }
 
     /** Outline and shadow round whatever [pic] shows. */
-    private fun around(pic: Bitmap, edge: Float, color: Int, shadow: Float): Bitmap {
+    internal fun around(pic: Bitmap, edge: Float, color: Int, shadow: Float): Bitmap {
         val side = pic.width
         val m = CutBitmaps.alpha(pic) ?: return pic
         val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888); val c = Canvas(out)

@@ -80,7 +80,11 @@ class GalleryActivity : ComponentActivity() {
                         }
                     }
                     // „Als GIF“ and the other video tools open here as well
-                    if (!secure && !locked) com.multiapp.screens.VideoStudioHost()
+                    if (!secure && !locked) {
+                        com.multiapp.screens.VideoStudioHost(); com.multiapp.screens.CutStudioHost()
+                        // the choosers they open
+                        com.multiapp.screens.PickerHost()
+                    }
                 }
             }
         }

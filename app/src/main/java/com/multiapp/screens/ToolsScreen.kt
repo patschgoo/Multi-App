@@ -49,6 +49,8 @@ import com.multiapp.ui.toast
 enum class ToolPart(val key: String, val title: String, val info: String, val icon: ImageVector, val color: Color) {
     PDF("pdf", "PDF", "Zusammenfügen, teilen, verkleinern, Passwort, unterschreiben", Icons.Rounded.PictureAsPdf, Color(0xFFD32F2F)),
     BILD("bild", "Bilder", "Verkleinern, zuschneiden, umwandeln, verpixeln", Icons.Rounded.Image, Color(0xFF0277BD)),
+    // picked 1C (2026-12-23)
+    FREI("frei", "Freistellen", "Hintergrund weg, Etwas entfernen, Sticker", Icons.Rounded.ContentCut, Color(0xFFAD1457)),
     SCAN("scan", "Dokument scannen", "Kamera, Text erkennen, als PDF", Icons.Rounded.DocumentScanner, Color(0xFFD9622B)),
     QR("qr", "QR-Code", "Codes lesen, auch aus Bildern, mit Verlauf", Icons.Rounded.QrCodeScanner, Color(0xFF2E7D5B)),
     VIDEO("video", "Videos", "Kürzen, als GIF, Ton, verkleinern, drehen", Icons.Rounded.Movie, Color(0xFF7B1FA2)),
@@ -73,8 +75,10 @@ fun ToolsScreen(nav: Nav) {
     // a file handed over from Dateien: "pdf:<path>", "bild:<path>"
     var handover by remember { mutableStateOf<String?>(null) }
     var handedFrom by remember { mutableStateOf<Mod?>(null) }
+    var direct by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(nav.pending) {
         val a = nav.takeFor(Mod.WERKZEUGE) ?: return@LaunchedEffect
+        direct = false
         val k = a.substringBefore(':')
         // „Aufnahme“ from the + menu (starts recording) and the recorder's notification
         if (k == "aufnahmen") { if (a == "aufnahmen:rec") com.multiapp.data.Recordings.autoStart = true
@@ -85,6 +89,13 @@ fun ToolsScreen(nav: Nav) {
         if (k == "karten" || k == "ausgaben") {
             if (k == "karten") com.multiapp.data.Cards.openId = a.substringAfter(':', "").toLongOrNull()
             part = k; handedFrom = nav.from; return@LaunchedEffect
+        }
+        // a widget of a single tool: back leaves again instead of showing the other tools
+        if (k == "tool") {
+            val t = a.substringAfter(':')
+            if (t == "frei" || t == "erase" || t == "sticker") { if (CutStudio.job == null) CutStudio.open(t) { nav.back() } }
+            else ToolPart.entries.firstOrNull { it.key == t }?.let { part = it.key; direct = true }
+            return@LaunchedEffect
         }
         ToolPart.entries.firstOrNull { it.key == k && (it == ToolPart.PDF || it == ToolPart.BILD) }?.let { part = it.key; handedFrom = nav.from }
         handover = a.substringAfter(':', "").ifEmpty { null }
@@ -105,7 +116,8 @@ fun ToolsScreen(nav: Nav) {
     // A file handed over from Dateien: back from that tool returns to Dateien
     val back: () -> Unit = {
         part = null
-        if (handedFrom != null && nav.from == handedFrom) { handedFrom = null; nav.back() } else handedFrom = null
+        if (direct) { direct = false; nav.back() }
+        else if (handedFrom != null && nav.from == handedFrom) { handedFrom = null; nav.back() } else handedFrom = null
     }
     BackHandler(enabled = cur != null) { back() }
     // long-press a card: arrange the cards right here (p6 note 15)
@@ -123,7 +135,7 @@ fun ToolsScreen(nav: Nav) {
         ToolPart.AUSGABEN -> ExpensesTool(nav, back)
         ToolPart.KARTEN -> CardsTool(nav, back)
         ToolPart.RECENT -> RecentTools(nav, back)
-        ToolPart.SCAN, ToolPart.QR -> part = null
+        ToolPart.SCAN, ToolPart.QR, ToolPart.FREI -> part = null
         null -> Scaffold(topBar = {
             if (arrange) TopAppBar(title = { Text("Werkzeuge anordnen") },
                 navigationIcon = { IconButton(onClick = { arrange = false }) { Icon(Icons.Rounded.Close, "Anordnen beenden") } },
@@ -155,6 +167,7 @@ fun ToolsScreen(nav: Nav) {
                 com.multiapp.data.ByUse.count(com.multiapp.data.ByUse.TOOLS, p.key)
                 when (p) {
                     ToolPart.SCAN -> nav.jump(Mod.DATEIEN, "scan")
+                    ToolPart.FREI -> CutStudio.open(CutStudio.Kind.CUT)
                     ToolPart.QR -> com.multiapp.data.QrScanner.scanning = true
                     // the newest videos right on the page (picked 5A); Android's picker when Multi-App may not read them
                     ToolPart.VIDEO -> {

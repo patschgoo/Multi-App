@@ -54,6 +54,7 @@ class Comp(val dir: File, ratio: Float) {
     /** the photo the first cut-out came from, for „Unscharf“, and the one picked for „Foto“ */
     var own: Bitmap? = null
     var photo by mutableStateOf<Bitmap?>(null)
+    private var photoSaved: Bitmap? = null
     private var blurred: Bitmap? = null; private var blurredAt = -1
 
     fun backPicture(): Bitmap? = when (back) {
@@ -123,7 +124,7 @@ class Comp(val dir: File, ratio: Float) {
     }
 
     fun save() = runCatching {
-        photo?.let { p -> val f = File(dir, "back.jpg"); if (!f.isFile) f.outputStream().use { p.compress(Bitmap.CompressFormat.JPEG, 92, it) } }
+        photo?.let { p -> val f = File(dir, "back.jpg"); if (photoSaved !== p) { photoSaved = p; f.outputStream().use { p.compress(Bitmap.CompressFormat.JPEG, 92, it) } } }
         File(dir, "comp.json").writeText(JSONObject().put("ratio", ratio.toDouble()).put("back", back.name).put("color", color).put("grad", grad).put("blur", blur)
             .put("layers", JSONArray(layers.map { l -> JSONObject().put("f", l.file.name).put("n", l.name).put("x", l.cx.toDouble()).put("y", l.cy.toDouble())
                 .put("s", l.scale.toDouble()).put("r", l.turn.toDouble()).put("v", l.visible).put("sh", l.shadow) })).toString())
@@ -159,6 +160,9 @@ class Comp(val dir: File, ratio: Float) {
             // enlarged in two smooth steps, so no squares show
             return Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(s, w * 3, h * 3, true), w * 9, h * 9, true)
         }
+
+        /** Takes away what an earlier background page left in [dir]. */
+        fun clear(dir: File) { dir.listFiles()?.filter { it.name == "comp.json" || it.name == "back.jpg" || it.name.startsWith("layer-") }?.forEach { it.delete() } }
 
         fun load(dir: File): Comp? = runCatching {
             val o = JSONObject(File(dir, "comp.json").readText())

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -161,7 +162,7 @@ fun GalleryViewer(
         }, key = { items.getOrNull(it)?.uri?.toString() ?: it }) { page ->
             val m = items[page]
             if (m.video) VideoPage(m, active = page == pager.currentPage, chrome = chrome) { chrome = !chrome }
-            else ZoomImage(m) { chrome = !chrome }
+            else ZoomImage(m, lift = !secure) { chrome = !chrome }
         }
         // bars fade in and out (150 ms) instead of popping
         androidx.compose.animation.AnimatedVisibility(chrome && dragY == 0f && !com.multiapp.data.VideoBg.inPip, Modifier.fillMaxSize(), enter = com.multiapp.ui.fadeEnter(), exit = com.multiapp.ui.fadeExit()) { Box(Modifier.fillMaxSize()) {
@@ -209,10 +210,12 @@ fun GalleryViewer(
                 if (!secure) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     ViewerAction(Icons.Rounded.Share, "Teilen") { Gallery.share(ctx, listOf(cur)) }
                     if (onEdit != null) ViewerAction(if (cur.video) Icons.Rounded.ContentCut else Icons.Rounded.Edit, if (cur.video) "Kürzen" else "Bearbeiten") { onEdit(cur) }
+                    // the same tools as in Werkzeuge › Bilder (picked 1B, 2026-12-23)
+                    if (!cur.video) ViewerAction(Icons.Rounded.ContentCut, "Freistellen") { CutStudio.open(CutStudio.Kind.CUT, listOf(cur.uri)) }
                     if (cur.video) ViewerAction(Icons.Rounded.Gif, "Als GIF") { VideoStudio.open(listOf(cur), "gif") }
                     else ViewerAction(Icons.Rounded.TextFields, "Text") { readText = cur }
                     ViewerAction(Icons.Rounded.Info, "Info") { info = true }
-                    if (onTrash != null && known) ViewerAction(Icons.Rounded.Delete, "Papierkorb") { onTrash(cur) }
+                    if (onTrash != null && known) ViewerAction(Icons.Rounded.Delete, "Löschen") { onTrash(cur) }
                 }
                 if (look == 1 && items.size > 1) Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(2.dp).background(Color.White.copy(alpha = .2f))) {
                     // thin line: where you are in the row of photos
@@ -260,7 +263,7 @@ private fun ThumbStrip(list: List<Media>, current: Int, onPick: (Int) -> Unit) {
 
 @Composable
 private fun ViewerAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    Column(Modifier.clip(com.multiapp.ui.rs(12)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.clip(com.multiapp.ui.rs(12)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 6.dp).widthIn(min = 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null, tint = Color.White)
         Text(label, color = Color.White, fontSize = 11.sp, maxLines = 1)
     }
@@ -268,7 +271,7 @@ private fun ViewerAction(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 
 /** A photo that zooms with two fingers or a double tap. GIFs move. */
 @Composable
-private fun ZoomImage(m: Media, onTap: () -> Unit) {
+private fun ZoomImage(m: Media, lift: Boolean, onTap: () -> Unit) {
     val ctx = LocalContext.current
     if (m.mime == "image/gif") {
         AndroidView({ c -> android.widget.ImageView(c).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER; setOnClickListener { onTap() } } },
@@ -332,9 +335,27 @@ private fun ZoomImage(m: Media, onTap: () -> Unit) {
             }
         }
     }
+    // holding a thing lifts it out of the photo (picked 18A, 2026-12-23); photos with a clip go on playing it instead
+    var lifted by remember(m) { mutableStateOf<Lifted?>(null) }
+    var lifting by remember(m) { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    fun liftAt(p: androidx.compose.ui.geometry.Offset) {
+        val b = shownNow ?: return
+        if (!lift || lifting || box.width == 0) return
+        val k = minOf(box.width.toFloat() / b.width, box.height.toFloat() / b.height) * scale
+        val x = (p.x - box.width / 2f - ox) / k / b.width + .5f; val y = (p.y - box.height / 2f - oy) / k / b.height + .5f
+        if (x !in 0f..1f || y !in 0f..1f) return
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        lifting = true
+        scope.launch {
+            val r = withContext(Dispatchers.Default) { runCatching { Lifted.of(ctx, b, x, y) }.getOrNull() }
+            lifting = false; if (r == null) toast(ctx, "Hier wurde nichts gefunden") else lifted = r
+        }
+    }
+    androidx.activity.compose.BackHandler(lifted != null) { lifted = null }
     Box(Modifier.fillMaxSize().onSizeChanged { box = it }
         .pointerInput(m) {
-            detectTapGestures(onTap = { onTap() }, onLongPress = { if (motion != null && scale <= 1f) playMotion() }, onDoubleTap = { p ->
+            detectTapGestures(onTap = { if (lifted != null) lifted = null else onTap() }, onLongPress = { p -> if (motion != null && scale <= 1f) playMotion() else liftAt(p) }, onDoubleTap = { p ->
                 if (scale > 1f) {
                     val s0 = scale; val x0 = ox; val y0 = oy
                     scope.launch {
@@ -366,6 +387,12 @@ private fun ZoomImage(m: Media, onTap: () -> Unit) {
             scaleX = scale; scaleY = scale; translationX = ox; translationY = oy
         }, contentScale = ContentScale.Fit)
         else if (bmp == null) androidx.compose.material3.CircularProgressIndicator(color = Color.White)
+        lifted?.let { l ->
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f)))
+            Image(l.glow.asImageBitmap(), "Motiv", Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = ox; translationY = oy }, contentScale = ContentScale.Fit)
+            LiftedBar(l, m.name.substringBeforeLast('.'), Modifier.align(Alignment.Center)) { lifted = null }
+        }
+        if (lifting) androidx.compose.material3.CircularProgressIndicator(color = Color.White)
         motionFile?.let { f -> MotionClipView(f) { motionFile = null } }
         if (motion != null) MotionBadge(motionFile != null, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 64.dp)) { playMotion() }
     }

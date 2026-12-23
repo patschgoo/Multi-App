@@ -273,7 +273,7 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
  * null = whole picture (or the largest centred frame of [aspect]).
  */
 @Composable
-private fun CropPreview(bm: Bitmap, cropOn: Boolean, aspect: Float?, crop: FloatArray?, onCrop: (FloatArray) -> Unit) {
+internal fun CropPreview(bm: Bitmap, cropOn: Boolean, aspect: Float?, crop: FloatArray?, high: androidx.compose.ui.unit.Dp = 420.dp, onCrop: (FloatArray) -> Unit) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     val ratio = bm.width.toFloat() / bm.height
     val density = LocalDensity.current
@@ -287,7 +287,7 @@ private fun CropPreview(bm: Bitmap, cropOn: Boolean, aspect: Float?, crop: Float
     val c = crop ?: initial()
     val latest by rememberUpdatedState(crop)
     LaunchedEffect(cropOn, aspect) { if (cropOn && crop == null) onCrop(initial()) }
-    Box(Modifier.fillMaxWidth().heightIn(max = 420.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().heightIn(max = high), contentAlignment = Alignment.Center) {
         Box(Modifier.aspectRatio(ratio).clip(rs(8)).onSizeChanged { size = it }
             .then(if (!cropOn) Modifier else Modifier.pointerInput(aspect, size) {
                 var mode = -1 // 0..3 corners (tl, tr, br, bl), 4 move

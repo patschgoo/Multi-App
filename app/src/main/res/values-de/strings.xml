@@ -19,6 +19,9 @@
     <string name="widget_launch">Schnellstart: bis zu 8 Bereiche oder Aktionen</string>
     <string name="widget_notelist">Notizliste: neueste Notizen, antippen öffnet sie</string>
     <string name="widget_bookmarks">Lesezeichen: Ordner mit einem Tipp öffnen</string>
+    <string name="alarm_reader">Multi-App: Wecker lesen</string>
+    <string name="alarm_reader_short">Liest einmal die Weckerliste deiner alten Uhr-App</string>
+    <string name="alarm_reader_text">Nur für „Aus anderer Uhr-App …“ in Multi-App › Uhr: öffnet die gewählte Uhr-App, liest die Weckerliste vom Bildschirm und schaltet sich danach selbst wieder aus. Andere Apps werden nicht gelesen, nichts verlässt das Handy.</string>
     <string name="widget_app_tasks">Aufgaben mit einem Tipp öffnen (1×1)</string>
     <string name="widget_app_notes">Notizen mit einem Tipp öffnen (1×1)</string>
     <string name="widget_app_calendar">Kalender mit einem Tipp öffnen (1×1)</string>
@@ -34,7 +37,21 @@
     <string name="widget_app_apps">Apps sichern mit einem Tipp öffnen (1×1)</string>
     <string name="widget_app_habits">Gewohnheiten mit einem Tipp öffnen (1×1)</string>
     <string name="widget_app_settings">Einstellungen mit einem Tipp öffnen (1×1)</string>
-    <string name="alarm_reader">Multi-App: Wecker lesen</string>
-    <string name="alarm_reader_short">Liest einmal die Weckerliste deiner alten Uhr-App</string>
-    <string name="alarm_reader_text">Nur für „Aus anderer Uhr-App …“ in Multi-App › Uhr: öffnet die gewählte Uhr-App, liest die Weckerliste vom Bildschirm und schaltet sich danach selbst wieder aus. Andere Apps werden nicht gelesen, nichts verlässt das Handy.</string>
+    <string name="widget_app_tool">Ein Werkzeug deiner Wahl (1×1)</string>
+    <string name="widget_app_tool_cut">Freistellen mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_erase">Entfernen mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_sticker">Sticker mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_pdf">PDF mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_pictures">Bilder mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_scan">Scannen mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_qr">QR-Code mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_videos">Videos mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_text">Text mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_qrmake">QR erstellen mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_measure">Messen mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_noise">Lautstärke mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_record">Aufnahmen mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_expenses">Ausgaben mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_cards">Karten mit einem Tipp öffnen (1×1)</string>
+    <string name="widget_app_tool_recent">Zuletzt mit einem Tipp öffnen (1×1)</string>
 </resources>

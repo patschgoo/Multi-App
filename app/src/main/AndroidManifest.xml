@@ -68,6 +68,10 @@
 
     <!-- The phone's speech recogniser (Android 11+ package visibility) -->
     <queries>
+        <!-- „Meine Sticker“: packs for WhatsApp and Telegram -->
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <package android:name="org.telegram.messenger" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -3550,95 +3554,197 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quicktask_info" />
         </receiver>
         <!-- APP-TILES-BEGIN (tools/gen_app_tiles.py) -->
-        <receiver android:name=".data.TasksAppTile" android:exported="true" android:label="@string/t_aufgaben_oeffnen">
+        <receiver android:name=".data.TasksAppTile" android:exported="true" android:label="Aufgaben öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tasks_info" />
         </receiver>
-        <receiver android:name=".data.NotesAppTile" android:exported="true" android:label="@string/t_notizen_oeffnen">
+        <receiver android:name=".data.NotesAppTile" android:exported="true" android:label="Notizen öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_notes_info" />
         </receiver>
-        <receiver android:name=".data.CalendarAppTile" android:exported="true" android:label="@string/t_kalender_oeffnen">
+        <receiver android:name=".data.CalendarAppTile" android:exported="true" android:label="Kalender öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_calendar_info" />
         </receiver>
-        <receiver android:name=".data.ClockAppTile" android:exported="true" android:label="@string/t_uhr_oeffnen">
+        <receiver android:name=".data.ClockAppTile" android:exported="true" android:label="Uhr öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_clock_info" />
         </receiver>
-        <receiver android:name=".data.CalcAppTile" android:exported="true" android:label="@string/t_rechner_oeffnen">
+        <receiver android:name=".data.CalcAppTile" android:exported="true" android:label="Rechner öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_calc_info" />
         </receiver>
-        <receiver android:name=".data.FilesAppTile" android:exported="true" android:label="@string/t_dateien_oeffnen">
+        <receiver android:name=".data.FilesAppTile" android:exported="true" android:label="Dateien öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_files_info" />
         </receiver>
-        <receiver android:name=".data.SafeAppTile" android:exported="true" android:label="@string/t_tresor_oeffnen">
+        <receiver android:name=".data.SafeAppTile" android:exported="true" android:label="Tresor öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_safe_info" />
         </receiver>
-        <receiver android:name=".data.GalleryAppTile" android:exported="true" android:label="@string/t_galerie_oeffnen">
+        <receiver android:name=".data.GalleryAppTile" android:exported="true" android:label="Galerie öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_gallery_info" />
         </receiver>
-        <receiver android:name=".data.LibraryAppTile" android:exported="true" android:label="@string/t_bibliothek_oeffnen">
+        <receiver android:name=".data.LibraryAppTile" android:exported="true" android:label="Bibliothek öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_library_info" />
         </receiver>
-        <receiver android:name=".data.MusicAppTile" android:exported="true" android:label="@string/t_musik_oeffnen">
+        <receiver android:name=".data.MusicAppTile" android:exported="true" android:label="Musik öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_music_info" />
         </receiver>
-        <receiver android:name=".data.ArchiveAppTile" android:exported="true" android:label="@string/t_archive_oeffnen">
+        <receiver android:name=".data.ArchiveAppTile" android:exported="true" android:label="Archive öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_archive_info" />
         </receiver>
-        <receiver android:name=".data.ToolsAppTile" android:exported="true" android:label="@string/t_werkzeuge_oeffnen">
+        <receiver android:name=".data.ToolsAppTile" android:exported="true" android:label="Werkzeuge öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tools_info" />
         </receiver>
-        <receiver android:name=".data.AppsAppTile" android:exported="true" android:label="@string/t_apps_sichern_oeffnen">
+        <receiver android:name=".data.AppsAppTile" android:exported="true" android:label="Apps sichern öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_apps_info" />
         </receiver>
-        <receiver android:name=".data.HabitsAppTile" android:exported="true" android:label="@string/t_gewohnheiten_oeffnen">
+        <receiver android:name=".data.HabitsAppTile" android:exported="true" android:label="Gewohnheiten öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_habits_info" />
         </receiver>
-        <receiver android:name=".data.SettingsAppTile" android:exported="true" android:label="@string/t_einstellungen_oeffnen">
+        <receiver android:name=".data.SettingsAppTile" android:exported="true" android:label="Einstellungen öffnen">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_settings_info" />
+        </receiver>
+        <receiver android:name=".data.OneToolTile" android:exported="true" android:label="Einzelnes Werkzeug">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_info" />
+        </receiver>
+        <receiver android:name=".data.CutToolTile" android:exported="true" android:label="Freistellen öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_cut_info" />
+        </receiver>
+        <receiver android:name=".data.EraseToolTile" android:exported="true" android:label="Entfernen öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_erase_info" />
+        </receiver>
+        <receiver android:name=".data.StickerToolTile" android:exported="true" android:label="Sticker öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_sticker_info" />
+        </receiver>
+        <receiver android:name=".data.PdfToolTile" android:exported="true" android:label="PDF öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_pdf_info" />
+        </receiver>
+        <receiver android:name=".data.PicToolTile" android:exported="true" android:label="Bilder öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_pictures_info" />
+        </receiver>
+        <receiver android:name=".data.ScanToolTile" android:exported="true" android:label="Scannen öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_scan_info" />
+        </receiver>
+        <receiver android:name=".data.QrToolTile" android:exported="true" android:label="QR-Code öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_qr_info" />
+        </receiver>
+        <receiver android:name=".data.VideoToolTile" android:exported="true" android:label="Videos öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_videos_info" />
+        </receiver>
+        <receiver android:name=".data.TextToolTile" android:exported="true" android:label="Text öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_text_info" />
+        </receiver>
+        <receiver android:name=".data.QrMakeToolTile" android:exported="true" android:label="QR erstellen öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_qrmake_info" />
+        </receiver>
+        <receiver android:name=".data.MeasureToolTile" android:exported="true" android:label="Messen öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_measure_info" />
+        </receiver>
+        <receiver android:name=".data.NoiseToolTile" android:exported="true" android:label="Lautstärke öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_noise_info" />
+        </receiver>
+        <receiver android:name=".data.RecordToolTile" android:exported="true" android:label="Aufnahmen öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_record_info" />
+        </receiver>
+        <receiver android:name=".data.ExpenseToolTile" android:exported="true" android:label="Ausgaben öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_expenses_info" />
+        </receiver>
+        <receiver android:name=".data.CardToolTile" android:exported="true" android:label="Karten öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_cards_info" />
+        </receiver>
+        <receiver android:name=".data.RecentToolTile" android:exported="true" android:label="Zuletzt öffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_recent_info" />
         </receiver>
         <!-- APP-TILES-END -->
         <receiver android:name=".data.AgendaWidget" android:exported="true" android:label="@string/t_termine">
@@ -3840,6 +3946,13 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- WhatsApp reads the sticker packs the person adds there; nobody else may (its own permission) -->
+        <provider
+            android:name=".data.cut.StickerProvider"
+            android:authorities="${applicationId}.stickers"
+            android:exported="true"
+            android:readPermission="com.whatsapp.sticker.READ" />
         <service
             android:name=".data.NoteTile"
             android:exported="true"

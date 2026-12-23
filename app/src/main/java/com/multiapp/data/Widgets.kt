@@ -171,7 +171,7 @@ object Widgets {
     fun update(ctx: Context, m: AppWidgetManager, c: Class<*>, ids: IntArray) {
         Store.load(ctx)
         // widgets with their own settings per widget (features 1-5): one look per widget
-        if (c in AppTiles.mods) {
+        if (c in AppTiles.classes) {
             ids.forEach { id -> runCatching { m.updateAppWidget(id, AppTiles.views(ctx, c, id)) } }
             return
         }
@@ -591,7 +591,7 @@ object Widgets {
 
     /** An example widget in a look (for the widget list and the setup screen's preview). */
     fun example(ctx: Context, c: Class<*>, l: WLook = look(ctx)): RemoteViews? {
-        if (c in AppTiles.mods) return AppTiles.views(ctx, c, 0)
+        if (c in AppTiles.classes) return AppTiles.views(ctx, c, 0)
         val layout = previewLayouts[c] ?: return null
         return withLook(l) {
             val v = rv(ctx, layout)
