@@ -8,7 +8,7 @@ ld="-Wl,-z,max-page-size=16384"; stl=c++_shared
 if [ -n "$vs" ]; then ld="$ld -Wl,--version-script=$(realpath "$vs")"; stl=c++_static; fi
 cmake -S "$src" -B "$b" -GNinja \
   -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=$stl \
-  -DCMAKE_BUILD_TYPE=Release -DBUILD_LIST=core,imgproc,java -DBUILD_JAVA=ON -DBUILD_ANDROID_PROJECTS=OFF -DBUILD_ANDROID_EXAMPLES=OFF \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_LIST=core,imgproc,java,java_bindings_generator -DBUILD_JAVA=ON -DANDROID_PROJECTS_BUILD_TYPE=GRADLE -DBUILD_ANDROID_PROJECTS=OFF -DBUILD_ANDROID_EXAMPLES=OFF \
   -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_DOCS=OFF -DBUILD_KOTLIN_EXTENSIONS=OFF -DBUILD_FAT_JAVA_LIB=ON -DBUILD_SHARED_LIBS=OFF \
   -DWITH_OPENCL=OFF -DWITH_IPP=OFF -DWITH_TBB=ON -DWITH_ITT=OFF -DCMAKE_SHARED_LINKER_FLAGS="$ld"
 cmake --build "$b" --target opencv_java
