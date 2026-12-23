@@ -7,7 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd)"; root="$(cd "$here/../.." && pwd)"
 out="$root/app/src/main/jniLibs/arm64-v8a/libopencv_java4.so"
 work="${RUNNER_TEMP:-$(mktemp -d)}"; src="$work/opencv-4.10.0"; b="$work/opencv-build"
 ndk="$ANDROID_HOME/ndk/25.2.9519653"
-[ -d "$ndk" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;25.2.9519653" > /dev/null
+[ -d "$ndk" ] || { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;25.2.9519653" > /dev/null
 command -v ninja > /dev/null || sudo apt-get install -y -q ninja-build
 [ -d "$src" ] || git clone -q --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git "$src"
 cmake -S "$src" -B "$b" -GNinja \

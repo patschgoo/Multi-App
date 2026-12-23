@@ -15,8 +15,7 @@ jobs:
       - run: |
           d="$RUNNER_TEMP/dp"; git clone -q https://github.com/patschgoo/docs-.git "$d"; git -C "$d" checkout -q 18ea824
           cp -r handover/tools "$d/"; python3 handover/apply.py "$d"; cd "$d"; chmod +x gradlew
-          (bash tools/opencv/build.sh > cv.log 2>&1; echo "$?" > cv.rc; tail -2 cv.log)
-          [ "$(cat cv.rc)" = 0 ]
+          bash tools/opencv/build.sh > cv.log 2>&1 || { tail -20 cv.log; exit 1; }; tail -2 cv.log
           ./gradlew -q assembleRelease; A=app/build/outputs/apk/release/app-release.apk; ls -l $A
           python3 tools/opencv/check.py $A
           cp tools/opencv/used.map /tmp/before; python3 tools/opencv/check.py $A --write; cmp /tmp/before tools/opencv/used.map && echo "SAME used.map"
