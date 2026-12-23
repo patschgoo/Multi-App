@@ -1,30 +1,24 @@
 name: Docs+ size check
-# Measuring only. The builds come from run 51310976335 (t/full-workflow.yml is how they were made); this compares them and uses the app.
+# Measuring only. Reads the same photo again and again: does text recognition give the same answer every time, with today's build and the small one?
 on: { push: { branches: ["claude/project-thread-jd1qtu"] } }
 permissions: { contents: read, actions: read }
-concurrency: { group: docsplus-size, cancel-in-progress: true }
+concurrency: { group: docsplus-size-ocr, cancel-in-progress: true }
 env: { FROM: 51310976335 }
 jobs:
-  compare:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { pattern: "results-*", path: res, run-id: "${{ env.FROM }}", github-token: "${{ github.token }}" }
-      - uses: actions/download-artifact@v4
-        with: { name: pages, path: pages, run-id: "${{ env.FROM }}", github-token: "${{ github.token }}" }
-      - run: pip install -q opencv-python-headless numpy && python3 t/cmp.py res pages/truth.json
-  use:
+  again:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { n: [0-today, 4-junk, 5-locales, 7-direct] } }
+    strategy: { fail-fast: false, matrix: { n: [base, final], i: [1, 2, 3, 4] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: "apk-${{ matrix.n }}", run-id: "${{ env.FROM }}", github-token: "${{ github.token }}" }
+        with: { name: "apk-t-${{ matrix.n }}", run-id: "${{ env.FROM }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: pages, path: pages, run-id: "${{ env.FROM }}", github-token: "${{ github.token }}" }
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; mkdir -p in
+          for k in 0 2 4 6 8; do cp pages/in/real_desk.jpg in/a$k.jpg; cp pages/in/gen_receipt_even.jpg in/a$((k+1)).jpg; done
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -33,12 +27,15 @@ jobs:
           ram-size: 4096M
           disk-size: 8G
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated
-          script: python3 t/device.py use ${{ matrix.n }}=${{ matrix.n }} x
-      - name: Pictures in the log
-        run: |
-          pip install -q opencv-python-headless numpy
-          python3 -c "
-          import cv2,glob,numpy as np,base64
-          a=[cv2.resize(cv2.imread(f),(240,520),interpolation=cv2.INTER_AREA) for f in sorted(glob.glob('results/*.png'))]
-          print('IMG',base64.b64encode(cv2.imencode('.jpg',np.hstack(a),[1,60])[1]).decode())"
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: python3 t/device.py measure ${{ matrix.n }}=t-${{ matrix.n }} 0
+      - uses: actions/upload-artifact@v4
+        with: { name: "again-${{ matrix.n }}-${{ matrix.i }}", path: results }
+  sum:
+    needs: again
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "again-*", path: res }
+      - run: python3 t/ocrrep.py
