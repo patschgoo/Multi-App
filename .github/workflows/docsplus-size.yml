@@ -1,74 +1,24 @@
 name: Docs+ size check
-# Measuring only: does text recognition give the same answer every time, with today's build and the small one, taking turns on one emulator?
+# Measuring only: follows the hand-over for Docs+ on a fresh copy, step by step, and checks that the safety check really catches a missing function.
 on: { push: { branches: ["claude/project-thread-jd1qtu"] } }
-permissions: { contents: read, actions: read }
-concurrency: { group: docsplus-size-turns, cancel-in-progress: true }
-env: { FROM: 51310976335 }
+permissions: { contents: read }
+concurrency: { group: docsplus-handover, cancel-in-progress: true }
 jobs:
-  old:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { pattern: "again-*", path: res, run-id: "51315630727", github-token: "${{ github.token }}" }
-      - run: |
-          python3 - <<'S'
-          import json,glob,collections
-          T={}
-          for f in sorted(glob.glob('res/**/result0.json',recursive=True)):
-              r=[]
-              for o in json.load(open(f)):
-                  if o['name'][1] in '02468':
-                      for m in ('original','auto'): e=o['ocr'][m]; r.append(m[0]+str(T.setdefault((m,e['text'],e['boxes']),len([x for x in T if x[0]==m]))))
-              print('OLD',f.split('/')[1],r)
-          S
-  apk:
+  handover:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy: { matrix: { include: [ { n: t-base, o: "test" }, { n: t-final, o: "cv=cv/tiny.so nocxx keep junk test" } ] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/download-artifact@v4
-        with: { pattern: "cv-*", path: cv, merge-multiple: true, run-id: "${{ env.FROM }}", github-token: "${{ github.token }}" }
-      - run: bash t/build.sh ${{ matrix.n }} ${{ matrix.o }}
-      - uses: actions/upload-artifact@v4
-        with: { name: "apk-${{ matrix.n }}", path: "apks\nlogs" }
-  turns:
-    needs: apk
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { i: [1, 2, 3, 4, 5, 6, 7, 8] } }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { pattern: "apk-*", merge-multiple: true }
-      - uses: actions/download-artifact@v4
-        with: { name: pages, path: pages, run-id: "${{ env.FROM }}", github-token: "${{ github.token }}" }
       - run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-          mkdir -p in results; cp pages/in/real_desk.jpg pages/in/real_math_cheat_sheet.jpg pages/in/real_cell_pic.jpg in/
-          grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | tee results/cpu.txt
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          ram-size: 4096M
-          disk-size: 8G
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: python3 t/ocrdevice.py ${{ matrix.i }}
-      - uses: actions/upload-artifact@v4
-        with: { name: "turns-${{ matrix.i }}", path: results }
-  sum:
-    needs: turns
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { pattern: "turns-*", path: res }
-      - run: python3 t/ocrsum.py
+          d="$RUNNER_TEMP/dp"; git clone -q https://github.com/patschgoo/docs-.git "$d"; git -C "$d" checkout -q 18ea824
+          cp -r handover/tools "$d/"; python3 handover/apply.py "$d"; cd "$d"; chmod +x gradlew
+          (bash tools/opencv/build.sh > cv.log 2>&1; echo "$?" > cv.rc; tail -2 cv.log)
+          [ "$(cat cv.rc)" = 0 ]
+          ./gradlew -q assembleRelease; A=app/build/outputs/apk/release/app-release.apk; ls -l $A
+          python3 tools/opencv/check.py $A
+          cp tools/opencv/used.map /tmp/before; python3 tools/opencv/check.py $A --write; cmp /tmp/before tools/opencv/used.map && echo "SAME used.map"
+          sed 's/medianBlur/medianBlaa/g' -i.bak app/src/main/jniLibs/arm64-v8a/libopencv_java4.so
+          ./gradlew -q assembleRelease; if python3 tools/opencv/check.py $A; then echo "BAD: not noticed"; exit 1; else echo "GOOD: noticed"; fi
