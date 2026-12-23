@@ -126,9 +126,9 @@ data class Prefs(
     /** Areas with their own symbol in the phone's app list ([AreaIcons]). */
     val areaIcons: Set<String> = emptySet(),
     /** „Wechseln zu“ (see [Switcher]): 0 like the start page, 1 all, 2 own: its order, what is not ticked, and Einstellungen always there. */
-    val switchMode: Int = 0,
-    val switchOrder: List<String> = emptyList(),
-    val switchOff: Set<String> = emptySet(),
+    val switchMode: Int = Switcher.OWN,
+    val switchOrder: List<String> = Switcher.STANDARD.map { it.name },
+    val switchOff: Set<String> = Switcher.STANDARD_OFF.map { it.name }.toSet(),
     val switchSettings: Boolean = true,
     /** Its order is always the start page's; and in „Bereiche wählen“ areas without a tick stand at the end. */
     val switchSame: Boolean = false,
@@ -211,6 +211,8 @@ data class Prefs(
     val filesTiles: List<String> = emptyList(),
     /** Dateien overview: hidden parts and tiles (same keys as above) */
     val filesHidden: Set<String> = emptySet(),
+    /** the WhatsApp tile of the Dateien overview; off until switched on */
+    val filesWa: Boolean = false,
     val filesPerRow: Int = 4,
     /** Scannen and Netzwerk: 0 two cards, 1 tiles among the categories, 2 icons in the top bar */
     val filesTools: Int = 0,
@@ -308,7 +310,7 @@ data class Prefs(
         .put("toolLast", JSONObject().also { o -> toolLast.forEach { (k, v) -> o.put(k, v) } }).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
         .put("shotApps", shotApps).put("shotIcon", shotIcon).put("shotSeen", shotSeen).put("shotRead", shotRead).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
         .put("filesParts", JSONArray(filesParts)).put("filesTiles", JSONArray(filesTiles)).put("filesHidden", JSONArray(filesHidden.toList()))
-        .put("filesPerRow", filesPerRow).put("filesTools", filesTools).put("filesRecent", filesRecent).put("filesCounts", filesCounts).put("filesCompact", filesCompact)
+        .put("filesWa", filesWa).put("filesPerRow", filesPerRow).put("filesTools", filesTools).put("filesRecent", filesRecent).put("filesCounts", filesCounts).put("filesCompact", filesCompact)
         .put("byUse", JSONArray(byUse.toList())).put("moveTargets", JSONArray(moveTargets))
         .put("toolsOrder", JSONArray(toolsOrder)).put("toolsHidden", JSONArray(toolsHidden.toList())) // p6-w5
         .put("apkDir", apkDir).put("cloudOn", cloudOn).put("cloudDirs", JSONArray(cloudDirs))
@@ -390,9 +392,10 @@ data class Prefs(
                 galPins = strs("galPins") ?: d.galPins,
                 galWhole = o.optBoolean("galWhole", d.galWhole),
                 areaIcons = o.optJSONArray("areaIcons")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: d.areaIcons,
-                switchMode = o.optInt("switchMode", d.switchMode).coerceIn(0, 2),
-                switchOrder = o.optJSONArray("switchOrder")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: d.switchOrder,
-                switchOff = o.optJSONArray("switchOff")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: d.switchOff,
+                // saved before these settings existed: like the start page, as it was then
+                switchMode = o.optInt("switchMode", Switcher.START).coerceIn(0, 2),
+                switchOrder = o.optJSONArray("switchOrder")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
+                switchOff = o.optJSONArray("switchOff")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet(),
                 switchSettings = o.optBoolean("switchSettings", d.switchSettings),
                 switchSame = o.optBoolean("switchSame", d.switchSame),
                 switchOffLast = o.optBoolean("switchOffLast", d.switchOffLast),
@@ -434,6 +437,7 @@ data class Prefs(
                 filesParts = strs("filesParts") ?: d.filesParts,
                 filesTiles = strs("filesTiles") ?: d.filesTiles,
                 filesHidden = strs("filesHidden")?.toSet() ?: d.filesHidden,
+                filesWa = o.optBoolean("filesWa", d.filesWa),
                 filesPerRow = o.optInt("filesPerRow", d.filesPerRow).coerceIn(3, 5),
                 filesTools = o.optInt("filesTools", d.filesTools).coerceIn(0, 2),
                 filesRecent = o.optInt("filesRecent", d.filesRecent).coerceIn(0, 20),
