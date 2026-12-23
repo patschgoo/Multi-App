@@ -54,12 +54,15 @@ object CutBitmaps {
 
     fun png(b: Bitmap, f: File) { val t = File(f.path + ".tmp"); t.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; f.delete(); t.renameTo(f) }
 
-    /** [src] with [m] applied; the mask may be smaller than the picture. */
+    /**
+     * [src] with [m] applied; the mask may be smaller than the picture. It takes away what is not in the mask: drawing
+     * into a bitmap, Android uses an ALPHA_8 picture as a stencil, and DST_IN through a stencil changes nothing at all.
+     */
     fun cut(src: Bitmap, m: Mask): Bitmap {
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
-        val c = Canvas(out); val a = of(m)
+        val c = Canvas(out); val a = of(Mask(m.w, m.h, ByteArray(m.a.size) { (255 - (m.a[it].toInt() and 255)).toByte() }))
         c.drawBitmap(src, 0f, 0f, null)
-        c.drawBitmap(a, null, RectF(0f, 0f, src.width.toFloat(), src.height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
+        c.drawBitmap(a, null, RectF(0f, 0f, src.width.toFloat(), src.height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) })
         a.recycle()
         return out
     }

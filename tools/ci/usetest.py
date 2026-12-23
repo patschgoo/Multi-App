@@ -521,6 +521,16 @@ def cutting():
             time.sleep(1.5)
         fail(f"„{word}“ geht nicht weg")
 
+    def on_board(px, py):
+        """where a pixel of the photo is on the screen: it stands in the middle of the board, whose size the hint below gives away"""
+        hint = find("Tippe auf alles", exact=False)
+        if not hint:
+            fail("Freistellen: das Motiv ist weg")
+        dens = int((re.findall(r"\d+", sh("wm density")) or ["160"])[-1]) / 160
+        top, bottom = 84 * dens, hint[1] - 16 * dens
+        k = min((bottom - top) / 1200, screen()[0] / 900) * .96
+        return screen()[0] / 2 + (px - 450) * k, (top + bottom) / 2 + (py - 600) * k
+
     share("Freistellen")
     tap("Fertig", wait=30)
     tap("Auto", wait=30)
@@ -528,6 +538,13 @@ def cutting():
     shot("frei-auto")
     if not shows("Tippe auf alles", 5):
         fail("Auto findet kein Motiv")
+    # beside the ball the squares of the ground must show; in the photo itself it is one even grey
+    x, y = map(int, on_board(760, 330))
+    sh("screencap -p /sdcard/frei.png")
+    adb("pull", "/sdcard/frei.png", "/tmp/frei.png", check=True)
+    lo, hi = Image.open("/tmp/frei.png").convert("L").crop((x - 25, y - 25, x + 25, y + 25)).getextrema()
+    if hi - lo < 12:
+        fail(f"Freistellen: der Hintergrund ist auf der Seite noch da (Helligkeit {lo} bis {hi})")
     tap("Weiter")
     time.sleep(3)
     shot("frei-kanten")
@@ -568,14 +585,7 @@ def cutting():
     sw, sh_ = screen()
     adb("logcat", "-d", "-t", "1")
     t0 = time.time()
-    # the small ball: the photo stands in the middle of the board, whose size the hint below it gives away
-    hint = find("Tippe auf alles", exact=False)
-    dens = int((re.findall(r"\d+", sh("wm density")) or ["160"])[-1]) / 160
-    if not hint:
-        fail("Genauer antippen: das Motiv ist weg")
-    top, bottom = 84 * dens, hint[1] - 16 * dens
-    k = min((bottom - top) / 1200, sw / 900) * .96
-    x, y = sw / 2 + (110 - 450) * k, (top + bottom) / 2 + (140 - 600) * k
+    x, y = on_board(110, 140)  # the small ball
     sh(f"input tap {int(x)} {int(y)}")
     ready("wird gesucht", 120)
     shot("frei-genauer")
