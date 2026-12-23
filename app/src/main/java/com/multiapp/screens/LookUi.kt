@@ -509,6 +509,7 @@ fun FeelSection() {
         setPrefs(p.copy(catBackStart = it))
     }
     PrefSwitch("Letzten Tab merken", "Uhr und Rechner öffnen auf dem Tab, den du zuletzt benutzt hast", p.lastTabs, def = com.multiapp.data.Prefs().lastTabs) { setPrefs(p.copy(lastTabs = it)) }
+    SwitcherSetting()
 }
 
 /** Einstellungen › Rechner: keys, vibration, sound, decimal separator and places. */

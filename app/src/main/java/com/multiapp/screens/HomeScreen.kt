@@ -1260,6 +1260,8 @@ fun CustomizeContent(scroll: Boolean = true) {
             label = { Text("Dein Name") })
         TipsPref()
 
+        SwitcherSetting()
+
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Kacheln", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             if (s.tileOrder.isNotEmpty()) TextButton(onClick = { com.multiapp.data.ByUse.clearPins(com.multiapp.data.ByUse.TILES); set(Store.settings.copy(tileOrder = emptyList())) }) { Text("Standard-Reihenfolge") }
