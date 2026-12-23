@@ -88,6 +88,7 @@ public class Words {
         texts++;
         String line = t.replace('\n', ' ').replace('\t', ' ');
         int last = -1;
+        float left = Float.MAX_VALUE;
         boolean gone = false;
         for (int i = 0; i < p.length && i < len; i++) {
             RectF r = (RectF) p[i];
@@ -103,9 +104,13 @@ public class Words {
                 }
             }
             last = i;
+            left = Math.min(left, r.left);
         }
         if (!gone) return;
         Rect at = place(n);
+        // Compose gives the letters of a centred text as if the text were as wide as its room, not as its label: they lie
+        // too far right and seem to be missing at the end. A text that is really cut off starts at the left edge.
+        if (last < 0 ? at.width() > 16 : left > at.left + 3) return;
         for (Rect s : around) if (at.left <= s.left + 2 || at.right >= s.right - 2 || at.top <= s.top + 2 || at.bottom >= s.bottom - 2) return;
         found.add("CUT\t" + line + "\t" + (last < 0 ? "" : t.substring(0, last + 1).replace('\n', ' ')));
     }

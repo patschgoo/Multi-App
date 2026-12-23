@@ -32,8 +32,8 @@ const val LYRICS_ONLINE = "Liedtexte online suchen (lrclib.net)"
 @Composable
 fun RecommendedBadge() {
     Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primaryContainer) {
-        Text("Empfohlen", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+        Text("Empfohlen", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) // fits: the text beside it makes room
     }
 }
 
@@ -42,7 +42,7 @@ private fun OnlineRow(title: String, why: String, on: Boolean, recommended: Bool
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontWeight = FontWeight.Medium)
+                Text(title, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Medium)
                 if (recommended) { Spacer(Modifier.width(8.dp)); RecommendedBadge() }
             }
             Text(why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

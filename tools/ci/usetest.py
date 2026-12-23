@@ -817,8 +817,9 @@ def words():
     step(f"Wörter: {count} Texte gemessen, {len(bad)} getrennt oder abgeschnitten")
     with open(f"{out}/woerter.txt", "w") as f:
         f.write("\n".join(bad))
-    for b in bad[:40]:
-        print(f"::error::{b}")
+    # GitHub shows only the first ten errors of a step: several findings in each
+    for i in range(0, len(bad), 20):
+        print("::error::" + "%0A".join(b.replace("%", "%25") for b in bad[i:i + 20]))
     if bad:
         raise SystemExit(1)
 
