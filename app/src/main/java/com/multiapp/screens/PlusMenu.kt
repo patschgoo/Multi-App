@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.DocumentScanner
@@ -45,6 +43,7 @@ import com.multiapp.data.Settings
 import com.multiapp.data.Store
 import com.multiapp.ui.Mod
 import com.multiapp.ui.Nav
+import com.multiapp.ui.moved
 import com.multiapp.ui.rs
 
 /** One entry of the + menu on the start page. */
@@ -107,7 +106,7 @@ fun plusRun(ctx: Context, nav: Nav, key: String) {
     }
 }
 
-/** Einstellungen › Startseite › Plus-Menü (also from „Menü anpassen …“ and a long-press on +): eye and arrows like the tiles. */
+/** Einstellungen › Startseite › Plus-Menü (also from „Menü anpassen …“ and a long-press on +): eye and ⠿ like the tiles. */
 @Composable
 fun PlusMenuEditor() {
     val s = Store.settings
@@ -118,7 +117,7 @@ fun PlusMenuEditor() {
     Column {
         ByUseSwitch(com.multiapp.data.ByUse.PLUS, onText = "Was du am meisten anlegst, steht unten beim Daumen. Deine eigene Reihenfolge gilt wieder, wenn du es ausschaltest.",
             offText = "Aus: Das Menü zeigt die Einträge in dieser Reihenfolge.")
-        order.forEachIndexed { i, it ->
+        com.multiapp.ui.DragRows(order, ::move) { _, it, handle ->
             val off = it.key in hidden
             Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { set(s.copy(plusHidden = if (off) hidden - it.key else hidden + it.key)) },
                 verticalAlignment = Alignment.CenterVertically) {
@@ -128,8 +127,7 @@ fun PlusMenuEditor() {
                     Icon(if (off) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (off) "Einblenden" else "Ausblenden")
                 }
                 ByUsePin(com.multiapp.data.ByUse.PLUS, it.key, it.label)
-                IconButton(enabled = i > 0, onClick = { move(i, i - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "${it.label} nach oben") }
-                IconButton(enabled = i < order.lastIndex, onClick = { move(i, i + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "${it.label} nach unten") }
+                handle()
             }
         }
         TextButton(onClick = { com.multiapp.data.ByUse.clearPins(com.multiapp.data.ByUse.PLUS); set(Store.settings.copy(plusOrder = emptyList(), plusHidden = null)) }) { Text("Standard wiederherstellen") }
@@ -141,7 +139,7 @@ fun PlusMenuDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Plus-Menü anpassen") },
-        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) { PlusMenuEditor() } },
+        text = { com.multiapp.ui.DragScrollColumn { PlusMenuEditor() } },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },
     )
 }
@@ -171,9 +169,8 @@ fun IconShortcutsEditor() {
     Column {
         Text("Lange auf das Multi-App-Symbol drücken zeigt diese ${sc.MAX}.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
-        order.forEach { e ->
+        com.multiapp.ui.DragRows(order, { a, b -> set(shown.moved(a, b)) }, movable = order.count { it.key in shown }) { _, e, handle ->
             val on = e.key in shown
-            val i = shown.indexOf(e.key)
             fun toggle() {
                 if (on) set(shown - e.key)
                 else if (shown.size >= sc.MAX) com.multiapp.ui.toast(ctx, "Höchstens ${sc.MAX}: erst einen ausblenden")
@@ -185,12 +182,7 @@ fun IconShortcutsEditor() {
                 IconButton(onClick = { toggle() }, modifier = Modifier.size(36.dp)) {
                     Icon(if (on) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, if (on) "Ausblenden" else "Einblenden")
                 }
-                IconButton(enabled = on && i > 0, onClick = { set(shown.toMutableList().also { java.util.Collections.swap(it, i, i - 1) }) }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.ArrowUpward, "${e.short} nach oben")
-                }
-                IconButton(enabled = on && i in 0 until shown.lastIndex, onClick = { set(shown.toMutableList().also { java.util.Collections.swap(it, i, i + 1) }) }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.ArrowDownward, "${e.short} nach unten")
-                }
+                handle()
             }
         }
         Text("In den Schnelleinstellungen gibt es dazu „PC-Zugriff“, „WLAN-Übertragung“ und „Timer“ (startet die Länge von zuletzt). Hinzufügen über den Stift in den Schnelleinstellungen.",

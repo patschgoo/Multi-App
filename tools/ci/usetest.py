@@ -396,9 +396,87 @@ def switcher():
     pencil("Kalender")
     if not find("Kalender"):
         fail("Der Kalender kommt nicht zurück")
+    # hold and drag (picked 2026-12-23, 1A)
+    tap("Bereiche wählen")
+    a, b = find("Notizen"), find("Aufgaben")
+    sh(f"input draganddrop {a[0]} {a[1]} {b[0]} {b[1]} 1500")
+    time.sleep(1.5)
+    shot("wechseln-gezogen")
+    n = find("Notizen")
+    if n is None or abs(n[0] - b[0]) > 8 or abs(n[1] - b[1]) > 8:
+        fail(f"Notizen lässt sich nicht an die Stelle von Aufgaben ziehen: {a} nach {b}, jetzt {n}")
+    tap("Fertig")
+    n, a = find("Notizen"), find("Aufgaben")
+    if n is None or a is None or (n[1] // 20, n[0]) > (a[1] // 20, a[0]):
+        fail(f"„Wechseln zu“ hat die neue Reihenfolge nicht: Notizen {n}, Aufgaben {a}")
     tap("Notizen")
     alive("Wechseln zu")
-    step("Wechseln zu: eigene Auswahl mit dem Stift")
+    step("Wechseln zu: eigene Auswahl mit dem Stift, Reihenfolge durch Ziehen")
+
+
+def grips():
+    """The ⠿ on the screen, from top to bottom, as (y, x)."""
+    return sorted((y, x) for t, d, x, y, ok in nodes() if ok and d == "Verschieben")
+
+
+def handles():
+    """The ⠿ at the right end of a row moves it (picked 2026-12-23, 4A and 5A+B)."""
+    start("EINSTELLUNGEN")
+    tap("Werkzeuge", scroll=True)
+    tap("Werkzeuge anpassen", scroll=True)
+    g = grips()
+    if len(g) < 3:
+        fail(f"Werkzeuge anpassen: Griffe {g}")
+
+    def first():
+        return min((abs(y - g[0][0]), t) for t, d, x, y, ok in nodes() if ok and t and x < g[0][1])[1]
+
+    was = first()
+    sh(f"input swipe {g[0][1]} {g[0][0]} {g[2][1]} {g[2][0]} 1200")
+    time.sleep(1.5)
+    shot("griff-werkzeuge")
+    if first() == was:
+        fail(f"Der Griff verschiebt „{was}“ nicht")
+    tap("Fertig")
+    # a list that only builds the rows on the screen works differently: three places in the world clock
+    cities = ("Abu Dhabi", "Accra", "Adelaide")
+    start("UHR")
+    tap("Weltuhr")
+    for q in cities:
+        tap(["Ort", "+ Ort"])
+        if not shows("Stadt oder Zeitzone"):
+            fail("Die Ortsliste geht nicht auf")
+        if q == cities[-1]:
+            # once by typing: the search box has the same word, the row is below it
+            tap("Stadt oder Zeitzone")
+            sh(f"input text {q}")
+            time.sleep(1.5)
+            hit = sorted((y, x) for t, d, x, y, ok in nodes() if ok and t == q)
+            if len(hit) < 2:
+                fail(f"{q} steht nicht in der Ortsliste")
+            sh(f"input tap {hit[-1][1]} {hit[-1][0]}")
+            time.sleep(1.5)
+        else:
+            tap(q)
+    if not find("Ort"):
+        fail("Nach dem Suchen eines Orts fehlt der Knopf „Ort“")
+    w, h = screen()
+    sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 3 // 10} 400")
+    time.sleep(1.5)
+
+    def places():
+        return [t for y, t in sorted((y, t) for t, d, x, y, ok in nodes() if ok and t in cities)]
+
+    g, was = grips(), places()
+    if len(g) < 2 or len(was) < 2:
+        fail(f"Weltuhr: Griffe {g}, Orte {was}")
+    sh(f"input swipe {g[0][1]} {g[0][0]} {g[1][1]} {g[1][0] + 10} 1200")
+    time.sleep(1.5)
+    shot("griff-weltuhr")
+    if places()[:2] == was[:2]:
+        fail(f"Weltuhr: der Griff verschiebt nicht: {was}")
+    alive("Griffe")
+    step("Griffe: Zeilen gezogen, in den Einstellungen und in der Weltuhr")
 
 
 def crashes():
@@ -443,6 +521,7 @@ def main():
     pictures(ref)
     own_window()
     switcher()
+    handles()
     english()
     crashes()
     step("Alles in Ordnung")

@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -32,7 +30,7 @@ import com.multiapp.data.Store
 import com.multiapp.ui.IconTile
 
 /**
- * Which Werkzeuge cards show and in which order (picked with p6 note 15): eye + arrows in
+ * Which Werkzeuge cards show and in which order (picked with p6 note 15): eye + ⠿ in
  * Einstellungen › Werkzeuge, or long-press a card on the Werkzeuge page to arrange there.
  * With „Nach Nutzung sortieren“ on, moving asks first (ByUseAsk) like Dateien and the start tiles.
  */
@@ -76,12 +74,12 @@ object ToolsLayout {
     }
 }
 
-/** The editor list: one row per card with eye and arrows. */
+/** The editor list: one row per card with eye and ⠿. */
 @Composable
 fun ToolsLayoutContent() {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val list = ToolsLayout.arranged()
-    list.forEachIndexed { i, t ->
+    com.multiapp.ui.DragRows(list, ToolsLayout::move) { _, t, handle ->
         val hid = ToolsLayout.hidden(t)
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconTile(t.icon, t.color, 30.dp)
@@ -90,8 +88,7 @@ fun ToolsLayoutContent() {
                 Icon(if (hid) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hid) "Einblenden" else "Ausblenden")
             }
             ByUsePin(ByUse.TOOLS, t.key, t.title)
-            IconButton(enabled = i > 0, onClick = { ToolsLayout.move(i, i - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
-            IconButton(enabled = i < list.lastIndex, onClick = { ToolsLayout.move(i, i + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
+            handle()
         }
     }
     Text("Tipp: Auf der Werkzeuge-Seite eine Karte lange drücken, um direkt dort anzuordnen.",
@@ -105,7 +102,7 @@ fun ToolsLayoutDialog(onDismiss: () -> Unit) {
         confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },
         dismissButton = { TextButton(onClick = { ToolsLayout.reset() }) { Text("Standard") } },
         title = { Text("Werkzeuge anpassen") },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) { ToolsLayoutContent() } },
+        text = { com.multiapp.ui.DragScrollColumn { ToolsLayoutContent() } },
     )
 }
 

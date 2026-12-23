@@ -43,6 +43,11 @@ class ReorderState {
     internal var scroller: ScrollableState? = null
     internal var onMove: (Int, Int) -> Unit = { _, _ -> }
     internal var enabled = false
+    /** Around the whole drag: which row was taken, and where it was let go (-1 = cancelled). */
+    internal var onStart: (Int) -> Unit = {}
+    internal var onStop: (Int) -> Unit = {}
+    /** The scrolling page around the rows, when it is not passed to [reorderArea] and [reorderViewport]. */
+    internal var host: DragScroll? = null
 
     internal fun indexAt(y: Float): Int {
         if (rows.isEmpty()) return -1
@@ -55,8 +60,13 @@ class ReorderState {
     internal fun follow(fingerRoot: Float) {
         val cur = dragging
         if (cur < 0) return
-        val to = indexAt(fingerRoot - areaTop)
-        if (to >= 0 && to != cur) { onMove(cur, to); dragging = to }
+        val y = fingerRoot - areaTop
+        val to = indexAt(y)
+        if (to < 0 || to == cur) return
+        // next to a higher row: only when the dragged row would lie under the finger afterwards, else the two keep swapping
+        val me = rows[cur]?.second ?: 0f
+        rows[to]?.let { (top, h) -> if (if (to > cur) y < top + h - me else y > top + me) return }
+        onMove(cur, to); dragging = to
     }
 }
 
@@ -90,16 +100,16 @@ fun Modifier.reorderHandle(state: ReorderState, index: Int): Modifier = composed
         var finger = 0f
         var job: Job? = null
         val edge = 64f * density
-        fun stop() { state.dragging = -1; job?.cancel(); job = null }
+        fun stop(done: Boolean) { val at = state.dragging; state.dragging = -1; job?.cancel(); job = null; if (at >= 0) state.onStop(if (done) at else -1) }
         detectDragGestures(
             onDragStart = { o ->
                 if (!state.enabled) return@detectDragGestures
-                state.dragging = idx
+                state.onStart(idx); state.dragging = idx
                 finger = (coords?.positionInRoot()?.y ?: 0f) + o.y
                 job = scope.launch {
                     while (isActive && state.dragging >= 0) {
-                        val sc = state.scroller
-                        val top = state.viewTop; val bottom = state.viewBottom
+                        val sc = state.host?.state ?: state.scroller
+                        val top = state.host?.top ?: state.viewTop; val bottom = state.host?.bottom ?: state.viewBottom
                         val speed = when {
                             sc == null || bottom <= top -> 0f
                             finger < top + edge -> -((top + edge - finger) / edge).coerceIn(0f, 1f) * 28f * density / 2.5f
@@ -110,8 +120,8 @@ fun Modifier.reorderHandle(state: ReorderState, index: Int): Modifier = composed
                     }
                 }
             },
-            onDragEnd = { stop() },
-            onDragCancel = { stop() },
+            onDragEnd = { stop(true) },
+            onDragCancel = { stop(false) },
         ) { change, _ ->
             change.consume()
             if (state.dragging < 0) return@detectDragGestures

@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.lazyDrag
+import com.multiapp.ui.rowColor
 import com.multiapp.ui.anz
 
 import android.graphics.Bitmap
@@ -184,17 +186,18 @@ private fun PdfMerge(nav: Nav, given: File?, onBack: () -> Unit, done: (List<Too
     }
     LaunchedEffect(Unit) { if (files.isEmpty()) pick() }
     Scaffold(topBar = { ToolBar("Zusammenfügen", nav, onBack) }) { pad ->
-        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Text("Reihenfolge mit den Pfeilen ändern. Die PDFs werden in dieser Reihenfolge aneinandergehängt.",
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val drag = com.multiapp.ui.rememberLazyDrag(listState, 1, files.size) { a, b -> files.add(b, files.removeAt(a)) }
+        LazyColumn(Modifier.padding(pad).fillMaxSize().lazyDrag(drag), state = listState, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Text("Reihenfolge: am Griff rechts ziehen. Die PDFs werden in dieser Reihenfolge aneinandergehängt.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            itemsIndexed(files.toList()) { i, f ->
-                Surface(shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            itemsIndexed(drag.view(files.toList())) { i, f ->
+                Surface(shape = rs(14), color = drag.rowColor(i, MaterialTheme.colorScheme.surfaceContainerLowest)) {
                     Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}.", fontWeight = FontWeight.Bold, color = PdfRed)
                         Text(f.name, Modifier.weight(1f).padding(start = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        IconButton(enabled = i > 0, onClick = { files.add(i - 1, files.removeAt(i)) }) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
-                        IconButton(enabled = i < files.lastIndex, onClick = { files.add(i + 1, files.removeAt(i)) }) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
-                        IconButton(onClick = { files.removeAt(i) }) { Icon(Icons.Rounded.Close, "Entfernen") }
+                        IconButton(onClick = { files.remove(f) }) { Icon(Icons.Rounded.Close, "Entfernen") }
+                        com.multiapp.ui.LazyHandle(drag, i)
                     }
                 }
             }

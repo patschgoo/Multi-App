@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.lazyDrag
+import com.multiapp.ui.rowColor
 import com.multiapp.ui.anz
 
 import android.graphics.Bitmap
@@ -297,16 +299,17 @@ internal fun PdfFromImages(nav: Nav, onBack: () -> Unit, done: (List<ToolFiles.S
             }
         }
     }) { pad ->
-        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val drag = com.multiapp.ui.rememberLazyDrag(listState, 1, pics.size) { a, b -> pics.add(b, pics.removeAt(a)) }
+        LazyColumn(Modifier.padding(pad).fillMaxSize().lazyDrag(drag), state = listState, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { ExHint("Jedes Bild wird eine Seite, in dieser Reihenfolge.") }
-            itemsIndexed(pics.toList()) { i, f ->
-                Surface(shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            itemsIndexed(drag.view(pics.toList())) { i, f ->
+                Surface(shape = rs(14), color = drag.rowColor(i, MaterialTheme.colorScheme.surfaceContainerLowest)) {
                     Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}.", fontWeight = FontWeight.Bold, color = PdfRed)
                         Text(f.name, Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        IconButton(enabled = i > 0, onClick = { pics.add(i - 1, pics.removeAt(i)) }) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
-                        IconButton(enabled = i < pics.lastIndex, onClick = { pics.add(i + 1, pics.removeAt(i)) }) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
-                        IconButton(onClick = { pics.removeAt(i) }) { Icon(Icons.Rounded.Close, "Entfernen") }
+                        IconButton(onClick = { pics.remove(f) }) { Icon(Icons.Rounded.Close, "Entfernen") }
+                        com.multiapp.ui.LazyHandle(drag, i)
                     }
                 }
             }

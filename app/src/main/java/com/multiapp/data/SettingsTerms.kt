@@ -17,7 +17,7 @@ object SettingsTerms {
         ),
         "lang" to listOf("Sprache der App", "Sprache", "Deutsch", "Englisch", "English", "Language", "Wie das Handy"),
         "start" to listOf(
-            "Kachel-Ordner", "Ordner", "Bereiche in „Wechseln zu“", "Einstellungen immer zeigen",
+            "Kachel-Ordner", "Ordner", "Bereiche in „Wechseln zu“", "Einstellungen immer zeigen", "Gleiche Reihenfolge wie die Startseite", "Ausgewählte zuerst",
             "Kacheln", "Reihenfolge", "Kacheln ausblenden", "Heute-Karte", "Begrüßung", "Spalten", "Kachelgröße", "Countdown", "Plus-Menü", "Plus",
             "Schnell anlegen", "Gewohnheiten auf der Heute-Karte", "Nächster Wecker", "Geburtstage", "Tipps", "Kurzbefehle", "App-Symbol gedrückt halten",
             "Schnelleinstellungen", "Textmenü", "Ausrechnen", "Als Aufgabe", "In Notiz", "Kachelfarben",
@@ -74,7 +74,7 @@ object SettingsTerms {
         "feel" to listOf(
             "Animationen", "Vibration", "Wischen zwischen Bereichen", "Konfetti", "Zurück", "Zurück-Geste", "Reiter", "Tabs", "Nach Nutzung sortieren",
             "Meistgenutzt", "Anheften", "Umrechner", "Werkzeuge", "Vorlagen", "Kacheln", "Plus-Menü", "Vibration bei Aktionen",
-            "Zurück aus Dateien-Bereichen zur Startseite", "Letzten Tab merken", "Bereiche in „Wechseln zu“", "Einstellungen immer zeigen",
+            "Zurück aus Dateien-Bereichen zur Startseite", "Letzten Tab merken", "Bereiche in „Wechseln zu“", "Einstellungen immer zeigen", "Gleiche Reihenfolge wie die Startseite", "Ausgewählte zuerst",
         ),
         "voice" to listOf("Aufnahmen von selbst in Text",
             "Sprache", "Sprechen", "Mikrofon", "Mikrofon in Eingabefeldern", "Spracheingabe", "Sprechen im Plus-Menü", "Schnell-Kachel Sprechen",

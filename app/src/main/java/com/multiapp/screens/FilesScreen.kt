@@ -1,5 +1,7 @@
 package com.multiapp.screens
 
+import com.multiapp.ui.lazyDrag
+import com.multiapp.ui.rowColor
 import com.multiapp.ui.searchEverywhere
 import com.multiapp.ui.listMove
 import com.multiapp.ui.rowActions
@@ -1383,8 +1385,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
     fun shown(k: String) = arrange || k !in p.filesHidden
 
     @Composable
-    fun ArrangeBar(k: String) {
-        val i = parts.indexOf(k)
+    fun ArrangeBar(k: String, handle: @Composable () -> Unit) {
         val hid = k in p.filesHidden
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(FilesLayout.partIcon(k, vols), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
@@ -1393,8 +1394,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
             IconButton(onClick = { FilesLayout.toggle(k) }, modifier = Modifier.size(36.dp)) {
                 Icon(if (hid) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hid) "Einblenden" else "Ausblenden")
             }
-            IconButton(enabled = i > 0, onClick = { FilesLayout.movePart(vols, i, i - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
-            IconButton(enabled = i < parts.lastIndex, onClick = { FilesLayout.movePart(vols, i, i + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
+            handle()
         }
     }
 
@@ -1796,19 +1796,22 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
         }
     }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+    // while arranging, the parts are dragged by their ⠿; Lesezeichen only shows when there are some
+    val order = parts.filter { it != FilesLayout.BM || Store.prefs.bookmarks.isNotEmpty() }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val drag = com.multiapp.ui.rememberLazyDrag(listState, 1, order.size) { a, b -> FilesLayout.movePart(vols, parts.indexOf(order[a]), parts.indexOf(order[b])) }
+    LazyColumn(if (arrange) Modifier.lazyDrag(drag) else Modifier, state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
         if (arrange) item {
-            Text("Kachel halten und ziehen zum Verschieben, antippen zum Ausblenden. Bereiche mit den Pfeilen verschieben.",
+            Text("Kachel halten und ziehen zum Verschieben, antippen zum Ausblenden. Bereiche am Griff rechts ziehen.",
                 Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        parts.forEach { k ->
-            if (!shown(k) && !(k == FilesLayout.INT && merged)) return@forEach
+        drag.view(order).forEachIndexed { at, k ->
+            if (!shown(k) && !(k == FilesLayout.INT && merged)) return@forEachIndexed
             val bms = Store.prefs.bookmarks
-            if (k == FilesLayout.BM && bms.isEmpty()) return@forEach
-            if (k == FilesLayout.RECENT && recent.isEmpty() && !arrange) return@forEach
+            if (k == FilesLayout.RECENT && recent.isEmpty() && !arrange) return@forEachIndexed
             item(key = k) {
-                Column(Modifier.graphicsLayer { alpha = if (k in p.filesHidden) .45f else 1f }) {
-                    if (arrange) ArrangeBar(k)
+                Column(Modifier.background(drag.rowColor(at)).graphicsLayer { alpha = if (k in p.filesHidden) .45f else 1f }) {
+                    if (arrange) ArrangeBar(k) { com.multiapp.ui.LazyHandle(drag, at) }
                     when {
                         k == FilesLayout.BM -> Column {
                           if (!arrange) Text("Lesezeichen", Modifier.padding(start = 20.dp, top = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
