@@ -528,7 +528,7 @@ object Gallery {
         val mime = when (ext) { "png" -> "image/png"; "webp" -> "image/webp"; else -> "image/jpeg" }
         val copyFmt = if (keep) fmt else Bitmap.CompressFormat.JPEG
         val out = insert(ctx, editedName(m?.name ?: name, ext = ext), mime,
-            m?.let { copyPath(it) } ?: (Environment.DIRECTORY_PICTURES + "/Multi-App/"), false) ?: return Result.Done(0, 1)
+            Environment.DIRECTORY_PICTURES + "/" + ToolFiles.EDITED + "/", false) ?: return Result.Done(0, 1)
         val ok = runCatching { ctx.contentResolver.openOutputStream(out)!!.use { bmp.compress(copyFmt, 95, it) }; true }
             .getOrElse { ctx.contentResolver.delete(out, null, null); false }
         if (ok && ext != "webp") writeExif(ctx, out, null, exif, bmp.width, bmp.height)

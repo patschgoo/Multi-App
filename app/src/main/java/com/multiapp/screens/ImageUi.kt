@@ -143,15 +143,15 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
                                 p.file.copyTo(tmp, overwrite = true)
                                 try {
                                     ImageOps.stripInPlace(tmp, all = strip)
-                                    ToolFiles.save(ctx, true, "", ImageOps.outName(p.file.name, if (strip) "ohne-daten" else "ohne-ort", null), p.mime) { o -> tmp.inputStream().use { it.copyTo(o) } }
+                                    ToolFiles.save(ctx, true, "", ImageOps.outName(p.file.name, if (strip) "ohne-daten" else "ohne-ort", null), p.mime, ToolFiles.EDITED) { o -> tmp.inputStream().use { it.copyTo(o) } }
                                 } finally { tmp.delete() }
                             } else {
                                 // other formats: saved again as JPG, which drops all metadata
-                                ToolFiles.save(ctx, true, "", ImageOps.outName(p.file.name, "ohne-daten", ImageOps.Format.JPEG), "image/jpeg") { o ->
+                                ToolFiles.save(ctx, true, "", ImageOps.outName(p.file.name, "ohne-daten", ImageOps.Format.JPEG), "image/jpeg", ToolFiles.EDITED) { o ->
                                     ImageOps.process(p.file, ImageOps.Job(quality = 95), o)
                                 }
                             }
-                        } else ToolFiles.save(ctx, true, "", ImageOps.outName(p.file.name, "bearbeitet", j.format), j.format.mime) { o -> ImageOps.process(p.file, j, o) }
+                        } else ToolFiles.save(ctx, true, "", ImageOps.outName(p.file.name, "bearbeitet", j.format), j.format.mime, ToolFiles.EDITED) { o -> ImageOps.process(p.file, j, o) }
                     }
                 }.onSuccess { out += it }.onFailure { failed++ }
             }
@@ -162,7 +162,7 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
     }
 
     val gallery = pics.isEmpty() && granted
-    if (more) ImageMoreSheet(chosen.size, onEdit = { useChosen { } }, onPick = { e -> extraFromGallery = true; useChosen { extra = e } }) { more = false }
+    if (more) ImageMoreSheet(chosen.size, onEdit = { useChosen { } }, uris = chosen.map { it.uri }, onPick = { e -> extraFromGallery = true; useChosen { extra = e } }) { more = false }
     extra?.let { e ->
         val leave = { if (extraFromGallery) { pics.clear(); extraFromGallery = false }; extra = null }
         ImageExtraPage(nav, e, pics.map { it.file }, onAdd = { pickPhotos() }, onBack = leave, onSaved = { saved = it; leave() })
@@ -186,15 +186,16 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
             busy?.let { Box(Modifier.padding(horizontal = 12.dp)) { BusyRow(it) } }
             MediaChooser(Pickers.Kind.IMAGES, 100, chosen, { chosen = it }, Modifier.weight(1f), allLabel = "Neueste",
                 chips = listOf(MediaChip.ALL, MediaChip.CAMERA, MediaChip.SHOTS, MediaChip.ALBUMS),
-                header = { FromFilesRow("Aus Dateien oder Cloud …") { pickFiles() } })
+                header = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { FromFilesRow("Aus Dateien oder Cloud …") { pickFiles() }; ResumeRow() } })
         } else Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (saved.isNotEmpty()) SavedCard(saved) { saved = emptyList() }
             if (pics.isEmpty()) {
+                ResumeRow()
                 ToolAction(Icons.Rounded.AddPhotoAlternate, "Bilder wählen", "Ein Bild bearbeiten oder mehrere auf einmal verkleinern", ImgBlue) { pickPhotos() }
                 ToolAction(Icons.Rounded.PhotoLibrary, "Fotos hier zeigen", "Erlauben, dass Multi-App die Fotos liest: dann stehen die neuesten gleich hier", ImgBlue) {
                     askPhotos.launch(Gallery.permissions())
                 }
-                Text("Verkleinern, komprimieren, zuschneiden, drehen und den Standort (GPS) oder alle Metadaten vor dem Teilen entfernen. Ergebnisse landen in Bilder/Multi-App, das Original bleibt unverändert.",
+                Text("Verkleinern, komprimieren, zuschneiden, drehen und den Standort (GPS) oder alle Metadaten vor dem Teilen entfernen. Ergebnisse landen im Album „Bearbeitet“, das Original bleibt unverändert.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 busy?.let { BusyRow(it) }
                 return@Column
@@ -236,6 +237,9 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
                     }
                 }
             }
+            Text("Freistellen und Sticker", style = MaterialTheme.typography.labelLarge)
+            ToolListBody("Bilder", listOf(ToolGroup("Freistellen und Sticker", ToolPart.FREI.color,
+                cutTools(ctx) { pics.map { Uri.fromFile(it.file) } })), heads = false)
             Text("Mehr", style = MaterialTheme.typography.labelLarge)
             // look 17B: in the look of Einstellungen › Werkzeuge › Werkzeug-Listen, like the PDF page
             ToolListBody("Bilder", listOf(ToolGroup("Mehr", ImgBlue,
@@ -273,7 +277,7 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
  * null = whole picture (or the largest centred frame of [aspect]).
  */
 @Composable
-private fun CropPreview(bm: Bitmap, cropOn: Boolean, aspect: Float?, crop: FloatArray?, onCrop: (FloatArray) -> Unit) {
+internal fun CropPreview(bm: Bitmap, cropOn: Boolean, aspect: Float?, crop: FloatArray?, high: androidx.compose.ui.unit.Dp = 420.dp, onCrop: (FloatArray) -> Unit) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     val ratio = bm.width.toFloat() / bm.height
     val density = LocalDensity.current
@@ -287,7 +291,7 @@ private fun CropPreview(bm: Bitmap, cropOn: Boolean, aspect: Float?, crop: Float
     val c = crop ?: initial()
     val latest by rememberUpdatedState(crop)
     LaunchedEffect(cropOn, aspect) { if (cropOn && crop == null) onCrop(initial()) }
-    Box(Modifier.fillMaxWidth().heightIn(max = 420.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().heightIn(max = high), contentAlignment = Alignment.Center) {
         Box(Modifier.aspectRatio(ratio).clip(rs(8)).onSizeChanged { size = it }
             .then(if (!cropOn) Modifier else Modifier.pointerInput(aspect, size) {
                 var mode = -1 // 0..3 corners (tl, tr, br, bl), 4 move

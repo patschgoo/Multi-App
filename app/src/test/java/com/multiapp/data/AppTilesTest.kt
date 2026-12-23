@@ -10,7 +10,17 @@ class AppTilesTest {
     @Test
     fun everyAppHasOneWidget() {
         assertEquals(Mod.entries.toSet(), AppTiles.mods.values.toSet())
-        assertEquals(Mod.entries.size, AppTiles.classes.size)
+        assertEquals(Mod.entries.size + ToolTiles.classes.size, AppTiles.classes.size)
+    }
+
+    @Test
+    fun everyToolHasOneWidget() {
+        val keys = ToolTiles.all.map { it.key }
+        assertEquals(keys.size, keys.toSet().size)
+        assertEquals(emptySet<String>(), com.multiapp.screens.ToolPart.entries.map { it.key }.toSet() - keys.toSet())
+        assertEquals("pdf", ToolTiles.tool(OneToolTile::class.java, "pdf").key)
+        assertEquals(ToolTiles.all.first(), ToolTiles.tool(OneToolTile::class.java, "weg"))
+        assertEquals("sticker", ToolTiles.tool(StickerToolTile::class.java, "pdf").key)
     }
 
     @Test

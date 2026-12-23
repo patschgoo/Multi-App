@@ -19,13 +19,15 @@ import kotlin.math.sin
  */
 object DrawData {
     enum class Tool(val key: Int, val label: String) {
-        PEN(0, "Stift"), MARKER(1, "Marker"), ERASER(2, "Radierer"), CIRCLE(3, "Kreis"), ARROW(4, "Pfeil"), TEXT(5, "Text");
+        PEN(0, "Stift"), MARKER(1, "Marker"), ERASER(2, "Radierer"), CIRCLE(3, "Kreis"), ARROW(4, "Pfeil"), TEXT(5, "Text"), STICKER(6, "Sticker");
         companion object { fun of(k: Int) = entries.firstOrNull { it.key == k } ?: PEN }
     }
 
     /**
      * [w] = line width relative to the width of the area (for [Tool.TEXT] the letter height); [pts] = x0, y0, x1, y1 …
      * relative to the width; [text] only for [Tool.TEXT] (written at the first point, photo editor „Markieren“).
+     * [Tool.STICKER]: [pts] = its middle, [w] = its side, [text] = the picture itself ([packSticker]), so the drawing
+     * stays whole when the sticker is deleted or the drawing moves to another phone.
      */
     data class Stroke(val tool: Tool, val color: Int, val w: Float, val pts: FloatArray, val text: String? = null)
 
@@ -69,6 +71,7 @@ object DrawData {
             fun y(i: Int) = s.pts[i * 2 + 1] * width
             when (s.tool) {
                 Tool.TEXT -> drawText(c, s, width)
+                Tool.STICKER -> stickerOf(s.text)?.let { b -> val r = s.w * width / 2; c.drawBitmap(b, null, RectF(x(0) - r, y(0) - r, x(0) + r, y(0) + r), Paint(Paint.FILTER_BITMAP_FLAG)) }
                 Tool.CIRCLE -> {
                     val r = RectF(minOf(x(0), x(n - 1)), minOf(y(0), y(n - 1)), maxOf(x(0), x(n - 1)), maxOf(y(0), y(n - 1)))
                     c.drawOval(r, p)
@@ -99,6 +102,29 @@ object DrawData {
         }
     }
 
+    private val stickers = android.util.LruCache<String, Bitmap>(16)
+    private fun stickerOf(t: String?): Bitmap? {
+        t ?: return null
+        stickers.get(t)?.let { return it }
+        val b = runCatching { android.util.Base64.decode(t, android.util.Base64.NO_WRAP).let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull() ?: return null
+        stickers.put(t, b)
+        return b
+    }
+
+    /** The sticker file [f] small enough to lie inside a drawing (320 px, about 20 KB). Not on the main thread. */
+    fun packSticker(f: java.io.File): String? = runCatching {
+        val b = android.graphics.BitmapFactory.decodeFile(f.path) ?: return null
+        val out = java.io.ByteArrayOutputStream()
+        @Suppress("DEPRECATION")
+        Bitmap.createScaledBitmap(b, 320, 320, true).compress(Bitmap.CompressFormat.WEBP, 85, out)
+        android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+    }.getOrNull()
+
+    /** The topmost sticker at (x, y), relative to the width; -1 = none. */
+    fun stickerAt(strokes: List<Stroke>, x: Float, y: Float): Int = strokes.indexOfLast { s ->
+        s.tool == Tool.STICKER && s.pts.size >= 2 && kotlin.math.abs(s.pts[0] - x) <= s.w / 2 && kotlin.math.abs(s.pts[1] - y) <= s.w / 2
+    }
+
     /** A text mark: the letters in its colour with a thin light or dark rim, so it reads on any photo. */
     private fun drawText(c: Canvas, s: Stroke, width: Float) {
         val t = s.text?.takeIf { it.isNotBlank() } ?: return
@@ -123,6 +149,7 @@ object DrawData {
     fun erase(strokes: List<Stroke>, x: Float, y: Float, radius: Float = .025f): List<Stroke> = strokes.filterNot { s ->
         val n = s.pts.size / 2
         when (s.tool) {
+            Tool.STICKER -> stickerAt(listOf(s), x, y) == 0
             Tool.TEXT -> n >= 1 && x >= s.pts[0] - radius && x <= s.pts[0] + s.w * .6f * (s.text?.lines()?.maxOfOrNull { it.length } ?: 1) + radius &&
                 y <= s.pts[1] + radius + s.w * ((s.text?.lines()?.size ?: 1) - 1) * 1.2f && y >= s.pts[1] - s.w - radius
             Tool.CIRCLE, Tool.ARROW -> n >= 2 && near(s.pts[0], s.pts[1], s.pts[(n - 1) * 2], s.pts[(n - 1) * 2 + 1], x, y, radius + s.w)
@@ -149,7 +176,8 @@ object DrawData {
 
     /** [photo] with the strokes drawn on it (9B). The strokes are relative to the photo's width. */
     fun onPhoto(photo: Bitmap, strokes: List<Stroke>): Bitmap {
-        val b = photo.copy(Bitmap.Config.ARGB_8888, true)
+        val b = if (photo.hasAlpha()) Bitmap.createBitmap(photo.width, photo.height, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(-1); drawBitmap(photo, 0f, 0f, null) } }
+            else photo.copy(Bitmap.Config.ARGB_8888, true)
         paint(Canvas(b), strokes, b.width.toFloat())
         return b
     }

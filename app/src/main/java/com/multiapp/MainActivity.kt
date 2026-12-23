@@ -281,6 +281,8 @@ open class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                     // Kürzen and Als GIF, over every screen
                     if (!lockShown && mine("video", com.multiapp.screens.VideoStudio.job)) com.multiapp.screens.VideoStudioHost()
+                    // Freistellen, Etwas entfernen, Sticker
+                    if (!lockShown && mine("cut", com.multiapp.screens.CutStudio.job)) com.multiapp.screens.CutStudioHost()
                     // own QR scanner (camera inside Multi-App), over every screen
                     if (!lockShown && com.multiapp.data.QrScanner.scanning && mine("qr", com.multiapp.data.QrScanner.session)) com.multiapp.screens.QrScanScreen(n)
                     // "Scan bearbeiten" from the PDF viewer: the scanner with the saved pages, over every screen

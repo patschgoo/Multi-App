@@ -8,6 +8,12 @@ T = [("TasksAppTile", "tasks", "Aufgaben"), ("NotesAppTile", "notes", "Notizen")
      ("CalcAppTile", "calc", "Rechner"), ("FilesAppTile", "files", "Dateien"), ("SafeAppTile", "safe", "Tresor"), ("GalleryAppTile", "gallery", "Galerie"),
      ("LibraryAppTile", "library", "Bibliothek"), ("MusicAppTile", "music", "Musik"), ("ArchiveAppTile", "archive", "Archive"), ("ToolsAppTile", "tools", "Werkzeuge"),
      ("AppsAppTile", "apps", "Apps sichern"), ("HabitsAppTile", "habits", "Gewohnheiten"), ("SettingsAppTile", "settings", "Einstellungen")]
+# the single tools of Werkzeuge (data/ToolTiles.kt)
+T += [("OneToolTile", "tool", "Einzelnes Werkzeug")] + [(c, "tool_" + k, n) for c, k, n in [
+     ("CutToolTile", "cut", "Freistellen"), ("EraseToolTile", "erase", "Entfernen"), ("StickerToolTile", "sticker", "Sticker"), ("PdfToolTile", "pdf", "PDF"),
+     ("PicToolTile", "pictures", "Bilder"), ("ScanToolTile", "scan", "Scannen"), ("QrToolTile", "qr", "QR-Code"), ("VideoToolTile", "videos", "Videos"),
+     ("TextToolTile", "text", "Text"), ("QrMakeToolTile", "qrmake", "QR erstellen"), ("MeasureToolTile", "measure", "Messen"), ("NoiseToolTile", "noise", "Lautstärke"),
+     ("RecordToolTile", "record", "Aufnahmen"), ("ExpenseToolTile", "expenses", "Ausgaben"), ("CardToolTile", "cards", "Karten"), ("RecentToolTile", "recent", "Zuletzt")]]
 rec, strs = [], []
 for cls, key, name in T:
     (R / f"res/xml/widget_app_{key}_info.xml").write_text(f'''<?xml version="1.0" encoding="utf-8"?>
@@ -20,10 +26,11 @@ for cls, key, name in T:
     android:previewImage="@drawable/widget_prev_app_{key}" android:description="@string/widget_app_{key}"
     android:targetCellWidth="1" android:targetCellHeight="1"
     android:configure="com.multiapp.screens.WidgetSetupActivity"
-    android:widgetFeatures="reconfigurable|configuration_optional" />
+    android:widgetFeatures="{"reconfigurable" if key == "tool" else "reconfigurable|configuration_optional"}" />
 ''')
-    strs.append(f'    <string name="widget_app_{key}">{name} mit einem Tipp öffnen (1×1)</string>')
-    rec.append(f'''        <receiver android:name=".data.{cls}" android:exported="true" android:label="{name} öffnen">
+    strs.append(f'    <string name="widget_app_{key}">{name} mit einem Tipp öffnen (1×1)</string>' if key != "tool" else
+                '    <string name="widget_app_tool">Ein Werkzeug deiner Wahl (1×1)</string>')
+    rec.append(f'''        <receiver android:name=".data.{cls}" android:exported="true" android:label="{name + " öffnen" if key != "tool" else name}">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

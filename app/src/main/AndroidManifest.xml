@@ -68,6 +68,10 @@
 
     <!-- The phone's speech recogniser (Android 11+ package visibility) -->
     <queries>
+        <!-- „Meine Sticker“: packs for WhatsApp and Telegram -->
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <package android:name="org.telegram.messenger" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -3640,6 +3644,108 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_settings_info" />
         </receiver>
+        <receiver android:name=".data.OneToolTile" android:exported="true" android:label="@string/t_einzelnes_werkzeug">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_info" />
+        </receiver>
+        <receiver android:name=".data.CutToolTile" android:exported="true" android:label="@string/t_freistellen_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_cut_info" />
+        </receiver>
+        <receiver android:name=".data.EraseToolTile" android:exported="true" android:label="@string/t_entfernen_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_erase_info" />
+        </receiver>
+        <receiver android:name=".data.StickerToolTile" android:exported="true" android:label="@string/t_sticker_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_sticker_info" />
+        </receiver>
+        <receiver android:name=".data.PdfToolTile" android:exported="true" android:label="@string/t_pdf_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_pdf_info" />
+        </receiver>
+        <receiver android:name=".data.PicToolTile" android:exported="true" android:label="@string/t_bilder_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_pictures_info" />
+        </receiver>
+        <receiver android:name=".data.ScanToolTile" android:exported="true" android:label="@string/t_scannen_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_scan_info" />
+        </receiver>
+        <receiver android:name=".data.QrToolTile" android:exported="true" android:label="@string/t_qr_code_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_qr_info" />
+        </receiver>
+        <receiver android:name=".data.VideoToolTile" android:exported="true" android:label="@string/t_videos_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_videos_info" />
+        </receiver>
+        <receiver android:name=".data.TextToolTile" android:exported="true" android:label="@string/t_text_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_text_info" />
+        </receiver>
+        <receiver android:name=".data.QrMakeToolTile" android:exported="true" android:label="@string/t_qr_erstellen_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_qrmake_info" />
+        </receiver>
+        <receiver android:name=".data.MeasureToolTile" android:exported="true" android:label="@string/t_messen_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_measure_info" />
+        </receiver>
+        <receiver android:name=".data.NoiseToolTile" android:exported="true" android:label="@string/t_lautstaerke_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_noise_info" />
+        </receiver>
+        <receiver android:name=".data.RecordToolTile" android:exported="true" android:label="@string/t_aufnahmen_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_record_info" />
+        </receiver>
+        <receiver android:name=".data.ExpenseToolTile" android:exported="true" android:label="@string/t_ausgaben_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_expenses_info" />
+        </receiver>
+        <receiver android:name=".data.CardToolTile" android:exported="true" android:label="@string/t_karten_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_cards_info" />
+        </receiver>
+        <receiver android:name=".data.RecentToolTile" android:exported="true" android:label="@string/t_zuletzt_oeffnen">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_app_tool_recent_info" />
+        </receiver>
         <!-- APP-TILES-END -->
         <receiver android:name=".data.AgendaWidget" android:exported="true" android:label="@string/t_termine">
             <intent-filter>
@@ -3840,6 +3946,13 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- WhatsApp reads the sticker packs the person adds there; nobody else may (its own permission) -->
+        <provider
+            android:name=".data.cut.StickerProvider"
+            android:authorities="${applicationId}.stickers"
+            android:exported="true"
+            android:readPermission="com.whatsapp.sticker.READ" />
         <service
             android:name=".data.NoteTile"
             android:exported="true"

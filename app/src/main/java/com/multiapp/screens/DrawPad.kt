@@ -62,10 +62,13 @@ import com.multiapp.data.DrawData.Stroke
 import com.multiapp.data.DrawData.Tool
 import com.multiapp.ui.ConfirmDialog
 import com.multiapp.ui.rs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Drawing (features 9A „Zeichnung“ note, 9B „Foto markieren“): pen, marker, eraser (removes whole strokes),
- * circle and arrow, 8 colours, three line widths, undo and redo. [photo] = draw on this picture (9B),
+ * circle, arrow and own stickers (pick 19B: one finger moves, two resize), 8 colours, three line widths, undo and redo. [photo] = draw on this picture (9B),
  * else on white paper with the height [ratio] × width.
  */
 @Composable
@@ -89,6 +92,8 @@ fun DrawPad(
     var askDiscard by remember { mutableStateOf(false) }
     // Text tool: where the tap was (relative to the width), until the words are typed
     var textAt by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    var pickSticker by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope(); val ctx = androidx.compose.ui.platform.LocalContext.current
     val changed = undo.isNotEmpty()
     fun back() { if (changed) askDiscard = true else onCancel() }
     fun snapshot() { undo.add(strokes.toList()); if (undo.size > 60) undo.removeAt(0); redo.clear() }
@@ -135,6 +140,26 @@ fun DrawPad(
                                     textAt = pts[0] to pts[1]
                                     return@awaitEachGesture
                                 }
+                                if (tool == Tool.STICKER) {
+                                    down.consume()
+                                    val i = DrawData.stickerAt(strokes, pts[0], pts[1])
+                                    if (i < 0) return@awaitEachGesture
+                                    var kept = false; var gap = 0f; var side = strokes[i].w
+                                    var dx = strokes[i].pts[0] - pts[0]; var dy = strokes[i].pts[1] - pts[1]
+                                    while (true) {
+                                        val ps = awaitPointerEvent().changes.filter { it.pressed }
+                                        if (ps.isEmpty()) break
+                                        ps.forEach { it.consume() }
+                                        val mx = ps.map { it.position.x }.average().toFloat() / sw; val my = ps.map { it.position.y }.average().toFloat() / sw
+                                        val g = if (ps.size > 1) (ps[0].position - ps[1].position).getDistance() / sw else 0f
+                                        // a finger more or less: go on from here without a jump
+                                        if ((g > 0f) != (gap > 0f)) { gap = g; side = strokes[i].w; dx = strokes[i].pts[0] - mx; dy = strokes[i].pts[1] - my; continue }
+                                        if (!kept) { snapshot(); kept = true }
+                                        val w = if (gap > 0f) (side * g / gap).coerceIn(.06f, 1.2f) else strokes[i].w
+                                        strokes[i] = strokes[i].copy(w = w, pts = floatArrayOf(mx + dx, my + dy))
+                                    }
+                                    return@awaitEachGesture
+                                }
                                 snapshot()
                                 if (tool == Tool.ERASER) {
                                     val left = DrawData.erase(strokes, pts[0], pts[1])
@@ -170,11 +195,11 @@ fun DrawPad(
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = rs(24), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Column(Modifier.padding(vertical = 6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            @Composable fun T(t: Tool, icon: ImageVector) {
+                            @Composable fun androidx.compose.foundation.layout.RowScope.T(t: Tool, icon: ImageVector) {
                                 val on = tool == t
-                                Column(Modifier.clip(rs(12)).clickable { tool = t }.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Column(Modifier.weight(1f).clip(rs(12)).clickable { if (t == Tool.STICKER) pickSticker = true; tool = t }.padding(horizontal = 2.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Icon(icon, null, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(t.label, style = MaterialTheme.typography.labelSmall, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    com.multiapp.ui.FitText(t.label, style = MaterialTheme.typography.labelSmall, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             T(Tool.PEN, Icons.Rounded.Create)
@@ -182,10 +207,11 @@ fun DrawPad(
                             T(Tool.CIRCLE, Icons.Rounded.Circle)
                             T(Tool.ARROW, Icons.AutoMirrored.Rounded.ArrowForward)
                             if (withText) T(Tool.TEXT, Icons.Rounded.TextFields)
+                            T(Tool.STICKER, StickerIcon)
                             T(Tool.ERASER, Icons.Rounded.AutoFixNormal)
-                            Column(Modifier.clip(rs(12)).clickable { widthStep = (widthStep + 1) % 3 }.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.weight(1f).clip(rs(12)).clickable { widthStep = (widthStep + 1) % 3 }.padding(horizontal = 2.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(Icons.Rounded.LineWeight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(listOf("Dünn", "Mittel", "Dick")[widthStep], style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                com.multiapp.ui.FitText(listOf("Dünn", "Mittel", "Dick")[widthStep], style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         // 8 colours, evenly spread over the width
@@ -194,7 +220,7 @@ fun DrawPad(
                                 val on = c == color
                                 Box(Modifier.size(30.dp).clip(CircleShape).background(Color(c))
                                     .border(if (on) 3.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
-                                    .clickable { color = c; if (tool == Tool.ERASER) tool = Tool.PEN })
+                                    .clickable { color = c; if (tool == Tool.ERASER || tool == Tool.STICKER) tool = Tool.PEN })
                             }
                         }
                     }
@@ -214,6 +240,16 @@ fun DrawPad(
                 textAt = null
             }) { Text("Einfügen") } },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { textAt = null }) { Text("Abbrechen") } })
+    }
+    if (pickSticker) StickerPick({ pickSticker = false }, canMake = false) { s ->
+        scope.launch {
+            val t = withContext(Dispatchers.IO) { DrawData.packSticker(com.multiapp.data.cut.Stickers.file(ctx, s)) }
+            if (t == null) com.multiapp.ui.toast(ctx, "Der Sticker konnte nicht gelesen werden") else {
+                snapshot(); tool = Tool.STICKER
+                val high = if (photo != null) photo.height.toFloat() / photo.width.coerceAtLeast(1) else ratio
+                strokes.add(Stroke(Tool.STICKER, 0, .34f, floatArrayOf(.5f, high / 2), t))
+            }
+        }
     }
     if (askDiscard) ConfirmDialog("Änderungen verwerfen?", "Was du gezeichnet hast, wird nicht gespeichert.", "Verwerfen", { askDiscard = false }) {
         askDiscard = false; onCancel()

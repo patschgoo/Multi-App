@@ -19,6 +19,9 @@ object ToolFiles {
 
     fun workDir(ctx: Context, sub: String) = File(ctx.cacheDir, "tools/$sub").apply { mkdirs() }
 
+    /** The album for every edited picture (picked 2026-12-23): from the picture tools and from the photo editor. */
+    const val EDITED = "Bearbeitet"
+
     /** Removes work copies of earlier sessions. */
     fun clearWork(ctx: Context) { runCatching { File(ctx.cacheDir, "tools").deleteRecursively() } }
 
@@ -46,13 +49,14 @@ object ToolFiles {
 
     /**
      * Saves into Dokumente/Multi-App/<sub> (PDFs) or Bilder/Multi-App (pictures): a plain file with "all files"
-     * access, otherwise through MediaStore. Never overwrites: "Name (2).pdf".
+     * access, otherwise through MediaStore. Never overwrites: "Name (2).pdf". [album]: into Bilder/<album> instead.
      */
-    fun save(ctx: Context, pictures: Boolean, sub: String, name: String, mime: String, write: (OutputStream) -> Unit): Saved {
+    fun save(ctx: Context, pictures: Boolean, sub: String, name: String, mime: String, album: String? = null, write: (OutputStream) -> Unit): Saved {
         val base = SafeName.of(name, "Datei")
         val top = if (pictures) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOCUMENTS
-        val rel = if (sub.isBlank()) "$top/Multi-App" else "$top/Multi-App/$sub"
-        val shown = (if (pictures) "Bilder" else "Dokumente") + "/Multi-App" + if (sub.isBlank()) "" else "/$sub"
+        val place = album?.let { SafeName.of(it, EDITED) } ?: if (sub.isBlank()) "Multi-App" else "Multi-App/$sub"
+        val rel = "$top/$place"
+        val shown = (if (pictures) "Bilder" else "Dokumente") + "/$place"
         if (FileOps.hasAccess()) {
             val dir = File(Environment.getExternalStorageDirectory(), rel).apply { mkdirs() }
             val stem = base.substringBeforeLast('.'); val ext = base.substringAfterLast('.', "")

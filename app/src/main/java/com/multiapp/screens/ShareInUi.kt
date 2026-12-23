@@ -73,6 +73,10 @@ fun ShareInHost(nav: Nav) {
         null -> ChoiceSheet<String>(
             title = "$what empfangen",
             options = buildList<Choice<String>> {
+                if (photos.isNotEmpty() && others == 0) {
+                    add(Choice("cut", "Freistellen", CutIcon, sub = "Hintergrund entfernen"))
+                    if (photos.size == 1) add(Choice("sticker", "Als Sticker", StickerIcon, sub = "In „Meine Sticker“ ablegen"))
+                }
                 if (items.any { ShareIn.isIcs(it.name, it.mime) }) add(Choice("ics", "Termine übernehmen", Icons.Rounded.Event, sub = "In deinen Kalender, mit Vorschau"))
                 if (photos.isNotEmpty() || ShareIn.text.isNotBlank()) add(Choice("note", "In Notiz", Icons.Rounded.StickyNote2,
                     sub = if (others > 0) "Nur die Fotos kommen in die Notiz" else null))
@@ -110,6 +114,10 @@ fun ShareInHost(nav: Nav) {
                     val l = handOver("to-files").map { android.net.Uri.fromFile(it) }
                     done(); nav.open(Mod.UHR)
                     readAlarmPictures(ctx, appScope, l)
+                }
+                "cut", "sticker" -> {
+                    val l = handOver("to-cut").map { android.net.Uri.fromFile(it) }; done()
+                    if (l.isEmpty()) toast(ctx, "Das Bild konnte nicht gelesen werden") else CutStudio.open(if (pick == "cut") CutStudio.Kind.CUT else CutStudio.Kind.STICKER, l)
                 }
                 "scan" -> { val l = handOver("to-scan"); done(); ScanPhotos.files = l }
                 "pdf" -> scope.launch {

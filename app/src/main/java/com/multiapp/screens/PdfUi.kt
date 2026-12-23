@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -154,7 +156,7 @@ internal fun rememberOnePdf(given: File?, onCancel: () -> Unit): Pair<File?, () 
 internal fun outName(f: File, suffix: String) = f.name.substringBeforeLast('.') + "-$suffix.pdf"
 
 internal suspend fun savePdf(ctx: android.content.Context, name: String, write: (java.io.OutputStream) -> Unit) =
-    withContext(Dispatchers.IO) { ToolFiles.save(ctx, false, "PDF", name, "application/pdf", write) }
+    withContext(Dispatchers.IO) { ToolFiles.save(ctx, false, "PDF", name, "application/pdf", write = write) }
 
 @Composable
 internal fun FileHeader(f: File?, extra: String = "", onChange: () -> Unit) {
@@ -382,7 +384,7 @@ private fun PdfSign(nav: Nav, given: File?, onBack: () -> Unit, done: (List<Tool
                 IconButton(enabled = page > 0, onClick = { page-- }) { Icon(Icons.Rounded.ChevronLeft, "Vorige Seite") }
                 Text("Seite ${page + 1}", Modifier.weight(1f), fontWeight = FontWeight.Medium)
                 IconButton(enabled = page < count - 1, onClick = { page++ }) { Icon(Icons.Rounded.ChevronRight, "Nächste Seite") }
-                TextButton(onClick = { draw = true }) { Text("Neu zeichnen") }
+                TextButton(onClick = { draw = true }) { Text("Ändern") }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val pv = preview
@@ -423,12 +425,13 @@ private fun PdfSign(nav: Nav, given: File?, onBack: () -> Unit, done: (List<Tool
     }
 }
 
-/** Draw a signature with the finger; returns a transparent picture cut to the strokes. */
+/** Draw a signature with the finger, or take it from a sheet of paper (pick 19A); returns a transparent picture cut to the strokes. */
 @Composable
 fun SignaturePad(onDismiss: () -> Unit, onDone: (Bitmap) -> Unit) {
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     var current by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var size by remember { mutableStateOf(IntSize.Zero) }
+    val paper = rememberPaperSignature(onDone)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Unterschrift") },
@@ -451,6 +454,11 @@ fun SignaturePad(onDismiss: () -> Unit, onDone: (Bitmap) -> Unit) {
                     }
                     if (strokes.isEmpty() && current.isEmpty()) Text("Hier mit dem Finger unterschreiben", color = Color.Gray, modifier = Modifier.align(Alignment.Center))
                 }
+                com.multiapp.ui.ButtonRow(listOf(
+                    com.multiapp.ui.Act("Vom Papier", Icons.Rounded.PhotoCamera) { paper(true) },
+                    com.multiapp.ui.Act("Aus Foto", Icons.Rounded.PhotoLibrary) { paper(false) }), Modifier.padding(top = 10.dp))
+                Text("Vom Papier: auf ein weißes Blatt unterschreiben und fotografieren, das Papier verschwindet.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
                 Text("Die Unterschrift bleibt nur auf diesem Handy gespeichert.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             }
@@ -483,6 +491,53 @@ fun SignaturePad(onDismiss: () -> Unit, onDone: (Bitmap) -> Unit) {
             }
         },
     )
+}
+
+/** Photographs (true) or picks (false) a signature on paper, lets the person frame it, and hands it on without the paper. */
+@Composable
+private fun rememberPaperSignature(onDone: (Bitmap) -> Unit): (Boolean) -> Unit {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var photo by remember { mutableStateOf<Bitmap?>(null) }
+    var target by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    fun read(open: () -> ByteArray?) = scope.launch {
+        val b = withContext(Dispatchers.IO) { runCatching { open()?.let { com.multiapp.data.NotePhotos.decode(it, 1600) } }.getOrNull() }
+        if (b == null) toast(ctx, "Das Bild konnte nicht gelesen werden") else photo = b
+    }
+    val camera = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
+        val f = target?.let { File(it) }; target = null
+        if (f != null) { if (ok) read { f.readBytes().also { f.delete() } } else f.delete() }
+    }
+    val pick = rememberMediaPicker(Pickers.Kind.IMAGES, 1) { l -> l.firstOrNull()?.let { u -> read { ctx.contentResolver.openInputStream(u)?.use { it.readBytes() } } } }
+    photo?.let { b ->
+        var frame by remember(b) { mutableStateOf<FloatArray?>(floatArrayOf(.06f, .25f, .94f, .75f)) }
+        var busy by remember(b) { mutableStateOf(false) }
+        AlertDialog(onDismissRequest = { photo = null }, title = { Text("Unterschrift einrahmen") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CropPreview(b, true, null, frame, 340.dp) { frame = it }
+                Text("Nur die Unterschrift soll im Rahmen sein.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } },
+            confirmButton = { TextButton(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    val f = frame ?: floatArrayOf(0f, 0f, 1f, 1f)
+                    val ink = withContext(Dispatchers.Default) { runCatching {
+                        val l = (f[0] * b.width).toInt(); val t = (f[1] * b.height).toInt()
+                        val w = ((f[2] - f[0]) * b.width).toInt().coerceIn(1, b.width - l); val h = ((f[3] - f[1]) * b.height).toInt().coerceIn(1, b.height - t)
+                        val px = IntArray(w * h); b.getPixels(px, 0, w, l, t, w, h)
+                        com.multiapp.data.cut.PaperInk.lift(px, w, h)?.let { Bitmap.createBitmap(it.px, it.w, it.h, Bitmap.Config.ARGB_8888) }
+                    }.getOrNull() }
+                    busy = false
+                    if (ink == null) toast(ctx, "Keine Unterschrift gefunden. Ein dunkler Stift auf weißem Papier geht am besten.") else { photo = null; onDone(ink) }
+                }
+            }) { Text("Übernehmen") } },
+            dismissButton = { TextButton(onClick = { photo = null }) { Text("Abbrechen") } })
+    }
+    return { cam ->
+        if (cam) {
+            val (f, uri) = com.multiapp.data.NotePhotos.cameraTarget(ctx); target = f.absolutePath
+            runCatching { camera.launch(uri) }.onFailure { target = null; toast(ctx, "Keine Kamera-App gefunden") }
+        } else pick()
+    }
 }
 
 // ---------- forms ----------

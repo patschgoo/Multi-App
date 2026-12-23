@@ -38,4 +38,21 @@
     <string name="alarm_reader">Multi-App: read alarms</string>
     <string name="alarm_reader_short">Reads the alarm list of your old clock app once</string>
     <string name="alarm_reader_text">Only for “From another clock app …” in Multi-App › Clock: opens the chosen clock app, reads the alarm list from the screen and then turns itself off again. Other apps are not read, nothing leaves the phone.</string>
+    <string name="widget_app_tool">One tool of your choice (1×1)</string>
+    <string name="widget_app_tool_cut">Open Cut out with one tap (1×1)</string>
+    <string name="widget_app_tool_erase">Open Remove with one tap (1×1)</string>
+    <string name="widget_app_tool_sticker">Open Stickers with one tap (1×1)</string>
+    <string name="widget_app_tool_pdf">Open PDF with one tap (1×1)</string>
+    <string name="widget_app_tool_pictures">Open Pictures with one tap (1×1)</string>
+    <string name="widget_app_tool_scan">Scan with one tap (1×1)</string>
+    <string name="widget_app_tool_qr">Open QR code with one tap (1×1)</string>
+    <string name="widget_app_tool_videos">Open Videos with one tap (1×1)</string>
+    <string name="widget_app_tool_text">Open Text with one tap (1×1)</string>
+    <string name="widget_app_tool_qrmake">Open Create QR with one tap (1×1)</string>
+    <string name="widget_app_tool_measure">Open Measure with one tap (1×1)</string>
+    <string name="widget_app_tool_noise">Open Loudness with one tap (1×1)</string>
+    <string name="widget_app_tool_record">Open Recordings with one tap (1×1)</string>
+    <string name="widget_app_tool_expenses">Open Expenses with one tap (1×1)</string>
+    <string name="widget_app_tool_cards">Open Cards with one tap (1×1)</string>
+    <string name="widget_app_tool_recent">Open Recent with one tap (1×1)</string>
 </resources>

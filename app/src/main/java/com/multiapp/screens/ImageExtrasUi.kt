@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import android.net.Uri
 import com.multiapp.ui.anz
 
 import android.graphics.Bitmap
@@ -62,7 +63,7 @@ fun ImageExtra.icon() = when (this) {
 /** „Mehr“ for chosen pictures: the usual editor or one of the extra tools. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ImageMoreSheet(count: Int, onEdit: () -> Unit, onPick: (ImageExtra) -> Unit, onDismiss: () -> Unit) {
+internal fun ImageMoreSheet(count: Int, uris: List<Uri>, onEdit: () -> Unit, onPick: (ImageExtra) -> Unit, onDismiss: () -> Unit) {
     com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         // look 17B: the tools in the look of Einstellungen › Werkzeuge › Werkzeug-Listen, like the PDF page
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
@@ -70,7 +71,8 @@ internal fun ImageMoreSheet(count: Int, onEdit: () -> Unit, onPick: (ImageExtra)
                 // tools that don't fit the choice stay hidden (like the selection bars)
                 ImageExtra.entries.filter { e -> when (e) { ImageExtra.PIXEL -> count == 1; ImageExtra.PAIR -> count in 1..2; else -> true } }
                     .map { e -> ToolItem(e.icon(), e.title, e.text) { onDismiss(); onPick(e) } }
-            ToolListBody("Bilder", listOf(ToolGroup("Mehr", ImgBlue, items)), heads = false)
+            val cut = cutTools(LocalContext.current) { uris }.map { t -> ToolItem(t.icon, t.title, t.text) { onDismiss(); t.onClick() } }
+            ToolListBody("Bilder", listOf(ToolGroup("Freistellen und Sticker", ToolPart.FREI.color, cut), ToolGroup("Mehr", ImgBlue, items)), heads = true)
         }
     }
 }
@@ -94,7 +96,7 @@ private fun outFormat(f: File) = if (mimeOf(f) == "image/png") ImageOps.Format.P
 
 private suspend fun saveBitmap(ctx: android.content.Context, src: File, tag: String, bm: Bitmap, fmt: ImageOps.Format = outFormat(src)) =
     withContext(Dispatchers.IO) {
-        ToolFiles.save(ctx, true, "", ImageOps.outName(src.name, tag, fmt), fmt.mime) { bm.compress(fmt.cf, if (fmt == ImageOps.Format.PNG) 100 else 92, it) }
+        ToolFiles.save(ctx, true, "", ImageOps.outName(src.name, tag, fmt), fmt.mime, ToolFiles.EDITED) { bm.compress(fmt.cf, if (fmt == ImageOps.Format.PNG) 100 else 92, it) }
     }
 
 @Composable
@@ -134,7 +136,7 @@ private fun ConvertPage(nav: Nav, files: List<File>, onBack: () -> Unit, onSaved
             val out = mutableListOf<ToolFiles.Saved>(); var failed = 0
             files.forEach { src ->
                 runCatching { withContext(Dispatchers.IO) {
-                    ToolFiles.save(ctx, true, "", ImageOps.outName(src.name, f.ext, f), f.mime) { o -> ImageOps.process(src, ImageOps.Job(quality = quality.toInt(), format = f), o) }
+                    ToolFiles.save(ctx, true, "", ImageOps.outName(src.name, f.ext, f), f.mime, ToolFiles.EDITED) { o -> ImageOps.process(src, ImageOps.Job(quality = quality.toInt(), format = f), o) }
                 } }.onSuccess { out += it }.onFailure { failed++ }
             }
             busy = null

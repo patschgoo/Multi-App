@@ -70,7 +70,7 @@ class WidgetSetupActivity : ComponentActivity() {
         if (c == null) { finish(); return }
         setContent {
             Themed {
-                if (c in com.multiapp.data.AppTiles.mods) TileSetup(c) else when (cls) {
+                if (c in com.multiapp.data.AppTiles.classes) TileSetup(c) else when (cls) {
                     TasksWidget::class.java.name, TaskListWidget::class.java.name -> TaskSetup(c, cls == TaskListWidget::class.java.name)
                     NoteWidget::class.java.name -> NoteSetup(c)
                     else -> LookOnly(c)
@@ -166,19 +166,28 @@ class WidgetSetupActivity : ComponentActivity() {
     @Composable
     private fun TileSetup(c: Class<*>) {
         val ctx = this
-        val m = com.multiapp.data.AppTiles.mods.getValue(c)
+        val m = com.multiapp.data.AppTiles.mods[c]
+        // „Einzelnes Werkzeug“: which one (picked 2026-12-23)
+        val asks = c == com.multiapp.data.OneToolTile::class.java
+        var tool by remember { mutableStateOf(WCfg.str(ctx, id, "tl.tool")) }
+        val title = if (asks) "Einzelnes Werkzeug" else m?.title ?: com.multiapp.data.ToolTiles.tool(c, null).title
         var tap by remember { mutableStateOf(WCfg.str(ctx, id, "tl.tap")) }
         var look by remember { mutableStateOf(WCfg.int(ctx, id, "tl.look", -1)) }
-        val taps = com.multiapp.data.AppTiles.taps(m)
+        val taps = m?.let { com.multiapp.data.AppTiles.taps(it) }.orEmpty()
         AlertDialog(
             onDismissRequest = { finish() },
-            title = { Text(m.title) },
+            title = { Text(title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    com.multiapp.screens.TilePreview(listOf(c), look.takeIf { it >= 0 } ?: Store.look.wTile)
+                    com.multiapp.screens.TilePreview(listOf(c), look.takeIf { it >= 0 } ?: Store.look.wTile, tool)
+                    if (asks) {
+                        Text("Welches Werkzeug?", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+                        val now = com.multiapp.data.ToolTiles.tool(c, tool).key
+                        com.multiapp.data.ToolTiles.all.forEach { t -> Choice(t.title, now == t.key) { tool = t.key } }
+                    }
                     if (taps.isNotEmpty()) {
                         Text("Beim Antippen", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
-                        Choice("${m.title} öffnen", taps.none { it.key == tap }) { tap = null }
+                        Choice("$title öffnen", taps.none { it.key == tap }) { tap = null }
                         taps.forEach { t -> Choice(t.label, tap == t.key) { tap = t.key } }
                     }
                     Text("Aussehen", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
@@ -190,6 +199,7 @@ class WidgetSetupActivity : ComponentActivity() {
             },
             confirmButton = {
                 TextButton(onClick = {
+                    if (asks) WCfg.put(ctx, id, "tl.tool", com.multiapp.data.ToolTiles.tool(c, tool).key)
                     WCfg.put(ctx, id, "tl.tap", tap); WCfg.put(ctx, id, "tl.look", look.takeIf { it >= 0 })
                     done()
                 }) { Text("Fertig") }

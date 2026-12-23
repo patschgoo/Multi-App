@@ -34,7 +34,7 @@ object AppTiles {
         MusicAppTile::class.java to Mod.MUSIK, ArchiveAppTile::class.java to Mod.ARCHIVE, ToolsAppTile::class.java to Mod.WERKZEUGE,
         AppsAppTile::class.java to Mod.APPS, HabitsAppTile::class.java to Mod.GEWOHNHEITEN, SettingsAppTile::class.java to Mod.EINSTELLUNGEN,
     )
-    val classes: List<Class<*>> = mods.keys.toList()
+    val classes: List<Class<*>> = mods.keys.toList() + ToolTiles.classes
 
     const val BELOW = 0
     const val INSIDE = 1
@@ -79,12 +79,16 @@ object AppTiles {
         return bg to if (dark) ColorMath.readableTone(tint, .74f, bg, darker = false, satMul = .8f) else ColorMath.readableTone(tint, .32f, bg)
     }
 
-    fun views(ctx: Context, c: Class<*>, id: Int, look: Int = lookOf(ctx, id), tap: String? = WCfg.str(ctx, id, "tl.tap")): RemoteViews {
-        val m = mods.getValue(c)
+    fun views(ctx: Context, c: Class<*>, id: Int, look: Int = lookOf(ctx, id), tap: String? = WCfg.str(ctx, id, "tl.tap"),
+              tool: String? = WCfg.str(ctx, id, "tl.tool")): RemoteViews {
+        // an app of the start page, or one tool of Werkzeuge
+        val m = mods[c]
+        val one = if (m == null) ToolTiles.tool(c, tool) else null
+        val title = m?.title ?: one!!.title
         val v = RemoteViews(ctx.packageName, if (look == INSIDE) R.layout.widget_app_in else R.layout.widget_app)
         if (look != INSIDE) v.setImageViewResource(R.id.tile, if (look == ROUND) R.drawable.widget_tile_round else R.drawable.widget_tile_square)
         v.setInt(R.id.tile, "setImageAlpha", if (look == ROUND) 0xA8 else 0xFF)
-        val t = m.tint().toArgb()
+        val t = (m?.tint() ?: one!!.color).toArgb()
         val night = dark()
         fun set(d: Boolean) {
             val (bg, fg) = colors(t, d, look == ROUND)
@@ -98,14 +102,15 @@ object AppTiles {
             v.setColorInt(R.id.symbol, "setColorFilter", lf, df)
             if (look == INSIDE) v.setColorInt(R.id.label, "setTextColor", 0xFF1B1C22.toInt(), 0xFFF0EFF6.toInt())
         } else set(night ?: ((ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES))
-        v.setImageViewBitmap(R.id.symbol, bitmap(m.symbol(), if (look == INSIDE) 1f else .5f))
-        val act = taps(m).firstOrNull { it.key == tap }
-        v.setTextViewText(R.id.label, m.title)
-        v.setContentDescription(R.id.root, act?.label ?: "${m.title} öffnen")
+        v.setImageViewBitmap(R.id.symbol, bitmap(m?.symbol() ?: one!!.icon, if (look == INSIDE) 1f else .5f))
+        val act = m?.let { taps(it) }?.firstOrNull { it.key == tap }
+        v.setTextViewText(R.id.label, title)
+        v.setContentDescription(R.id.root, act?.label ?: "$title öffnen")
         v.setOnClickPendingIntent(R.id.root, if (m == Mod.MUSIK && act?.action == "toggle")
             PendingIntent.getForegroundService(ctx, 0x70000 + (id and 0xFFFF), Intent(ctx, MusicService::class.java).setAction("toggle"),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        else Widgets.open(ctx, 0x70000 + (id and 0xFFFF), act?.open ?: m.name, if (act?.action == DOWNLOADS) "dir:" + java.io.File(FileOps.root, "Download").path else act?.action))
+        else if (one != null) Widgets.open(ctx, 0x70000 + (id and 0xFFFF), one.open.first, one.open.second)
+        else Widgets.open(ctx, 0x70000 + (id and 0xFFFF), act?.open ?: m!!.name, if (act?.action == DOWNLOADS) "dir:" + java.io.File(FileOps.root, "Download").path else act?.action))
         return v
     }
 

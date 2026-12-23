@@ -8,7 +8,8 @@ usetest.py NEW.apk OUTDIR [--old OLD.apk] [--ref REFDIR]
 3. backup into Downloads, wipes the app, restores the backup: still there
 4. takes a picture of every area in German; an empty picture fails, a picture that differs a lot from REFDIR is listed (report.html)
 5. opens an area in its own window as a widget does: Back leaves, the area switcher returns to it first, Multi-App stays open
-6. the same pictures in English (en-….png): the start page must show English names
+6. cuts out a shared photo, makes a sticker and erases something, with the real models
+7. the same pictures in English (en-….png): the start page must show English names
 
 The emulator speaks English, so steps 1 to 3 run in the language „Wie das Handy“ picks there; the version before may be German only.
 
@@ -479,6 +480,174 @@ def handles():
     step("Griffe: Zeilen gezogen, in den Einstellungen und in der Weltuhr")
 
 
+def cutting():
+    """Background eraser, erasing and stickers with the real models on the phone (picked 2026-12-23), from a shared photo."""
+    import gzip
+    from PIL import Image, ImageDraw, ImageFilter
+    im = Image.linear_gradient("L").resize((900, 1200)).point(lambda v: 90 + v // 4).convert("RGB")
+    d = ImageDraw.Draw(im)
+    for k in range(60):  # a lit orange ball, and a small blue one at the top left
+        d.ellipse((230 + k, 380 + k, 670 - 2 * k, 820 - 2 * k), fill=(200 + k // 2, 80 + 2 * k, 20 + k))
+    d.ellipse((60, 90, 160, 190), fill=(20, 60, 200))
+    im.filter(ImageFilter.GaussianBlur(1)).save("/tmp/testfoto.jpg", quality=94)
+    adb("push", "/tmp/testfoto.jpg", "/sdcard/Pictures/testfoto.jpg", check=True)
+    sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/testfoto.jpg")
+    uri = ""
+    for _ in range(20):
+        sh("content call --uri content://media --method scan_volume --arg external_primary")
+        m = re.search(r"_id=(\d+)", sh("content query --uri content://media/external/images/media --projection _id --where \"_display_name='testfoto.jpg'\""))
+        if m:
+            uri = f"content://media/external/images/media/{m.group(1)}"
+            break
+        time.sleep(1)
+    if not uri:
+        fail("Das Testfoto ist nicht in der Medienliste")
+
+    def share(what):
+        sh(f"am start -W -a android.intent.action.SEND -t image/jpeg --eu android.intent.extra.STREAM {uri} --grant-read-uri-permission -n {PKG}/.ShareFiles")
+        time.sleep(3)
+        tap(what)
+
+    def newest(folder):
+        return sh(f"ls -t {folder} 2>/dev/null").split()
+
+    def ready(word, wait=90):
+        """until the word over the page („… wird gesucht“) is gone"""
+        end = time.time() + wait
+        time.sleep(1.5)
+        while time.time() < end:
+            if not find(word, exact=False):
+                return
+            time.sleep(1.5)
+        fail(f"„{word}“ geht nicht weg")
+
+    def on_board(px, py):
+        """where a pixel of the photo is on the screen: it stands in the middle of the board, whose size the hint below gives away"""
+        hint = find("Tippe auf alles", exact=False)
+        if not hint:
+            fail("Freistellen: das Motiv ist weg")
+        dens = int((re.findall(r"\d+", sh("wm density")) or ["160"])[-1]) / 160
+        top, bottom = 84 * dens, hint[1] - 16 * dens
+        k = min((bottom - top) / 1200, screen()[0] / 900) * .96
+        return screen()[0] / 2 + (px - 450) * k, (top + bottom) / 2 + (py - 600) * k
+
+    share("Freistellen")
+    tap("Fertig", wait=30)
+    tap("Auto", wait=30)
+    ready("wird gesucht")
+    shot("frei-auto")
+    if not shows("Tippe auf alles", 5):
+        fail("Auto findet kein Motiv")
+    # beside the ball the squares of the ground must show; in the photo itself it is one even grey
+    x, y = map(int, on_board(760, 330))
+    sh("screencap -p /sdcard/frei.png")
+    adb("pull", "/sdcard/frei.png", "/tmp/frei.png", check=True)
+    lo, hi = Image.open("/tmp/frei.png").convert("L").crop((x - 25, y - 25, x + 25, y + 25)).getextrema()
+    if hi - lo < 12:
+        fail(f"Freistellen: der Hintergrund ist auf der Seite noch da (Helligkeit {lo} bis {hi})")
+    tap("Weiter")
+    time.sleep(3)
+    shot("frei-kanten")
+    tap("Weiter")
+    tap("Speichern")
+    time.sleep(2)
+    shot("frei-speichern")
+    low = max((y, x) for t, d, x, y, ok in nodes() if ok and t == "Speichern")  # the button, not the title
+    sh(f"input tap {low[1]} {low[0]}")
+    ready("Einen Moment")
+    got = newest("/sdcard/Pictures/Bearbeitet")
+    if not got or not got[0].endswith(".png"):
+        fail(f"Freigestelltes Bild nicht im Album „Bearbeitet“: {got}")
+    adb("pull", f"/sdcard/Pictures/Bearbeitet/{got[0]}", f"{out}/frei-ergebnis.png", check=True)
+    r = Image.open(f"{out}/frei-ergebnis.png")
+    a = r.convert("RGBA").getchannel("A")
+    w, h = r.size
+    if not (330 < w < 560 and 330 < h < 560) or a.getpixel((w // 2, h // 2)) < 250 or a.getpixel((2, 2)) > 10:
+        fail(f"Freistellen: Ergebnis {w} × {h}, Mitte {a.getpixel((w // 2, h // 2))}, Ecke {a.getpixel((2, 2))}")
+    tap("Fertig")
+    step(f"Freistellen: Kugel mit {w} × {h} Pixeln, durchsichtig drumherum")
+
+    # the optional model „Genauer antippen“ as the app would load it
+    with gzip.open("extra-models/mobile-sam.mapk.gz") as z, open("/tmp/mobile-sam.mapk", "wb") as f:
+        f.write(z.read())
+    m = f"/data/data/{PKG}/files/models"
+    sh(f"mkdir -p {m}")
+    adb("push", "/tmp/mobile-sam.mapk", f"{m}/mobile-sam.mapk", check=True)
+    sh(f"chown -R $(stat -c %u:%g /data/data/{PKG}/files) {m}; chmod 700 {m}; chmod 600 {m}/mobile-sam.mapk; restorecon -R {m}")
+    share("Freistellen")
+    tap("Fertig", wait=30)
+    tap("Auto", wait=30)
+    ready("wird gesucht")
+    tap("Genauer antippen")
+    raw = dump_raw()
+    if "einmal geladen" in raw and "Genauer antippen" in raw and "(18 MB)" in raw:
+        fail("Das Modell für „Genauer antippen“ wird nicht gefunden")
+    sw, sh_ = screen()
+    adb("logcat", "-d", "-t", "1")
+    t0 = time.time()
+    x, y = on_board(110, 140)  # the small ball
+    sh(f"input tap {int(x)} {int(y)}")
+    ready("wird gesucht", 120)
+    shot("frei-genauer")
+    step(f"Genauer antippen: {time.time() - t0:.0f} s")
+    if not find("Motiv 2", exact=False) and "Motiv 2" not in dump_raw():
+        print("::warning::Genauer antippen: kein zweites Motiv auf der Seite (Bild frei-genauer.png ansehen)")
+    alive("Genauer antippen")
+    back()
+    tap("Später", need=False, wait=5)
+
+    share("Als Sticker")
+    tap("Fertig", wait=30)
+    tap("Auto", wait=30)
+    ready("wird gesucht")
+    tap("Weiter")
+    time.sleep(3)
+    tap("Weiter")
+    ready("vorbereitet")
+    shot("sticker-machen")
+    tap("Fertig", wait=30)
+    ready("wird gespeichert")
+    time.sleep(2)
+    shot("sticker-pakete")
+    if not [f for f in newest(f"/data/data/{PKG}/files/stickers") if f.endswith(".webp")]:
+        fail("Der Sticker wurde nicht gespeichert")
+    if not newest("/sdcard/Pictures/Sticker"):
+        fail("Das Album „Sticker“ ist leer")
+    step("Sticker: gemacht, im Paket und im Album")
+    back()
+
+    # erasing: any photo of the chooser, a stroke in the middle
+    start("WERKZEUGE")
+    tap("Freistellen", scroll=True)
+    tap("Etwas entfernen")
+    tap("Foto wählen")
+    time.sleep(3)
+    shot("entfernen-wahl")
+    for y in (.45, .35, .55):
+        sh(f"input tap {int(sw * .2)} {int(sh_ * y)}")
+        time.sleep(2)
+        tap("Fertig", wait=2, need=False)
+        if shows("Übermalen, was weg soll. ", 6):
+            break
+    else:
+        fail("Etwas entfernen: das Foto öffnet nicht")
+    sh(f"input swipe {int(sw * .4)} {int(sh_ * .4)} {int(sw * .6)} {int(sh_ * .44)} 500")
+    time.sleep(1)
+    shot("entfernen-markiert")
+    if not find("Rot kommt weg", exact=False):
+        fail("Etwas entfernen: der Strich wird nicht rot")
+    # the button, not the title of the page
+    p = max((x, y) for t, d, x, y, ok in nodes() if ok and t == "Entfernen")
+    sh(f"input tap {p[0]} {p[1]}")
+    ready("Wird entfernt", 120)
+    shot("entfernen-fertig")
+    if not shows("Entfernt. ", 5):
+        fail("Etwas entfernen hat nicht geklappt")
+    alive("Entfernen")
+    crashes()
+    step("Etwas entfernen: gemalt und ergänzt")
+
+
 def crashes():
     log = adb("logcat", "-d")
     with open("smoke-logcat.txt", "w") as f:
@@ -522,6 +691,7 @@ def main():
     own_window()
     switcher()
     handles()
+    cutting()
     english()
     crashes()
     step("Alles in Ordnung")
