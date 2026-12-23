@@ -535,7 +535,8 @@ def cutting():
     tap("Speichern")
     time.sleep(2)
     shot("frei-speichern")
-    tap("Speichern")
+    low = max((y, x) for t, d, x, y, ok in nodes() if ok and t == "Speichern")  # the button, not the title
+    sh(f"input tap {low[1]} {low[0]}")
     ready("Einen Moment")
     got = newest("/sdcard/Pictures/Bearbeitet")
     if not got or not got[0].endswith(".png"):
@@ -570,6 +571,8 @@ def cutting():
     # the small ball: the photo stands in the middle of the board, whose size the hint below it gives away
     hint = find("Tippe auf alles", exact=False)
     dens = int((re.findall(r"\d+", sh("wm density")) or ["160"])[-1]) / 160
+    if not hint:
+        fail("Genauer antippen: das Motiv ist weg")
     top, bottom = 84 * dens, hint[1] - 16 * dens
     k = min((bottom - top) / 1200, sw / 900) * .96
     x, y = sw / 2 + (110 - 450) * k, (top + bottom) / 2 + (140 - 600) * k
