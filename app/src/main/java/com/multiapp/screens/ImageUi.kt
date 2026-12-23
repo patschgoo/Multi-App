@@ -162,7 +162,7 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
     }
 
     val gallery = pics.isEmpty() && granted
-    if (more) ImageMoreSheet(chosen.size, onEdit = { useChosen { } }, onPick = { e -> extraFromGallery = true; useChosen { extra = e } }) { more = false }
+    if (more) ImageMoreSheet(chosen.size, onEdit = { useChosen { } }, uris = chosen.map { it.uri }, onPick = { e -> extraFromGallery = true; useChosen { extra = e } }) { more = false }
     extra?.let { e ->
         val leave = { if (extraFromGallery) { pics.clear(); extraFromGallery = false }; extra = null }
         ImageExtraPage(nav, e, pics.map { it.file }, onAdd = { pickPhotos() }, onBack = leave, onSaved = { saved = it; leave() })
@@ -186,10 +186,11 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
             busy?.let { Box(Modifier.padding(horizontal = 12.dp)) { BusyRow(it) } }
             MediaChooser(Pickers.Kind.IMAGES, 100, chosen, { chosen = it }, Modifier.weight(1f), allLabel = "Neueste",
                 chips = listOf(MediaChip.ALL, MediaChip.CAMERA, MediaChip.SHOTS, MediaChip.ALBUMS),
-                header = { FromFilesRow("Aus Dateien oder Cloud …") { pickFiles() } })
+                header = { Column { FromFilesRow("Aus Dateien oder Cloud …") { pickFiles() }; ResumeRow() } })
         } else Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (saved.isNotEmpty()) SavedCard(saved) { saved = emptyList() }
             if (pics.isEmpty()) {
+                ResumeRow()
                 ToolAction(Icons.Rounded.AddPhotoAlternate, "Bilder wählen", "Ein Bild bearbeiten oder mehrere auf einmal verkleinern", ImgBlue) { pickPhotos() }
                 ToolAction(Icons.Rounded.PhotoLibrary, "Fotos hier zeigen", "Erlauben, dass Multi-App die Fotos liest: dann stehen die neuesten gleich hier", ImgBlue) {
                     askPhotos.launch(Gallery.permissions())
@@ -236,6 +237,9 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
                     }
                 }
             }
+            Text("Freistellen und Sticker", style = MaterialTheme.typography.labelLarge)
+            ToolListBody("Bilder", listOf(ToolGroup("Freistellen und Sticker", ToolPart.FREI.color,
+                cutTools(ctx) { pics.map { Uri.fromFile(it.file) } })), heads = false)
             Text("Mehr", style = MaterialTheme.typography.labelLarge)
             // look 17B: in the look of Einstellungen › Werkzeuge › Werkzeug-Listen, like the PDF page
             ToolListBody("Bilder", listOf(ToolGroup("Mehr", ImgBlue,

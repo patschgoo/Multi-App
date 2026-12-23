@@ -37,6 +37,11 @@ object NotePhotos {
         save(ctx, f.readBytes())
     }.getOrNull().also { f.delete() }
 
+    /** A sticker as it is, see-through and small, among the note photos (pick 19B). Not on the main thread. */
+    fun sticker(ctx: Context, f: File): String? = runCatching {
+        f.copyTo(File(dir(ctx), "sticker_${System.currentTimeMillis()}_${(1000..9999).random()}.webp")).absolutePath
+    }.getOrNull()
+
     private fun save(ctx: Context, bytes: ByteArray): String? {
         val bmp = decode(bytes, MAX_SIDE) ?: return null
         val out = File(dir(ctx), "photo_${System.currentTimeMillis()}_${(1000..9999).random()}.jpg")

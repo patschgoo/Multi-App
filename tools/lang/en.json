@@ -7561,6 +7561,23 @@
   "Sa\n2": "Sat\n2",
   "So\n·": "Sun\n·",
   "So\n1": "Sun\n1",
-  "So\n2": "Sun\n2"
+  "So\n2": "Sun\n2",
+  "Freistellen öffnen": "Open Cut out",
+  "Entfernen öffnen": "Open Erase",
+  "Sticker öffnen": "Open Stickers",
+  "PDF öffnen": "Open PDF",
+  "Bilder öffnen": "Open Pictures",
+  "Scannen öffnen": "Open Scan",
+  "QR-Code öffnen": "Open QR code",
+  "Videos öffnen": "Open Videos",
+  "Text öffnen": "Open Text",
+  "QR erstellen öffnen": "Open Create QR",
+  "Messen öffnen": "Open Measure",
+  "Lautstärke öffnen": "Open Loudness",
+  "Aufnahmen öffnen": "Open Recordings",
+  "Ausgaben öffnen": "Open Expenses",
+  "Karten öffnen": "Open Cards",
+  "Zuletzt öffnen": "Open Recent",
+  "Einzelnes Werkzeug": "Single tool"
  }
 }

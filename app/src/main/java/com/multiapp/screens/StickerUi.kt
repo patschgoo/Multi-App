@@ -267,11 +267,11 @@ internal fun PackSheet(moving: Boolean, onDismiss: () -> Unit, onPick: (String) 
     var fresh by remember { mutableStateOf(Stickers.packs.none { it.moving == moving }) }
     if (!fresh) ChoiceSheet("In welches Paket?", Stickers.packs.filter { it.moving == moving && it.stickers.size < Stickers.MOST }.map { Choice(it.id, it.name, Icons.Rounded.Folder, anz(it.stickers.size, "Sticker")) },
         Stickers.room(moving)?.id, onDismiss, listOf(ChoiceAction("Neues Paket …", Icons.Rounded.Add) { fresh = true })) { onPick(it) }
-    else NameDialog("Neues Paket", "", onDismiss) { onPick(Stickers.newPack(ctx, it, moving).id) }
+    else PackName("Neues Paket", "", onDismiss) { onPick(Stickers.newPack(ctx, it, moving).id) }
 }
 
 @Composable
-private fun NameDialog(title: String, start: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
+private fun PackName(title: String, start: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
     var t by remember { mutableStateOf(start) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { OutlinedTextField(t, { t = it.take(60) }, label = { Text("Name") }, singleLine = true) },
         confirmButton = { DialogButtons(Act(if (start.isEmpty()) "Anlegen" else "Umbenennen", enabled = t.isNotBlank()) { onOk(t.trim()); onDismiss() }, Act("Abbrechen") { onDismiss() }) })
@@ -367,8 +367,8 @@ internal fun PacksPage(j: CutStudio.Job, onPhoto: (List<android.net.Uri>) -> Uni
         ExtendedFloatingActionButton({ Text("Sticker machen") }, { Icon(StickerIcon, null) }, { make = true }, Modifier.align(Alignment.BottomEnd).padding(18.dp))
     }
     if (make) ChoiceSheet("Sticker machen", listOf(Choice(0, "Aus einem Foto", Icons.Rounded.PhotoLibrary, "Motiv wird freigestellt"), Choice(1, "Aus einem Video", Icons.Rounded.Movie, "Bewegter Sticker, höchstens 10 Sekunden")), null, { make = false }) { j.pack = null; if (it == 0) photo() else clip() }
-    if (fresh) NameDialog("Neues Paket", "", { fresh = false }) { Stickers.newPack(ctx, it, false) }
-    name?.let { p -> NameDialog("Paket umbenennen", p.name, { name = null }) { Stickers.rename(ctx, p.id, it) } }
+    if (fresh) PackName("Neues Paket", "", { fresh = false }) { Stickers.newPack(ctx, it, false) }
+    name?.let { p -> PackName("Paket umbenennen", p.name, { name = null }) { Stickers.rename(ctx, p.id, it) } }
     gone?.let { p -> ConfirmDialog("Paket löschen?", "„${p.name}“ mit ${anz(p.stickers.size, "Sticker")} wird gelöscht. Was schon in WhatsApp, Telegram oder im Album „Sticker“ ist, bleibt dort.", onDismiss = { gone = null }) { Stickers.removePack(ctx, p.id) } }
     one?.let { (pid, s) -> StickerSheet(pid, s, onEdit = {
         one = null; j.busy = "Sticker wird geöffnet …"
@@ -431,15 +431,15 @@ private fun StickerSheet(packId: String, s0: Sticker, onEdit: () -> Unit, onDism
 /** Choose one of the own stickers, for notes and drawings (pick 19B). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StickerPick(onDismiss: () -> Unit, onPick: (Sticker) -> Unit) {
+fun StickerPick(onDismiss: () -> Unit, canMake: Boolean = true, onPick: (Sticker) -> Unit) {
     val ctx = LocalContext.current
     remember { Stickers.load(ctx); true }
     val all = Stickers.packs.flatMap { it.stickers }
     AppSheet(onDismissRequest = onDismiss) {
         Text("Sticker einfügen", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
         if (all.isEmpty()) Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Noch keine Sticker. Mach dir den ersten aus einem Foto.")
-            com.multiapp.ui.ButtonRow(listOf(Act("Sticker machen", StickerIcon) { onDismiss(); CutStudio.open(CutStudio.Kind.PACKS) }))
+            Text(if (canMake) "Noch keine Sticker. Mach dir den ersten aus einem Foto." else "Noch keine Sticker. Den ersten machst du unter Werkzeuge › Freistellen.")
+            if (canMake) com.multiapp.ui.ButtonRow(listOf(Act("Sticker machen", StickerIcon) { onDismiss(); CutStudio.open(CutStudio.Kind.PACKS) }))
         } else LazyVerticalGrid(GridCells.Fixed(5), Modifier.fillMaxWidth().heightIn(max = 420.dp).padding(12.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(all, key = { it.id }) { s -> Box(Modifier.aspectRatio(1f).clip(rs(12)).clickable { onPick(s); onDismiss() }.padding(4.dp)) { StickerView(s, Modifier.fillMaxSize()) } }
         }

@@ -66,7 +66,7 @@ object ShareIn {
     fun receive(ctx: Context, list: List<Uri>): Pair<List<Item>, Int> {
         // leftovers of earlier shares (a sheet closed by the system, a target that never ran)
         val old = System.currentTimeMillis() - 86_400_000L
-        listOf("share-in", "to-safe", "to-scan", "to-files").forEach { n ->
+        listOf("share-in", "to-safe", "to-scan", "to-files", "to-cut").forEach { n ->
             File(ctx.cacheDir, n).listFiles()?.filter { it.lastModified() < old }?.forEach { runCatching { it.deleteRecursively() } }
         }
         val base = File(dir(ctx), System.nanoTime().toString()).apply { mkdirs() }

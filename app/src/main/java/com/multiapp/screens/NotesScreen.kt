@@ -787,6 +787,10 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onOpen
             addPhotos(listOfNotNull(withContext(Dispatchers.IO) { NotePhotos.importFile(ctx, f) }))
         }
     }
+    var sticker by remember { mutableStateOf(false) }
+    if (sticker) StickerPick({ sticker = false }) { s ->
+        photoScope.launch { addPhotos(listOfNotNull(withContext(Dispatchers.IO) { NotePhotos.sticker(ctx, com.multiapp.data.cut.Stickers.file(ctx, s)) })) }
+    }
     val gallery = rememberMediaPicker(Pickers.Kind.IMAGES, 10) { uris ->
         if (uris.isNotEmpty()) photoScope.launch { addPhotos(withContext(Dispatchers.IO) { uris.mapNotNull { NotePhotos.import(ctx, it) } }) }
     }
@@ -850,6 +854,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onOpen
                         DropdownMenuItem(text = { Text("Foto aus Galerie") }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) }, onClick = {
                             menu = false; gallery()
                         })
+                        DropdownMenuItem(text = { Text("Sticker einfügen") }, leadingIcon = { Icon(StickerIcon, null) }, onClick = { menu = false; sticker = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, text = { Text("In Ordner verschieben") }, onClick = { menu = false; folderDlg = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.Link, null) }, text = { Text("Verknüpfen …") }, onClick = { menu = false; save(); linking = true })
                         DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.TextFields, null) }, text = { Text("Schrift …") }, onClick = { menu = false; fontDlg = true })
