@@ -9,6 +9,10 @@ def sh(*a, t=120, ok=True):
     return r.stdout
 sh('root'); time.sleep(4); sh('wait-for-device'); sh('shell', 'setenforce', '0')
 print('abis', sh('shell', 'getprop', 'ro.product.cpu.abilist'), 'android', sh('shell', 'getprop', 'ro.build.version.release'), flush=True)
+part = sys.argv[3]
+if part != 'x':
+    for i, f in enumerate(sorted(pathlib.Path('in').iterdir())):
+        if i % 2 != int(part): f.unlink()
 sh('push', 'in', '/data/local/tmp/', t=300); sh('shell', 'chmod', '-R', '777', '/data/local/tmp/in')
 def install(apk):
     sh('uninstall', P)
@@ -20,8 +24,8 @@ def crash(name):
     bad = [l for l in log.splitlines() if re.search(r'FATAL EXCEPTION|UnsatisfiedLinkError|Fatal signal|NoSuchMethod|ClassNotFoundException.*opencv', l)]
     print(name, 'crash lines:', bad[:8] or 'none', flush=True); return bad
 mode = sys.argv[1]
-for spec in sys.argv[2:]:
-    name, apk = spec.split('=')
+for spec in sys.argv[2:3]:
+    name, apk = spec.split('='); apk = f'apks/{apk}.apk'
     if not install(apk): continue
     sh('logcat', '-c')
     if mode == 'measure':
@@ -32,7 +36,7 @@ for spec in sys.argv[2:]:
             if 'done' in sh('shell', 'ls', d): break
             if not sh('shell', 'pidof', P).strip(): print('process died'); break
         print(name, 'took', round(time.time() - t0), 's', sh('shell', 'cat', d + '/error.txt 2>/dev/null')[:1500], flush=True)
-        (out/name).mkdir(exist_ok=True); sh('pull', d + '/result.json', str(out/name/'result.json'), ok=False)
+        (out/name).mkdir(exist_ok=True); sh('pull', d + '/result.json', str(out/name/f'result{part}.json'), ok=False)
         if name in ('base', 'final'): sh('pull', d + '/raw', str(out/name/'raw'), t=600, ok=False)
         crash(name)
     else:

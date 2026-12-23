@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """natives.py <apk> <out version script>: which OpenCV functions are still called after R8 -> list for the linker."""
-import sys, subprocess, glob, os, re, tempfile, zipfile
+import sys, pathlib, subprocess, glob, os, re, tempfile, zipfile
 tool = sorted(glob.glob(os.environ['ANDROID_HOME'] + '/build-tools/*/dexdump'))[-1]
 used = set()
 with tempfile.TemporaryDirectory() as d:
@@ -14,5 +14,5 @@ with tempfile.TemporaryDirectory() as d:
                 elif 'access' in l and 'NATIVE' in l and cls.startswith('org/opencv/'): used.add((cls, name))
 esc = lambda x: x.replace('_', '_1').replace('/', '_')
 syms = sorted({'Java_' + esc(c) + '_' + esc(n) for c, n in used})
-open(sys.argv[2], 'w').write('{\nglobal:\n  JNI_OnLoad; JNI_OnUnload;\n' + ''.join(f'  {s}; {s}__*;\n' for s in syms) + 'local:\n  *;\n};\n')
+pathlib.Path(sys.argv[2]).parent.mkdir(exist_ok=True); open(sys.argv[2], 'w').write('{\nglobal:\n  JNI_OnLoad; JNI_OnUnload;\n' + ''.join(f'  {s}; {s}__*;\n' for s in syms) + 'local:\n  *;\n};\n')
 print(len(syms), 'functions'); print('\n'.join(syms))
