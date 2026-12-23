@@ -51,6 +51,19 @@ class SelfTest : Activity() {
             "everything" to Enhance(Preset.COLOR, true, true, true, true, -10, 15, 40),
         )
         val out = JSONArray()
+        val n = intent.getStringExtra("ocr")?.toInt() ?: 0
+        if (n > 0) {   // only text recognition, the same pictures n times
+            for (f in File("/data/local/tmp/in").listFiles()!!.sortedBy { it.name }) for (m in listOf("original", "auto")) {
+                val b = Pipeline.decode(f); val c = Detector.detect(b); b.recycle()
+                val res = Pipeline.render(f, Page("x", corners = c, enhance = configs[m]!!))
+                repeat(n) {
+                    val t = System.nanoTime(); val (txt, lines) = runBlocking { Ocr.recognize(res) }
+                    out.put(JSONObject().put("pic", f.name + " " + m).put("input", sha(res)).put("text", txt).put("ms", (System.nanoTime() - t) / 1e6).put("boxes", lines.joinToString("|") { l -> "%.5f %.5f %.5f %.5f".format(l.l, l.t, l.r, l.b) }))
+                }
+                res.recycle()
+            }
+            File(filesDir, "result.json").writeText(out.toString(1)); return
+        }
         for (f in File("/data/local/tmp/in").listFiles()!!.sortedBy { it.name }) {
             val o = JSONObject().put("name", f.name)
             val bmp = Pipeline.decode(f)
