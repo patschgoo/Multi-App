@@ -156,7 +156,7 @@ internal fun rememberOnePdf(given: File?, onCancel: () -> Unit): Pair<File?, () 
 internal fun outName(f: File, suffix: String) = f.name.substringBeforeLast('.') + "-$suffix.pdf"
 
 internal suspend fun savePdf(ctx: android.content.Context, name: String, write: (java.io.OutputStream) -> Unit) =
-    withContext(Dispatchers.IO) { ToolFiles.save(ctx, false, "PDF", name, "application/pdf", write) }
+    withContext(Dispatchers.IO) { ToolFiles.save(ctx, false, "PDF", name, "application/pdf", write = write) }
 
 @Composable
 internal fun FileHeader(f: File?, extra: String = "", onChange: () -> Unit) {
