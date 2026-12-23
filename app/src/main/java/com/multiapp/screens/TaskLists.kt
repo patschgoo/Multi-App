@@ -129,7 +129,7 @@ fun ListChip(selected: Boolean, label: String, color: Int?, folder: Boolean = fa
                     folder -> { Icon(if (open) Icons.Rounded.FolderOpen else Icons.Rounded.Folder, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp)) }
                     color != null -> { Box(Modifier.size(10.dp).clip(CircleShape).background(Color(color))); Spacer(Modifier.width(8.dp)) }
                 }
-                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, fontWeight = if (folder) FontWeight.Medium else null)
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, fontWeight = if (folder) FontWeight.Medium else null) // fits: in a row that slides
             }
         }
         menu()

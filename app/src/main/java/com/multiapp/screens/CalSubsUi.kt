@@ -162,9 +162,7 @@ private fun SubDialog(old: CalSubs.Sub?, onDismiss: () -> Unit) {
                     }
                 }
                 Text("Aktualisieren", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    EVERY.forEachIndexed { i, t -> FilterChip(every == i, { every = i }, { Text(t, maxLines = 1) }, modifier = Modifier.weight(1f)) }
-                }
+                com.multiapp.ui.FitSegments(EVERY, every) { every = it }
                 Row(Modifier.fillMaxWidth().clip(rs(8)).clickable { wifi = !wifi }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Nur über WLAN", Modifier.weight(1f))
                     Switch(wifi, { wifi = it })

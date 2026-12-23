@@ -724,14 +724,16 @@ private fun SeriesPage(s: Library.Series, onBack: () -> Unit, onOpen: (File) -> 
                         }
                     }
                     val next = st.next
-                    Button(onClick = { (next ?: s.items.first()).let { onOpen(it.file) } }, modifier = Modifier.fillMaxWidth().padding(horizontal = if (grid) 4.dp else 16.dp, vertical = 12.dp).height(48.dp)) {
+                    Button(onClick = { (next ?: s.items.first()).let { onOpen(it.file) } }, modifier = Modifier.fillMaxWidth().padding(horizontal = if (grid) 4.dp else 16.dp, vertical = 12.dp).heightIn(min = 48.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 6.dp)) {
                         Icon(Icons.Rounded.PlayArrow, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(when {
-                            st.done -> "Nochmal lesen · ${s.items.first().name.substringBefore(" · ")}"
-                            st.started && next != null -> "Weiterlesen · ${next.name.substringBefore(" · ")}"
-                            else -> "Lesen · ${(next ?: s.items.first()).name.substringBefore(" · ")}"
-                        }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.width(10.dp))
+                        // the short word on the button, the chapter small below (picked 2026-12-23, 7A)
+                        Column(Modifier.weight(1f)) {
+                            Text(if (st.done) "Nochmal lesen" else if (st.started && next != null) "Weiterlesen" else "Lesen")
+                            Text((if (st.done) s.items.first() else next ?: s.items.first()).name.substringBefore(" · "), style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                     Row(Modifier.fillMaxWidth().padding(start = if (grid) 4.dp else 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (s.comic) "Kapitel" else "Bände", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -884,7 +886,7 @@ private fun EditSheet(s: Library.Series, all: List<Library.Series>, onDismiss: (
             @Composable fun row(icon: androidx.compose.ui.graphics.vector.ImageVector, t: String, end: String? = null, tint: Color? = null, onClick: () -> Unit) {
                 Row(Modifier.fillMaxWidth().clip(rs(10)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(icon, null, Modifier.size(22.dp), tint = tint ?: MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(t, Modifier.padding(start = 16.dp), color = tint ?: Color.Unspecified, maxLines = 1, softWrap = false)
+                    Text(t, Modifier.padding(start = 16.dp), color = tint ?: Color.Unspecified, maxLines = 1, softWrap = false) // fits: a few words over the whole width
                     Spacer(Modifier.weight(1f).width(12.dp))
                     if (end != null) Text(end, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

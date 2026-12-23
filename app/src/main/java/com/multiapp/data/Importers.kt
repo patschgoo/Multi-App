@@ -151,7 +151,7 @@ object Importers {
     /**
      * Inserts the events into a phone calendar, or into the offline calendar ([LocalCal.ID]).
      * An event whose UID was imported before is updated instead of added again. The offline calendar
-     * refuses repeat rules (and cancelled dates of a series) it can't show.
+     * refuses repeat rules it can't show.
      */
     fun insertEvents(ctx: Context, cal: Long, events: List<IcsEvent>): ImportResult =
         if (cal == LocalCal.ID) insertLocal(ctx, events) else insertSystem(ctx, cal, events)
@@ -161,11 +161,13 @@ object Importers {
         val p = Store.prefs
         for (e in events) {
             val rule = e.rrule?.let { LocalCal.normalizeRule(it, e.start, e.allDay) }
-            if ((e.rrule != null && rule == null) || (e.rrule != null && e.exdates.isNotEmpty())) { refused++; continue }
+            if (e.rrule != null && rule == null) { refused++; continue }
             val old = e.uid?.let { u -> Store.localEvents.firstOrNull { it.uid == u } }
-            val rem = old?.reminders ?: if (e.allDay) listOfNotNull(p.allDayRem.takeIf { it >= 0 }) else p.evReminders
-            val le = LocalEvent(old?.id ?: System.nanoTime(), e.title, e.location, e.description, e.start, e.end, e.allDay, rule,
-                old?.color, rem, e.uid)
+            val rem = old?.reminders ?: e.alarms.ifEmpty { null } ?: if (e.allDay) listOfNotNull(p.allDayRem.takeIf { it >= 0 }) else p.evReminders
+            val one = LocalEvent(old?.id ?: System.nanoTime(), e.title, e.location, e.description, e.start, e.end, e.allDay, rule,
+                old?.color ?: e.color, rem, e.uid)
+            // left-out dates of a series
+            val le = if (rule != null && e.exdates.isNotEmpty()) LocalCal.withEx(one, e.exdates, null) else one
             val i = Store.localEvents.indexOfFirst { it.id == le.id }
             if (i >= 0) { Store.localEvents[i] = le; updated++ } else { Store.localEvents.add(le); added++ }
             LocalCal.scheduleNext(ctx, le)
@@ -192,6 +194,7 @@ object Importers {
                 put(CalendarContract.Events.EVENT_TIMEZONE, e.tz)
                 put(CalendarContract.Events.ALL_DAY, if (e.allDay) 1 else 0)
                 if (e.uid != null) put(CalendarContract.Events.UID_2445, e.uid)
+                if (e.color != null) put(CalendarContract.Events.EVENT_COLOR, e.color)
                 if (e.rrule != null) {
                     // Repeating events need DURATION instead of DTEND.
                     put(CalendarContract.Events.RRULE, e.rrule)
@@ -211,8 +214,17 @@ object Importers {
             } else {
                 // some calendar apps don't take the UID column from other apps: then insert without it
                 val uri = runCatching { ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, v) }.getOrNull()
-                    ?: if (e.uid != null) runCatching { v.remove(CalendarContract.Events.UID_2445); ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, v) }.getOrNull() else null
-                if (uri != null) added++
+                    ?: if (e.uid != null || e.color != null) runCatching { v.remove(CalendarContract.Events.UID_2445); v.remove(CalendarContract.Events.EVENT_COLOR); ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, v) }.getOrNull() else null
+                if (uri != null) {
+                    added++
+                    // reminders only come from the copy in a Sicherung; .ics files are read without them
+                    e.alarms.forEach { m -> runCatching {
+                        ctx.contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
+                            put(CalendarContract.Reminders.EVENT_ID, ContentUris.parseId(uri)); put(CalendarContract.Reminders.MINUTES, m)
+                            put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+                        })
+                    } }
+                }
             }
         }
         Store.calVersion++

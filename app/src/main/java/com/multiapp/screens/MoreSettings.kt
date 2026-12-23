@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.multiapp.data.Prefs
@@ -67,6 +68,13 @@ fun PrefSwitch(title: String, sub: String?, on: Boolean, def: Boolean? = null, o
     }
 }
 
+/** The chosen value on the right of a row: at most 45 % wide, so that a long one doesn't squeeze the title until its words split. */
+@Composable
+private fun PrefShown(value: String) = Text(value, Modifier.layout { m, c ->
+    val p = m.measure(if (c.hasBoundedWidth) c.copy(minWidth = 0, maxWidth = c.maxWidth * 45 / 100) else c)
+    layout(p.width, p.height) { p.place(0, 0) }
+}, color = MaterialTheme.colorScheme.primary, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+
 /** A row that shows the current value and opens a menu of [options]. Long-press: [PrefMenu]. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -80,7 +88,7 @@ fun PrefChoice(title: String, sub: String?, options: List<String>, selected: Int
                 Text(title)
                 if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(options.getOrElse(selected) { "" }, color = MaterialTheme.colorScheme.primary)
+            PrefShown(options.getOrElse(selected) { "" })
         }
         DropdownMenu(open, { open = false }) {
             options.forEachIndexed { i, o -> DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onPick(i) }) }
@@ -98,7 +106,7 @@ fun PrefValue(title: String, value: String, sub: String? = null, onClick: () -> 
                 Text(title)
                 if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(value, color = MaterialTheme.colorScheme.primary)
+            PrefShown(value)
         }
         PrefMenu(title, menu, { menu = false }, null, null)
     }

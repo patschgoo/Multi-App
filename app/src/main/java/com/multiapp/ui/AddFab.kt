@@ -58,7 +58,7 @@ fun AddFab(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, op
         onClick = onClick,
         // Material hides the text of this button from TalkBack, so the icon says it
         icon = { Icon(if (open) Icons.Rounded.Close else Icons.Rounded.Add, if (open) "Schließen" else label, Modifier.size(24.dp)) },
-        text = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge) },
+        text = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge) }, // fits: one word, the button grows
         shape = rs(16),
         containerColor = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,

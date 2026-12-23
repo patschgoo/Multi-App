@@ -97,7 +97,7 @@ object SettingsTerms {
             "Sichern", "Wiederherstellen", "Neues Handy", "Umzug", "Handywechsel", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive",
             "Dropbox", "OneDrive", "Nextcloud", "SD-Karte", "USB-Stick", "Erinnern", "Sicherung fehlgeschlagen", "Frühere Stände", "Importieren",
             "Aus anderer App", "Simple Notepad", "Google Keep", "Google Tasks", "Takeout", "Evernote", "ColorNote", "Todoist", "TickTick", "Notion",
-            "Obsidian", "CSV", "Mit Passwort schützen", "Anhänge mitsichern", "Sicherung als Datei",
+            "Obsidian", "CSV", "Mit Passwort schützen", "Anhänge mitsichern", "Handy-Kalender mitsichern", "Sicherung als Datei",
         ),
         "sync" to listOf(
             "Abgleich", "Synchronisieren", "Sync", "Geräte verbinden", "Tablet", "Zweites Handy", "Liste teilen", "Geteilte Listen", "Aufgaben und Gewohnheiten",

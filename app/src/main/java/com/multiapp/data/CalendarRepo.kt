@@ -120,12 +120,21 @@ object CalendarRepo {
 
     private fun systemCalendars(ctx: Context, writableOnly: Boolean = true): List<Cal> {
         if (!canRead(ctx) || offlineOnly(ctx)) return emptyList()
+        return queryCalendars(ctx, writableOnly)
+    }
+
+    /** The phone calendars whose events are the person's own (no holidays or subscriptions), also hidden ones and while only the offline calendar shows. */
+    fun ownCalendars(ctx: Context): List<Cal> = if (canRead(ctx)) queryCalendars(ctx, writableOnly = true, hidden = true) else emptyList()
+
+    private fun queryCalendars(ctx: Context, writableOnly: Boolean, hidden: Boolean = false): List<Cal> {
         val proj = arrayOf(
             CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.ACCOUNT_NAME,
             CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.Calendars.CALENDAR_COLOR, CalendarContract.Calendars.IS_PRIMARY,
         )
-        val sel = if (writableOnly) "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ${CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR} AND ${CalendarContract.Calendars.VISIBLE} = 1"
-        else "${CalendarContract.Calendars.VISIBLE} = 1"
+        val sel = listOfNotNull(
+            "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ${CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR}".takeIf { writableOnly },
+            "${CalendarContract.Calendars.VISIBLE} = 1".takeIf { !hidden },
+        ).joinToString(" AND ").ifEmpty { null }
         val out = mutableListOf<Cal>()
         runCatching {
             ctx.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, proj, sel, null, null)?.use { c ->
@@ -335,39 +344,45 @@ object CalendarRepo {
             if (inRange) out += localIcs(e)
         }
         val sys = calIds - LocalCal.ID
-        if (sys.isNotEmpty() && canRead(ctx) && !offlineOnly(ctx)) runCatching {
-            val proj = arrayOf(
-                CalendarContract.Events.TITLE, CalendarContract.Events.EVENT_LOCATION, CalendarContract.Events.DESCRIPTION,
-                CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND, CalendarContract.Events.DURATION,
-                CalendarContract.Events.ALL_DAY, CalendarContract.Events.RRULE, CalendarContract.Events.EXDATE,
-                CalendarContract.Events.EVENT_TIMEZONE, CalendarContract.Events.UID_2445, CalendarContract.Events._ID,
-                CalendarContract.Events.LAST_DATE, CalendarContract.Events.ORIGINAL_ID, CalendarContract.Events.ORIGINAL_INSTANCE_TIME,
-                CalendarContract.Events.STATUS,
-            )
-            // single dates of a series that were deleted or moved are rows of their own: series id → the dates it leaves out
-            val left = HashMap<Long, MutableList<Long>>()
-            val rows = mutableListOf<Pair<Long, IcsEvent>>()
-            val sel = "${CalendarContract.Events.CALENDAR_ID} IN (${sys.joinToString(",")}) AND ${CalendarContract.Events.DELETED} = 0"
-            ctx.contentResolver.query(CalendarContract.Events.CONTENT_URI, proj, sel, null, "${CalendarContract.Events.DTSTART} ASC")?.use { c ->
-                while (c.moveToNext()) {
-                    if (!c.isNull(13) && !c.isNull(14)) left.getOrPut(c.getLong(13)) { mutableListOf() } += c.getLong(14)
-                    if (!c.isNull(15) && c.getInt(15) == CalendarContract.Events.STATUS_CANCELED) continue
-                    val begin = c.getLong(3)
-                    val end = if (!c.isNull(4) && c.getLong(4) > 0) c.getLong(4) else begin + durationMs(c.getString(5))
-                    val allDay = c.getInt(6) == 1
-                    val rrule = c.getString(7)?.takeIf { it.isNotBlank() }
-                    val last = if (c.isNull(12)) null else c.getLong(12)
-                    val inRange = begin < toMs && (if (rrule != null) (last == null || last > fromMs) else end > fromMs)
-                    if (!inRange) continue
-                    rows += c.getLong(11) to IcsEvent(c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2) ?: "", begin, end, allDay,
-                        if (allDay) "UTC" else c.getString(9) ?: zone.id, rrule,
-                        uid = c.getString(10)?.takeIf { it.isNotBlank() && c.isNull(13) } ?: "cal-${c.getLong(11)}@multi-app",
-                        exdates = c.getString(8)?.let { exdates(it) } ?: emptyList())
-                }
-            }
-            rows.forEach { (id, e) -> out += left[id]?.takeIf { e.rrule != null }?.let { e.copy(exdates = (e.exdates + it).distinct().sorted()) } ?: e }
-        }
+        if (sys.isNotEmpty() && canRead(ctx) && !offlineOnly(ctx)) runCatching { out += phoneEvents(ctx, sys, fromMs, toMs) }
         return out.sortedBy { it.start }
+    }
+
+    /** Events of the phone calendars [sys] with their colour and the reminders of [alarms] (event number → minutes before). Throws when Android's calendar doesn't answer. */
+    fun phoneEvents(ctx: Context, sys: Set<Long>, fromMs: Long = Long.MIN_VALUE, toMs: Long = Long.MAX_VALUE, alarms: Map<Long, List<Int>> = emptyMap()): List<IcsEvent> {
+        if (sys.isEmpty()) return emptyList()
+        val zone = ZoneId.systemDefault()
+        val proj = arrayOf(
+            CalendarContract.Events.TITLE, CalendarContract.Events.EVENT_LOCATION, CalendarContract.Events.DESCRIPTION,
+            CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND, CalendarContract.Events.DURATION,
+            CalendarContract.Events.ALL_DAY, CalendarContract.Events.RRULE, CalendarContract.Events.EXDATE,
+            CalendarContract.Events.EVENT_TIMEZONE, CalendarContract.Events.UID_2445, CalendarContract.Events._ID,
+            CalendarContract.Events.LAST_DATE, CalendarContract.Events.ORIGINAL_ID, CalendarContract.Events.ORIGINAL_INSTANCE_TIME,
+            CalendarContract.Events.STATUS, CalendarContract.Events.EVENT_COLOR,
+        )
+        // single dates of a series that were deleted or moved are rows of their own: series id → the dates it leaves out
+        val left = HashMap<Long, MutableList<Long>>()
+        val rows = mutableListOf<Pair<Long, IcsEvent>>()
+        val sel = "${CalendarContract.Events.CALENDAR_ID} IN (${sys.joinToString(",")}) AND ${CalendarContract.Events.DELETED} = 0"
+        (ctx.contentResolver.query(CalendarContract.Events.CONTENT_URI, proj, sel, null, "${CalendarContract.Events.DTSTART} ASC") ?: throw IllegalStateException("Kalender nicht lesbar")).use { c ->
+            while (c.moveToNext()) {
+                if (!c.isNull(13) && !c.isNull(14)) left.getOrPut(c.getLong(13)) { mutableListOf() } += c.getLong(14)
+                if (!c.isNull(15) && c.getInt(15) == CalendarContract.Events.STATUS_CANCELED) continue
+                val begin = c.getLong(3)
+                val end = if (!c.isNull(4) && c.getLong(4) > 0) c.getLong(4) else begin + durationMs(c.getString(5))
+                val allDay = c.getInt(6) == 1
+                val rrule = c.getString(7)?.takeIf { it.isNotBlank() }
+                val last = if (c.isNull(12)) null else c.getLong(12)
+                val inRange = begin < toMs && (if (rrule != null) (last == null || last > fromMs) else end > fromMs)
+                if (!inRange) continue
+                rows += c.getLong(11) to IcsEvent(c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2) ?: "", begin, end, allDay,
+                    if (allDay) "UTC" else c.getString(9) ?: zone.id, rrule,
+                    uid = c.getString(10)?.takeIf { it.isNotBlank() && c.isNull(13) } ?: "cal-${c.getLong(11)}@multi-app",
+                    exdates = c.getString(8)?.let { exdates(it) } ?: emptyList(),
+                    alarms = alarms[c.getLong(11)].orEmpty(), color = if (c.isNull(16)) null else c.getInt(16))
+            }
+        }
+        return rows.map { (id, e) -> left[id]?.takeIf { e.rrule != null }?.let { e.copy(exdates = (e.exdates + it).distinct().sorted()) } ?: e }
     }
 
     /** Android's EXDATE text ("20270112T170000Z,20270119T170000Z" or dates) → epoch ms. */

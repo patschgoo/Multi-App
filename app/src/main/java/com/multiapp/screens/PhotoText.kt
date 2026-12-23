@@ -1,5 +1,6 @@
 package com.multiapp.screens
 
+import androidx.compose.ui.unit.sp
 import android.graphics.Bitmap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -89,12 +90,13 @@ fun PhotoTextSheet(load: suspend () -> Bitmap?, nav: Nav?, onDismiss: () -> Unit
                             }
                         }
                     }
+                    val fit = com.multiapp.ui.rememberFitGroup()
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextAct(Icons.Rounded.ContentCopy, "Alles kopieren") { copyText(ctx, all, "Text im Foto") }
+                        TextAct(Icons.Rounded.ContentCopy, "Alles kopieren", fit) { copyText(ctx, all, "Text im Foto") }
                         if (nav != null) {
-                            TextAct(Icons.Rounded.StickyNote2, "Als Notiz") { onDismiss(); nav.jump(Mod.NOTIZEN, "text:$all") }
-                            TextAct(Icons.Rounded.AddTask, "Als Aufgabe") { onDismiss(); nav.jump(Mod.AUFGABEN, "convert:$all") }
-                            TextAct(Icons.Rounded.EventAvailable, "Als Termin") {
+                            TextAct(Icons.Rounded.StickyNote2, "Als Notiz", fit) { onDismiss(); nav.jump(Mod.NOTIZEN, "text:$all") }
+                            TextAct(Icons.Rounded.AddTask, "Als Aufgabe", fit) { onDismiss(); nav.jump(Mod.AUFGABEN, "convert:$all") }
+                            TextAct(Icons.Rounded.EventAvailable, "Als Termin", fit) {
                                 EventDraft.pending = BookingParser.parse(all)
                                 onDismiss(); nav.jump(Mod.KALENDER, "draft")
                             }
@@ -107,11 +109,11 @@ fun PhotoTextSheet(load: suspend () -> Bitmap?, nav: Nav?, onDismiss: () -> Unit
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.TextAct(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.TextAct(icon: ImageVector, label: String, fit: com.multiapp.ui.FitGroup, onClick: () -> Unit) {
     FilledTonalButton(onClick = onClick, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, null, Modifier.size(20.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            com.multiapp.ui.FitText(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), group = fit)
         }
     }
 }

@@ -588,7 +588,7 @@ fun PropertiesSheet(f: File, onDismiss: () -> Unit) {
                             md5 = withContext(Dispatchers.IO) { runCatching { hash(f, "MD5") }.getOrElse { "Fehler" } }
                             sha = withContext(Dispatchers.IO) { runCatching { hash(f, "SHA-256") }.getOrElse { "Fehler" } }
                         }
-                    }) { Text("Prüfsummen berechnen (MD5, SHA-256)") }
+                    }) { Text("Prüfsummen berechnen") }
                 }
                 md5?.let { m -> kv("MD5", m, if (m.length == 32) ({ copy("MD5", m) }) else null) }
                 sha?.let { s -> kv("SHA-256", s, if (s.length == 64) ({ copy("SHA-256", s) }) else null) }

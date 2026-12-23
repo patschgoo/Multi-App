@@ -826,7 +826,7 @@ fun ScrollAway(h: HideOnScroll, content: @Composable () -> Unit) {
 @Composable
 fun MenuCheck(text: String, on: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 8.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, maxLines = 1, softWrap = false, style = MaterialTheme.typography.bodyLarge)
+        Text(text, maxLines = 1, softWrap = false, style = MaterialTheme.typography.bodyLarge) // fits: the menu gets as wide as its text
         Spacer(Modifier.weight(1f).width(16.dp))
         androidx.compose.material3.Checkbox(on, null)
     }
@@ -848,7 +848,7 @@ fun MenuTick(on: Boolean) {
 fun MenuLine(text: String, icon: ImageVector? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) { Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(12.dp)) }
-        Text(text, maxLines = 1, softWrap = false, style = MaterialTheme.typography.bodyLarge)
+        Text(text, maxLines = 1, softWrap = false, style = MaterialTheme.typography.bodyLarge) // fits: the menu gets as wide as its text
     }
 }
 

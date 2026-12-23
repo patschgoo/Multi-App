@@ -123,14 +123,26 @@ fun StyleSymbol(icon: ImageVector, color: Color, size: Dp = 40.dp, style: Symbol
     }
 }
 
-/** Text that keeps all of [text] within [lines] lines: the font gets smaller (down to 9 sp) instead of cutting it. */
+/** True when a line ends inside a word („Einstellunge|n“). Very long ones (file names, links) may break. */
+private fun splitsWord(r: androidx.compose.ui.text.TextLayoutResult): Boolean {
+    val t = r.layoutInput.text.text
+    return (0 until r.lineCount - 1).any { l ->
+        val e = r.getLineEnd(l)
+        if (e !in 1 until t.length || !t[e - 1].isLetter() || !t[e].isLetter()) return@any false
+        val from = t.substring(0, e).indexOfLast { !it.isLetter() } + 1
+        val to = (e until t.length).firstOrNull { !t[it].isLetter() } ?: t.length
+        to - from <= 24
+    }
+}
+
+/** Text that keeps all of [text] within [lines] lines: the font gets smaller (down to 9 sp) instead of cutting it or splitting a word. */
 @Composable
 fun ShrinkText(text: String, style: TextStyle, lines: Int, weight: FontWeight? = null, color: Color = Color.Unspecified, modifier: Modifier = Modifier) {
     val base = if (style.fontSize.isSpecified) style.fontSize else 14.sp
     var size by remember(text, base) { mutableStateOf(base) }
     Text(text, modifier, style = style, fontSize = size, lineHeight = size * 1.2f, fontWeight = weight, color = color, maxLines = lines,
         overflow = TextOverflow.Clip, softWrap = lines > 1,
-        onTextLayout = { r -> if ((r.hasVisualOverflow || r.didOverflowWidth) && size.value > 9f) size = (size.value * 0.92f).sp })
+        onTextLayout = { r -> if ((r.hasVisualOverflow || r.didOverflowWidth || splitsWord(r)) && size.value > 9f) size = (size.value * 0.92f).sp })
 }
 
 /** Background and outline of a tile in [style]: outline (thin line in the colour), dark see-through, or soft tint. */

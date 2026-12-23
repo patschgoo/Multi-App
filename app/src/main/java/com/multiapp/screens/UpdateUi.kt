@@ -188,7 +188,7 @@ private fun UpdateBackupPart() {
     Text(if (last == null) "Noch keine Sicherung vor einem Update."
         else "Letzte Sicherung: ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale.GERMANY).format(Date(last.time))}, Version ${last.version}, ${mb(last.file.length())}",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    com.multiapp.ui.WrapRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton(onClick = {
             busy = true
             scope.launch {
@@ -196,8 +196,8 @@ private fun UpdateBackupPart() {
                 busy = false; tick++
                 com.multiapp.ui.toast(ctx, r.fold({ "Gesichert" }, { "Sicherung fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}" }))
             }
-        }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(if (busy) "Sichert …" else "Jetzt sichern") }
-        if (last != null) RestoreButton("Zurückholen", Modifier.weight(1f), from = android.net.Uri.fromFile(last.file))
+        }, enabled = !busy) { Text(if (busy) "Sichert …" else "Jetzt sichern") }
+        if (last != null) RestoreButton("Zurückholen", from = android.net.Uri.fromFile(last.file))
     }
 }
 

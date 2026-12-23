@@ -138,7 +138,7 @@ fun BigNewest(title: String, sub: String, progress: Float?, button: String, onOp
                 if (progress != null) LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
                 Button(onClick = onGo, modifier = Modifier.padding(top = 12.dp), contentPadding = PaddingValues(start = 12.dp, end = 16.dp)) {
                     Icon(Icons.Rounded.PlayArrow, null, Modifier.size(20.dp))
-                    Text(button, Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false)
+                    com.multiapp.ui.FitText(button, Modifier.padding(start = 6.dp))
                 }
             }
         }

@@ -1378,7 +1378,7 @@ private fun PlayerExtra(icon: ImageVector, label: String, on: Boolean, onClick: 
     Column(Modifier.clip(rs(12)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp).widthIn(min = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        com.multiapp.ui.FitText(label, style = MaterialTheme.typography.labelSmall, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

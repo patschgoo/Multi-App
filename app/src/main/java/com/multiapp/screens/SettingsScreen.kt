@@ -1,5 +1,9 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -107,7 +111,7 @@ fun PermissionsContent() {
 
 /** Picks a backup file (also from Google Drive etc.; or takes [from]), asks for its password if needed, and restores it. */
 @Composable
-fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modifier, from: Uri? = null, onLooked: () -> Unit = {}, onDone: () -> Unit = {}) {
+fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, from: Uri? = null, onLooked: () -> Unit = {}, onDone: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<Backup.Content?>(null) }
@@ -137,7 +141,10 @@ fun RestoreButton(label: String = "Wiederherstellen", modifier: Modifier = Modif
     askOpenPw?.let { u ->
         PasswordDialog("Passwort der Sicherung", confirm = false, onDismiss = { askOpenPw = null; openPwErr = null }, error = openPwErr) { pw -> askOpenPw = null; readBackup(u, pw) }
     }
-    OutlinedButton(onClick = { if (from != null) readBackup(from, null) else open.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = modifier) { Text(label) }
+    OutlinedButton(onClick = { if (from != null) readBackup(from, null) else open.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = modifier) {
+        if (icon != null) Icon(icon, null, Modifier.padding(end = 8.dp).size(18.dp))
+        Text(label)
+    }
     pending?.let { c ->
         val newer = remember(c) { Store.formatOf(c.json) > Store.FORMAT }
         // p17 1A: a Tresor in the backup goes into an empty Tresor; over one with files the person decides
@@ -280,7 +287,8 @@ fun BackupSection() {
         backupPw = null
         if (u != null) scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { Backup.export(ctx, u, pw) } }
-            toast(ctx, r.fold({ "Gesichert: $it" }, { "Sichern fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}" }))
+            r.onSuccess { toast(ctx, "Gesichert\n$it", com.multiapp.ui.MsgKind.OK) }
+                .onFailure { toast(ctx, "Sichern fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
         }
     }
     val name = "Multi-App-Sicherung-${java.time.LocalDate.now()}.zip"
@@ -289,11 +297,14 @@ fun BackupSection() {
     }
     Text("Alle Aufgaben, Notizen (mit Fotos und früheren Versionen), Listen, Ordner, Einstellungen, Bibliothek, Lese-Positionen, Playlists und der Tresor (verschlüsselt) in einer Datei, z. B. für ein neues Handy. Termine im Handy-Kalender liegen schon in deinem Kalender-Konto, Termine im Multi-App-Kalender sind mit drin. Die Sperre ist nicht dabei: Sie wird auf dem neuen Handy neu eingerichtet.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    BackupParts(Modifier.fillMaxWidth().padding(top = 8.dp))
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = { if (Store.settings.backupPw) askSavePw = true else save.launch(name) }, modifier = Modifier.weight(1f)) { Text("Jetzt sichern") }
-        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { RestoreButton(modifier = Modifier.fillMaxWidth()) }
+    var calTick by remember { mutableStateOf(0) }
+    BackupParts(Modifier.fillMaxWidth().padding(top = 8.dp), calTick)
+    // one below the other, so no word is split (picked 2026-12-23, 1B)
+    FilledTonalButton(onClick = { if (Store.settings.backupPw) askSavePw = true else save.launch(name) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Icon(Icons.Rounded.Save, null, Modifier.padding(end = 8.dp).size(18.dp))
+        Text("Jetzt sichern")
     }
+    RestoreButton(modifier = Modifier.fillMaxWidth(), icon = Icons.Rounded.Restore)
     // the shared settings row, so long-press gives „Auf Standard zurücksetzen“ and „Was macht das?“ here too
     Box(Modifier.padding(top = 4.dp)) {
         PrefSwitch("Mit Passwort schützen", "Die ganze Sicherung wird verschlüsselt (AES-256). Ohne Passwort lässt sie sich nicht wiederherstellen.",
@@ -307,6 +318,18 @@ fun BackupSection() {
         PrefSwitch("Anhänge mitsichern", (if (attSize >= 0) android.text.format.Formatter.formatShortFileSize(ctx, attSize) + " · " else "") +
             "Fotos, Videos und Dateien an Terminen und Aufgaben. Anhänge gelöschter Termine und Aufgaben werden von selbst aufgeräumt.",
             Store.prefs.backupAtt, def = com.multiapp.data.Prefs().backupAtt) { setPrefs(Store.prefs.copy(backupAtt = it)) }
+    }
+    // picked 2026-12-23, 10A
+    val calPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (com.multiapp.data.CalendarRepo.canRead(ctx)) calTick++
+        else { setPrefs(Store.prefs.copy(backupCal = false)); toast(ctx, "Dafür braucht Multi-App Zugriff auf den Kalender.") }
+    }
+    Box {
+        PrefSwitch("Handy-Kalender mitsichern", "Legt eine Kopie deiner Termine aus Google und anderen Handy-Kalendern in die Datei. Beim Wiederherstellen wählst du, in welchen Kalender sie kommen.",
+            Store.prefs.backupCal, def = com.multiapp.data.Prefs().backupCal) {
+            setPrefs(Store.prefs.copy(backupCal = it))
+            if (it && !com.multiapp.data.CalendarRepo.canRead(ctx)) calPerm.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
+        }
     }
     PhoneMoveButton(Modifier.fillMaxWidth().padding(top = 12.dp))
     Text("Multi-App und alle Daten in einer Datei, zum Installieren und Wiederherstellen auf dem neuen Handy.",

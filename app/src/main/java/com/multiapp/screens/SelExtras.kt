@@ -131,9 +131,8 @@ fun BatchRenameDialog(files: List<File>, onDismiss: () -> Unit, onDone: (List<Pa
         title = { Text("${anz(sorted.size, "Element")} umbenennen") },
         text = {
             Column {
-                androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.FilterChip(mode == com.multiapp.data.BatchRename.Mode.NUMBER, { mode = com.multiapp.data.BatchRename.Mode.NUMBER }, { Text("Nummerieren") })
-                    androidx.compose.material3.FilterChip(mode == com.multiapp.data.BatchRename.Mode.REPLACE, { mode = com.multiapp.data.BatchRename.Mode.REPLACE }, { Text("Suchen und ersetzen") })
+                com.multiapp.ui.FitSegments(listOf("Nummerieren", "Suchen und ersetzen"), if (mode == com.multiapp.data.BatchRename.Mode.NUMBER) 0 else 1) {
+                    mode = if (it == 0) com.multiapp.data.BatchRename.Mode.NUMBER else com.multiapp.data.BatchRename.Mode.REPLACE
                 }
                 if (mode == com.multiapp.data.BatchRename.Mode.NUMBER) {
                     OutlinedTextField(pattern, { pattern = it }, Modifier.padding(top = 8.dp), singleLine = true, label = { Text("Name") },

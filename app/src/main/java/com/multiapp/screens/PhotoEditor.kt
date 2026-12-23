@@ -1,5 +1,9 @@
 package com.multiapp.screens
 
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.SyncAlt
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorMatrixColorFilter
@@ -287,9 +291,17 @@ fun PhotoEditor(m: Media?, source: Uri, target: Uri? = null, canReplace: Boolean
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (st.changed) askDiscard = true else onClose(null) }) { Icon(Icons.Rounded.Close, "Abbrechen", tint = Color.White) }
             Text("Bearbeiten", color = Color.White, fontSize = 18.sp, modifier = Modifier.weight(1f))
-            if (target == null && canReplace) TextButton(onClick = { save(true) }, enabled = st.changed && !saving) { Text("Ersetzen") }
-            Button(onClick = { save(false) }, enabled = (st.changed || target != null) && !saving, modifier = Modifier.padding(end = 8.dp)) {
-                Text(if (target != null) "Speichern" else "Kopie speichern")
+            // one „Speichern“ that asks: copy or replace (picked 2026-12-23, 3B)
+            val ask = target == null && canReplace
+            Box(Modifier.padding(end = 8.dp)) {
+                var menu by remember { mutableStateOf(false) }
+                Button(onClick = { if (ask) menu = true else save(false) }, enabled = (st.changed || target != null) && !saving) {
+                    Text(if (ask || target != null) "Speichern" else "Kopie speichern")
+                }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, text = { Text("Kopie speichern") }, onClick = { menu = false; save(false) })
+                    DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.SyncAlt, null) }, text = { Text("Original ersetzen") }, onClick = { menu = false; save(true) })
+                }
             }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -472,7 +484,7 @@ private fun LookChip(name: String, selected: Boolean, icon: androidx.compose.ui.
                     colorFilter = ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(full.array)))
             }
         }
-        Text(name, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+        com.multiapp.ui.FitText(name, Modifier.padding(top = 4.dp).width(72.dp), style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp))
     }
 }
 

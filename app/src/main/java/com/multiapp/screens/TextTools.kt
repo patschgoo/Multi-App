@@ -208,9 +208,7 @@ private fun ConvertPart() {
         listOf("Leerzeilen weg" to { t.lines().filter { it.isNotBlank() }.joinToString("\n") }, "Umdrehen" to { t.reversed() }),
     )
     rows.forEach { r ->
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            r.forEach { (label, f) -> FilledTonalButton(onClick = { doRun(f) }, modifier = Modifier.weight(1f)) { Text(label, maxLines = 1) } }
-        }
+        com.multiapp.ui.ButtonRow(r.map { (label, f) -> com.multiapp.ui.Act(label) { doRun(f) } })
     }
     Text("↑ verschlüsseln (kodieren), ↓ entschlüsseln (dekodieren)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (out.isNotEmpty()) Surface(shape = rs(14), color = MaterialTheme.colorScheme.surfaceContainerLowest) {

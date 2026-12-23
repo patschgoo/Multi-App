@@ -1,5 +1,12 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.CoPresent
+import androidx.compose.material.icons.rounded.ContactPage
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import com.multiapp.ui.rs
 import android.Manifest
 import android.content.pm.PackageManager
@@ -505,11 +512,19 @@ private fun CameraView(
 
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             // Dokument, Buch, Ausweis, Whiteboard: what the next photos are
-            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+            // symbol above the word, so all five are visible (picked 2026-12-23, 4A)
+            val fit = com.multiapp.ui.rememberFitGroup()
+            Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .45f)).padding(horizontal = 4.dp).selectableGroup()) {
                 ScanMode.entries.forEach { m ->
-                    Text(m.label, color = if (m == mode) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clip(CircleShape).background(if (m == mode) Color.White else Color.Black.copy(alpha = .45f))
-                            .clickable { onMode(m) }.padding(horizontal = 12.dp, vertical = 7.dp))
+                    val on = m == mode
+                    Column(Modifier.weight(1f).clip(com.multiapp.ui.rs(12)).selectable(on, role = androidx.compose.ui.semantics.Role.RadioButton) { onMode(m) }.padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.width(48.dp).clip(CircleShape).background(if (on) Color.White else Color.Transparent).padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
+                            Icon(modeIcon(m), null, Modifier.size(22.dp), tint = if (on) Color.Black else Color.White)
+                        }
+                        com.multiapp.ui.FitText(m.label, Modifier.fillMaxWidth().padding(top = 2.dp),
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, letterSpacing = 0.sp), color = Color.White, group = fit)
+                    }
                 }
             }
             Box(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .55f)).navigationBarsPadding().height(110.dp)) {
@@ -703,3 +718,11 @@ private fun loadBitmap(ctx: android.content.Context, uri: Uri): Bitmap? = runCat
         if (m > 4000) d.setTargetSampleSize((m + 3999) / 4000)
     }
 }.getOrNull()
+
+private fun modeIcon(m: ScanMode) = when (m) {
+    ScanMode.DOC -> Icons.Rounded.Description
+    ScanMode.BOOK -> Icons.Rounded.MenuBook
+    ScanMode.ID -> Icons.Rounded.Badge
+    ScanMode.BOARD -> Icons.Rounded.CoPresent
+    ScanMode.CARD -> Icons.Rounded.ContactPage
+}

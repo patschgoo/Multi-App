@@ -821,7 +821,7 @@ private fun CappedLines(lines: List<CardLine>, modifier: Modifier = Modifier, mo
 /** small pill on the right of a Heute-card row: time, countdown or progress */
 @Composable
 private fun CardPill(text: String, onP: Color, bold: Boolean = false) {
-    Text(text, color = onP, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+    Text(text, color = onP, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium, style = MaterialTheme.typography.labelMedium, maxLines = 1, // fits: a time or a percentage
         modifier = Modifier.padding(start = 8.dp).clip(rs(11)).background(onP.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 3.dp))
 }
 

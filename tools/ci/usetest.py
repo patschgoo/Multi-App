@@ -5,11 +5,13 @@ usetest.py NEW.apk OUTDIR [--old OLD.apk] [--ref REFDIR]
 
 1. with OLD.apk: sets the version before up, writes a task and a note, then updates to NEW.apk: both must still be there
 2. closes and opens the app: still there
-3. backup into Downloads, wipes the app, restores the backup: still there
+3. backup into Downloads, wipes the app, restores the backup: still there; so is an event of a phone calendar („Handy-Kalender mitsichern“)
 4. takes a picture of every area in German; an empty picture fails, a picture that differs a lot from REFDIR is listed (report.html)
 5. opens an area in its own window as a widget does: Back leaves, the area switcher returns to it first, Multi-App stays open
 6. cuts out a shared photo, makes a sticker and erases something, with the real models
 7. the same pictures in English (en-….png): the start page must show English names
+8. on a screen as wide as a usual phone (360 dp), in both languages: opens the areas, every settings page and some windows and measures
+   each letter of each text there (words/Words.java): a word split over two lines or a cut-off label fails (picked 2026-12-23, 8B)
 
 The emulator speaks English, so steps 1 to 3 run in the language „Wie das Handy“ picks there; the version before may be German only.
 
@@ -260,10 +262,37 @@ def docs_ui_save():
     tap(["SAVE", "Save", "SPEICHERN", "Speichern"], wait=20)
 
 
+CALENDARS = "content://com.android.calendar/calendars"
+AS_SYNC = "'" + CALENDARS + "?caller_is_syncadapter=true&account_name=test&account_type=LOCAL'"
+EVENTS = "content://com.android.calendar/events"
+
+
+def phone_event():
+    """A calendar of the phone with one event."""
+    sh(f"content insert --uri {AS_SYNC} --bind account_name:s:test --bind account_type:s:LOCAL --bind name:s:Test --bind calendar_displayName:s:Testkalender"
+       " --bind calendar_color:i:255 --bind calendar_access_level:i:700 --bind ownerAccount:s:test --bind visible:i:1 --bind sync_events:i:1")
+    m = re.search(r"_id=(\d+)", sh(f"content query --uri {CALENDARS} --projection _id --where \"account_name='test'\""))
+    if not m:
+        fail("Der Testkalender lässt sich nicht anlegen")
+    day = int(time.time()) * 1000 + 30 * 86_400_000
+    sh(f"content insert --uri {EVENTS} --bind calendar_id:i:{m[1]} --bind title:s:Zahnarzt --bind dtstart:l:{day} --bind dtend:l:{day + 3_600_000} --bind eventTimezone:s:Europe/Berlin")
+    if phone_events() != 1:
+        fail("Der Termin im Testkalender fehlt")
+
+
+def phone_events():
+    return len(re.findall(r"^Row:", sh(f"content query --uri {EVENTS} --projection _id --where \"title='Zahnarzt' AND deleted=0\""), re.M))
+
+
 def backup_and_restore():
     sh("rm -f /sdcard/Download/Multi-App-*.zip")
+    phone_event()
     start("EINSTELLUNGEN")
     tap(["Sicherung", "Backup"], scroll=True)
+    tap(["Handy-Kalender mitsichern", "Include phone calendars"], scroll=True)
+    w, h = screen()
+    for _ in range(6):
+        sh(f"input swipe {w // 2} {h * 4 // 10} {w // 2} {h * 8 // 10} 300")
     tap(["Jetzt sichern", "Back up now"], scroll=True)
     docs_ui_save()
     for _ in range(30):
@@ -275,6 +304,9 @@ def backup_and_restore():
         fail("Die Sicherung wurde nicht geschrieben")
     step(f"Sicherung geschrieben: {size} Bytes")
     time.sleep(2)
+    sh(f"content delete --uri {EVENTS} --where \"title='Zahnarzt'\"")
+    if phone_events():
+        fail("Der Termin im Testkalender lässt sich nicht löschen")
     sh(f"pm clear {PKG}")
     grant()
     start()
@@ -292,7 +324,18 @@ def backup_and_restore():
     tap(name)
     tap(["Wiederherstellen", "Restore"], wait=30)
     time.sleep(5)
-    tap(["Los geht's", "Let's go"], scroll=True, need=False)
+    tap(["Los geht's", "Let's go"], wait=8, need=False)
+    if not find(["Eintragen", "Add"]):
+        tap(["Los geht's", "Let's go"], scroll=True, need=False)
+    shot("handy-kalender")
+    tap(["Eintragen", "Add"])
+    time.sleep(3)
+    if phone_events() != 1:
+        fail(f"Termin aus dem Handy-Kalender: {phone_events()} statt 1 nach dem Wiederherstellen")
+    step("Handy-Kalender: Termin gesichert und wieder eingetragen")
+    # the pictures below are compared with older ones
+    sh(f"content delete --uri {EVENTS} --where \"title='Zahnarzt'\"")
+    sh(f"content delete --uri {AS_SYNC} --where \"account_name='test'\"")
     home()
     expect("nach dem Wiederherstellen")
 
@@ -696,6 +739,105 @@ def cutting():
     step("Etwas entfernen: gemalt und ergänzt")
 
 
+def words_tool():
+    """Builds words/Words.java and puts it on the emulator; it runs there like „uiautomator dump“."""
+    import glob
+    sdk = os.environ["ANDROID_HOME"]
+    newest = lambda g: max(glob.glob(g), key=lambda f: [int(x) for x in re.findall(r"\d+", os.path.basename(os.path.dirname(f)))])
+    android = newest(f"{sdk}/platforms/android-*/android.jar")
+    d8 = newest(f"{sdk}/build-tools/*/d8")
+    os.makedirs("/tmp/words", exist_ok=True)
+    for c in (["javac", "-source", "17", "-target", "17", "-classpath", android, "-d", "/tmp/words", "tools/ci/words/Words.java"],
+              [d8, "--lib", android, "--min-api", "29", "--output", "/tmp/words/words.jar", "/tmp/words/Words.class"]):
+        q = subprocess.run(c, capture_output=True, text=True)
+        if q.returncode:
+            fail(f"Wörter messen: {' '.join(c[:1])}: {(q.stdout + q.stderr)[-1500:]}")
+    adb("push", "/tmp/words/words.jar", "/data/local/tmp/words.jar", check=True)
+
+
+#: the pages of the settings (screens/SettingsHub.kt), German
+PAGES = re.findall(r'SetGroup\("\w+", "([^"]+)"', open("app/src/main/java/com/multiapp/screens/SettingsHub.kt", encoding="utf-8").read())
+
+
+def words():
+    """Is a word split or a label cut off anywhere, on a screen 360 dp wide?"""
+    w = json.load(open("tools/lang/en.json", encoding="utf-8"))
+    # labels the app writes itself; names of files, events … may end with „…“
+    own = {x for k, v in w["all"].items() if "{" not in k for x in (k, v) if len(x) <= 24}
+    words_tool()
+    sh("wm size 720x1560; wm density 320")
+    bad, seen, count = [], set(), 0
+
+    def look(where, scrolls=0):
+        nonlocal count
+        o = sh(f"CLASSPATH=/system/framework/uiautomator.jar:/data/local/tmp/words.jar app_process / Words {scrolls} 2>&1", timeout=180)
+        n = re.search(r"^TEXTS\t(\d+)", o, re.M)
+        if not n:
+            fail(f"Wörter messen geht nicht ({where}): {o[-1500:]}")
+        count += int(n[1])
+        new = False
+        for l in o.splitlines():
+            x = l.split("\t")
+            if len(x) == 3 and (x[0] == "SPLIT" or x[0] == "CUT" and x[1] in own) and tuple(x) not in seen:
+                seen.add(tuple(x))
+                new = True
+                bad.append(f"{where}: " + (f"„{x[1]}“ ist getrennt: {x[2]}" if x[0] == "SPLIT" else f"„{x[1]}“ ist abgeschnitten, zu sehen ist „{x[2]}“"))
+        if new:
+            shot("wort-" + re.sub(r"\W+", "-", where))
+
+    for lang in ("DE", "EN"):
+        language(lang)
+        t = (lambda x: x) if lang == "DE" else (lambda x: w["files"].get("SettingsHub.kt", {}).get(x, w["all"].get(x, x)))
+        start()
+        time.sleep(2)
+        look(f"{lang} Startseite")
+        for a in AREAS[1:]:
+            start(a)
+            look(f"{lang} {a}", 2)
+            alive(a)
+        # the + of the areas and what it opens
+        for a, name in (("KALENDER", "Termin"), ("AUFGABEN", "Aufgabe"), ("NOTIZEN", "Notiz"), ("UHR", "Wecker")):
+            start(a)
+            if tap(t(name), wait=4, need=False):
+                look(f"{lang} {a} {name}", 1)
+                back()
+        start("EINSTELLUNGEN")
+        tap(t("Alles"), wait=5, need=False)
+        opened = 0
+        for page in PAGES:
+            start("EINSTELLUNGEN")
+            if tap(t(page), wait=1, need=False) or tap_down(t(page)):
+                opened += 1
+                look(f"{lang} Einstellungen {page}", 8)
+                alive(page)
+                back()
+        if opened < len(PAGES) - 3:
+            fail(f"Wörter messen: nur {opened} von {len(PAGES)} Einstellungsseiten gingen auf")
+    sh("wm size reset; wm density reset")
+    step(f"Wörter: {count} Texte gemessen, {len(bad)} getrennt oder abgeschnitten")
+    with open(f"{out}/woerter.txt", "w") as f:
+        f.write("\n".join(bad))
+    # GitHub shows only the first ten errors of a step: several findings in each
+    for i in range(0, len(bad), 20):
+        print("::error::" + "%0A".join(b.replace("%", "%25") for b in bad[i:i + 20]))
+    if bad:
+        raise SystemExit(1)
+
+
+def tap_down(text):
+    """Taps [text] further down the page."""
+    w, h = screen()
+    for _ in range(5):
+        sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 400")
+        time.sleep(1)
+        p = find(text)
+        if p:
+            sh(f"input tap {p[0]} {p[1]}")
+            time.sleep(1.2)
+            return True
+    return False
+
+
 def crashes():
     log = adb("logcat", "-d")
     with open("smoke-logcat.txt", "w") as f:
@@ -741,6 +883,8 @@ def main():
     handles()
     cutting()
     english()
+    crashes()
+    words()
     crashes()
     step("Alles in Ordnung")
 

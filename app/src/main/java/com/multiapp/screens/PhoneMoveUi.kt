@@ -53,7 +53,7 @@ fun PhoneMoveButton(modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Button(onClick = { open = true }, modifier = modifier) {
         Icon(Icons.Rounded.PhoneAndroid, null, Modifier.size(18.dp))
-        Text("Neues Handy: App und Daten mitnehmen", Modifier.padding(start = 8.dp))
+        Text("Auf neues Handy umziehen", Modifier.padding(start = 8.dp))
     }
     if (open) PhoneMoveDialog { open = false }
 }
@@ -148,10 +148,8 @@ private fun PhoneMoveDialog(onClose: () -> Unit) {
                 if (busy) Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                     Text("Wird gepackt und geprüft …", Modifier.padding(start = 12.dp))
-                } else Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { go("save") }, modifier = Modifier.weight(1f)) { Text("Speichern") }
-                    FilledTonalButton(onClick = { go("share") }, modifier = Modifier.weight(1f)) { Text("Senden") }
-                }
+                } else com.multiapp.ui.ButtonRow(listOf(com.multiapp.ui.Act("Speichern", look = com.multiapp.ui.BtnLook.OUTLINED) { go("save") },
+                    com.multiapp.ui.Act("Senden") { go("share") }), Modifier.padding(top = 14.dp))
             }
         },
         confirmButton = {},

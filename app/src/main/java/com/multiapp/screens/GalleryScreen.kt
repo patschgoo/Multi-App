@@ -744,7 +744,7 @@ private fun TripCard(t: EventPhotos.Trip, onAlbum: () -> Unit, onCollage: () -> 
                 Text("${t.ev.title.trim()} ist vorbei · ${anz(t.photos.size, "Foto")}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 androidx.compose.material3.IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Ausblenden") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.multiapp.ui.WrapRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.FilledTonalButton(onClick = onAlbum) { Text("Album erstellen") }
                 if (t.photos.count { !it.video } >= 2) androidx.compose.material3.OutlinedButton(onClick = onCollage) { Text("Collage") }
             }

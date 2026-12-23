@@ -262,6 +262,7 @@ fun changedSettings(ctx: Context): List<ChangedSetting> = Changes().apply {
     switch("lock", "Tresor und gesperrte Notizen schützen", p.secureShots, p0.secureShots, pr { copy(secureShots = p0.secureShots) })
     switch("backup", "Mit Passwort schützen", s.backupPw, s0.backupPw, st { copy(backupPw = s0.backupPw) })
     switch("backup", "Anhänge mitsichern", p.backupAtt, p0.backupAtt, pr { copy(backupAtt = p0.backupAtt) })
+    switch("backup", "Handy-Kalender mitsichern", p.backupCal, p0.backupCal, pr { copy(backupCal = p0.backupCal) })
     add("backup", "An die Sicherung erinnern", HomeExtras.nudgeDays, 14, { if (it <= 0) "Nie" else "nach $it Tagen" }) { HomeExtras.setNudgeDays(ctx, 14) }
     switch("backup", "Melden, wenn eine Sicherung fehlschlägt", HomeExtras.failNotify, true) { HomeExtras.setFailNotify(ctx, true) }
     switch("online", "Automatische Updates", Updater.auto, false) { Updater.setAuto(ctx, false) }
