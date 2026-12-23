@@ -984,6 +984,7 @@ private fun PlacePicker(title: String, onDismiss: () -> Unit, onPick: (Place) ->
     var q by remember { mutableStateOf("") }
     val list = remember(q) { Cities.search(q).take(200) }
     val now = rememberNow(30_000)
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     com.multiapp.ui.AppSheet(onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = rs(28)) {
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
@@ -992,7 +993,7 @@ private fun PlacePicker(title: String, onDismiss: () -> Unit, onPick: (Place) ->
         Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
             items(list, key = { it.name + it.zone }) { p ->
-                Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(min = 52.dp).clip(rs(12)).clickable { onPick(p); onDismiss() }
+                Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(min = 52.dp).clip(rs(12)).clickable { keyboard?.hide(); onPick(p); onDismiss() }
                     .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(p.name, style = MaterialTheme.typography.bodyLarge)

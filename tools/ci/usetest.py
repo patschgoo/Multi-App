@@ -439,20 +439,27 @@ def handles():
         fail(f"Der Griff verschiebt „{was}“ nicht")
     tap("Fertig")
     # a list that only builds the rows on the screen works differently: three places in the world clock
-    cities = ("Accra", "Algier", "Amman")
+    cities = ("Abu Dhabi", "Accra", "Adelaide")
     start("UHR")
     tap("Weltuhr")
     for q in cities:
         tap(["Ort", "+ Ort"])
-        tap("Stadt oder Zeitzone")
-        sh(f"input text {q}")
-        time.sleep(1.5)
-        # the search box has the same words, the row in the list is below it
-        hit = sorted((y, x) for t, d, x, y, ok in nodes() if ok and t == q)
-        if len(hit) < 2:
-            fail(f"{q} steht nicht in der Ortsliste")
-        sh(f"input tap {hit[-1][1]} {hit[-1][0]}")
-        time.sleep(1.5)
+        if not shows("Stadt oder Zeitzone"):
+            fail("Die Ortsliste geht nicht auf")
+        if q == cities[-1]:
+            # once by typing: the search box has the same word, the row is below it
+            tap("Stadt oder Zeitzone")
+            sh(f"input text {q}")
+            time.sleep(1.5)
+            hit = sorted((y, x) for t, d, x, y, ok in nodes() if ok and t == q)
+            if len(hit) < 2:
+                fail(f"{q} steht nicht in der Ortsliste")
+            sh(f"input tap {hit[-1][1]} {hit[-1][0]}")
+            time.sleep(1.5)
+        else:
+            tap(q)
+    if not find("Ort"):
+        fail("Nach dem Suchen eines Orts fehlt der Knopf „Ort“ (Tastatur noch offen?)")
     w, h = screen()
     sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 3 // 10} 400")
     time.sleep(1.5)
