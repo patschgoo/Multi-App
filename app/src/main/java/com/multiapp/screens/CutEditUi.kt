@@ -81,7 +81,9 @@ import com.multiapp.data.cut.CutBitmaps
 import com.multiapp.data.cut.CutDoc
 import com.multiapp.data.cut.CutPrefs
 import com.multiapp.data.cut.Cutter
+import com.multiapp.data.cut.ExtraModel
 import com.multiapp.data.cut.FineModel
+import com.multiapp.data.cut.TapModel
 import com.multiapp.data.cut.Mask
 import com.multiapp.data.cut.MaskOps
 import com.multiapp.data.cut.Sessions
@@ -155,9 +157,10 @@ internal fun CutPage(j: CutStudio.Job, doc: CutDoc) {
     var ask by remember { mutableStateOf(false) }
     var showUnder by remember { mutableStateOf(false) }
     var underColor by remember { mutableIntStateOf(0) }
-    var loading by remember { mutableStateOf<Float?>(null) }
     var fineThere by remember { mutableStateOf(FineModel.ready(ctx)) }
-    val stop = remember { AtomicBoolean(false) }
+    var tapThere by remember { mutableStateOf(TapModel.ready(ctx)) }
+    // switched off just now: the loaded file may go
+    var spare by remember { mutableStateOf<ExtraModel?>(null) }
     // begun strokes, lines and frames
     val line = remember { mutableStateListOf<Offset>() }
     var outside by remember { mutableStateOf(true) }
@@ -205,14 +208,6 @@ internal fun CutPage(j: CutStudio.Job, doc: CutDoc) {
         val x = p.x.toInt(); val y = p.y.toInt()
         if (x !in 0 until doc.w || y !in 0 until doc.h) return
         doc.remember(); MaskOps.flood(doc.px, doc.mask, x, y, CutPrefs.similar); doc.changed = true; doc.show(); tapped = p to CutPrefs.similar
-    }
-    fun loadFine() {
-        loading = 0f; stop.set(false)
-        scope.launch {
-            val err = withContext(Dispatchers.IO) { FineModel.load(ctx, { stop.get() }) { loading = it } }
-            loading = null; fineThere = FineModel.ready(ctx)
-            if (err != null) toast(ctx, err) else auto(true)
-        }
     }
 
     val radius = with(dens) { CutPrefs.size.dp.toPx() } / 2 / view.scale(doc.w, doc.h)
@@ -328,19 +323,15 @@ internal fun CutPage(j: CutStudio.Job, doc: CutDoc) {
                     if (doc.things.isNotEmpty()) ThingRow(doc) { toast(ctx, "Tippe auf das nächste Motiv oder zieh einen Rahmen darum") }
                     FitSegments(listOf("Schnell", "Fein"), if (CutPrefs.fine) 1 else 0, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { i ->
                         val f = i == 1
-                        if (f != CutPrefs.fine || doc.things.isEmpty()) { CutPrefs.fine = f; if (!f || fineThere) auto(f) }
+                        if (f != CutPrefs.fine || doc.things.isEmpty()) { CutPrefs.fine = f; spare = if (!f && fineThere) FineModel else null; if (!f || fineThere) auto(f) }
                     }
-                    if (CutPrefs.fine && !fineThere) {
-                        val p = loading
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                Text(if (p == null) "„Fein“ wird einmal geladen (${FineModel.MB} MB), danach geht es ohne Internet." else "Wird geladen … ${(p * 100).toInt()} %",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (p != null) LinearProgressIndicator({ p }, Modifier.fillMaxWidth().padding(top = 6.dp))
-                            }
-                            androidx.compose.material3.TextButton(onClick = { if (p == null) loadFine() else stop.set(true) }) { Text(if (p == null) "Laden" else "Abbrechen") }
-                        }
-                    }
+                    if (CutPrefs.fine && !fineThere) ModelRow(FineModel, "„Fein“") { fineThere = FineModel.ready(ctx); auto(true) }
+                    SwitchLine("Genauer antippen", CutPrefs.exact, "Für kleine Dinge und volle Bilder") { CutPrefs.exact = it; spare = if (!it && TapModel.ready(ctx)) TapModel else null }
+                    if (CutPrefs.exact && !tapThere) ModelRow(TapModel, "„Genauer antippen“") { tapThere = TapModel.ready(ctx) }
+                    spare?.let { m -> Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Die Datei liegt noch auf dem Handy (${m.mb} MB).", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        androidx.compose.material3.TextButton(onClick = { m.delete(ctx); spare = null; fineThere = FineModel.ready(ctx); tapThere = TapModel.ready(ctx) }) { Text("Löschen") }
+                    } }
                 }
                 CutMode.COLOR -> SlideRow("Ähnlichkeit", CutPrefs.similar.toFloat(), 1f..100f, "${CutPrefs.similar}", onDone = {
                     tapped?.let { (p, was) -> if (was != CutPrefs.similar) { doc.forget(); flood(p) } }
@@ -505,4 +496,31 @@ private fun edgeSpot(m: Mask): Offset {
         for (x in b[0].coerceAtLeast(2) until b[2].coerceAtMost(m.w - 2)) if (abs(m[x, y] - m[x - 1, y]) > 60) return Offset(x.toFloat(), y.toFloat())
     }
     return Offset(b[0].toFloat(), y0.toFloat())
+}
+
+/** A model that has to be loaded once: what it costs, „Laden“, and how far it is. [name] stands in quotes. */
+@Composable
+internal fun ModelRow(model: ExtraModel, name: String, onReady: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var part by remember(model) { mutableStateOf<Float?>(null) }
+    val stop = remember(model) { AtomicBoolean(false) }
+    androidx.compose.runtime.DisposableEffect(model) { onDispose { stop.set(true) } }
+    val p = part
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(if (p == null) "$name wird einmal geladen (${model.mb} MB), danach geht es ohne Internet." else "Wird geladen … ${(p * 100).toInt()} %",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (p != null) LinearProgressIndicator({ p }, Modifier.fillMaxWidth().padding(top = 6.dp))
+        }
+        androidx.compose.material3.TextButton(onClick = {
+            if (p != null) stop.set(true) else {
+                part = 0f; stop.set(false)
+                scope.launch {
+                    val err = withContext(Dispatchers.IO) { model.load(ctx, { stop.get() }) { part = it } }
+                    part = null
+                    if (err != null) toast(ctx, err) else onReady()
+                }
+            }
+        }) { Text(if (p == null) "Laden" else "Abbrechen") }
+    }
 }

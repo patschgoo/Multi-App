@@ -49,13 +49,16 @@ def main():
         first_output(m)
     raw = m.SerializeToString()
     parts, last = [], 0
-    for t in m.graph.initializer:
+    # tables lie in the list of tables or, after folding, inside "Constant" steps
+    tables = [a.t for n in m.graph.node if n.op_type == "Constant" for a in n.attribute if a.name == "value"]
+    for t in tables + list(m.graph.initializer):
         if t.data_type != onnx.TensorProto.FLOAT or len(t.raw_data) < MIN_BYTES:
             continue
         at = raw.find(t.raw_data, last)
         assert at >= 0, t.name
         last = at + len(t.raw_data)
         parts.append((at, np.frombuffer(t.raw_data, "<f4").reshape(t.dims)))
+    assert not any(b[0] < a[0] + a[1].nbytes for a, b in zip(parts, parts[1:]))
     out, pos = [b"MAPK2", struct.pack("<II", len(raw), len(parts))], 0
     for at, a in parts:
         ch = a.shape[0]

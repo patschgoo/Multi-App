@@ -19,7 +19,8 @@ import kotlin.math.roundToInt
 
 /**
  * Finds the subject of a picture and fills holes, on the phone and offline (OpenCV dnn, like the Galerie search):
- * U²-Net-p („Schnell“, built in), IS-Net („Fein“, loaded once on demand, [FineModel]), MI-GAN (filling), GrabCut (frame).
+ * U²-Net-p („Schnell“, built in), IS-Net („Fein“, loaded once on demand, [FineModel]), MI-GAN (filling), GrabCut (frame),
+ * MobileSAM („Genauer antippen“, loaded once on demand, [TapModel]).
  * Everything here takes a moment: background thread. One model at a time stays in memory; [close] lets it go.
  */
 object Cutter {
@@ -30,7 +31,7 @@ object Cutter {
     private var netName = ""
 
     @Synchronized
-    fun close() { net = null; netName = "" }
+    fun close() { net = null; netName = ""; tapNet = null; seen = null; seenOf = null }
 
     /** The packed model as a normal ONNX file in the cache (written again after an app update). */
     private fun unpacked(ctx: Context, name: String, open: () -> java.io.InputStream): File {
@@ -50,7 +51,7 @@ object Cutter {
         net?.let { if (netName == name) return it }
         close()
         check(com.multiapp.data.scan.Pipeline.ensureCv()) { "OpenCV fehlt" }
-        val fine = name == FineModel.NAME
+        val fine = name == FineModel.name
         val f = unpacked(ctx, name) { if (fine) FineModel.file(ctx).inputStream() else ctx.assets.open("models/$name") }
         val n = try { CvDnn.readNetFromONNX(f.absolutePath) } finally { if (fine) f.delete() } // 178 MB unpacked: not kept
         check(!n.empty()) { "Modell nicht lesbar" }
@@ -70,7 +71,7 @@ object Cutter {
     }
 
     private fun seg(ctx: Context, rgb: CvMat, fine: Boolean): Mask {
-        val n = load(ctx, if (fine) FineModel.NAME else FAST)
+        val n = load(ctx, if (fine) FineModel.name else FAST)
         val side = if (fine) 1024.0 else 320.0
         val small = CvMat(); val f = CvMat(); var blob: CvMat? = null; var out: CvMat? = null; var flat: CvMat? = null
         val big = CvMat()
@@ -96,6 +97,8 @@ object Cutter {
      */
     @Synchronized
     fun tap(ctx: Context, b: Bitmap, x: Int, y: Int): Mask? {
+        CutPrefs.load(ctx)
+        if (CutPrefs.exact && TapModel.ready(ctx)) runCatching { exact(ctx, b, x, y) }.getOrNull()?.let { return it }
         val rgb = Models.mat(b, rgb = true) ?: return null
         try {
             val w = rgb.cols(); val h = rgb.rows(); val long = max(w, h)
@@ -131,6 +134,64 @@ object Cutter {
             }
             return out ?: colours(rgb, x, y)
         } finally { rgb.release() }
+    }
+
+    // „Genauer antippen“: the picture is looked at once ([seen]), every tap in it is then quick
+    private var tapNet: CvNet? = null
+    private var seen: CvMat? = null
+    private var seenOf: java.lang.ref.WeakReference<Bitmap>? = null
+
+    private fun half(ctx: Context, first: Boolean): CvNet {
+        val f = File(File(ctx.cacheDir, "models").apply { mkdirs() }, "tap.onnx")
+        try {
+            java.io.DataInputStream(TapModel.file(ctx).inputStream().buffered(1 shl 16)).use { i ->
+                var skip = Integer.reverseBytes(i.readInt()).toLong()
+                if (first) while (skip > 0) { val n = i.skip(skip); check(n > 0) { "Modell unvollständig" }; skip -= n }
+                f.outputStream().buffered(1 shl 16).use { o -> PackedModel.unpack(i, o) }
+            }
+            return CvDnn.readNetFromONNX(f.absolutePath).also { check(!it.empty()) { "Modell nicht lesbar" }; it.enableWinograd(false) }
+        } finally { f.delete() }
+    }
+
+    private fun exact(ctx: Context, b: Bitmap, x: Int, y: Int): Mask? {
+        if (x !in 0 until b.width || y !in 0 until b.height) return null
+        val k = 1024.0 / max(b.width, b.height)
+        val sw = (b.width * k).roundToInt().coerceIn(1, 1024); val sh = (b.height * k).roundToInt().coerceIn(1, 1024)
+        if (seen == null || seenOf?.get() !== b) {
+            net = null; netName = "" // both at once would be a lot of memory
+            seen = null
+            val rgb = Models.mat(b, rgb = true) ?: return null
+            val small = CvMat(); val f = CvMat(); val pic = CvMat.zeros(1024, 1024, CvType.CV_32FC3); var blob: CvMat? = null
+            try {
+                CvImgproc.resize(rgb, small, CvSize(sw.toDouble(), sh.toDouble()), 0.0, 0.0, if (k < 1) CvImgproc.INTER_AREA else CvImgproc.INTER_LINEAR)
+                small.convertTo(f, CvType.CV_32FC3)
+                CvCore.subtract(f, CvScalar(123.675, 116.28, 103.53), f); CvCore.divide(f, CvScalar(58.395, 57.12, 57.375), f)
+                val at = pic.submat(CvRect(0, 0, sw, sh)); f.copyTo(at); at.release()
+                blob = CvDnn.blobFromImage(pic)
+                val n = half(ctx, first = true)
+                n.setInput(blob)
+                val out = n.forward(); seen = out.clone(); out.release()
+                seenOf = java.lang.ref.WeakReference(b)
+            } finally { rgb.release(); small.release(); f.release(); pic.release(); blob?.release() }
+        }
+        val n = tapNet ?: half(ctx, first = false).also { tapNet = it }
+        val p = CvMat(1, 2, CvType.CV_32F); p.put(0, 0, floatArrayOf((x * k).toFloat(), (y * k).toFloat()))
+        n.setInput(seen, "e"); n.setInput(p, "p")
+        val outs = ArrayList<CvMat>(); n.forward(outs, listOf("m", "i"))
+        val v = FloatArray(3 * 65536); val sure = FloatArray(4); val big = CvMat()
+        try {
+            outs[0].get(intArrayOf(0, 0, 0, 0), v); outs[1].get(0, 0, sure)
+            val part = TapPick.best(v, sure.copyOfRange(1, 4), (x * k / 4).toInt(), (y * k / 4).toInt()) ?: return null
+            // only the part of the square that holds the picture; the edge is soft over about one step of the small mask
+            val gw = (sw / 4f).roundToInt().coerceAtLeast(1); val gh = (sh / 4f).roundToInt().coerceAtLeast(1)
+            val g = FloatArray(gw * gh) { v[part * 65536 + it / gw * 256 + it % gw] }
+            TapPick.tidy(g, gw, gh, (x * k / 4).toInt(), (y * k / 4).toInt())
+            val s = CvMat(gh, gw, CvType.CV_32F); s.put(0, 0, g)
+            CvImgproc.resize(s, big, CvSize(b.width.toDouble(), b.height.toDouble()), 0.0, 0.0, CvImgproc.INTER_CUBIC); s.release()
+            val a = FloatArray(b.width * b.height); big.get(0, 0, a)
+            val m = Mask(b.width, b.height, ByteArray(a.size) { ((a[it] / 2f + .5f).coerceIn(0f, 1f) * 255).roundToInt().toByte() })
+            return m.takeIf { it.share() > .0002f }
+        } finally { p.release(); big.release(); outs.forEach { it.release() } }
     }
 
     /** Without a hit of the model: GrabCut grows from the colours round the finger. */

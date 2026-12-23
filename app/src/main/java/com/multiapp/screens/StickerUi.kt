@@ -373,7 +373,8 @@ internal fun PacksPage(j: CutStudio.Job, onPhoto: (List<android.net.Uri>) -> Uni
     one?.let { (pid, s) -> StickerSheet(pid, s, onEdit = {
         one = null; j.busy = "Sticker wird geöffnet …"
         scope.launch {
-            val b = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(Stickers.base(ctx, s).path) }; j.busy = null
+            val b = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(Stickers.base(ctx, s).path) }
+            j.busy = null
             if (b == null) toast(ctx, "Dieser Sticker kann nicht mehr geändert werden") else { j.draft = StickerDraft(b, s, pid); j.step = CutStudio.Step.STICKER }
         }
     }) { one = null } }
