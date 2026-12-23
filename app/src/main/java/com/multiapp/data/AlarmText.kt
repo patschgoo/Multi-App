@@ -34,10 +34,11 @@ object AlarmText {
     private data class T(val h: Int, val m: Int, val partial: Boolean, val from: Int, val to: Int)
 
     // 05:20 · 5.20 Uhr · 5:20 AM · 8 Uhr; O, l and S are how the reader often sees 0, 1 and 5
-    private val colon = Regex("""(?<![\d.:,])([0-2OoQ]?[\dOoQlI|S])\s?[:∶]\s?([0-5OoQlI|S][\dOoQlI|SB])(?![\d:])""")
+    // (the ":" is never first in [ ]: Android reads "[:" as the start of a "[:name:]" class and throws)
+    private val colon = Regex("""(?<![\d.:,])([0-2OoQ]?[\dOoQlI|S])\s?[∶:]\s?([0-5OoQlI|S][\dOoQlI|SB])(?![\d:])""")
     private val dotted = Regex("""(?<![\d.:,])([01]?\d|2[0-4])\.([0-5]\d)(?![\d.])""")
     private val hourOnly = Regex("""(?<![\d.:,])([01]?\d|2[0-4])(?=\s*(?:Uhr|h\b))""")
-    private val cut = Regex("""^\s*([0-2]?\d)\s?[:∶]\s?(\d?)\W*$""")
+    private val cut = Regex("""^\s*([0-2]?\d)\s?[∶:]\s?(\d?)\W*$""")
     private val half = Regex("""^\s*[\u00A0\u2009\u200A\u202F]?(a\.?\s?m\b\.?|p\.?\s?m\b\.?|vorm\.?|nachm\.?)""", RegexOption.IGNORE_CASE)
 
     private fun digits(s: String) = s.map { when (it) { 'O', 'o', 'Q' -> '0'; 'l', 'I', '|' -> '1'; 'S' -> '5'; 'B' -> '8'; else -> it } }.joinToString("")
