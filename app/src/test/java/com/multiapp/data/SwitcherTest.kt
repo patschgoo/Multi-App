@@ -48,4 +48,36 @@ class SwitcherTest {
         assertEquals(listOf(Mod.NOTIZEN, Mod.AUFGABEN, Mod.UHR, Mod.EINSTELLUNGEN), Switcher.shown(more, hidden, p))
         assertEquals(p, Switcher.move(tiles, p, 0, 9))
     }
+
+    @Test fun withoutTickAtTheEndOrInPlace() {
+        assertEquals(listOf(Mod.AUFGABEN, Mod.NOTIZEN, Mod.EINSTELLUNGEN, Mod.GEWOHNHEITEN), Switcher.choose(tiles, hidden, Prefs()))
+        assertEquals(tiles, Switcher.choose(tiles, hidden, Prefs(switchOffLast = false)))
+    }
+
+    @Test fun aTickJoinsTheEndOfTheTicked() {
+        val h = setOf("AUFGABEN")
+        val p = Switcher.toggle(tiles, h, Prefs(), Mod.AUFGABEN)
+        assertEquals(listOf(Mod.NOTIZEN, Mod.GEWOHNHEITEN, Mod.AUFGABEN, Mod.EINSTELLUNGEN), Switcher.shown(tiles, h, p))
+        val q = Switcher.toggle(tiles, h, Prefs(switchOffLast = false), Mod.AUFGABEN)
+        assertEquals(tiles, Switcher.shown(tiles, h, q))
+    }
+
+    @Test fun droppingStartsAnOwnOrderAndKeepsTheRest() {
+        val seen = listOf(Mod.NOTIZEN, Mod.AUFGABEN, Mod.EINSTELLUNGEN, Mod.GEWOHNHEITEN)
+        val p = Switcher.drop(tiles, hidden, Prefs(), Mod.NOTIZEN, seen)
+        assertEquals(Switcher.OWN, p.switchMode)
+        assertEquals(seen, Switcher.choose(tiles, hidden, p))
+        assertEquals(listOf("NOTIZEN", "AUFGABEN", "GEWOHNHEITEN", "EINSTELLUNGEN"), p.switchOrder)
+    }
+
+    @Test fun settlePutsItNextToTheSameNeighbour() {
+        val all = listOf(Mod.AUFGABEN, Mod.GEWOHNHEITEN, Mod.NOTIZEN, Mod.UHR)
+        assertEquals(listOf(Mod.AUFGABEN, Mod.UHR, Mod.GEWOHNHEITEN, Mod.NOTIZEN), Switcher.settle(all, Mod.UHR, listOf(Mod.AUFGABEN, Mod.UHR, Mod.NOTIZEN)))
+        assertEquals(listOf(Mod.UHR, Mod.AUFGABEN, Mod.GEWOHNHEITEN, Mod.NOTIZEN), Switcher.settle(all, Mod.UHR, listOf(Mod.UHR, Mod.AUFGABEN, Mod.NOTIZEN)))
+    }
+
+    @Test fun sameOrderFollowsTheStartPage() {
+        val p = Prefs(switchMode = Switcher.OWN, switchOrder = listOf("NOTIZEN", "AUFGABEN"), switchSame = true)
+        assertEquals(tiles, Switcher.shown(tiles, hidden, p))
+    }
 }

@@ -100,7 +100,7 @@ fun SetupWizard(onDone: () -> Unit) {
         Step(Icons.Rounded.Public, "Online-Funktionen", "Alles ist aus, bis du es einschaltest. Die empfohlenen lohnen sich.") { OnlineContent() },
         Step(Icons.Rounded.Lock, "Sperre", "Die ganze App oder nur die Notizen mit Fingerabdruck oder Passwort schützen.", quick = true) { LockSection() },
         // All tiles are on at first; here you take away what you don't need (also in the quick setup)
-        Step(Icons.Rounded.Dashboard, "Startseite", if (quick) "Alle Kacheln sind an. Nimm weg, was du nicht brauchst; die Pfeile ändern die Reihenfolge."
+        Step(Icons.Rounded.Dashboard, "Startseite", if (quick) "Alle Kacheln sind an. Nimm weg, was du nicht brauchst; mit dem Griff rechts ziehst du sie in eine andere Reihenfolge."
             else "Was auf der Startseite zu sehen ist.", quick = true) {
             if (quick) { TilesPickList(); Spacer(Modifier.height(8.dp)); TilesByUseSwitch() } else CustomizeContent(scroll = false)
         },
@@ -135,7 +135,7 @@ fun SetupWizard(onDone: () -> Unit) {
                 }
                 return@Column
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            com.multiapp.ui.DragScrollColumn(Modifier.weight(1f).padding(horizontal = 20.dp)) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(52.dp)) {
                     Icon(step.icon, null, Modifier.padding(13.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }

@@ -14,8 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Delete
@@ -159,12 +157,12 @@ fun FilesLayoutDialog(onDismiss: () -> Unit) {
         confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },
         dismissButton = { TextButton(onClick = { FilesLayout.reset() }) { Text("Standard") } },
         title = { Text("Dateien anpassen") },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) { FilesLayoutContent() } },
+        text = { com.multiapp.ui.DragScrollColumn { FilesLayoutContent() } },
     )
 }
 
 @Composable
-private fun EditRow(icon: @Composable () -> Unit, title: String, hidden: Boolean, onEye: () -> Unit, up: (() -> Unit)?, down: (() -> Unit)?, showArrows: Boolean = true,
+private fun EditRow(icon: @Composable () -> Unit, title: String, hidden: Boolean, onEye: () -> Unit, handle: @Composable () -> Unit = {},
                     pin: @Composable () -> Unit = {}) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         icon()
@@ -173,10 +171,7 @@ private fun EditRow(icon: @Composable () -> Unit, title: String, hidden: Boolean
             Icon(if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hidden) "Einblenden" else "Ausblenden")
         }
         pin()
-        if (showArrows) {
-            IconButton(enabled = up != null, onClick = { up?.invoke() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
-            IconButton(enabled = down != null, onClick = { down?.invoke() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
-        }
+        handle()
     }
 }
 
@@ -189,10 +184,9 @@ fun FilesLayoutContent() {
 
     Label("Bereiche", 0)
     val parts = FilesLayout.parts(p, vols)
-    parts.forEachIndexed { i, k ->
+    com.multiapp.ui.DragRows(parts, { a, b -> FilesLayout.movePart(vols, a, b) }) { _, k, handle ->
         EditRow({ Icon(FilesLayout.partIcon(k, vols), null, Modifier.size(26.dp), tint = muted) }, FilesLayout.partName(k, vols), k in p.filesHidden,
-            { FilesLayout.toggle(k) }, if (i > 0) ({ FilesLayout.movePart(vols, i, i - 1) }) else null,
-            if (i < parts.lastIndex) ({ FilesLayout.movePart(vols, i, i + 1) }) else null)
+            { FilesLayout.toggle(k) }, handle)
     }
     if (parts.none { it.startsWith("VOL:") })
         Text("SD-Karte und USB-Stick erscheinen hier, sobald sie eingesteckt sind.", style = MaterialTheme.typography.bodySmall, color = muted)
@@ -201,7 +195,7 @@ fun FilesLayoutContent() {
     ChoiceRow(listOf("Karten", "Kacheln", "Oben in der Leiste"), p.filesTools) { FilesLayout.set(Store.prefs.copy(filesTools = it)) }
     if (p.filesTools != 1) listOf(FilesLayout.SCAN, FilesLayout.NET).forEach { k ->
         val info = FilesLayout.info(k)!!
-        EditRow({ IconTile(info.icon, info.color, 26.dp) }, info.title, k in p.filesHidden, { FilesLayout.toggle(k) }, null, null, showArrows = false)
+        EditRow({ IconTile(info.icon, info.color, 26.dp) }, info.title, k in p.filesHidden, { FilesLayout.toggle(k) })
     }
 
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -213,11 +207,9 @@ fun FilesLayoutContent() {
     SwitchRow("Anzahl unter den Kacheln", p.filesCounts) { FilesLayout.set(Store.prefs.copy(filesCounts = it)) }
     ByUseSwitch(com.multiapp.data.ByUse.FILES, onText = "Die Kacheln, die du am meisten öffnest, stehen vorn. Deine eigene Reihenfolge gilt wieder, wenn du es ausschaltest.",
         offText = "Aus: Die Kacheln bleiben in der Reihenfolge unten.")
-    val tiles = FilesLayout.shownTiles(p)
-    tiles.forEachIndexed { i, k ->
-        val info = FilesLayout.info(k) ?: return@forEachIndexed
-        EditRow({ IconTile(info.icon, info.color, 26.dp) }, info.title, k in p.filesHidden, { FilesLayout.toggle(k) },
-            if (i > 0) ({ FilesLayout.moveTile(i, i - 1) }) else null, if (i < tiles.lastIndex) ({ FilesLayout.moveTile(i, i + 1) }) else null,
+    com.multiapp.ui.DragRows(FilesLayout.shownTiles(p), FilesLayout::moveTile) { _, k, handle ->
+        val info = FilesLayout.info(k) ?: return@DragRows
+        EditRow({ IconTile(info.icon, info.color, 26.dp) }, info.title, k in p.filesHidden, { FilesLayout.toggle(k) }, handle,
             pin = { ByUsePin(com.multiapp.data.ByUse.FILES, k, info.title) })
     }
 

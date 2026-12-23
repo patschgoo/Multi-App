@@ -599,8 +599,8 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
                             Row(Modifier.fillMaxWidth().reorderRow(taskOrder, i, open.size)
                                 .background(if (taskOrder.dragging == i) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                                 .padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(t.title, Modifier.weight(1f).padding(start = 12.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 Icon(Icons.Rounded.DragIndicator, "Verschieben", Modifier.reorderHandle(taskOrder, i).padding(8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(t.title, Modifier.weight(1f).padding(start = 4.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -1162,7 +1162,7 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.reorderRow(stepOrder, i, t.steps.size)
                             .background(if (stepOrder.dragging == i) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
                             .padding(start = 12.dp)) {
-                            if (arrangeSteps) Icon(Icons.Rounded.DragIndicator, "Verschieben", Modifier.reorderHandle(stepOrder, i).padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (arrangeSteps) Spacer(Modifier.width(8.dp))
                             else RoundCheck(s.done, size = 18.dp) { upd(t.copy(steps = t.steps.toMutableList().also { it[i] = s.copy(done = !s.done) })) }
                             if (editStep == i && !arrangeSteps) {
                                 val fr = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -1179,6 +1179,7 @@ private fun TaskDetail(t: Task, nav: Nav, onDeleted: (Task) -> Unit, onClose: ()
                                     onClick = { if (!arrangeSteps) { editStep = i; stepText = s.title } },
                                     onLongClick = { com.multiapp.data.Feel.tick(ctx); editStep = -1; arrangeSteps = true })
                                 .padding(vertical = 12.dp), textDecoration = if (s.done) TextDecoration.LineThrough else null)
+                            if (arrangeSteps) Icon(Icons.Rounded.DragIndicator, "Verschieben", Modifier.reorderHandle(stepOrder, i).padding(8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (!arrangeSteps && editStep != i) {
                                 // a step that grew: becomes a task of its own in the same list (the step goes)
                                 if (!s.done) IconButton(onClick = {

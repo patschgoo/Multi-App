@@ -130,6 +130,9 @@ data class Prefs(
     val switchOrder: List<String> = emptyList(),
     val switchOff: Set<String> = emptySet(),
     val switchSettings: Boolean = true,
+    /** Its order is always the start page's; and in „Bereiche wählen“ areas without a tick stand at the end. */
+    val switchSame: Boolean = false,
+    val switchOffLast: Boolean = true,
     /** album order: 0 zuletzt, 1 A–Z, 2 Z–A, 3 Größe, 4 Anzahl */
     val galSort: Int = 0,
     /** tab shown when Galerie opens: 0 Fotos, 1 Alben, 2 the one used last, 3 Entdecken */
@@ -295,7 +298,7 @@ data class Prefs(
         .put("galFav", JSONArray(galFav.toList())).put("galHidden", JSONArray(galHidden.toList()))
         .put("gridCols", JSONObject().also { o -> gridCols.forEach { (k, v) -> o.put(k, v) } }).put("gridSize", gridSize).put("views", views.toJson())
         .put("albumLook", albumLook).put("albumName", albumName).put("albumCount", albumCount).put("albumShortcuts", albumShortcuts)
-        .put("albumHero", albumHero).put("galPins", JSONArray(galPins)).put("galWhole", galWhole).put("areaIcons", JSONArray(areaIcons.toList())).put("switchMode", switchMode).put("switchOrder", JSONArray(switchOrder)).put("switchOff", JSONArray(switchOff.toList())).put("switchSettings", switchSettings).put("galSort", galSort)
+        .put("albumHero", albumHero).put("galPins", JSONArray(galPins)).put("galWhole", galWhole).put("areaIcons", JSONArray(areaIcons.toList())).put("switchMode", switchMode).put("switchOrder", JSONArray(switchOrder)).put("switchOff", JSONArray(switchOff.toList())).put("switchSettings", switchSettings).put("switchSame", switchSame).put("switchOffLast", switchOffLast).put("galSort", galSort)
         .put("galStart", galStart).put("galLastTab", galLastTab).put("qrDesign", qrDesign)
         .put("coverWeb", coverWeb).put("coverWebOk", coverWebOk).put("bookPics", bookPics).put("chapterPic", chapterPic)
         .put("catBackStart", catBackStart).put("catSort", catSort).put("catDesc", catDesc).put("lastTabs", lastTabs).put("clockTab", clockTab).put("calcTab", calcTab).put("calcMem", calcMem).put("showSensitive", showSensitive).put("secureShots", secureShots)
@@ -391,6 +394,8 @@ data class Prefs(
                 switchOrder = o.optJSONArray("switchOrder")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: d.switchOrder,
                 switchOff = o.optJSONArray("switchOff")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: d.switchOff,
                 switchSettings = o.optBoolean("switchSettings", d.switchSettings),
+                switchSame = o.optBoolean("switchSame", d.switchSame),
+                switchOffLast = o.optBoolean("switchOffLast", d.switchOffLast),
                 galSort = o.optInt("galSort", d.galSort),
                 galStart = o.optInt("galStart", d.galStart).coerceIn(0, 3),
                 galLastTab = o.optInt("galLastTab", d.galLastTab).coerceIn(0, 2),

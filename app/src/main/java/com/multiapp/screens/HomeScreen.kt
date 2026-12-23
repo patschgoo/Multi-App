@@ -69,8 +69,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
@@ -122,6 +120,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.LaunchedEffect
 import com.multiapp.ui.Mod
 import com.multiapp.ui.ModIcon
+import com.multiapp.ui.moved
 import com.multiapp.ui.Nav
 import com.multiapp.ui.RoundCheck
 import com.multiapp.ui.deLong
@@ -1192,7 +1191,7 @@ fun CustomizeContent(scroll: Boolean = true) {
     fun set(n: Settings) { Store.settings = n; Store.save() }
     var editTile by remember { mutableStateOf<Mod?>(null) }
     // In Settings the page itself scrolls; a second scroll inside it crashes.
-    Column(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier) {
+    val body: @Composable () -> Unit = {
         // restyle: the arrangement of the Kachel-Stil; the old switches only apply to „Wie bisher“
         val ts = TileStyle.current
         Label("Anordnung", 0)
@@ -1236,15 +1235,11 @@ fun CustomizeContent(scroll: Boolean = true) {
             HomeExtras.init(cctx)
             var townPick by remember { mutableStateOf(false) }
             if (townPick) TownDialog { townPick = false }
-            l.cardOrder.forEachIndexed { i, k ->
+            com.multiapp.ui.DragRows(l.cardOrder, { a, b -> setLook(Store.look.copy(cardOrder = Store.look.cardOrder.moved(a, b))) }) { _, k, handle ->
                 val on = when (k) { "cd" -> s.cardCountdown; "ev" -> s.cardEvents; "tk" -> s.cardTasks; "rd" -> com.multiapp.data.Reading.prefs.onToday
                     "we" -> Store.prefs.weather; "hb", "al", "bd" -> HomeExtras.partOn(k); "mm" -> com.multiapp.data.PhotoMore.load(cctx).memHeute; else -> s.cardNote }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(names[k] ?: k, Modifier.weight(1f))
-                    IconButton(enabled = i > 0, onClick = { val o = l.cardOrder.toMutableList(); o.add(i - 1, o.removeAt(i)); setLook(l.copy(cardOrder = o)) },
-                        modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
-                    IconButton(enabled = i < l.cardOrder.lastIndex, onClick = { val o = l.cardOrder.toMutableList(); o.add(i + 1, o.removeAt(i)); setLook(l.copy(cardOrder = o)) },
-                        modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
                     Switch(on, { v ->
                         if (k == "rd") com.multiapp.data.Reading.changePrefs(com.multiapp.data.Reading.prefs.copy(onToday = v))
                         else if (k == "we") { if (v && com.multiapp.data.Weather.town == null) townPick = true else setPrefs(Store.prefs.copy(weather = v)) }
@@ -1252,6 +1247,7 @@ fun CustomizeContent(scroll: Boolean = true) {
                         else if (k == "mm") com.multiapp.data.PhotoMore.set(cctx, com.multiapp.data.PhotoMore.load(cctx).copy(memHeute = v))
                         else set(when (k) { "cd" -> s.copy(cardCountdown = v); "ev" -> s.copy(cardEvents = v); "tk" -> s.copy(cardTasks = v); else -> s.copy(cardNote = v) })
                     })
+                    handle()
                 }
             }
         }
@@ -1271,7 +1267,7 @@ fun CustomizeContent(scroll: Boolean = true) {
             (if (s.folders.isNotEmpty()) " Jetzt: " + s.folders.joinToString(", ") { "„${it.name}“" } + "." else ""), s.foldersOn, def = false) { set(Store.settings.copy(foldersOn = it)) }
         val order = if (s.tilesByUse) orderedTiles(s) else manualTiles(s)
         fun move(i: Int, j: Int) = byUseMove(com.multiapp.data.ByUse.TILES, order.map { it.name }, i, j) { set(Store.settings.copy(tileOrder = it)) }
-        order.forEachIndexed { i, m ->
+        com.multiapp.ui.DragRows(order, ::move) { _, m, handle ->
             val hidden = m.name in s.hiddenTiles
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clip(rs(8)).clickable { editTile = m }) { ModIcon(m, 28.dp) }
@@ -1282,30 +1278,29 @@ fun CustomizeContent(scroll: Boolean = true) {
                     Icon(if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hidden) "Einblenden" else "Ausblenden")
                 }
                 ByUsePin(com.multiapp.data.ByUse.TILES, m.name, m.title)
-                IconButton(enabled = i > 0, onClick = { move(i, i - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
-                IconButton(enabled = i < order.lastIndex, onClick = { move(i, i + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
+                handle()
             }
         }
     }
+    if (scroll) com.multiapp.ui.DragScrollColumn(content = body) else Column { body() }
     editTile?.let { m -> TileEditDialog(m) { editTile = null } }
 }
 
-/** The tile list of the setup: all ticked at first, untick what you don't need, arrows change the order (picked 7C). */
+/** The tile list of the setup: all ticked at first, untick what you don't need, ⠿ changes the order (picked 7C). */
 @Composable
 fun TilesPickList() {
     val s = Store.settings
     fun set(n: com.multiapp.data.Settings) { Store.settings = n; Store.save() }
     val order = if (s.tilesByUse) orderedTiles(s) else manualTiles(s)
     fun move(i: Int, j: Int) = byUseMove(com.multiapp.data.ByUse.TILES, order.map { it.name }, i, j) { set(Store.settings.copy(tileOrder = it)) }
-    order.forEachIndexed { i, m ->
+    com.multiapp.ui.DragRows(order, ::move) { _, m, handle ->
         val on = m.name !in s.hiddenTiles
         Row(Modifier.fillMaxWidth().clip(rs(10)).clickable { set(s.copy(hiddenTiles = if (on) s.hiddenTiles + m.name else s.hiddenTiles - m.name)) },
             verticalAlignment = Alignment.CenterVertically) {
             ModIcon(m, 28.dp)
             Text(m.title, Modifier.weight(1f).padding(start = 10.dp), color = if (on) Color.Unspecified else MaterialTheme.colorScheme.outline)
             androidx.compose.material3.Checkbox(on, { v -> set(s.copy(hiddenTiles = if (v) s.hiddenTiles - m.name else s.hiddenTiles + m.name)) })
-            IconButton(enabled = i > 0, onClick = { move(i, i - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowUpward, "${m.title} nach oben") }
-            IconButton(enabled = i < order.lastIndex, onClick = { move(i, i + 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.ArrowDownward, "${m.title} nach unten") }
+            handle()
         }
     }
 }

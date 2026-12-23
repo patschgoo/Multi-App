@@ -312,9 +312,11 @@ object AudioLib {
     fun removeFrom(ctx: Context, name: String, path: String) = change(ctx) { u ->
         u.copy(playlists = u.playlists.map { if (it.name == name) it.copy(paths = it.paths - path) else it })
     }
-    fun movePl(ctx: Context, name: String, from: Int, to: Int) = change(ctx) { u ->
+    /** Moves [path] to the place of [target]. By path: files that are gone are not shown, but still in the playlist. */
+    fun movePl(ctx: Context, name: String, path: String, target: String) = change(ctx) { u ->
         u.copy(playlists = u.playlists.map { p ->
-            if (p.name != name || from !in p.paths.indices || to !in p.paths.indices) p
+            val from = p.paths.indexOf(path); val to = p.paths.indexOf(target)
+            if (p.name != name || from < 0 || to < 0) p
             else p.copy(paths = p.paths.toMutableList().apply { add(to, removeAt(from)) })
         })
     }

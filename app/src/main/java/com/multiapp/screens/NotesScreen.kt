@@ -1012,7 +1012,7 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onOpen
                         LaunchedEffect(focusAt, items.size) { if (focusAt == i) { runCatching { fr.requestFocus() }; focusAt = -1 } }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.reorderRow(reorder, i, items.size)
                             .background(if (reorder.dragging == i) fg.copy(alpha = .12f) else Color.Transparent).padding(start = 4.dp)) {
-                            if (arrange) Icon(Icons.Rounded.DragIndicator, "Verschieben", Modifier.reorderHandle(reorder, i).padding(12.dp), tint = fg.copy(alpha = .7f))
+                            if (arrange) Spacer(Modifier.width(16.dp))
                             else Box(Modifier.size(48.dp).clip(CircleShape).combinedClickable(
                                 onClick = { items = items.toMutableList().also { it[i] = s.copy(done = !s.done) }; save() },
                                 onLongClick = { com.multiapp.data.Feel.tick(ctx); focus.clearFocus(); arrange = true }), contentAlignment = Alignment.Center) {
@@ -1028,7 +1028,8 @@ private fun NoteEditor(n: Note, nav: Nav, onTrashed: (Long) -> Unit = {}, onOpen
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                                 keyboardActions = KeyboardActions(onNext = { items = items.toMutableList().also { it.add(i + 1, Step("")) }; focusAt = i + 1 }),
                             )
-                            if (!arrange) IconButton(onClick = { items = items.toMutableList().also { it.removeAt(i) } }) { Icon(Icons.Rounded.Close, "Entfernen", tint = fg.copy(alpha = .6f)) }
+                            if (arrange) Icon(Icons.Rounded.DragIndicator, "Verschieben", Modifier.reorderHandle(reorder, i).padding(12.dp), tint = fg.copy(alpha = .7f))
+                            else IconButton(onClick = { items = items.toMutableList().also { it.removeAt(i) } }) { Icon(Icons.Rounded.Close, "Entfernen", tint = fg.copy(alpha = .6f)) }
                         }
                     }
                 }

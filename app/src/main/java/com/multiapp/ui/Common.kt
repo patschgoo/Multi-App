@@ -53,6 +53,9 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Handyman
@@ -325,7 +328,7 @@ fun SwitcherSheet(nav: Nav) {
             if (editing) androidx.compose.material3.TextButton(onClick = { editing = false }) { Text("Fertig") }
             else IconButton(onClick = { editing = true }) { Icon(Icons.Rounded.Edit, "Bereiche wählen", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        if (editing) Text("Antippen nimmt einen Bereich heraus oder dazu. Die Reihenfolge änderst du unter Einstellungen › Startseite.",
+        if (editing) Text("Antippen nimmt einen Bereich heraus oder dazu. Halten und ziehen verschiebt ihn.",
             Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Columns share the width; all names shrink together to one size, never broken inside a word
         val names = rememberFitGroup()
@@ -340,12 +343,15 @@ fun SwitcherSheet(nav: Nav) {
         val tiles = com.multiapp.screens.orderedTiles(set)
         val listed = com.multiapp.data.Switcher.shown(tiles, set.hiddenTiles, prefs)
         // the pencil (picked 2C): every area with a tick, a tap takes it in or out
-        val cells = if (editing) com.multiapp.data.Switcher.order(tiles, if (prefs.switchMode == com.multiapp.data.Switcher.OWN) prefs.switchOrder else emptyList()).map { m ->
-            SwitchCell(m.symbol(), m.tint(), m.title, open = false, extra = false, ticked = m in listed) {
-                if (com.multiapp.data.Switcher.locked(m, prefs)) toast(ctx, "Einstellungen bleiben immer hier. Ändern: Einstellungen › Startseite › „Einstellungen immer zeigen“")
+        val drag = remember { CellDrag<Mod>() }
+        val choose = com.multiapp.data.Switcher.choose(tiles, set.hiddenTiles, prefs)
+        fun pencil(m: Mod) =
+            SwitchCell(m.symbol(), m.tint(), m.title, open = false, extra = false, ticked = m in listed, mod = m) {
+                if (drag.item != null) Unit // held and let go without moving
+                else if (com.multiapp.data.Switcher.locked(m, prefs)) toast(ctx, "Einstellungen bleiben immer hier. Ändern: Einstellungen › Startseite › „Einstellungen immer zeigen“")
                 else com.multiapp.screens.setPrefs(com.multiapp.data.Switcher.toggle(tiles, set.hiddenTiles, com.multiapp.data.Store.prefs, m))
             }
-        } else listed.map { m ->
+        val cells = if (editing) drag.view(choose).map { pencil(it) } else listed.map { m ->
             SwitchCell(m.symbol(), m.tint(), m.title, open = cur == m, extra = false) { nav.open(m) }
         } + listOf(
             SwitchCell(Icons.Rounded.Home, pr, "Startseite", open = false, extra = true) { nav.home() },
@@ -356,15 +362,27 @@ fun SwitcherSheet(nav: Nav) {
         val cols = if (arr == com.multiapp.data.SwitcherArrangement.B) 2 else 4
         val rowH = when (arr) { com.multiapp.data.SwitcherArrangement.A -> 70.dp; com.multiapp.data.SwitcherArrangement.B -> 44.dp; else -> 76.dp }
         val gap = if (arr == com.multiapp.data.SwitcherArrangement.A || arr == com.multiapp.data.SwitcherArrangement.B) 6.dp else 4.dp
-        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
+        // „Ausgewählte zuerst“: ticked areas change places among themselves, the others too
+        val dragging = if (editing) Modifier.cellDrag(drag, choose, cols, rowH, gap, { a, b -> !prefs.switchOffLast || (a in listed) == (b in listed) }) { m, seen ->
+            com.multiapp.screens.dropInSwitcher(tiles, m, seen)
+        } else Modifier
+        Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).then(dragging)) {
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             cells.chunked(cols).forEach { row ->
                 Row(Modifier.fillMaxWidth().height(rowH), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     row.forEach { c ->
                         val t = c.ticked
                         if (t == null) SwitcherCell(c, arr, st, names, Modifier.weight(1f).fillMaxHeight())
                         else Box(Modifier.weight(1f).fillMaxHeight()) {
-                            SwitcherCell(c, arr, st, names, Modifier.fillMaxSize().alpha(if (t) 1f else .5f)
-                                .semantics { stateDescription = if (t) "Ausgewählt" else "Nicht ausgewählt" })
+                            SwitcherCell(c, arr, st, names, Modifier.fillMaxSize().alpha(if (c.mod != null && c.mod == drag.item) .15f else if (t) 1f else .5f)
+                                .semantics {
+                                    stateDescription = if (t) "Ausgewählt" else "Nicht ausgewählt"
+                                    val m = c.mod; val i = choose.indexOf(m)
+                                    // TalkBack: one step without dragging
+                                    if (m != null) customActions = listOf("Nach vorne" to i - 1, "Nach hinten" to i + 1).filter { it.second in choose.indices }.map { (l, to) ->
+                                        androidx.compose.ui.semantics.CustomAccessibilityAction(l) { com.multiapp.screens.dropInSwitcher(tiles, m, choose.moved(i, to)); true }
+                                    }
+                                })
                             Icon(if (t) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, Modifier.align(Alignment.TopEnd).padding(end = 8.dp).size(20.dp)
                                 .background(MaterialTheme.colorScheme.surfaceContainerLow, CircleShape), tint = if (t) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                         }
@@ -373,13 +391,23 @@ fun SwitcherSheet(nav: Nav) {
                 }
             }
         }
+        drag.item?.let { m ->
+            val px = androidx.compose.ui.platform.LocalDensity.current
+            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(drag.corner.x.toInt(), drag.corner.y.toInt()) }
+                .size(with(px) { drag.size.width.toDp() }, with(px) { drag.size.height.toDp() })
+                .graphicsLayer { scaleX = 1.12f; scaleY = 1.12f; shadowElevation = 12f; shape = RoundedCornerShape(18.dp); clip = true }
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                SwitcherCell(pencil(m), arr, st, names, Modifier.fillMaxSize())
+            }
+        }
+        }
         Spacer(Modifier.height(12.dp))
         Spacer(Modifier.navigationBarsPadding())
     }
 }
 
 /** One entry of the "Wechseln zu" sheet: an area, or Startseite / Hilfe ([extra]). */
-private class SwitchCell(val icon: ImageVector, val color: Color, val title: String, val open: Boolean, val extra: Boolean, val ticked: Boolean? = null, val onClick: () -> Unit)
+private class SwitchCell(val icon: ImageVector, val color: Color, val title: String, val open: Boolean, val extra: Boolean, val ticked: Boolean? = null, val mod: Mod? = null, val onClick: () -> Unit)
 
 /**
  * One cell of the "Wechseln zu" sheet in the arrangement [arr]:

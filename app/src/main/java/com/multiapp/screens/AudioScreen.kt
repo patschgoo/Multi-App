@@ -1,5 +1,8 @@
 package com.multiapp.screens
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.multiapp.ui.lazyDrag
+import com.multiapp.ui.rowColor
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material.icons.rounded.GridView
@@ -352,13 +355,12 @@ private fun AudioSelTop() {
 
 /** The bar below: Abspielen, Warteschlange, Playlist, Mehr (Als Nächstes, gehört, Zum Album, order in an own playlist). */
 @Composable
-private fun AudioSelBottom(actions: TrackActions, playlist: String? = null, plTracks: List<AudioLib.Track> = emptyList()) {
+private fun AudioSelBottom(actions: TrackActions, playlist: String? = null) {
     val ctx = LocalContext.current
     val sel = AudioSel.shown.filter { it.path in AudioSel.paths }.ifEmpty { AudioSel.paths.mapNotNull { AudioLib.track(File(it)) } }
     val files = sel.map { it.file }
     val one = sel.singleOrNull()
     val books = sel.filter { AudioLib.kind(it) != AudioLib.Kind.MUSIC }
-    val plIndex = if (playlist != null && one != null) plTracks.indexOfFirst { it.path == one.path } else -1
     // Kopieren nach, Umbenennen, Details as in Galerie and Dokumente (picked 13A); the selection stays until they're done
     var copyTo by remember { mutableStateOf<List<File>?>(null) }
     var renaming by remember { mutableStateOf<File?>(null) }
@@ -379,8 +381,6 @@ private fun AudioSelBottom(actions: TrackActions, playlist: String? = null, plTr
             com.multiapp.ui.SelAction(Icons.Rounded.CheckCircle, if (done) "Als ungehört markieren" else "Als gehört markieren", key = "heard") { AudioSel.clear(); books.forEach { AudioLib.setDone(ctx, it, !done) } }
         } else null,
         if (one != null) actions.onAlbum?.let { go -> com.multiapp.ui.SelAction(Icons.Rounded.Album, "Zum Album") { AudioSel.clear(); go(one.file) } } else null,
-        if (plIndex > 0) com.multiapp.ui.SelAction(Icons.Rounded.ArrowUpward, "Nach oben") { AudioLib.movePl(ctx, playlist!!, plIndex, plIndex - 1) } else null,
-        if (plIndex >= 0 && plIndex < plTracks.lastIndex) com.multiapp.ui.SelAction(Icons.Rounded.ArrowDownward, "Nach unten") { AudioLib.movePl(ctx, playlist!!, plIndex, plIndex + 1) } else null,
         if (playlist != null && AudioLib.user.playlists.any { it.name == playlist }) com.multiapp.ui.SelAction(Icons.Rounded.RemoveCircleOutline, "Aus Playlist entfernen") {
             AudioSel.clear(); sel.forEach { AudioLib.removeFrom(ctx, playlist, it.path) }
         } else null,
@@ -918,9 +918,11 @@ private fun PlaylistPage(name: String, base: List<AudioLib.Track>, onBack: () ->
                     }
                 })
         },
-        bottomBar = { if (AudioSel.on) AudioSelBottom(actions, name, tracks) else if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
+        bottomBar = { if (AudioSel.on) AudioSelBottom(actions, name) else if (Music.current != null) Box(Modifier.navigationBarsPadding()) { MiniPlayer() } },
     ) { pad ->
-        PinchRows(com.multiapp.data.RowArea.MUSIC, Modifier.padding(pad).fillMaxSize()) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
+        val listState = rememberLazyListState()
+        val drag = com.multiapp.ui.rememberLazyDrag(listState, 1, tracks.size) { a, b -> AudioLib.movePl(ctx, name, tracks[a].path, tracks[b].path) }
+        PinchRows(com.multiapp.data.RowArea.MUSIC, Modifier.padding(pad).fillMaxSize()) { LazyColumn(Modifier.fillMaxSize().lazyDrag(drag), state = listState, contentPadding = PaddingValues(bottom = 110.dp)) {
             item {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { Music.playQueue(ctx, files, 0) }, enabled = files.isNotEmpty()) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Abspielen") }
@@ -931,8 +933,12 @@ private fun PlaylistPage(name: String, base: List<AudioLib.Track>, onBack: () ->
             }
             if (tracks.isEmpty()) item { Text(if (name == FAV) "Titel lange drücken › ${musikFav().word} oben." else "Noch keine Titel. Titel lange drücken › „Playlist“ unten.",
                 Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            itemsIndexed(tracks, key = { i, t -> "$i:${t.path}" }) { i, t ->
-                TrackRow(t, actions, onClick = { Music.playQueue(ctx, files, i) })
+            itemsIndexed(drag.view(tracks), key = { i, t -> "$i:${t.path}" }) { i, t ->
+                // ⠿ at the right end of an own playlist; while selecting, the circles stand there
+                if (own && !AudioSel.on) Row(Modifier.fillMaxWidth().background(drag.rowColor(i)), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { TrackRow(t, actions, onClick = { Music.playQueue(ctx, files, i) }) }
+                    com.multiapp.ui.LazyHandle(drag, i, Modifier.padding(end = 4.dp))
+                } else TrackRow(t, actions, onClick = { Music.playQueue(ctx, files, i) })
             }
         } }
     }
@@ -1386,10 +1392,12 @@ private fun ChoiceDialog(title: String, options: List<String>, selected: Int, on
 private fun QueueSheet(onDismiss: () -> Unit) {
     com.multiapp.ui.AppSheet(onDismissRequest = onDismiss) {
         Text("Warteschlange · ${Music.queue.size} Titel", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.titleMedium)
-        LazyColumn(Modifier.heightIn(max = 520.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-            itemsIndexed(Music.queue, key = { i, f -> "$i:${f.absolutePath}" }) { i, f ->
-                val now = i == Music.index
-                Row(Modifier.fillMaxWidth().clickable { Music.jumpTo(i) }
+        val listState = rememberLazyListState()
+        val drag = com.multiapp.ui.rememberLazyDrag(listState, 0, Music.queue.size) { a, b -> Music.move(a, b) }
+        LazyColumn(Modifier.heightIn(max = 520.dp).lazyDrag(drag), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+            itemsIndexed(drag.view(Music.queue), key = { i, f -> "$i:${f.absolutePath}" }) { i, f ->
+                val now = if (drag.at < 0) i == Music.index else f == Music.current
+                Row(Modifier.fillMaxWidth().background(drag.rowColor(i)).clickable { Music.jumpTo(i) }
                     .then(if (now) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f)) else Modifier)
                     .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     TrackArt(f, 40.dp, 8)
@@ -1397,9 +1405,8 @@ private fun QueueSheet(onDismiss: () -> Unit) {
                         Text(Music.titleOf(f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (now) FontWeight.Medium else FontWeight.Normal)
                         Text(Music.artistOf(f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
-                    IconButton(onClick = { Music.move(i, i - 1) }, enabled = i > 0) { Icon(Icons.Rounded.ArrowUpward, "Nach oben") }
-                    IconButton(onClick = { Music.move(i, i + 1) }, enabled = i < Music.queue.lastIndex) { Icon(Icons.Rounded.ArrowDownward, "Nach unten") }
                     IconButton(onClick = { Music.removeAt(i) }) { Icon(Icons.Rounded.Close, "Entfernen") }
+                    com.multiapp.ui.LazyHandle(drag, i)
                 }
             }
         }

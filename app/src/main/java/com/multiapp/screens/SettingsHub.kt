@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.multiapp.ui.dragScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoStories
@@ -345,12 +346,14 @@ fun SettingsScreen(nav: Nav) {
         }) { pad ->
             val scroll = rememberScrollState()
             val spots = remember(page.key) { SectionSpots() }
+            val drag = remember(scroll) { com.multiapp.ui.DragScroll(scroll) }
             Column(Modifier.padding(pad).fillMaxSize()) {
                 // long pages (look 13C): one row of part chips stays on top, a tap jumps to that part
                 if (page.jumps.isNotEmpty()) SectionChips(page.jumps, spots, scroll)
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
+                Column(Modifier.weight(1f).fillMaxWidth().dragScroll(drag).verticalScroll(scroll)
                     .onGloballyPositioned { spots.content = it }.padding(horizontal = 12.dp)) {
-                    androidx.compose.runtime.CompositionLocalProvider(LocalSectionSpots provides (if (page.jumps.isNotEmpty()) spots else null)) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalSectionSpots provides (if (page.jumps.isNotEmpty()) spots else null),
+                        com.multiapp.ui.LocalDragScroll provides drag) {
                         page.content()
                     }
                     page.full?.let { k ->

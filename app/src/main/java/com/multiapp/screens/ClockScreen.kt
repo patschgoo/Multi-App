@@ -2,6 +2,8 @@
 
 package com.multiapp.screens
 
+import com.multiapp.ui.lazyDrag
+import com.multiapp.ui.rowColor
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.material.icons.rounded.WbSunny
@@ -743,10 +745,11 @@ private fun WorldTab(color: Color, onAdd: () -> Unit = {}, onEvent: (com.multiap
     fun PlaceMenu(i: Int) {
         val p = Clock.places.getOrNull(i) ?: return
         DropdownMenu(menuFor == i, { menuFor = null }) {
-            if (i > 0) DropdownMenuItem({ Text("Nach oben") }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null) }, onClick = {
+            // one place per row has the ⠿; two per row move here
+            if (two && i > 0) DropdownMenuItem({ Text("Nach oben") }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null) }, onClick = {
                 menuFor = null; val x = Clock.places.removeAt(i); Clock.places.add(i - 1, x); Clock.save(ctx)
             })
-            if (i < Clock.places.size - 1) DropdownMenuItem({ Text("Nach unten") }, leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null) }, onClick = {
+            if (two && i < Clock.places.size - 1) DropdownMenuItem({ Text("Nach unten") }, leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null) }, onClick = {
                 menuFor = null; val x = Clock.places.removeAt(i); Clock.places.add(i + 1, x); Clock.save(ctx)
             })
             DropdownMenuItem({ Text("Als Heimatzeit") }, leadingIcon = { Icon(Icons.Rounded.Home, null) }, onClick = {
@@ -759,7 +762,12 @@ private fun WorldTab(color: Color, onAdd: () -> Unit = {}, onEvent: (com.multiap
         }
     }
     PinchBox(Modifier.fillMaxSize(), onStep = { d -> stepTwo(two, d)?.let { n -> setViews { copy(worldTwo = n) }; perRow(if (n) 2 else 1) } }) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // before the places: the clock, the planner and „Zuhause“
+    val drag = com.multiapp.ui.rememberLazyDrag(listState, if (home != null) 3 else 2, if (two) 0 else Clock.places.size) { a, b ->
+        val x = Clock.places.removeAt(a); Clock.places.add(b, x); Clock.save(ctx)
+    }
+    LazyColumn(Modifier.fillMaxSize().lazyDrag(drag), state = listState, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -799,9 +807,10 @@ private fun WorldTab(color: Color, onAdd: () -> Unit = {}, onEvent: (com.multiap
         if (Clock.places.isEmpty()) item {
             EmptyState(Icons.Rounded.Language, color, "Keine Orte", "Füge Städte hinzu und sieh ihre Uhrzeit – ganz ohne Internet.", action = "+ Ort", onAction = onAdd)
         }
-        if (!two) itemsIndexed(Clock.places, key = { i, p -> "$i-${p.zone}-${p.name}" }) { i, p ->
+        if (!two) itemsIndexed(drag.view(Clock.places.toList()), key = { i, p -> "$i-${p.zone}-${p.name}" }) { i, p ->
             Box {
-                PlaceRow(p, now, color, null, planning = shift != 0, onTap = { details = p }) { menuFor = i }
+                PlaceRow(p, now, color, null, planning = shift != 0, back = drag.rowColor(i, MaterialTheme.colorScheme.surfaceContainerLow),
+                    handle = if (Clock.places.size > 1) ({ com.multiapp.ui.LazyHandle(drag, i) }) else null, onTap = { details = p }) { menuFor = i }
                 PlaceMenu(i)
             }
         }
@@ -871,15 +880,16 @@ private fun PlannerEventSheet(at: Long, home: String?, onDismiss: () -> Unit, on
 }
 
 @Composable
-private fun PlaceRow(p: Place, now: Long, color: Color, icon: androidx.compose.ui.graphics.vector.ImageVector?, planning: Boolean = false, onTap: () -> Unit, onMenu: () -> Unit) {
+private fun PlaceRow(p: Place, now: Long, color: Color, icon: androidx.compose.ui.graphics.vector.ImageVector?, planning: Boolean = false,
+                     back: Color = MaterialTheme.colorScheme.surfaceContainerLow, handle: (@Composable () -> Unit)? = null, onTap: () -> Unit, onMenu: () -> Unit) {
     val z = runCatching { ZoneId.of(p.zone) }.getOrDefault(ZoneId.systemDefault())
     val t = Instant.ofEpochMilli(now).atZone(z)
     val hereDate = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
     val day = when (t.toLocalDate().compareTo(hereDate)) { 0 -> "Heute"; in 1..Int.MAX_VALUE -> "Morgen"; else -> "Gestern" }
     val night = planning && isNight(t.toLocalTime())
-    Surface(shape = rs(18), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()
+    Surface(shape = rs(18), color = back, modifier = Modifier.fillMaxWidth()
         .combinedClickable(onLongClick = onMenu, onClick = onTap)) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).alpha(if (night) 0.55f else 1f), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 16.dp, end = if (handle != null) 4.dp else 16.dp, top = 12.dp, bottom = 12.dp).alpha(if (night) 0.55f else 1f), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) { Icon(icon, null, tint = color); Spacer(Modifier.width(10.dp)) }
             Column(Modifier.weight(1f)) {
                 Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -889,6 +899,7 @@ private fun PlaceRow(p: Place, now: Long, color: Color, icon: androidx.compose.u
             if (night) Icon(Icons.Rounded.NightsStay, "Nacht", Modifier.padding(end = 8.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             if (Clock.analog) AnalogClock(t.toLocalTime(), color, Modifier.size(52.dp), small = true)
             else Text(t.toLocalTime().toString().take(5), fontSize = 32.sp, fontWeight = FontWeight.Light)
+            handle?.invoke()
         }
     }
 }

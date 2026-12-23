@@ -4,7 +4,7 @@ import com.multiapp.ui.Mod
 
 /**
  * Which areas „Wechseln zu“ (▦) lists (picked 2026-12-23): the ones the start page shows, all, or an own selection with
- * its own order. Kept in [Prefs]: switchMode, switchOrder, switchOff, switchSettings.
+ * its own order. Kept in [Prefs]: the fields that begin with switch.
  */
 object Switcher {
     const val START = 0
@@ -14,7 +14,7 @@ object Switcher {
     /** The areas to list. [tiles] is the start page's order with the hidden ones, [hidden] the names it does not show. */
     fun shown(tiles: List<Mod>, hidden: Set<String>, p: Prefs): List<Mod> = when (p.switchMode) {
         ALL -> tiles
-        OWN -> order(tiles, p.switchOrder).filter { it.name !in p.switchOff || locked(it, p) }
+        OWN -> order(tiles, p).filter { it.name !in p.switchOff || locked(it, p) }
         else -> tiles.filter { it.name !in hidden || locked(it, p) }
     }
 
@@ -29,6 +29,17 @@ object Switcher {
         return if (known.lastOrNull() == Mod.EINSTELLUNGEN) known.dropLast(1) + added + Mod.EINSTELLUNGEN else known + added
     }
 
+    /** The own order, or the start page's while „Gleiche Reihenfolge wie die Startseite“ is on. */
+    fun order(tiles: List<Mod>, p: Prefs): List<Mod> = if (p.switchSame) tiles else order(tiles, p.switchOrder)
+
+    /** What „Bereiche wählen“ shows: every area, the ones without a tick at the end while „Ausgewählte zuerst“ is on. */
+    fun choose(tiles: List<Mod>, hidden: Set<String>, p: Prefs): List<Mod> {
+        val all = if (p.switchMode == OWN) order(tiles, p) else tiles
+        if (!p.switchOffLast) return all
+        val on = shown(tiles, hidden, p)
+        return all.filter { it in on } + all.filter { it !in on }
+    }
+
     /** Changes the kind of list. The first own selection starts with what is listed at the moment. */
     fun mode(tiles: List<Mod>, hidden: Set<String>, p: Prefs, mode: Int): Prefs =
         if (mode == OWN && p.switchMode != OWN && p.switchOrder.isEmpty()) own(tiles, hidden, p) else p.copy(switchMode = mode)
@@ -36,8 +47,34 @@ object Switcher {
     /** Takes [m] into the list or out of it. From the other two kinds this starts an own selection with what is listed now. */
     fun toggle(tiles: List<Mod>, hidden: Set<String>, p: Prefs, m: Mod): Prefs {
         if (locked(m, p)) return p
-        val o = if (p.switchMode == OWN) p else own(tiles, hidden, p)
-        return o.copy(switchOff = if (m.name in o.switchOff) o.switchOff - m.name else o.switchOff + m.name)
+        val o = own(tiles, hidden, p)
+        if (m.name !in o.switchOff) return o.copy(switchOff = o.switchOff + m.name)
+        val on = o.copy(switchOff = o.switchOff - m.name)
+        if (!p.switchOffLast || p.switchSame) return on
+        // it joins the end of the ticked ones, before Einstellungen when that is the last
+        val ticked = shown(tiles, hidden, o)
+        val last = ticked.lastOrNull() ?: return on
+        val rest = order(tiles, o).filter { it != m }
+        val at = rest.indexOf(last) + if (last == Mod.EINSTELLUNGEN) 0 else 1
+        return on.copy(switchOrder = (rest.take(at) + m + rest.drop(at)).map { it.name })
+    }
+
+    /**
+     * [m] was dragged and [seen] is the list as it stands now: [all] with [m] next to the same neighbour. Areas that stand
+     * elsewhere in [seen] only because they have no tick keep their place.
+     */
+    fun settle(all: List<Mod>, m: Mod, seen: List<Mod>): List<Mod> {
+        val k = seen.indexOf(m)
+        val rest = all.filter { it != m }
+        val before = seen.getOrNull(k - 1); val after = seen.getOrNull(k + 1)
+        val at = if (before != null) rest.indexOf(before) + 1 else if (after != null) rest.indexOf(after).coerceAtLeast(0) else 0
+        return rest.take(at) + m + rest.drop(at)
+    }
+
+    /** Lets go of [m] in „Bereiche wählen“ (own order); from the other two kinds this starts an own selection. */
+    fun drop(tiles: List<Mod>, hidden: Set<String>, p: Prefs, m: Mod, seen: List<Mod>): Prefs {
+        val o = own(tiles, hidden, p)
+        return o.copy(switchOrder = settle(order(tiles, o.switchOrder), m, seen).map { it.name })
     }
 
     /** Moves the area at [from] of the own order to [to]. */
@@ -48,8 +85,10 @@ object Switcher {
         return p.copy(switchOrder = l)
     }
 
+    /** [p] with an own selection: the one there is, or what is listed now in the order it stands there. */
     private fun own(tiles: List<Mod>, hidden: Set<String>, p: Prefs): Prefs {
+        if (p.switchMode == OWN) return p
         val on = shown(tiles, hidden, p)
-        return p.copy(switchMode = OWN, switchOrder = order(tiles, p.switchOrder).map { it.name }, switchOff = tiles.filter { it !in on }.map { it.name }.toSet())
+        return p.copy(switchMode = OWN, switchOrder = tiles.map { it.name }, switchOff = tiles.filter { it !in on }.map { it.name }.toSet())
     }
 }
