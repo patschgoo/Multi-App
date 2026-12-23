@@ -211,6 +211,8 @@ data class Prefs(
     val filesTiles: List<String> = emptyList(),
     /** Dateien overview: hidden parts and tiles (same keys as above) */
     val filesHidden: Set<String> = emptySet(),
+    /** the WhatsApp tile of the Dateien overview; off until switched on */
+    val filesWa: Boolean = false,
     val filesPerRow: Int = 4,
     /** Scannen and Netzwerk: 0 two cards, 1 tiles among the categories, 2 icons in the top bar */
     val filesTools: Int = 0,
@@ -308,7 +310,7 @@ data class Prefs(
         .put("toolLast", JSONObject().also { o -> toolLast.forEach { (k, v) -> o.put(k, v) } }).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
         .put("shotApps", shotApps).put("shotIcon", shotIcon).put("shotSeen", shotSeen).put("shotRead", shotRead).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
         .put("filesParts", JSONArray(filesParts)).put("filesTiles", JSONArray(filesTiles)).put("filesHidden", JSONArray(filesHidden.toList()))
-        .put("filesPerRow", filesPerRow).put("filesTools", filesTools).put("filesRecent", filesRecent).put("filesCounts", filesCounts).put("filesCompact", filesCompact)
+        .put("filesWa", filesWa).put("filesPerRow", filesPerRow).put("filesTools", filesTools).put("filesRecent", filesRecent).put("filesCounts", filesCounts).put("filesCompact", filesCompact)
         .put("byUse", JSONArray(byUse.toList())).put("moveTargets", JSONArray(moveTargets))
         .put("toolsOrder", JSONArray(toolsOrder)).put("toolsHidden", JSONArray(toolsHidden.toList())) // p6-w5
         .put("apkDir", apkDir).put("cloudOn", cloudOn).put("cloudDirs", JSONArray(cloudDirs))
@@ -435,6 +437,7 @@ data class Prefs(
                 filesParts = strs("filesParts") ?: d.filesParts,
                 filesTiles = strs("filesTiles") ?: d.filesTiles,
                 filesHidden = strs("filesHidden")?.toSet() ?: d.filesHidden,
+                filesWa = o.optBoolean("filesWa", d.filesWa),
                 filesPerRow = o.optInt("filesPerRow", d.filesPerRow).coerceIn(3, 5),
                 filesTools = o.optInt("filesTools", d.filesTools).coerceIn(0, 2),
                 filesRecent = o.optInt("filesRecent", d.filesRecent).coerceIn(0, 20),

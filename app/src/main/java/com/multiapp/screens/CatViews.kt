@@ -160,6 +160,16 @@ private fun FileRow(
 @Composable
 private fun SubText(t: String) = Text(t, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
+/** Second line of a file: [t], followed by the chat app it comes from in green („12 MB · WhatsApp · Gesendet“). */
+@Composable
+fun OriginText(t: String, origin: String?) {
+    val green = com.multiapp.ui.Status.GUT.fg()
+    Text(androidx.compose.ui.text.buildAnnotatedString {
+        append(t)
+        if (origin != null) { if (t.isNotEmpty()) append(" · "); pushStyle(androidx.compose.ui.text.SpanStyle(color = green)); append(origin); pop() }
+    }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
 /** A card to tick a group of files at once (they can then go to the Papierkorb from the selection bar). */
 @Composable
 fun CleanCard(title: String, sub: String, button: String, onClick: () -> Unit) {
@@ -352,7 +362,7 @@ fun ShotViewSheet(onDismiss: () -> Unit) = ViewSheet(onDismiss, "Gilt nur für S
 /** Files grouped by [group] (in the order they come), with previews, as a list or as a [grid]. [footer] goes at the end (e.g. a clean-up card). */
 @Composable
 fun DayList(files: List<File>, group: (File) -> String, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit,
-            sub: (File) -> String, head: @Composable () -> Unit = {}, grid: Boolean = false, footer: (@Composable () -> Unit)? = null) {
+            sub: (File) -> String, origin: (File) -> String? = { null }, head: @Composable () -> Unit = {}, grid: Boolean = false, footer: (@Composable () -> Unit)? = null) {
     val groups = remember(files) { files.groupBy(group) }
     if (grid) {
         val area = com.multiapp.data.GridArea.FILES
@@ -373,7 +383,7 @@ fun DayList(files: List<File>, group: (File) -> String, selected: Set<File>, onC
         item(key = "head") { head() }
         groups.forEach { (g, l) ->
             item(key = "h$g") { GroupHead(g, l.size) }
-            items(l, key = { it.absolutePath }) { f -> FileRow(f, selected, onClick, onLong, sub = { SubText(sub(f)) }, short = fmtSize(f.length())) }
+            items(l, key = { it.absolutePath }) { f -> FileRow(f, selected, onClick, onLong, sub = { OriginText(sub(f), origin(f)) }, short = fmtSize(f.length())) }
         }
         if (footer != null) item(key = "clean") { footer() }
     }
@@ -409,6 +419,7 @@ fun SizeBars(files: List<File>, selected: Set<File>, onClick: (File) -> Unit, on
                         Text(f.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = row.title)
                         Text(fmtSize(f.length()), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     }
+                    com.multiapp.data.ChatFiles.origin(f.absolutePath)?.let { OriginText("", it) }
                     Box(Modifier.padding(top = row.pad(6)).fillMaxWidth().height(5.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, rs(3))) {
                         Box(Modifier.fillMaxWidth((f.length().toFloat() / max).coerceIn(.02f, 1f)).fillMaxHeight().background(Color(0xFFFFB68A), rs(3)))
                     }

@@ -33,7 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /** One group in the filter sheet: the first option means "no filter". */
-class FilterSection(val title: String, val options: List<String>, val selected: String, val onSelect: (String) -> Unit) {
+class FilterSection(val title: String, val options: List<String>, val selected: String,
+                    /** text of an option when it is more than its name, e.g. „.jar 3“ */
+                    val label: (String) -> String = { it }, val onSelect: (String) -> Unit) {
     val active: Boolean get() = selected != options.firstOrNull()
 }
 
@@ -75,7 +77,7 @@ fun FilterSheet(sections: List<FilterSection>, onDismiss: () -> Unit) {
             sections.forEach { s ->
                 Text(s.title, Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    s.options.forEach { o -> FilterChip(s.selected == o, { s.onSelect(o) }, label = { Text(o) }) }
+                    s.options.forEach { o -> FilterChip(s.selected == o, { s.onSelect(o) }, label = { Text(s.label(o)) }) }
                 }
             }
         }

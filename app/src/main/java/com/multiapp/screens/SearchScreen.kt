@@ -91,11 +91,16 @@ private data class Hit(val mod: Mod, val title: String, val sub: String, val sec
 /** The sections added with picked 5A: they show 3 hits, the rest behind „Alle zeigen“. */
 private val SHORT_SECTIONS = setOf("Im Inhalt von Dateien", "In Screenshots", "Musik", "Bibliothek", "Aufnahmen", "Hilfe")
 
+/** The chips under the search field; kept while a hit is open, so coming back finds the same list. */
+private val searchChips = FileSearchOpts()
+/** file hits shown before „Alle zeigen“, while other hits stand below them */
+private const val FILES_FIRST = 8
+
 /** One search over notes, tasks, events and files, opened from the start page. */
 @Composable
 fun SearchScreen(nav: Nav, start: String = "", onClose: () -> Unit) {
     val ctx = LocalContext.current
-    var q by remember { mutableStateOf(start) }
+    var q by remember { mutableStateOf(start.trim()) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BackHandler { onClose() }
@@ -107,7 +112,28 @@ fun SearchScreen(nav: Nav, start: String = "", onClose: () -> Unit) {
         value = s to search(ctx, nav, s, onClose)
     }
     val hits = found.second
-    val searching = q.trim().length >= 2 && found.first != q.trim()
+    val chips = searchChips
+    // opened anew: no chips, and the phone's files are read again; coming back from a hit keeps both
+    remember { if (start.isEmpty()) { chips.reset(); com.multiapp.data.PhoneFiles.forget() }; true }
+    val ending = com.multiapp.data.Endings.typed(q)
+    val filesOnly = chips.filtered
+    // files of the whole phone (picked 1B); they come in while the walk through the folders goes on. null: nothing to look for
+    val files by produceState<FileHits?>(null, q, chips.type, chips.size, chips.date) {
+        val s = q.trim()
+        value = null
+        if (s.length < 2 && !chips.filtered) return@produceState
+        delay(250)
+        value = FileHits(done = false)
+        searchFiles(ctx, s, chips, { f -> !inSafe(ctx, f) }) { value = it }
+    }
+    fun openFile(f: File) {
+        // the app's own viewers first (books, PDFs, pictures …) and archives, else another app, else the folder
+        val a = if (com.multiapp.screens.viewers.Viewers.kind(f) != null || com.multiapp.data.ArchiveOps.isArchive(f)) "open:${f.absolutePath}"
+            else if (FileOps.open(ctx, f)) return else "dir:${f.parent}"
+        // a blank search with chips on comes back too
+        onClose(); nav.fromSearch(Mod.DATEIEN, a, q.ifBlank { " " })
+    }
+    val searching = q.trim().length >= 2 && found.first != q.trim() && !filesOnly
     // what can be done at once with the typed words (picked 9A): timer, alarm, sums, units, Termin …
     val acts = remember(q, Store.rates) { SearchActs.of(q, rates = Store.rates, lists = listOf(Task.DEFAULT_LIST) + Store.taskLists) }
     fun run(a: SearchActs.Act) = runAct(ctx, nav, a, onClose)
@@ -120,12 +146,14 @@ fun SearchScreen(nav: Nav, start: String = "", onClose: () -> Unit) {
                 com.multiapp.ui.SearchBox(q, { q = it }, "Überall suchen", Modifier.weight(1f).focusRequester(focus),
                     onSearch = { keys?.hide(); acts.firstOrNull()?.let { run(it) } }, outer = PaddingValues(start = 0.dp, end = 8.dp, top = 4.dp, bottom = 4.dp))
             }
-            if (searching) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-            else if (q.trim().length >= 2 && hits.isEmpty() && acts.isEmpty()) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary,
-                "Nichts gefunden für „${q.trim()}“", "Anders schreiben oder ein kürzeres Wort versuchen.", size = com.multiapp.ui.EmptySize.SEARCH)
+            AllSearchChips(chips)
+            val none = files?.let { it.done && it.files.isEmpty() } == true && (filesOnly || !searching && hits.isEmpty() && acts.isEmpty())
+            if (searching || files?.done == false) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            else if (none) com.multiapp.ui.EmptyState(androidx.compose.material.icons.Icons.Rounded.SearchOff, MaterialTheme.colorScheme.primary,
+                if (q.isBlank()) "Nichts gefunden" else "Nichts gefunden für „${q.trim()}“", if (filesOnly) "Kein Chip und kein Wort passt zu einer Datei auf diesem Handy." else "Anders schreiben oder ein kürzeres Wort versuchen.", size = com.multiapp.ui.EmptySize.SEARCH)
             var opened by remember { mutableStateOf(setOf<String>()) }
             LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
-                if (q.isBlank()) {
+                if (q.isBlank() && !filesOnly) {
                     item(key = "examples") {
                         Text("Hier kannst du auch gleich loslegen, zum Beispiel:", Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp),
                             color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
@@ -134,9 +162,32 @@ fun SearchScreen(nav: Nav, start: String = "", onClose: () -> Unit) {
                         val a = remember(e) { SearchActs.of(e).firstOrNull() }
                         if (a != null) ActRow(a, e, hint = true) { q = e }
                     }
+                    item(key = "ending") { EndingExample { q = ".jar" } }
                 }
-                items(acts) { a -> ActRow(a, null, first = a == acts.first()) { run(a) } }
-                hits.groupBy { it.section ?: it.mod.title }.forEach { (head, all) ->
+                if (!filesOnly) items(acts) { a -> ActRow(a, null, first = a == acts.first()) { run(a) } }
+                fun fileBlock() {
+                    val fh = files ?: return
+                    if (fh.files.isEmpty() && fh.done) return
+                    val short = !filesOnly && ending == null && "files" !in opened && fh.files.size > FILES_FIRST
+                    item(key = "files") {
+                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp)) {
+                            Text(if (ending != null) "Dateien mit der Endung $ending" else "Dateien", Modifier.weight(1f), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                            Text("${fh.files.size}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    items(if (short) fh.files.take(FILES_FIRST) else fh.files, key = { "f" + it.absolutePath }) { f -> FileHitRow(f) { openFile(f) } }
+                    if (short) item(key = "filesmore") {
+                        androidx.compose.material3.TextButton(onClick = { opened = opened + "files" }, modifier = Modifier.padding(start = 62.dp)) { Text("Alle zeigen (${fh.files.size})") }
+                    }
+                    if (!fh.done || fh.capped) item(key = "filesgo") {
+                        Text(if (!fh.done) "Sucht in allen Ordnern … ${"%,d".format(Locale.GERMANY, fh.seen)}" else "Die ersten ${fh.files.size} Treffer · Suche genauer eingrenzen",
+                            Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                // files stand first for an ending or a chip, else after notes, tasks and dates and before the hits inside files
+                if (filesOnly || ending != null) fileBlock()
+                val (more, main) = (if (filesOnly) emptyList() else hits).partition { it.section != null }
+                fun blocks(l: List<Hit>) = l.groupBy { it.section ?: it.mod.title }.forEach { (head, all) ->
                     val short = head in SHORT_SECTIONS && head !in opened && all.size > 3
                     val list = if (short) all.take(3) else all
                     item(key = "h$head") {
@@ -159,10 +210,45 @@ fun SearchScreen(nav: Nav, start: String = "", onClose: () -> Unit) {
                         }
                     }
                 }
+                blocks(main)
+                if (!filesOnly && ending == null) fileBlock()
+                blocks(more)
             }
         }
     }
 }
+
+/** A file of the search: its preview or symbol, size and where it lies. */
+@Composable
+private fun FileHitRow(f: File, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    val origin = com.multiapp.data.ChatFiles.origin(f.absolutePath)
+    val where = remember(f) { if (origin != null) "" else com.multiapp.data.NameSearch.relPath((com.multiapp.data.Volumes.of(ctx, f)?.root ?: FileOps.root).absolutePath, f.parent) }
+    val size = remember(f) { com.multiapp.ui.fmtSize(f.length()) }
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Thumb(f, 36.dp)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            OriginText(if (where.isEmpty()) size else "$size · $where", origin)
+        }
+    }
+}
+
+/** „.jar“ as one of the examples of the empty search (picked 4A). */
+@Composable
+private fun EndingExample(onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconTile(Mod.DATEIEN.icon, Mod.DATEIEN.color, 36.dp)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(".jar")
+            Text("Alle Dateien mit dieser Endung", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Never shown in a search: the Tresor's own files. */
+private fun inSafe(ctx: Context, f: File) =
+    listOf(File(ctx.filesDir, "tresor"), File(ctx.cacheDir, "tresor-open")).any { f.absolutePath.startsWith(it.absolutePath) }
 
 private fun iconOf(a: SearchActs.Act): ImageVector = when (a) {
     is SearchActs.Act.Timer -> Icons.Rounded.Timer
@@ -372,18 +458,10 @@ private suspend fun search(ctx: Context, nav: Nav, q: String, close: () -> Unit)
                 }
             }
         }
-        FileOps.search(ctx, q, 25).forEach { f: File ->
-            out += Hit(Mod.DATEIEN, f.name, f.parent ?: "") {
-                // the app's own viewers first (books, PDFs, pictures …), else another app, else the folder
-                if (com.multiapp.screens.viewers.Viewers.kind(f) != null) go(Mod.DATEIEN, "open:${f.absolutePath}")
-                else if (!FileOps.open(ctx, f)) go(Mod.DATEIEN, "dir:${f.parent}")
-            }
-        }
     }
     // picked 5A: inside files, text in screenshots, music, the Bibliothek and the help; never the Tresor
     val more = mutableListOf<Hit>()
-    val hidden = listOf(java.io.File(ctx.filesDir, "tresor").absolutePath, java.io.File(ctx.cacheDir, "tresor-open").absolutePath)
-    fun allowed(f: File) = !hidden.any { f.absolutePath.startsWith(it) }
+    fun allowed(f: File) = !inSafe(ctx, f)
     fun openFile(f: File) {
         if (com.multiapp.screens.viewers.Viewers.kind(f) != null) go(Mod.DATEIEN, "open:${f.absolutePath}")
         else if (!FileOps.open(ctx, f)) go(Mod.DATEIEN, "dir:${f.parent}")
