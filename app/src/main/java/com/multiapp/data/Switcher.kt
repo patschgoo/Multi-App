@@ -49,6 +49,19 @@ object Switcher {
         return all.filter { it in on } + all.filter { it !in on }
     }
 
+    /** [p] with the standard own selection, as after a fresh install. */
+    fun standard(p: Prefs): Prefs = Prefs().let { d -> p.copy(switchMode = d.switchMode, switchOrder = d.switchOrder, switchOff = d.switchOff, switchSame = d.switchSame) }
+
+    /** Whether [p] is an own selection that differs from the standard one. */
+    fun custom(p: Prefs): Boolean = p.switchMode == OWN && p != standard(p)
+
+    /**
+     * „Selbst wählen“ of the first start: the own selection made before ([kept]), else the ticks start with what is listed now.
+     */
+    fun ownAgain(tiles: List<Mod>, hidden: Set<String>, p: Prefs, kept: Prefs?): Prefs =
+        if (kept != null) p.copy(switchMode = OWN, switchOrder = kept.switchOrder, switchOff = kept.switchOff, switchSame = kept.switchSame)
+        else own(tiles, hidden, p)
+
     /** Changes the kind of list. The first own selection starts with what is listed at the moment. */
     fun mode(tiles: List<Mod>, hidden: Set<String>, p: Prefs, mode: Int): Prefs =
         if (mode == OWN && p.switchMode != OWN && p.switchOrder.isEmpty()) own(tiles, hidden, p) else p.copy(switchMode = mode)

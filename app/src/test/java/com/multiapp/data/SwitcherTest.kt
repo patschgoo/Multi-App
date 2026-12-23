@@ -38,6 +38,28 @@ class SwitcherTest {
         assertEquals(Prefs().switchOff, fresh.switchOff)
     }
 
+    @Test fun tileSetsOfTheFirstStart() {
+        assertEquals(TileSet.STANDARD, TileSet.of(Settings().hiddenTiles))
+        assertEquals(listOf(14, 7, 7, 1), TileSet.entries.map { it.shown.size })
+        TileSet.entries.forEach { assertEquals(it, TileSet.of(it.hidden)); assertTrue(Mod.EINSTELLUNGEN in it.shown) }
+        assertEquals(null, TileSet.of(setOf("UHR")))
+    }
+
+    @Test fun answersOfTheFirstStart() {
+        val all = Switcher.STANDARD; val h = Settings().hiddenTiles
+        assertFalse(Switcher.custom(Prefs()))
+        // the same as the start page, then own ticks: they start with what is listed
+        val same = Prefs().copy(switchMode = Switcher.START)
+        val own = Switcher.ownAgain(all, h, same, null)
+        assertEquals(Switcher.OWN, own.switchMode)
+        assertEquals(Switcher.shown(all, h, same), Switcher.shown(all, h, own))
+        assertTrue(Switcher.custom(own))
+        // the suggestion takes them back, and the ones made by hand can return
+        val std = Switcher.standard(own)
+        assertEquals(Prefs(), std)
+        assertEquals(own, Switcher.ownAgain(all, h, std, own))
+    }
+
     @Test fun startsLikeTheStartPage() =
         assertEquals(listOf(Mod.AUFGABEN, Mod.NOTIZEN, Mod.EINSTELLUNGEN), Switcher.shown(tiles, hidden, start))
 
