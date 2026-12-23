@@ -56,7 +56,8 @@ class AddKind(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 fun AddFab(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, open: Boolean = false) {
     ExtendedFloatingActionButton(
         onClick = onClick,
-        icon = { Icon(if (open) Icons.Rounded.Close else Icons.Rounded.Add, if (open) "Schließen" else null, Modifier.size(24.dp)) },
+        // Material hides the text of this button from TalkBack, so the icon says it
+        icon = { Icon(if (open) Icons.Rounded.Close else Icons.Rounded.Add, if (open) "Schließen" else label, Modifier.size(24.dp)) },
         text = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge) },
         shape = rs(16),
         containerColor = MaterialTheme.colorScheme.primaryContainer,

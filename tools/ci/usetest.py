@@ -459,7 +459,7 @@ def handles():
         else:
             tap(q)
     if not find("Ort"):
-        fail("Nach dem Suchen eines Orts fehlt der Knopf „Ort“ (Tastatur noch offen?)")
+        fail("Nach dem Suchen eines Orts fehlt der Knopf „Ort“")
     w, h = screen()
     sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 3 // 10} 400")
     time.sleep(1.5)
