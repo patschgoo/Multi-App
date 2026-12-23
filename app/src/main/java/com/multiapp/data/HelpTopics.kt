@@ -28,8 +28,11 @@ object Help {
     /** Small symbols that tips show inline, written as {name} in the text. */
     val symbolWords = mapOf("add" to "Plus", "apps" to "Raster", "search" to "Lupe", "eye" to "Auge", "tune" to "Regler", "more" to "Mehr", "palette" to "Palette")
 
+    /** A {symbol} mark. Both braces are escaped: Android's regex engine (ICU) throws on a bare „}“, the one on a PC does not. */
+    val SYMBOL = Regex("\\{(\\w+)\\}")
+
     /** Text without the {symbol} marks, for searching and sharing. */
-    fun plain(t: String) = Regex("\\{(\\w+)}").replace(t) { "" }.replace("  ", " ")
+    fun plain(t: String) = SYMBOL.replace(t) { "" }.replace("  ", " ")
 
     /** Numbered steps for how-to tips ("chapter/tip"). */
     val steps: Map<String, List<String>> = mapOf(
