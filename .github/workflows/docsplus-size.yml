@@ -1,0 +1,86 @@
+name: Docs+ size check
+# Measuring only: builds the separate app Docs+ (public repo patschgoo/docs-) in several sizes and compares the results.
+on: { push: { branches: ["claude/project-thread-jd1qtu"] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Same NDK as OpenCV's own release
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;25.2.9519653" > /dev/null
+          echo "NDK=$ANDROID_HOME/ndk/25.2.9519653" >> "$GITHUB_ENV"
+          sudo apt-get install -y -q ninja-build > /dev/null
+          git clone -q https://github.com/patschgoo/docs-.git "$RUNNER_TEMP/dp0"; git -C "$RUNNER_TEMP/dp0" checkout -q 18ea824
+          mkdir -p apks logs
+          cat > "$RUNNER_TEMP/v.sh" <<'S'
+          set -e; n=$1; shift; d="$RUNNER_TEMP/v"; rm -rf "$d/app/src" ; mkdir -p "$d"; cp -r "$RUNNER_TEMP/dp0/." "$d/"
+          python3 t/variant.py "$d" "$@"
+          (cd "$d" && chmod +x gradlew && ./gradlew -q assembleRelease) > logs/$n.txt 2>&1 || { grep -E '^e: |ERROR|wrong|not|> ' logs/$n.txt | head -40; exit 1; }
+          cp "$d/app/build/outputs/apk/release/app-release.apk" apks/$n.apk; ls -l apks/$n.apk
+          S
+      - name: Small OpenCV, all functions
+        run: bash t/cv.sh cv/small.so
+      - name: Docs+ as it is, and first cuts
+        run: |
+          v() { bash "$RUNNER_TEMP/v.sh" "$@"; }
+          v 0-today
+          v 1-small-cv cv=cv/small.so
+          v 2-keep cv=cv/small.so keep
+          python3 t/natives.py apks/2-keep.apk cv/used.map
+      - name: Tiny OpenCV, only the functions Docs+ calls
+        run: bash t/cv.sh cv/tiny.so cv/used.map
+      - name: Remaining variants
+        run: |
+          v() { bash "$RUNNER_TEMP/v.sh" "$@"; }
+          T="cv=cv/tiny.so nocxx keep"
+          v 3-tiny $T
+          v 4-junk $T junk
+          v 5-locales $T junk locales
+          v 6-nolines $T junk nolines
+          v 7-direct $T junk direct
+          v 8-gms $T junk gms
+          v t-base test
+          v t-small cv=cv/small.so test
+          v t-final $T junk test
+          python3 t/natives.py apks/t-final.apk /tmp/x.map | tail -n +2 | sort > /tmp/a; python3 t/natives.py apks/4-junk.apk /tmp/y.map | tail -n +2 | sort > /tmp/b
+          echo "only in the test build:"; comm -23 /tmp/a /tmp/b
+          python3 t/sizes.py apks/*.apk
+      - name: Test pages
+        run: |
+          pip install -q opencv-python-headless pillow numpy
+          python3 t/pages.py in truth.json
+          git clone -q --depth 1 https://github.com/andrewdcampbell/OpenCV-Document-Scanner "$RUNNER_TEMP/sc"
+          for f in "$RUNNER_TEMP"/sc/sample_images/*; do b=$(basename "$f"); cp "$f" "in/real_${b%.*}.jpg"; done; ls -l in
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: built, path: "apks\ncv\nin\ntruth.json\nlogs" }
+  run:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: built }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated
+          script: python3 t/device.py use 0-today=apks/0-today.apk 4-junk=apks/4-junk.apk 7-direct=apks/7-direct.apk 5-locales=apks/5-locales.apk && python3 t/device.py measure base=apks/t-base.apk final=apks/t-final.apk base2=apks/t-base.apk small=apks/t-small.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: results, path: results }
