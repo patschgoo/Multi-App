@@ -143,15 +143,15 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
                                 p.file.copyTo(tmp, overwrite = true)
                                 try {
                                     ImageOps.stripInPlace(tmp, all = strip)
-                                    ToolFiles.save(ctx, true, "", ImageOps.outName(p.file.name, if (strip) "ohne-daten" else "ohne-ort", null), p.mime) { o -> tmp.inputStream().use { it.copyTo(o) } }
+                                    ToolFiles.save(ctx, true, "", ImageOps.outName(p.file.name, if (strip) "ohne-daten" else "ohne-ort", null), p.mime, ToolFiles.EDITED) { o -> tmp.inputStream().use { it.copyTo(o) } }
                                 } finally { tmp.delete() }
                             } else {
                                 // other formats: saved again as JPG, which drops all metadata
-                                ToolFiles.save(ctx, true, "", ImageOps.outName(p.file.name, "ohne-daten", ImageOps.Format.JPEG), "image/jpeg") { o ->
+                                ToolFiles.save(ctx, true, "", ImageOps.outName(p.file.name, "ohne-daten", ImageOps.Format.JPEG), "image/jpeg", ToolFiles.EDITED) { o ->
                                     ImageOps.process(p.file, ImageOps.Job(quality = 95), o)
                                 }
                             }
-                        } else ToolFiles.save(ctx, true, "", ImageOps.outName(p.file.name, "bearbeitet", j.format), j.format.mime) { o -> ImageOps.process(p.file, j, o) }
+                        } else ToolFiles.save(ctx, true, "", ImageOps.outName(p.file.name, "bearbeitet", j.format), j.format.mime, ToolFiles.EDITED) { o -> ImageOps.process(p.file, j, o) }
                     }
                 }.onSuccess { out += it }.onFailure { failed++ }
             }
@@ -194,7 +194,7 @@ fun ImageTools(nav: Nav, handover: String?, onHandled: () -> Unit, onBack: () ->
                 ToolAction(Icons.Rounded.PhotoLibrary, "Fotos hier zeigen", "Erlauben, dass Multi-App die Fotos liest: dann stehen die neuesten gleich hier", ImgBlue) {
                     askPhotos.launch(Gallery.permissions())
                 }
-                Text("Verkleinern, komprimieren, zuschneiden, drehen und den Standort (GPS) oder alle Metadaten vor dem Teilen entfernen. Ergebnisse landen in Bilder/Multi-App, das Original bleibt unverändert.",
+                Text("Verkleinern, komprimieren, zuschneiden, drehen und den Standort (GPS) oder alle Metadaten vor dem Teilen entfernen. Ergebnisse landen im Album „Bearbeitet“, das Original bleibt unverändert.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 busy?.let { BusyRow(it) }
                 return@Column

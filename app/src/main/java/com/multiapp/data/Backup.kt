@@ -25,7 +25,7 @@ object Backup {
     private const val EXTRA = "extra/"
     /** Own covers of series and albums, and (only with a password) the saved PDF signature (second check 7A). */
     private const val PICS = "pics/"
-    private val PIC = Regex("(libcovers|audiocovers)/[^/]+|signature\\.png")
+    private val PIC = Regex("(libcovers|audiocovers|stickers)/[^/]+|signature\\.png")
     /** The Tresor, as it is on the phone: encrypted, opened by its own password (p17 1A). */
     private const val TRESOR = "tresor/"
     /** filesDir files that go along as [EXTRA] entries; "qr-history.json" is the QR history from its preferences. */
@@ -45,7 +45,9 @@ object Backup {
         // Ausgaben (15A) and Karten (16A)
         Expenses.FILE, Cards.FILE, Podcasts.FILE, com.multiapp.data.net.BookServers.FILE,
         // places and reminders at a place (17A+B)
-        Triggers.FILE)
+        Triggers.FILE,
+        // Meine Sticker, their pictures are in [PICS]
+        com.multiapp.data.cut.Stickers.FILE)
     /** Names and face data of „Gleiche Person“: only in backups with a password (re-check 18B) */
     val PRIVATE_EXTRAS = listOf(Faces.FILE)
     const val QR_HISTORY = "qr-history.json"
@@ -81,17 +83,18 @@ object Backup {
         val o = runCatching { org.json.JSONObject(c.json) }.getOrNull() ?: return emptyList()
         fun n(k: String) = o.optJSONArray(k)?.length() ?: 0
         val photos = c.images?.listFiles()?.size ?: 0
-        val covers = c.pics?.walkTopDown()?.count { it.isFile && it.name != "signature.png" } ?: 0
+        val covers = c.pics?.walkTopDown()?.count { it.isFile && it.name != "signature.png" && it.parentFile?.name != com.multiapp.data.cut.Stickers.DIR } ?: 0
         fun extra(name: String, key: String) = c.extras[name]?.let { runCatching { org.json.JSONObject(it).optJSONArray(key)?.length() }.getOrNull() } ?: 0
         return listOf("Aufgaben" to n("tasks"), "Notizen" to n("notes"), "Termine (Offline-Kalender)" to n("localEvents"), "Gewohnheiten" to n("habits"),
             "Bilder und Anhänge" to photos, "Lese-Positionen" to extra("reading.json", "items"), "Playlists" to extra("audio.json", "playlists"),
-            "Verknüpfungen" to extra(Links.FILE, "links"), "Eigene Cover" to covers, "Dateien im Tresor" to c.tresorFiles)
+            "Verknüpfungen" to extra(Links.FILE, "links"), "Eigene Cover" to covers,
+            "Sticker" to (c.pics?.let { File(it, com.multiapp.data.cut.Stickers.DIR).listFiles()?.count { f -> f.name.endsWith(".webp") } } ?: 0), "Dateien im Tresor" to c.tresorFiles)
             .filter { it.second > 0 }.map { it.first to "${it.second}" } +
             listOfNotNull(("Einstellungen" to "ja").takeIf { c.settings != null }, ("Unterschrift für PDFs" to "ja").takeIf { File(c.pics ?: File(""), "signature.png").isFile })
     }
 
     private fun pics(ctx: Context, withPrivate: Boolean): List<Pair<String, File>> =
-        listOf("libcovers", "audiocovers").flatMap { d -> File(ctx.filesDir, d).listFiles()?.filter { it.isFile }.orEmpty().map { "$d/${it.name}" to it } } +
+        listOf("libcovers", "audiocovers", com.multiapp.data.cut.Stickers.DIR).flatMap { d -> File(ctx.filesDir, d).listFiles()?.filter { it.isFile }.orEmpty().map { "$d/${it.name}" to it } } +
             listOfNotNull(("signature.png" to File(ctx.filesDir, "signature.png")).takeIf { withPrivate && it.second.isFile })
 
     /** Writes the backup (encrypted when [pw] is given); returns how many notes and tasks it holds. */
@@ -129,7 +132,9 @@ object Backup {
         if (qr > 0) out += Part("qr_code", "QR-Verlauf", "$qr")
         if (File(ctx.filesDir, "opened.json").isFile || File(ctx.filesDir, "tool_recent.json").isFile) out += Part("history", "Zuletzt geöffnet, Werkzeuge", "")
         obj(Links.FILE)?.optJSONArray("links")?.length()?.takeIf { it > 0 }?.let { out += Part("link", "Verknüpfungen", "$it") }
-        val covers = pics(ctx, false).size
+        val covers = pics(ctx, false).count { !it.first.startsWith(com.multiapp.data.cut.Stickers.DIR) }
+        val stickers = com.multiapp.data.cut.Stickers.read(ctx).sumOf { it.stickers.size }
+        if (stickers > 0) out += Part("add_reaction", "Sticker", "$stickers")
         if (covers > 0) out += Part("image", "Eigene Cover", "$covers")
         val t = Safe.fileCount(ctx)
         if (t > 0) out += Part("lock", "Tresor (bleibt verschlüsselt)", "$t ${if (t == 1) "Datei" else "Dateien"} · ${android.text.format.Formatter.formatShortFileSize(ctx, Safe.diskSize(ctx))}")
@@ -490,6 +495,7 @@ object Backup {
         if (Expenses.FILE in names) runCatching { Expenses.reload(ctx) }
         if (Triggers.FILE in names) runCatching { Triggers.reload(ctx) }
         if (Cards.FILE in names) runCatching { Cards.reload(ctx) }
+        if (com.multiapp.data.cut.Stickers.FILE in names) runCatching { com.multiapp.data.cut.Stickers.reload(ctx) }
         if (Podcasts.FILE in names) runCatching { Podcasts.reload(ctx) }
         if (com.multiapp.data.net.BookServers.FILE in names) runCatching { com.multiapp.data.net.BookServers.reload(ctx) }
         if (Faces.FILE in names) runCatching { Faces.reload(ctx) }

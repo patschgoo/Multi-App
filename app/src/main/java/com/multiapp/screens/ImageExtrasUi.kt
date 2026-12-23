@@ -94,7 +94,7 @@ private fun outFormat(f: File) = if (mimeOf(f) == "image/png") ImageOps.Format.P
 
 private suspend fun saveBitmap(ctx: android.content.Context, src: File, tag: String, bm: Bitmap, fmt: ImageOps.Format = outFormat(src)) =
     withContext(Dispatchers.IO) {
-        ToolFiles.save(ctx, true, "", ImageOps.outName(src.name, tag, fmt), fmt.mime) { bm.compress(fmt.cf, if (fmt == ImageOps.Format.PNG) 100 else 92, it) }
+        ToolFiles.save(ctx, true, "", ImageOps.outName(src.name, tag, fmt), fmt.mime, ToolFiles.EDITED) { bm.compress(fmt.cf, if (fmt == ImageOps.Format.PNG) 100 else 92, it) }
     }
 
 @Composable
@@ -134,7 +134,7 @@ private fun ConvertPage(nav: Nav, files: List<File>, onBack: () -> Unit, onSaved
             val out = mutableListOf<ToolFiles.Saved>(); var failed = 0
             files.forEach { src ->
                 runCatching { withContext(Dispatchers.IO) {
-                    ToolFiles.save(ctx, true, "", ImageOps.outName(src.name, f.ext, f), f.mime) { o -> ImageOps.process(src, ImageOps.Job(quality = quality.toInt(), format = f), o) }
+                    ToolFiles.save(ctx, true, "", ImageOps.outName(src.name, f.ext, f), f.mime, ToolFiles.EDITED) { o -> ImageOps.process(src, ImageOps.Job(quality = quality.toInt(), format = f), o) }
                 } }.onSuccess { out += it }.onFailure { failed++ }
             }
             busy = null
