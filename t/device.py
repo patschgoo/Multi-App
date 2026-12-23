@@ -21,7 +21,7 @@ def install(apk):
     return 'Success' in r.stdout
 def crash(name):
     log = sh('logcat', '-d', '-v', 'brief'); (out/f'{name}.log').write_text('\n'.join(log.splitlines()[-3000:]))
-    bad = [l for l in log.splitlines() if re.search(r'FATAL EXCEPTION|UnsatisfiedLinkError|Fatal signal|NoSuchMethod|ClassNotFoundException.*opencv', l)]
+    bad = [l[:200] for l in sh('logcat', '-d', '-b', 'crash').splitlines() if P in l or 'opencv' in l] + [l[:200] for l in log.splitlines() if re.search(r'UnsatisfiedLinkError|No implementation found', l)]
     print(name, 'crash lines:', bad[:8] or 'none', flush=True); return bad
 mode = sys.argv[1]
 for spec in sys.argv[2:3]:
@@ -52,13 +52,15 @@ for spec in sys.argv[2:3]:
                 if m:
                     a = list(map(int, m.groups())); sh('shell', 'input', 'tap', str((a[0]+a[2])//2), str((a[1]+a[3])//2)); time.sleep(wait); print('tapped', w, flush=True); return True
             print('not found', words, re.findall(r'(?:text|content-desc)="([^"]+)"', x)[:40], flush=True); return False
-        sh('shell', 'am', 'start', '-n', f'{P}/.MainActivity'); time.sleep(12); shot('1-start')
-        tap(['Scan'], 12); shot('2-camera')
+        go = lambda act, w: (sh('shell', 'am', 'start', '-n', f'{P}/.MainActivity', '-a', act), time.sleep(w))
+        go('android.intent.action.MAIN', 8); shot('1-start')
+        go(P + '.SCAN', 10); shot('2-camera')
         w, h = map(int, re.search(r'(\d+)x(\d+)', sh('shell', 'wm', 'size')).groups())
-        done = dump(); lab = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', done)
-        for up in (0.90, 0.92, 0.88):
-            sh('shell', 'input', 'tap', str(w//2), str(int(h*up))); time.sleep(15)
-            if 'Done' in dump(): break
-        shot('3-shot'); tap(['Done'], 12); shot('4-review')
-        for ww in (['Enhance', 'Filters', 'Clean up', 'Adjust'], ['Auto'], ['B&amp;W'], ['Done', 'Save'], ['Text', 'Recognized text']): tap(ww, 8)
-        shot('5-later'); print(name, 'alive', bool(sh('shell', 'pidof', P).strip()), flush=True); crash(name + '-use')
+        for up in (0.90, 0.88, 0.92, 0.86):
+            sh('shell', 'input', 'tap', str(w//2), str(int(h*up))); time.sleep(10)
+            if '"Done"' in dump(): break
+        shot('3-shot'); tap(['Done'], 8)
+        tap(['Enhance'], 5); tap(['Color boost'], 6); tap(['Fix'], 3); shot('4-edit')
+        tap(['Save'], 6); go(P + '.LAST', 6); tap(['Text'], 12); shot('5-text')
+        go(P + '.LAST', 5); tap(['Export'], 5); shot('6-export')
+        print(name, 'alive', bool(sh('shell', 'pidof', P).strip()), flush=True); crash(name + '-use')

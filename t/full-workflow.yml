@@ -1,0 +1,131 @@
+name: Docs+ size check
+# Measuring only: builds the separate app Docs+ (public repo patschgoo/docs-) in several sizes and compares the results.
+on: { push: { branches: ["claude/project-thread-jd1qtu"] } }
+permissions: { contents: read }
+concurrency: { group: docsplus-size, cancel-in-progress: true }
+jobs:
+  cv-small:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - run: bash t/ndk.sh
+      - run: bash t/cv.sh cv/small.so
+      - uses: actions/upload-artifact@v4
+        with: { name: cv-small, path: cv }
+  used:
+    needs: cv-small
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/download-artifact@v4
+        with: { name: cv-small, path: cv }
+      - run: bash t/build.sh 2-keep cv=cv/small.so keep && python3 t/natives.py apks/2-keep.apk map/used.map
+      - uses: actions/upload-artifact@v4
+        with: { name: map, path: map }
+  cv-tiny:
+    needs: used
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/download-artifact@v4
+        with: { name: map, path: map }
+      - run: bash t/ndk.sh
+      - run: bash t/cv.sh cv/tiny.so map/used.map
+      - uses: actions/upload-artifact@v4
+        with: { name: cv-tiny, path: cv }
+  apk:
+    needs: [cv-small, cv-tiny]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: 0-today, o: "" }
+          - { n: 1-small-cv, o: "cv=cv/small.so" }
+          - { n: 2-keep, o: "cv=cv/small.so keep" }
+          - { n: 3-tiny, o: "cv=cv/tiny.so nocxx keep" }
+          - { n: 4-junk, o: "cv=cv/tiny.so nocxx keep junk" }
+          - { n: 5-locales, o: "cv=cv/tiny.so nocxx keep junk locales" }
+          - { n: 6-nolines, o: "cv=cv/tiny.so nocxx keep junk nolines" }
+          - { n: 7-direct, o: "cv=cv/tiny.so nocxx keep junk direct" }
+          - { n: 8-gms, o: "cv=cv/tiny.so nocxx keep junk gms" }
+          - { n: t-base, o: "test" }
+          - { n: t-small, o: "cv=cv/small.so test" }
+          - { n: t-final, o: "cv=cv/tiny.so nocxx keep junk test" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: cv-*, path: cv, merge-multiple: true }
+      - run: bash t/build.sh ${{ matrix.n }} ${{ matrix.o }} && python3 t/sizes.py apks/*.apk && python3 t/natives.py apks/${{ matrix.n }}.apk /tmp/x.map
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "apk-${{ matrix.n }}", path: "apks\nlogs" }
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q opencv-python-headless pillow numpy
+          python3 t/pages.py in truth.json
+          git clone -q --depth 1 https://github.com/andrewdcampbell/OpenCV-Document-Scanner "$RUNNER_TEMP/sc"
+          for f in "$RUNNER_TEMP"/sc/sample_images/*; do b=$(basename "$f"); cp "$f" "in/real_${b%.*}.jpg"; done; ls -l in
+      - uses: actions/upload-artifact@v4
+        with: { name: pages, path: "in\ntruth.json" }
+  run:
+    # every variant and half of the pictures on its own emulator, all at the same time
+    needs: [apk, pages]
+    if: always() && needs.pages.result == 'success' && needs.apk.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        what:
+          - use 0-today=0-today x
+          - use 4-junk=4-junk x
+          - use 5-locales=5-locales x
+          - use 7-direct=7-direct x
+          - measure base=t-base 0
+          - measure base=t-base 1
+          - measure base2=t-base 0
+          - measure base2=t-base 1
+          - measure small=t-small 0
+          - measure small=t-small 1
+          - measure final=t-final 0
+          - measure final=t-final 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: apk-*, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { name: pages }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated
+          script: python3 t/device.py ${{ matrix.what }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-${{ strategy.job-index }}", path: results }
