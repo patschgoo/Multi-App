@@ -152,13 +152,16 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
     if (smallOpenCv == null) implementation("org.opencv:opencv:4.10.0")
-    // QR and barcode reading (scanner, wake-up task, screenshots): zxing-cpp, native, offline (picked 4A, replaces ML Kit's
-    // barcode model)
+    // QR and barcode reading (scanner, wake-up task, screenshots): zxing-cpp first, and ML Kit's bundled reader when it finds
+    // nothing (quality 4B: far or blurry product codes). Both native and offline
     implementation("io.github.zxing-cpp:android:3.2.2")
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
     // Text recognition for scans (on the device, no internet)
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // what is in a photo (Hund, Auto, Essen …) and faces for „Gleiche Person“ in the Galerie: OpenCV dnn with small models in
-    // assets/models (MobileNetV2 ImageNet int8, YuNet), offline (picks 6B, 7A; replace ML Kit image-labeling and face-detection)
+    // assets/models (MobileNetV2 ImageNet int8, YuNet), offline (picks 6B, 7A; replace ML Kit face-detection). ML Kit's bundled
+    // image-labeling looks too: it knows scenes and food the first one has no class for (quality 3A)
+    implementation("com.google.mlkit:image-labeling:17.0.9")
     // reminders at a place (17A): Android watches the circles through Google Play services; without them its own proximity alerts
     implementation("com.google.android.gms:play-services-location:21.3.0")
     // Network: SFTP (Raspberry Pi, Linux), SMB (Windows/NAS shares), FTP, WebDAV (Nextcloud)

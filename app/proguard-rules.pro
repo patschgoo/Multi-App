@@ -32,7 +32,7 @@
 -keep class org.jaudiotagger.** { *; }
 # zxing-cpp: JNI creates its Result/Options/Position classes by name (its own consumer rule says the same)
 -keep class zxingcpp.** { *; }
-# ML Kit text recognition (scanner, screenshots, notes)
+# ML Kit: text recognition (scanner, screenshots, notes), barcodes, things in photos
 -keep class com.google.mlkit.** { *; }
 
 # Optional parts of libraries that are not in the app
