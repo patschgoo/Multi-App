@@ -7422,6 +7422,9 @@
   },
   "StickerUi.kt": {
    "Rand": "Outline"
+  },
+  "CalendarScreen.kt": {
+   "KW": "Wk"
   }
  },
  "keep": {
