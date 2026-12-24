@@ -134,6 +134,8 @@ object FilesLayout {
     }
 
     fun set(p: Prefs) { Store.prefs = p; Store.save() }
+    /** The Downloads tile: all files by day, or the normal folder. The day list always comes back as such, not as a plain file list. */
+    fun withDownloadsDays(p: Prefs, days: Boolean) = p.copy(downloadsDays = days, catAsFiles = if (days) p.catAsFiles - Cat.DOWNLOADS.name else p.catAsFiles)
     fun toggle(key: String) { val p = Store.prefs; if (key == Cat.WHATSAPP.name) set(p.copy(filesWa = !p.filesWa)) else set(p.copy(filesHidden = if (key in p.filesHidden) p.filesHidden - key else p.filesHidden + key)) }
     /** The tiles as the overview shows them: own order, or by use when that is on (Einstellungen › Bedienung). */
     fun shownTiles(p: Prefs): List<String> = com.multiapp.data.ByUse.sort(com.multiapp.data.ByUse.FILES, tiles(p)) { it }

@@ -192,6 +192,10 @@ data class Prefs(
     val toolLast: Map<String, String> = emptyMap(),
     /** Dateien › Groß as blocks by kind instead of size bars */
     val largeBlocks: Boolean = false,
+    /** Dateien › Downloads as one list of all files by day; off = the normal folder */
+    val downloadsDays: Boolean = false,
+    /** the Download folder ends with the card for installers that are already installed */
+    val downloadsCard: Boolean = false,
     /** Dateien › Papierkorb as a grid of previews instead of the list by day */
     val trashGrid: Boolean = false,
     /** Screenshots (Dateien and Galerie): one row of app chips */
@@ -309,7 +313,7 @@ data class Prefs(
         .put("scan", scan.toJson())
         .put("catAsFiles", JSONArray(catAsFiles.toList())).put("galVideoRow", galVideoRow)
         .put("alarmView", alarmView).put("alarmStrip", alarmStrip).put("viewerStyle", viewerStyle).put("toolList", toolList).put("toolSubs", toolSubs).put("setColors", setColors).put("setSimple", setSimple)
-        .put("toolLast", JSONObject().also { o -> toolLast.forEach { (k, v) -> o.put(k, v) } }).put("largeBlocks", largeBlocks).put("trashGrid", trashGrid)
+        .put("toolLast", JSONObject().also { o -> toolLast.forEach { (k, v) -> o.put(k, v) } }).put("largeBlocks", largeBlocks).put("downloadsDays", downloadsDays).put("downloadsCard", downloadsCard).put("trashGrid", trashGrid)
         .put("shotApps", shotApps).put("shotIcon", shotIcon).put("shotSeen", shotSeen).put("shotRead", shotRead).put("shotClean", shotClean).put("shotOldDays", shotOldDays)
         .put("filesParts", JSONArray(filesParts)).put("filesTiles", JSONArray(filesTiles)).put("filesHidden", JSONArray(filesHidden.toList()))
         .put("filesWa", filesWa).put("filesPerRow", filesPerRow).put("filesTools", filesTools).put("filesRecent", filesRecent).put("filesCounts", filesCounts).put("filesCompact", filesCompact)
@@ -429,6 +433,8 @@ data class Prefs(
                 setSimple = o.optBoolean("setSimple", d.setSimple),
                 toolLast = o.optJSONObject("toolLast")?.let { a -> a.keys().asSequence().associateWith { a.optString(it) } } ?: d.toolLast,
                 largeBlocks = o.optBoolean("largeBlocks", d.largeBlocks),
+                downloadsDays = o.optBoolean("downloadsDays", d.downloadsDays),
+                downloadsCard = o.optBoolean("downloadsCard", d.downloadsCard),
                 trashGrid = o.optBoolean("trashGrid", d.trashGrid),
                 shotApps = o.optBoolean("shotApps", d.shotApps),
                 shotIcon = o.optBoolean("shotIcon", d.shotIcon),
