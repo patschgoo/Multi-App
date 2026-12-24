@@ -25,18 +25,17 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.Calculate
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -44,8 +43,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.StickyNote2
-import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.FilledTonalButton
@@ -87,26 +85,41 @@ import androidx.compose.material.icons.rounded.RecordVoiceOver
 import com.multiapp.ui.Mod
 import com.multiapp.ui.Nav
 import com.multiapp.ui.rs
+import com.multiapp.ui.symbol
+import com.multiapp.ui.tint
 
-/** Symbol and colour of each help chapter (like the areas on the start page). */
+/** Symbol and colour of the help chapters that are no area of their own. */
 private val topicLook: Map<String, Pair<ImageVector, Color>> = mapOf(
     "start" to (Icons.Rounded.Home to Color(0xFF3755C3)),
-    "kalender" to (Icons.Rounded.CalendarMonth to Color(0xFF3755C3)),
-    "aufgaben" to (Icons.Rounded.TaskAlt to Color(0xFF2E7D5B)),
-    "notizen" to (Icons.Rounded.StickyNote2 to Color(0xFFB07D00)),
     "notizenansicht" to (Icons.Rounded.Dashboard to Color(0xFFB07D00)),
-    "dateien" to (Icons.Rounded.Folder to Color(0xFFD9622B)),
     "netzwerk" to (Icons.Rounded.Lan to Color(0xFF3D8BD9)),
     "scanner" to (Icons.Rounded.DocumentScanner to Color(0xFF26A69A)),
-    "archive" to (Icons.Rounded.FolderZip to Color(0xFF7B4FBB)),
-    "rechner" to (Icons.Rounded.Calculate to Color(0xFF00796B)),
-    "apps" to (Icons.Rounded.Android to Color(0xFF3F8F3A)),
     "sicherung" to (Icons.Rounded.Backup to Color(0xFF00838F)),
     "sprache" to (Icons.Rounded.RecordVoiceOver to Color(0xFF7B1FA2)),
+    "lesen" to (Icons.AutoMirrored.Rounded.MenuBook to Color(0xFFA0522D)),
+    "dokumente" to (Icons.Rounded.Description to Color(0xFF4B7F2F)),
+    "ausgaben" to (Icons.AutoMirrored.Rounded.ReceiptLong to Color(0xFF2E7D5B)),
+    "karten" to (Icons.Rounded.CreditCard to Color(0xFFC7672B)),
+    "abgleich" to (Icons.Rounded.SyncAlt to Color(0xFF3F6F8F)),
     "widgets" to (Icons.Rounded.Widgets to Color(0xFFB08A00)),
     "einstellungen" to (Icons.Rounded.Palette to Color(0xFF6A3FB5)),
 )
-private fun look(key: String) = topicLook[key] ?: (Icons.Rounded.Lightbulb to Color(0xFF5D5E67))
+
+/** The area a chapter belongs to; Gewohnheiten shares its chapter with Aufgaben, which has the say. */
+private val topicMod: Map<String, Mod> = Mod.entries.filter { it != Mod.GEWOHNHEITEN }
+    .mapNotNull { m -> Help.forModule[m.name]?.let { it to m } }.toMap()
+
+/**
+ * An area's chapter looks like its start tile, with the symbol and colour set there (picked 1A, 2B);
+ * the chapter „Aussehen und Einstellungen“ keeps its palette until the tile Einstellungen gets its own look.
+ */
+private fun look(key: String): Pair<ImageVector, Color> {
+    val std = topicLook[key]
+    val m = topicMod[key] ?: return std ?: (Icons.Rounded.Lightbulb to Color(0xFF5D5E67))
+    val own = com.multiapp.data.Store.look
+    return (if (std != null && m.name !in own.tileIcons) std.first else m.symbol()) to
+        (if (std != null && m.name !in own.tileColors) std.second else m.tint())
+}
 
 private val inlineIcons: Map<String, ImageVector> = mapOf(
     "add" to Icons.Rounded.Add, "apps" to Icons.Rounded.Apps, "search" to Icons.Rounded.Search,
