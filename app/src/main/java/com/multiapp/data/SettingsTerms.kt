@@ -46,7 +46,7 @@ object SettingsTerms {
         "files" to listOf(
             "Übersicht anpassen", "Anordnen", "Ausblenden", "Kacheln pro Reihe", "Speicher kompakt", "Zuletzt", "Versteckte Dateien", "Raster", "Dateien zeigen als", "Nur der obere Teil", "App und Zeit darunter", "Screenshots pro Reihe", "Apps zeigen als", "Künstler zeigen als", "Playlists zeigen als",
             "Sortieren", "Papierkorb", "Kopieren", "Passwörter", "Schlüssel", "Sensible Dateien", "Vorschau", "Groß", "Blöcke", "Papierkorb als Raster",
-            "Screenshots", "Aufräumen", "Tabs", "In Tab kopieren", "Leere Ordner", "WhatsApp-Medien", "Alte Downloads", "Unbenutzte Apps", "Scanner",
+            "Screenshots", "Aufräumen", "Tabs", "In Tab kopieren", "Leere Ordner", "WhatsApp-Medien", "Alte Downloads", "Unbenutzte Apps", "Downloads: alle Dateien nach Tagen", "Alte Installer im Download-Ordner", "Scanner",
             "Scannen", "Seitengröße", "Papier", "A4", "Letter", "Start-Filter", "Startmodus", "Buch", "Ausweis", "Whiteboard", "Visitenkarte", "Kontakt",
             "Speicherort", "Eigene Betrachter verwenden", "Bild im Bild", "Video", "Nur Ton weiterspielen", "Tabs in Ordnern", "Passwort- und Schlüsseldateien normal zeigen", "Groß als Blöcke nach Art",
             "Cloud-Ordner in Dateien (online)", "Screenshots nach App filtern", "App-Symbol auf jeder Vorschau", "Geöffnete App merken",

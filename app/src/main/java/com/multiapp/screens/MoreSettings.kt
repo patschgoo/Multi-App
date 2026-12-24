@@ -222,6 +222,12 @@ fun FilesPrefs() {
     PrefSwitch("Passwort- und Schlüsseldateien normal zeigen", "Aus: Dateien, die nach Passwörtern oder Schlüsseln aussehen, zeigen ein Schloss statt ihres Textes", p.showSensitive, def = com.multiapp.data.Prefs().showSensitive) {
         setPrefs(p.copy(showSensitive = it))
     }
+    PrefSwitch("Downloads: alle Dateien nach Tagen", "Auch die aus Unterordnern, in einer Liste. Aus: der normale Ordner", p.downloadsDays, def = com.multiapp.data.Prefs().downloadsDays) {
+        setPrefs(FilesLayout.withDownloadsDays(p, it))
+    }
+    if (!p.downloadsDays) PrefSwitch("Alte Installer im Download-Ordner", "Eine Karte am Ende des Ordners zum Aufräumen, wenn Apps daraus schon installiert sind", p.downloadsCard, def = com.multiapp.data.Prefs().downloadsCard) {
+        setPrefs(p.copy(downloadsCard = it))
+    }
     PrefSwitch("Groß als Blöcke nach Art", "Archive, Videos, Musik, Installer: je größer der Block, desto mehr Platz. Aus: Liste mit Größen-Balken", p.largeBlocks, def = com.multiapp.data.Prefs().largeBlocks) {
         setPrefs(p.copy(largeBlocks = it))
     }

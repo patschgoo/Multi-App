@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.CalendarViewDay
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -277,6 +278,8 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     val scope = rememberCoroutineScope()
     // [start]: opened as its own area (the Archive start tile shows Dateien › Archive); back from there leaves
     var view by remember { mutableStateOf<FView>(start?.let { FView.Cat(it) } ?: FilesMem.view.takeIf { it is FView.Dir || it is FView.Cat || it == FView.Recent }
+        // the day list of Downloads was switched off in the settings meanwhile
+        ?.let { v -> if (v == FView.Cat(Cat.DOWNLOADS) && !Store.prefs.downloadsDays) FView.Dir(ArchiveOps.downloads) else v }
         ?.takeIf { v -> v !is FView.Dir || v.dir.isDirectory } ?: FView.Home) }
     // A folder opened by a shortcut (Downloads, Meine Scans, a bookmark, a jump from another area): back from it returns to
     // where it was opened from instead of climbing the folders. Second = the view to return to, null = leave Dateien.
@@ -288,6 +291,11 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
     var scanToText by remember { mutableStateOf(false) }
     var fromRoot by remember { mutableStateOf(false) }
     fun enter(dir: File, back: FView?) { entry = dir to back; view = FView.Dir(dir) }
+    // the Downloads tile: the normal folder, or all files by day; back goes to the overview (or the start page, as for the other tiles)
+    fun openDownloads() {
+        if (Store.prefs.downloadsDays) view = FView.Cat(Cat.DOWNLOADS)
+        else enter(ArchiveOps.downloads, if (Store.prefs.catBackStart) null else FView.Home)
+    }
     var selected by remember { mutableStateOf(setOf<File>()) }
     // what the open view shows right now, for „Alle auswählen“ and „Auswahl umkehren“ (not state: read only on tap)
     val shownRef = remember { arrayOf<List<File>>(emptyList()) }
@@ -632,7 +640,9 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     DropdownMenu(catMenu, { catMenu = false }) {
                         // the sort of plain category lists sits in this menu (at most 2 icons + ⋮, picked 3A)
                         if (catV != null) com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { catMenu = false; gridSheet = true }
-                        if (catV == Cat.DOWNLOADS) com.multiapp.ui.MenuLine("Als Ordner öffnen", Icons.Rounded.FolderOpen) { catMenu = false; enter(ArchiveOps.downloads, view) }
+                        if (catV == Cat.DOWNLOADS) com.multiapp.ui.MenuLine("Als Ordner", Icons.Rounded.FolderOpen) {
+                            catMenu = false; FilesLayout.set(FilesLayout.withDownloadsDays(Store.prefs, false)); openDownloads()
+                        }
                         if (catV != null && !ownView(catV)) {
                             val p = Store.prefs
                             listOf("Name", "Datum", "Größe", "Typ").forEachIndexed { i, l ->
@@ -678,6 +688,9 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     IconButton(onClick = { sortMenu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                     DropdownMenu(sortMenu, { sortMenu = false }) {
                         com.multiapp.ui.MenuLine("Ansicht …", Icons.Rounded.GridView) { sortMenu = false; gridSheet = true }
+                        if ((view as? FView.Dir)?.dir == ArchiveOps.downloads) com.multiapp.ui.MenuLine("Alle Dateien nach Tagen", Icons.Rounded.CalendarViewDay) {
+                            sortMenu = false; entry = null; FilesLayout.set(FilesLayout.withDownloadsDays(Store.prefs, true)); openDownloads()
+                        }
                         listOf("Name", "Datum", "Größe", "Typ").forEachIndexed { i, l ->
                             DropdownMenuItem(text = { Text("Sortieren: $l") }, trailingIcon = { if (st.fileSort == i) Icon(Icons.Rounded.Check, null) },
                                 onClick = { Store.settings = st.copy(fileSort = i, fileDesc = if (st.fileSort == i) !st.fileDesc else i == 1 || i == 2); Store.save(); sortMenu = false })
@@ -881,7 +894,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
             when (val v = view) {
                 // Dateien may use another tile look than the start page (Einstellungen › Dateien, picked 2B)
                 FView.Home -> androidx.compose.runtime.CompositionLocalProvider(com.multiapp.ui.LocalTileStyle provides TileStyle.forPart(com.multiapp.data.TilePart.FILES)) {
-                    FilesHome(refresh, access, vols, onDir = { enter(it, FView.Home) }, onCat = { c -> view = FView.Cat(c) }, onNet = { view = FView.Net },
+                    FilesHome(refresh, access, vols, onDir = { enter(it, FView.Home) }, onCat = { c -> if (c == Cat.DOWNLOADS) openDownloads() else view = FView.Cat(c) }, onNet = { view = FView.Net },
                     onTrash = { view = FView.Trash }, onFile = { openFile(it) }, onAnalysis = { view = FView.Analysis },
                     onScan = { scanning = true }, onScans = { enter(com.multiapp.data.scan.Pipeline.scansDir.apply { mkdirs() }, FView.Home) },
                     onServer = { remoteConf = it }, arrange = arrange, onArrange = { arrange = true }, onRecentAll = { view = FView.Recent })
@@ -953,13 +966,24 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     val hasWa = remember(refresh, access) { com.multiapp.data.ChatFiles.hasWhatsApp() }
                     val wa = hasWa && v.dir == FileOps.root && find == null && clip == null && extractTo == null
                     val waHead: @Composable () -> Unit = { if (wa) WhatsAppRow { if (selected.isEmpty()) { fromRoot = true; view = FView.Cat(Cat.WHATSAPP) } } }
+                    // Download: installers lying right in it whose app is already installed, as a card at the end (off until switched on)
+                    val card = Store.prefs.downloadsCard && v.dir == ArchiveOps.downloads
+                    val stale by produceState(emptyList<File>(), loaded, card) {
+                        value = if (!card) emptyList() else withContext(Dispatchers.IO) {
+                            loaded.orEmpty().filter { f -> f.isFile && f.extension.lowercase() in Cat.INSTALL_EXT &&
+                                Installers.info(ctx, f)?.status.let { it == ApkInfo.Status.SAME || it == ApkInfo.Status.OLDER } }
+                        }
+                    }
+                    val foot: (@Composable () -> Unit)? = if (stale.isEmpty() || find != null || selected.isNotEmpty() || clip != null || extractTo != null) null else { {
+                        CleanCard("${stale.size} alte Installer", "schon installiert · ${fmtSize(stale.sumOf { it.length() })}", "Aufräumen") { selected = stale.toSet() }
+                    } }
                     PinchRows(com.multiapp.data.RowArea.FILES, Modifier.fillMaxSize().nestedScroll(hide.connection), on = deep != null || !st.fileGrid) {
                         val mk = v.memKey()
                         val trash = { f: File -> com.multiapp.ui.trashWithUndo(ctx, listOf(f)) { refresh++ } }
                         if (deep != null) FileList(files, selected, onClick = click, onLong = { selected = selected + it }, drag = drag, onTrash = trash,
                             pathOf = { f -> com.multiapp.data.NameSearch.relPath(v.dir.absolutePath, f.parent).ifEmpty { "Hier" } })
-                        else if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected + it }, head = waHead, state = memGrid(mk), drag = drag, onTrash = trash)
-                        else FileList(files, selected, onClick = click, onLong = { selected = selected + it }, head = waHead, state = memList(mk), drag = drag, onTrash = trash)
+                        else if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected + it }, head = waHead, state = memGrid(mk), drag = drag, onTrash = trash, foot = foot)
+                        else FileList(files, selected, onClick = click, onLong = { selected = selected + it }, head = waHead, state = memList(mk), drag = drag, onTrash = trash, foot = foot)
                     }
                 }
                 is FView.Cat -> {
@@ -1353,7 +1377,7 @@ private fun Modifier.fileActions(ctx: android.content.Context, f: File, onLong: 
 @Composable
 private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean = false, onClick: (File) -> Unit, onLong: (File) -> Unit, head: @Composable () -> Unit = {},
                      state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), drag: com.multiapp.ui.DragSel? = null,
-                     onTrash: ((File) -> Unit)? = null, pathOf: ((File) -> String)? = null) {
+                     onTrash: ((File) -> Unit)? = null, pathOf: ((File) -> String)? = null, foot: (@Composable () -> Unit)? = null) {
     val ctx = LocalContext.current
     val idx = remember(files) { files.withIndex().associate { it.value.absolutePath to it.index } }
     val row = rowLook(com.multiapp.data.RowArea.FILES)
@@ -1387,6 +1411,7 @@ private fun FileList(files: List<File>, selected: Set<File>, showPath: Boolean =
                 if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.padding(start = 8.dp))
             }
         }
+        if (foot != null) item(key = "foot") { foot() }
     }
 }
 
@@ -2049,7 +2074,7 @@ fun Thumb(f: File, size: androidx.compose.ui.unit.Dp, fill: Boolean = false, px:
 @Composable
 private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> Unit, onLong: (File) -> Unit, head: @Composable () -> Unit = {},
                      state: androidx.compose.foundation.lazy.grid.LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(), drag: com.multiapp.ui.DragSel? = null,
-                     onTrash: ((File) -> Unit)? = null) {
+                     onTrash: ((File) -> Unit)? = null, foot: (@Composable () -> Unit)? = null) {
     val idx = remember(files) { files.withIndex().associate { it.value.absolutePath to it.index } }
     PinchGrid(com.multiapp.data.GridArea.FILES) {
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
@@ -2063,6 +2088,7 @@ private fun FileGrid(files: List<File>, selected: Set<File>, onClick: (File) -> 
             val f = files[i]
             FileTile(f, f in selected, selected.isNotEmpty(), Modifier.listMove(this), { onClick(f) }, { onLong(f) }, onTrash)
         }
+        if (foot != null) item(key = "foot", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { foot() }
     }
     }
 }
