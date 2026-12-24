@@ -31,7 +31,7 @@ jobs:
           java-version: "17"
       - name: Use the runner's NDK
         run: echo "NDK_DIR=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}" >> "$GITHUB_ENV"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         id: cache
         with:
           path: opencv-sdk
@@ -76,7 +76,7 @@ jobs:
           echo "ORG_GRADLE_PROJECT_ndkVer=$v" >> "$GITHUB_ENV"
           echo "NDK_DIR=$ndk" >> "$GITHUB_ENV"
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: opencv-sdk
           path: opencv-sdk
@@ -203,7 +203,7 @@ jobs:
           echo "ORG_GRADLE_PROJECT_ndkVer=$v" >> "$GITHUB_ENV"
           echo "NDK_DIR=$ndk" >> "$GITHUB_ENV"
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: opencv-sdk
           path: opencv-sdk
@@ -298,7 +298,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: Multi-App-apk
 

@@ -93,6 +93,8 @@ It replaces a shelf of single-purpose apps: Google Calendar, Microsoft To Do, Si
   <img src="docs/readme/gallery-discover.png" width="120" alt="">
   <img src="docs/readme/tresor.png" width="120" alt="">
   <img src="docs/readme/calculator.png" width="120" alt="">
+  <img src="docs/readme/sticker-packs.png" width="120" alt="">
+  <img src="docs/readme/backup.png" width="120" alt="">
   <img src="docs/readme/settings.png" width="120" alt="">
   <img src="docs/readme/11-help.png" width="120" alt="">
 </p>
@@ -125,6 +127,7 @@ The app opens on one screen that never scrolls: the Heute card on top, then a ti
 - The + on the start page has no word next to it (every area shows "+ Notiz", "+ Termin" …): space is tight there and the + does two things, tap = new, hold = speak (with Settings › Sprache und Vorlesen › "Plus gedrückt halten"). The in-app help (Startseite › Plus-Knopf) says the same.
 - + menu: new event, task, note, checklist or photo note, scan a document or QR code, a timer or an alarm. "Menü anpassen …" (or a long-press on +, or Settings › Start page › Plus-Menü) hides, shows and sorts the entries; "Nach Nutzung sortieren" (off by default) puts the most used next to your thumb. The Files overview tiles, the unit converter, Tools and note templates can sort by use too (Settings › Bedienung, each off by default). Moving something by hand while it's on asks whether to switch it off or keep it on and pin that item where you put it.
 - Layout: 2 columns, 3 columns or a list, tile size, neutral or tinted tiles. Long-press a tile and drag it to move it; hold it still until the ring fills for its own colour and symbol.
+- **Tile folders** (Einstellungen › Startseite › "Kachel-Ordner", off at first): drag one tile onto another and both sit in a folder with its own name.
 - Heute card: detailed, compact or off, with the order of its parts and an optional greeting with your name.
 - **Areas working together:** a note, task, task list, event, file or folder can be linked with any other ("Verknüpfen …" in the note's ⋮, under the attachments of a task or event, in a list's menu and in Dateien's selection ⋮). Only a reference is kept, never a copy; both sides show "Verknüpft mit" chips that open the other side, ✕ unlinks with undo, and the global search also lists what is linked with a hit. Links follow renamed files, lists and events, and go into the backup.
 - App-icon shortcuts: hold the Multi-App icon for up to four of Aufgabe, Notiz, Termin, Timer (starts the length used last), Scannen, Wecker, QR-Code, Scan zu Text and Letzter Scan. Pick and order them in Settings › Start page › Kurzbefehle am App-Symbol (Aufgabe, Notiz, Termin and Timer at first).
@@ -159,6 +162,12 @@ Your phone's calendars and an offline calendar inside the app, together in one v
 - **From other apps:** Multi-App appears for "Add to calendar", a booking shared with "Als Termin" (flight, train, hotel) becomes a prefilled event, and .ics files can be imported.
 - **Countdown** on the Heute card for trips, holidays and events you mark.
 - **Duplicate** an event to save a copy with changes.
+- **Drag events** in Woche, 3 Tage and Tag to move them in 15-minute steps, also to another day; pull the lower edge to change the length.
+- **Time zones** per event (a flight that lands at 14:00 in New York), **templates** for new events, and a search by title or place.
+- **Birthday reminders** on the day or up to a week before, with "Gratulieren" and a "Geschenk-Aufgabe".
+- **Tagesnotiz:** a note per day with that day's photos; a past event shows the photos taken during it.
+- **Urlaub:** own periods and all-day events called "Urlaub" silence the alarms set to "Nicht im Urlaub" and pause habits.
+- **Share or export** one event or whole calendars as .ics.
 - **Subscribe by link** (Einstellungen › Kalender › Abonnierte Kalender, nothing until you add one): read-only .ics/webcal calendars in their own colour, refreshed by hand, daily or weekly, optionally only on Wi-Fi. A help card points to DAVx⁵ for calendars you want to edit (Nextcloud, CalDAV).
 
 </details>
@@ -179,6 +188,7 @@ Plan your day and keep lists, like Microsoft To Do, without an account.
 - Repeats: daily, weekly, monthly, yearly, every N days/weeks/months, chosen weekdays, with an end date or counted from completion.
 - Tasks can be imported from text or the share menu, and taken over from Google Tasks (Takeout), Todoist, TickTick and any CSV list (see Backup › From other apps). Pasting several lines into the input makes one task per line.
 - Sort each list on its own (important first, due date, A–Z, newest, oldest), share a list as text, and turn a step into its own task.
+- Lists can have a colour and an emoji, and sit together in groups that fold open and shut.
 - **@tags** typed in the title become chips above the list; **own views** show tasks by tag, due date, list, star or priority. **Priority** (Niedrig, Mittel, Hoch) shows as a coloured circle, with the sort "Nach Priorität".
 - **Reminders:** choose your own snooze buttons (default 15 Min., 1 Std., Morgen 9:00), and "Wie ein Wecker erinnern" per task or offline event rings full screen like an alarm.
 - **Habits (Gewohnheiten):** tick once a day or on chosen weekdays, with streak 🔥, best streak and 30-day rate, the last 7 days to fix, and an optional daily reminder with "Erledigt". Setting "Gewohnheit antippen öffnet": nothing new (default), a full page (streak, record, strength curve, month calendar to tick past days, half-year heatmap) or a simple page (month calendar and longest streaks).
@@ -211,6 +221,7 @@ Quick notes and checklists that save as you type and can't get lost.
 - Note reminders, and .txt/.md files or whole folders can be imported. Notes come over from Simple Notepad, Google Keep, Evernote, ColorNote, Notion and Obsidian (see Backup › From other apps).
 - Long-press selects several notes: share, select all, Papierkorb (with undo), and below folder, colour and pin.
 - Checklist tools (check or uncheck all, done to the bottom, delete done) and search and replace with a word and character count.
+- **Turn it into something else:** a note into tasks or an event, or a QR label for a box that opens the note when scanned. Save notes as .txt, .md or PDF, pick a font per note, and archive old ones.
 - **Sum line:** when lines end in prices ("REWE 7,67"), the note shows the sum below, in checklists also what is still open. Can be hidden or forced per note.
 
 </details>
@@ -242,6 +253,8 @@ A file manager for every storage on the phone, plus a document scanner and netwo
 - **Built-in viewers:** almost every file opens inside the app, see [Reader and viewers](#user-content-reader).
 - **Copy and move** in the background with progress, pause and cancel. Conflicts can be skipped, replaced, kept as both, or replaced only if newer; folders are merged. Replaced files go to the Papierkorb, and cancelling leaves everything as it was.
 - **Organize:** bookmarks (also on SD and network), folder shortcuts on the home screen, and properties with folder size and checksums.
+- **Rename several at once** (numbering like Urlaub_001, or search and replace) with a preview and Rückgängig, "Öffnen mit …" for another app, and new folders or text files with +.
+- **Cloud folders** (off until switched on): open folders from OneDrive, Dropbox, Nextcloud and others through their own apps, copy files to the phone and upload.
 - **Clean-up:** a Papierkorb (`.Papierkorb-MultiApp`) on each storage, internal, SD card or USB stick (emptied after 30 days, survives reinstalling) and a storage analysis for big and duplicate files.
 - **Aufräumen** (first chip in Speicheranalyse): empty folders, old WhatsApp media, old downloads, unused apps and big videos on one page, each with the space it frees; everything goes to the Papierkorb with Rückgängig.
 - **Aufräum-Regeln** (Speicheranalyse › Aufräum-Regeln, all off at first): screenshots older than 30 days (or 1 week, 3 months, 1 year) and installers whose app is already installed go to the Papierkorb, files right in Download are sorted into folders by type (Bilder, PDFs, Archive, Apps …), and an optional weekly "1,2 GB aufgeräumt" notification. Runs only while charging; nothing is deleted at once. The page shows what the next run would do.
@@ -293,6 +306,7 @@ Open almost any archive and look inside before you extract.
 - Tap an archive to look inside, open single files or extract only some.
 - Test archives for damage: one, the selected ones, or „Alle testen“ in the background. Each row then shows geprüft, beschädigt or Passwort.
 - Pack as ZIP, 7z (AES-256), TAR, TAR.GZ or TAR.XZ with a chosen compression (store, fast, normal, best); ZIP and 7z can be split into parts (.z01 … / .7z.001 …), and a split 7z opens from its .001 part. Packen, Entpacken … and Testen … on top also work for files from other apps.
+- Add files to a ZIP or 7z or take some out (the old version goes to the Papierkorb), convert any archive, RAR included, to ZIP or 7z, and repair damaged ZIPs.
 
 </details>
 
@@ -334,6 +348,7 @@ Alarms, world clock, timers and stopwatch in one place, all offline.
 - **Timers**: several at once, typed like a microwave or picked from quick buttons, with names, pause and +1 min, also from the notification.
 - **Timer-Vorlagen** (Uhr settings, off at first): buttons like Eier 7 Min. or Wäsche 1:30 Std. above the keypad, plus your own.
 - **Wach-Aufgabe** per alarm (Keine by default): solve a sum, scan a QR code or shake the phone to switch it off, and optionally "Bist du wach?" 3 minutes later.
+- **Nach dem Ausschalten:** an alarm can show your day (events, tasks, habits) or read it aloud.
 - **Fokus** tab: rounds of work and break (25/5 by default), optional Nicht stören, minutes counted per day.
 - **Stopwatch** with laps (fastest green, slowest red), share the laps or save them as CSV. Keeps running when the app is closed.
 - **Bedtime**: reminder, wake-up time with sleep length, optional Do Not Disturb until the alarm, and sleep sounds (noise, waves, rain) made on the phone.
@@ -350,6 +365,7 @@ Keep a copy of the apps on your phone.
 
 - Lists user or system apps, with search and sorting.
 - Exports one or several apps as base APK or .apks bundles, and shares them.
+- Shown as a list, icons or tiles, with your own target folder if you like.
 - Opens app info or uninstalls.
 
 </details>
@@ -358,6 +374,8 @@ Keep a copy of the apps on your phone.
 <summary><b>🛠️&nbsp; Werkzeuge</b></summary>
 <a name="tools"></a>
 <br>
+
+<p align="center"><img src="docs/readme/cutout.png" width="190" alt="Freistellen with the eraser"> <img src="docs/readme/sticker.png" width="190" alt="A round sticker with a white edge"> <img src="docs/readme/sticker-packs.png" width="190" alt="Own sticker packs"></p>
 
 Everyday tools for PDFs and pictures, all on the phone.
 
@@ -445,6 +463,8 @@ All photos and videos on the phone, offline, like Google Gallery.
 <a name="backup"></a>
 <br>
 
+<p align="center"><img src="docs/readme/backup.png" width="200" alt="Backup page with what comes along"></p>
+
 Your tasks, notes, events and settings in one file, by hand or automatically.
 
 - **One file:** tasks, notes with photos and earlier versions, offline events, templates and settings in one ZIP, optionally password-protected (AES-256, no size limit). Attachments of events and tasks are included while "Anhänge mitsichern" is on. The list there counts notes, tasks and events; "Handy-Kalender mitsichern" (off at first) also puts a copy of your Google and other phone calendar events into the file, and restoring asks which calendar they go into. Also the library, reading positions, playlists, document tags, recently opened, QR history and the Tresor (encrypted); "Was mitkommt" lists them. The lock is not included. Restore from any file, including from Google Drive. Tasks, notes and events are replaced; library, positions, playlists and QR history are merged (what is on the phone stays, missing entries are added). Attachments of phone-calendar events find their event again after a move.
@@ -498,13 +518,13 @@ Make it yours, from the colours to the app icon.
 <a name="settings"></a>
 <br>
 
-<p align="center"><img src="docs/readme/settings.png" width="200" alt=""> <img src="docs/readme/11-help.png" width="200" alt=""> <img src="docs/readme/12-help-search.png" width="200" alt=""></p>
+<p align="center"><img src="docs/readme/settings.png" width="200" alt=""> <img src="docs/readme/11-help.png" width="200" alt=""> <img src="docs/readme/12-help-search.png" width="200" alt=""> <img src="docs/readme/13-setup.png" width="200" alt=""></p>
 
 Find any setting in seconds, and get help right where you are.
 
-- **Settings** are grouped into 18 pages (Sprache der App, Aussehen und Designs, Startseite, Kalender und Feiertage, Uhr, Aufgaben und Notizen, Dateien, Galerie, Bibliothek, Rechner, Werkzeuge, Bedienung, Sprache und Vorlesen, Widgets und Schnelleinstellungen, Sperre und Berechtigungen, Sicherung, Online-Funktionen, Hilfe und Über). Each row shows the current state. A search at the top finds any setting, and four quick switches (Dunkel, Sperre, Updates, Sichern) sit above the groups.
+- **Settings** are grouped into 19 pages (Sprache der App, Aussehen und Designs, Startseite, Kalender und Feiertage, Uhr, Aufgaben und Notizen, Dateien, Galerie, Bibliothek, Rechner, Werkzeuge, Bedienung, Sprache und Vorlesen, Widgets und Schnelleinstellungen, Sperre und Berechtigungen, Sicherung, Abgleich, Online-Funktionen, Hilfe und Über). Each row shows the current state. On top, "Einfach" keeps only the most important ones, "Alles" shows every setting, and "Geändert" lists what differs from a fresh install, with the standard value and ↶ to set just that one back. A search at the top finds any setting, and four quick switches (Dunkel, Sperre, Updates, Sichern) sit above the groups.
 - **How many in a row:** library, music, notes, files, documents, scans and Tresor each have their own number (two fingers in the grid or ⋮ › „Ansicht …“). Einstellungen › Aussehen › „Größe aller Raster“ sets Groß, Normal or Klein for all of them at once; an own number wins.
-- **More sizes to choose** (two fingers or ⋮ › „Ansicht …“, everything stays as before until you change it): screenshots 2 to 6 in a row, cut to the upper part, with app and time below; rows in every list as Kompakt, Normal or Groß (one setting for all in Einstellungen › Aussehen › „Zeilenhöhe in Listen“, each area can have its own); Apps sichern as a list, icons or tiles; artists as round pictures and playlists as covers; sideways rows Klein, Mittel or Groß with the newest one big on top; Gewohnheiten and Weltuhr two in a row, places light by day and dark at night. Neu and Downloads follow the choice between Liste and Raster.
+- **More sizes to choose** (two fingers or ⋮ › „Ansicht …“, everything stays as before until you change it): screenshots 2 to 6 in a row, cut to the upper part, with app and time below; rows in every list as Kompakt, Normal or Groß (one setting for all in Einstellungen › Aussehen › „Zeilenhöhe in Listen“, each area can have its own); Apps sichern as a list, icons or tiles; artists as round pictures and playlists as covers; sideways rows Klein, Mittel or Groß with the newest one big on top; Gewohnheiten and Weltuhr two in a row, places light by day and dark at night. Neu and the Downloads list by day follow the choice between Liste and Raster.
 - **Listen-Stil and motion:** Einstellungen › Aussehen › Listen-Stil chooses "Flach" (default: full-width rows with thin dividers, selection tinted edge to edge) or "Karten" (tasks, appointments, alarms and habits as cards; file rows stay flat with a rounded selection). Section headers share one style and are marked as headings for TalkBack. Detail pages slide in from the right, list rows fade and move, a ticked task strikes through before it moves to Erledigt, the full player rises from the mini player and viewer bars fade; all of it follows Einstellungen › Bedienung › Animationen and the phone's "Animationen entfernen" (which also skips confetti). Status colours (Gut, Achtung, Fehler, Info) have light and dark values, folders use one yellow everywhere. Notifications use their own monochrome icons tinted with the area's tile colour, or the accent colour (Einstellungen › Aussehen › Farbe der Benachrichtigungen). TalkBack reads a task as one line with actions Erledigt, Wichtig, Verschieben and Löschen; start tiles offer "Nach vorne" and "Nach hinten". With see-through or wallpaper backgrounds, cards adjust automatically when text contrast would drop below 4.5:1.
 - **Kachel-Stil:** Einstellungen › Aussehen und Designs starts with ten tile presets (Ruhig, Bunt, Kompakt, Klassisch, Dunkel, Luftig, Akzent, Live, Leicht, Raster) that set the look and arrangement of the start page, Werkzeuge, Dateien, Einstellungen, "Wechseln zu" and Galerie albums together. Tapping a preset that arranges the pages differently asks "Nur Aussehen" or "Aussehen und Anordnung". "Anpassen …" (a solid page with a small start page on top) changes single switches (shape, colour, symbol, spacing, info position, one or two live lines on the start tiles, and each page's arrangement); the first change saves a new own style under "Meine Stile" (up to 6, rename or delete by holding), so the ten presets never change. With "Alle Bereiche gleich" switched off, each area (start page, Werkzeuge, Dateien, Einstellungen, "Wechseln zu", Galerie albums) gets its own style, chosen in the "Bereiche" list or right on the page under ⋮ › "Stil …" (Dateien: ⋮ › "Ansicht …", also with its arrangement). The start page puts the + in the header by default, or beside a search field, or as a 15th tile, so it never covers a tile.
 - **Language:** the whole app speaks German or English, including the help, dates while typing ("dentist tomorrow 9am"), voice input, read-aloud and the widgets. Einstellungen › Sprache der App: like the phone (default: German on a German phone, otherwise English), German or English. This README uses the German names.
@@ -587,6 +607,7 @@ Everything works without internet. There is no account, no tracking and no ads. 
 | Podcasts | the feeds you subscribe to; search by name asks itunes.apple.com (search words only) |
 | Book server | your own server |
 | Subscribed calendars (.ics links you add) | only the links you add, daily, weekly or by hand |
+| Cloud folders in Files | the cloud's own app on your phone; Multi-App itself does not connect |
 | Backup jobs and network connections | only the targets you set up |
 
 Crash reports stay on the phone too: after a crash or a hang the app shows "Multi-App wurde unerwartet beendet · Bericht" once, and Einstellungen › Hilfe und Über › Fehlerberichte lists them (error, version, area and the last 20 steps, never your content) to read, copy or share yourself. Copied passwords and Wi-Fi keys are marked as secret, so Android shows dots in its clipboard preview and keyboards don't keep them. Downloads and uploads that break off (cloud folders, PC access, Wi-Fi transfer) are never kept under their real name.
@@ -632,7 +653,7 @@ Before a release is published, the workflow installs the APK on an Android emula
 every tile, and it checks that all native libraries fit 16 KB memory pages. Dependabot
 suggests library updates once a week.
 
-Built with Kotlin 2.0 and Jetpack Compose (Material 3), compile and target SDK 36, minimum SDK 29.
+Built with Kotlin 2.5 and Jetpack Compose (Material 3), compile SDK 37, target SDK 36, minimum SDK 29.
 Libraries: 7-Zip-JBinding, zip4j, Commons Compress, XZ, PdfBox-Android, OpenCV, CameraX, Media3
 (ExoPlayer, Transformer), ML Kit text recognition, barcodes and image labels (bundled, offline, without its usage statistics),
 zxing-cpp (QR and barcode reading), OpenCV dnn with MobileNetV2 and YuNet from opencv_zoo (things and faces in photos), ZXing, commonmark, AndroidSVG, jaudiotagger, JSch, smbj, Commons Net,
