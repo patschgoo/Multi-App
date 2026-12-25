@@ -12,6 +12,8 @@ usetest.py NEW.apk OUTDIR [--old OLD.apk] [--ref REFDIR]
 7. the same pictures in English (en-….png): the start page must show English names
 8. on a screen as wide as a usual phone (360 dp), in both languages: opens the areas, every settings page and some windows and measures
    each letter of each text there (words/Words.java): a word split over two lines or a cut-off label fails (picked 2026-12-23, 8B)
+9. presses every + button, in Multi-App and in the areas' own windows, and looks whether its menu or page shows (picked 2026-12-25, 3A)
+10. opens what widgets, reminders and shortcuts open, with the app closed and with it running (picked 2026-12-25, 3B)
 
 The emulator speaks English, so steps 1 to 3 run in the language „Wie das Handy“ picks there; the version before may be German only.
 
@@ -850,6 +852,168 @@ def crashes():
         fail("„App reagiert nicht“ im Protokoll")
 
 
+def token():
+    """The secret that marks Multi-App's own intents (data/OwnIntents.kt); without it a task for an area is ignored."""
+    m = re.search(r'name="token">(\w+)<', sh(f"cat /data/data/{PKG}/shared_prefs/intents.xml"))
+    if not m:
+        fail("Das Kennzeichen der eigenen Intents fehlt")
+    return m[1]
+
+
+def ask(area, action=None, own=True):
+    """Opens an area as a widget does ([own]: in its own window), with a task for it."""
+    task = f" --es action '{action}' --es multiapp.token {token()}" if action else ""
+    if own:
+        sh(f"am start -W -n {PKG}/.AreaActivity -a com.multiapp.AREA -d multiapp://area/{area} -f 0x10080000 --es open {area}{task}")
+    else:
+        sh(f"am start -W -n {PKG}/.MainActivity -f 0x34000000 --es open {area}{task}")
+    time.sleep(2)
+
+
+def plus(word):
+    """Presses the + button: its symbol is called like its word, and it is the lowest one of that name."""
+    end = time.time() + 15
+    while time.time() < end:
+        c = [(y, x) for t, d, x, y, ok in nodes() if ok and d == word]
+        if c:
+            sh(f"input tap {max(c)[1]} {max(c)[0]}")
+            time.sleep(1.5)
+            return
+        time.sleep(1)
+    fail(f"Der Plus-Knopf „{word}“ fehlt")
+
+
+def expect_page(texts, where, wait=12, stop=True):
+    """[stop] False only notes in the log what is missing, so one run names every broken place; the caller fails at the end."""
+    texts = [texts] if isinstance(texts, str) else texts
+    end = time.time() + wait
+    while time.time() < end:
+        shown = [s for t, d, x, y, ok in nodes() if ok for s in (t, d) if s]
+        if all(any(w.lower() in s.lower() for s in shown) for w in texts):
+            return True
+        time.sleep(1)
+    text = f"{where}: {texts} ist nicht zu sehen"
+    if stop:
+        fail(text)
+    print(f"::error::{text}")
+    print("Auf dem Bildschirm: " + " | ".join(shown[:60]), flush=True)
+    return False
+
+
+def plus_buttons():
+    """Every + button (picked 2026-12-25, 3A): from 21 to 25 December the menus behind them opened invisibly."""
+    def leave():
+        sh(f"am force-stop {PKG}")
+
+    for own in (False, True):
+        where = "im eigenen Fenster" if own else "in Multi-App"
+        # the areas whose + opens a menu
+        ask("NOTIZEN", own=own)
+        plus("Notiz")
+        expect_page(["Checkliste", "Zeichnung"], f"+ Notiz {where}")
+        shot("plus-notiz" + ("-fenster" if own else ""))
+        tap("Notiz")
+        expect_page("Titel", f"+ Notiz › Notiz {where}")
+        leave()
+        for area, action, word, shows_, then in (
+                ("NOTIZEN", None, "Notiz", "Aus Vorlage", ("Checkliste", "Eintrag hinzufügen")),
+                ("DATEIEN", "dir:/storage/emulated/0", "Neu", "Neue Datei", ("Neuer Ordner", "Abbrechen")),
+                ("WERKZEUGE", "ausgaben", "Ausgabe", "Foto vom Beleg", ("Selbst eintragen", "Betrag")),
+                ("WERKZEUGE", "karten:", "Karte", "Karte scannen", ("Nummer eintippen", "Name"))):
+            ask(area, action, own)
+            plus(word)
+            expect_page(shows_, f"+ {word} {where}")
+            tap(then[0])
+            expect_page(then[1], f"+ {word} › {then[0]} {where}")
+            leave()
+        # the ones that open their page at once
+        for area, action, word, then in (("AUFGABEN", None, "Aufgabe", "Hinzufügen"), ("KALENDER", None, "Termin", "Speichern"),
+                                         ("UHR", "tab:0", "Wecker", "Abbrechen"), ("UHR", "tab:1", "Ort", "Stadt oder Zeitzone"),
+                                         ("GEWOHNHEITEN", None, "Gewohnheit", "Speichern")):
+            ask(area, action, own)
+            plus(word)
+            expect_page(then, f"+ {word} {where}")
+            leave()
+    start()
+    plus("Hinzufügen")
+    expect_page(["Checkliste", "Menü anpassen"], "+ auf der Startseite")
+    tap("Notiz")
+    expect_page("Titel", "+ auf der Startseite › Notiz")
+    leave()
+    # the Tresor needs a password first
+    ask("TRESOR")
+    for field in ("Passwort (mind. 4 Zeichen)", "Passwort wiederholen"):
+        tap(field)
+        sh("input text test1234")
+        time.sleep(1)
+        if "mInputShown=true" in sh("dumpsys input_method"):
+            back()
+    tap("Tresor anlegen", scroll=True)
+    plus("Hinzufügen")
+    expect_page(["Zugangsdaten", "Foto aufnehmen"], "+ Hinzufügen im Tresor")
+    leave()
+    crashes()
+    step("Plus-Knöpfe: alle gedrückt, jedes Menü ist zu sehen")
+
+
+def targets():
+    """What widgets, reminders and shortcuts open (picked 2026-12-25, 3B): each once with the app closed and once with it running."""
+    from PIL import Image
+    note = next(n["id"] for n in data()["notes"] if NOTE in json.dumps(n, ensure_ascii=False))
+    task = next(t["id"] for t in data()["tasks"] if t["title"] == TASK)
+    # an event of the app's own calendar, one of a phone calendar and a book that was opened before
+    day = int(time.time() // 86_400 + 20) * 86_400_000 + 36_000_000
+    sh(f"am start -W -a android.intent.action.INSERT -t vnd.android.cursor.dir/event --es title Friseurtermin --el beginTime {day} --el endTime {day + 3_600_000} -n {PKG}/.AddToCalendar")
+    time.sleep(3)
+    tap("Speichern", scroll=True)
+    time.sleep(2)
+    home()
+    local = next((e["id"] for e in data().get("localEvents", []) if e.get("t") == "Friseurtermin"), None)
+    if local is None:
+        fail("Der eigene Termin wurde nicht gespeichert")
+    phone_event()
+    m = re.search(r"_id=(\d+), dtstart=(\d+)", sh(f"content query --uri {EVENTS} --projection _id:dtstart --where \"title='Zahnarzt' AND deleted=0\""))
+    pages = [Image.new("RGB", (600, 800), (250 - 20 * k, 240, 220)) for k in range(6)]
+    pages[0].save("/tmp/Probebuch.pdf", save_all=True, append_images=pages[1:])
+    sh("mkdir -p /sdcard/Books")
+    adb("push", "/tmp/Probebuch.pdf", "/sdcard/Books/Probebuch.pdf", check=True)
+    ask("BIBLIOTHEK", "file:/sdcard/Books/Probebuch.pdf")
+    w, h = screen()
+    sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 3 // 10} 200")
+    time.sleep(3)
+    back()
+    back()
+    album = re.search(r"bucket_id=(-?\d+)", sh("content query --uri content://media/external/images/media --projection bucket_id --where \"_display_name='testfoto.jpg'\""))
+    if not m or not album:
+        fail("Termin oder Testfoto fehlen")
+    todo = [("NOTIZEN", "new", "Titel"), ("NOTIZEN", "newcheck", "Eintrag hinzufügen"), ("NOTIZEN", f"open:{note}", [NOTE, "Anheften"]),
+            ("AUFGABEN", "new", "Hinzufügen"), ("AUFGABEN", f"open:{task}", [TASK, "Schritt"]), ("GEWOHNHEITEN", "new", "Speichern"),
+            ("KALENDER", "new", "Speichern"), ("KALENDER", f"event:{m[1]}:{m[2]}", ["Zahnarzt", "Anhang hinzufügen"]),
+            ("KALENDER", f"open:{local}", ["Friseurtermin", "Anhang hinzufügen"]),
+            ("UHR", "newalarm", "Abbrechen"), ("UHR", "newtimer", "5 Min."), ("DATEIEN", "scan", "Fotos importieren"), ("DATEIEN", "scantext", "Fotos importieren"),
+            ("DATEIEN", "trash", "Papierkorb"), ("BIBLIOTHEK", "continue", ["Probebuch", "Seite", "von 6"]), ("GALERIE", f"album:{album[1]}", "Pictures"),
+            ("EINSTELLUNGEN", "set:backup", "Sicherung als Datei")]
+    # an event's sheet opens half high, so it is recognised by its attachment row; the buttons below come after pulling it up
+    missing = 0
+    for area, action, texts in todo:
+        sh(f"am force-stop {PKG}")
+        ask(area, action)
+        missing += not expect_page(texts, f"{area} „{action}“ mit geschlossener App", stop=False)
+        # then the area on its first page, and the same once more
+        sh(f"am force-stop {PKG}")
+        ask(area)
+        home()
+        ask(area, action)
+        missing += not expect_page(texts, f"{area} „{action}“ mit laufender App", stop=False)
+    if missing:
+        fail(f"Widgets und Kurzbefehle: {missing} von {2 * len(todo)} Aufrufen zeigen nicht ihr Ziel")
+    sh(f"am force-stop {PKG}")
+    sh(f"content delete --uri {EVENTS} --where \"title='Zahnarzt'\"")
+    sh(f"content delete --uri {AS_SYNC} --where \"account_name='test'\"")
+    crashes()
+    step(f"Widgets und Kurzbefehle: {len(todo)} Ziele, je mit geschlossener und laufender App")
+
+
 def main():
     new, old, ref = sys.argv[1], opt("--old"), opt("--ref")
     adb("root"); time.sleep(3); adb("wait-for-device")
@@ -886,6 +1050,9 @@ def main():
     crashes()
     words()
     crashes()
+    language("DE")
+    plus_buttons()
+    targets()
     step("Alles in Ordnung")
 
 

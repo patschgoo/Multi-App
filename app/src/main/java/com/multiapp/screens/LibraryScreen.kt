@@ -228,7 +228,8 @@ fun LibraryBody(title: String, onBack: () -> Unit, onFiles: (() -> Unit)?, nav: 
         if (a.startsWith("series:")) wantSeries = a.removePrefix("series:")
         if (a.startsWith("file:")) File(a.removePrefix("file:")).takeIf { it.isFile }?.let { open(it) }
         // the App-Widget „Weiterlesen“: the book, comic or PDF read last
-        if (a == "continue") {
+        // (in the screen's scope: taking the action restarts this effect, which would stop it while it still reads)
+        if (a == "continue") scope.launch {
             val f = withContext(Dispatchers.IO) { com.multiapp.data.Reading.recent(20, 3650).map { File(it.path) }.firstOrNull { !Library.isHidden(it) } }
             if (f != null) open(f) else toast(ctx, "Noch nichts angefangen")
         }

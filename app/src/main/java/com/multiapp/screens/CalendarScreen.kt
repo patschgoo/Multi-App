@@ -237,8 +237,14 @@ fun CalendarScreen(nav: Nav) {
         if (a?.startsWith("ics:") == true) openIcs(Uri.parse(a.removePrefix("ics:")))
         // from the search on the start page: show the day, and the event's menu for an offline-calendar event
         if (a?.startsWith("day:") == true) a.removePrefix("day:").toLongOrNull()?.let { LocalDate.ofEpochDay(it) }?.let { d -> selected = d; month = YearMonth.from(d) }
-        if (a?.startsWith("event:") == true) {
-            val parts = a.removePrefix("event:").split(':')
+        // „open:<id>“ from a reminder of an offline-calendar event: the time it is about, as its notification says
+        val event = if (a.startsWith("open:")) a.removePrefix("open:").toLongOrNull()?.let { com.multiapp.data.LocalCal.find(it) }?.let { o ->
+            val now = System.currentTimeMillis()
+            "${o.id}:${com.multiapp.data.LocalCal.occurrences(o, now - 3_600_000L, now + 8 * 86_400_000L).firstOrNull() ?: o.begin}"
+        } else if (a.startsWith("event:")) a.removePrefix("event:") else null
+        // in the screen's scope: taking the action restarts this effect, which would stop it while it still reads
+        if (event != null) scope.launch {
+            val parts = event.split(':')
             val id = parts.getOrNull(0)?.toLongOrNull(); val b = parts.getOrNull(1)?.toLongOrNull()
             if (id != null && b != null) {
                 // offline-calendar event first, else the phone's calendar (picked 15A: system hits open here, not in another app)

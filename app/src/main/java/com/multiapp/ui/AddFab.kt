@@ -31,19 +31,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 
 /** One kind of new thing in the + fan-out (e.g. "Checkliste"). */
 class AddKind(val icon: ImageVector, val label: String, val onClick: () -> Unit)
@@ -69,12 +67,18 @@ fun AddFab(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, op
 /**
  * + for areas with several kinds of new things (Notizen, Dateien, Tresor): a tap fans out pills above the button
  * over a dim scrim; tapping outside, the button again or back closes them.
+ *
+ * A Dialog, not a Popup: a Popup over the whole window stays invisible when it is opened inside the
+ * floatingActionButton slot of a Scaffold, and swallows the next tap ("+ Notiz" did nothing until 2026-12-25).
  */
 @Composable
 fun AddFabMenu(label: String, kinds: List<AddKind>, open: Boolean, onOpen: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     AddFab(label, { onOpen(!open) }, modifier, open = false)
     if (!open) return
-    Popup(popupPositionProvider = FullWindow, onDismissRequest = { onOpen(false) }, properties = PopupProperties(focusable = true)) {
+    Dialog({ onOpen(false) }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        // only the scrim below shades the page, and the pills bring their own motion
+        val win = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect { win?.setDimAmount(0f); win?.setWindowAnimations(0) }
         val none = remember { MutableInteractionSource() }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).clickable(none, null) { onOpen(false) }) {
             Column(
@@ -104,9 +108,4 @@ fun AddFabMenu(label: String, kinds: List<AddKind>, open: Boolean, onOpen: (Bool
             }
         }
     }
-}
-
-/** Places a popup over the whole window, for the scrim behind the + fan-out. */
-private object FullWindow : PopupPositionProvider {
-    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset.Zero
 }

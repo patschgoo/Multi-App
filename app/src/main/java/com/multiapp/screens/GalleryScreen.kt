@@ -268,15 +268,16 @@ fun GalleryScreen(
     val prefs = Store.prefs
 
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed = Gallery.hasPermission(ctx); tick++ }
-    LaunchedEffect(Unit) {
-        val a = if (embedded) null else nav.takeFor(Mod.GALERIE)
+    LaunchedEffect(Unit) { if (!allowed) perm.launch(Gallery.permissions()) }
+    // keyed on the action, so the Fotorahmen widget also works while Galerie is already open
+    LaunchedEffect(nav.pending) {
+        val a = (if (embedded) null else nav.takeFor(Mod.GALERIE)) ?: return@LaunchedEffect
         if (a == "trash") view = "trash"
         // from Dateien › Speicheranalyse (features 18) and from the Heute card's „Vor 1 Jahr“ (16A)
         if (a == "similar") view = "similar"
-        if (a?.startsWith("memory:") == true) memOpen = a.removePrefix("memory:").toIntOrNull()
+        if (a.startsWith("memory:")) memOpen = a.removePrefix("memory:").toIntOrNull()
         // from the Fotorahmen widget (pick 9C): its album
-        if (a?.startsWith("album:") == true) view = a
-        if (!allowed) perm.launch(Gallery.permissions())
+        if (a.startsWith("album:")) { viewer = null; memOpen = null; view = a }
     }
     // New photos from the camera: load again whenever the app comes back
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
