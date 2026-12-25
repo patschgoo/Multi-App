@@ -988,12 +988,12 @@ def targets():
         fail("Termin oder Testfoto fehlen")
     todo = [("NOTIZEN", "new", "Titel"), ("NOTIZEN", "newcheck", "Eintrag hinzufügen"), ("NOTIZEN", f"open:{note}", [NOTE, "Anheften"]),
             ("AUFGABEN", "new", "Hinzufügen"), ("AUFGABEN", f"open:{task}", [TASK, "Schritt"]), ("GEWOHNHEITEN", "new", "Speichern"),
-            ("KALENDER", "new", "Speichern"), ("KALENDER", f"event:{m[1]}:{m[2]}", ["Zahnarzt", "Countdown auf der Startseite"]),
-            ("KALENDER", f"open:{local}", ["Friseurtermin", "Countdown auf der Startseite"]),
+            ("KALENDER", "new", "Speichern"), ("KALENDER", f"event:{m[1]}:{m[2]}", ["Zahnarzt", "Anhang hinzufügen"]),
+            ("KALENDER", f"open:{local}", ["Friseurtermin", "Anhang hinzufügen"]),
             ("UHR", "newalarm", "Abbrechen"), ("UHR", "newtimer", "5 Min."), ("DATEIEN", "scan", "Fotos importieren"), ("DATEIEN", "scantext", "Fotos importieren"),
             ("DATEIEN", "trash", "Papierkorb"), ("BIBLIOTHEK", "continue", ["Probebuch", "Seite", "von 6"]), ("GALERIE", f"album:{album[1]}", "Pictures"),
             ("EINSTELLUNGEN", "set:backup", "Sicherung als Datei")]
-    # an event's sheet opens half high: its last row that shows is the countdown, the buttons below it come after pulling it up
+    # an event's sheet opens half high, so it is recognised by its attachment row; the buttons below come after pulling it up
     missing = 0
     for area, action, texts in todo:
         sh(f"am force-stop {PKG}")
