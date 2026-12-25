@@ -49,7 +49,7 @@ object ForeignImport {
                     "${pick("locked")}, ${pick("protected")} IS NOT NULL FROM NOTES", null).use { c ->
                     while (c.moveToNext()) {
                         val id = c.getLong(0); val title = (c.getString(1) ?: "").trim()
-                        if (c.getInt(8) != 0 || c.getInt(9) != 0) { h.skipped += "Simple Notepad: „${title.ifEmpty { "ohne Titel" }}“ ist dort mit Passwort gesperrt"; continue }
+                        if (c.getInt(8) != 0 || c.getInt(9) != 0) { h.locked += title; continue }
                         val folder = folders[c.getLong(5)]?.takeIf { c.getLong(5) != 1L && it.isNotBlank() }
                         val modified = c.getDouble(3).toLong()
                         val color = if (c.isNull(4)) 0 else ForeignFormats.nearestColor(c.getInt(4))
@@ -65,7 +65,29 @@ object ForeignImport {
         } finally { f.delete(); File(f.path + "-journal").delete() }
     }
 
-    data class Result(val notes: Int, val tasks: Int, val twice: Int, val folders: List<String>, val lists: List<String>)
+    data class Result(val notes: Int, val tasks: Int, val twice: Int, val folders: List<String>, val lists: List<String>,
+        val noteIds: Set<Long> = emptySet(), val taskIds: Set<Long> = emptySet())
+
+    /** „Alles angekommen?“ (6A): what the file has, and how much of it really is in the app now. After [apply], on the main thread. */
+    fun rows(h: Haul): List<Move.Row> {
+        val notes = Store.notes.filter { !it.locked }.groupBy { noteKey(it.title, it.body, it.items.map { s -> s.title to s.done }) }
+        val tasks = Store.tasks.map { it.list + "\u0000" + it.title.trim().lowercase() }.toSet()
+        fun note(n: InNote) = notes[noteKey(n.title, n.body, n.items)]
+        val (checks, plain) = h.notes.partition { it.checklist }
+        val folders = h.notes.mapNotNull { it.folder?.trim()?.take(60) }.distinct()
+        val lists = h.tasks.map { listName(it) }.distinct()
+        val rem = h.notes.filter { it.reminder != null }
+        return listOf(
+            Move.Row("Notizen", plain.size + h.locked.size, plain.count { note(it) != null }),
+            Move.Row("Checklisten", checks.size, checks.count { note(it) != null }),
+            Move.Row("Ordner", folders.size, folders.count { it in Store.folders }),
+            Move.Row("Erinnerungen", rem.size, rem.count { n -> note(n)?.any { it.reminder == n.reminder } == true }),
+            Move.Row("Aufgaben", h.tasks.size, h.tasks.count { listName(it) + "\u0000" + it.title.trim().lowercase() in tasks }),
+            Move.Row("Listen", lists.size, lists.count { it == Task.DEFAULT_LIST || it in Store.taskLists }),
+        ).filter { it.inFile != 0 }
+    }
+
+    private fun listName(t: InTask): String = t.list?.trim()?.take(60)?.ifEmpty { null } ?: Task.DEFAULT_LIST
 
     private fun noteKey(title: String, body: String, items: List<Pair<String, Boolean>>) =
         title.trim().lowercase() + "\u0000" + body.trim().lowercase() + "\u0000" + items.joinToString("\u0001") { it.first.trim().lowercase() }
@@ -75,6 +97,7 @@ object ForeignImport {
         val haveNotes = Store.notes.filter { !it.locked }.map { noteKey(it.title, it.body, it.items.map { s -> s.title to s.done }) }.toMutableSet()
         val haveTasks = Store.tasks.map { it.list + "\u0000" + it.title.trim().lowercase() }.toMutableSet()
         var twice = 0; var notes = 0; var tasks = 0
+        val noteIds = mutableSetOf<Long>(); val taskIds = mutableSetOf<Long>()
         val newFolders = linkedSetOf<String>(); val newLists = linkedSetOf<String>()
         val now = System.currentTimeMillis()
         h.notes.forEachIndexed { i, n ->
@@ -83,19 +106,20 @@ object ForeignImport {
             val note = Note(id = System.nanoTime() + i, title = n.title, body = n.body, folder = n.folder?.trim()?.take(60), color = n.color.coerceIn(0, 7),
                 pinned = n.pinned, checklist = n.checklist, items = n.items.map { Step(it.first, it.second) }, modified = mod,
                 created = n.created.takeIf { it > 0 } ?: mod, reminder = n.reminder)
-            Store.notes.add(note); notes++
+            Store.notes.add(note); notes++; noteIds += note.id
             note.folder?.let { if (it !in Store.folders) { Store.folders.add(it); newFolders += it } }
             if (note.reminder != null) Reminders.schedule(ctx, note)
         }
         h.tasks.forEachIndexed { i, t ->
-            val list = t.list?.trim()?.take(60)?.ifEmpty { null } ?: Task.DEFAULT_LIST
+            val list = listName(t)
             if (!haveTasks.add(list + "\u0000" + t.title.trim().lowercase())) { twice++; return@forEachIndexed }
-            Store.tasks.add(Task(id = System.nanoTime() + i, title = t.title, list = list, important = t.important, due = t.due, done = t.done,
+            val id = System.nanoTime() + i
+            Store.tasks.add(Task(id = id, title = t.title, list = list, important = t.important, due = t.due, done = t.done,
                 doneAt = t.doneAt, steps = t.steps.map { Step(it.first, it.second) }, note = t.note, created = t.created.takeIf { it > 0 } ?: (now + i)))
-            tasks++
+            tasks++; taskIds += id
             if (list != Task.DEFAULT_LIST && list !in Store.taskLists) { Store.taskLists.add(list); newLists += list }
         }
         Store.save()
-        return Result(notes, tasks, twice, newFolders.toList(), newLists.toList())
+        return Result(notes, tasks, twice, newFolders.toList(), newLists.toList(), noteIds, taskIds)
     }
 }

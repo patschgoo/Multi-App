@@ -97,6 +97,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MoveDown
 import androidx.compose.material.icons.rounded.MoveToInbox
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.StickyNote2
@@ -408,6 +409,7 @@ fun NotesScreen(nav: Nav) {
                         onClick = { importMenu = false; pickTxt() })
                     DropdownMenuItem(text = { Text("Ganzen Ordner importieren") }, leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
                         onClick = { importMenu = false; pickDir.launch(null) })
+                    DropdownMenuItem(text = { Text("Umzug von alten Apps") }, leadingIcon = { Icon(Icons.Rounded.MoveDown, null) }, onClick = { importMenu = false; com.multiapp.data.Switching.start(ctx) })
                     DropdownMenuItem(text = { Text("Aus anderer App übernehmen …") }, leadingIcon = { Icon(Icons.Rounded.MoveToInbox, null) },
                         onClick = { importMenu = false; foreign = true })
                     DropdownMenuItem(text = { Text(binLabel(BinKind.NOTES)) },

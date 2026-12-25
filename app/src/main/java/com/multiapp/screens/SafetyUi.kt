@@ -46,7 +46,9 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.Icons
 
 /** One earlier state of the app data for the list "Frühere Stände". */
-private class Stand(val file: File, val time: Long, val tasks: Int, val notes: Int, val events: Int, val beforeRestore: Boolean)
+private class Stand(val file: File, val time: Long, val tasks: Int, val notes: Int, val events: Int, val beforeRestore: Boolean,
+    /** kept right before a take-over from this old app */
+    val app: String? = null)
 
 private fun standLabel(time: Long) = SimpleDateFormat("EEE, dd.MM.yyyy, HH:mm", Locale.GERMANY).format(Date(time))
 
@@ -69,7 +71,8 @@ private fun stands(filesDir: File): List<Stand> {
         val o = runCatching { JSONObject(f.readText()) }.getOrNull()
         return Stand(f, f.lastModified(), o?.optJSONArray("tasks")?.length() ?: 0, o?.optJSONArray("notes")?.length() ?: 0, o?.optJSONArray("localEvents")?.length() ?: 0, before)
     }
-    return listOfNotNull(DailyCopies.beforeRestore(dir)?.let { info(it, true) }) + DailyCopies.list(dir).map { info(it.file, false) }
+    val moves = com.multiapp.data.MoveCopies.list(dir).map { c -> info(c.file, false).let { Stand(it.file, c.time, it.tasks, it.notes, it.events, false, c.app) } }
+    return listOfNotNull(DailyCopies.beforeRestore(dir)?.let { info(it, true) }) + (moves + DailyCopies.list(dir).map { info(it.file, false) }).sortedByDescending { it.time }
 }
 
 /** Replaces the app data with a safety copy. */
@@ -92,7 +95,7 @@ fun SafetyCopiesSection() {
     // long run 8A: single things out of an earlier state
     var look by remember { mutableStateOf<Pair<Stand, String>?>(null) }
     look?.let { (s, json) -> BackupLookPage("Stand vom ${standLabel(s.time)}", json, null) { look = null; tick++ } }
-    Text("Multi-App legt jeden Tag eine Kopie deiner Daten auf dem Handy ab (die letzten 7 Tage, ohne Internet). Das Auge zeigt den Stand und holt einzelne Dinge zurück, der Pfeil den ganzen Stand.",
+    Text("Multi-App legt jeden Tag eine Kopie deiner Daten auf dem Handy ab (die letzten 7 Tage, ohne Internet), und eine vor jeder Übernahme aus einer alten App. Das Auge zeigt den Stand und holt einzelne Dinge zurück, der Pfeil den ganzen Stand.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val l = list
     if (l != null && l.isEmpty()) com.multiapp.ui.EmptyState(Icons.Rounded.History, MaterialTheme.colorScheme.primary, "Noch keine früheren Stände",
@@ -101,8 +104,9 @@ fun SafetyCopiesSection() {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 if (s.beforeRestore) Text("Vor der letzten Wiederherstellung")
+                else if (s.app != null) Text("Vor ${s.app}")
                 else FitText(standDay(s.time), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Start)
-                if (s.beforeRestore) Text(standDay(s.time), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (s.beforeRestore || s.app != null) Text(standDay(s.time), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FitText("${anz(s.tasks, "Aufgabe")} · ${anz(s.notes, "Notiz")} · ${anz(s.events, "Termin")}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Start)
             }

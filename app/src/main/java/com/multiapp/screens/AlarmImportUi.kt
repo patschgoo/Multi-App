@@ -97,10 +97,10 @@ fun rememberAlarmPictures(): () -> Unit {
 
 /** Uhr › ⋮ › „Aus anderer Uhr-App …“: which app, what happens, then Android's switch for the reader. */
 @Composable
-fun AlarmReadIntro(onPictures: () -> Unit, onDismiss: () -> Unit) {
+fun AlarmReadIntro(pkg: String? = null, onPictures: () -> Unit, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val apps = remember { AlarmImport.apps(ctx) }
-    var app by remember { mutableStateOf(apps.singleOrNull()) }
+    var app by remember { mutableStateOf(apps.firstOrNull { it.pkg == pkg } ?: apps.singleOrNull()) }
     if (apps.isEmpty()) {
         AlertDialog(onDismissRequest = onDismiss, title = { Text("Keine andere Uhr-App gefunden") },
             text = { Text("Mit einem Screenshot geht es trotzdem: „Wecker aus Bildern …“.") },
@@ -190,6 +190,8 @@ fun AlarmImportHost(onAdded: () -> Unit) {
             Button(onClick = {
                 val l = rows.filter { it.f.pick }.map { AlarmText.toAlarm(it.f, Clock.newId()) }
                 l.forEach { Clock.upsert(ctx, it) }
+                // the guide „Umzug von alten Apps“ remembers what came from the old clock
+                if (AlarmImport.fromClock) (AlarmImport.lastPkg ?: AlarmImport.apps(ctx).singleOrNull()?.pkg)?.let { com.multiapp.data.Switching.tookAlarms(ctx, it, l, rows.size) }
                 AlarmImport.found = null; added = l
                 onAdded()
             }, enabled = n > 0, modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 52.dp)) { Text("$n Wecker übernehmen") }

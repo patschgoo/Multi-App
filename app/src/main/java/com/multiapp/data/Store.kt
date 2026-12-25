@@ -648,7 +648,9 @@ object Store {
 
     fun restoreNote(id: Long) {
         val e = noteTrash.firstOrNull { it.first.id == id } ?: return
-        noteTrash.remove(e); notes.add(e.first); save()
+        noteTrash.remove(e); notes.add(e.first)
+        e.first.folder?.let { if (it !in folders) folders.add(it) }
+        save()
         if (::app.isInitialized && e.first.reminder != null) Reminders.schedule(app, e.first)
     }
 

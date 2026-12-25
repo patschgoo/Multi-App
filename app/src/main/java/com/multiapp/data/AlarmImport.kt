@@ -86,7 +86,11 @@ object AlarmImport {
     /** The request counts for a few minutes only: the reader never does anything without a fresh one. */
     private const val VALID_MS = 10 * 60_000L
 
+    /** the clock app that was read last */
+    var lastPkg: String? = null; private set
+
     fun request(ctx: Context, pkg: String) {
+        lastPkg = pkg
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("pkg", pkg).putLong("until", System.currentTimeMillis() + VALID_MS).commit()
         setReader(ctx, true)
     }

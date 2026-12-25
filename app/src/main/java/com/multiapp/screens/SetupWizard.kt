@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoveDown
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Restore
@@ -68,7 +69,9 @@ import com.multiapp.data.TileSet
 import com.multiapp.ui.Mod
 import com.multiapp.ui.ModIcon
 
-private class Step(val icon: ImageVector, val title: String, val sub: String, val quick: Boolean = false, val full: Boolean = true, val content: @Composable () -> Unit)
+private class Step(val icon: ImageVector, val title: String, val sub: String, val quick: Boolean = false, val full: Boolean = true,
+    /** „Später“ instead of „Rest überspringen“, and what „Weiter“ does there */
+    val later: Boolean = false, val onNext: () -> Unit = {}, val content: @Composable () -> Unit)
 
 /**
  * Short first-start setup. Every step can be skipped; everything can be changed later in Einstellungen.
@@ -79,7 +82,12 @@ fun SetupWizard(onDone: () -> Unit) {
     var i by remember { mutableIntStateOf(0) }
     var quick by remember { mutableStateOf(true) }
     var finished by remember { mutableStateOf(false) }
-    val all = listOf(
+    val ctx = LocalContext.current
+    // picked 1B: old apps with something to take along; the guide starts after the setup
+    val old = remember { runCatching { com.multiapp.data.Switching.apps(ctx) }.getOrDefault(emptyList()).filter { it.app.way != com.multiapp.data.OldWay.NOTHING } }
+    var take by remember { mutableStateOf(old.map { it.app.pkg }.toSet()) }
+    val more = if (old.isEmpty()) 0 else 1
+    val all = listOfNotNull(
         Step(Icons.Rounded.Restore, "Willkommen bei Multi-App", "Aufgaben, Notizen, Kalender, Uhr, Dateien, Galerie, Musik, Tresor und mehr in einer App. Alles lässt sich später in den Einstellungen ändern.", quick = true) {
             Text("Sprache der App · App language", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))
@@ -87,8 +95,8 @@ fun SetupWizard(onDone: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Text("Wie möchtest du starten?", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))
-            ModeCard("Schnell (6 Schritte)", "Aussehen, Kalender, Sperre, Startseite, „Wechseln zu“. Der Rest bleibt auf den Standardwerten.", quick) { quick = true }
-            ModeCard("Ausführlich (8 Schritte)", "Auch Feiertage, Berechtigungen, Online-Funktionen und Startseite.", !quick) { quick = false }
+            ModeCard("Schnell (${6 + more} Schritte)", "Aussehen, Kalender, Sperre, Startseite, „Wechseln zu“. Der Rest bleibt auf den Standardwerten.", quick) { quick = true }
+            ModeCard("Ausführlich (${8 + more} Schritte)", "Auch Feiertage, Berechtigungen, Online-Funktionen und Startseite.", !quick) { quick = false }
             Spacer(Modifier.height(14.dp))
             Text("Vom alten Handy umgezogen? Wähle die Umzug-Datei („Multi-App-Umzug-….zip“) oder eine Sicherung aus Google Drive oder von der SD-Karte.", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
@@ -112,6 +120,10 @@ fun SetupWizard(onDone: () -> Unit) {
         // Picked 1C; the detailed setup has it in the step before
         Step(Icons.Rounded.Apps, "Wechseln zu", "Das Raster-Symbol oben in jedem Bereich öffnet diese schnelle Auswahl. Welche Bereiche sollen darin stehen?", quick = true, full = false) {
             SwitcherChoice()
+        },
+        if (old.isEmpty()) null else Step(Icons.Rounded.MoveDown, "Umzug von alten Apps", "Diese Apps habe ich auf deinem Handy gefunden. Was soll mitkommen?", quick = true, later = true,
+            onNext = { com.multiapp.data.Switching.plan(ctx, old.map { it.app.pkg }, take) }) {
+            SwitchSetupStep(old, take) { take = it }
         },
     )
     val steps = all.filter { if (quick) it.quick else it.full }
@@ -158,9 +170,9 @@ fun SetupWizard(onDone: () -> Unit) {
             // "Rest überspringen" left of "Zurück" and "Weiter"; on its own line above them when the row is too narrow
             androidx.compose.ui.layout.Layout(
                 content = {
-                    Box { if (i > 0) TextButton(onClick = { finished = true }) { Text("Rest überspringen", maxLines = 1) } }
+                    Box { if (i > 0) TextButton(onClick = { finished = true }) { Text(if (step.later) "Später" else "Rest überspringen", maxLines = 1) } }
                     Box { if (i > 0) TextButton(onClick = { i-- }) { Text("Zurück", maxLines = 1) } }
-                    Box { Button(onClick = { if (last) finished = true else i++ }) { Text("Weiter", maxLines = 1) } }
+                    Box { Button(onClick = { step.onNext(); if (last) finished = true else i++ }) { Text("Weiter", maxLines = 1) } }
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             ) { ms, c ->

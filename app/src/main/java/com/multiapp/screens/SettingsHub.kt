@@ -202,9 +202,9 @@ private val groups: List<SetGroup> = listOf(
         SettingsTerms.of("backup"),
         summary = { val n = Store.backupJobs.size; if (n == 0) "Keine automatische Sicherung" else "$n ${if (n == 1) "Auftrag" else "Aufträge"}" },
         content = { BackupStatusCard(); Section("Sicherung als Datei") { BackupSection() }; Section("Automatische Sicherung") { CloudBackupSection() }; Section("Erinnern") { BackupRemindPrefs() }; Section("Frühere Stände") { SafetyCopiesSection() }
-            Section("Aus anderer App übernehmen") { ForeignImportSection() } },
+            Section("Umzug von alten Apps") { SwitchSection() } },
         jumps = listOf("Datei" to "Sicherung als Datei", "Automatisch" to "Automatische Sicherung", "Erinnern" to "Erinnern",
-            "Stände" to "Frühere Stände", "Andere App" to "Aus anderer App übernehmen")),
+            "Stände" to "Frühere Stände", "Umzug" to "Umzug von alten Apps")),
     SetGroup("sync", "Abgleich", Icons.Rounded.SyncAlt, Color(0xFF3F6F8F), "abgleich",
         SettingsTerms.of("sync"),
         summary = { val o = com.multiapp.data.Sync.own(); val n = com.multiapp.data.Sync.rooms.count { it.list != null }

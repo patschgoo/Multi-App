@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 
 import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.MoveDown
 import androidx.compose.material.icons.rounded.MoveToInbox
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.rounded.FlipToBack
@@ -416,6 +417,7 @@ fun TasksScreen(nav: Nav, /** the own tile „Gewohnheiten“ (long run 4A): onl
                             com.multiapp.ui.toast(ctx, "Drucken ist auf diesem Gerät nicht möglich")
                     })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.BarChart, null) }, text = { Text("Statistik") }, onClick = { menu = false; stats = true })
+                    DropdownMenuItem(text = { Text("Umzug von alten Apps") }, leadingIcon = { Icon(Icons.Rounded.MoveDown, null) }, onClick = { menu = false; com.multiapp.data.Switching.start(ctx) })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Rounded.MoveToInbox, null) }, text = { Text("Aus anderer App übernehmen …") }, onClick = { menu = false; foreign = true })
                     // all finished tasks shown here at once into the Papierkorb, with "Rückgängig"
                     if (done.isNotEmpty())

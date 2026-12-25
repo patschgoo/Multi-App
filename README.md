@@ -469,7 +469,11 @@ Your tasks, notes, events and settings in one file, by hand or automatically.
 
 - **One file:** tasks, notes with photos and earlier versions, offline events, templates and settings in one ZIP, optionally password-protected (AES-256, no size limit). Attachments of events and tasks are included while "Anhänge mitsichern" is on. The list there counts notes, tasks and events; "Handy-Kalender mitsichern" (off at first) also puts a copy of your Google and other phone calendar events into the file, and restoring asks which calendar they go into. Also the library, reading positions, playlists, document tags, recently opened, QR history and the Tresor (encrypted); "Was mitkommt" lists them. The lock is not included. Restore from any file, including from Google Drive. Tasks, notes and events are replaced; library, positions, playlists and QR history are merged (what is on the phone stays, missing entries are added). Attachments of phone-calendar events find their event again after a move.
 - **New phone:** Einstellungen › Sicherung › **Auf neues Handy umziehen** packs Multi-App itself (the APK) and all your data into one file, password-protected by default. Send it by Quick Share, Bluetooth, cable, USB stick or mail, no internet needed. On the new phone, tap the APK inside the file to install, then pick the same file under "Aus Sicherung wiederherstellen" at the first start. The lock and Android permissions are set up again there, and so are home screen widgets: Android keeps them with the launcher, so place them again on the new phone and pick their content (list, countdown, album, per-widget look) again. The Heute card's settings (which parts it shows, backup reminder, tips) come along. Other apps' data can't be taken along this way, because Android keeps each app's data private; use Android's own "Copy apps & data" when setting up the new phone for those.
-- **From other apps:** Einstellungen › Sicherung › **Aus anderer App übernehmen** (also in ⋮ of Notes and Tasks) reads the export or backup file of another app, shows what is in it, and takes it over, offline. Notes and tasks that are already there are skipped, so importing twice is safe.
+- **Move from old apps:** Einstellungen › Sicherung › **Umzug starten** (also in ⋮ of Notes, Tasks and Clock, and as a step of the first setup) finds the old apps on your phone and leads you through one after the other: Simple Notepad, Microsoft To Do, Google Calendar, your old clock and others. It opens the old app, finds its new backup file by itself (needs file access), and then shows what was in the file and what arrived. A card on the start page keeps the open ones in sight.
+  - Google Calendar can stay connected, or its events are copied once into the calendar that lives only in Multi-App.
+  - **Undo:** "Diese Übernahme rückgängig" puts only what came from that app and is unchanged into the bin; a state from right before each move is kept under Frühere Stände.
+  - **Old apps:** a page shows what can go and what must stay (Google Calendar fetches your Google events). A reminder after 14 days without opening an old app is optional and needs "Nutzungszugriff".
+- **From other apps:** Einstellungen › Sicherung › **Nur eine Datei wählen** (also in ⋮ of Notes and Tasks) reads the export or backup file of another app, shows what is in it, and takes it over, offline. Notes and tasks that are already there are skipped, so importing twice is safe.
 
   | App | File | What comes over |
   |---|---|---|
@@ -485,7 +489,7 @@ Your tasks, notes, events and settings in one file, by hand or automatically.
   | Notion, Obsidian | Markdown ZIP or folder | one note per page, folders, `- [ ]` checklists |
 
   Microsoft To Do has no export file: open a list › ⋮ › "Kopie senden" › Multi-App (tasks, steps, stars, due dates and done come along), and Samsung Notes only shares PDF or text.
-- **Daily safety copies:** the app keeps the last 7 days on the phone (Einstellungen › Sicherung › Frühere Stände), each with its number of tasks, notes and events; the eye takes back single things, the arrow the whole state. If the data file is ever damaged, the app offers the last good state at start instead of starting empty. Side files (library, positions, playlists and so on) are saved safely too; a damaged one loads its last good state and is kept aside, never overwritten empty.
+- **Daily safety copies:** the app keeps the last 7 days on the phone (Einstellungen › Sicherung › Frühere Stände), plus one state before every move from an old app, each with its number of tasks, notes and events; the eye takes back single things, the arrow the whole state. If the data file is ever damaged, the app offers the last good state at start instead of starting empty. Side files (library, positions, playlists and so on) are saved safely too; a damaged one loads its last good state and is kept aside, never overwritten empty.
 - **No Google cloud backup:** app data stays out of Android's Google backup; a direct phone-to-phone transfer still takes it along.
 - **Backup jobs** for app data and chosen folders. Targets:
   - Google Drive, Dropbox or OneDrive (one ZIP via their apps)
@@ -620,7 +624,7 @@ Multi-App is only available here on GitHub, not on Google Play. The app can upda
 
 1. Download the newest APK from the [latest release](../../releases/latest).
 2. Open it on your phone and allow the installation when Android asks.
-3. The first start asks a few questions: "Schnell" takes six steps, "Ausführlich" eight. You can also restore a backup or a "Neues Handy" file from your old phone there.
+3. The first start asks a few questions: "Schnell" takes six steps, "Ausführlich" eight, and one more when old apps to move from are found. You can also restore a backup or a "Neues Handy" file from your old phone there.
 
 <details>
 <summary><b>Updating</b></summary>

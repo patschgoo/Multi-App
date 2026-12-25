@@ -328,7 +328,7 @@ private fun AppTile(a: AppItem, on: Boolean, selecting: Boolean, onClick: () -> 
 }
 
 @Composable
-private fun AppIcon(pkg: String, size: Int) {
+internal fun AppIcon(pkg: String, size: Int) {
     val ctx = LocalContext.current
     val bmp by produceState(iconCache[pkg], pkg) {
         if (!iconCache.containsKey(pkg)) {
