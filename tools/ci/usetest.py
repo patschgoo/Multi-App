@@ -883,15 +883,21 @@ def plus(word):
     fail(f"Der Plus-Knopf „{word}“ fehlt")
 
 
-def expect_page(texts, where, wait=12):
+def expect_page(texts, where, wait=12, stop=True):
+    """[stop] False only notes in the log what is missing, so one run names every broken place; the caller fails at the end."""
     texts = [texts] if isinstance(texts, str) else texts
     end = time.time() + wait
     while time.time() < end:
         shown = [s for t, d, x, y, ok in nodes() if ok for s in (t, d) if s]
         if all(any(w.lower() in s.lower() for s in shown) for w in texts):
-            return
+            return True
         time.sleep(1)
-    fail(f"{where}: {texts} ist nicht zu sehen")
+    text = f"{where}: {texts} ist nicht zu sehen"
+    if stop:
+        fail(text)
+    print(f"::error::{text}")
+    print("Auf dem Bildschirm: " + " | ".join(shown[:60]), flush=True)
+    return False
 
 
 def plus_buttons():
@@ -982,21 +988,25 @@ def targets():
         fail("Termin oder Testfoto fehlen")
     todo = [("NOTIZEN", "new", "Titel"), ("NOTIZEN", "newcheck", "Eintrag hinzufügen"), ("NOTIZEN", f"open:{note}", [NOTE, "Anheften"]),
             ("AUFGABEN", "new", "Hinzufügen"), ("AUFGABEN", f"open:{task}", [TASK, "Schritt"]), ("GEWOHNHEITEN", "new", "Speichern"),
-            ("KALENDER", "new", "Speichern"), ("KALENDER", f"event:{m[1]}:{m[2]}", ["Zahnarzt", "Bearbeiten"]),
-            ("KALENDER", f"open:{local}", ["Friseurtermin", "Bearbeiten"]),
-            ("UHR", "newalarm", "Abbrechen"), ("UHR", "newtimer", "5 Min."), ("DATEIEN", "scan", "Dokument"), ("DATEIEN", "scantext", "Dokument"),
-            ("DATEIEN", "trash", "Papierkorb"), ("BIBLIOTHEK", "continue", "Probebuch"), ("GALERIE", f"album:{album[1]}", "Pictures"),
-            ("EINSTELLUNGEN", "set:backup", "Jetzt sichern")]
+            ("KALENDER", "new", "Speichern"), ("KALENDER", f"event:{m[1]}:{m[2]}", ["Zahnarzt", "Countdown auf der Startseite"]),
+            ("KALENDER", f"open:{local}", ["Friseurtermin", "Countdown auf der Startseite"]),
+            ("UHR", "newalarm", "Abbrechen"), ("UHR", "newtimer", "5 Min."), ("DATEIEN", "scan", "Fotos importieren"), ("DATEIEN", "scantext", "Fotos importieren"),
+            ("DATEIEN", "trash", "Papierkorb"), ("BIBLIOTHEK", "continue", ["Probebuch", "Seite", "von 6"]), ("GALERIE", f"album:{album[1]}", "Pictures"),
+            ("EINSTELLUNGEN", "set:backup", "Sicherung als Datei")]
+    # an event's sheet opens half high: its last row that shows is the countdown, the buttons below it come after pulling it up
+    missing = 0
     for area, action, texts in todo:
         sh(f"am force-stop {PKG}")
         ask(area, action)
-        expect_page(texts, f"{area} „{action}“ mit geschlossener App")
+        missing += not expect_page(texts, f"{area} „{action}“ mit geschlossener App", stop=False)
         # then the area on its first page, and the same once more
         sh(f"am force-stop {PKG}")
         ask(area)
         home()
         ask(area, action)
-        expect_page(texts, f"{area} „{action}“ mit laufender App")
+        missing += not expect_page(texts, f"{area} „{action}“ mit laufender App", stop=False)
+    if missing:
+        fail(f"Widgets und Kurzbefehle: {missing} von {2 * len(todo)} Aufrufen zeigen nicht ihr Ziel")
     sh(f"am force-stop {PKG}")
     sh(f"content delete --uri {EVENTS} --where \"title='Zahnarzt'\"")
     sh(f"content delete --uri {AS_SYNC} --where \"account_name='test'\"")
