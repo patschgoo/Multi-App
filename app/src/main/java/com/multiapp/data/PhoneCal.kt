@@ -18,7 +18,9 @@ object PhoneCal {
     const val FILE = "phone-calendars.json"
 
     /** One calendar of the phone the Sicherung was made on. */
-    class Source(val name: String, val account: String, val events: List<IcsEvent>)
+    class Source(val name: String, val account: String, val events: List<IcsEvent>,
+        /** its number on this phone, -1 in a Sicherung */
+        val id: Long = -1)
 
     /** The copies of a Sicherung that was just restored, until the person has said where they go. */
     var waiting by mutableStateOf<List<Source>?>(null)
@@ -31,7 +33,7 @@ object PhoneCal {
         return CalendarRepo.ownCalendars(ctx).map { c -> Source(c.name, c.account, CalendarRepo.phoneEvents(ctx, setOf(c.id), alarms = alarms).map { e ->
             // an event without its own UID got one from this phone's numbering, which another phone uses for something else
             if (e.uid?.endsWith("@multi-app") == true && e.uid.startsWith("cal-")) e.copy(uid = "${e.uid.removeSuffix("@multi-app")}-${e.start}-${e.title.hashCode().toUInt()}@multi-app") else e
-        }) }
+        }, c.id) }
             .filter { it.events.isNotEmpty() }
     }
 

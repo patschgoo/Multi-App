@@ -136,6 +136,8 @@ open class MainActivity : androidx.fragment.app.FragmentActivity() {
         val fresh = savedInstanceState == null
         val ctx = applicationContext
         if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) runCatching { com.multiapp.data.Sync.onForeground(ctx) }
+        // Android closed Multi-App while an old app was open: the guide goes on there
+        if (firstWindow) runCatching { com.multiapp.data.Switching.resume(ctx) }
         if (firstWindow) window.decorView.post {
             Thread {
                 // „Vorlesen“ in other apps' text menus follows the setting (also after a restore)
@@ -153,6 +155,8 @@ open class MainActivity : androidx.fragment.app.FragmentActivity() {
                 runCatching { com.multiapp.data.scan.ScanShortcuts.publish(ctx) }
                 // Aufräum-Regeln run while charging, only when one is on (Zusammenspiel 17A)
                 runCatching { com.multiapp.data.Tidy.schedule(ctx) }
+                // reminder about old apps nobody opens any more, only when switched on
+                runCatching { com.multiapp.data.Switching.schedule(ctx) }
                 // the last queue, title and place come back paused, with the mini player (picked 17B)
                 runCatching { com.multiapp.data.Podcasts.load(ctx) }
                 runCatching { com.multiapp.data.Music.restore(ctx) }
@@ -333,6 +337,8 @@ open class MainActivity : androidx.fragment.app.FragmentActivity() {
                     if (mine("data", Store.loadProblem)) com.multiapp.screens.DataProblemDialog()
                     // a restored Sicherung with a copy of the phone calendars: where they go
                     if (!lockShown && !setupOn && mine("phonecal", com.multiapp.data.PhoneCal.waiting)) com.multiapp.screens.PhoneCalAsk()
+                    // „Umzug von alten Apps“: the guide through the old apps
+                    if (!lockShown && !setupOn && mine("switch", com.multiapp.data.Switching.stack.lastOrNull())) com.multiapp.screens.SwitchHost(n)
                     // Recents shows a blank card while a lock is set up (screenshots stay possible)
                     androidx.compose.runtime.LaunchedEffect(AppLock.scope) {
                         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(AppLock.scope == AppLock.Scope.OFF)
@@ -365,7 +371,7 @@ open class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                     // First-start setup (also shown once after updating from a version without it)
                     if (setupOn)
-                        com.multiapp.screens.SetupWizard { com.multiapp.data.Setup.finish(this@MainActivity) }
+                        com.multiapp.screens.SetupWizard { com.multiapp.data.Setup.finish(this@MainActivity); com.multiapp.data.Switching.afterSetup(this@MainActivity) }
                 }
             }
             }
@@ -487,6 +493,7 @@ open class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         open?.let { name ->
             if (name == com.multiapp.data.AreaWin.START) {
+                if (signed && i.getStringExtra("action") == com.multiapp.data.Switching.TIDY_ACTION) com.multiapp.data.Switching.stack = listOf(com.multiapp.data.Switching.Page.Tidy)
                 if (signed) { nav.home(); i.getStringExtra("action")?.takeIf { it.startsWith("search:") }?.let { nav.searchAgain = it.removePrefix("search:") } }
                 return@let
             }

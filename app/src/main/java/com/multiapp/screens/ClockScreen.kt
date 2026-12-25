@@ -280,6 +280,7 @@ fun ClockScreen(nav: Nav) {
                         })
                         DropdownMenuItem({ Text("Wecker aus Bildern …") }, leadingIcon = { Icon(Icons.Rounded.AddPhotoAlternate, null) }, onClick = { menu = false; pictures() })
                         DropdownMenuItem({ Text("Aus anderer Uhr-App …") }, leadingIcon = { Icon(Icons.Rounded.MoveDown, null) }, onClick = { menu = false; readOther = true })
+                        DropdownMenuItem({ Text("Umzug von alten Apps") }, leadingIcon = { Icon(Icons.Rounded.MoveDown, null) }, onClick = { menu = false; com.multiapp.data.Switching.start(ctx) })
                         DropdownMenuItem({ Text("Wecker zuverlässig?") }, leadingIcon = { Icon(Icons.Rounded.Alarm, null) }, onClick = { menu = false; reliable = true })
                         DropdownMenuItem({ Text("Uhr-Einstellungen") }, leadingIcon = { Icon(Icons.Rounded.Settings, null) }, onClick = { menu = false; settings = true })
                         DropdownMenuItem({ Text("Hilfe zur Uhr") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, null) }, onClick = {

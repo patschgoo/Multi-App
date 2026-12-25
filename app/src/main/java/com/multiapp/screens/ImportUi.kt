@@ -121,6 +121,10 @@ fun TaskImportDialog(initial: String, defaultList: String, dates: Boolean = fals
     var tidy by remember { mutableStateOf(true) }
     val items = if (todo != null) todo.items.map { it.title to it.done } else Importers.parseTasks(text)
     // from a note or a photo (picked together 2A): „morgen“, „am 3.2.“ in a line become its due date
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    // the guide „Umzug von alten Apps“ waits behind this window
+    androidx.compose.runtime.DisposableEffect(Unit) { com.multiapp.data.Switching.hold++; onDispose { com.multiapp.data.Switching.hold-- } }
     val dated = if (dates) remember(text, list) { com.multiapp.data.Convert.tasksFromLines(text, list) } else emptyList()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -147,11 +151,18 @@ fun TaskImportDialog(initial: String, defaultList: String, dates: Boolean = fals
             }
         },
         confirmButton = {
-            TextButton(enabled = items.isNotEmpty(), onClick = {
-                val n = if (todo != null) {
-                    if (tidy) old.forEach { Store.deleteTask(it.id) }
-                    Importers.addToDo(todo, list)
-                } else if (dates) {
+            TextButton(enabled = items.isNotEmpty() && !busy, onClick = {
+                if (todo != null) {
+                    busy = true
+                    scope.launch {
+                        runCatching { com.multiapp.data.Switching.takeToDo(ctx, todo, list, if (tidy) old else emptyList()) }
+                            .onSuccess { toast(ctx, "${anz(it, "Aufgabe")} importiert"); onDone(list) }
+                            .onFailure { toast(ctx, "Übernehmen fehlgeschlagen: ${com.multiapp.data.ErrorText.of(it)}") }
+                        busy = false
+                    }
+                    return@TextButton
+                }
+                val n = if (dates) {
                     dated.forEach { Store.tasks.add(it) }
                     if (list != Task.DEFAULT_LIST && list !in Store.taskLists) Store.taskLists.add(list)
                     Store.save(); dated.size
@@ -182,7 +193,7 @@ internal val FOREIGN_HOWTO = listOf(
 
 /** Einstellungen, Notizen and Aufgaben: pick another app's export file, see what is in it, take it over. */
 @Composable
-fun ForeignImportDialog(onDismiss: () -> Unit, onDone: () -> Unit = {}) {
+fun ForeignImportDialog(onDismiss: () -> Unit, onDone: () -> Unit = {}, start: android.net.Uri? = null, pkg: String? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var uri by remember { mutableStateOf<android.net.Uri?>(null) }
@@ -204,7 +215,11 @@ fun ForeignImportDialog(onDismiss: () -> Unit, onDone: () -> Unit = {}) {
         val u = l.firstOrNull()
         if (u != null) { uri = u; haul = null; password = ""; load(u, null) }
     }
-    events?.let { evs -> IcsImportDialog(evs, onDismiss = { events = null; onDone(); onDismiss() }); return }
+    androidx.compose.runtime.LaunchedEffect(start) { if (start != null) { uri = start; load(start, null) } }
+    // what was taken over; its page „Alles angekommen?“ opens at the end
+    var taken by remember { mutableStateOf<com.multiapp.data.Move?>(null) }
+    fun end() { onDone(); onDismiss(); taken?.let { com.multiapp.data.Switching.push(com.multiapp.data.Switching.Page.Arrived(it.id)) } }
+    events?.let { evs -> IcsImportDialog(evs, onDismiss = { events = null; end() }); return }
     val h = haul
     val evs = remember(h) { h?.ics?.flatMap { Importers.parseIcs(it) }.orEmpty() }
     AlertDialog(
@@ -244,6 +259,7 @@ fun ForeignImportDialog(onDismiss: () -> Unit, onDone: () -> Unit = {}) {
                         h.notes.take(5).forEach { Text("  ${if (it.checklist) "☑" else "📝"} ${it.title.ifEmpty { it.body.lineSequence().firstOrNull().orEmpty() }.take(50)}",
                             style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         h.tasks.take(5).forEach { Text("  ${if (it.done) "✔" else "○"} ${it.title}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        if (h.locked.isNotEmpty()) Text("Dort mit Passwort gesperrt und nicht dabei: ${anz(h.locked.size, "Notiz")}", color = com.multiapp.ui.Status.ACHTUNG.fg())
                         if (h.skipped.isNotEmpty()) {
                             Text("Nicht übernommen", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
                             h.skipped.take(8).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -255,12 +271,15 @@ fun ForeignImportDialog(onDismiss: () -> Unit, onDone: () -> Unit = {}) {
         },
         confirmButton = {
             fun take(h: com.multiapp.data.Haul) {
-                val r = com.multiapp.data.ForeignImport.apply(ctx, h)
-                if (r.notes + r.tasks + r.twice > 0) toast(ctx, buildList {
-                    if (r.notes > 0) add("${anz(r.notes, "Notiz")}")
-                    if (r.tasks > 0) add("${anz(r.tasks, "Aufgabe")}")
-                }.joinToString(" und ").ifEmpty { "Nichts Neues" } + " übernommen" + (if (r.twice > 0) ", ${r.twice} schon vorhanden" else ""))
-                if (evs.isNotEmpty()) events = evs else { onDone(); onDismiss() }
+                if (h.notes.isEmpty() && h.tasks.isEmpty()) { events = evs; return }
+                busy = true
+                scope.launch {
+                    val file = uri?.let { com.multiapp.data.ArchiveOps.displayName(ctx, it) }.orEmpty()
+                    runCatching { com.multiapp.data.Switching.takeFile(ctx, h, pkg, file) }
+                        .onSuccess { taken = it; if (evs.isNotEmpty()) events = evs else end() }
+                        .onFailure { haul = null; error = com.multiapp.data.ErrorText.of(it) }
+                    busy = false
+                }
             }
             if (!busy) com.multiapp.ui.DialogButtons(*listOfNotNull(
                 when {
@@ -272,14 +291,4 @@ fun ForeignImportDialog(onDismiss: () -> Unit, onDone: () -> Unit = {}) {
                 com.multiapp.ui.Act("Abbrechen") { onDismiss() }).toTypedArray())
         },
     )
-}
-
-/** Einstellungen › Sicherung › Aus anderer App übernehmen. */
-@Composable
-fun ForeignImportSection() {
-    var show by remember { mutableStateOf(false) }
-    Text("Notizen, Aufgaben und Termine aus Simple Notepad, Google Keep, Google Tasks, Google Kalender, Evernote, ColorNote, Todoist, TickTick, Notion, Obsidian oder einer CSV-Liste übernehmen. Offline, doppelte werden übersprungen.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    androidx.compose.material3.OutlinedButton(onClick = { show = true }, modifier = Modifier.padding(top = 8.dp)) { Text("Datei aus anderer App wählen") }
-    if (show) ForeignImportDialog(onDismiss = { show = false })
 }

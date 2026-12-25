@@ -96,7 +96,7 @@ object SettingsTerms {
         "backup" to listOf(
             "Sichern", "Wiederherstellen", "Neues Handy", "Umzug", "Handywechsel", "Passwort für Sicherung", "Automatische Sicherung", "Google Drive",
             "Dropbox", "OneDrive", "Nextcloud", "SD-Karte", "USB-Stick", "Erinnern", "Sicherung fehlgeschlagen", "Frühere Stände", "Importieren",
-            "Aus anderer App", "Simple Notepad", "Google Keep", "Google Tasks", "Takeout", "Evernote", "ColorNote", "Todoist", "TickTick", "Notion",
+            "Aus anderer App", "Umzug von alten Apps", "Alte Apps aufräumen", "Microsoft To Do", "Simple Notepad", "Google Keep", "Google Tasks", "Takeout", "Evernote", "ColorNote", "Todoist", "TickTick", "Notion",
             "Obsidian", "CSV", "Mit Passwort schützen", "Anhänge mitsichern", "Handy-Kalender mitsichern", "Sicherung als Datei",
         ),
         "sync" to listOf(

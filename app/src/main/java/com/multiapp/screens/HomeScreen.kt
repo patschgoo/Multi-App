@@ -276,6 +276,7 @@ fun HomeScreen(nav: Nav) {
             val fullH = maxHeight
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (newLook) ts.gap.coerceAtLeast(6.dp) else 10.dp)) {
                 Updater.offered?.let { rel -> UpdateBanner(rel) { updateDialog = true } }
+                SwitchBanner()
                 TipBanner(nav)
                 if (settings.showCard) {
                     TodayCard(settings, events, countdown, nav, Modifier.heightIn(max = cardMax), onConnect = {

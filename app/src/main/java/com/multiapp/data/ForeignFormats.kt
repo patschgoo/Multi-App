@@ -40,6 +40,8 @@ class Haul {
     val ics = mutableListOf<String>()
     /** human-readable reasons for things that were left out */
     val skipped = mutableListOf<String>()
+    /** titles of notes the other app keeps behind a password; they stay out */
+    val locked = mutableListOf<String>()
     /** Simple Notepad database bytes; read on Android with SQLite (see ForeignImport) */
     var sqlite: ByteArray? = null
     /** ColorNote backup that the default password didn't open */

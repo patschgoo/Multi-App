@@ -3513,6 +3513,9 @@
             </intent-filter>
         </receiver>
         <receiver
+            android:name=".data.SwitchReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".data.PlanReceiver"
             android:exported="false" />
         <receiver
