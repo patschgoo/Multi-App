@@ -1084,16 +1084,19 @@ def targets():
 
 def photo_flow():
     """Photos by day, as one flow and by week (picked 2026-12-26): 120 photos, one every third day back from yesterday (13 December 2026)."""
-    from datetime import datetime, timedelta
+    from datetime import datetime, timedelta, timezone
     from PIL import Image
     os.makedirs("/tmp/fluss", exist_ok=True)
     for i in range(120):
         im = Image.new("RGB", (240, 240), (40 + i * 37 % 200, 60 + i * 71 % 180, 80 + i * 13 % 160))
         ex = Image.Exif()
-        when = (datetime(2026, 12, 13, 12) - timedelta(days=3 * i)).strftime("%Y:%m:%d %H:%M:%S")
+        at = datetime(2026, 12, 13, 12, tzinfo=timezone(timedelta(hours=1))) - timedelta(days=3 * i)
+        when = at.strftime("%Y:%m:%d %H:%M:%S")
         ex[306] = when
-        ex.get_ifd(0x8769)[36867] = when
+        # Android ignores a time without its offset when the file itself is much newer
+        ex.get_ifd(0x8769).update({36867: when, 0x9011: "+01:00"})
         im.save(f"/tmp/fluss/fluss{i:03}.jpg", exif=ex)
+        os.utime(f"/tmp/fluss/fluss{i:03}.jpg", (at.timestamp(), at.timestamp()))
     adb("push", "/tmp/fluss", "/sdcard/DCIM/", check=True)
     sh("content call --uri content://media --method scan_volume --arg external_primary")
     for _ in range(20):
@@ -1132,11 +1135,14 @@ def photo_flow():
         fail("Der Knopf oben bringt die Tage nicht zurück")
     tap("Mehr")
     tap("Ansicht …")
-    tap("Wochen")
+    tap("Wochen", scroll=True)
     if split() != "weeks":
         fail("„Ansicht …“ › Wochen wird nicht übernommen")
     tap("Ohne")
-    if not find("Griff rechts", exact=False):
+    if not find("Griff rechts"):
+        sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 5 // 10} 400")
+        time.sleep(1)
+    if not find("Griff rechts"):
         fail("„Ansicht …“ zeigt bei „Ohne“ nicht, wo das Datum steht")
     shot("fluss-6-ansicht")
     tap("Wochen")
