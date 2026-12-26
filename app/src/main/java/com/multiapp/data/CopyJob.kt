@@ -118,7 +118,11 @@ object CopyJob {
                 current = f.name
                 went.clear()
                 val ok = transfer(app, f, dest, move, rule, ::tick)
-                if (went.isNotEmpty()) Moved.apply(app, went.toList())
+                if (went.isNotEmpty()) {
+                    Moved.apply(app, went.toList())
+                    // Android's file list: the old names are free, the files are at their new place
+                    FileIndex.changed(app, went.flatMap { (a, b) -> FileIndex.pathsBefore(b, a.absolutePath) + FileIndex.pathsOf(b) })
+                }
                 if (ok) done++ else failed++
             }
             val wasCancelled = cancel

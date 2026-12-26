@@ -127,7 +127,7 @@ enum class BinScope(val label: String) {
 /** A thing in a bin: a file in the app's Papierkorb, or (Galerie only) a photo still in Android's own Papierkorb. */
 private class BinEntry(val trash: TrashItem?, val media: Media?) {
     val key: String get() = trash?.key ?: "m:${media!!.id}"
-    val name: String get() = trash?.let { if (it.orig.isNotEmpty()) File(it.orig).name else it.name } ?: media!!.name
+    val name: String get() = trash?.title ?: media!!.name
     val time: Long get() = trash?.time ?: media!!.let { (it.expires - FileOps.TRASH_DAYS * 86_400_000L).coerceAtLeast(0) }
     val from: String get() = trash?.let { if (it.orig.isNotEmpty()) "aus " + (File(it.orig).parentFile?.name ?: "") else "Herkunft unbekannt" }
         ?: ("aus " + media!!.bucket)
