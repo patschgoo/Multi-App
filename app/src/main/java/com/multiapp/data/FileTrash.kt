@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
 import java.io.File
 
-/** One item in a Papierkorb folder. [orig] is empty when the original place is unknown (found in the folder without a list entry). */
+/** One item in a Papierkorb folder, stored as [name] (see [TrashIndex.disguise]). [orig] is empty when the original place is unknown (found in the folder without a list entry). */
 data class TrashItem(val dir: File, val name: String, val orig: String, val time: Long) {
     val file get() = File(dir, name)
     val key get() = file.path
+    /** The name to show and to restore under ([name] is the disguised one in the folder). */
+    val title get() = if (orig.isNotEmpty()) File(orig).name else TrashIndex.realName(name)
 }
 
 /**
@@ -52,6 +54,29 @@ object TrashIndex {
         val known = kept.map { it.name }.toSet()
         return kept + present.filter { it !in known }.sorted().map { Entry(it, now, "") }
     }
+
+    private val DISGUISE = Regex("^~[0-9a-z]+~(?=.)")
+    /** What a file name may be long, in bytes (Android's storage). */
+    private const val MAX_NAME = 255
+
+    /**
+     * The name [name] has inside the Papierkorb folder: „~k3x9~AudioVoice.apk“. No other app that looks for a file by its
+     * name finds the deleted one there, so a new download keeps its own name. The ending stays (previews go by it).
+     */
+    fun disguise(name: String, id: Long): String {
+        val pre = "~" + id.toString(36) + "~"
+        val room = MAX_NAME - pre.length
+        if (name.toByteArray().size <= room) return pre + name
+        val ext = name.substringAfterLast('.', "").let { if (it.isEmpty() || it.length > 12) "" else ".$it" }
+        var base = name.removeSuffix(ext)
+        while (base.isNotEmpty() && (base + ext).toByteArray().size > room) base = base.dropLast(if (base.last().isLowSurrogate()) 2 else 1)
+        return pre + base + ext
+    }
+
+    fun isDisguised(name: String) = DISGUISE.containsMatchIn(name)
+
+    /** The name without the disguise. */
+    fun realName(name: String): String = name.replaceFirst(DISGUISE, "")
 
     /** Entries older than [days] days. */
     fun expired(entries: List<Entry>, now: Long, days: Int): List<Entry> = entries.filter { it.time < now - days * 86_400_000L }
@@ -104,6 +129,37 @@ object FileTrash {
         }
     }
 
+    /** A place in [dir] for something called [name], under a disguised name that isn't taken. */
+    private fun placeFor(dir: File, name: String): File {
+        var id = System.currentTimeMillis()
+        while (true) { val f = File(dir, TrashIndex.disguise(name, id)); if (!f.exists()) return f; id++ }
+    }
+
+    /**
+     * Files put into the Papierkorb by versions before the disguise get their hidden name too, and Android forgets where
+     * they were. The new name is listed before the rename, so nothing loses its old place when the app is ended in between.
+     */
+    private fun disguiseOld(ctx: Context, dir: File) {
+        val list = TrashIndex.reconcile(read(dir), names(dir), System.currentTimeMillis())
+        val old = list.filter { !TrashIndex.isDisguised(it.name) }
+        if (old.isEmpty()) return
+        val to = HashMap<String, String>()
+        var id = System.currentTimeMillis()
+        old.forEach { e ->
+            var n = TrashIndex.disguise(e.name, id++)
+            while (File(dir, n).exists()) n = TrashIndex.disguise(e.name, id++)
+            to[e.name] = n
+        }
+        write(dir, list + old.map { it.copy(name = to.getValue(it.name)) })
+        val left = ArrayList<String>()
+        old.forEach { e ->
+            val f = File(dir, to.getValue(e.name))
+            if (File(dir, e.name).renameTo(f) && e.orig.isNotEmpty()) left += FileIndex.pathsBefore(f, e.orig)
+        }
+        write(dir, TrashIndex.reconcile(read(dir), names(dir), System.currentTimeMillis()))
+        FileIndex.changed(ctx, left)
+    }
+
     private fun names(dir: File) = dir.list()?.toList() ?: emptyList()
 
     /**
@@ -114,7 +170,7 @@ object FileTrash {
         val orig = File(origPath)
         val dir = trashIn(volumeRoot(ctx, orig)) ?: trashIn(FileOps.root) ?: return false
         synchronized(lock) {
-            val dest = ArchiveOps.uniqueFile(dir, orig.name)
+            val dest = placeFor(dir, orig.name)
             val ok = runCatching { dest.outputStream().use { input.copyTo(it) }; true }.getOrElse { dest.delete(); false }
             if (ok) {
                 val e = TrashIndex.Entry(dest.name, System.currentTimeMillis(), orig.absolutePath)
@@ -132,9 +188,11 @@ object FileTrash {
     fun moveToTrash(ctx: Context, f: File): Boolean {
         val dir = trashIn(volumeRoot(ctx, f)) ?: trashIn(FileOps.root) ?: return false
         synchronized(lock) {
-            val dest = ArchiveOps.uniqueFile(dir, f.name)
+            val dest = placeFor(dir, f.name)
+            val left = FileIndex.pathsOf(f)
             val ok = f.renameTo(dest) || (FileOps.copyRec(f, dest) && f.deleteRecursively())
-            if (ok) scan(ctx, f)
+            // the name is free again right away, for every kind of file (picked 1A)
+            if (ok) FileIndex.changed(ctx, left)
             // A copy that is there (also when deleting the original failed half-way) is listed, so it is shown and purged
             if (dest.exists()) {
                 val e = TrashIndex.Entry(dest.name, System.currentTimeMillis(), f.absolutePath)
@@ -154,6 +212,7 @@ object FileTrash {
             migrateOld(ctx)
             val now = System.currentTimeMillis()
             for (dir in allDirs(ctx)) {
+                disguiseOld(ctx, dir)
                 var list = TrashIndex.reconcile(read(dir), names(dir), now)
                 if (purge) {
                     val old = TrashIndex.expired(list, now, FileOps.TRASH_DAYS)
@@ -208,16 +267,10 @@ object FileTrash {
     }
 
     /** Where [item] goes back to: its old place, or the Download folder when that is unknown. */
-    fun targetOf(item: TrashItem): File = if (item.orig.isNotEmpty()) File(item.orig) else File(ArchiveOps.downloads, item.name)
+    fun targetOf(item: TrashItem): File = if (item.orig.isNotEmpty()) File(item.orig) else File(ArchiveOps.downloads, item.title)
 
     /** True when something with the same name is already at [item]'s old place (then the screen asks, picked 7A). */
     fun clashes(item: TrashItem): Boolean = targetOf(item).exists()
-
-    /** Media files leave or join the phone's photo/music index right away (Galerie, Musik). */
-    private fun scan(ctx: Context, f: File) {
-        if (FileOps.kind(f) in setOf(Kind.IMAGE, Kind.VIDEO, Kind.AUDIO))
-            runCatching { android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.absolutePath), null, null) }
-    }
 
     /**
      * Puts [item] back where it was (Download folder when unknown); a missing folder is made again.
@@ -234,7 +287,7 @@ object FileTrash {
             if (replace && target.exists()) moveToTrash(ctx, target)
             val dest = if (replace && !target.exists()) target else ArchiveOps.uniqueFile(parent, target.name)
             val ok = src.renameTo(dest) || (FileOps.copyRec(src, dest) && src.deleteRecursively())
-            if (ok) { forget(item); scan(ctx, dest) }
+            if (ok) { forget(item); FileIndex.changed(ctx, FileIndex.pathsOf(dest)) }
             post(ctx)
             return ok
         }

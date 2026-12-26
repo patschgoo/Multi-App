@@ -196,6 +196,8 @@ data class Prefs(
     val downloadsDays: Boolean = false,
     /** the Download folder ends with the card for installers that are already installed */
     val downloadsCard: Boolean = false,
+    /** numbered downloads (paths) that keep their number: „Nein“ on the card „Name wieder frei“ */
+    val keepNumber: Set<String> = emptySet(),
     /** Dateien › Papierkorb as a grid of previews instead of the list by day */
     val trashGrid: Boolean = false,
     /** Screenshots (Dateien and Galerie): one row of app chips */
@@ -303,7 +305,7 @@ data class Prefs(
         .put("listEmoji", JSONObject().also { o -> listEmoji.forEach { (k, v) -> o.put(Tr.store(k), v) } })
         .put("listGroup", JSONObject().also { o -> listGroup.forEach { (k, v) -> o.put(Tr.store(k), v) } })
         .put("taskGroups", JSONArray(taskGroups))
-        .put("galFav", JSONArray(galFav.toList())).put("galHidden", JSONArray(galHidden.toList()))
+        .put("keepNumber", JSONArray(keepNumber.toList())).put("galFav", JSONArray(galFav.toList())).put("galHidden", JSONArray(galHidden.toList()))
         .put("gridCols", JSONObject().also { o -> gridCols.forEach { (k, v) -> o.put(k, v) } }).put("gridSize", gridSize).put("views", views.toJson())
         .put("albumLook", albumLook).put("albumName", albumName).put("albumCount", albumCount).put("albumShortcuts", albumShortcuts)
         .put("albumHero", albumHero).put("galPins", JSONArray(galPins)).put("galWhole", galWhole).put("areaIcons", JSONArray(areaIcons.toList())).put("switchMode", switchMode).put("switchOrder", JSONArray(switchOrder)).put("switchOff", JSONArray(switchOff.toList())).put("switchSettings", switchSettings).put("switchSame", switchSame).put("switchOffLast", switchOffLast).put("galSort", galSort)
@@ -383,6 +385,7 @@ data class Prefs(
                 listEmoji = o.optJSONObject("listEmoji")?.let { t -> t.keys().asSequence().associate { Tr.load(it) to t.optString(it) } } ?: d.listEmoji,
                 listGroup = o.optJSONObject("listGroup")?.let { t -> t.keys().asSequence().associate { Tr.load(it) to t.optString(it) } } ?: d.listGroup,
                 taskGroups = strs("taskGroups") ?: d.taskGroups,
+                keepNumber = strs("keepNumber")?.toSet() ?: d.keepNumber,
                 galFav = strs("galFav")?.toSet() ?: d.galFav,
                 galHidden = strs("galHidden")?.toSet() ?: d.galHidden,
                 // "galCols" is the photos' number from before every grid had one

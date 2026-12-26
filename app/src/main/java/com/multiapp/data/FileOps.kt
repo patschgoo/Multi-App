@@ -106,6 +106,7 @@ object FileOps {
     /** Deletes Papierkorb items older than [TRASH_DAYS] days and old temporary copies. Runs in the background at app start. */
     fun purgeTrash(ctx: Context) {
         if (hasAccess()) runCatching { FileTrash.refresh(ctx, purge = true) }
+        if (hasAccess()) runCatching { FileIndex.freeDownloads(ctx) }
         runCatching { cleanCache(ctx) }
         runCatching { cleanNoteLeftovers(ctx) }
         runCatching { Attachments.cleanOrphans(ctx) }

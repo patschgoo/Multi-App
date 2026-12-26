@@ -956,6 +956,73 @@ def plus_buttons():
     step("Plus-Knöpfe: alle gedrückt, jedes Menü ist zu sehen")
 
 
+def deleted_names():
+    """A deleted file frees its name in Android's list, which browsers ask before a download (picked 2026-12-26, 1A and 2A)."""
+    d = "/storage/emulated/0/Download"
+
+    def listed(name):
+        return name in sh(f"content query --uri content://media/external/downloads --projection _display_name --where \"_display_name LIKE '{name}'\"")
+
+    def index(path):
+        sh(f"am force-stop {PKG}; content call --uri content://media --method scan_file --arg {path}")
+        end = time.time() + 20
+        while not listed(path.rsplit("/", 1)[1]):
+            if time.time() > end:
+                fail(f"Android führt {path} nicht")
+            time.sleep(1)
+
+    def gone(name, where):
+        end = time.time() + 20
+        while listed(name):
+            if time.time() > end:
+                fail(f"{where}: Android hält den Namen „{name}“ weiter für vergeben")
+            time.sleep(1)
+
+    # deleted in the app: the name is free, the bin still shows it and puts it back
+    sh(f"mkdir -p {d}; echo probe > {d}/Probe.zip")
+    index(f"{d}/Probe.zip")
+    ask("DATEIEN", f"dir:{d}", own=False)
+    p = find("Probe.zip") or find("Probe.zip", exact=False)
+    if not p:
+        fail("Probe.zip fehlt im Download-Ordner")
+    sh(f"input swipe {p[0]} {p[1]} {p[0]} {p[1]} 900")
+    time.sleep(1.5)
+    tap("In den Papierkorb")
+    gone("Probe.zip", "Nach dem Löschen")
+    if sh(f"ls {d}/Probe.zip 2>/dev/null").strip():
+        fail("Probe.zip liegt noch im Download-Ordner")
+    ask("DATEIEN", "trash", own=False)
+    if not shows("Probe.zip"):
+        fail("Der Papierkorb zeigt den richtigen Namen nicht")
+    shot("papierkorb-name")
+    tap("Probe.zip", exact=False)
+    tap("Wiederherstellen")
+    time.sleep(2)
+    if sh(f"cat {d}/Probe.zip").strip() != "probe":
+        fail("Probe.zip kam nicht unter seinem Namen zurück")
+    # a file that left behind the app's back (or was deleted by a version before this one): free after the next start
+    sh(f"am force-stop {PKG}; echo probe > {d}/Alt.zip")
+    index(f"{d}/Alt.zip")
+    low = d.replace("/storage/emulated", "/data/media")
+    sh(f"mv {low}/Alt.zip {low}/../.Papierkorb-MultiApp/Alt.zip")
+    if not listed("Alt.zip"):
+        fail("Der Test selbst: Alt.zip sollte in Androids Liste noch stehen")
+    start()
+    gone("Alt.zip", "Nach dem Start")
+    # a number that is no longer needed goes with one tap
+    sh(f"am force-stop {PKG}; rm {d}/Probe.zip; echo probe > '{d}/Probe (2).zip'")
+    ask("DATEIEN", f"dir:{d}", own=False)
+    expect_page("Name wieder frei", "Karte im Download-Ordner")
+    shot("name-wieder-frei")
+    tap("Umbenennen")
+    time.sleep(2)
+    if sh(f"cat {d}/Probe.zip").strip() != "probe":
+        fail("„Umbenennen“ auf der Karte hat die Nummer nicht entfernt")
+    sh(f"am force-stop {PKG}; rm -f {d}/Probe.zip")
+    crashes()
+    step("Papierkorb: gelöschte Namen sind frei, die Karte nimmt Nummern weg")
+
+
 def targets():
     """What widgets, reminders and shortcuts open (picked 2026-12-25, 3B): each once with the app closed and once with it running."""
     from PIL import Image
@@ -1051,6 +1118,7 @@ def main():
     words()
     crashes()
     language("DE")
+    deleted_names()
     plus_buttons()
     targets()
     step("Alles in Ordnung")
