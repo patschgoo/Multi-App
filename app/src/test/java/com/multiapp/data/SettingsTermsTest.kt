@@ -26,6 +26,7 @@ class SettingsTermsTest {
     private val notSettings = setOf(
         "Zählt als Urlaub", // per period, in the period dialog of Kalender › Eigene Zeiträume (also in the terms anyway)
         "Eigene Zahl für dieses Album", // per album, in Galerie › Album › „Ansicht …“
+        "Eigene Aufteilung für dieses Album", // the same place
         "Ganze Monate", // only the view right now, not saved
     )
 

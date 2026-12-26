@@ -1,5 +1,8 @@
 package com.multiapp.screens
 
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -306,7 +309,7 @@ fun AlbumsViewSheet(onDismiss: () -> Unit) = ViewSheet(onDismiss, "Alben anhefte
 
 /** ⋮ › „Ansicht …“ over photos: number per row (also only for the open album), uncut photos, whole months (picked rows 3, 5D). */
 @Composable
-fun PhotosViewSheet(months: MutableState<Boolean>, album: String?, canMonths: Boolean, onDismiss: () -> Unit) =
+fun PhotosViewSheet(months: MutableState<Boolean>, album: String?, canMonths: Boolean, onMore: () -> Unit, onDismiss: () -> Unit) =
     ViewSheet(onDismiss, "Zwei Finger zusammen oder auseinander ändern die Zahl auch direkt.") {
         val p = Store.prefs
         val now = gridNumber(GridArea.PHOTOS, album)
@@ -314,8 +317,24 @@ fun PhotosViewSheet(months: MutableState<Boolean>, album: String?, canMonths: Bo
         if (album != null) PrefSwitch("Eigene Zahl für dieses Album", "Die anderen Alben und alle Fotos bleiben, wie sie sind", album in p.gridCols) { on ->
             setGridCols(album, if (on) now else null)
         }
+        // picked flow 2C, 4D and 2A of the second page: the split, and its helpers only when they do something
+        if (canMonths) {
+            Label("Aufteilen nach")
+            SplitRow(album)
+            if (album != null) PrefSwitch("Eigene Aufteilung für dieses Album", "Die anderen Alben und alle Fotos bleiben, wie sie sind", album in p.views.albumSplit) { on ->
+                setViews { copy(albumSplit = if (on) albumSplit + (album to split(album)) else albumSplit - album) }
+            }
+            if (photoSplit(album) == com.multiapp.data.PhotoSplit.NONE) {
+                Label("Datum zeigen")
+                FlowDateRow()
+            }
+        }
         PrefSwitch("Ganze Fotos", "Nichts wird zum Quadrat abgeschnitten: breite Fotos bleiben breit, hohe bleiben hoch", p.galWhole) { setPrefs(Store.prefs.copy(galWhole = it)) }
         if (canMonths) PrefSwitch("Ganze Monate", "Winzige Bilder, um schnell weit zurück zu springen. Ein Tipp geht zu diesem Foto. Kommt auch nach 6 pro Reihe, wenn du die Finger weiter zusammenziehst.",
             months.value) { months.value = it }
         if (album == null && p.galVideoRow) ShelfRows(com.multiapp.data.ShelfArea.GALLERY, "Das neueste Video über die ganze Breite")
+        if (canMonths) Row(Modifier.fillMaxWidth().clip(rs(8)).clickable(onClick = onMore).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Mehr in den Galerie-Einstellungen", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.primary)
+        }
     }
