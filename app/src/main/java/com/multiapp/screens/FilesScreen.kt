@@ -977,13 +977,36 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
                     val foot: (@Composable () -> Unit)? = if (stale.isEmpty() || find != null || selected.isNotEmpty() || clip != null || extractTo != null) null else { {
                         CleanCard("${stale.size} alte Installer", "schon installiert · ${fmtSize(stale.sumOf { it.length() })}", "Aufräumen") { selected = stale.toSet() }
                     } }
+                    // Download: a file that got a number although its name is free by now, the newest first (picked 2A)
+                    val inDownload = v.dir == ArchiveOps.downloads
+                    val kept = Store.prefs.keepNumber
+                    val numbered by produceState<Pair<File, String>?>(null, loaded, inDownload, kept) {
+                        value = if (!inDownload) null else withContext(Dispatchers.IO) {
+                            val here = loaded.orEmpty().filter { it.isFile }.associateBy { it.name }
+                            com.multiapp.data.FreeName.offers(here.keys.toList()).map { (n, free) -> here.getValue(n) to free }
+                                .filter { (f, free) -> f.absolutePath !in kept && !File(f.parentFile, free).exists() }.maxByOrNull { it.first.lastModified() }
+                        }
+                    }
+                    val top: @Composable () -> Unit = {
+                        waHead()
+                        if (find == null && selected.isEmpty() && clip == null && extractTo == null) numbered?.let { (f, free) ->
+                            FreeNameCard(f.name, free, onNo = {
+                                // files that are gone don't stay in the list for ever
+                                Store.prefs = Store.prefs.copy(keepNumber = kept.filterTo(LinkedHashSet()) { File(it).exists() } + f.absolutePath); Store.save()
+                            }) {
+                                val to = File(f.parentFile, free)
+                                if (!to.exists() && f.renameTo(to)) { notifyRenamed(ctx, listOf(f to to)); toast(ctx, "Umbenannt in „$free“") } else toast(ctx, "Umbenennen fehlgeschlagen")
+                                refresh++
+                            }
+                        }
+                    }
                     PinchRows(com.multiapp.data.RowArea.FILES, Modifier.fillMaxSize().nestedScroll(hide.connection), on = deep != null || !st.fileGrid) {
                         val mk = v.memKey()
                         val trash = { f: File -> com.multiapp.ui.trashWithUndo(ctx, listOf(f)) { refresh++ } }
                         if (deep != null) FileList(files, selected, onClick = click, onLong = { selected = selected + it }, drag = drag, onTrash = trash,
                             pathOf = { f -> com.multiapp.data.NameSearch.relPath(v.dir.absolutePath, f.parent).ifEmpty { "Hier" } })
-                        else if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected + it }, head = waHead, state = memGrid(mk), drag = drag, onTrash = trash, foot = foot)
-                        else FileList(files, selected, onClick = click, onLong = { selected = selected + it }, head = waHead, state = memList(mk), drag = drag, onTrash = trash, foot = foot)
+                        else if (st.fileGrid) FileGrid(files, selected, onClick = click, onLong = { selected = selected + it }, head = top, state = memGrid(mk), drag = drag, onTrash = trash, foot = foot)
+                        else FileList(files, selected, onClick = click, onLong = { selected = selected + it }, head = top, state = memList(mk), drag = drag, onTrash = trash, foot = foot)
                     }
                 }
                 is FView.Cat -> {
@@ -1316,7 +1339,7 @@ fun FilesScreen(nav: Nav, start: Cat? = null) {
         }
     }
     forever?.let { item ->
-        ConfirmDialog("Endgültig löschen?", "„${if (item.orig.isNotEmpty()) File(item.orig).name else item.name}“ wird endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
+        ConfirmDialog("Endgültig löschen?", "„${item.title}“ wird endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
             onDismiss = { forever = null }) {
             trashBusy = true
             scope.launch {

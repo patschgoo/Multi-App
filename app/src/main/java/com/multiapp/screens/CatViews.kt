@@ -185,6 +185,19 @@ fun CleanCard(title: String, sub: String, button: String, onClick: () -> Unit) {
     }
 }
 
+/** On top of the Download folder: a file whose name without the number is free again (picked 2A). */
+@Composable
+fun FreeNameCard(name: String, free: String, onNo: () -> Unit, onRename: () -> Unit) {
+    Surface(shape = rs(16), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+            Text("Name wieder frei", fontWeight = FontWeight.Medium)
+            Text("„$name“ kann wieder „$free“ heißen.", Modifier.padding(top = 2.dp, end = 8.dp),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            com.multiapp.ui.DialogButtons(com.multiapp.ui.Act("Umbenennen") { onRename() }, com.multiapp.ui.Act("Nein") { onNo() })
+        }
+    }
+}
+
 // ------------------------------------------------------------------------------------------------ Installierbar
 
 /** Real app icon and name, a status pill and the fitting button: Aktualisieren, Öffnen, Installieren. */
@@ -494,7 +507,7 @@ fun SizeBlocks(files: List<File>, picked: Kind?, onPick: (Kind?) -> Unit) {
 private fun daysLeft(i: TrashItem): Int =
     (FileOps.TRASH_DAYS - ChronoUnit.DAYS.between(dayOf(i.time), LocalDate.now()).toInt()).coerceAtLeast(0)
 
-private fun trashName(i: TrashItem) = if (i.orig.isNotEmpty()) File(i.orig).name else i.name
+private fun trashName(i: TrashItem) = i.title
 private fun trashFrom(i: TrashItem) = if (i.orig.isNotEmpty()) "aus " + (File(i.orig).parentFile?.name ?: "") else "Herkunft unbekannt"
 
 private fun trashGroup(i: TrashItem): String {
