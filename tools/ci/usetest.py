@@ -1139,10 +1139,10 @@ def photo_flow():
     if split() != "weeks":
         fail("„Ansicht …“ › Wochen wird nicht übernommen")
     tap("Ohne")
-    if not find("Griff rechts"):
+    if not find("✓ Griff rechts"):
         sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 5 // 10} 400")
         time.sleep(1)
-    if not find("Griff rechts"):
+    if not find("✓ Griff rechts"):
         fail("„Ansicht …“ zeigt bei „Ohne“ nicht, wo das Datum steht")
     shot("fluss-6-ansicht")
     tap("Wochen")
