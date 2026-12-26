@@ -55,7 +55,7 @@ object SettingsTerms {
         ),
         "gallery" to listOf(
             "Galerie", "Beim Öffnen zeigen", "Alben pro Reihe", "Fotos pro Reihe", "Ansicht", "Aussehen der Alben", "Alben sortieren", "Name der Alben zeigen",
-            "Anzahl in den Alben zeigen", "Knöpfe über den Alben", "Erstes Album groß", "Ganze Fotos", "Alben anheften", "Name zeigen", "Anzahl zeigen", "Favoriten, Große Dateien, Papierkorb", "Videos als Reihe", "Betrachter", "Fotostreifen", "Positionslinie", "Vor 1 Jahr", "Erinnerungen",
+            "Anzahl in den Alben zeigen", "Knöpfe über den Alben", "Erstes Album groß", "Ganze Fotos", "Fotos aufteilen nach", "Aufteilen nach", "Datum zeigen", "Tage beim Auswählen zeigen", "Tage", "Wochen", "Monate", "Jahre", "Ohne Aufteilung", "Datumszeilen", "Griff rechts", "Alben anheften", "Name zeigen", "Anzahl zeigen", "Favoriten, Große Dateien, Papierkorb", "Videos als Reihe", "Betrachter", "Fotostreifen", "Positionslinie", "Vor 1 Jahr", "Erinnerungen",
             "Ähnliche Fotos", "Unscharfe Fotos", "Orte", "Text in Fotos", "Personen", "Tiere", "Dinge", "Gleiche Person", "Gesichter", "Entdecken",
             "Standard-Galerie", "Medien verwalten", "„Vor 1 Jahr“ in Galerie › Fotos", "„Vor 1 Jahr“ auf der Heute-Karte", "Personen, Tiere und Dinge",
         ),

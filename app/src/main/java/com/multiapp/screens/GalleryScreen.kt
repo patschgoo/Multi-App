@@ -1,6 +1,10 @@
 package com.multiapp.screens
 
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material.icons.rounded.ViewDay
+import com.multiapp.data.PhotoSplit
 import com.multiapp.ui.searchEverywhere
 import com.multiapp.ui.anz
 import com.multiapp.ui.wird
@@ -512,6 +516,14 @@ fun GalleryScreen(
                         }
                     },
                     menu = { close ->
+                        // picked flow 5C: without headings (and with them) every photo of the same day or month as the marked ones
+                        fun whole(part: PhotoSplit) {
+                            close()
+                            val days = selected.map { part.start(millisToDate(it.time)) }.toSet()
+                            sel = sel + shown.filter { part.start(millisToDate(it.time)) in days }.map { it.id }
+                        }
+                        com.multiapp.ui.MenuLine("Ganzer Tag", Icons.Rounded.Today) { whole(PhotoSplit.DAYS) }
+                        com.multiapp.ui.MenuLine("Ganzer Monat", Icons.Rounded.CalendarMonth) { whole(PhotoSplit.MONTHS) }
                         com.multiapp.ui.MenuLine("Auswahl umkehren", Icons.Rounded.FlipToBack) { close(); sel = shown.map { it.id }.toSet() - sel }
                     })
             } else TopAppBar(
@@ -519,6 +531,17 @@ fun GalleryScreen(
                 title = { com.multiapp.ui.TitleText(title) },
                 navigationIcon = { IconButton(onClick = { if (find != null) find = null else if (view != null) view = null else if (chipOn) filter = 0 else (onBack ?: { nav.back() })() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") } },
                 actions = {
+                    // picked flow 3B: one tap between the last split and one flow
+                    if (allowed && !inTrash && view != "large" && view != "similar" && (tab == 0 || view != null || find != null)) {
+                        val flow = photoSplit(albumKey) == PhotoSplit.NONE
+                        IconButton(onClick = {
+                            val now = flipPhotoSplit(albumKey)
+                            com.multiapp.ui.Msg.show(if (now == PhotoSplit.NONE) "Ohne Aufteilung" else "Aufgeteilt nach: ${now.label}")
+                        }) {
+                            Icon(Icons.Rounded.ViewDay, if (flow) "Nach Datum aufteilen" else "Ohne Aufteilung",
+                                tint = if (flow) MaterialTheme.colorScheme.primary else androidx.compose.material3.LocalContentColor.current)
+                        }
+                    }
                     if (find == null && view == null && allowed) IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Search, "Suchen") }
                     if (inTrash && trash.orEmpty().isNotEmpty()) TextButton(onClick = {
                         confirm = GalAsk("Papierkorb leeren?", "Alle ${anz(trash.orEmpty().size, "Element")} ${wird(trash.orEmpty().size)} endgültig gelöscht. Das kann nicht rückgängig gemacht werden.", "Leeren") {
@@ -707,7 +730,7 @@ fun GalleryScreen(
     if (settingsDialog) GallerySettingsDialog { settingsDialog = false }
     if (viewSheet) {
         if (tab == 1 && view == null && find == null) AlbumsViewSheet { viewSheet = false }
-        else PhotosViewSheet(months, albumKey, canMonths = view != "large") { viewSheet = false }
+        else PhotosViewSheet(months, albumKey, canMonths = view != "large", onMore = { viewSheet = false; settingsDialog = true }) { viewSheet = false }
     }
     confirm?.let { a ->
         com.multiapp.ui.ConfirmDialog(a.title, a.text, a.verb, { confirm = null }) { confirm = null; a.action() }
@@ -720,9 +743,9 @@ private class GalAsk(val title: String, val text: String, val verb: String, val 
 // ------------------------------------------------------------------------------------------------ grid
 
 private sealed class Cell {
-    class Head(val day: LocalDate, val ids: List<Long>, val month: Boolean = false) : Cell()
-    /** [fit] only for whole photos: its share of the row and its height */
-    class Item(val m: Media, val index: Int, val fit: com.multiapp.data.GridCols.Fit? = null) : Cell()
+    class Head(val day: LocalDate, val ids: List<Long>, val part: PhotoSplit) : Cell()
+    /** [fit] only for whole photos: its share of the row and its height; [month] stands on the first photo of a month */
+    class Item(val m: Media, val index: Int, val fit: com.multiapp.data.GridCols.Fit? = null, val month: String? = null) : Cell()
 }
 
 private fun dayTitle(d: LocalDate): String {
@@ -753,10 +776,8 @@ private fun TripCard(t: EventPhotos.Trip, onAlbum: () -> Unit, onCollage: () -> 
     }
 }
 
-private val monthFmt = java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy", java.util.Locale.GERMANY)
-
 /**
- * Photos in a grid, by day with a heading when [headers]. Two fingers change how many go in a row ([own] = the open
+ * Photos in a grid; with [headers] split by day, week, month, year or not at all, as chosen ([photoSplit]). Two fingers change how many go in a row ([own] = the open
  * album's own number); one step after 6 come whole [months] with tiny pictures, a tap there goes back to that photo.
  * Tap opens, long press starts choosing;
  * while choosing a tap adds or removes, and a tap on a day's heading takes the whole day.
@@ -775,26 +796,38 @@ fun MediaGrid(
     onOpen: (Int) -> Unit,
 ) {
     val byMonth = months.value && headers
+    val choosing = sel.isNotEmpty()
+    val split = if (headers) photoSplit(own) else PhotoSplit.NONE
+    /** one continuous flow, also in the tiny pictures (picked flow 2 · 3A) */
+    val flow = headers && split == PhotoSplit.NONE
+    // the headings there are now: tiny pictures by month, and in the flow the days while selecting if wanted (5B)
+    val part = when {
+        flow -> if (choosing && !byMonth && Store.prefs.views.splitChoosing) PhotoSplit.DAYS else PhotoSplit.NONE
+        byMonth -> PhotoSplit.MONTHS
+        else -> split
+    }
+    val labels = flow && !byMonth && part == PhotoSplit.NONE && Store.prefs.views.datePhoto
+    val inOrder = remember(items, flow) { flow && PhotoSplit.inOrder(items.map { it.time }) }
     val per = gridCols(com.multiapp.data.GridArea.PHOTOS, own)
     val conf = androidx.compose.ui.platform.LocalConfiguration.current
     val cols = if (byMonth) (conf.screenWidthDp / 45).coerceAtLeast(8) else per
     val whole = Store.prefs.galWhole && !byMonth
     // uncut photos: their rows are worked out for this width
     val rowWidth = if (whole) (conf.screenWidthDp - 4).toFloat() else 0f
-    val cells = remember(items, headers, byMonth, whole, if (whole) cols else 0, rowWidth) {
+    val cells = remember(items, part, byMonth, labels, inOrder, whole, if (whole) cols else 0, rowWidth) {
         val out = ArrayList<Cell>(items.size + 64)
         var i = 0
+        val starts = if (labels && inOrder) PhotoSplit.monthStarts(items.map { millisToDate(it.time) }) else emptySet()
+        fun month(at: Int, m: Media) = if (at in starts) PhotoSplit.shortMonth(millisToDate(m.time)) else null
         fun add(l: List<Media>) {
-            if (!whole) { l.forEach { out += Cell.Item(it, i++) }; return }
+            if (!whole) { l.forEach { out += Cell.Item(it, i, month = month(i, it)); i++ }; return }
             val fits = com.multiapp.data.GridCols.justify(l.map { if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else 1f }, rowWidth, cols)
-            l.forEachIndexed { k, m -> out += Cell.Item(m, i++, fits[k]) }
+            l.forEachIndexed { k, m -> out += Cell.Item(m, i, fits[k], month(i, m)); i++ }
         }
-        if (!headers) add(items)
-        else if (byMonth) items.groupBy { millisToDate(it.time).withDayOfMonth(1) }.forEach { (d, l) -> out += Cell.Head(d, l.map { it.id }, month = true); add(l) }
-        else items.groupBy { millisToDate(it.time) }.forEach { (d, l) -> out += Cell.Head(d, l.map { it.id }); add(l) }
+        if (part == PhotoSplit.NONE) add(items)
+        else items.groupBy { part.start(millisToDate(it.time)) }.forEach { (d, l) -> out += Cell.Head(d, l.map { it.id }, part); add(l) }
         out
     }
-    val choosing = sel.isNotEmpty()
     val px = when { byMonth -> 128; cols == 1 -> 768; cols == 2 -> 512; cols <= 3 || whole -> 384; else -> 256 }
     /** the photo tapped in the months: the grid goes there once the days are back */
     var jump by remember { mutableStateOf<Long?>(null) }
@@ -817,6 +850,8 @@ fun MediaGrid(
             }
         })
     }
+    val top = if (head != null) 1 else 0
+    KeepPlace(grid, part) { k -> cells.indexOfFirst { it is Cell.Item && "m" + it.m.id == k }.let { if (it >= 0) it + top else -1 } }
     val keyIdx = remember(cells) { cells.mapNotNull { c -> (c as? Cell.Item)?.let { ("m" + it.m.id) to it.index } }.toMap() }
     BackHandler(byMonth) { months.value = false }
     LaunchedEffect(jump, cells) {
@@ -833,7 +868,7 @@ fun MediaGrid(
         else {
             val n = com.multiapp.data.GridCols.step(area, now, d)
             if (n != null) { setGridCols(gridKey(area, own), n); perRow(n) }
-            else if (d > 0 && headers) { months.value = true; "Ganze Monate" }
+            else if (d > 0 && headers) { months.value = true; if (flow) "Ganz klein" else "Ganze Monate" }
             else null
         }
     }) {
@@ -849,11 +884,16 @@ fun MediaGrid(
                     val allIn = choosing && c.ids.all { it in sel }
                     Row(Modifier.fillMaxWidth().clip(rs(8)).clickable(enabled = choosing) { onToggle(c.ids, !allIn) }
                         .padding(start = 10.dp, end = 6.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val evName = if (c.month) null else dayLabel(c.day)
-                        Text(if (c.month) c.day.format(monthFmt) else if (evName == null) dayTitle(c.day) else dayTitle(c.day) + " · " + evName, style = MaterialTheme.typography.titleSmall,
+                        val evName = if (c.part != PhotoSplit.DAYS) null else dayLabel(c.day)
+                        Text(if (c.part != PhotoSplit.DAYS) c.part.title(c.day, LocalDate.now()) else if (evName == null) dayTitle(c.day) else dayTitle(c.day) + " · " + evName, style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         if (choosing) Icon(if (allIn) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                            if (c.month) (if (allIn) "Monat abwählen" else "Ganzen Monat auswählen") else if (allIn) "Tag abwählen" else "Ganzen Tag auswählen", tint = if (allIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                            when (c.part) {
+                                PhotoSplit.WEEKS -> if (allIn) "Woche abwählen" else "Ganze Woche auswählen"
+                                PhotoSplit.MONTHS -> if (allIn) "Monat abwählen" else "Ganzen Monat auswählen"
+                                PhotoSplit.YEARS -> if (allIn) "Jahr abwählen" else "Ganzes Jahr auswählen"
+                                else -> if (allIn) "Tag abwählen" else "Ganzen Tag auswählen"
+                            }, tint = if (allIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                     }
                 }
                 is Cell.Item -> {
@@ -866,18 +906,22 @@ fun MediaGrid(
                             else if (byMonth) { jump = m.id; months.value = false }
                             else onOpen(c.index)
                         },
-                    ), selected = if (choosing) on else null, badge = if (byMonth) null else badge(m), tiny = byMonth)
+                    ), selected = if (choosing) on else null, badge = if (byMonth) null else badge(m), tiny = byMonth, month = if (choosing) null else c.month)
                 }
             }
         }
     }
+    // the date over the flow (picked flow 1)
+    if (part == PhotoSplit.NONE && inOrder) FlowDates(grid) { at -> (cells.getOrNull(at - top) as? Cell.Item)?.let { millisToDate(it.m.time) } }
     }
 }
 
 @Composable
 fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badge: String? = null, corner: Int = 0,
           /** too small for the signs on it (whole months) */
-          tiny: Boolean = false) {
+          tiny: Boolean = false,
+          /** the month, on its first photo in the flow */
+          month: String? = null) {
     val ctx = LocalContext.current
     val bmp by produceState<Bitmap?>(Gallery.cachedThumb(m, px), m.id, m.time, px) {
         if (value == null) value = withContext(Dispatchers.IO) { Gallery.thumb(ctx, m, px) }
@@ -892,6 +936,11 @@ fun Thumb(m: Media, px: Int, modifier: Modifier, selected: Boolean? = null, badg
             return@Box
         }
         if (m.id >= 0 && Gallery.isFav(m)) Icon(Icons.Rounded.Star, "Favorit", tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).size(16.dp))
+        // at the bottom, above what already stands there (star, length of a video)
+        if (month != null) Box(Modifier.align(Alignment.BottomStart).padding(start = 3.dp, end = 3.dp, bottom = if (m.video || badge != null || (m.id >= 0 && Gallery.isFav(m))) 24.dp else 4.dp)
+            .clip(rs(6)).background(Color.Black.copy(alpha = .6f)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+            com.multiapp.ui.FitText(month, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = Color.White)
+        }
         // motion photo (picked feature 13A): known from the name, or already found in the viewer
         if (!m.video && (MotionClips.nameHint(m.name) || MotionClips.cached(m) != null))
             Icon(Icons.Rounded.MotionPhotosOn, "Bewegtes Foto", tint = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(4.dp).size(16.dp))
@@ -1018,6 +1067,14 @@ fun GallerySettingsContent() {
                     { com.multiapp.ui.FitText(t, Modifier.fillMaxWidth(), group = fit) }, modifier = Modifier.weight(1f))
             }
         }
+        // picked flow 3D: the same as in „Ansicht …“, and the switch that isn't there
+        Label("Fotos aufteilen nach")
+        SplitRow()
+        Text("Ohne: alle Fotos und Videos laufen ohne Datumszeilen durch. Gilt für Galerie, Bilder, Videos und Screenshots.", style = MaterialTheme.typography.bodySmall)
+        Label("Datum zeigen")
+        FlowDateRow()
+        Text("Nur bei „Ohne“: der Monat beim Scrollen, der Monat auf dem ersten Foto oder ein Griff rechts, mit dem du schnell weit zurück kommst.", style = MaterialTheme.typography.bodySmall)
+        PrefSwitch("Tage beim Auswählen zeigen", "Nur bei „Ohne“: Die Datumszeilen kommen zurück, solange du auswählst", Store.prefs.views.splitChoosing, def = false) { on -> setViews { copy(splitChoosing = on) } }
         // picked rows 1C: the same numbers as in „Ansicht …“ and with two fingers
         GridNumberRow(com.multiapp.data.GridArea.ALBUMS) { n -> pickAlbumCols(n) }
         TextButton(onClick = { albumLook = true }) { Text("Aussehen der Alben …") }
@@ -1029,7 +1086,7 @@ fun GallerySettingsContent() {
             .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Videos als Reihe oben", style = MaterialTheme.typography.titleSmall)
-                Text("Unter „Alle“ stehen die Videos in einer Reihe mit großen Vorschauen, darunter die Fotos nach Tagen.", style = MaterialTheme.typography.bodySmall)
+                Text("Unter „Alle“ stehen die Videos in einer Reihe mit großen Vorschauen, darunter die Fotos.", style = MaterialTheme.typography.bodySmall)
             }
             androidx.compose.material3.Switch(Store.prefs.galVideoRow, { Store.prefs = Store.prefs.copy(galVideoRow = it); Store.save() })
         }

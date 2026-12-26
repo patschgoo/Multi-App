@@ -320,18 +320,32 @@ fun ArchiveRows(files: List<File>, sums: Map<String, ArchiveOps.Summary?>, selec
 @Composable
 fun ShotGrid(files: List<File>, icon: ((File) -> com.multiapp.data.ShotIndex.App?)?, app: (File) -> com.multiapp.data.ShotIndex.App?, note: ((File) -> String?)?, selected: Set<File>,
              onClick: (File) -> Unit, onLong: (File) -> Unit, top: (@Composable () -> Unit)? = null) {
-    val groups = remember(files) { files.groupBy { dayName(it.lastModified()) } }
+    // split like the photos in the Galerie (picked flow 4B)
+    val split = photoSplit()
+    val flow = split == com.multiapp.data.PhotoSplit.NONE
+    val groups = remember(files, split) {
+        when (split) {
+            com.multiapp.data.PhotoSplit.NONE -> mapOf("" to files)
+            com.multiapp.data.PhotoSplit.DAYS -> files.groupBy { dayName(it.lastModified()) }
+            else -> LocalDate.now().let { t -> files.groupBy { split.title(split.start(dayOf(it.lastModified())), t) } }
+        }
+    }
+    val days = remember(files, flow) { if (flow) files.map { it.lastModified() }.takeIf { com.multiapp.data.PhotoSplit.inOrder(it) }?.map { dayOf(it) }.orEmpty() else emptyList() }
+    val starts = remember(days) { com.multiapp.data.PhotoSplit.monthStarts(days) }
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val keys = remember(groups, flow, top != null) { buildList { if (top != null) add(""); groups.values.forEach { l -> if (!flow) add("h"); l.forEach { add(it.absolutePath) } } } }
+    KeepPlace(grid, split) { k -> keys.indexOf(k) }
     val area = com.multiapp.data.GridArea.SHOTS
     val cols = gridCols(area)
     val v = com.multiapp.data.Store.prefs.views
     // big ones are read from the file sharper
     val px = when { cols <= 2 -> 768; cols == 3 || v.shotTop -> 512; else -> 256 }
     PinchGrid(area) {
-    LazyVerticalGrid(GridCells.Fixed(cols), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 96.dp),
+    LazyVerticalGrid(GridCells.Fixed(cols), Modifier.fillMaxSize(), state = grid, contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (top != null) item(span = { GridItemSpan(maxLineSpan) }) { top() }
         groups.forEach { (day, l) ->
-            item(key = "h$day", span = { GridItemSpan(maxLineSpan) }) { GroupHead(day, l.size) }
+            if (!flow) item(key = "h$day", span = { GridItemSpan(maxLineSpan) }) { GroupHead(day, l.size) }
             items(l.size, key = { l[it].absolutePath }) { i ->
                 val f = l[i]
                 val sel = f in selected
@@ -340,6 +354,9 @@ fun ShotGrid(files: List<File>, icon: ((File) -> com.multiapp.data.ShotIndex.App
                         .combinedClickable(onClick = { onClick(f) }, onLongClick = { onLong(f) })) {
                         com.multiapp.ui.SelShrink(sel, Modifier.fillMaxSize()) { Thumb(f, 48.dp, fill = true, px = px, top = v.shotTop) }
                         if (selected.isNotEmpty()) com.multiapp.ui.SelCircle(sel, Modifier.align(Alignment.TopEnd).padding(5.dp), 22.dp, onDark = true)
+                        if (v.datePhoto && selected.isEmpty() && i in starts) Text(com.multiapp.data.PhotoSplit.shortMonth(days[i]),
+                            Modifier.align(Alignment.TopStart).padding(5.dp).background(Color.Black.copy(alpha = .6f), rs(6)).padding(horizontal = 5.dp, vertical = 1.dp),
+                            color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1) // fits: a short month and year
                         icon?.invoke(f)?.let { a -> Box(Modifier.align(Alignment.BottomEnd).padding(5.dp)) { ShotAppIcon(a, 22.dp) } }
                     }
                     if (v.shotNames) {
@@ -356,6 +373,7 @@ fun ShotGrid(files: List<File>, icon: ((File) -> com.multiapp.data.ShotIndex.App
             }
         }
     }
+    if (days.isNotEmpty()) FlowDates(grid) { at -> days.getOrNull(at - if (top != null) 1 else 0) }
     }
 }
 
@@ -363,9 +381,12 @@ private val shotTime = DateTimeFormatter.ofPattern("HH:mm")
 
 /** ⋮ › „Ansicht …“ in Screenshots. */
 @Composable
-fun ShotViewSheet(onDismiss: () -> Unit) = ViewSheet(onDismiss, "Gilt nur für Screenshots. Zwei Finger zusammen oder auseinander ändern die Zahl auch direkt.") {
+fun ShotViewSheet(onDismiss: () -> Unit) = ViewSheet(onDismiss, "„Aufteilen nach“ gilt auch für die Galerie, der Rest nur für Screenshots. Zwei Finger zusammen oder auseinander ändern die Zahl auch direkt.") {
     val v = com.multiapp.data.Store.prefs.views
     GridNumberRow(com.multiapp.data.GridArea.SHOTS)
+    Label("Aufteilen nach")
+    SplitRow()
+    if (photoSplit() == com.multiapp.data.PhotoSplit.NONE) { Label("Datum zeigen"); FlowDateRow() }
     PrefSwitch("Nur der obere Teil", "Zum Quadrat abgeschnitten: etwa doppelt so viele passen auf den Bildschirm", v.shotTop) { on -> setViews { copy(shotTop = on) } }
     PrefSwitch("App und Zeit darunter", "Aus welcher App das Bild ist und wann es gemacht wurde", v.shotNames) { on -> setViews { copy(shotNames = on) } }
 }

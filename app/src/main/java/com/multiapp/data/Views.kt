@@ -54,7 +54,26 @@ data class Views(
     val habitsTwo: Boolean = false,
     /** Weltuhr, 2 per row */
     val worldTwo: Boolean = false,
+    /** photos and videos by day, week, month, year or as one flow (Galerie, Bilder, Videos, Screenshots) */
+    val photoSplit: PhotoSplit = PhotoSplit.DAYS,
+    /** albums with a choice of their own ("album:<folder>"); it wins over [photoSplit] */
+    val albumSplit: Map<String, PhotoSplit> = emptyMap(),
+    /** what the button at the top of the Galerie goes back to; never [PhotoSplit.NONE] */
+    val splitLast: PhotoSplit = PhotoSplit.DAYS,
+    /** the flow: the month while scrolling */
+    val dateScroll: Boolean = true,
+    /** the flow: the month on the first photo of each month */
+    val datePhoto: Boolean = false,
+    /** the flow: the handle at the right edge */
+    val dateHandle: Boolean = true,
+    /** the flow: the days' headings are back while photos are being selected */
+    val splitChoosing: Boolean = false,
 ) {
+    fun split(own: String?): PhotoSplit = own?.let { albumSplit[it] } ?: photoSplit
+
+    fun withSplit(s: PhotoSplit, own: String?): Views = (if (own != null && own in albumSplit) copy(albumSplit = albumSplit + (own to s)) else copy(photoSplit = s))
+        .let { if (s == PhotoSplit.NONE) it.copy(splitLast = split(own).takeIf { o -> o != PhotoSplit.NONE } ?: splitLast) else it.copy(splitLast = s) }
+
     fun row(area: RowArea): Int = rows[area.key] ?: rowSize
 
     fun shelf(area: ShelfArea): Int = shelves[area.key] ?: RowSize.NORMAL
@@ -64,6 +83,8 @@ data class Views(
         .put("shelves", JSONObject().also { o -> shelves.forEach { (k, v) -> o.put(k, v) } }).put("shelfBig", JSONArray(shelfBig.toList()))
         .put("shotTop", shotTop).put("shotNames", shotNames).put("apps", apps).put("artistPics", artistPics).put("listCovers", listCovers)
         .put("habitsTwo", habitsTwo).put("worldTwo", worldTwo)
+        .put("photoSplit", photoSplit.key).put("albumSplit", JSONObject().also { o -> albumSplit.forEach { (k, v) -> o.put(k, v.key) } }).put("splitLast", splitLast.key)
+        .put("dateScroll", dateScroll).put("datePhoto", datePhoto).put("dateHandle", dateHandle).put("splitChoosing", splitChoosing)
 
     companion object {
         fun fromJson(o: JSONObject?): Views {
@@ -82,6 +103,13 @@ data class Views(
                 listCovers = o.optBoolean("listCovers", d.listCovers),
                 habitsTwo = o.optBoolean("habitsTwo", d.habitsTwo),
                 worldTwo = o.optBoolean("worldTwo", d.worldTwo),
+                photoSplit = PhotoSplit.of(o.optString("photoSplit")) ?: d.photoSplit,
+                albumSplit = o.optJSONObject("albumSplit")?.let { m -> m.keys().asSequence().mapNotNull { k -> PhotoSplit.of(m.optString(k))?.let { k to it } }.toMap() } ?: d.albumSplit,
+                splitLast = PhotoSplit.of(o.optString("splitLast"))?.takeIf { it != PhotoSplit.NONE } ?: d.splitLast,
+                dateScroll = o.optBoolean("dateScroll", d.dateScroll),
+                datePhoto = o.optBoolean("datePhoto", d.datePhoto),
+                dateHandle = o.optBoolean("dateHandle", d.dateHandle),
+                splitChoosing = o.optBoolean("splitChoosing", d.splitChoosing),
             )
         }
     }

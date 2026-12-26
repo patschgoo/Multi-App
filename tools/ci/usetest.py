@@ -14,6 +14,7 @@ usetest.py NEW.apk OUTDIR [--old OLD.apk] [--ref REFDIR]
    each letter of each text there (words/Words.java): a word split over two lines or a cut-off label fails (picked 2026-12-23, 8B)
 9. presses every + button, in Multi-App and in the areas' own windows, and looks whether its menu or page shows (picked 2026-12-25, 3A)
 10. opens what widgets, reminders and shortcuts open, with the app closed and with it running (picked 2026-12-25, 3B)
+11. photos by day, as one flow without headings and by week, with the button at the top and „Ansicht …“ (picked 2026-12-26)
 
 The emulator speaks English, so steps 1 to 3 run in the language „Wie das Handy“ picks there; the version before may be German only.
 
@@ -1081,6 +1082,81 @@ def targets():
     step(f"Widgets und Kurzbefehle: {len(todo)} Ziele, je mit geschlossener und laufender App")
 
 
+def photo_flow():
+    """Photos by day, as one flow and by week (picked 2026-12-26): 120 photos, one every third day back from yesterday (13 December 2026)."""
+    from datetime import datetime, timedelta, timezone
+    from PIL import Image
+    os.makedirs("/tmp/fluss", exist_ok=True)
+    for i in range(120):
+        im = Image.new("RGB", (240, 240), (40 + i * 37 % 200, 60 + i * 71 % 180, 80 + i * 13 % 160))
+        ex = Image.Exif()
+        at = datetime(2026, 12, 13, 12, tzinfo=timezone(timedelta(hours=1))) - timedelta(days=3 * i)
+        when = at.strftime("%Y:%m:%d %H:%M:%S")
+        ex[306] = when
+        # Android ignores a time without its offset when the file itself is much newer
+        ex.get_ifd(0x8769).update({36867: when, 0x9011: "+01:00"})
+        im.save(f"/tmp/fluss/fluss{i:03}.jpg", exif=ex)
+        os.utime(f"/tmp/fluss/fluss{i:03}.jpg", (at.timestamp(), at.timestamp()))
+    adb("push", "/tmp/fluss", "/sdcard/DCIM/", check=True)
+    sh("content call --uri content://media --method scan_volume --arg external_primary")
+    for _ in range(20):
+        n = len(re.findall(r"^Row:", sh("content query --uri content://media/external/images/media --projection _id --where \"_display_name LIKE 'fluss%'\""), re.M))
+        if n == 120:
+            break
+        time.sleep(1)
+    else:
+        fail(f"Nur {n} von 120 Testfotos sind da")
+
+    def split():
+        time.sleep(1)
+        return data()["prefs"]["views"].get("photoSplit")
+
+    sh(f"am force-stop {PKG}")
+    start("GALERIE")
+    tap("Fotos", need=False, wait=10)
+    if not shows("Gestern"):
+        fail("Die Galerie zeigt am Anfang keine Tage")
+    shot("fluss-1-tage")
+    tap("Ohne Aufteilung")
+    time.sleep(3)
+    if split() != "none" or find("Gestern"):
+        fail(f"Der Knopf oben schaltet die Datumszeilen nicht aus ({split()})")
+    shot("fluss-2-ohne")
+    w, h = screen()
+    sh(f"input swipe {w // 2} {h * 8 // 10} {w // 2} {h * 6 // 10} 300; screencap -p /sdcard/f3.png; input swipe {w - w // 30} {h * 38 // 100} {w - w // 30} {h * 85 // 100} 900; screencap -p /sdcard/f4.png")
+    adb("pull", "/sdcard/f3.png", f"{out}/fluss-3-scrollen.png")
+    adb("pull", "/sdcard/f4.png", f"{out}/fluss-4-griff.png")
+    time.sleep(3)
+    # the headings come back and the photos stay where they were
+    tap("Nach Datum aufteilen")
+    time.sleep(2)
+    shot("fluss-5-wieder-tage")
+    if split() != "days":
+        fail("Der Knopf oben bringt die Tage nicht zurück")
+    tap("Mehr")
+    tap("Ansicht …")
+    tap("Wochen", scroll=True)
+    if split() != "weeks":
+        fail("„Ansicht …“ › Wochen wird nicht übernommen")
+    tap("Ohne")
+    if not find("✓ Griff rechts"):
+        sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 5 // 10} 400")
+        time.sleep(1)
+    if not find("✓ Griff rechts"):
+        fail("„Ansicht …“ zeigt bei „Ohne“ nicht, wo das Datum steht")
+    shot("fluss-6-ansicht")
+    tap("Wochen")
+    back()
+    sh(f"am force-stop {PKG}")
+    start("GALERIE")
+    if not shows("Letzte Woche"):
+        fail("Nach dem Neustart steht keine Woche in der Galerie")
+    shot("fluss-7-wochen")
+    alive("Fotos als Fluss")
+    crashes()
+    step("Galerie: Tage, ein Fluss, Wochen")
+
+
 def main():
     new, old, ref = sys.argv[1], opt("--old"), opt("--ref")
     adb("root"); time.sleep(3); adb("wait-for-device")
@@ -1121,6 +1197,7 @@ def main():
     deleted_names()
     plus_buttons()
     targets()
+    photo_flow()
     step("Alles in Ordnung")
 
 
