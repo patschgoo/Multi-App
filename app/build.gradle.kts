@@ -163,12 +163,12 @@ dependencies {
     // image-labeling looks too: it knows scenes and food the first one has no class for (quality 3A)
     implementation("com.google.mlkit:image-labeling:17.0.9")
     // reminders at a place (17A): Android watches the circles through Google Play services; without them its own proximity alerts
-    implementation("com.google.android.gms:play-services-location:21.3.0")
+    implementation("com.google.android.gms:play-services-location:21.4.0")
     // Network: SFTP (Raspberry Pi, Linux), SMB (Windows/NAS shares), FTP, WebDAV (Nextcloud)
-    implementation("com.github.mwiede:jsch:2.28.9")
+    implementation("com.github.mwiede:jsch:2.28.10")
     implementation("com.hierynomus:smbj:0.15.0")
     // Argon2, Twofish and ChaCha20 for reading KeePass files; comes with the two above, named because it is used directly
-    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("commons-net:commons-net:3.13.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
@@ -185,7 +185,7 @@ dependencies {
     implementation("org.commonmark:commonmark-ext-gfm-strikethrough:$commonmark")
     implementation("org.commonmark:commonmark-ext-task-list-items:$commonmark")
     implementation("com.caverock:androidsvg-aar:1.4")
-    implementation("com.google.zxing:core:3.5.4")
+    implementation("com.google.zxing:core:3.6.0")
     // Musik › „Infos bearbeiten“ and lyrics in the song (features 22B): reads and writes the tags of MP3, M4A, FLAC, OGG …
     implementation("net.jthink:jaudiotagger:3.0.1")
 
