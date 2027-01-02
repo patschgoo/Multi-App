@@ -872,6 +872,7 @@ fun TightTitle(text: String, short: String) {
     androidx.compose.foundation.layout.BoxWithConstraints {
         val room = constraints.maxWidth
         val fits = remember(text, style, room) { measure.measure(text, style, softWrap = false, maxLines = 1).size.width <= room }
-        TitleText(if (fits) text else short)
+        // the short form shrinks where even that is too wide (very large text): a month must never be cut
+        if (fits) TitleText(text) else ShrinkText(short, style, 1)
     }
 }

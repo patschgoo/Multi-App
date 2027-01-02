@@ -545,20 +545,22 @@ private fun Tile(m: Mod, info: String, modifier: Modifier, cols: Int, ring: Floa
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val h = maxHeight
+            val grow = com.multiapp.ui.textGrow()
             if (cols == 3) {
                 // Three columns: symbol above a short name
                 Column(Modifier.fillMaxSize().padding(6.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     ModIcon(m, (if (h < 80.dp) 30 else if (size == 2) 46 else 38).dp)
                     com.multiapp.ui.ShrinkText(m.title, if (size == 0) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge, 1, modifier = Modifier.padding(top = 6.dp))
                 }
-            } else if (h < 104.dp || cols == 1 || size == 0) {
+            } else if (h < 104.dp * grow || cols == 1 || size == 0) {
                 // Small tiles and list rows: symbol beside the text
                 Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     ModIcon(m, (if (h < 64.dp) 30 else if (size == 2) 44 else 36).dp)
                     Column(Modifier.padding(start = 10.dp).weight(1f)) {
                         com.multiapp.ui.ShrinkText(m.title, if (size == 2) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall, 1)
-                        if (h >= 56.dp) Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = if (h >= 84.dp && cols != 1) 2 else 1, overflow = TextOverflow.Ellipsis)
+                        // the second line only where it fits whole, also with large text
+                        if (h >= 56.dp * grow) Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (h >= 84.dp * grow && cols != 1) 2 else 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (cols == 1) Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

@@ -1812,7 +1812,11 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                     verticalAlignment = Alignment.CenterVertically) {
                     if (look == FilesArrangement.C) IconTile(s.icon, s.color, 36.dp) else StyleSymbol(s.icon, s.color, 36.dp)
                     Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                        com.multiapp.ui.WrapRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        // one line as before; below each other only with large text
+                        if (com.multiapp.ui.textGrow() <= 1.1f) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(s.name, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${fmtSize(s.free)} frei von ${fmtSize(s.tot)}", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        } else com.multiapp.ui.WrapRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(s.name, Modifier.padding(end = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${fmtSize(s.free)} frei von ${fmtSize(s.tot)}", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }

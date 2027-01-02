@@ -71,10 +71,14 @@ def shot(name):
 
 def log_shot(name):
     """A small copy of the picture in the log as well: the artifacts are not always at hand."""
+    shot(name)
+    log_img(name, f"{out}/{name}.png")
+
+
+def log_img(name, path):
     import base64, io
     from PIL import Image
-    shot(name)
-    im = Image.open(f"{out}/{name}.png").convert("RGB")
+    im = Image.open(path).convert("RGB")
     im.thumbnail((400, 900))
     b = io.BytesIO()
     im.save(b, "JPEG", quality=50)
@@ -420,6 +424,8 @@ def pictures(ref):
         os.makedirs(f"{out}/vorher", exist_ok=True)
         for a, _ in odd:
             subprocess.run(["cp", f"{ref}/{a}.png", f"{out}/vorher/{a}.png"])
+            log_img(f"{a}-vorher", f"{ref}/{a}.png")
+            log_img(f"{a}-jetzt", f"{out}/{a}.png")
         print("::warning::Sieht anders aus als in der Version davor (gewollt? report.html im Artefakt bilder): " + ", ".join(f"{a} {p:.0%}" for a, p in odd))
     step(f"{len(AREAS)} Bilder, {len(odd)} deutlich anders")
 
