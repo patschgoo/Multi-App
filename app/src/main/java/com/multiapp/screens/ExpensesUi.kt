@@ -465,7 +465,7 @@ private fun ExpenseDialog(e0: Expense, onDismiss: () -> Unit, onDelete: (() -> U
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 OutlinedTextField(cur, { cur = it.uppercase().filter(Char::isLetter).take(3) }, Modifier.weight(.6f), label = { Text("Währung") }, singleLine = true, isError = cur.length != 3)
             }
-            OutlinedTextField(shop, { shop = it; if (!catTouched) cat = Expenses.catOf(it) ?: Receipt.OTHER }, Modifier.fillMaxWidth(), label = { Text("Wo oder wofür") }, singleLine = true)
+            OutlinedTextField(shop, { shop = it; if (!catTouched) cat = Expenses.catOf(it) ?: e0.cat }, Modifier.fillMaxWidth(), label = { Text("Wo oder wofür") }, singleLine = true)
             Text("Kategorie", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 (Expenses.cats() + cat).distinct().forEach { c -> FilterChip(c == cat, { cat = c; catTouched = true }, { Text(c) }) }
