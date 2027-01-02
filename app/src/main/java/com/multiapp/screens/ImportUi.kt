@@ -163,7 +163,7 @@ fun TaskImportDialog(initial: String, defaultList: String, dates: Boolean = fals
                     return@TextButton
                 }
                 val n = if (dates) {
-                    dated.forEach { Store.tasks.add(it) }
+                    dated.forEach { Store.tasks.add(it); if (it.reminder != null) com.multiapp.data.Reminders.schedule(ctx, it) }
                     if (list != Task.DEFAULT_LIST && list !in Store.taskLists) Store.taskLists.add(list)
                     Store.save(); dated.size
                 } else Importers.addTasks(items, list)

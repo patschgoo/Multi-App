@@ -81,6 +81,8 @@ object Music {
     /** Android's own player, for what ExoPlayer can't read (MIDI): plays the current title while [exo] waits */
     private var alt: MediaPlayer? = null
     private var altFocus: AudioFocusRequest? = null
+    /** [alt] waits for a short sound of another app (a navigation prompt) and goes on by itself afterwards (check 0102, 12D) */
+    private var altHeld = false
 
     // ---- playing nicely with the phone: ExoPlayer takes audio focus (calls, navigation prompts duck or pause it)
     // and pauses when headphones are unplugged or Bluetooth is gone; lock screen and headset buttons via the session
@@ -226,10 +228,15 @@ object Music {
     /** Starts or pauses [alt] and takes care of the audio focus (ExoPlayer does that itself for its titles). */
     private fun altPlay(on: Boolean) {
         val m = alt ?: return
+        altHeld = false
         val am = app.getSystemService(AudioManager::class.java)
         if (on) {
             val r = altFocus ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(altAttrs)
-                .setOnAudioFocusChangeListener({ c -> if (c < 0 && c != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) altPlay(false) }, handler).build().also { altFocus = it }
+                .setOnAudioFocusChangeListener({ c -> when (c) {
+                    AudioManager.AUDIOFOCUS_LOSS -> altPlay(false)
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (playing) { altPlay(false); altHeld = true }
+                    AudioManager.AUDIOFOCUS_GAIN -> if (altHeld) altPlay(true)
+                } }, handler).build().also { altFocus = it }
             if (am.requestAudioFocus(r) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { playing = false; refresh(); return }
             if (!unpluggedOn) { app.registerReceiver(unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)); unpluggedOn = true }
             runCatching { m.start() }

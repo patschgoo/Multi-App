@@ -70,16 +70,16 @@ import com.multiapp.ui.toast
 
 fun setLook(l: Look) { Store.look = l; Store.save() }
 
-/** One row of equally wide choice chips that fills the width (person's rule: no wasted space). */
+/** One row of equally wide choice chips that fills the width (person's rule: no wasted space). [byText]: a longer label gets more room, so all stay larger (check 0102, 10A). */
 @Composable
-fun ChoiceRow(options: List<String>, selected: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+fun ChoiceRow(options: List<String>, selected: Int, modifier: Modifier = Modifier, byText: Boolean = false, onPick: (Int) -> Unit) {
     // Chips with little padding; all labels of the row shrink together to one size when space is short
     val group = com.multiapp.ui.rememberFitGroup()
     val cs = MaterialTheme.colorScheme
     Row(modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEachIndexed { i, o ->
             val on = selected == i
-            Surface(selected = on, onClick = { onPick(i) }, modifier = Modifier.weight(1f).heightIn(min = 32.dp),
+            Surface(selected = on, onClick = { onPick(i) }, modifier = Modifier.weight(if (byText) o.length + 3f else 1f).heightIn(min = 32.dp),
                 shape = MaterialTheme.shapes.small, color = if (on) cs.secondaryContainer else Color.Transparent,
                 contentColor = if (on) cs.onSecondaryContainer else cs.onSurfaceVariant,
                 border = if (on) null else androidx.compose.foundation.BorderStroke(1.dp, cs.outlineVariant)) {

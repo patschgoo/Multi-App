@@ -265,6 +265,7 @@ object Sync {
         class Raw(val tasks: List<Task>, val lists: List<String>, val notes: List<Note>, val folders: List<String>, val habits: List<Habit>, val events: List<LocalEvent>)
         val own = r.list == null
         val raw = withContext(Dispatchers.Main) {
+            roundPrint = Store.contentPrint()
             Raw(if ("tasks" in r.parts) Store.tasks.filter { own || it.list == r.list } else emptyList(), if (own && "tasks" in r.parts) Store.taskLists.toList() else emptyList(),
                 if (own && "notes" in r.parts) Store.notes.toList() else emptyList(), if (own && "notes" in r.parts) Store.folders.toList() else emptyList(),
                 if (own && "tasks" in r.parts) Store.habits.toList() else emptyList(), if (own && "cal" in r.parts) Store.localEvents.toList() else emptyList())
@@ -534,7 +535,10 @@ object Sync {
         }
         var came = 0
         withContext(Dispatchers.Main) {
+            // typed since [look]: not in this round yet; what [apply] writes itself is no change of the person
+            if (Store.contentPrint() != roundPrint) late = true
             came = apply(ctx, r, doc, here, todo)
+            roundPrint = Store.contentPrint()
             // files nobody uses any more
             todo.forEach { (k, v) -> if (k.startsWith("fl:") && v == null) {
                 val f = File(images(ctx), k.removePrefix("fl:"))
@@ -666,7 +670,7 @@ object Sync {
             val r = rooms.firstOrNull { it.id == id } ?: return@withLock Result.failure(IllegalStateException("Der Abgleich wurde beendet"))
             if (r.ask > 0) return@withLock Result.failure(IllegalStateException("Es fehlen viele Einträge. Bitte zuerst unter Abgleich entscheiden."))
             if (r.target != SyncRoom.Target.NONE && by == null && !hand && r.wifiOnly && !CloudBackup.onWifi(ctx) && !r.lan) return@withLock Result.success("")
-            withContext(Dispatchers.Main) { running = true }
+            withContext(Dispatchers.Main) { running = true; late = false; roundPrint = Store.contentPrint() }
             var res: Result<String> = Result.success("")
             try {
                 res = withContext(Dispatchers.IO) { runCatching {
@@ -697,6 +701,9 @@ object Sync {
                     else if (e != null) set(ctx, id) { it.copy(lastAt = System.currentTimeMillis(), lastOk = false, lastMsg = ErrorText.of(e)) }
                     else if (!said.isNullOrEmpty()) set(ctx, id) { it.copy(lastAt = System.currentTimeMillis(), lastOk = true, lastMsg = said) }
                     print = Store.contentPrint()
+                    if (print != roundPrint) late = true
+                    // changed while the round was running: one more after it (check 0102, 12B), never an endless row of them
+                    if (!late) lateRounds = 0 else if (lateRounds < 3) { lateRounds++; soon(ctx, after = true) }
                 }
             }
             res
@@ -778,13 +785,17 @@ object Sync {
     private fun net(l: List<SyncRoom>) = Constraints.Builder().setRequiredNetworkType(if (l.all { it.wifiOnly || it.target == SyncRoom.Target.NONE }) NetworkType.UNMETERED else NetworkType.CONNECTED).build()
 
     /** A moment after a change (many changes = one round). */
-    fun soon(ctx: Context, seconds: Long = 20) {
+    fun soon(ctx: Context, seconds: Long = 20, /** waits for the round that is running instead of stopping it */ after: Boolean = false) {
         if (rooms.isEmpty()) return
-        WorkManager.getInstance(ctx).enqueueUniqueWork(SOON, ExistingWorkPolicy.REPLACE,
+        WorkManager.getInstance(ctx).enqueueUniqueWork(SOON, if (after) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<SyncWorker>().setInitialDelay(seconds, TimeUnit.SECONDS).setConstraints(net(rooms.toList())).build())
     }
 
     private var print = 0L
+    /** [Store.contentPrint] as the running round knows it; [late]: something changed that it does not have. Main thread. */
+    private var roundPrint = 0L
+    private var late = false
+    private var lateRounds = 0
     /** Called when the app's data was written: tasks, notes, habits or events changed? Main thread. */
     fun touched(ctx: Context) {
         if (!loaded || rooms.isEmpty()) return
@@ -792,8 +803,8 @@ object Sync {
         if (p == print) return
         val had = print != 0L
         print = p
-        // never while a round is running: it would stop itself
-        if (had && !running) soon(ctx)
+        // never while a round is running: it would stop itself; [run] starts one more when it is done
+        if (had && !running) { lateRounds = 0; soon(ctx) }
     }
 
     /** The app came to the front. */

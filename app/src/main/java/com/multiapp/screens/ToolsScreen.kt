@@ -181,7 +181,8 @@ fun ToolsScreen(nav: Nav) {
             // Like the start page: 2 tiles per row sharing the whole height, no scrolling (arrange mode scrolls).
             // An odd number: the last tile takes the full width.
             // More tiles than fit with readable text: the page scrolls
-            val tight = !arrange && (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 110) / ((parts.size + 1) / 2).coerceAtLeast(1) < 92
+            val grow = com.multiapp.ui.textGrow()
+            val tight = !arrange && (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 110) / ((parts.size + 1) / 2).coerceAtLeast(1) < 92 * grow
             val col = if (arrange || tight) Modifier.verticalScroll(rememberScrollState()) else Modifier
             // gaps and page edge follow the Kachel-Stil (Kompakt 6/8 dp, Eng 3/4, Luftig 10/12)
             val ts = com.multiapp.ui.tileStyleHere()
@@ -193,7 +194,7 @@ fun ToolsScreen(nav: Nav) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
                 val rows = parts.chunked(2)
                 rows.forEach { row ->
-                    val rowMod = if (arrange) Modifier.height(170.dp) else if (tight) Modifier.height(96.dp) else Modifier.weight(1f).heightIn(max = 170.dp)
+                    val rowMod = if (arrange) Modifier.height(170.dp * grow) else if (tight) Modifier.height(96.dp * grow) else Modifier.weight(1f).heightIn(max = 170.dp * grow)
                     Row(horizontalArrangement = Arrangement.spacedBy(tgap), modifier = rowMod.fillMaxWidth()) {
                         row.forEach { p ->
                             val idx = all.indexOf(p)

@@ -268,6 +268,7 @@ fun changedSettings(ctx: Context): List<ChangedSetting> = Changes().apply {
     // Datenschutz, Sicherung, Online, Updates (the lock itself is changed on its page only: it asks for the fingerprint first)
     switch("lock", "Tresor und gesperrte Notizen schützen", p.secureShots, p0.secureShots, pr { copy(secureShots = p0.secureShots) })
     switch("backup", "Mit Passwort schützen", s.backupPw, s0.backupPw, st { copy(backupPw = s0.backupPw) })
+    switch("backup", "Aufnahmen mitsichern", p.backupRec, p0.backupRec, pr { copy(backupRec = p0.backupRec) })
     switch("backup", "Anhänge mitsichern", p.backupAtt, p0.backupAtt, pr { copy(backupAtt = p0.backupAtt) })
     switch("backup", "Handy-Kalender mitsichern", p.backupCal, p0.backupCal, pr { copy(backupCal = p0.backupCal) })
     add("backup", "An die Sicherung erinnern", HomeExtras.nudgeDays, 14, { if (it <= 0) "Nie" else "nach $it Tagen" }) { HomeExtras.setNudgeDays(ctx, 14) }

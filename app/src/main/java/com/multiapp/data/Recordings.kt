@@ -231,12 +231,29 @@ object Recordings {
 
     fun setMarks(ctx: Context, f: File, m: List<Long>) { putMarks(ctx, f, m); version++ }
 
+    /** The sound files themselves, in no order. */
+    fun files(ctx: Context): List<File> = dir(ctx).listFiles()?.filter { it.isFile && isSound(it.name) }.orEmpty()
+    fun isSound(name: String) = !name.startsWith(".") && name.substringAfterLast('.', "").lowercase() in setOf("m4a", "mp3", "aac", "ogg", "wav", "3gp", "amr", "opus")
+
+    /** Puts recordings from a Sicherung back; what is on the phone stays. Returns how many came. */
+    fun putBack(ctx: Context, from: List<File>): Int {
+        val d = dir(ctx); val done = mutableListOf<String>()
+        from.forEach { f ->
+            var to = File(d, f.name)
+            if (to.exists() && to.length() == f.length()) return@forEach
+            var n = 2
+            while (to.exists()) to = File(d, "${f.nameWithoutExtension} (${n++}).${f.extension}")
+            val at = f.lastModified()
+            if (runCatching { SafeFile.copy(f, to) }.isSuccess) { to.setLastModified(at); done += to.path } else to.delete()
+        }
+        if (done.isNotEmpty()) { android.media.MediaScannerConnection.scanFile(ctx, done.toTypedArray(), null, null); main.post { version++ } }
+        return done.size
+    }
+
     /** All recordings, newest first (reads lengths: call off the main thread). */
     fun list(ctx: Context): List<Rec> {
         val o = readMarks(ctx)
-        val files = dir(ctx).listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("m4a", "mp3", "aac", "ogg", "wav", "3gp", "amr", "opus") && !it.name.startsWith(".") }
-            ?: emptyList()
-        return files.sortedByDescending { it.lastModified() }.map { f ->
+        return files(ctx).sortedByDescending { it.lastModified() }.map { f ->
             Rec(f, VoiceMemo.durationMs(f.absolutePath), o.optJSONArray(f.name)?.let { a -> (0 until a.length()).map { a.optLong(it) } } ?: emptyList())
         }
     }

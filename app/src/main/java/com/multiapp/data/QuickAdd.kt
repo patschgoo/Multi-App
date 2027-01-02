@@ -54,23 +54,11 @@ object QuickAdd {
         return null
     }
 
-    /** Spoken times and days in words become digits that [DateParse] understands: „halb zehn“ → „9:30“, „neun Uhr dreißig“ → „9:30 Uhr“. */
+    /** Spoken times and days in words become digits that [DateParse] understands: „neun Uhr dreißig“ → „9:30 Uhr“. */
     fun normalize(text: String): String {
         var s = text.trim()
         fun hour(m: String) = num(m, 24)
-        // halb zehn → 9:30, viertel nach acht → 8:15, viertel vor neun → 8:45
-        s = Regex("${B}halb\\s+($numWord|\\d{1,2})$E", RegexOption.IGNORE_CASE).replace(s) { m ->
-            val h = hour(m.groupValues[1]) ?: return@replace m.value
-            if (h in 1..24) "%d:30".format(h - 1) else m.value
-        }
-        s = Regex("${B}viertel\\s+nach\\s+($numWord|\\d{1,2})$E", RegexOption.IGNORE_CASE).replace(s) { m ->
-            val h = hour(m.groupValues[1]) ?: return@replace m.value
-            "%d:15".format(h % 24)
-        }
-        s = Regex("${B}viertel\\s+vor\\s+($numWord|\\d{1,2})$E", RegexOption.IGNORE_CASE).replace(s) { m ->
-            val h = hour(m.groupValues[1]) ?: return@replace m.value
-            if (h in 1..24) "%d:45".format(h - 1) else m.value
-        }
+        // „halb zehn“, „viertel nach acht“ stay: [DateParse] knows them and „halb eins“ is 12:30 there
         // neun Uhr dreißig / 9 Uhr 30 → 9:30 Uhr
         s = Regex("$B($numWord|\\d{1,2})\\s+uhr\\s+($numWord|\\d{1,2})$E", RegexOption.IGNORE_CASE).replace(s) { m ->
             val h = hour(m.groupValues[1]); val mi = num(m.groupValues[2], 59)
@@ -93,7 +81,8 @@ object QuickAdd {
             val h = hour(m.groupValues[2])?.takeIf { it in 1..12 } ?: return@replace m.value
             val w = m.groupValues[1].lowercase()
             val t = if (w.startsWith("half")) h to 30 else if (w.endsWith("past") || w.endsWith("after")) h to 15 else (if (h == 1) 12 else h - 1) to 45
-            "%d:%02d".format(t.first, t.second) + m.groupValues[3]
+            // half past one without am or pm is the afternoon
+            "%d:%02d".format(if (m.groupValues[3].isEmpty() && t.first in 1..5) t.first + 12 else t.first, t.second) + m.groupValues[3]
         }
         // at nine, nine o'clock, nine thirty (pm), nine am
         s = Regex("${B}at\\s+($numWord)$E", RegexOption.IGNORE_CASE).replace(s) { m -> hour(m.groupValues[1])?.takeIf { it in 1..24 }?.let { "at $it" } ?: m.value }

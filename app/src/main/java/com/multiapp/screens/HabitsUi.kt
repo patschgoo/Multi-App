@@ -121,7 +121,7 @@ private fun HabitCard(h: Habit, today: LocalDate, modifier: Modifier = Modifier,
                     else Icon(Icons.Rounded.LocalFireDepartment, null, tint = c)
                 }
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(h.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(h.name, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val parts = buildList {
                         if (h.paused) add("pausiert")
                         if (h.skippedOn(today) && !h.doneOn(today)) add("heute übersprungen")

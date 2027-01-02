@@ -4,13 +4,17 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.TaskAlt
@@ -31,19 +35,36 @@ import androidx.compose.ui.unit.dp
 import com.multiapp.data.AppLock
 import com.multiapp.data.Attachments
 import com.multiapp.data.CalendarRepo
+import com.multiapp.data.Cards
+import com.multiapp.data.Expenses
 import com.multiapp.data.HabitMath
 import com.multiapp.data.ItemTrash
 import com.multiapp.data.Reminders
 import com.multiapp.data.Store
 import com.multiapp.ui.Mod
 import com.multiapp.ui.anz
+import com.multiapp.ui.deDate
+import com.multiapp.ui.fmtSize
 import com.multiapp.ui.relDay
 import com.multiapp.ui.toast
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
 /** What the Papierkorb for typed things holds (long run 5A). */
-enum class BinKind(val label: String) { TASKS("Aufgaben"), NOTES("Notizen"), EVENTS("Termine"), HABITS("Gewohnheiten") }
+enum class BinKind(val label: String) { TASKS("Aufgaben"), NOTES("Notizen"), EVENTS("Termine"), HABITS("Gewohnheiten"),
+    EXPENSES("Ausgaben"), CARDS("Karten"), STICKERS("Sticker"), PODCASTS("Podcasts");
+
+    /** the kind in [ItemTrash]; tasks and notes have their own lists */
+    val item get() = when (this) {
+        TASKS, NOTES -> null
+        EVENTS -> ItemTrash.Kind.EVENT
+        HABITS -> ItemTrash.Kind.HABIT
+        EXPENSES -> ItemTrash.Kind.EXPENSE
+        CARDS -> ItemTrash.Kind.CARD
+        STICKERS -> ItemTrash.Kind.STICKER
+        PODCASTS -> ItemTrash.Kind.PODCAST
+    }
+}
 
 private fun daysLeft(at: Long) = (Store.TASK_TRASH_DAYS - ((System.currentTimeMillis() - at) / 86_400_000L)).coerceAtLeast(0).toInt()
 
@@ -54,9 +75,8 @@ private fun notesHidden() = AppLock.blocks(notes = true)
 internal fun binCount(kind: BinKind?): Int = when (kind) {
     BinKind.TASKS -> Store.taskTrash.size
     BinKind.NOTES -> if (notesHidden()) 0 else Store.noteTrash.size
-    BinKind.EVENTS -> Store.itemTrash.count { it.kind == ItemTrash.Kind.EVENT }
-    BinKind.HABITS -> Store.itemTrash.count { it.kind == ItemTrash.Kind.HABIT }
     null -> BinKind.entries.sumOf { binCount(it) }
+    else -> Store.itemTrash.count { it.kind == kind.item }
 }
 
 /** „Papierkorb“ or „Papierkorb (3)“ for a menu. */
@@ -82,10 +102,31 @@ private fun recordsOf(kind: BinKind): List<BinRecord> = when (kind) {
         runCatching { ItemTrash.habit(i).let { BinRecord(i.id, listOf(it.emoji, it.name).filter { s -> s.isNotBlank() }.joinToString(" "), "Gewohnheit, ${anz(it.done.size, "Tag")} abgehakt",
             i.at, daysLeft(i.at), Icons.Rounded.LocalFireDepartment, Color(it.color)) } }.getOrNull()
     }
+    BinKind.EXPENSES -> typed(kind, Icons.Rounded.Payments, ToolPart.AUSGABEN.color) { ItemTrash.expense(it).let { e -> "${e.shop.ifBlank { e.cat }}, ${Expenses.money(e.cents, e.cur)}" to "Ausgabe · ${e.date.deDate()}" } }
+    BinKind.CARDS -> typed(kind, Icons.Rounded.CreditCard, ToolPart.KARTEN.color) { ItemTrash.card(it).let { c -> c.name.ifBlank { c.code.ifBlank { "Karte" } } to "Karte" } }
+    BinKind.STICKERS -> typed(kind, StickerIcon, CutPink) { i ->
+        val z = if (i.data.optLong("z") > 0) " · ${fmtSize(i.data.optLong("z"))}" else ""
+        ItemTrash.pack(i)?.let { p -> p.name to "Paket mit ${anz(p.stickers.size, "Sticker")}$z" } ?: (stickerName(i) to "Sticker$z")
+    }
+    BinKind.PODCASTS -> typed(kind, Icons.Rounded.Podcasts, Color(0xFF9C5FC9)) { ItemTrash.show(it).title.ifBlank { "Podcast" } to "Podcast, Folgen bleiben gehört" }
 }
 
+private fun typed(kind: BinKind, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, text: (ItemTrash.Item) -> Pair<String, String>): List<BinRecord> =
+    Store.itemTrash.filter { it.kind == kind.item }.mapNotNull { i -> runCatching { text(i).let { (t, s) -> BinRecord(i.id, t, s, i.at, daysLeft(i.at), icon, color) } }.getOrNull() }
+
+/** What is written on it, else the pack it was in. */
+private fun stickerName(i: ItemTrash.Item): String =
+    ItemTrash.stickers(i)[0].look.texts.firstOrNull { !it.emoji && it.text.isNotBlank() }?.text?.replace("\n", " ") ?: "Aus „${i.data.optString("pn")}“"
+
+/** The same page over an area that has no room for a page of its own. */
+@Composable
+fun AllBinWindow(start: BinKind, onClose: () -> Unit) =
+    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { AllBin(start, onClose) }
+    }
+
 /**
- * One Papierkorb for everything typed: tasks, notes, events and habits, 30 days each. Opened from an area it starts with
+ * One Papierkorb for everything typed: tasks, notes, events, habits, expenses, cards, stickers and podcasts, 30 days each. Opened from an area it starts with
  * that kind; the chips show the others.
  */
 @Composable
@@ -103,9 +144,9 @@ fun AllBin(start: BinKind?, onClose: () -> Unit) {
                 when (kindOf(id)) {
                     BinKind.TASKS -> Store.restoreTask(id)
                     BinKind.NOTES -> Store.restoreNote(id)
-                    BinKind.HABITS -> ItemTrash.find(id)?.let { ItemTrash.restore(ctx, it) }
-                    BinKind.EVENTS -> ItemTrash.find(id)?.let { i -> restoreEvent(ctx, i)?.let { err = it } }
+                                        BinKind.EVENTS -> ItemTrash.find(id)?.let { i -> restoreEvent(ctx, i)?.let { err = it } }
                     null -> {}
+                    else -> ItemTrash.find(id)?.let { ItemTrash.restore(ctx, it) }
                 }
             }
             toast(ctx, err ?: if (ids.size == 1) "Wiederhergestellt" else "${anz(ids.size, "Element")} wiederhergestellt")
@@ -118,7 +159,7 @@ fun AllBin(start: BinKind?, onClose: () -> Unit) {
                 // their attachments go with them (p6 5A)
                 val app = ctx.applicationContext; Thread { l.forEach { Attachments.removeAll(app, Attachments.taskKey(it)) } }.start()
             }
-            (kinds[BinKind.EVENTS].orEmpty() + kinds[BinKind.HABITS].orEmpty()).takeIf { it.isNotEmpty() }?.let { ItemTrash.purge(ctx, it) }
+            kinds.filterKeys { it?.item != null }.values.flatten().takeIf { it.isNotEmpty() }?.let { ItemTrash.purge(ctx, it) }
         },
         chips = {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -162,6 +203,36 @@ private fun BinPreview(id: Long, kind: BinKind?) {
                 Text(eventSub(f), color = muted)
                 if (f.location.isNotBlank()) Text(f.location, Modifier.padding(top = 6.dp))
                 if (f.description.isNotBlank()) Text(f.description, Modifier.padding(top = 10.dp))
+            }
+        }
+        BinKind.EXPENSES -> ItemTrash.find(id)?.let { ItemTrash.expense(it) }?.let { e ->
+            Column {
+                Head(Expenses.money(e.cents, e.cur))
+                Text(listOf(e.shop, e.cat, e.date.deDate()).filter { it.isNotBlank() }.joinToString(" · "), color = muted)
+                if (e.note.isNotBlank()) Text(e.note, Modifier.padding(top = 10.dp))
+            }
+        }
+        BinKind.CARDS -> ItemTrash.find(id)?.let { ItemTrash.card(it) }?.let { c ->
+            Column {
+                Head(c.name.ifBlank { "Karte" })
+                Text(listOf(Cards.kindName(c.format), c.code).filter { it.isNotBlank() }.joinToString(" · "), color = muted)
+                if (c.note.isNotBlank()) Text(c.note, Modifier.padding(top = 10.dp))
+            }
+        }
+        BinKind.STICKERS -> ItemTrash.find(id)?.let { i ->
+            Column {
+                Head(ItemTrash.pack(i)?.name ?: stickerName(i))
+                ItemTrash.stickers(i).chunked(4).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) { row.forEach { StickerView(it, Modifier.size(if (ItemTrash.pack(i) == null) 170.dp else 68.dp)) } }
+                }
+                Text("Beim Wiederherstellen kommt alles in das alte Paket zurück.", Modifier.padding(top = 10.dp), color = muted)
+            }
+        }
+        BinKind.PODCASTS -> ItemTrash.find(id)?.let { ItemTrash.show(it) }?.let { s ->
+            Column {
+                Head(s.title)
+                if (s.author.isNotBlank()) Text(s.author, color = muted)
+                Text("Beim Wiederherstellen ist er wieder abonniert, gehörte Folgen bleiben gehört. Geladene Folgen werden neu geladen.", Modifier.padding(top = 10.dp))
             }
         }
         BinKind.HABITS -> ItemTrash.find(id)?.let { ItemTrash.habit(it) }?.let { h ->

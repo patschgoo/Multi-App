@@ -1060,12 +1060,9 @@ fun GallerySettingsContent() {
     Column {
         Text("Beim Öffnen zeigen", style = MaterialTheme.typography.titleSmall)
         // four chips evenly in one row (bugs 12B); the stored numbers stay: 0 Fotos, 1 Alben, 2 Zuletzt, 3 Entdecken
-        val fit = com.multiapp.ui.rememberFitGroup()
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(0 to "Fotos", 1 to "Alben", 3 to "Entdecken", 2 to "Zuletzt").forEach { (i, t) ->
-                FilterChip(Store.prefs.galStart == i, { Store.prefs = Store.prefs.copy(galStart = i); Store.save() },
-                    { com.multiapp.ui.FitText(t, Modifier.fillMaxWidth(), group = fit) }, modifier = Modifier.weight(1f))
-            }
+        val starts = listOf(0 to "Fotos", 1 to "Alben", 3 to "Entdecken", 2 to "Zuletzt")
+        ChoiceRow(starts.map { it.second }, starts.indexOfFirst { it.first == Store.prefs.galStart }, Modifier.padding(bottom = 6.dp)) { i ->
+            Store.prefs = Store.prefs.copy(galStart = starts[i].first); Store.save()
         }
         // picked flow 3D: the same as in „Ansicht …“, and the switch that isn't there
         Label("Fotos aufteilen nach")

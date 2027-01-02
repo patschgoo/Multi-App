@@ -73,35 +73,53 @@ object LocalCal {
     const val UNSUPPORTED = "Diese Wiederholung kann der Offline-Kalender nicht"
 
     /**
-     * The rule in the form the offline calendar repeats (one of the dialog's choices), or null if it can't
-     * do it (interval, count, end date, other weekdays …). Parts that only repeat the start date
-     * ("FREQ=WEEKLY;BYDAY=TU" for a Tuesday, INTERVAL=1, WKST) are accepted.
+     * The rule in the form the offline calendar repeats, or null if it can't do it (every hour, by week number …).
+     * Parts that only repeat the start date ("FREQ=WEEKLY;BYDAY=TU" for a Tuesday, INTERVAL=1, WKST) are left out,
+     * so the plain choices look the same whoever wrote them.
      */
     fun normalizeRule(rule: String, begin: Long, allDay: Boolean): String? {
-        val parts = rule.trim().removePrefix("RRULE:").split(';').filter { it.isNotBlank() }
-            .associate { it.substringBefore('=').trim().uppercase() to it.substringAfter('=', "").trim().uppercase() }
-        val freq = parts["FREQ"] ?: return null
-        val d = Instant.ofEpochMilli(begin).atZone(if (allDay) ZoneOffset.UTC else ZoneId.systemDefault()).toLocalDate()
-        val dayCode = listOf("MO", "TU", "WE", "TH", "FR", "SA", "SU")[d.dayOfWeek.value - 1]
-        for ((k, v) in parts) when (k) {
-            "FREQ", "WKST" -> {}
-            "INTERVAL" -> if (v != "1") return null
-            "BYDAY", "BYMONTHDAY", "BYMONTH" -> {}
-            else -> return null
+        val parts = EvRules.parts(rule)
+        val freq = parts["FREQ"]?.takeIf { it in setOf("DAILY", "WEEKLY", "MONTHLY", "YEARLY") } ?: return null
+        if (parts.keys.any { it !in KNOWN }) return null
+        val d = EvRules.dayOf(begin, allDay)
+        val dayCode = DAYS[d.dayOfWeek.value - 1]
+        val every = (parts["INTERVAL"] ?: "1").toIntOrNull()?.takeIf { it >= 1 } ?: return null
+        val count = parts["COUNT"]?.let { it.toIntOrNull()?.takeIf { n -> n >= 1 } ?: return null }
+        val until = parts["UNTIL"]?.also { CalSubs.untilMs(it, ZoneOffset.UTC) ?: return null }
+        var byDay = parts["BYDAY"]?.split(',')?.map { it.trim().removePrefix("+") }?.distinct()
+        if (byDay != null && byDay.any { !Regex("-?\\d{0,2}(MO|TU|WE|TH|FR|SA|SU)").matches(it) }) return null
+        val numbered = byDay != null && byDay.any { it.length > 2 }
+        if (numbered && freq != "MONTHLY" && !(freq == "YEARLY" && parts["BYMONTH"] != null)) return null
+        if (byDay != null && freq == "YEARLY" && parts["BYMONTH"] == null) return null
+        var byMonthDay = parts["BYMONTHDAY"]
+        if (byMonthDay != null && byMonthDay.split(',').any { it.toIntOrNull()?.takeIf { n -> n in 1..31 || n in -31..-1 } == null }) return null
+        if (byMonthDay != null && freq == "WEEKLY") return null
+        var byMonth = parts["BYMONTH"]
+        if (byMonth != null && byMonth.split(',').any { it.toIntOrNull()?.takeIf { n -> n in 1..12 } == null }) return null
+        val pos = parts["BYSETPOS"]
+        if (pos != null && (byDay == null && byMonthDay == null || pos.split(',').any { (it.toIntOrNull() ?: 0) == 0 })) return null
+        val end = (count?.let { ";COUNT=$it" } ?: "") + (until?.let { ";UNTIL=$it" } ?: "")
+        if (byDay?.toSet() == DAYS.take(5).toSet() && (freq == "WEEKLY" || freq == "DAILY") && every == 1 && byMonthDay == null && byMonth == null && pos == null)
+            return EvRules.WORKDAYS + end
+        if (pos == null) {
+            if (freq == "WEEKLY" && byDay == listOf(dayCode)) byDay = null
+            if ((freq == "MONTHLY" || freq == "YEARLY") && byDay == null && byMonthDay == d.dayOfMonth.toString() &&
+                (freq == "MONTHLY" && byMonth == null || freq == "YEARLY" && (byMonth == null || byMonth == d.monthValue.toString()))) { byMonthDay = null; byMonth = null }
+            if (freq == "YEARLY" && byDay == null && byMonthDay == null && byMonth == d.monthValue.toString()) byMonth = null
         }
-        val byDay = parts["BYDAY"]?.split(',')?.map { it.trim() }?.toSet()
-        if (byDay != null && byDay == setOf("MO", "TU", "WE", "TH", "FR") && (freq == "WEEKLY" || freq == "DAILY") &&
-            parts["BYMONTHDAY"] == null && parts["BYMONTH"] == null) return "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"
-        if (byDay != null && !(freq == "WEEKLY" && byDay == setOf(dayCode))) return null
-        if (parts["BYMONTHDAY"] != null && !((freq == "MONTHLY" || freq == "YEARLY") && parts["BYMONTHDAY"] == d.dayOfMonth.toString())) return null
-        if (parts["BYMONTH"] != null && !(freq == "YEARLY" && parts["BYMONTH"] == d.monthValue.toString())) return null
-        return when (freq) { "DAILY", "WEEKLY", "MONTHLY", "YEARLY" -> "FREQ=$freq"; else -> null }
+        return "FREQ=$freq" + (if (every > 1) ";INTERVAL=$every" else "") + (byMonth?.let { ";BYMONTH=$it" } ?: "") + (byMonthDay?.let { ";BYMONTHDAY=$it" } ?: "") +
+            (byDay?.let { ";BYDAY=" + it.joinToString(",") } ?: "") + (pos?.let { ";BYSETPOS=$it" } ?: "") + end +
+            // the first day of the week only matters for „every n weeks on several days“
+            (parts["WKST"]?.takeIf { it != "MO" && it in DAYS && freq == "WEEKLY" && every > 1 && byDay != null }?.let { ";WKST=$it" } ?: "")
     }
+
+    private val DAYS = listOf("MO", "TU", "WE", "TH", "FR", "SA", "SU")
+    private val KNOWN = setOf("FREQ", "WKST", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "BYMONTHDAY", "BYMONTH", "BYSETPOS")
 
     private fun zone(e: LocalEvent): ZoneId = if (e.allDay) ZoneOffset.UTC
         else e.tz?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
 
-    /** Start times (epoch ms) of all occurrences that overlap [from, to). Supports the dialog's repeat choices. */
+    /** Start times (epoch ms) of all occurrences that overlap [from, to). Supports the dialog's repeat choices and own rules. */
     fun occurrences(e: LocalEvent, from: Long, to: Long): List<Long> {
         val until = e.until
         val all = allOccurrences(e, from, minOf(to, untilMs(e) ?: Long.MAX_VALUE))
@@ -146,32 +164,43 @@ object LocalCal {
         val rule = e.rrule ?: return if (e.begin < to && e.end > from) listOf(e.begin) else emptyList()
         val z = zone(e)
         val base = LocalDateTime.ofInstant(Instant.ofEpochMilli(e.begin), z)
-        val workdays = rule.contains("BYDAY=MO,TU,WE,TH,FR")
+        val p = EvRules.parts(rule)
+        val workdays = rule == EvRules.WORKDAYS || rule == "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR"
+        // days of the week, n-th Tuesday …: the full calendar rules; the plain ones below keep the month's last day for the 31st
+        if (!workdays && p.keys.any { it.startsWith("BY") })
+            return CalSubs.expand(e.begin, e.allDay, e.tz, rule, from, to).filter { it + dur > from }
+        val every = p["INTERVAL"]?.toLongOrNull()?.coerceAtLeast(1) ?: 1L
+        val count = p["COUNT"]?.toLongOrNull() ?: Long.MAX_VALUE
+        val last = p["UNTIL"]?.let { CalSubs.untilMs(it, z) } ?: Long.MAX_VALUE
         // n-th occurrence counted from the start, so the 31st stays the 31st (or the month's last day)
         val step: (Long) -> LocalDateTime = when {
-            rule.startsWith("FREQ=DAILY") || workdays -> { k -> base.plusDays(k) }
-            rule.startsWith("FREQ=WEEKLY") -> { k -> base.plusWeeks(k) }
-            rule.startsWith("FREQ=MONTHLY") -> { k -> base.plusMonths(k) }
-            rule.startsWith("FREQ=YEARLY") -> { k -> base.plusYears(k) }
+            workdays -> { k -> base.plusDays(k) }
+            p["FREQ"] == "DAILY" -> { k -> base.plusDays(k * every) }
+            p["FREQ"] == "WEEKLY" -> { k -> base.plusWeeks(k * every) }
+            p["FREQ"] == "MONTHLY" -> { k -> base.plusMonths(k * every) }
+            p["FREQ"] == "YEARLY" -> { k -> base.plusYears(k * every) }
             else -> return if (e.begin < to && e.end > from) listOf(e.begin) else emptyList()
         }
         // jump close to [from] instead of walking from an old start date
-        val approxDays = when {
+        val approxDays = every * when {
             workdays -> 1.0   // stepped day by day, so jump by days (else series begun long ago vanish)
-            rule.startsWith("FREQ=WEEKLY") -> 7.0; rule.startsWith("FREQ=MONTHLY") -> 31.0; rule.startsWith("FREQ=YEARLY") -> 366.0; else -> 1.0
+            p["FREQ"] == "WEEKLY" -> 7.0; p["FREQ"] == "MONTHLY" -> 31.0; p["FREQ"] == "YEARLY" -> 366.0; else -> 1.0
         }
         var k = maxOf(0L, ((from - dur - e.begin) / (approxDays * 86_400_000L)).toLong() - 1)
         val out = mutableListOf<Long>()
         var i = 0
-        while (i++ < 5000) {
+        while (i++ < 5000 && k < count) {
             val t = step(k++)
             val ms = t.atZone(z).toInstant().toEpochMilli()
-            if (ms >= to) break
+            if (ms >= to || ms > last) break
             if (workdays && t.dayOfWeek.value >= 6) continue
             if (ms + dur > from) out += ms
         }
         return out
     }
+
+    /** How many occurrences of the series [e] start before [occ]; left-out days count too, as in every calendar. */
+    fun countBefore(e: LocalEvent, occ: Long): Int = allOccurrences(e, e.begin - 1, occ).size
 
     fun events(from: Long, to: Long): List<Ev> = Store.localEvents.flatMap { e ->
         occurrences(e, from, to).map { b -> Ev(e.id, e.title, b, b + (e.end - e.begin), e.allDay, e.location, e.color ?: COLOR, ID) }
@@ -198,8 +227,10 @@ object LocalCal {
         if (e.reminders.isEmpty()) return Reminders.cancelEvent(ctx, e)
         val now = System.currentTimeMillis()
         // the earliest alarm still ahead over all reminders of the event; the next one is set when it fires
+        // (every few years: look that far ahead)
+        val days = e.rrule?.let { EvRules.parts(it) }?.let { p -> if (p["FREQ"] == "YEARLY" || p["FREQ"] == "MONTHLY") 400L * (p["INTERVAL"]?.toLongOrNull() ?: 1L).coerceIn(1, 20) else null } ?: 400L
         val next = e.reminders.mapNotNull { m ->
-            occurrences(e, now - 86_400_000L, now + 400L * 86_400_000L + m * 60_000L).map { alarmAt(e, it, m) }.firstOrNull { it > now }
+            occurrences(e, now - 86_400_000L, now + days * 86_400_000L + m * 60_000L).map { alarmAt(e, it, m) }.firstOrNull { it > now }
         }.minOrNull()
         Reminders.scheduleEvent(ctx, e, next)
     }

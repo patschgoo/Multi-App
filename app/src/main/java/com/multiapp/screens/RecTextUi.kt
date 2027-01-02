@@ -212,7 +212,7 @@ private fun RecTasksSheet(r: Recordings.Rec, found: List<Pair<Long, String>>, on
         }
         Button(enabled = on.isNotEmpty(), modifier = Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding(), onClick = {
             val made = on.sorted().flatMap { i -> Convert.tasksFromLines(found[i].second, Task.DEFAULT_LIST).map { it.copy(note = "Aus der Aufnahme „${r.title}“, ${Recordings.clock(found[i].first)}") } }
-            made.forEach { Store.upsertTask(it) }
+            made.forEach { Store.upsertTask(it); if (it.reminder != null) com.multiapp.data.Reminders.schedule(ctx, it) }
             toast(ctx, "${anz(made.size, "Aufgabe")} angelegt")
             onDismiss()
         }) { Text(if (on.size == 1) "1 Aufgabe anlegen" else "${on.size} Aufgaben anlegen", fontWeight = FontWeight.Medium) }

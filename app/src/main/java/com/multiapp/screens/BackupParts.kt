@@ -21,6 +21,8 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.QrCode
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +53,7 @@ private fun partIcon(name: String): ImageVector = when (name) {
     "image" -> Icons.Rounded.Image
     "add_reaction" -> StickerIcon
     "link" -> Icons.Rounded.Link
+    "mic" -> if (Store.prefs.backupRec) Icons.Rounded.Mic else Icons.Rounded.MicOff
     "cleaning" -> Icons.Rounded.CleaningServices
     else -> Icons.Rounded.Checklist
 }
@@ -59,7 +62,7 @@ private fun partIcon(name: String): ImageVector = when (name) {
 @Composable
 fun BackupParts(modifier: Modifier = Modifier, tick: Int = 0) {
     val ctx = LocalContext.current
-    val parts by produceState(emptyList<Backup.Part>(), Store.prefs.backupCal, Store.notes.size, Store.tasks.size, Store.localEvents.size, tick) {
+    val parts by produceState(emptyList<Backup.Part>(), Store.prefs.backupCal to Store.prefs.backupRec, Store.notes.size, Store.tasks.size, Store.localEvents.size, tick) {
         value = withContext(Dispatchers.IO) { runCatching { Backup.parts(ctx) }.getOrDefault(emptyList()) }
     }
     if (parts.isEmpty()) return

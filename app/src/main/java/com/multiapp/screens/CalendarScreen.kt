@@ -314,7 +314,8 @@ fun CalendarScreen(nav: Nav) {
                 5 -> "${selected.year}"
                 else -> month.atDay(1).format(monthFmt).replaceFirstChar { it.uppercase() }
             }
-            ModuleTopBar(head, nav) {
+            // „Jan. 2027“ where „Januar 2027“ has no room (picked 3A)
+            ModuleTopBar(head, nav, short = if (view == 0) month.atDay(1).format(shortMonthFmt) else null) {
                 IconButton(onClick = { calQ = "" }) { Icon(Icons.Rounded.Search, "Im Kalender suchen") }
                 // „Heute“ as a small chip with today's day number (picked 3A)
                 com.multiapp.ui.TodayChip { month = YearMonth.now(); selected = LocalDate.now() }
@@ -416,10 +417,16 @@ fun CalendarScreen(nav: Nav) {
             // sideways (picked 12B): month grid left, the day list right, both always visible
             val conf = androidx.compose.ui.platform.LocalConfiguration.current
             val sideways = conf.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE || conf.screenWidthDp >= 600
+            // every day opens at its top: the appointments load a moment after the tasks and would slip in above the edge.
+            // A new place per day, kept at the top until the person scrolls
+            val dayList = key(selected) { androidx.compose.foundation.lazy.rememberLazyListState() }
+            var dayMoved by remember(selected) { mutableStateOf(false) }
+            LaunchedEffect(dayList) { androidx.compose.runtime.snapshotFlow { dayList.isScrollInProgress }.collect { if (it) dayMoved = true } }
+            LaunchedEffect(dayList, dayEvents.size, dayHols.size, dayBands.size) { if (!dayMoved) dayList.scrollToItem(0) }
             @Composable
             fun DayItems(modifier: Modifier) {
                 PinchRows(com.multiapp.data.RowArea.EVENTS, modifier) {
-                LazyColumn(Modifier.fillMaxWidth()) {
+                LazyColumn(Modifier.fillMaxWidth(), dayList) {
                     items(dayHols, key = { "h" + it.key }) { HolidayRow(it) }
                     items(dayBands) { BandRow(it.first, it.second) }
                     items(dayEvents, key = { "e${it.id}-${it.begin}" }) { e -> EventRow(e, onLong = { longEv(e) }, actions = evActions.takeIf { e.id >= 0 }) {
@@ -449,9 +456,10 @@ fun CalendarScreen(nav: Nav) {
             }
             @Composable
             fun androidx.compose.foundation.layout.ColumnScope.MonthCells(mg: Int, side: Boolean) {
-                val kwW = 22.dp
+                val grow = com.multiapp.ui.textGrow()
+                val kwW = 22.dp * grow
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                    if (prefs.showKw) Text("KW", Modifier.width(kwW), textAlign = TextAlign.Center, fontSize = 9.sp, color = MaterialTheme.colorScheme.outline)
+                    if (prefs.showKw) Text("KW", Modifier.width(kwW), maxLines = 1, softWrap = false, textAlign = TextAlign.Center, fontSize = 9.sp, color = MaterialTheme.colorScheme.outline)
                     val wd = listOf("M", "D", "M", "D", "F", "S", "S")
                     (0..6).map { wd[(ws - 1 + it) % 7] }.forEach {
                         Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
@@ -464,7 +472,7 @@ fun CalendarScreen(nav: Nav) {
                 val shownWeeks = if (mg == 1) listOf(selWeek) else (0 until weeks).toList()
                 // normal size: the grid grows (with event labels) when the selected day is empty
                 val bigCells = mg == 2 || (mg == 0 && empty)
-                val cellH = when (mg) { 2 -> androidx.compose.ui.unit.Dp.Unspecified; 1 -> 52.dp; else -> if (empty) 78.dp else 46.dp }
+                val cellH = when (mg) { 2 -> androidx.compose.ui.unit.Dp.Unspecified; 1 -> 52.dp * grow; else -> (if (empty) 78.dp else 46.dp) * grow }
                 Column(
                     Modifier.padding(horizontal = 8.dp).animateContentSize()
                         .then(when {
@@ -647,11 +655,11 @@ private fun DayCell(day: LocalDate, month: YearMonth, sel: Boolean, h: androidx.
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(28.dp).clip(CircleShape).then(if (today) Modifier.background(MaterialTheme.colorScheme.primary) else Modifier),
+            Modifier.size(minOf(28.dp * com.multiapp.ui.textGrow(), 44.dp)).clip(CircleShape).then(if (today) Modifier.background(MaterialTheme.colorScheme.primary) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                "${day.dayOfMonth}", fontSize = 13.sp,
+                "${day.dayOfMonth}", fontSize = 13.sp, maxLines = 1, softWrap = false,
                 fontWeight = if (today || sel) FontWeight.Bold else FontWeight.Normal,
                 color = when {
                     today -> MaterialTheme.colorScheme.onPrimary
@@ -784,7 +792,7 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
     var reminders by remember { mutableStateOf(edit?.reminders ?: if (allDay) listOfNotNull(prefs.allDayRem.takeIf { it >= 0 }) else prefs.evReminders) }
     LaunchedEffect(allDay) { if (!remTouched) reminders = if (allDay) listOfNotNull(prefs.allDayRem.takeIf { it >= 0 }) else prefs.evReminders }
     // a rule written by another app (with end date, interval, …) stays as it is unless a new choice is made
-    var rrule by remember { mutableStateOf(edit?.rrule) }
+    var rrule by remember { mutableStateOf(edit?.rrule ?: prefill?.rrule) }
     val cals = remember { CalendarRepo.writableCalendars(ctx) }
     // new events go to the calendar chosen in the settings, else the one used last time (e.g. the offline calendar)
     // a new event never lands in a calendar that is switched off in „Kalender auswählen“ (it would vanish at once)
@@ -800,6 +808,17 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r.values.all { it }) toast(ctx, "Kalender verbunden. Tippe noch einmal auf Speichern.")
     }
+    var ownRule by remember { mutableStateOf(false) }
+    fun ruleZone(): java.time.ZoneId = tz?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault()
+    /** Takes [r] and lets the series start on the first of its own days (the end moves along). */
+    fun useRule(r: com.multiapp.data.RepeatRule) {
+        val d = com.multiapp.data.EvRules.firstOn(r, date)
+        endDate = (if (endDate.isBefore(date)) date else endDate).plusDays(d.toEpochDay() - date.toEpochDay())
+        date = d
+        rrule = com.multiapp.data.EvRules.toRule(r, d, allDay, ruleZone())
+    }
+    if (ownRule) CustomRepeatDialog(rrule?.let { com.multiapp.data.EvRules.fromRule(it, date) }?.takeIf { rrule !in CalendarRepo.repeats.map { r -> r.first } }, date, event = true,
+        onDismiss = { ownRule = false }) { ownRule = false; useRule(it) }
     // an event template: title, length, reminders, colour, repeat (picked together 16C)
     fun applyTpl(t: com.multiapp.data.EventTpl) {
         title = t.title
@@ -807,7 +826,9 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
         allDay = t.allDay
         if (!t.allDay) end = start.plusMinutes(t.minutes.toLong().coerceAtLeast(5))
         reminders = t.reminders; remTouched = true
+        // a template „am 2. Dienstag“ starts on the next one
         rrule = t.rrule
+        t.rrule?.takeIf { it.contains("BYDAY=") }?.let { com.multiapp.data.EvRules.fromRule(it, date, ruleZone()) }?.let { useRule(it) }
         colorIdx = t.color?.let { c -> colors.indexOfFirst { it.color == c } } ?: -1
     }
     LaunchedEffect(tpl) { if (tpl != null && edit == null) applyTpl(tpl) }
@@ -829,12 +850,15 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
             var ed = if (endDate.isBefore(date)) date else endDate
             if (!allDay && ed == date && !end.isAfter(start)) ed = date.plusDays(1)
             val col = colors.getOrNull(colorIdx)
+            // the end of a rule is written differently for all-day events; an untouched rule stays word for word
+            val rule = if (edit != null && rrule == edit.rrule && allDay == edit.allDay) rrule
+                else rrule?.let { s -> com.multiapp.data.EvRules.fromRule(s, date, ruleZone())?.let { com.multiapp.data.EvRules.toRule(it, date, allDay, ruleZone()) } ?: s }
             val L = com.multiapp.data.LocalCal.ID
             // moving an event between the offline calendar and an account calendar: create new, remove old
             val moved = edit != null && ((edit.calId == L) != (calId == L) || (calId != L && edit.calId != calId))
             var newId: Long? = null
             val err = CalendarRepo.insert(ctx, title.trim(), location.trim(), date, date.atTime(start), ed.atTime(end), allDay, notes.trim(), ed,
-                calId = calId, reminders = reminders, rrule = rrule, color = col?.takeIf { it.key == null }?.color, colorKey = col?.key,
+                calId = calId, reminders = reminders, rrule = rule, color = col?.takeIf { it.key == null }?.color, colorKey = col?.key,
                 editId = if (moved) null else edit?.id, tz = if (allDay) null else tz, onId = { newId = it })
             val nid = newId
             if (err == null && nid != null) {
@@ -914,10 +938,20 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
                     }
                     Sect(Icons.Rounded.Repeat) {
                         Box {
-                            Text(CalendarRepo.repeats.firstOrNull { it.first == rrule }?.second ?: "Eigene Regel",
+                            Text(if (rrule == "FREQ=MONTHLY") "Jeden Monat am ${date.dayOfMonth}." else repeatLabelOf(rrule, date) ?: "Nie",
                                 Modifier.fillMaxWidth().clip(rs(8)).clickable { menu = "rep" }.padding(vertical = 10.dp))
                             DropdownMenu(menu == "rep", { menu = "" }) {
-                                CalendarRepo.repeats.forEach { (r, l) -> DropdownMenuItem(text = { Text(l) }, onClick = { rrule = r; menu = "" }) }
+                                val dow = date.dayOfWeek.value
+                                val n = com.multiapp.data.EvRules.nthOf(date)
+                                CalendarRepo.repeats.forEach { (r, l) ->
+                                    DropdownMenuItem(text = { Text(if (r == "FREQ=MONTHLY") "Jeden Monat am ${date.dayOfMonth}." else l) }, onClick = { rrule = r; menu = "" })
+                                    // „am 1. Dienstag“, „am letzten Dienstag“ (picked 4B)
+                                    if (r == "FREQ=MONTHLY") (listOfNotNull(n.takeIf { it < 5 }) + -1).forEach { k ->
+                                        DropdownMenuItem(text = { Text("Jeden Monat am " + com.multiapp.data.EvRules.nthText(k, dow)) },
+                                            onClick = { useRule(com.multiapp.data.RepeatRule(1, 'm', setOf(dow), nth = k)); menu = "" })
+                                    }
+                                }
+                                DropdownMenuItem(text = { Text("Eigene Regel …") }, onClick = { menu = ""; ownRule = true })
                             }
                         }
                     }
@@ -1017,7 +1051,11 @@ fun EventDialog(initial: LocalDate, prefill: EventDraft? = null, edit: CalendarR
         },
     )
     when (pick) {
-        "date" -> DatePick(date, { pick = "" }) { val shift = java.time.temporal.ChronoUnit.DAYS.between(date, endDate); date = it; endDate = it.plusDays(maxOf(0, shift)) }
+        "date" -> DatePick(date, { pick = "" }) { val shift = java.time.temporal.ChronoUnit.DAYS.between(date, endDate); 
+            // a rule with weekdays follows the new day, unless the day is already one of its own
+            val r = rrule?.let { s -> com.multiapp.data.EvRules.fromRule(s, date, ruleZone()) }
+            if (r != null && (r.nth != null || it.dayOfWeek.value !in r.days)) rrule = com.multiapp.data.EvRules.moved(rrule, date, it)
+            date = it; endDate = it.plusDays(maxOf(0, shift)) }
         "endDate" -> DatePick(endDate, { pick = "" }) { endDate = if (it.isBefore(date)) date else it }
         "start" -> TimePick(start, { pick = "" }) { start = it; if (endDate == date && !end.isAfter(it)) end = it.plusHours(1) }
         "end" -> TimePick(end, { pick = "" }) { end = it }
@@ -1088,7 +1126,7 @@ private fun WeekView(days: List<LocalDate>, selected: LocalDate, events: List<Ev
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(d.dayOfWeek.getDisplayName(if (days.size == 1) java.time.format.TextStyle.FULL else java.time.format.TextStyle.SHORT, DE).let { if (days.size == 1) it else it.take(2) }, style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant)
-                    Box(Modifier.size(28.dp).clip(CircleShape).then(if (today) Modifier.background(cs.primary) else Modifier), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(minOf(28.dp * com.multiapp.ui.textGrow(), 44.dp)).clip(CircleShape).then(if (today) Modifier.background(cs.primary) else Modifier), contentAlignment = Alignment.Center) {
                         Text("${d.dayOfMonth}", fontSize = 13.sp, color = if (today) cs.onPrimary else if (hol[d].orEmpty().any { it.dayOff }) cs.error else cs.onSurface, fontWeight = if (d == selected) FontWeight.Bold else FontWeight.Normal)
                     }
                     // Tag view: the weather of the day (long-run 18B)

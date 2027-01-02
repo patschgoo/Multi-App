@@ -30,4 +30,14 @@ class SecondCheckTest {
         assertEquals(d.plusDays(1).atTime(20, 0), Habits.nextRing(s, now))
         assertFalse(s.counts(d)); assertFalse(s.openOn(d)); assertTrue(h.counts(d))
     }
+
+    /** „1× pro Monat“, ticked early: the next reminder is weeks away, not never. */
+    @Test fun monthlyHabitRingsNextMonth() {
+        val d = LocalDate.of(2026, 12, 2)
+        val h = Habit(id = 1, name = "Filter", remind = 20 * 60, created = d.minusDays(90).toEpochDay(), per = 2, times = 1, done = setOf(d.toEpochDay()))
+        val at = Habits.nextRing(h, d.atTime(21, 0))
+        assertTrue("$at", at != null && at.toLocalDate() > d.plusDays(14))
+        val p = Habit(id = 2, name = "Laufen", remind = 20 * 60, created = d.minusDays(9).toEpochDay(), pauses = listOf(d.toEpochDay() to d.plusDays(30).toEpochDay()))
+        assertEquals(d.plusDays(31).atTime(20, 0), Habits.nextRing(p, d.atTime(9, 0)))
+    }
 }

@@ -907,7 +907,7 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
         val d = p?.date ?: due
         val rem = p?.time?.let { (d ?: LocalDate.now()).atTime(it).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
         val t = Task(title = withTag((p?.title ?: title).trim()), list = list, important = important || p?.important == true,
-            myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = d?.toEpochDay(), reminder = rem, prio = prio)
+            myDay = if (myDay) LocalDate.now().toEpochDay() else null, due = d?.toEpochDay(), reminder = rem, prio = prio, repeat = p?.repeat)
         Store.upsertTask(t)
         if (rem != null) Reminders.schedule(ctx, t)
         title = ""; keepWords = false; accepted = false
@@ -940,7 +940,7 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
                 // one row that scrolls sideways (never cut off with big text)
                 Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (mode == 2 && !accepted) {
-                        val what = listOfNotNull(parsed.date?.let { relDay(it) }, parsed.time?.de()).joinToString(" · ")
+                        val what = listOfNotNull(parsed.date?.let { relDay(it) }, parsed.time?.de(), com.multiapp.data.RepeatRule.labelOf(parsed.repeat)).joinToString(" · ")
                         androidx.compose.material3.AssistChip({ accepted = true }, label = { Text("${what.ifBlank { "Erkannt" }} übernehmen?") },
                             leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp)) })
                     } else if (use) {
@@ -948,6 +948,8 @@ private fun QuickAddTask(filter: String, onDone: () -> Unit) {
                             leadingIcon = { Icon(Icons.Rounded.Event, null, Modifier.size(16.dp)) }, trailingIcon = { Icon(Icons.Rounded.Close, "Als Text lassen", Modifier.size(16.dp)) }) }
                         parsed.time?.let { androidx.compose.material3.InputChip(true, { keepWords = true }, label = { Text(it.de()) },
                             leadingIcon = { Icon(Icons.Rounded.Notifications, null, Modifier.size(16.dp)) }, trailingIcon = { Icon(Icons.Rounded.Close, "Als Text lassen", Modifier.size(16.dp)) }) }
+                        com.multiapp.data.RepeatRule.labelOf(parsed.repeat)?.let { androidx.compose.material3.InputChip(true, { keepWords = true }, label = { Text(it) },
+                            leadingIcon = { Icon(Icons.Rounded.Repeat, null, Modifier.size(16.dp)) }, trailingIcon = { Icon(Icons.Rounded.Close, "Als Text lassen", Modifier.size(16.dp)) }) }
                         if (parsed.important) androidx.compose.material3.InputChip(true, { keepWords = true }, label = { Text("Wichtig") },
                             leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(16.dp)) })
                         parsed.list?.let { androidx.compose.material3.InputChip(true, { keepWords = true }, label = { Text(it) },
@@ -1012,10 +1014,14 @@ private fun SuggestSheet(onDone: () -> Unit) {
     }
 }
 
-/** Custom repeat: every N days/weeks/months/years, weekdays, end, count from completion. */
+/**
+ * Custom repeat: every N days/weeks/months/years, weekdays, end, count from completion. With [event] (the calendar's
+ * „Eigene Regel …“, picked 4A+B) monthly by weekday instead of the count from completion.
+ */
 @Composable
-private fun CustomRepeatDialog(initial: com.multiapp.data.RepeatRule?, due: LocalDate, onDismiss: () -> Unit, onOk: (com.multiapp.data.RepeatRule) -> Unit) {
-    val i0 = initial ?: com.multiapp.data.RepeatRule(1, 'w', setOf(due.dayOfWeek.value))
+internal fun CustomRepeatDialog(initial: com.multiapp.data.RepeatRule?, due: LocalDate, event: Boolean = false, onDismiss: () -> Unit, onOk: (com.multiapp.data.RepeatRule) -> Unit) {
+    val i0 = initial ?: com.multiapp.data.RepeatRule(if (event) 2 else 1, 'w', setOf(due.dayOfWeek.value))
+    var nth by remember { mutableStateOf(i0.nth) }
     var every by remember { mutableStateOf(i0.every.toString()) }
     var unit by remember { mutableStateOf(i0.unit) }
     var days by remember { mutableStateOf(i0.days) }
@@ -1026,7 +1032,9 @@ private fun CustomRepeatDialog(initial: com.multiapp.data.RepeatRule?, due: Loca
     var pickUntil by remember { mutableStateOf(false) }
     var unitMenu by remember { mutableStateOf(false) }
     val units = listOf('d' to "Tage", 'w' to "Wochen", 'm' to "Monate", 'y' to "Jahre")
-    fun rule() = com.multiapp.data.RepeatRule(every.toIntOrNull()?.coerceIn(1, 999) ?: 1, unit, if (unit == 'w') days else emptySet(),
+    val byDay = event && unit == 'm' && nth != null
+    fun rule() = com.multiapp.data.RepeatRule(every.toIntOrNull()?.coerceIn(1, 999) ?: 1, unit,
+        if (unit == 'w') days else if (byDay) setOf(due.dayOfWeek.value) else emptySet(), nth = if (byDay) nth else null,
         until = if (endKind == 1) until.toEpochDay() else null, count = if (endKind == 2) count.toIntOrNull()?.coerceAtLeast(1) else null, fromDone = fromDone)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1061,6 +1069,17 @@ private fun CustomRepeatDialog(initial: com.multiapp.data.RepeatRule?, due: Loca
                         }
                     }
                 }
+                if (event && unit == 'm') {
+                    val dow = due.dayOfWeek.value
+                    val n = com.multiapp.data.EvRules.nthOf(due)
+                    Spacer(Modifier.height(6.dp))
+                    (listOf(null) + listOfNotNull(n.takeIf { it < 5 }) + listOf(-1)).forEach { k ->
+                        Row(Modifier.fillMaxWidth().clickable { nth = k }, verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.RadioButton(if (k == null || k < 0) nth == k else nth != null && nth != -1, { nth = k })
+                            Text(if (k == null) "Am ${due.dayOfMonth}." else "Am " + com.multiapp.data.EvRules.nthText(k, dow))
+                        }
+                    }
+                }
                 Text("Endet", Modifier.padding(top = 12.dp, bottom = 2.dp), style = MaterialTheme.typography.labelLarge)
                 listOf("Nie", "Am ${until.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))}", "Nach … Mal").forEachIndexed { k, l ->
                     Row(Modifier.fillMaxWidth().clickable { endKind = k; if (k == 1) pickUntil = true }, verticalAlignment = Alignment.CenterVertically) {
@@ -1073,20 +1092,20 @@ private fun CustomRepeatDialog(initial: com.multiapp.data.RepeatRule?, due: Loca
                         } else Text(l)
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp).clickable { fromDone = !fromDone }, verticalAlignment = Alignment.CenterVertically) {
+                if (!event) Row(Modifier.fillMaxWidth().padding(top = 8.dp).clickable { fromDone = !fromDone }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Ab Erledigung zählen")
                         Text("Die nächste kommt erst nach dem Abhaken", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     androidx.compose.material3.Switch(fromDone, { fromDone = it })
                 }
-                Text(rule().label, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (event) com.multiapp.data.EvRules.label(com.multiapp.data.EvRules.toRule(rule(), due, true), due) else rule().label, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        confirmButton = { TextButton(onClick = { onOk(rule()) }, enabled = unit != 'w' || days.isNotEmpty() || true) { Text("OK") } },
+        confirmButton = { TextButton(onClick = { onOk(rule()) }, enabled = unit != 'w' || days.isNotEmpty() || !event) { Text("OK") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
-    if (pickUntil) DatePick(until, { pickUntil = false }) { until = it; endKind = 1 }
+    if (pickUntil) DatePick(until, { pickUntil = false }) { until = if (event && it.isBefore(due)) due else it; endKind = 1 }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)

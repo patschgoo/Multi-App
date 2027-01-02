@@ -25,6 +25,8 @@ data class EventDraft(
     val attFrom: Long? = null,
     /** the event's own time zone ([date], [start] and [end] are in it), e.g. from the world clock's „Als Termin“; null = the phone's */
     val tz: String? = null,
+    /** how it repeats („jeden Montag“ typed or said), null = once */
+    val rrule: String? = null,
 ) {
     companion object {
         /** Handed from MainActivity to the calendar screen. */

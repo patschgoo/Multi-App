@@ -104,6 +104,7 @@ import com.multiapp.ui.MenuLine
 import com.multiapp.ui.SymbolRow
 import com.multiapp.ui.anz
 import com.multiapp.ui.cellDrag
+import com.multiapp.ui.Undo
 import com.multiapp.ui.rs
 import com.multiapp.ui.toast
 import kotlinx.coroutines.Dispatchers
@@ -328,9 +329,13 @@ internal fun PacksPage(j: CutStudio.Job, onPhoto: (List<android.net.Uri>) -> Uni
             if (i == null || runCatching { ctx.startActivity(i) }.isFailure) toast(ctx, "Telegram konnte nicht geöffnet werden")
         }
     }
+    var bin by remember { mutableStateOf(false) }
+    if (bin) { AllBin(BinKind.STICKERS) { bin = false }; return }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            CutBar("Meine Sticker", { CutStudio.close() }) { IconButton(onClick = { fresh = true }) { Icon(Icons.Rounded.Add, "Neues Paket") } }
+            CutBar("Meine Sticker", { CutStudio.close() }) {
+                if (binCount(BinKind.STICKERS) > 0) IconButton(onClick = { bin = true }) { Icon(Icons.Rounded.Delete, binLabel(BinKind.STICKERS)) }
+                IconButton(onClick = { fresh = true }) { Icon(Icons.Rounded.Add, "Neues Paket") } }
             if (Stickers.packs.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 EmptyState(StickerIcon, CutPink, "Noch keine Sticker", "Aus einem Foto wird ein Sticker mit Rand, Text und Emoji, für WhatsApp, Telegram und jede andere App.")
             } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -369,7 +374,9 @@ internal fun PacksPage(j: CutStudio.Job, onPhoto: (List<android.net.Uri>) -> Uni
     if (make) ChoiceSheet("Sticker machen", listOf(Choice(0, "Aus einem Foto", Icons.Rounded.PhotoLibrary, "Motiv wird freigestellt"), Choice(1, "Aus einem Video", Icons.Rounded.Movie, "Bewegter Sticker, höchstens 10 Sekunden")), null, { make = false }) { j.pack = null; if (it == 0) photo() else clip() }
     if (fresh) PackName("Neues Paket", "", { fresh = false }) { Stickers.newPack(ctx, it, false) }
     name?.let { p -> PackName("Paket umbenennen", p.name, { name = null }) { Stickers.rename(ctx, p.id, it) } }
-    gone?.let { p -> ConfirmDialog("Paket löschen?", "„${p.name}“ mit ${anz(p.stickers.size, "Sticker")} wird gelöscht. Was schon in WhatsApp, Telegram oder im Album „Sticker“ ist, bleibt dort.", onDismiss = { gone = null }) { Stickers.removePack(ctx, p.id) } }
+    gone?.let { p -> ConfirmDialog("Paket löschen?", "„${p.name}“ mit ${anz(p.stickers.size, "Sticker")} kommt für 30 Tage in den Papierkorb. Was schon in WhatsApp, Telegram oder im Album „Sticker“ ist, bleibt dort.", onDismiss = { gone = null }) {
+        Stickers.removePack(ctx, p.id)?.let { bin -> Undo.show("Paket gelöscht") { com.multiapp.data.ItemTrash.find(bin)?.let { com.multiapp.data.ItemTrash.restore(ctx, it) } } }
+    } }
     one?.let { (pid, s) -> StickerSheet(pid, s, onEdit = {
         one = null; j.busy = "Sticker wird geöffnet …"
         scope.launch {
@@ -424,7 +431,10 @@ private fun StickerSheet(packId: String, s0: Sticker, onEdit: () -> Unit, onDism
     emoji?.let { e -> AlertDialog(onDismissRequest = { emoji = null }, title = { Text("Emoji zum Sticker") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Danach findet der Messenger den Sticker. Höchstens drei."); OutlinedTextField(e, { emoji = it.take(40) }, singleLine = true) } },
         confirmButton = { DialogButtons(Act("Übernehmen") { Stickers.setEmoji(ctx, packId, s, Stickers.split(e).take(3).joinToString("")); emoji = null }, Act("Abbrechen") { emoji = null }) }) }
-    if (gone) ConfirmDialog("Sticker löschen?", "Er verschwindet aus dem Paket. Die Kopie im Album „Sticker“ bleibt.", onDismiss = { gone = false }) { Stickers.remove(ctx, packId, s); StickerPics.forget(s.id); onDismiss() }
+    if (gone) ConfirmDialog("Sticker löschen?", "Er verschwindet aus dem Paket und bleibt 30 Tage im Papierkorb. Die Kopie im Album „Sticker“ bleibt.", onDismiss = { gone = false }) {
+        Stickers.remove(ctx, packId, s)?.let { bin -> Undo.show("Sticker gelöscht") { com.multiapp.data.ItemTrash.find(bin)?.let { com.multiapp.data.ItemTrash.restore(ctx, it) } } }
+        onDismiss()
+    }
     if (to) PackSheet(s.moving, { to = false }) { p -> if (p != packId) Stickers.shift(ctx, packId, p, s); onDismiss() }
 }
 

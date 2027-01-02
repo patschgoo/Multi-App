@@ -42,4 +42,12 @@ class PodFeedTest {
         assertEquals(emptyList<String>(), PodFeed.plan(eps, emptyMap(), emptyMap(), emptySet(), setOf("e"), 3, 1, 30, now, now).load.map { it.guid })
         assertEquals(emptyList<String>(), PodFeed.plan(eps, mapOf("d" to 0L), mapOf("d" to 0L), emptySet(), emptySet(), 0, -1, 0, 0, now).drop.map { it.guid })
     }
+
+    /** A half-loaded episode only goes on when the server says it is still the same file. */
+    @Test fun goesOnOnlyWithTheSameFile() {
+        assertEquals("\"abc\"", PodFeed.sameMark("\"abc\"", "Mon, 04 Jan 2027 10:00:00 GMT"))
+        assertEquals("Mon, 04 Jan 2027 10:00:00 GMT", PodFeed.sameMark("W/\"abc\"", "Mon, 04 Jan 2027 10:00:00 GMT"))
+        assertEquals("", PodFeed.sameMark(null, null))
+        assertEquals(100L, PodFeed.rangeStart("bytes 100-999/1000")); assertEquals(-1L, PodFeed.rangeStart(null)); assertEquals(-1L, PodFeed.rangeStart("bytes */1000"))
+    }
 }

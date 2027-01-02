@@ -97,6 +97,7 @@ fun PodcastsTab(onOpen: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var add by remember { mutableStateOf(false) }
     var rules by remember { mutableStateOf(false) }
+    var bin by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { Podcasts.load(ctx); if (Podcasts.shows.isNotEmpty()) launch { Podcasts.refresh(ctx, hand = false) } }
     val shows = Podcasts.shows.sortedByDescending { it.eps.firstOrNull()?.date ?: 0L }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -128,7 +129,14 @@ fun PodcastsTab(onOpen: (String) -> Unit) {
                 Column(Modifier.padding(start = 24.dp)) { Text("Podcast hinzufügen"); Text("Name oder Feed-Adresse", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
+        if (binCount(BinKind.PODCASTS) > 0) item {
+            Row(Modifier.fillMaxWidth().clip(rs(16)).clickable { bin = true }.padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(binLabel(BinKind.PODCASTS), Modifier.padding(start = 24.dp))
+            }
+        }
     }
+    if (bin) AllBinWindow(BinKind.PODCASTS) { bin = false }
     if (add) AddPodcast({ add = false }) { add = false; onOpen(it) }
     if (rules) PodcastRules { rules = false }
 }
@@ -198,7 +206,10 @@ fun PodcastPage(id: String, onBack: () -> Unit) {
             Text(e.text.ifEmpty { "Keine Beschreibung" }, Modifier.padding(top = 8.dp))
         }
     }, confirmButton = { DialogButtons(Act("Abspielen") { info = null; Podcasts.play(ctx, s, e) }, Act("Schließen") { info = null }) }) }
-    if (end) com.multiapp.ui.ConfirmDialog("„${s.title}“ nicht mehr abonnieren?", "Geladene Folgen werden vom Handy gelöscht.", "Beenden", { end = false }) { onBack(); Podcasts.remove(ctx, s) }
+    if (end) com.multiapp.ui.ConfirmDialog("„${s.title}“ nicht mehr abonnieren?", "Geladene Folgen werden vom Handy gelöscht. Der Podcast bleibt 30 Tage im Papierkorb.", "Beenden", { end = false }) {
+        onBack(); val bin = Podcasts.remove(ctx, s)
+        com.multiapp.ui.Undo.show("Nicht mehr abonniert") { com.multiapp.data.ItemTrash.find(bin)?.let { com.multiapp.data.ItemTrash.restore(ctx, it) } }
+    }
 }
 
 @Composable

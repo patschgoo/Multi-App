@@ -380,7 +380,7 @@ fun EventTemplatePicker(onDismiss: () -> Unit, onPick: (EventTpl) -> Unit) {
         com.multiapp.ui.Choice(i, t.name, sub = buildList {
             add(if (t.allDay) "ganztägig" else if (t.minutes % 60 == 0) "${t.minutes / 60} Std." else "${t.minutes} Min.")
             t.reminders.minOrNull()?.let { add(if (it >= 1440) "Erinnerung ${it / 1440} Tag vorher" else "$it Min. vorher") }
-            if (t.rrule != null) add(CalendarRepo.repeats.firstOrNull { it.first == t.rrule }?.second ?: "wiederholt")
+            if (t.rrule != null) add(com.multiapp.data.EvRules.label(t.rrule))
         }.joinToString(" · "))
     }, null, onDismiss = onDismiss) { onPick(list[it]) }
 }

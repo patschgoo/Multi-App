@@ -27,6 +27,8 @@ object Backup {
     /** Own covers of series and albums, and (only with a password) the saved PDF signature (second check 7A). */
     private const val PICS = "pics/"
     private val PIC = Regex("(libcovers|audiocovers|stickers)/[^/]+|signature\\.png")
+    /** The sound of Werkzeuge › Aufnahmen, only with „Aufnahmen mitsichern“ (check 0102, 11B). */
+    private const val SOUND = "recordings/"
     /** The Tresor, as it is on the phone: encrypted, opened by its own password (p17 1A). */
     private const val TRESOR = "tresor/"
     /** filesDir files that go along as [EXTRA] entries; "qr-history.json" is the QR history from its preferences. */
@@ -74,6 +76,8 @@ object Backup {
         val tresor: File? = null,
         /** own covers and the signature, unpacked (null = none) */
         val pics: File? = null,
+        /** recordings, unpacked (null = none) */
+        val sound: File? = null,
     ) {
         /** encrypted files of the Tresor in this backup */
         val tresorFiles: Int get() = tresor?.listFiles()?.count { it.isFile && Regex("""\d+\.bin""").matches(it.name) } ?: 0
@@ -90,7 +94,7 @@ object Backup {
             "Termine im Handy-Kalender (Kopie)" to (c.extras[PhoneCal.FILE]?.let { t -> PhoneCal.read(t).sumOf { it.events.size } } ?: 0), "Gewohnheiten" to n("habits"),
             "Bilder und Anhänge" to photos, "Lese-Positionen" to extra("reading.json", "items"), "Playlists" to extra("audio.json", "playlists"),
             "Verknüpfungen" to extra(Links.FILE, "links"), "Eigene Cover" to covers,
-            "Sticker" to (c.pics?.let { File(it, com.multiapp.data.cut.Stickers.DIR).listFiles()?.count { f -> f.name.endsWith(".webp") } } ?: 0), "Dateien im Tresor" to c.tresorFiles)
+            "Sticker" to (c.pics?.let { File(it, com.multiapp.data.cut.Stickers.DIR).listFiles()?.count { f -> f.name.endsWith(".webp") } } ?: 0), "Aufnahmen" to (c.sound?.listFiles()?.size ?: 0), "Dateien im Tresor" to c.tresorFiles)
             .filter { it.second > 0 }.map { it.first to "${it.second}" } +
             listOfNotNull(("Einstellungen" to "ja").takeIf { c.settings != null }, ("Unterschrift für PDFs" to "ja").takeIf { File(c.pics ?: File(""), "signature.png").isFile })
     }
@@ -144,6 +148,9 @@ object Backup {
         val stickers = com.multiapp.data.cut.Stickers.read(ctx).sumOf { it.stickers.size }
         if (stickers > 0) out += Part("add_reaction", "Sticker", "$stickers")
         if (covers > 0) out += Part("image", "Eigene Cover", "$covers")
+        // said plainly when the sound stays here (check 0102, 11A)
+        val rec = runCatching { Recordings.files(ctx) }.getOrDefault(emptyList())
+        if (rec.isNotEmpty()) out += Part("mic", "Aufnahmen", android.text.format.Formatter.formatShortFileSize(ctx, rec.sumOf { it.length() }) + " · " + if (Store.prefs.backupRec) "${rec.size}" else "nicht dabei")
         val t = Safe.fileCount(ctx)
         if (t > 0) out += Part("lock", "Tresor (bleibt verschlüsselt)", "$t ${if (t == 1) "Datei" else "Dateien"} · ${android.text.format.Formatter.formatShortFileSize(ctx, Safe.diskSize(ctx))}")
         return out
@@ -168,7 +175,8 @@ object Backup {
      * Throws (and leaves nothing behind) when it could not be built completely.
      * [tresor] false leaves the Tresor out; [keepPrivate] also takes what only goes into protected files (signature, faces).
      */
-    fun build(ctx: Context, pw: String?, tresor: Boolean = true, keepPrivate: Boolean = !pw.isNullOrEmpty(), phoneCal: Boolean = true): File {
+    fun build(ctx: Context, pw: String?, tresor: Boolean = true, keepPrivate: Boolean = !pw.isNullOrEmpty(), phoneCal: Boolean = true,
+              sound: Boolean = Store.prefs.backupRec): File {
         val f = File.createTempFile("sicherung", ".zip", workDir(ctx))
         try {
             // „Handy-Kalender mitsichern“; a calendar that doesn't answer must not cost the rest of the backup, the message says it is missing
@@ -180,7 +188,8 @@ object Backup {
                     File(ctx.filesDir, "images").listFiles()?.filter { it.isFile &&
                         // „Anhänge mitsichern“ (p6 5A)
                         (Store.prefs.backupAtt || !it.name.startsWith(Attachments.PREFIX)) }.orEmpty(),
-                    extras(ctx, withPrivate = keepPrivate) + (if (phone != null) mapOf(PhoneCal.FILE to phone) else emptyMap()), if (tresor) Safe.backupFiles(ctx) else emptyList(), pics(ctx, withPrivate = keepPrivate))
+                    extras(ctx, withPrivate = keepPrivate) + (if (phone != null) mapOf(PhoneCal.FILE to phone) else emptyMap()), if (tresor) Safe.backupFiles(ctx) else emptyList(), pics(ctx, withPrivate = keepPrivate),
+                    if (sound) Recordings.files(ctx) else emptyList())
                 o.fd.sync()
             }
             verify(f, pw)
@@ -202,13 +211,14 @@ object Backup {
      * With [pw] the ZIP is encrypted (MAGIC + salt | iv | AES-GCM), the same format as always.
      */
     fun write(out: OutputStream, pw: String?, json: String, versions: String?, settings: String?, images: List<File>,
-              extras: Map<String, String> = emptyMap(), tresor: List<File> = emptyList(), pics: List<Pair<String, File>> = emptyList()) {
-        if (pw.isNullOrEmpty()) { zip(out, json, versions, settings, images, extras, tresor, pics); return }
+              extras: Map<String, String> = emptyMap(), tresor: List<File> = emptyList(), pics: List<Pair<String, File>> = emptyList(),
+              sound: List<File> = emptyList()) {
+        if (pw.isNullOrEmpty()) { zip(out, json, versions, settings, images, extras, tresor, pics, sound); return }
         // written piece by piece, never the whole backup in memory (p6 5A)
         val salt = Crypto.newSalt()
         out.write(MAGIC2); out.write(salt)
         val enc = ChunkOut(out, Crypto.key(pw, salt))
-        zip(enc, json, versions, settings, images, extras, tresor, pics)
+        zip(enc, json, versions, settings, images, extras, tresor, pics, sound)
         enc.finish()
         out.flush()
     }
@@ -295,7 +305,7 @@ object Backup {
     }
 
     private fun zip(out: OutputStream, json: String, versions: String?, settings: String?, images: List<File>,
-                    extras: Map<String, String>, tresor: List<File>, pics: List<Pair<String, File>>) {
+                    extras: Map<String, String>, tresor: List<File>, pics: List<Pair<String, File>>, sound: List<File>) {
         val z = ZipOutputStream(out)
         z.putNextEntry(ZipEntry(DATA)); z.write(json.toByteArray()); z.closeEntry()
         if (versions != null) { z.putNextEntry(ZipEntry(VERSIONS)); z.write(versions.toByteArray()); z.closeEntry() }
@@ -305,6 +315,12 @@ object Backup {
         }
         pics.forEach { (n, f) -> z.putNextEntry(ZipEntry(PICS + n)); f.inputStream().use { it.copyTo(z) }; z.closeEntry() }
         extras.forEach { (n, text) -> z.putNextEntry(ZipEntry(EXTRA + n)); z.write(text.toByteArray()); z.closeEntry() }
+        // sound is packed already
+        if (sound.isNotEmpty()) {
+            z.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
+            sound.forEach { f -> z.putNextEntry(ZipEntry(SOUND + f.name).apply { time = f.lastModified() }); f.inputStream().use { it.copyTo(z) }; z.closeEntry() }
+            z.setLevel(java.util.zip.Deflater.DEFAULT_COMPRESSION)
+        }
         // the Tresor is encrypted already: stored without packing, which would only cost time
         if (tresor.isNotEmpty()) {
             z.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
@@ -358,6 +374,7 @@ object Backup {
         val extras = LinkedHashMap<String, String>()
         var tresorDir: File? = null
         var picDir: File? = null
+        var soundDir: File? = null
         val imgDir = stage?.let { File(it, "images").apply { mkdirs() } }
         val z = ZipInputStream(zipIn)
         while (true) {
@@ -381,6 +398,14 @@ object Backup {
                         FileOutputStream(f).use { z.copyTo(it) }
                     }
                 }
+                e.name.startsWith(SOUND) && !e.isDirectory && stage != null -> {
+                    val n = e.name.removePrefix(SOUND)
+                    if ('/' !in n && '\\' !in n && Recordings.isSound(n)) {
+                        val f = File(soundDir ?: File(stage, "recordings").apply { mkdirs() }.also { soundDir = it }, n)
+                        FileOutputStream(f).use { z.copyTo(it) }
+                        if (e.time > 0) f.setLastModified(e.time)
+                    }
+                }
                 e.name.startsWith(TRESOR) && !e.isDirectory && stage != null -> {
                     val n = e.name.removePrefix(TRESOR)
                     if (n.isNotEmpty() && !n.contains('/') && !n.contains("..")) {
@@ -395,7 +420,7 @@ object Backup {
             }
         }
         if (json == null) nested?.let { return it }
-        return Content(json ?: throw IllegalStateException("Das ist keine Multi-App-Sicherung"), versions, settings, imgDir, extras, tresorDir, picDir)
+        return Content(json ?: throw IllegalStateException("Das ist keine Multi-App-Sicherung"), versions, settings, imgDir, extras, tresorDir, picDir, soundDir)
     }
 
     private fun readLimited(i: InputStream, max: Long): ByteArray {
@@ -427,6 +452,7 @@ object Backup {
                 val to = File(ctx.filesDir, f.relativeTo(c.pics).path)
                 if (!to.exists()) runCatching { to.parentFile?.mkdirs(); SafeFile.copy(f, to) }
             }
+            c.sound?.let { d -> runCatching { Recordings.putBack(ctx, d.listFiles().orEmpty().toList()) }; d.deleteRecursively() }
             // extra files: merged into the phone's ones (what is on the phone stays, p17 2A), then read again
             c.extras.forEach { (n, text) -> if (n != PhoneCal.FILE) runCatching { mergeExtra(ctx, n, text) } }
             if (c.extras.isNotEmpty()) reloadExtras(ctx, c.extras.keys)

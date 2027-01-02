@@ -33,7 +33,7 @@ object CalSeries {
         LocalCal.find(f.id)?.let { old ->
             return when (scope) {
                 Scope.ONE -> ItemTrash.put(old.copy(begin = occ, end = occ + len, rrule = null, uid = null, ex = emptyList(), until = null))
-                Scope.FOLLOWING -> ItemTrash.put(LocalCal.withEx(old.copy(begin = occ, end = occ + len, uid = null),
+                Scope.FOLLOWING -> ItemTrash.put(LocalCal.withEx(old.copy(begin = occ, end = occ + len, uid = null, rrule = localRest(old, occ)),
                     LocalCal.exMs(old).filter { it > occ }, LocalCal.untilMs(old)))
                 Scope.ALL -> ItemTrash.put(old)
             }
@@ -107,7 +107,8 @@ object CalSeries {
                 Scope.FOLLOWING -> {
                     if (occ <= old.begin) return bad("ALL")
                     val shift = newBegin - occ
-                    val rest = LocalCal.withEx(old.copy(id = System.nanoTime(), begin = newBegin, end = newEnd, uid = null),
+                    val rest = LocalCal.withEx(old.copy(id = System.nanoTime(), begin = newBegin, end = newEnd, uid = null,
+                        rrule = EvRules.moved(localRest(old, occ), EvRules.dayOf(occ, old.allDay), EvRules.dayOf(newBegin, old.allDay))),
                         LocalCal.exMs(old).filter { it > occ }.map { it + shift }, LocalCal.untilMs(old)?.let { it + shift })
                     LocalCal.save(ctx, old.copy(until = LocalCal.key(old, occ)))
                     LocalCal.save(ctx, rest)
@@ -146,12 +147,13 @@ object CalSeries {
                     else if (left != null) stripParts(oldRule, setOf("COUNT")) + ";COUNT=" + left
                     else stripParts(oldRule, setOf("COUNT"))   // count unknown (no calendar access): runs on as before
                 val z = com.multiapp.screens.zoneOf(f)
+                val movedRule = EvRules.moved(restRule, EvRules.dayOf(occ, f.allDay, z), EvRules.dayOf(newBegin, f.allDay, z))
                 val b = Instant.ofEpochMilli(newBegin).atZone(z)
                 val e = Instant.ofEpochMilli(newEnd).atZone(z)
                 val ed = Instant.ofEpochMilli(maxOf(newBegin, newEnd - if (f.allDay) 1 else 0)).atZone(z)
                 var newId: Long? = null
                 val err = CalendarRepo.insert(ctx, f.title, f.location, b.toLocalDate(), if (f.allDay) null else b.toLocalDateTime(),
-                    if (f.allDay) null else e.toLocalDateTime(), f.allDay, f.description, ed.toLocalDate(), f.calId, f.reminders, restRule,
+                    if (f.allDay) null else e.toLocalDateTime(), f.allDay, f.description, ed.toLocalDate(), f.calId, f.reminders, movedRule,
                     f.color, f.colorKey, tz = f.tz, onId = { newId = it })
                 val nid = newId
                 if (err != null || nid == null) { setRule(ctx, f, oldRule); return bad(err ?: "Verschieben nicht möglich") }
@@ -166,6 +168,13 @@ object CalSeries {
     }
 
     // ------------------------------------------------------------------------------------------------ helpers
+
+    /** The rule of an offline series from [occ] on: a counted one goes on with what is left. */
+    private fun localRest(e: LocalEvent, occ: Long): String? {
+        val rule = e.rrule ?: return null
+        val count = ruleParts(rule)["COUNT"]?.toIntOrNull() ?: return rule
+        return stripParts(rule, setOf("COUNT")) + ";COUNT=" + (count - LocalCal.countBefore(e, occ)).coerceAtLeast(1)
+    }
 
     private fun insertException(ctx: Context, eventId: Long, v: ContentValues): Long? = runCatching {
         val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_EXCEPTION_URI, eventId)

@@ -15,7 +15,6 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -87,6 +86,7 @@ fun QrScanScreen(nav: Nav) {
     val scanner = remember { runCatching { com.multiapp.data.CodeReader.camera() }.getOrNull() }
     val exec = remember { Executors.newSingleThreadExecutor() }
     val found = remember { AtomicBoolean(false) }
+    val gate = remember { com.multiapp.data.CameraGate() }
     DisposableEffect(Unit) { onDispose { exec.shutdown() } }
     LaunchedEffect(torch, camera) { camera?.cameraControl?.enableTorch(torch) }
     fun close() { QrScanner.scanning = false; QrScanner.consumer = null; QrScanner.codeConsumer = null }
@@ -128,9 +128,7 @@ fun QrScanScreen(nav: Nav) {
             if (granted) {
                 AndroidView(factory = { c ->
                     val view = PreviewView(c).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
-                    val pf = ProcessCameraProvider.getInstance(c)
-                    pf.addListener({
-                        val provider = pf.get()
+                    gate.open(c, fail = { toast(c, "Kamera nicht verfügbar") }) { provider ->
                         val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
                         val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
                         analysis.setAnalyzer(exec) { img ->
@@ -138,15 +136,11 @@ fun QrScanScreen(nav: Nav) {
                             val b = try { runCatching { com.multiapp.data.CodeReader.read(scanner, img) }.getOrNull()?.firstOrNull() } finally { img.close() }
                             if (b != null) ContextCompat.getMainExecutor(c).execute { hit(b) }
                         }
-                        runCatching {
-                            provider.unbindAll()
-                            camera = provider.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
-                        }.onFailure { toast(c, "Kamera nicht verfügbar") }
-                    }, ContextCompat.getMainExecutor(c))
+                        provider.unbindAll()
+                        camera = provider.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                    }
                     view
-                }, modifier = Modifier.fillMaxSize(), onRelease = {
-                    runCatching { ProcessCameraProvider.getInstance(it.context).get().unbindAll() }
-                })
+                }, modifier = Modifier.fillMaxSize(), onRelease = { gate.close(it.context) })
             } else Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Für den Scanner braucht Multi-App die Kamera. Das Bild bleibt auf dem Handy.", color = Color.White, textAlign = TextAlign.Center)
                 Button(onClick = { ask.launch(Manifest.permission.CAMERA) }, modifier = Modifier.padding(top = 16.dp)) { Text("Kamera erlauben") }

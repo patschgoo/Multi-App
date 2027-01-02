@@ -15,6 +15,7 @@ usetest.py NEW.apk OUTDIR [--old OLD.apk] [--ref REFDIR]
 9. presses every + button, in Multi-App and in the areas' own windows, and looks whether its menu or page shows (picked 2026-12-25, 3A)
 10. opens what widgets, reminders and shortcuts open, with the app closed and with it running (picked 2026-12-25, 3B)
 11. photos by day, as one flow without headings and by week, with the button at the top and „Ansicht …“ (picked 2026-12-26)
+12. fixed costs, a budget, the Papierkorb for expenses, own repeat rules and very large text (picked 2027-01-02)
 
 The emulator speaks English, so steps 1 to 3 run in the language „Wie das Handy“ picks there; the version before may be German only.
 
@@ -66,6 +67,18 @@ def shot(name):
     data = adb("exec-out", "screencap", "-p", binary=True)
     with open(f"{out}/{name}.png", "wb") as f:
         f.write(data)
+
+
+def log_shot(name):
+    """A small copy of the picture in the log as well: the artifacts are not always at hand."""
+    import base64, io
+    from PIL import Image
+    shot(name)
+    im = Image.open(f"{out}/{name}.png").convert("RGB")
+    im.thumbnail((400, 900))
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=50)
+    print(f"@@IMG {name} {base64.b64encode(b.getvalue()).decode()}", flush=True)
 
 
 def dump_raw():
@@ -1157,6 +1170,85 @@ def photo_flow():
     step("Galerie: Tage, ein Fluss, Wochen")
 
 
+def type_into(field, text):
+    tap(field, scroll=True)
+    sh(f"input text {text}")
+    time.sleep(1)
+    if "mInputShown=true" in sh("dumpsys input_method"):
+        back()
+
+
+def expenses():
+    """Fixed costs enter themselves, the budget shows what is left, a deleted expense waits in the Papierkorb (picked 2027-01-02, 6 and 7)."""
+    sh("wm size 720x1600; wm density 320")
+    time.sleep(2)
+    ask("WERKZEUGE", "ausgaben")
+    plus("Ausgabe")
+    tap("Fixkosten wie Miete oder Abo")
+    type_into("Betrag", "750")
+    type_into("Wo oder wofür", "Miete")
+    log_shot("fixkosten-dialog")
+    tap("Speichern")
+    expect_page(["Miete", "jeden 1.", "davon 750,00 € fest", "Jahr 2026"], "Ausgaben mit Fixkosten")
+    tap("Mehr")
+    tap("Budget …")
+    type_into("Ganzer Monat", "800")
+    log_shot("budget-dialog")
+    tap("Speichern")
+    expect_page(["noch 50,00 € von 800,00 €"], "Ausgaben mit Budget")
+    log_shot("ausgaben")
+    # away into the Papierkorb; its fixed cost must not enter it again
+    tap("Miete")
+    tap("Löschen")
+    sh(f"am force-stop {PKG}")
+    ask("WERKZEUGE", "ausgaben")
+    expect_page("Keine Ausgaben in diesem Monat", "Ausgaben nach dem Löschen")
+    tap("Mehr")
+    tap("Papierkorb (1)")
+    expect_page(["Miete, 750,00 €", "Ausgabe · "], "Papierkorb")
+    log_shot("papierkorb-ausgaben")
+    tap("Miete, 750,00 €")
+    tap("Wiederherstellen")
+    back()
+    expect_page(["Miete", "davon 750,00 € fest"], "Ausgaben nach dem Wiederherstellen")
+    sh(f"am force-stop {PKG}")
+    crashes()
+    step("Ausgaben: Fixkosten, Budget, Papierkorb")
+
+
+def own_rule():
+    """Every kind of repeat in the offline calendar too (picked 2027-01-02, 4)."""
+    ask("KALENDER")
+    plus("Termin")
+    tap("Nie", scroll=True)
+    expect_page(["Jeden Monat am 14.", "am 2. Montag", "Eigene Regel …"], "Wiederholen im Termin")
+    log_shot("termin-wiederholen")
+    tap("Eigene Regel …")
+    time.sleep(1)
+    log_shot("termin-eigene-regel")
+    sh(f"am force-stop {PKG}")
+    crashes()
+
+
+def large_text():
+    """Android's largest text: the pages must open, and the pictures show whether numbers and names are whole (picked 2027-01-02, 9)."""
+    sh("settings put system font_scale 1.8")
+    time.sleep(3)
+    start()
+    log_shot("gross-start")
+    for a in ("KALENDER", "DATEIEN", "EINSTELLUNGEN", "WERKZEUGE"):
+        ask(a)
+        log_shot("gross-" + a.lower())
+        alive(f"{a} mit großer Schrift")
+    ask("WERKZEUGE", "ausgaben")
+    log_shot("gross-ausgaben")
+    sh("settings put system font_scale 1.0; wm size reset; wm density reset")
+    sh(f"am force-stop {PKG}")
+    time.sleep(3)
+    crashes()
+    step("Große Schrift: Bilder gemacht")
+
+
 def main():
     new, old, ref = sys.argv[1], opt("--old"), opt("--ref")
     adb("root"); time.sleep(3); adb("wait-for-device")
@@ -1196,6 +1288,9 @@ def main():
     language("DE")
     deleted_names()
     plus_buttons()
+    expenses()
+    own_rule()
+    large_text()
     targets()
     photo_flow()
     step("Alles in Ordnung")

@@ -16,6 +16,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.multiapp.data.net.XmlRead
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -197,10 +198,18 @@ object Podcasts {
         }
     }
 
-    fun remove(ctx: Context, s: Show) {
+    /** Into the Papierkorb; its loaded episodes go from the phone at once. Returns its number there. */
+    fun remove(ctx: Context, s: Show): Long {
         if (Music.current?.path?.startsWith(folder(s).path) == true) Music.stop()
         shows.removeAll { it.id == s.id }; save(ctx); schedule(ctx)
         val d = folder(s); saver.execute { d.deleteRecursively() }
+        return ItemTrash.put(s)
+    }
+    fun putBack(ctx: Context, s: Show) {
+        load(ctx)
+        if (shows.any { it.id == s.id }) return
+        shows.add(0, s); save(ctx); schedule(ctx); version++
+        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { picture(s); withContext(Dispatchers.Main) { version++ } }
     }
 
     /** ⤓ on an episode. Main thread. */
@@ -218,12 +227,17 @@ object Podcasts {
         to.parentFile?.mkdirs()
         val part = File(to.path + ".part")
         val main = android.os.Handler(android.os.Looper.getMainLooper())
-        // goes on where it stopped when the server can
+        // goes on where it stopped, but only when it is still the same file: two versions glued together would be broken sound
+        val mark = File(part.path + ".tag")
+        val same = if (mark.isFile) runCatching { mark.readText() }.getOrDefault("") else ""
+        if (same.isEmpty()) part.delete()
         val had = part.length()
-        http.newCall(req(e.url).apply { if (had > 0) header("Range", "bytes=$had-") }.build()).execute().use { r ->
-            if (r.code == 416) { part.delete(); throw IOException("Verbindung abgebrochen") }
+        http.newCall(req(e.url).apply { if (had > 0) header("Range", "bytes=$had-").header("If-Range", same) }.build()).execute().use { r ->
+            if (r.code == 416) { part.delete(); mark.delete(); throw IOException("Verbindung abgebrochen") }
             if (!r.isSuccessful) throw IOException("Server antwortet ${r.code}")
             val on = r.code == 206
+            if (on && PodFeed.rangeStart(r.header("Content-Range")) != had) { part.delete(); mark.delete(); throw IOException("Verbindung abgebrochen") }
+            if (!on) runCatching { PodFeed.sameMark(r.header("ETag"), r.header("Last-Modified")).let { if (it.isEmpty()) mark.delete() else mark.writeText(it) } }
             if (r.header("Content-Type").orEmpty().startsWith("text/html")) throw IOException("Der Server hat keine Folge geschickt")
             val len = r.body!!.contentLength(); val total = if (len > 0) len + (if (on) had else 0) else e.size
             var n = if (on) had else 0L; var told = 0f
@@ -235,6 +249,7 @@ object Podcasts {
             } }
             if (len > 0 && n != total) throw IOException("Verbindung abgebrochen")
         }
+        mark.delete()
         if (!part.renameTo(to)) throw IOException("Die Datei konnte nicht gespeichert werden")
     }
 
@@ -285,7 +300,7 @@ object Podcasts {
             val playing = withContext(Dispatchers.Main) { Music.queue.map { it.path }.toSet() }
             p.drop.map { fileOf(s, it) }.filter { it.path !in playing }.forEach { withContext(Dispatchers.IO) { it.delete() } }
             // half-loaded files nobody finished
-            withContext(Dispatchers.IO) { folder(s).listFiles()?.filter { it.name.endsWith(".part") && now - it.lastModified() > 3 * 86_400_000L }?.forEach { it.delete() } }
+            withContext(Dispatchers.IO) { folder(s).listFiles()?.filter { (it.name.endsWith(".part") || it.name.endsWith(".part.tag")) && now - it.lastModified() > 3 * 86_400_000L }?.forEach { it.delete() } }
             if (p.drop.isNotEmpty()) withContext(Dispatchers.Main) { version++ }
             if (rules.wifi && !onWifi(ctx)) continue
             for (e in p.load) withContext(Dispatchers.Main) { download(ctx, s, e) }

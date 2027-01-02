@@ -89,7 +89,7 @@ class TextActionActivity : ComponentActivity() {
             val day = p?.date ?: p?.time?.let { java.time.LocalDate.now() }
             val at = if (day != null && p?.time != null) day.atTime(p.time).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() else null
             val t = Task(title = (p?.title ?: first).ifBlank { first }, list = p?.list ?: Task.DEFAULT_LIST, note = lines.drop(1).joinToString("\n"),
-                due = day?.toEpochDay(), reminder = at?.takeIf { it > System.currentTimeMillis() }, important = p?.important == true)
+                due = day?.toEpochDay(), reminder = at?.takeIf { it > System.currentTimeMillis() }, important = p?.important == true, repeat = p?.repeat)
             Store.upsertTask(t); Store.save()
             if (t.reminder != null) runCatching { com.multiapp.data.Reminders.schedule(ctx, t) }
             com.multiapp.ui.toast(ctx, "Aufgabe angelegt: ${t.title.take(60)}")

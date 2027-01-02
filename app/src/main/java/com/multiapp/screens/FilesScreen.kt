@@ -1485,8 +1485,8 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(rs(18))
                 .combinedClickable(onLongClick = longPress) { go { onDir(FileOps.root) } }) {
             Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 2.dp)) {
-                Row(Modifier.padding(end = 8.dp)) {
-                    Text("Interner Speicher", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                com.multiapp.ui.WrapRow(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Interner Speicher", Modifier.padding(end = 8.dp), fontWeight = FontWeight.Medium)
                     Text("${fmtSize(used)} / ${fmtSize(total)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 val kinds = listOf(Kind.IMAGE, Kind.VIDEO, Kind.AUDIO, Kind.DOC, Kind.APK, Kind.ARCHIVE).map { it to (usage[it] ?: 0L) }
@@ -1497,8 +1497,8 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                     val free = (total - used).coerceAtLeast(1)
                     Box(Modifier.weight(free.toFloat() / total))
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${fmtSize((total - used).coerceAtLeast(0))} frei", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                com.multiapp.ui.WrapRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${fmtSize((total - used).coerceAtLeast(0))} frei", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = { go(onAnalysis) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
                         Icon(Icons.Rounded.Insights, null, Modifier.size(18.dp)); Text(" Analysieren")
@@ -1697,6 +1697,8 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
         val showNet = shown(FilesLayout.NET)
         if (!showScan && !showNet) return
         // Scannen and Netzwerk side by side; one alone fills the row
+        val stack = com.multiapp.ui.textGrow() > 1.4f
+        (if (stack && showScan && showNet) listOf(true to false, false to true) else listOf(showScan to showNet)).forEach { (showScan, showNet) ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val netOn = com.multiapp.data.net.ShareService.ftpOn || com.multiapp.data.net.ShareService.webOn
             if (showScan) Surface(shape = rs(18), color = MaterialTheme.colorScheme.secondaryContainer,
@@ -1725,6 +1727,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                     if (arrange) Icon(if (FilesLayout.NET in p.filesHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, null, Modifier.padding(end = 8.dp).size(20.dp))
                 }
             }
+        }
         }
     }
 
@@ -1779,13 +1782,14 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
     fun StorageTiles() {
         val all = storages()
         if (all.isEmpty()) return
+        val grow = com.multiapp.ui.textGrow()
         Row(Modifier.fillMaxWidth().padding(horizontal = ts.pagePad, vertical = ts.gap / 2), horizontalArrangement = Arrangement.spacedBy(ts.gap)) {
             all.forEach { s ->
-                StyledTile(s.icon, s.color, s.name, Modifier.weight(1f).height(138.dp), symbolSize = 28.dp, nameSize = 15.sp, nameLines = 1, pad = 10.dp,
+                StyledTile(s.icon, s.color, s.name, Modifier.weight(1f).height(138.dp * grow), symbolSize = 28.dp, nameSize = 15.sp, nameLines = if (grow > 1.2f) 2 else 1, pad = 10.dp,
                     markSize = 76.dp, onLongClick = longPress, body = {
                         Column(Modifier.fillMaxWidth()) {
                             Box(Modifier.padding(top = 4.dp, bottom = 6.dp)) { Bar(s, 8.dp) }
-                            Text("${fmtSize(s.free)} frei von ${fmtSize(s.tot)}", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                            Text("${fmtSize(s.free)} frei von ${fmtSize(s.tot)}", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (grow > 1.2f) 2 else 1,
                                 overflow = TextOverflow.Ellipsis)
                             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) { Act(s) }
                         }
@@ -1808,8 +1812,8 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                     verticalAlignment = Alignment.CenterVertically) {
                     if (look == FilesArrangement.C) IconTile(s.icon, s.color, 36.dp) else StyleSymbol(s.icon, s.color, 36.dp)
                     Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(s.name, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        com.multiapp.ui.WrapRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(s.name, Modifier.padding(end = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${fmtSize(s.free)} frei von ${fmtSize(s.tot)}", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1828,12 +1832,14 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
         val keys = listOf(FilesLayout.SCAN, FilesLayout.NET).filter { shown(it) }
         if (keys.isEmpty()) return
         val netOn = com.multiapp.data.net.ShareService.ftpOn || com.multiapp.data.net.ShareService.webOn
-        Row(Modifier.fillMaxWidth().padding(horizontal = ts.pagePad, vertical = ts.gap / 2), horizontalArrangement = Arrangement.spacedBy(ts.gap)) {
-            keys.forEach { k ->
+        // side by side; with very large text one below the other
+        val grow = com.multiapp.ui.textGrow()
+        keys.chunked(if (grow > 1.4f) 1 else 2).forEach { row -> Row(Modifier.fillMaxWidth().padding(horizontal = ts.pagePad, vertical = ts.gap / 2), horizontalArrangement = Arrangement.spacedBy(ts.gap)) {
+            row.forEach { k ->
                 val info = FilesLayout.info(k) ?: return@forEach
                 val hid = k in FilesLayout.hidden(p)
                 val sub = if (k == FilesLayout.SCAN) "Meine Scans" else if (netOn) "Übertragung an" else "${Store.servers.size} Server · PC"
-                StyledTile(info.icon, info.color, info.title, Modifier.weight(1f).height(56.dp), layout = TileLayout.SIDE, symbolSize = 32.dp,
+                StyledTile(info.icon, info.color, info.title, Modifier.weight(1f).height(56.dp * grow), layout = TileLayout.SIDE, symbolSize = 32.dp,
                     nameSize = 15.5.sp, infoSize = 12.5.sp, nameLines = 1, infoLines = 1, pad = 10.dp, corner = 18, fade = if (hid) .4f else 1f,
                     onLongClick = longPress,
                     body = {
@@ -1848,7 +1854,7 @@ private fun FilesHome(refresh: Int, access: Boolean, vols: List<Volume>, onDir: 
                     if (arrange) FilesLayout.toggle(k) else if (k == FilesLayout.SCAN) onScan() else onNet()
                 }
             }
-        }
+        } }
     }
 
     /** A, B and C: the recent files as lines in one tile. */

@@ -262,12 +262,13 @@ fun ModuleTopBar(
     title: String,
     nav: Nav,
     onBack: (() -> Unit)? = null,
+    short: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     // One rule for every area (picked 3A): back, title, at most 2 icons + ⋮, and ▦ always last.
     // The bar is see-through and turns surfaceContainer once the list underneath scrolls.
     TopAppBar(
-        title = { TitleText(title) },
+        title = { if (short == null) TitleText(title) else TightTitle(title, short) },
         navigationIcon = {
             IconButton(onClick = onBack ?: { nav.back() }) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück")
@@ -593,6 +594,10 @@ fun TimePick(initial: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> U
     )
 }
 
+/** How much larger than normal the text is (Android's text size and the app's own), at least 1: fixed heights grow with it. */
+@Composable
+fun textGrow(): Float = with(androidx.compose.ui.platform.LocalDensity.current) { 14.sp.toDp() / 14.dp }.coerceAtLeast(1f)
+
 @Composable
 fun ConfirmDialog(title: String, text: String, confirm: String = "Löschen", onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
@@ -858,3 +863,15 @@ fun MenuLine(text: String, icon: ImageVector? = null, onClick: () -> Unit) {
 fun TitleText(text: String, modifier: Modifier = Modifier) =
     // one size in every top bar; a name too long for the room scrolls slowly instead of shrinking (picked 4C)
     androidx.compose.material3.Text(text, modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500), maxLines = 1, softWrap = false)
+
+/** A title with a shorter form for narrow screens: [text] where it fits on one line, else [short]. */
+@Composable
+fun TightTitle(text: String, short: String) {
+    val style = androidx.compose.material3.LocalTextStyle.current
+    val measure = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.layout.BoxWithConstraints {
+        val room = constraints.maxWidth
+        val fits = remember(text, style, room) { measure.measure(text, style, softWrap = false, maxLines = 1).size.width <= room }
+        TitleText(if (fits) text else short)
+    }
+}

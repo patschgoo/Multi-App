@@ -428,7 +428,7 @@ private fun SectionChips(jumps: List<Pair<String, String>>, spots: SectionSpots,
             else jumps.indexOfLast { (spots.top(it.second) ?: Int.MAX_VALUE) <= v + slack }.coerceAtLeast(0)
         }
     }
-    ChoiceRow(jumps.map { it.first }, cur, Modifier.padding(horizontal = 12.dp)) { i ->
+    ChoiceRow(jumps.map { it.first }, cur, Modifier.padding(horizontal = 12.dp), byText = true) { i ->
         spots.top(jumps[i].second)?.let { y -> scope.launch { scroll.animateScrollTo(y) } }
     }
 }
@@ -509,17 +509,18 @@ private fun TiledOverview(arr: com.multiapp.data.SettingsArrangement, groups: Li
                     Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(gap * .8f),
                 ) {
-                    items(groups, key = { it.key }) { g -> SlimTile(g, stacked = true, Modifier.height(50.dp)) }
+                    items(groups, key = { it.key }) { g -> SlimTile(g, stacked = true, Modifier.height(50.dp * com.multiapp.ui.textGrow())) }
                 }
                 else -> androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                     val c = arr == com.multiapp.data.SettingsArrangement.C
                     val cols = if (c) 3 else 2
                     val main = if (c) groups else groups.filter { !it.key.endsWith("about") }
                     val rows = main.chunked(cols)
-                    val slim = 46.dp
+                    val grow = com.multiapp.ui.textGrow()
+                    val slim = 46.dp * grow
                     // rows share the screen; on small screens they keep a minimum height and the page scrolls
                     val free = maxHeight - 24.dp - (if (c) 0.dp else slim + gap) - gap * (rows.size - 1)
-                    val rowH = (free / rows.size).coerceAtLeast(if (c) 92.dp else 76.dp)
+                    val rowH = (free / rows.size).coerceAtLeast((if (c) 92.dp else 76.dp) * grow)
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = side),
                         verticalArrangement = Arrangement.spacedBy(gap)) {
                         rows.forEach { row ->
