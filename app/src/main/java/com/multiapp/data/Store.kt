@@ -311,7 +311,9 @@ object Store {
         objs("noteTrash") { noteTrash.add(noteFrom(it.getJSONObject("n")) to it.optLong("t")) }
         objs("taskTrash") { taskTrash.add(taskFrom(it.getJSONObject("t")) to it.optLong("at")) }
         objs("itemTrash") { itemTrash.add(ItemTrash.from(it)) }
-        itemTrash.removeAll { it.at < System.currentTimeMillis() - TASK_TRASH_DAYS * 86_400_000L }
+        itemTrash.filter { it.at < System.currentTimeMillis() - TASK_TRASH_DAYS * 86_400_000L }.takeIf { it.isNotEmpty() }?.let { old ->
+            itemTrash.removeAll(old); file.parentFile?.let { ItemTrash.dropFiles(it, old) }
+        }
         taskTrash.removeAll { it.second < System.currentTimeMillis() - TASK_TRASH_DAYS * 86_400_000L }
         val cut = System.currentTimeMillis() - 30L * 86_400_000L
         // Expired notes take their photo and earlier versions with them (as "Endgültig löschen" does)

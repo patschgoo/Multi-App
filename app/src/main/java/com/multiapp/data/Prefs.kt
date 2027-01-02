@@ -245,6 +245,8 @@ data class Prefs(
     // p6-w1
     /** Sicherung: attachments of events and tasks go into the backup (p6 5A) */
     val backupAtt: Boolean = true,
+    /** „Aufnahmen mitsichern“: the sound files of Werkzeuge › Aufnahmen */
+    val backupRec: Boolean = false,
     /** Sicherung: a copy of the events in the phone's own calendars (Google …) goes along (picked 2026-12-23, 10A) */
     val backupCal: Boolean = false,
     // p6-w5: Werkzeuge cards, own order and hidden ones (like start tiles and Dateien)
@@ -325,7 +327,7 @@ data class Prefs(
         .put("selBars", JSONObject().also { o -> selBars.forEach { (k, v) -> o.put(k, JSONArray(v)) } })
         .put("useCount", JSONObject().also { o -> useCount.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
         .put("usePins", JSONObject().also { o -> usePins.forEach { (a, m) -> o.put(a, JSONObject().also { x -> m.forEach { (k, v) -> x.put(k, v) } }) } })
-        .put("backupAtt", backupAtt).put("backupCal", backupCal) // p6-w1
+        .put("backupAtt", backupAtt).put("backupRec", backupRec).put("backupCal", backupCal) // p6-w1
         .put("tileStyle", tileStyle.toJson()) // restyle
         .put("ownTileStyles", org.json.JSONArray().apply { ownTileStyles.forEach { put(it.toJson()) } }).put("tileAllSame", tileAllSame)
         .put("partStyles", org.json.JSONObject().apply { partStyles.forEach { (k, v) -> put(k, Tr.store(v)) } })
@@ -464,6 +466,7 @@ data class Prefs(
                 toolsOrder = strs("toolsOrder") ?: d.toolsOrder, // p6-w5
                 toolsHidden = strs("toolsHidden")?.toSet() ?: d.toolsHidden,
                 selBars = o.optJSONObject("selBars")?.let { a -> a.keys().asSequence().associateWith { k -> a.optJSONArray(k)?.let { j -> (0 until j.length()).map { j.optString(it) } } ?: emptyList() } } ?: d.selBars,
+                backupRec = o.optBoolean("backupRec", d.backupRec),
                 backupAtt = o.optBoolean("backupAtt", d.backupAtt), // p6-w1
                 backupCal = o.optBoolean("backupCal", d.backupCal),
                 tileStyle = TileStyle.from(o.optJSONObject("tileStyle")), // restyle

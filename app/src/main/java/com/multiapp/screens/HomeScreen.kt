@@ -545,21 +545,22 @@ private fun Tile(m: Mod, info: String, modifier: Modifier, cols: Int, ring: Floa
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val h = maxHeight
+            val grow = com.multiapp.ui.textGrow()
             if (cols == 3) {
                 // Three columns: symbol above a short name
                 Column(Modifier.fillMaxSize().padding(6.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     ModIcon(m, (if (h < 80.dp) 30 else if (size == 2) 46 else 38).dp)
-                    Text(m.title, style = if (size == 0) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                    com.multiapp.ui.ShrinkText(m.title, if (size == 0) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge, 1, modifier = Modifier.padding(top = 6.dp))
                 }
-            } else if (h < 104.dp || cols == 1 || size == 0) {
+            } else if (h < 104.dp * grow || cols == 1 || size == 0) {
                 // Small tiles and list rows: symbol beside the text
                 Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     ModIcon(m, (if (h < 64.dp) 30 else if (size == 2) 44 else 36).dp)
                     Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                        Text(m.title, style = if (size == 2) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (h >= 56.dp) Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = if (h >= 84.dp && cols != 1) 2 else 1, overflow = TextOverflow.Ellipsis)
+                        com.multiapp.ui.ShrinkText(m.title, if (size == 2) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall, 1)
+                        // the second line only where it fits whole, also with large text
+                        if (h >= 56.dp * grow) Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (h >= 84.dp * grow && cols != 1) 2 else 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (cols == 1) Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -567,7 +568,7 @@ private fun Tile(m: Mod, info: String, modifier: Modifier, cols: Int, ring: Floa
                 Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
                     ModIcon(m, if (size == 2) 52.dp else 40.dp)
                     Column {
-                        Text(m.title, style = if (size == 2) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        com.multiapp.ui.ShrinkText(m.title, if (size == 2) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium, 1)
                         Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
@@ -931,7 +932,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                 CardLine {
                     Row(Modifier.fillMaxWidth().clickable { nav.open(Mod.KALENDER) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.HourglassTop, null, tint = onP.copy(alpha = .85f), modifier = Modifier.padding(end = 8.dp).size(20.dp))
-                        Text(c.ev.title, Modifier.weight(1f), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(c.ev.title, Modifier.weight(1f), color = onP, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         CardPill(c.label, onP, bold = true)
                     }
                 }
@@ -1017,7 +1018,7 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                             if (!skipped) RoundCheck(done, onP, 18.dp) { com.multiapp.data.Feel.tick(ctx); com.multiapp.data.Habits.toggleToday(ctx, h.id) }
                         }
                         Text((h.emoji.takeIf { it.isNotBlank() }?.let { "$it " } ?: "") + h.name, Modifier.weight(1f), color = if (done || skipped) onP.copy(alpha = .6f) else onP,
-                            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val streak = com.multiapp.data.HabitMath.streak(h, today)
                         if (skipped) Text("Übersprungen · zurück", color = onP, style = MaterialTheme.typography.labelMedium, maxLines = 1,
                             modifier = Modifier.padding(start = 8.dp).clip(rs(11)).background(onP.copy(alpha = .16f)).clickable {
@@ -1144,12 +1145,14 @@ private fun TodayCard(s: Settings, events: List<Ev>, countdown: List<com.multiap
                 DayReadButton(events, countdown, onP.copy(alpha = .85f))
             }
             CappedLines(lines, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 48.dp)) { hidden ->
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(rs(10)).clickable { whole = true }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text("+ $hidden weitere", color = onP, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.weight(1f))
-                    Text("Ganzen Tag zeigen", color = onP.copy(alpha = .85f), style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                    Icon(Icons.Rounded.ChevronRight, null, tint = onP)
+                // side by side, or below each other when large text leaves no room (picked 9A)
+                com.multiapp.ui.WrapRow(Modifier.fillMaxWidth().padding(top = 6.dp).clip(rs(10)).clickable { whole = true }.padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("+ $hidden weitere", Modifier.padding(end = 8.dp), color = onP, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Ganzen Tag zeigen", color = onP.copy(alpha = .85f), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        Icon(Icons.Rounded.ChevronRight, null, tint = onP)
+                    }
                 }
             }
         }

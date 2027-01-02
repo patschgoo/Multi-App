@@ -149,5 +149,6 @@ private fun moveSeriesTo(ctx: Context, f: CalendarRepo.Full, to: LocalDate): Str
     val days = ChronoUnit.DAYS.between(b.toLocalDate(), to)
     return CalendarRepo.insert(ctx, f.title, f.location, to,
         if (f.allDay) null else b.toLocalDateTime().plusDays(days), if (f.allDay) null else Instant.ofEpochMilli(f.end).atZone(z).toLocalDateTime().plusDays(days),
-        f.allDay, f.description, en.toLocalDate().plusDays(days), f.calId, f.reminders, f.rrule, f.color, f.colorKey, editId = f.id, tz = f.tz)
+        f.allDay, f.description, en.toLocalDate().plusDays(days), f.calId, f.reminders, com.multiapp.data.EvRules.moved(f.rrule, b.toLocalDate(), to),
+        f.color, f.colorKey, editId = f.id, tz = f.tz)
 }

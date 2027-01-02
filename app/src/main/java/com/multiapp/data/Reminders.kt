@@ -46,6 +46,8 @@ data class RepeatRule(
     val fromDone: Boolean = false,
     /** day of month the series is on (monthly/yearly), so "on the 31st" stays at the month's end after February */
     val anchor: Int? = null,
+    /** monthly by weekday (appointments, picked 4B): the n-th of the one day in [days], -1 = the last */
+    val nth: Int? = null,
 ) {
     fun key(): String = "c|$every|$unit|${days.sorted().joinToString(",")}|" +
         (until?.let { "d$it" } ?: count?.let { "n$it" } ?: "-") + "|" + (if (fromDone) 1 else 0) +
@@ -86,7 +88,8 @@ data class RepeatRule(
     val label: String get() {
         val u = when (unit) { 'w' -> if (every == 1) "Woche" else "Wochen"; 'm' -> if (every == 1) "Monat" else "Monate"; 'y' -> if (every == 1) "Jahr" else "Jahre"; else -> if (every == 1) "Tag" else "Tage" }
         val head = if (every == 1) when (unit) { 'w' -> "Jede Woche"; 'm' -> "Jeden Monat"; 'y' -> "Jedes Jahr"; else -> "Jeden Tag" } else "Alle $every $u"
-        val wd = if (unit == 'w' && days.isNotEmpty()) " am " + days.sorted().joinToString(", ") { DOW[it - 1] } else ""
+        val wd = if (unit == 'm' && nth != null && days.size == 1) " am " + EvRules.nthText(nth, days.first())
+            else if (unit == 'w' && days.isNotEmpty()) " am " + days.sorted().joinToString(", ") { DOW[it - 1] } else ""
         val end = until?.let { ", bis " + LocalDate.ofEpochDay(it).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")) }
             ?: count?.let { ", noch $it-mal" } ?: ""
         return head + wd + end + if (fromDone) " ab Erledigung" else ""
@@ -484,11 +487,13 @@ class ReminderReceiver : BroadcastReceiver() {
         // „Wie ein Wecker erinnern“ (features 13A): full screen, rings like an alarm
         TaskMore.ensure(ctx)
         if (kind != "note" && TaskMore.rings(kind, id)) {
-            Reminders.markRung(ctx, kind, id)
             RingWake.hold(ctx)
-            RingService.start(ctx, kind, id)
-            if (kind == "event") LocalCal.find(id)?.let { e -> LocalCal.scheduleNext(ctx, e) }
-            return
+            // refused by Android: the normal reminder below instead of none at all (check 0102, 12A)
+            if (RingService.start(ctx, kind, id)) {
+                Reminders.markRung(ctx, kind, id)
+                if (kind == "event") LocalCal.find(id)?.let { e -> LocalCal.scheduleNext(ctx, e) }
+                return
+            }
         }
         Reminders.show(ctx, kind, id, shown)
         // „Erinnerungen ansagen“: the title said aloud (only „Erinnerung“ while the Sperre hides it)

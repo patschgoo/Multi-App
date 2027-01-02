@@ -12,7 +12,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -313,17 +312,17 @@ private fun Magnifier() {
     var frozen by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     LaunchedEffect(zoom, camera) { camera?.cameraControl?.setLinearZoom(zoom) }
     LaunchedEffect(torch, camera) { camera?.cameraControl?.enableTorch(torch) }
-    DisposableEffect(Unit) { onDispose { runCatching { ProcessCameraProvider.getInstance(ctx).get().unbindAll() } } }
+    val gate = remember { com.multiapp.data.CameraGate() }
+    DisposableEffect(Unit) { onDispose { gate.close(ctx) } }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(factory = { c ->
             PreviewView(c).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }.also { pv ->
                 view = pv
-                val f = ProcessCameraProvider.getInstance(c)
-                f.addListener({
-                    val provider = f.get()
+                gate.open(c) { provider ->
                     val preview = Preview.Builder().build().also { it.setSurfaceProvider(pv.surfaceProvider) }
-                    runCatching { provider.unbindAll(); camera = provider.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview) }
-                }, ContextCompat.getMainExecutor(c))
+                    provider.unbindAll()
+                    camera = provider.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview)
+                }
             }
         }, modifier = Modifier.fillMaxSize())
         frozen?.let { Image(it.asImageBitmap(), "Standbild", Modifier.fillMaxSize()) }

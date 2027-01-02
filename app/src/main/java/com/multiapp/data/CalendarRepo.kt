@@ -238,7 +238,9 @@ object CalendarRepo {
                 e.toInstant().toEpochMilli(), allDay, rule, color, reminders, old?.uid,
                 if (allDay) null else tzId?.id)
             LocalCal.save(ctx, if (rule != null && old != null)
-                LocalCal.withEx(ev, LocalCal.exMs(old).map { it + shift }, LocalCal.untilMs(old)?.let { it + shift }) else ev)
+                // a new rule with its own end replaces an end set by „Dieser und folgende“
+                LocalCal.withEx(ev, LocalCal.exMs(old).map { it + shift }, LocalCal.untilMs(old)?.let { it + shift }
+                    ?.takeIf { rule == old.rrule || !(rule.contains("UNTIL=") || rule.contains("COUNT=")) }) else ev)
             onId(newId)
             return null
         }
@@ -320,9 +322,7 @@ object CalendarRepo {
     private fun localIcs(e: LocalEvent): IcsEvent {
         val until = LocalCal.untilMs(e)
         val rule = e.rrule?.let { r ->
-            if (until == null || r.contains("UNTIL=") || r.contains("COUNT=")) r
-            else r + ";UNTIL=" + java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
-                .format(Instant.ofEpochMilli(until - 1000))
+            if (until == null) r else CalSeries.untilRule(r, until, e.allDay)
         }
         return IcsEvent(e.title, e.location, e.description, e.begin, e.end, e.allDay,
             if (e.allDay) "UTC" else e.tz ?: ZoneId.systemDefault().id, rule, uid = e.uid ?: "local-${e.id}@multi-app",

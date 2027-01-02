@@ -328,7 +328,7 @@ internal fun ReviewView(
                         else {
                             val x = e.copy(id = System.nanoTime())
                             com.multiapp.data.Expenses.put(ctx, x); spent = x
-                            toast(ctx, "In Werkzeuge › Ausgaben eingetragen (${x.cat})")
+                            toast(ctx, com.multiapp.data.Expenses.warning(x) ?: "In Werkzeuge › Ausgaben eingetragen (${x.cat})")
                         }
                     }, label = { Text((if (made != null) "✓ Ausgabe: " else "Als Ausgabe: ") + listOf(e.shop, com.multiapp.data.Expenses.money(e.cents, e.cur)).filter { it.isNotBlank() }.joinToString(" · "), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                         leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Payments, null, Modifier.size(18.dp)) })

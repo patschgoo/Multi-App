@@ -17,8 +17,9 @@ object Convert {
         val now = System.currentTimeMillis()
         return Importers.parseTasks(text).mapIndexed { i, (line, done) ->
             val r = DateParse.parse(line, Store.taskLists, shortcuts = false)
+            val at = if (done) null else r.time?.let { t -> (r.date ?: LocalDate.now()).atTime(t).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }?.takeIf { it > now }
             Task(id = System.nanoTime() + i, title = if (r.date != null) r.title else line, list = list, done = done,
-                doneAt = if (done) now else null, due = r.date?.toEpochDay(), created = now + i)
+                doneAt = if (done) now else null, due = r.date?.toEpochDay(), created = now + i, reminder = at, repeat = r.repeat)
         }
     }
 

@@ -631,7 +631,7 @@ private fun CalendarSteps(a: OldApp, apps: List<Switching.Found>, returns: Int) 
                 }
             }
             Value("Kopieren nach", "Nur in Multi-App")
-            if (odd > 0) Small("Besondere Wiederholungen (z. B. alle 2 Wochen) kann der Kalender in Multi-App nicht. Davon betroffen: $odd. Danach siehst du, welche.", com.multiapp.ui.Status.ACHTUNG.fg())
+            if (odd > 0) Small("Ein paar seltene Wiederholungen (z. B. nach Kalenderwochen) kann der Kalender in Multi-App nicht. Davon betroffen: $odd. Danach siehst du, welche.", com.multiapp.ui.Status.ACHTUNG.fg())
             Button(enabled = take.isNotEmpty() && !busy, onClick = {
                 busy = true
                 scope.launch {
@@ -743,6 +743,20 @@ private fun ArrivedPage(m: Move, apps: List<Switching.Found>, nav: Nav) {
         if (m.twice > 0) Small("${m.twice} davon gab es hier schon, sie wurden nicht doppelt angelegt.")
     }
     if (!totals) Lead("To Do nennt keine Gesamtzahl. Vergleiche kurz, ob alle Listen dabei sind.")
+    // series with their own rule (every 2 weeks, last Friday …) come along too (picked 4C): name them, so nobody has to look for them
+    val own = remember(m.id) {
+        if (m.cal == null) emptyList() else com.multiapp.data.Store.localEvents.filter { e -> e.id in m.events && e.rrule != null && CalendarRepo.repeats.none { it.first == e.rrule } }
+    }
+    if (own.isNotEmpty()) {
+        Head("Auch diese sind dabei")
+        Box1 {
+            own.take(20).forEach { e -> Column {
+                Text(e.title, style = MaterialTheme.typography.bodyMedium)
+                Small(com.multiapp.data.EvRules.label(e.rrule.orEmpty(), com.multiapp.data.EvRules.dayOf(e.begin, e.allDay)))
+            } }
+            if (own.size > 20) Small("+ ${own.size - 20} weitere")
+        }
+    }
     if (m.missing.isNotEmpty()) {
         Head("Nicht mitgekommen")
         Box1 {

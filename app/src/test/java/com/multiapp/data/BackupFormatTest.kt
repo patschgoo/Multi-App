@@ -116,6 +116,23 @@ class BackupFormatTest {
         ZipOutputStream(out).use { z -> z.putNextEntry(ZipEntry("x.txt")); z.write(1); z.closeEntry() }
         assertTrue(runCatching { Backup.parse(ByteArrayInputStream(out.toByteArray()), null, null) }.exceptionOrNull() is IllegalStateException)
     }
+
+    @Test fun recordingsComeAlongOnlyWhenAsked() {
+        val r = photo("Aufnahme 1.m4a", 50_000).apply { setLastModified(1_700_000_000_000) }
+        fun raw(l: List<File>) = ByteArrayOutputStream().also { Backup.write(it, null, json, null, null, emptyList(), sound = l) }.toByteArray()
+        val c = Backup.parse(ByteArrayInputStream(raw(listOf(r))), null, File(dir, "snd"))
+        assertArrayEquals(r.readBytes(), File(c.sound, "Aufnahme 1.m4a").readBytes())
+        // the day it was recorded stays (ZIP keeps two-second steps)
+        assertTrue(kotlin.math.abs(File(c.sound, "Aufnahme 1.m4a").lastModified() - 1_700_000_000_000) < 3000)
+        assertTrue(Backup.contents(c).contains("Aufnahmen" to "1"))
+        assertNull(Backup.parse(ByteArrayInputStream(raw(emptyList())), null, File(dir, "none")).sound)
+        // nothing but sound files is taken, and never outside the folder
+        val bad = ByteArrayOutputStream().also { o -> ZipOutputStream(o).use { z ->
+            z.putNextEntry(ZipEntry("multiapp-data.json")); z.write(json.toByteArray()); z.closeEntry()
+            listOf("recordings/../x.m4a", "recordings/a.apk").forEach { z.putNextEntry(ZipEntry(it)); z.write(1); z.closeEntry() }
+        } }.toByteArray()
+        assertNull(Backup.parse(ByteArrayInputStream(bad), null, File(dir, "bad")).sound)
+    }
 }
 
 /** The note lock keeps the derived key: encrypting with it must stay readable with the password (same format as before). */

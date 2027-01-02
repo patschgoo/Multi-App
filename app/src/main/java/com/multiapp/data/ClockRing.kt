@@ -526,9 +526,10 @@ class RingService : Service() {
         var current by mutableStateOf<Ringing?>(null)
             private set
 
-        fun start(ctx: Context, kind: String, id: Long, again: Boolean = false) {
+        /** false when Android refused it (a service from the background is not always allowed): then a plain notification has to do. */
+        fun start(ctx: Context, kind: String, id: Long, again: Boolean = false): Boolean {
             val i = Intent(ctx, RingService::class.java).setAction("ring").putExtra("kind", kind).putExtra("id", id).putExtra("again", again)
-            runCatching { if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i) }
+            return runCatching { if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i) }.isSuccess
         }
 
         /** snooze, dismiss or add1 for what rings now. [fromPage]: from the full-screen page, which shows „Guten Morgen“ itself. */

@@ -186,7 +186,7 @@ fun shiftEvent(ctx: Context, f: CalendarRepo.Full, days: Long, minutes: Long, re
         ne = e.plusDays(days).plusMinutes(minutes)
     }
     return CalendarRepo.insert(ctx, f.title, f.location, ns.toLocalDate(), ns, ne, false, f.description, ne.toLocalDate(), f.calId,
-        f.reminders, f.rrule, f.color, f.colorKey, editId = f.id, tz = f.tz)
+        f.reminders, com.multiapp.data.EvRules.moved(f.rrule, b.toLocalDate(), ns.toLocalDate()), f.color, f.colorKey, editId = f.id, tz = f.tz)
 }
 
 // ------------------------------------------------------------------------------------------------ calendars (picked 3A)

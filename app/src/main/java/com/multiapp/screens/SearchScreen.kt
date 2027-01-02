@@ -260,15 +260,15 @@ private fun iconOf(a: SearchActs.Act): ImageVector = when (a) {
     is SearchActs.Act.Theme, is SearchActs.Act.Black -> Icons.Rounded.DarkMode
 }
 
-private fun whenText(d: LocalDate?, t: LocalTime?) = listOfNotNull(d?.let { relDay(it) }, t?.de()).joinToString(" · ")
+private fun whenText(d: LocalDate?, t: LocalTime?, repeat: String?) = listOfNotNull(d?.let { relDay(it) }, t?.de(), com.multiapp.data.RepeatRule.labelOf(repeat)).joinToString(" · ")
 
 /** What happens, what it is about, and the word on the button. */
 private fun textOf(a: SearchActs.Act): Triple<String, String, String> = when (a) {
     is SearchActs.Act.Timer -> Triple("Timer ${Clock.fmtDuration(a.ms)} starten", a.label, "Start")
-    is SearchActs.Act.Wake -> Triple("Wecker ${a.time.de()} stellen", listOfNotNull(a.date?.let { relDay(it) }, a.label.ifBlank { null }).joinToString(" · "), "Stellen")
+    is SearchActs.Act.Wake -> Triple("Wecker ${a.time.de()} stellen", listOfNotNull(a.date?.let { relDay(it) }, if (a.days.isEmpty()) null else Clock.daysLabel(Alarm(0, a.time.hour, a.time.minute, days = a.days)), a.label.ifBlank { null }).joinToString(" · "), "Stellen")
     is SearchActs.Act.Result -> Triple("= ${a.answer}", a.question, "Kopieren")
-    is SearchActs.Act.Event -> Triple(a.title, listOf("Neuer Termin", whenText(a.date, a.time)).filter { it.isNotBlank() }.joinToString(" · "), "Termin")
-    is SearchActs.Act.ToDo -> Triple(a.title, listOf("Neue Aufgabe", whenText(a.date, a.time)).filter { it.isNotBlank() }.joinToString(" · "), "Aufgabe")
+    is SearchActs.Act.Event -> Triple(a.title, listOf("Neuer Termin", whenText(a.date, a.time, a.repeat)).filter { it.isNotBlank() }.joinToString(" · "), "Termin")
+    is SearchActs.Act.ToDo -> Triple(a.title, listOf("Neue Aufgabe", whenText(a.date, a.time, a.repeat)).filter { it.isNotBlank() }.joinToString(" · "), "Aufgabe")
     is SearchActs.Act.Memo -> Triple(a.text, "Neue Notiz", "Notiz")
     is SearchActs.Act.Theme -> Triple(if (a.mode == 2) "Dunkel einschalten" else "Hell einschalten", "Aussehen der App", "Umschalten")
     is SearchActs.Act.Black -> Triple(if (a.on) "Tiefschwarz einschalten" else "Tiefschwarz ausschalten", "Aussehen der App", "Umschalten")
@@ -308,19 +308,20 @@ private fun runAct(ctx: Context, nav: Nav, a: SearchActs.Act, close: () -> Unit)
             val day = a.date?.toEpochDay()
             if (a.date != null && !a.date.atTime(a.time).isAfter(java.time.LocalDateTime.now())) { toast(ctx, "Diese Zeit ist schon vorbei"); return }
             // the same alarm again: switched on instead of a second one
-            val same = Clock.alarms.firstOrNull { it.hour == a.time.hour && it.minute == a.time.minute && it.days.isEmpty() && it.date == day && it.label == a.label }
-            val w = same?.copy(on = true, snoozeUntil = null, skip = null) ?: Alarm(Clock.newId(), a.time.hour, a.time.minute, date = day, label = a.label)
+            val same = Clock.alarms.firstOrNull { it.hour == a.time.hour && it.minute == a.time.minute && it.days == a.days && it.date == day && it.label == a.label }
+            val w = same?.copy(on = true, snoozeUntil = null, skip = null) ?: Alarm(Clock.newId(), a.time.hour, a.time.minute, days = a.days, date = day, label = a.label)
             Clock.upsert(ctx, w)
             show(Mod.UHR, "tab:0")
             toast(ctx, Clock.nextMillis(w)?.let { "Wecker ${w.time} · klingelt " + Clock.inText(it - System.currentTimeMillis()) } ?: "Wecker ${w.time} gestellt")
         }
         is SearchActs.Act.Result -> com.multiapp.ui.copyText(ctx, a.answer, "Ergebnis", msg = "${a.answer} kopiert")
         is SearchActs.Act.Event -> {
-            EventDraft.pending = EventDraft(title = a.title, date = a.date ?: LocalDate.now(), start = a.time, end = a.time?.plusMinutes(Store.prefs.evDuration.toLong()))
+            EventDraft.pending = EventDraft(title = a.title, date = a.date ?: LocalDate.now(), start = a.time, end = a.time?.plusMinutes(Store.prefs.evDuration.toLong()),
+                rrule = com.multiapp.data.EvRules.fromTask(a.repeat, a.date ?: LocalDate.now(), a.time == null))
             show(Mod.KALENDER, "draft")
         }
         is SearchActs.Act.ToDo -> {
-            val id = addTask(ctx, a.title, a.date, a.time)
+            val id = addTask(ctx, a.title, a.date, a.time, a.repeat)
             show(Mod.AUFGABEN, "open:$id")
             toast(ctx, "Aufgabe angelegt")
         }

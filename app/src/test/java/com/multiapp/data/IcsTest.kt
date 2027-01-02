@@ -84,8 +84,13 @@ class IcsTest {
         assertEquals("FREQ=YEARLY", LocalCal.normalizeRule("FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=5", tue, false))
         assertEquals("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", LocalCal.normalizeRule("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", tue, false))
         assertEquals("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", LocalCal.normalizeRule("FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR", tue, false))
+        // own rules (every 2 weeks, two weekdays, an end, „first Monday“) are kept
         for (r in listOf("FREQ=WEEKLY;INTERVAL=2", "FREQ=DAILY;COUNT=3", "FREQ=DAILY;UNTIL=20270110T000000Z", "FREQ=WEEKLY;BYDAY=MO,WE",
-                "FREQ=MONTHLY;BYDAY=1MO", "FREQ=WEEKLY;BYDAY=WE", "FREQ=HOURLY", "FREQ=MONTHLY;BYMONTHDAY=6", "")) {
+                "FREQ=MONTHLY;BYDAY=1MO", "FREQ=WEEKLY;BYDAY=WE", "FREQ=MONTHLY;BYMONTHDAY=6", "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1")) {
+            assertEquals(r, LocalCal.normalizeRule(r, tue, false))
+        }
+        assertEquals("FREQ=WEEKLY;INTERVAL=2;COUNT=5", LocalCal.normalizeRule("FREQ=WEEKLY;WKST=SU;INTERVAL=2;COUNT=5;BYDAY=TU", tue, false))
+        for (r in listOf("FREQ=HOURLY", "FREQ=YEARLY;BYWEEKNO=20", "FREQ=YEARLY;BYDAY=20MO", "FREQ=WEEKLY;BYDAY=XX", "FREQ=DAILY;COUNT=x", "")) {
             assertNull(r, LocalCal.normalizeRule(r, tue, false))
         }
     }

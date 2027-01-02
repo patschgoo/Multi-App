@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -172,6 +171,7 @@ fun WakeQrCamera(onCode: (String) -> Unit) {
     val scanner = remember { runCatching { com.multiapp.data.CodeReader.camera() }.getOrNull() }
     val exec = remember { Executors.newSingleThreadExecutor() }
     val busy = remember { AtomicBoolean(false) }
+    val gate = remember { com.multiapp.data.CameraGate() }
     DisposableEffect(Unit) { onDispose { exec.shutdown() } }
     if (!granted) {
         Box(Modifier.fillMaxSize().background(Color(0xFF22252C)), contentAlignment = Alignment.Center) {
@@ -181,9 +181,7 @@ fun WakeQrCamera(onCode: (String) -> Unit) {
     }
     AndroidView(factory = { c ->
         val view = PreviewView(c).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
-        val pf = ProcessCameraProvider.getInstance(c)
-        pf.addListener({
-            val provider = pf.get()
+        gate.open(c) { provider ->
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
             val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
             analysis.setAnalyzer(exec) { img ->
@@ -191,13 +189,11 @@ fun WakeQrCamera(onCode: (String) -> Unit) {
                 val v = try { runCatching { com.multiapp.data.CodeReader.read(scanner, img) }.getOrNull()?.firstOrNull()?.raw } finally { img.close(); busy.set(false) }
                 if (v != null) ContextCompat.getMainExecutor(c).execute { onCode(v) }
             }
-            runCatching {
-                provider.unbindAll()
-                provider.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
-            }
-        }, ContextCompat.getMainExecutor(c))
+            provider.unbindAll()
+            provider.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+        }
         view
-    }, modifier = Modifier.fillMaxSize(), onRelease = { runCatching { ProcessCameraProvider.getInstance(it.context).get().unbindAll() } })
+    }, modifier = Modifier.fillMaxSize(), onRelease = { gate.close(it.context) })
 }
 
 /** Wake-up task of an alarm in the alarm sheet: chips, and for QR the code to scan, set up once. */

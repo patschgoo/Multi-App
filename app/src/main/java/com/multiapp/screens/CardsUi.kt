@@ -119,11 +119,14 @@ fun CardsTool(nav: Nav, onBack: () -> Unit) {
         show = if (id == 0L) Cards.sorted().firstOrNull() else Cards.list.firstOrNull { it.id == id }
     }
     val list = Cards.sorted()
+    var bin by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (bin) { AllBin(BinKind.CARDS) { bin = false }; return }
     Scaffold(topBar = {
         ToolBar("Karten", nav, onBack) {
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mehr") }
                 DropdownMenu(menu, { menu = false }) {
+                    MenuLine(binLabel(BinKind.CARDS), Icons.Rounded.Delete) { menu = false; bin = true }
                     MenuLine("Hilfe zu Karten", Icons.AutoMirrored.Rounded.HelpOutline) { menu = false; com.multiapp.data.Help.open("karten") }
                 }
             }
@@ -152,7 +155,8 @@ fun CardsTool(nav: Nav, onBack: () -> Unit) {
     }
     show?.let { c ->
         ShowCard(c, onDismiss = { Cards.touch(ctx, c.id); show = null }, onEdit = { show = null; edit = c }, onDelete = {
-            show = null; Cards.remove(ctx, c.id); Undo.show("Karte gelöscht") { Cards.put(ctx, c) }
+            show = null; Cards.remove(ctx, c.id); val bin = com.multiapp.data.ItemTrash.put(c)
+            Undo.show("Karte gelöscht") { Cards.put(ctx, c); com.multiapp.data.ItemTrash.drop(bin) }
         })
     }
     edit?.let { c -> CardDialog(c, private = false, onDismiss = { edit = null }) { v, _ -> Cards.put(ctx, v); edit = null } }

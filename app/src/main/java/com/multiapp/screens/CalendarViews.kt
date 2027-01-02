@@ -88,19 +88,10 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** "Täglich", "Wöchentlich" … for an RRULE; null = no repeat. */
-internal fun repeatLabelOf(rule: String?): String? {
+/** "Täglich", "Alle 2 Wochen am Mo., Mi." … for an RRULE; null = no repeat. */
+internal fun repeatLabelOf(rule: String?, date: LocalDate? = null): String? {
     if (rule.isNullOrBlank()) return null
-    CalendarRepo.repeats.firstOrNull { it.first == rule }?.let { return it.second }
-    val r = rule.uppercase()
-    return when {
-        r.contains("FREQ=WEEKLY") && r.contains("BYDAY=MO,TU,WE,TH,FR") -> "Werktags"
-        r.contains("FREQ=DAILY") -> "Täglich"
-        r.contains("FREQ=WEEKLY") -> "Wöchentlich"
-        r.contains("FREQ=MONTHLY") -> "Monatlich"
-        r.contains("FREQ=YEARLY") -> "Jährlich"
-        else -> "Wiederholt sich"
-    }
+    return com.multiapp.data.EvRules.label(rule, date)
 }
 
 /** A copy of [f] to change: same title, place, notes and times (Duplizieren). */
@@ -195,7 +186,7 @@ internal fun EventSheet(
                     if (f.reminders.isNotEmpty()) SheetRow(Icons.Rounded.Alarm) {
                         Text(f.reminders.sorted().joinToString(", ") { reminderLabel(it, f.allDay) }, style = MaterialTheme.typography.bodyLarge)
                     }
-                    repeatLabelOf(f.rrule)?.let { r -> SheetRow(Icons.Rounded.Repeat) { Text(r, style = MaterialTheme.typography.bodyLarge) } }
+                    repeatLabelOf(f.rrule, com.multiapp.data.EvRules.dayOf(f.begin, f.allDay))?.let { r -> SheetRow(Icons.Rounded.Repeat) { Text(r, style = MaterialTheme.typography.bodyLarge) } }
                     if (f.description.isNotBlank()) SheetRow(Icons.AutoMirrored.Rounded.Notes) {
                         Text(f.description, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }

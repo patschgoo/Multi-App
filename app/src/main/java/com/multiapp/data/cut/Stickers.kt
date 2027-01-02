@@ -105,9 +105,25 @@ object Stickers {
     }
     private fun put(ctx: Context, p: StickerPack) { val i = packs.indexOfFirst { it.id == p.id }; if (i >= 0) { packs[i] = p.copy(ver = p.ver + 1); write(ctx) } }
     fun rename(ctx: Context, id: String, name: String) { pack(id)?.let { put(ctx, it.copy(name = name.trim().ifEmpty { it.name })) } }
-    fun removePack(ctx: Context, id: String) { val p = pack(id) ?: return; packs.remove(p); write(ctx); p.stickers.forEach { base(ctx, it).delete(); file(ctx, it).delete() } }
+    fun removePack(ctx: Context, id: String): Long? { val p = pack(id) ?: return null; packs.remove(p); write(ctx); return com.multiapp.data.ItemTrash.put(p, p.stickers.sumOf { file(ctx, it).length() }) }
     fun move(ctx: Context, id: String, from: Int, to: Int) { pack(id)?.let { p -> put(ctx, p.copy(stickers = p.stickers.toMutableList().apply { add(to, removeAt(from)) })) } }
-    fun remove(ctx: Context, packId: String, s: Sticker) { pack(packId)?.let { p -> put(ctx, p.copy(stickers = p.stickers.filter { it.id != s.id })); base(ctx, s).delete(); file(ctx, s).delete() } }
+    /** Into the Papierkorb; the files go when it is emptied. Returns its number there. */
+    fun remove(ctx: Context, packId: String, s: Sticker): Long? = pack(packId)?.let { p ->
+        put(ctx, p.copy(stickers = p.stickers.filter { it.id != s.id })); com.multiapp.data.ItemTrash.put(s, p, file(ctx, s).length())
+    }
+    fun putBack(ctx: Context, p: StickerPack) {
+        load(ctx)
+        if (p.stickers.isEmpty() || pack(p.id) == null) { if (pack(p.id) == null) { packs.add(0, p.copy(ver = p.ver + 1)); write(ctx) } }
+        else p.stickers.forEach { putBack(ctx, it, p.id, p.name) }
+    }
+    /** Into the pack it came from, or one with room, or a new one called [name]. */
+    fun putBack(ctx: Context, s: Sticker, packId: String, name: String) {
+        load(ctx)
+        if (packs.any { p -> p.stickers.any { it.id == s.id } }) return
+        fun fits(p: StickerPack) = p.moving == s.moving && p.stickers.size < MOST
+        val p = pack(packId)?.takeIf(::fits) ?: packs.firstOrNull { it.name == name && fits(it) } ?: newPack(ctx, name, s.moving)
+        put(ctx, p.copy(stickers = p.stickers + s))
+    }
     /** Into another pack; its files stay the same. */
     fun shift(ctx: Context, from: String, to: String, s: Sticker) {
         val t = pack(to) ?: return

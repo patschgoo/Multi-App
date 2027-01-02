@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.Repeat
 import com.multiapp.data.CalendarRepo
 import com.multiapp.data.DateParse
 import com.multiapp.data.EventDraft
@@ -82,9 +83,9 @@ object SpeakRequest {
 private fun lists() = listOf(Task.DEFAULT_LIST) + Store.taskLists
 
 /** Creates an Aufgabe from a recognised sentence. Returns its id. */
-internal fun addTask(ctx: Context, title: String, date: LocalDate?, time: java.time.LocalTime?): Long {
+internal fun addTask(ctx: Context, title: String, date: LocalDate?, time: java.time.LocalTime?, repeat: String? = null): Long {
     val rem = time?.let { (date ?: LocalDate.now()).atTime(it).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
-    val t = Task(title = title.trim(), due = date?.toEpochDay(), reminder = rem)
+    val t = Task(title = title.trim(), due = date?.toEpochDay(), reminder = rem, repeat = repeat)
     Store.upsertTask(t)
     if (rem != null) Reminders.schedule(ctx, t)
     return t.id
@@ -113,7 +114,7 @@ fun quickCreate(ctx: Context, nav: Nav, spoken: String): Pair<String, () -> Unit
             "Notiz angelegt: ${g.text}" to { Store.deleteNote(id, forGood = true); Unit }
         }
         QuickAdd.Kind.AUFGABE -> {
-            val id = addTask(ctx, p.title, p.date, p.time)
+            val id = addTask(ctx, p.title, p.date, p.time, p.repeat)
             val w = when_(p.date, p.time)
             "Aufgabe angelegt: ${if (w.isNotEmpty()) "$w " else ""}${p.title}" to {
                 Store.deleteTask(id); Store.taskTrash.removeAll { it.first.id == id }; Store.save()
@@ -122,7 +123,8 @@ fun quickCreate(ctx: Context, nav: Nav, spoken: String): Pair<String, () -> Unit
         QuickAdd.Kind.TERMIN -> {
             val prefs = Store.prefs
             val date = p.date ?: LocalDate.now()
-            val draft = EventDraft(title = p.title, date = date, start = p.time, end = p.time?.plusMinutes(prefs.evDuration.toLong()), allDay = p.time == null)
+            val rule = com.multiapp.data.EvRules.fromTask(p.repeat, date, p.time == null)
+            val draft = EventDraft(title = p.title, rrule = rule, date = date, start = p.time, end = p.time?.plusMinutes(prefs.evDuration.toLong()), allDay = p.time == null)
             val cals = runCatching { CalendarRepo.writableCalendars(ctx) }.getOrDefault(emptyList())
             val calId = CalendarRepo.newEventCal(cals, prefs.evCalendar)
             val canSave = calId != null && (calId == LocalCal.ID || CalendarRepo.canWrite(ctx))
@@ -130,7 +132,7 @@ fun quickCreate(ctx: Context, nav: Nav, spoken: String): Pair<String, () -> Unit
             val err = if (!canSave) "no" else {
                 val s = p.time?.let { date.atTime(it) }
                 CalendarRepo.insert(ctx, p.title.trim(), "", date, s, s?.plusMinutes(prefs.evDuration.toLong()), p.time == null, "", date,
-                    calId = calId, reminders = if (p.time == null) listOfNotNull(prefs.allDayRem.takeIf { it >= 0 }) else prefs.evReminders,
+                    calId = calId, reminders = if (p.time == null) listOfNotNull(prefs.allDayRem.takeIf { it >= 0 }) else prefs.evReminders, rrule = rule,
                     onId = { newId = it })
             }
             val id = newId
@@ -165,6 +167,7 @@ fun SpeakAddSheet(nav: Nav, onDismiss: () -> Unit) {
     val title = if (use) g.parsed.title else g.text
     val date = if (use) g.parsed.date else null
     val time = if (use) g.parsed.time else null
+    val repeat = if (use) g.parsed.repeat else null
     // with the date recognition on, a time suggests a Termin; the kind said out loud always wins
     val suggested = when {
         g.said -> g.kind
@@ -175,11 +178,12 @@ fun SpeakAddSheet(nav: Nav, onDismiss: () -> Unit) {
         if (title.isBlank()) return
         sp.cancel()
         when (k) {
-            QuickAdd.Kind.AUFGABE -> { addTask(ctx, title, date, time); toast(ctx, "Aufgabe angelegt") }
+            QuickAdd.Kind.AUFGABE -> { addTask(ctx, title, date, time, repeat); toast(ctx, "Aufgabe angelegt") }
             QuickAdd.Kind.NOTIZ -> { addNote(g.text); toast(ctx, "Notiz angelegt") }
             QuickAdd.Kind.TERMIN -> {
                 val d = date ?: LocalDate.now()
-                EventDraft.pending = EventDraft(title = title, date = d, start = time, end = time?.plusMinutes(Store.prefs.evDuration.toLong()))
+                EventDraft.pending = EventDraft(title = title, date = d, start = time, end = time?.plusMinutes(Store.prefs.evDuration.toLong()),
+                    rrule = com.multiapp.data.EvRules.fromTask(repeat, d, time == null))
                 nav.open(Mod.KALENDER, "draft")
             }
         }
@@ -202,7 +206,7 @@ fun SpeakAddSheet(nav: Nav, onDismiss: () -> Unit) {
                 if (g.parsed.found && mode != 0) {
                     Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (mode == 2 && !accepted && !keepWords) {
-                            val what = listOfNotNull(g.parsed.date?.let { relDay(it) }, g.parsed.time?.de()).joinToString(" · ")
+                            val what = listOfNotNull(g.parsed.date?.let { relDay(it) }, g.parsed.time?.de(), com.multiapp.data.RepeatRule.labelOf(g.parsed.repeat)).joinToString(" · ")
                             AssistChip({ accepted = true }, label = { Text("${what.ifBlank { "Erkannt" }} übernehmen?") },
                                 leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp)) })
                         } else if (use) {
@@ -211,6 +215,9 @@ fun SpeakAddSheet(nav: Nav, onDismiss: () -> Unit) {
                                 trailingIcon = { Icon(Icons.Rounded.Close, "Als Text lassen", Modifier.size(16.dp)) }) }
                             time?.let { InputChip(true, { keepWords = true }, label = { Text(it.de()) },
                                 leadingIcon = { Icon(Icons.Rounded.Notifications, null, Modifier.size(16.dp)) },
+                                trailingIcon = { Icon(Icons.Rounded.Close, "Als Text lassen", Modifier.size(16.dp)) }) }
+                            com.multiapp.data.RepeatRule.labelOf(repeat)?.let { InputChip(true, { keepWords = true }, label = { Text(it) },
+                                leadingIcon = { Icon(Icons.Rounded.Repeat, null, Modifier.size(16.dp)) },
                                 trailingIcon = { Icon(Icons.Rounded.Close, "Als Text lassen", Modifier.size(16.dp)) }) }
                         }
                     }

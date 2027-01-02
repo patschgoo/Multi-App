@@ -1330,9 +1330,7 @@ private fun SleepSoundCard(color: Color) {
 @Composable
 private fun ChoiceRow(title: String, options: List<Pair<Int, String>>, value: Int, onPick: (Int) -> Unit) {
     Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (v, l) -> FilterChip(value == v, { onPick(v) }, { Text(l) }) }
-    }
+    ChoiceRow(options.map { it.second }, options.indexOfFirst { it.first == value }, byText = true) { onPick(options[it].first) }
 }
 
 @Composable
@@ -1357,14 +1355,14 @@ fun ClockSettingsContent() {
         ChoiceRow("Wecker-Ansicht", listOf(1 to "Wochentage", 0 to "Karten", 2 to "Kompakt", 3 to "2 pro Reihe"), com.multiapp.data.Store.prefs.alarmView) {
             com.multiapp.data.Store.prefs = com.multiapp.data.Store.prefs.copy(alarmView = it); com.multiapp.data.Store.save()
         }
-        ChoiceRow("Orte der Weltuhr", listOf(0 to "1 pro Reihe", 1 to "2 pro Reihe, hell und dunkel"), if (com.multiapp.data.Store.prefs.views.worldTwo) 1 else 0) { n ->
+        ChoiceRow("Orte der Weltuhr", listOf(0 to "1 pro Reihe", 1 to "2 pro Reihe"), if (com.multiapp.data.Store.prefs.views.worldTwo) 1 else 0) { n ->
             setViews { copy(worldTwo = n == 1) }
         }
         ChoiceRow("Zwei-Wochen-Streifen", listOf(0 to "Aus", 1 to "Bei Schichten und Rhythmen"), if (com.multiapp.data.Store.prefs.alarmStrip) 1 else 0) {
             com.multiapp.data.Store.prefs = com.multiapp.data.Store.prefs.copy(alarmStrip = it == 1); com.multiapp.data.Store.save()
         }
-        ChoiceRow("Schlummern", listOf(5, 10, 15, 20, 30).map { it to "$it Min." }, Clock.snoozeMin) { Clock.snoozeMin = it; save() }
-        ChoiceRow("Wecker verstummt nach", listOf(5, 10, 15, 30, 0).map { it to if (it == 0) "Nie" else "$it Min." }, Clock.silenceMin) { Clock.silenceMin = it; save() }
+        ChoiceRow("Schlummern", listOf(5, 10, 15, 20, 30).map { it to if (it == 30) "$it Min." else "$it" }, Clock.snoozeMin) { Clock.snoozeMin = it; save() }
+        ChoiceRow("Wecker verstummt nach", listOf(5, 10, 15, 30, 0).map { it to if (it == 0) "Nie" else if (it == 30) "$it Min." else "$it" }, Clock.silenceMin) { Clock.silenceMin = it; save() }
         ChoiceRow("Lautstärketasten beim Klingeln", listOf(0 to "Nichts", 1 to "Schlummern", 2 to "Ausschalten"), Clock.volumeKeys) { Clock.volumeKeys = it; save() }
         // re-check 1B: off = „Mein Tag“ waits for the first unlock after a restart
         SwitchRow("Mein Tag vor dem Entsperren", "Nach einem Neustart, bevor das Handy entsperrt ist: kurze Seite ohne Namen statt Warten aufs Entsperren", Clock.morningLocked) {

@@ -11,10 +11,10 @@ object SearchActs {
     sealed class Act {
         data class Timer(val ms: Long, val label: String) : Act()
         /** [date] null = the next time it is that late */
-        data class Wake(val time: LocalTime, val date: LocalDate?, val label: String) : Act()
+        data class Wake(val time: LocalTime, val date: LocalDate?, val label: String, val days: Set<Int> = emptySet()) : Act()
         data class Result(val question: String, val answer: String, val convert: Boolean) : Act()
-        data class Event(val title: String, val date: LocalDate?, val time: LocalTime?) : Act()
-        data class ToDo(val title: String, val date: LocalDate?, val time: LocalTime?) : Act()
+        data class Event(val title: String, val date: LocalDate?, val time: LocalTime?, val repeat: String? = null) : Act()
+        data class ToDo(val title: String, val date: LocalDate?, val time: LocalTime?, val repeat: String? = null) : Act()
         data class Memo(val text: String) : Act()
         /** 0 like the phone, 1 light, 2 dark */
         data class Theme(val mode: Int) : Act()
@@ -124,10 +124,17 @@ object SearchActs {
             val h = m.groupValues[2].toInt(); val mi = m.groupValues[3].toIntOrNull() ?: 0
             if (h > 23 || mi > 59) null else "%s%d:%02d%s".format(m.groupValues[1], h, mi, m.groupValues[4])
         }
-        val p = DateParse.parse(QuickAdd.normalize(bare ?: t), emptyList(), today, shortcuts = false)
+        val p = DateParse.parse(QuickAdd.normalize(bare ?: t), emptyList(), today, shortcuts = false, now = now, alarm = true)
         val time = p.time ?: return null
         val label = if (p.title == QuickAdd.normalize(bare ?: t).trim()) "" else p.title.replaceFirstChar { it.uppercaseChar() }
-        val said = p.spans.size > 1 // a day was typed too
+        val said = p.dated // a day was typed too
+        // „wecker jeden Montag 6 Uhr“: the days of the week it knows; „alle 2 Wochen“ is set in the Uhr itself
+        p.repeat?.let { k ->
+            val r = RepeatRule.of(k) ?: return null
+            if (r.every > 1 || r.until != null || r.unit !in "dw") return null
+            val days = if (r.unit == 'd') (1..7).toSet() else r.days.ifEmpty { setOf((p.date ?: today).dayOfWeek.value) }
+            return Act.Wake(time, null, label.take(80), days)
+        }
         if (p.date != null && said && p.date.isBefore(today)) return null
         return Act.Wake(time, p.date?.takeIf { said }, label.take(80))
     }
@@ -202,8 +209,8 @@ object SearchActs {
         val title = p.title.trim()
         val hasTitle = title.count { it.isLetter() } >= 2 && (p.spans.isEmpty() || title != g.text.trim())
         if (!hasTitle) return emptyList()
-        val event = Act.Event(title, p.date, p.time)
-        val todo = Act.ToDo(title, p.date, p.time)
+        val event = Act.Event(title, p.date, p.time, p.repeat)
+        val todo = Act.ToDo(title, p.date, p.time, p.repeat)
         return when {
             g.said -> when (g.kind) {
                 QuickAdd.Kind.NOTIZ -> listOf(Act.Memo(g.text))

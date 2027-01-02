@@ -319,6 +319,15 @@ fun BackupSection() {
             "Fotos, Videos und Dateien an Terminen und Aufgaben. Anhänge gelöschter Termine und Aufgaben werden von selbst aufgeräumt.",
             Store.prefs.backupAtt, def = com.multiapp.data.Prefs().backupAtt) { setPrefs(Store.prefs.copy(backupAtt = it)) }
     }
+    // check 0102, 11B
+    val sound by androidx.compose.runtime.produceState<Pair<Long, Int>?>(null, com.multiapp.data.Recordings.version) {
+        value = withContext(Dispatchers.IO) { runCatching { com.multiapp.data.Recordings.files(ctx).let { l -> l.sumOf { it.length() } to l.size } }.getOrNull() }
+    }
+    Box {
+        PrefSwitch("Aufnahmen mitsichern", (sound?.let { (b, n) -> (if (n > 0) android.text.format.Formatter.formatShortFileSize(ctx, b) + " · " else "") + "${anz(n, "Aufnahme")} aus Werkzeuge. " } ?: "") +
+            "Der Ton kommt mit in die Datei, sie wird um diese Größe größer. Marken und Texte sind immer dabei.",
+            Store.prefs.backupRec, def = com.multiapp.data.Prefs().backupRec) { setPrefs(Store.prefs.copy(backupRec = it)) }
+    }
     // picked 2026-12-23, 10A
     val calPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (com.multiapp.data.CalendarRepo.canRead(ctx)) calTick++

@@ -16,6 +16,11 @@ object PodFeed {
     data class Ep(val guid: String, val title: String, val url: String, val date: Long, val seconds: Int, val text: String, val size: Long, val ext: String)
     data class Feed(val title: String, val author: String, val text: String, val image: String, val eps: List<Ep>)
 
+    /** What tells a server „only go on when it is still this file“ (If-Range): a strong ETag, else the date; empty = can't tell. */
+    fun sameMark(etag: String?, modified: String?): String = etag?.trim()?.takeIf { it.startsWith("\"") } ?: modified?.trim().orEmpty()
+    /** Where a part answer begins: „bytes 100-999/1000“ → 100; -1 when it doesn't say. */
+    fun rangeStart(h: String?): Long = Regex("bytes\\s+(\\d+)-", RegexOption.IGNORE_CASE).find(h.orEmpty())?.groupValues?.get(1)?.toLongOrNull() ?: -1L
+
     private val AUDIO = mapOf("audio/mpeg" to "mp3", "audio/mp3" to "mp3", "audio/mp4" to "m4a", "audio/x-m4a" to "m4a", "audio/m4a" to "m4a", "audio/aac" to "aac", "audio/ogg" to "ogg", "audio/opus" to "opus", "audio/flac" to "flac", "audio/wav" to "wav")
 
     fun extOf(type: String, url: String): String? {

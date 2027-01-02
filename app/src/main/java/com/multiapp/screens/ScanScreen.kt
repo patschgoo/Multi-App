@@ -27,7 +27,6 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -421,12 +420,11 @@ private fun CameraView(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (granted) {
+            val gate = remember { com.multiapp.data.CameraGate() }
             AndroidView(
                 factory = { c ->
                     val view = PreviewView(c).apply { scaleType = PreviewView.ScaleType.FIT_CENTER }
-                    val providerF = ProcessCameraProvider.getInstance(c)
-                    providerF.addListener({
-                        val provider = providerF.get()
+                    gate.open(c, fail = { toast(c, "Kamera nicht verfügbar") }) { provider ->
                         val preview = Preview.Builder().setResolutionSelector(selector).build().also { it.setSurfaceProvider(view.surfaceProvider) }
                         val analysis = ImageAnalysis.Builder().setResolutionSelector(selector)
                             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
@@ -435,14 +433,12 @@ private fun CameraView(
                             img.close()
                             ContextCompat.getMainExecutor(c).execute { quad = smoothQuad(quad, q); frameAspect = aspect }
                         }
-                        runCatching {
-                            provider.unbindAll()
-                            camera.value = provider.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture, analysis)
-                        }.onFailure { toast(c, "Kamera nicht verfügbar") }
-                    }, ContextCompat.getMainExecutor(c))
+                        provider.unbindAll()
+                        camera.value = provider.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture, analysis)
+                    }
                     view
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize(), onRelease = { gate.close(it.context) },
             )
             Canvas(Modifier.fillMaxSize()) {
                 val vw = size.width; val vh = size.height

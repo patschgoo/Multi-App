@@ -372,7 +372,8 @@ object Habits {
         val m = h.remind ?: return null
         if (h.paused) return null
         val t = LocalTime.of(m / 60 % 24, m % 60)
-        for (i in 0..14) {
+        // also „1× pro Monat“ and pauses of some weeks (check 0102, 12C)
+        for (i in 0..370) {
             val d = now.toLocalDate().plusDays(i.toLong())
             val at = d.atTime(t)
             if (at.isAfter(now) && h.openOn(d)) return at

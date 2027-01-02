@@ -303,7 +303,7 @@ object CalSubs {
 
     /**
      * Start times of a repeating event (RFC 5545 RRULE: FREQ, INTERVAL, COUNT, UNTIL, BYDAY with or without a number,
-     * BYMONTHDAY, BYMONTH) up to [to]. Pure JVM.
+     * BYMONTHDAY, BYMONTH, BYSETPOS, WKST) up to [to]. Pure JVM.
      */
     fun expand(start: Long, allDay: Boolean, tz: String?, rrule: String, from: Long, to: Long): List<Long> {
         val zone: ZoneId = if (allDay) ZoneOffset.UTC else tz?.takeIf { it.isNotBlank() }?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
@@ -319,6 +319,8 @@ object CalSubs {
         }
         val byMonthDay = p["BYMONTHDAY"]?.split(',')?.mapNotNull { it.toIntOrNull() }
         val byMonth = p["BYMONTH"]?.split(',')?.mapNotNull { it.toIntOrNull() }
+        val setPos = p["BYSETPOS"]?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.isNotEmpty() }
+        val weekStart = DayOfWeek.of((DAYS.indexOf(p["WKST"]).takeIf { it >= 0 } ?: 0) + 1)
         val base = LocalDateTime.ofInstant(Instant.ofEpochMilli(start), zone)
         val time = base.toLocalTime()
         val d0 = base.toLocalDate()
@@ -351,15 +353,15 @@ object CalSubs {
         var period = 0L
         val maxPeriods = 40_000
         while (period < maxPeriods) {
-            val candidates: List<LocalDate> = when (freq) {
+            val all: List<LocalDate> = when (freq) {
                 "DAILY" -> listOf(d0.plusDays(period * interval)).filter { d ->
                     (byMonth == null || d.monthValue in byMonth) && (byDay == null || byDay.any { it.second == d.dayOfWeek }) &&
                         (byMonthDay == null || byMonthDay.any { md -> md == d.dayOfMonth || md == d.dayOfMonth - d.lengthOfMonth() - 1 })
                 }
                 "WEEKLY" -> {
-                    val wk = d0.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).plusWeeks(period * interval)
+                    val wk = d0.with(TemporalAdjusters.previousOrSame(weekStart)).plusWeeks(period * interval)
                     val days = byDay?.map { it.second } ?: listOf(d0.dayOfWeek)
-                    days.map { wk.plusDays((it.value - 1).toLong()) }.filter { byMonth == null || it.monthValue in byMonth }.sorted()
+                    days.map { wk.plusDays(((it.value - weekStart.value + 7) % 7).toLong()) }.filter { byMonth == null || it.monthValue in byMonth }.sorted()
                 }
                 "MONTHLY" -> {
                     val ym = d0.withDayOfMonth(1).plusMonths(period * interval)
@@ -374,6 +376,8 @@ object CalSubs {
                 }
                 else -> return listOf(start)
             }
+            val candidates = if (setPos == null) all
+                else setPos.mapNotNull { n -> all.getOrNull(if (n > 0) n - 1 else all.size + n) }.distinct().sorted()
             var stop = false
             for (d in candidates) {
                 val ms = d.atTime(time).atZone(zone).toInstant().toEpochMilli()
@@ -391,7 +395,7 @@ object CalSubs {
         return result.filter { it < to }
     }
 
-    private fun untilMs(v: String, zone: ZoneId): Long? = runCatching {
+    internal fun untilMs(v: String, zone: ZoneId): Long? = runCatching {
         if (v.length == 8) LocalDate.of(v.substring(0, 4).toInt(), v.substring(4, 6).toInt(), v.substring(6, 8).toInt())
             .plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
         else {
