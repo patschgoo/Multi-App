@@ -116,23 +116,6 @@ class BackupFormatTest {
         ZipOutputStream(out).use { z -> z.putNextEntry(ZipEntry("x.txt")); z.write(1); z.closeEntry() }
         assertTrue(runCatching { Backup.parse(ByteArrayInputStream(out.toByteArray()), null, null) }.exceptionOrNull() is IllegalStateException)
     }
-}
-
-/** The note lock keeps the derived key: encrypting with it must stay readable with the password (same format as before). */
-class NoteCryptoTest {
-    @Test fun cachedKeyMatchesPasswordFormat() {
-        val salt = Crypto.newSalt()
-        val key = Crypto.key("pw", salt)
-        val a = Crypto.encryptWith(key, salt, "Hallo".toByteArray())
-        val b = Crypto.encryptWith(key, salt, "Hallo".toByteArray())
-        assertTrue(!a.contentEquals(b)) // fresh iv every time
-        assertEquals("Hallo", String(Crypto.decrypt("pw", a)!!))
-        assertEquals("Hallo", String(Crypto.decryptWith(key, a)!!))
-        // a key only fits data with its own salt
-        assertNull(Crypto.decryptWith(key, Crypto.encrypt("pw", "Hallo".toByteArray())))
-        assertNull(Crypto.decrypt("falsch", a))
-        assertNull(Crypto.decrypt("pw", ByteArray(5)))
-    }
 
     @Test fun recordingsComeAlongOnlyWhenAsked() {
         val r = photo("Aufnahme 1.m4a", 50_000).apply { setLastModified(1_700_000_000_000) }
@@ -149,5 +132,22 @@ class NoteCryptoTest {
             listOf("recordings/../x.m4a", "recordings/a.apk").forEach { z.putNextEntry(ZipEntry(it)); z.write(1); z.closeEntry() }
         } }.toByteArray()
         assertNull(Backup.parse(ByteArrayInputStream(bad), null, File(dir, "bad")).sound)
+    }
+}
+
+/** The note lock keeps the derived key: encrypting with it must stay readable with the password (same format as before). */
+class NoteCryptoTest {
+    @Test fun cachedKeyMatchesPasswordFormat() {
+        val salt = Crypto.newSalt()
+        val key = Crypto.key("pw", salt)
+        val a = Crypto.encryptWith(key, salt, "Hallo".toByteArray())
+        val b = Crypto.encryptWith(key, salt, "Hallo".toByteArray())
+        assertTrue(!a.contentEquals(b)) // fresh iv every time
+        assertEquals("Hallo", String(Crypto.decrypt("pw", a)!!))
+        assertEquals("Hallo", String(Crypto.decryptWith(key, a)!!))
+        // a key only fits data with its own salt
+        assertNull(Crypto.decryptWith(key, Crypto.encrypt("pw", "Hallo".toByteArray())))
+        assertNull(Crypto.decrypt("falsch", a))
+        assertNull(Crypto.decrypt("pw", ByteArray(5)))
     }
 }
