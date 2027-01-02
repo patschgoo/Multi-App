@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -163,6 +164,20 @@ fun Modifier.tileBack(color: Color, shape: Shape, style: TileStyle = tileStyleHe
     }
 }
 
+/**
+ * With large text a line that has no room is left out instead of being sliced: [need] is the height it takes at least,
+ * null = its full height. In the normal size nothing changes.
+ */
+@Composable
+private fun Modifier.wholeOrGone(need: TextUnit? = null): Modifier {
+    if (textGrow() <= 1.1f) return this
+    return this.layout { m, c ->
+        val min = need?.roundToPx() ?: m.maxIntrinsicHeight(c.maxWidth)
+        if (c.hasBoundedHeight && c.maxHeight < min) layout(0, 0) {}
+        else m.measure(c).let { layout(it.width, it.height) { it.place(0, 0) } }
+    }
+}
+
 /** The colour of a header or side strip. */
 @Composable
 fun stripColor(color: Color): Color = if (darkSurface()) lerp(Color(0xFF16161D), color, .82f) else color
@@ -212,14 +227,15 @@ fun StyledTile(
             body != null -> body()
             lines.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 lines.forEach { l ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.wholeOrGone(), verticalAlignment = Alignment.CenterVertically) {
                         Icon(l.icon, null, tint = lite, modifier = Modifier.size(15.dp))
                         Text(l.text, style = MaterialTheme.typography.bodySmall.copy(fontSize = infoSize * .92f), color = onVar,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp))
                     }
                 }
             }
-            info.isNotEmpty() -> ShrinkText(info, MaterialTheme.typography.bodyMedium.copy(fontSize = infoSize), infoLines, color = onVar)
+            info.isNotEmpty() -> ShrinkText(info, MaterialTheme.typography.bodyMedium.copy(fontSize = infoSize), infoLines, color = onVar,
+                modifier = Modifier.wholeOrGone(11.sp)) // one line in the smallest size ShrinkText goes to
         }
     }
     val name: @Composable (Color) -> Unit = { c ->
